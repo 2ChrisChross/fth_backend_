@@ -13,6 +13,7 @@ from businesses.commerce import order_data
 from logistics.models import DeliveryAssignment
 from shared.models import Address, Order
 
+from . import r2
 from .authentication import FarmerJWTAuthentication
 from .models import (
     Crop,
@@ -67,17 +68,25 @@ class FarmSerializer(serializers.ModelSerializer):
     farm_size_hectares = serializers.DecimalField(
         max_digits=10, decimal_places=2, min_value=Decimal("0")
     )
+    farm_name = serializers.CharField(
+        max_length=100, required=False, allow_blank=True, allow_null=True
+    )
+    photo_url = serializers.SerializerMethodField()
 
     class Meta:
         model = Farm
-        fields = ("farm_id", "farm_size_hectares", "address")
+        fields = ("farm_id", "farm_name", "farm_size_hectares", "address", "photo_url")
         read_only_fields = ("farm_id",)
+
+    def get_photo_url(self, farm):
+        return r2.safe_view_url(farm.photo_storage_key)
 
     @transaction.atomic
     def create(self, validated_data):
         address = Address.objects.create(
             **validated_data.pop("address"), address_type="farm"
         )
+        validated_data["farm_name"] = (validated_data.get("farm_name") or "").strip() or None
         return Farm.objects.create(
             user=self.context["request"].user, address=address, **validated_data
         )
@@ -97,8 +106,14 @@ class FarmSerializer(serializers.ModelSerializer):
             instance.address = Address.objects.create(**values, address_type="farm")
         if "farm_size_hectares" in validated_data:
             instance.farm_size_hectares = validated_data["farm_size_hectares"]
+        if "farm_name" in validated_data:
+            instance.farm_name = (validated_data["farm_name"] or "").strip() or None
         instance.save()
         return instance
+
+
+def farm_data(farm):
+    return FarmSerializer(farm).data
 
 
 class CropListingInput(serializers.Serializer):
@@ -224,6 +239,10 @@ def copy_calendar(calendar):
     return CropCalendar.objects.create(**values)
 
 
+def crop_image_url(crop):
+    return r2.safe_view_url(crop.image_storage_key) or crop.crop_image_url
+
+
 def farmer_listing_data(listing):
     crop = listing.crop
     return {
@@ -238,6 +257,7 @@ def farmer_listing_data(listing):
         "price_per_kg": listing.listing_price_per_kg,
         "is_active": listing.is_active == 1,
         "calendar_id": listing.calendar_id,
+        "image_url": crop_image_url(crop),
     }
 
 
@@ -326,6 +346,7 @@ class CropsView(FarmerView):
                     "batch_number": crop.batch_number,
                     "available_stock_kg": crop.available_stock_kg,
                     "price_per_kg": crop.price_per_kg,
+                    "image_url": crop_image_url(crop),
                 }
                 for crop in crops
             ]

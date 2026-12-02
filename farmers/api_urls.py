@@ -13,6 +13,15 @@ from .marketplace import (
     ListingCalendarView,
     ListingExpensesView,
 )
+from .photos_v2 import (
+    CropPhotoView,
+    CropStagePhotoDetailView,
+    CropStagePhotosView,
+    FarmCreateV2View,
+    FarmPhotoView,
+    PhotoUploadSlotView,
+)
+from .profile_v2 import change_password_v2, change_phone_v2
 from .views import (
     FarmerTokenRefreshView,
     admin_code_request_detail,
@@ -33,17 +42,55 @@ from .views import (
     submit_farmer_document_request,
     verify_user_code,
 )
+from .views_v2 import (
+    document_request_upload_slot,
+    register_user_v2,
+    registration_upload_slots,
+    submit_document_request_v2,
+)
 
 app_name = "farmers_api"
 
 urlpatterns = [
     path("register/", register_user, name="register"),
+    path("v2/register/upload-urls/", registration_upload_slots, name="v2_upload_urls"),
+    path("v2/register/", register_user_v2, name="v2_register"),
+    path("v2/me/password/", change_password_v2, name="v2_change_password"),
+    path("v2/me/phone/", change_phone_v2, name="v2_change_phone"),
+    path(
+        "v2/document-requests/<int:request_id>/upload-url/",
+        document_request_upload_slot,
+        name="v2_document_request_upload_url",
+    ),
+    path(
+        "v2/document-requests/<int:request_id>/submit/",
+        submit_document_request_v2,
+        name="v2_submit_document_request",
+    ),
     path("verify-code/", verify_user_code, name="verify_code"),
     path("login/", login_user, name="login"),
     path("token/refresh/", FarmerTokenRefreshView.as_view(), name="token_refresh"),
     path("logout/", logout_user, name="logout"),
     path("me/", farmer_profile, name="me"),
     path("farms/", FarmsView.as_view(), name="farms"),
+    path("v2/uploads/", PhotoUploadSlotView.as_view(), name="v2_photo_upload"),
+    path("v2/farms/", FarmCreateV2View.as_view(), name="v2_farm_create"),
+    path(
+        "v2/farms/<int:farm_id>/photo/", FarmPhotoView.as_view(), name="v2_farm_photo"
+    ),
+    path(
+        "v2/crops/<int:crop_id>/photo/", CropPhotoView.as_view(), name="v2_crop_photo"
+    ),
+    path(
+        "v2/crops/<int:crop_id>/stage-photos/",
+        CropStagePhotosView.as_view(),
+        name="v2_stage_photos",
+    ),
+    path(
+        "v2/crops/<int:crop_id>/stage-photos/<int:photo_id>/",
+        CropStagePhotoDetailView.as_view(),
+        name="v2_stage_photo_detail",
+    ),
     path("farms/<int:farm_id>/", FarmDetailView.as_view(), name="farm_detail"),
     path("crop-types/", CropTypesView.as_view(), name="crop_types"),
     path("crops/", CropsView.as_view(), name="crops"),

@@ -23,6 +23,8 @@ class FarmerProfileSerializer(serializers.Serializer):
     )
     last_name = serializers.CharField(max_length=255, required=False)
     phone_number = serializers.SerializerMethodField()
+    is_verified = serializers.IntegerField(read_only=True)
+    preferred_area_unit = serializers.CharField(read_only=True)
     farm = serializers.SerializerMethodField()
     new_password = serializers.CharField(
         write_only=True, required=False, trim_whitespace=False
@@ -112,7 +114,18 @@ class FarmerTokenRefreshSerializer(TokenRefreshSerializer):
 
         if get_active_farmer(user_id) is None:
             raise InvalidToken("Token is not for an active farmer account.")
-        return super().validate(attrs)
+        # simplejwt's default validate looks the user up in Django's auth user
+        # table, which does not hold farmers, so rotate the token here.
+        data = {"access": str(refresh.access_token)}
+        if api_settings.ROTATE_REFRESH_TOKENS:
+            if api_settings.BLACKLIST_AFTER_ROTATION:
+                refresh.blacklist()
+            refresh.set_jti()
+            refresh.set_exp()
+            refresh.set_iat()
+            refresh.outstand()
+            data["refresh"] = str(refresh)
+        return data
 
 
 class FarmerRegistrationSerializer(serializers.Serializer):

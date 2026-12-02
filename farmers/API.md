@@ -80,6 +80,17 @@ The username must be unique. Password changes use the Django-configured
 password validators. A successful response returns the updated profile, not the
 new password.
 
+The web portal uses two V2 endpoints that do not change the mobile contract
+(both need a farmer bearer token and the current password, limited to 10
+requests per hour per farmer):
+
+- `POST /api/farmers/v2/me/password/` with `current_password` and
+  `new_password` (Django validators apply).
+- `POST /api/farmers/v2/me/phone/` with `current_password` and `phone_number`.
+  The number must not belong to another account. The account is set to
+  unverified, existing tokens stop working, and a new verification request is
+  opened for staff.
+
 ## Registration And Verification
 
 ### Register
@@ -130,6 +141,14 @@ multipart upload endpoint yet.
 ```
 
 `role` must be `Farmer`; at least four non-empty document URLs are required.
+
+`POST /api/farmers/v2/register/` takes the same fields (without `role` and
+`document_urls`) plus `uploads` (tokens from `v2/register/upload-urls/`, one for
+each of `Utility Bills`, `Valid_ID`, `Owner_Address`, `Farm_Ownership` and
+`Profile_Photo`; the profile photo must be an image), optional `password_confirm`,
+and `farm_size_unit` (`hectare` default, `square_meter`, `square_yard`).
+`farm_size` is converted to hectares and must be 0.1–1000 ha. `house_number`
+max 30, `street` max 220, `farm_house_number` optional.
 Optional fields include `middle_name`, `language`, `preferred_language`,
 `onboarding_status`, `payment_method`, `preferred_payment_method`,
 `municipality_city`, `barangay`, `country`, and `farm_country`. A successful
@@ -267,6 +286,39 @@ access token. Each endpoint limits results and changes to that farmer's records.
   can send messages using their respective `farmer-messages/` endpoint. This
   requires the `api.0012_farmer_messages` migration. There are no replies,
   notifications, rate limits, or moderation; do not rely on it in production.
+
+## V2 Farms And Photos
+
+All endpoints are under `/api/farmers/`, need `Authorization: Bearer <access>`, and are additive: the V1 endpoints above are unchanged. Photo URLs in responses are presigned and expire after 5 minutes, so re-fetch rather than cache them. If object storage is not configured, URLs are `null` and `POST v2/uploads/` returns 503. Throttle: 120 photo requests per hour per user.
+
+### Upload flow (all photo types)
+
+1. `POST v2/uploads/` with `{"purpose": "farm_photo" | "crop_photo" | "stage_photo", "content_type": "image/jpeg", "size": 123456}` returns `upload_url`, `upload_headers`, `upload_token`.
+2. `PUT` the raw file bytes to `upload_url` with exactly `upload_headers` (no Authorization header).
+3. Send `upload_token` to the attach endpoint below. Tokens last 1 hour and are bound to the user and purpose.
+
+Limits: JPEG, PNG or WebP; 5 MB maximum; the file contents must match the declared type.
+
+### Farms
+
+- `POST v2/farms/` creates a farm. Body: `farm_name` (optional, 100), `farm_size`, `farm_size_unit` (`hectare` | `square_meter` | `square_yard`), `house_number` (optional), `street`, `barangay`, `municipality_city`, `province`, `postal_code`, `gps_coordinates`. Size must equal 0.1 to 1000 hectares. The address must be Region III with a confirmed pin; address errors come back under `address`. Returns the farm (`farm_id`, `farm_name`, `farm_size_hectares`, `address`, `photo_url`) with 201. There is no limit on farms per farmer.
+- `PUT v2/farms/<id>/photo/` `{"upload_token"}` sets the farm photo (replaces the old one). `DELETE` removes it (204).
+- `GET farms/` (V1) now also returns `farm_name` and `photo_url`.
+
+### Crop photo
+
+- `PUT v2/crops/<crop_id>/photo/` `{"upload_token"}` sets the single crop picture, replacing the old one. `DELETE` removes it (204).
+- `GET listings/` and `GET crops/` now return `image_url` (the new picture, or the legacy `crop_image_url`).
+
+### Growth (stage) photos
+
+Stages: `land_preparation`, `planting`, `growing`, `harvesting`, `packing`. Maximum 10 photos per crop per stage.
+
+- `GET v2/crops/<crop_id>/stage-photos/?stage=` lists photos (`photo_id`, `stage`, `stage_label`, `taken_on`, `caption`, `photo_url`).
+- `POST v2/crops/<crop_id>/stage-photos/` with `{"upload_token", "stage", "taken_on" (YYYY-MM-DD, not in the future), "caption" (optional, 255)}` returns the photo with 201.
+- `DELETE v2/crops/<crop_id>/stage-photos/<photo_id>/` returns 204.
+
+Buyers see `image_url` and `stage_photos` (same shape) on each active listing. Staff view photos on the farmer detail page.
 
 ## Staff Code Administration
 

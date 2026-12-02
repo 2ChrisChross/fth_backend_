@@ -182,9 +182,9 @@ def revoke_farmer_document_request(request_id, staff_user, reason, request=None)
     return doc_request
 
 
-def submit_farmer_document(request_id, farmer, file_url, request=None):
+def submit_farmer_document(request_id, farmer, file_url, request=None, upload=None):
     file_url = (file_url or "").strip()
-    if not file_url.lower().startswith(("http://", "https://")):
+    if upload is None and not file_url.lower().startswith(("http://", "https://")):
         raise FarmerWorkflowValidationError("Provide a valid HTTP or HTTPS file URL.")
     with transaction.atomic():
         doc_request = FarmerDocumentRequest.objects.select_for_update().get(
@@ -197,8 +197,9 @@ def submit_farmer_document(request_id, farmer, file_url, request=None):
             user=farmer,
             doc_title=f"Requested document {doc_request.request_id}",
             doc_type=doc_request.doc_type,
-            file_url=file_url,
+            file_url=None if upload else file_url,
             date_time_uploaded=timezone.now(),
+            **(upload or {}),
         )
         doc_request.status = FarmerDocumentRequest.Status.SUBMITTED
         doc_request.submitted_at = timezone.now()
@@ -271,12 +272,24 @@ def review_farmer_code_request(
     return code_request
 
 
-def issue_farmer_code(request_id, staff_user, request=None):
+REISSUABLE_STATUSES = (
+    FarmerCodeRequest.Status.CODE_ISSUED,
+    FarmerCodeRequest.Status.MAILED,
+    FarmerCodeRequest.Status.EXPIRED,
+)
+
+
+def issue_farmer_code(request_id, staff_user, request=None, reissue=False):
     with transaction.atomic():
         code_request = FarmerCodeRequest.objects.select_for_update().select_related(
             "user"
         ).get(request_id=request_id)
-        if code_request.status != FarmerCodeRequest.Status.APPROVED:
+        if reissue:
+            if code_request.status not in REISSUABLE_STATUSES:
+                raise FarmerWorkflowConflict(
+                    "A new code can only be generated after one was issued."
+                )
+        elif code_request.status != FarmerCodeRequest.Status.APPROVED:
             raise FarmerWorkflowConflict("Only approved requests can receive a code.")
         farmer = code_request.user
         if code_request.purpose == FarmerCodeRequest.Purpose.VERIFICATION:
@@ -326,14 +339,19 @@ def issue_farmer_code(request_id, staff_user, request=None):
                 "mailed_by",
             ]
         )
+        action = "CODE_REISSUED" if reissue else "CODE_ISSUED"
         FarmerAdminAuditEvent.objects.create(
             user=farmer,
             code_request=code_request,
             staff_user=staff_user,
-            action=FarmerAdminAuditEvent.Action.CODE_ISSUED,
+            action=(
+                FarmerAdminAuditEvent.Action.CODE_REISSUED
+                if reissue
+                else FarmerAdminAuditEvent.Action.CODE_ISSUED
+            ),
         )
         _log_code_request_action(
-            staff_user, code_request, "CODE_ISSUED", old_values, request=request
+            staff_user, code_request, action, old_values, request=request
         )
     return code_request, code, expires_at
 

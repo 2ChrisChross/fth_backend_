@@ -6,13 +6,17 @@ from django.contrib.auth.views import LoginView
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db.models import Prefetch
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
 from businesses.models import BulkBuyer
-from farmers.models import FarmerCodeRequest
+from farmers import r2
+from farmers.models import Crop, CropStagePhoto, Farm, FarmerCodeRequest
 from farmers.workflows import (
+    REISSUABLE_STATUSES,
     FarmerWorkflowConflict,
     FarmerWorkflowValidationError,
     issue_farmer_code,
@@ -21,7 +25,8 @@ from farmers.workflows import (
     review_farmer_code_request,
 )
 from logistics.models import Vehicle
-from shared.models import AuditLog, PhoneNumber
+from shared.audit import log_staff_audit_change
+from shared.models import AuditLog, ElectronicDocument, PhoneNumber
 
 from .farmer_views import dashboard_user_delete
 from .filters import DashboardFilterForm
@@ -44,6 +49,8 @@ from .workflows import (
     DashboardWorkflowValidationError,
     update_dashboard_status,
 )
+
+PROFILE_PHOTO_TITLE = f": {r2.PROFILE_PHOTO}"
 
 
 class DashboardLoginView(LoginView):
@@ -206,26 +213,69 @@ def farmer_code_request_detail(request, request_id):
         FarmerCodeRequest.objects.select_related("user"),
         request_id=request_id,
     )
+    issued_code = None
     if request.method == "POST":
-        if not has_dashboard_permission(
-            request.user, "farmers.manually_verify_farmer"
-        ):
-            raise PermissionDenied
-        try:
-            manually_verify_farmer(
-                code_request.user_id,
-                request.user,
-                request.POST.get("reason", ""),
-                request=request,
+        if request.POST.get("action") == "reissue_code":
+            if not has_dashboard_permission(request.user, "farmers.issue_farmer_codes"):
+                raise PermissionDenied
+            try:
+                code_request, code, expires_at = issue_farmer_code(
+                    request_id, request.user, request=request, reissue=True
+                )
+                issued_code = {"code": code, "expires_at": expires_at}
+                messages.success(
+                    request,
+                    "New code generated; the previous code no longer works. "
+                    "It is shown only on this page load.",
+                )
+            except FarmerWorkflowConflict as exc:
+                messages.error(request, str(exc))
+            code_request = get_object_or_404(
+                FarmerCodeRequest.objects.select_related("user"),
+                request_id=request_id,
             )
-            messages.success(request, "Farmer manually verified.")
-        except FarmerWorkflowValidationError as exc:
-            messages.error(request, str(exc))
-        except FarmerWorkflowConflict as exc:
-            messages.error(request, str(exc))
-        return redirect("dashboard_code_request_detail", request_id=request_id)
+        else:
+            if not has_dashboard_permission(
+                request.user, "farmers.manually_verify_farmer"
+            ):
+                raise PermissionDenied
+            try:
+                manually_verify_farmer(
+                    code_request.user_id,
+                    request.user,
+                    request.POST.get("reason", ""),
+                    request=request,
+                )
+                messages.success(request, "Farmer manually verified.")
+            except FarmerWorkflowValidationError as exc:
+                messages.error(request, str(exc))
+            except FarmerWorkflowConflict as exc:
+                messages.error(request, str(exc))
+            return redirect("dashboard_code_request_detail", request_id=request_id)
 
     phone = code_request.user.phone_numbers.order_by("phone_id").first()
+    documents = list(
+        code_request.user.electronic_documents.filter(date_time_deleted__isnull=True)
+    )
+    for document in documents:
+        document.view_url = (
+            reverse("dashboard_farmer_document", args=[document.doc_id])
+            if document.storage_key
+            else document.file_url
+        )
+        document.is_image = bool(
+            document.storage_key
+            and (document.content_type or "").startswith("image/")
+        )
+    profile_photo = next(
+        (
+            document
+            for document in documents
+            if (document.doc_title or "").endswith(PROFILE_PHOTO_TITLE)
+        ),
+        None,
+    )
+    documents = [document for document in documents if document is not profile_photo]
     return render(
         request,
         "dashboard/farmer_code_request_detail.html",
@@ -235,15 +285,67 @@ def farmer_code_request_detail(request, request_id):
             "sections": dashboard_navigation(request.user),
             "farmer": code_request.user,
             "phone": phone,
-            "documents": code_request.user.electronic_documents.filter(
-                date_time_deleted__isnull=True
-            ),
+            "profile_photo": profile_photo,
+            "documents": documents,
             "audit_events": code_request.admin_events.select_related("staff_user"),
+            "issued_code": issued_code,
+            "can_reissue_code": has_dashboard_permission(
+                request.user, "farmers.issue_farmer_codes"
+            )
+            and code_request.status in REISSUABLE_STATUSES,
             "can_manually_verify": has_dashboard_permission(
                 request.user, "farmers.manually_verify_farmer"
             ),
         },
     )
+
+
+@never_cache
+@dashboard_permission_required("farmers.view_farmer_applications")
+def farmer_document_view(request, doc_id):
+    """Send staff to a short-lived private link for one stored document."""
+    document = get_object_or_404(
+        ElectronicDocument,
+        doc_id=doc_id,
+        storage_key__isnull=False,
+        date_time_deleted__isnull=True,
+    )
+    try:
+        url = r2.presigned_view_url(document.storage_key)
+    except r2.R2NotConfigured:
+        return HttpResponse("Document storage is not configured.", status=503)
+    log_staff_audit_change(
+        staff_user=request.user,
+        user=document.user,
+        action_type="DOCUMENT_VIEWED",
+        target_table="ELECTRONIC_DOCUMENTS",
+        target_id=document.doc_id,
+        request=request,
+    )
+    return redirect(url)
+
+
+@never_cache
+@dashboard_permission_required(
+    ("farmers.view_farmer_applications", "farmers.manage_dashboard_records")
+)
+def farmer_photo_view(request, kind, object_id):
+    """Send staff to a short-lived private link for a farm, crop or stage photo."""
+    if kind == "farm":
+        key = get_object_or_404(Farm, farm_id=object_id).photo_storage_key
+    elif kind == "crop":
+        key = get_object_or_404(Crop, crop_id=object_id).image_storage_key
+    elif kind == "stage":
+        key = get_object_or_404(CropStagePhoto, photo_id=object_id).storage_key
+    else:
+        raise Http404
+    if not key:
+        raise Http404
+    try:
+        url = r2.presigned_view_url(key)
+    except r2.R2NotConfigured:
+        return HttpResponse("Photo storage is not configured.", status=503)
+    return redirect(url)
 
 
 @dashboard_permission_required("farmers.view_dashboard_reports")

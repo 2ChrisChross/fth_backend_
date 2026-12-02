@@ -1,7 +1,7 @@
 (() => {
     "use strict";
 
-    const root = document.getElementById("simulator");
+    const root = document.getElementById("simulator") || document.querySelector("[data-region3-root]");
     const pickers = Array.from(root.querySelectorAll(".region3-picker"));
     if (!pickers.length) return;
 
@@ -76,10 +76,17 @@
         function selectedCity() {
             return selectedProvince()?.cities.find((item) => item.name === city.value);
         }
+        function announceLocality() {
+            element.dispatchEvent(new CustomEvent("region3-locality", {
+                bubbles: true,
+                detail: {province: province.value, city: city.value, code: selectedCity()?.code || ""},
+            }));
+        }
         function clearLocation() {
             province.value = "";
             options(city, "Select municipality or city", []);
             options(barangay, "Select barangay", []);
+            announceLocality();
         }
         async function lookupPoint() {
             const lat = Number(latitude.value);
@@ -121,6 +128,7 @@
                     throw new Error("The boundary lookup returned an unknown locality.");
                 }
                 status.textContent = "Pin is within Region III. Check the approximate locality and confirm the pin.";
+                announceLocality();
                 return true;
             } catch (error) {
                 if (generation === lookupGeneration) {
@@ -149,10 +157,12 @@
             options(city, "Select municipality or city", selectedProvince()?.cities || []);
             options(barangay, "Select barangay", []);
             resetPosition();
+            announceLocality();
         });
         city.addEventListener("change", () => {
             options(barangay, "Select barangay", selectedCity()?.barangays || []);
             resetPosition();
+            announceLocality();
             const center = selectedCity()?.center;
             if (center) map.flyTo({center: [center[1], center[0]], zoom: 12});
         });

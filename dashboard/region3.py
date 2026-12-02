@@ -24,6 +24,24 @@ def geography():
     return locations["provinces"], cities
 
 
+@lru_cache(maxsize=1)
+def postal_codes():
+    with (DATA_DIR / "region3_postal_codes.json").open(encoding="utf-8") as file:
+        return json.load(file)["zips"]
+
+
+def postal_code_for(province_name, city_name):
+    """The single known ZIP for a city, or None when it has none or several."""
+    provinces, _ = geography()
+    for province in provinces:
+        if province["name"] != province_name:
+            continue
+        for city in province["cities"]:
+            if city["name"] == city_name:
+                return postal_codes().get(city["code"])
+    return None
+
+
 def ring_contains(ring, longitude, latitude):
     inside = False
     for index, (x1, y1) in enumerate(ring):

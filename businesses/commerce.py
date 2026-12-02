@@ -9,6 +9,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from farmers import r2
 from farmers.models import Crop, MarketplaceListing
 from logistics.models import DeliveryAssignment, LogisticsCompany
 from shared.account_api import BuyerAuthentication
@@ -50,19 +51,30 @@ def available_listings():
             Q(crop__expires_at__isnull=True) | Q(crop__expires_at__gt=timezone.now())
         )
         .select_related("crop", "crop__crop_type", "calendar")
+        .prefetch_related("crop__stage_photos")
     )
 
 
 def listing_data(listing):
+    crop = listing.crop
     return {
         "listing_id": listing.listing_id,
         "title": listing.listing_title,
-        "crop_name": listing.crop.crop_type.crop_name
-        if listing.crop.crop_type
-        else None,
+        "crop_name": crop.crop_type.crop_name if crop.crop_type else None,
         "calendar_id": listing.calendar_id,
         "price_per_kg": listing.listing_price_per_kg,
-        "available_stock_kg": listing.crop.available_stock_kg,
+        "available_stock_kg": crop.available_stock_kg,
+        "image_url": r2.safe_view_url(crop.image_storage_key) or crop.crop_image_url,
+        "stage_photos": [
+            {
+                "stage": photo.stage,
+                "stage_label": photo.get_stage_display(),
+                "taken_on": photo.taken_on,
+                "caption": photo.caption,
+                "photo_url": r2.safe_view_url(photo.storage_key),
+            }
+            for photo in crop.stage_photos.all()
+        ],
     }
 
 

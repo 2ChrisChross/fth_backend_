@@ -1,0 +1,111 @@
+import json
+
+from django.contrib.staticfiles import finders
+from django.test import Client, SimpleTestCase
+from django.urls import reverse
+
+from dashboard.test_region3 import BALER
+
+
+class FarmerRegistrationWebTests(SimpleTestCase):
+    def post_check(self, payload, client=None):
+        return (client or self.client).post(
+            reverse("farmer_web_address_check"),
+            data=json.dumps(payload),
+            content_type="application/json",
+        )
+
+    def test_page_renders_pickers_without_a_database(self):
+        response = self.client.get(reverse("farmer_registration_preview"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'name="personal_barangay"')
+        self.assertContains(response, 'name="farm_barangay"')
+        self.assertContains(response, "Farm ownership")
+        self.assertContains(response, "csrfmiddlewaretoken")
+        response = self.client.post(reverse("farmer_registration_preview"))
+        self.assertEqual(response.status_code, 405)
+
+    def test_static_files_are_discoverable(self):
+        for name in (
+            "farmer_portal.css",
+            "portal.js",
+            "login_web.js",
+            "dashboard_web.js",
+        ):
+            self.assertIsNotNone(finders.find(f"farmers/{name}"), name)
+        self.assertIsNotNone(finders.find("farmers/registration_preview.css"))
+        self.assertIsNotNone(finders.find("farmers/registration_web.js"))
+
+    def test_address_check_normalizes_valid_addresses(self):
+        from dashboard.region3 import postal_code_for
+
+        postal = postal_code_for("Aurora", "Baler")
+        baler = {**BALER, "postal_code": postal}
+        padded = {**baler, "street_address": "  Test Street  "}
+        response = self.post_check({"personal_address": padded, "farm_address": baler})
+
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()["personal_address"], baler)
+
+    def test_address_check_rejects_mismatched_barangay(self):
+        from dashboard.region3 import postal_code_for
+
+        baler = {**BALER, "postal_code": postal_code_for("Aurora", "Baler")}
+        bad = {**baler, "barangay": "Barangay II"}
+        response = self.post_check({"personal_address": baler, "farm_address": bad})
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(list(response.json()), ["farm_address"])
+
+    def test_login_and_dashboard_pages_render_without_a_database(self):
+        login = self.client.get(reverse("farmer_web_login"))
+        self.assertContains(login, 'id="verify-form"')
+        self.assertContains(login, "/api/farmers/login/")
+        dashboard = self.client.get(reverse("farmer_web_dashboard"))
+        self.assertContains(dashboard, 'id="view-farms"')
+        self.assertContains(dashboard, reverse("farmer_web_login"))
+
+    def test_address_check_explains_unconfirmed_pin(self):
+        unpinned = {**BALER, "gps_coordinates": ""}
+        response = self.post_check({"personal_address": unpinned, "farm_address": BALER})
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("Confirm pin", response.json()["personal_address"][0])
+
+    def test_address_check_enforces_known_postal_code(self):
+        from dashboard.region3 import postal_code_for
+
+        expected = postal_code_for("Aurora", "Baler")
+        wrong = {**BALER, "postal_code": "9999"}
+        response = self.post_check({"personal_address": wrong, "farm_address": BALER})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("postal code", response.json()["personal_address"][0])
+        right = {**BALER, "postal_code": expected}
+        response = self.post_check({"personal_address": right, "farm_address": right})
+        self.assertEqual(response.status_code, 200, response.content)
+
+    def test_address_check_rejects_missing_or_malformed_input(self):
+        self.assertEqual(self.post_check({"personal_address": BALER}).status_code, 400)
+        response = self.client.post(
+            reverse("farmer_web_address_check"),
+            data="[]",
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 400)
+
+    def test_posts_require_csrf(self):
+        client = Client(enforce_csrf_checks=True)
+        self.assertEqual(self.post_check({}, client).status_code, 403)
+        response = client.post(
+            reverse("farmer_web_map_lookup"),
+            data="{}",
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 403)
+
+    def test_map_fonts_are_public(self):
+        response = self.client.get(
+            reverse("farmer_web_map_glyph", args=["Open Sans Regular", "0-255.pbf"])
+        )
+        self.assertEqual(response.status_code, 200)

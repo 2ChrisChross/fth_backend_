@@ -1,0 +1,226 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Dashboard | Farm to Home</title>
+    <link rel="stylesheet" href="{% static 'farmers/farmer_portal.css' %}">
+    <link rel="stylesheet" href="{% url 'farmer_web_map_asset' asset='maplibre-gl.css' %}">
+</head>
+<body class="dash" data-login-url="{% url 'farmer_web_login' %}">
+    <aside class="sidebar">
+        <div class="brand">
+            <span class="brand-mark" aria-hidden="true">
+                <svg viewBox="0 0 32 32" fill="none"><path d="M25 6C15 6 8 10 8 18c0 3 2 5 5 5 8 0 12-7 12-17Z" fill="currentColor"/><path d="M7 26c3-7 7-11 13-14" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>
+            </span>
+            <span>Farm <span class="brand-accent">to</span> Home <small>FARMER PORTAL</small></span>
+        </div>
+        <nav class="nav" aria-label="Main">
+            <a href="#home" data-view="home"><svg viewBox="0 0 24 24"><path d="M3 11 12 3l9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Home</span></a>
+            <a href="#farms" data-view="farms"><svg viewBox="0 0 24 24"><path d="M3 20h18M5 20V9l7-5 7 5v11M9 20v-6h6v6"/></svg><span>Farms</span></a>
+            <a href="#profile" data-view="profile"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg><span>Profile</span></a>
+        </nav>
+        <button type="button" class="signout" id="signout">Sign out</button>
+    </aside>
+
+    <main class="content">
+        <p class="banner" id="banner" role="alert" hidden></p>
+
+        <section id="view-home" data-panel="home" hidden>
+            <header class="greeting">
+                <div>
+                    <p class="muted">Welcome back,</p>
+                    <h1><span id="greeting-name">Farmer</span> <span class="tick" id="verified-tick" hidden title="Verified farmer">&#10003;</span></h1>
+                </div>
+            </header>
+            <div class="stat-grid">
+                <article class="stat"><h2>Earnings</h2><p class="stat-value">&mdash;</p><p class="muted">No completed sales yet.</p></article>
+                <article class="stat"><h2>Active sales</h2><p class="stat-value">&mdash;</p><p class="muted">No active orders yet.</p></article>
+            </div>
+            <article class="panel">
+                <h2>Weekly earnings</h2>
+                <p class="empty">Your earnings chart will appear here once you have orders.</p>
+            </article>
+            <article class="panel">
+                <h2>My crops</h2>
+                <ul class="list" id="crop-list"></ul>
+                <p class="empty" id="crop-empty" hidden>No crops yet. Add one from the Farms page.</p>
+            </article>
+        </section>
+
+        <section id="view-farms" data-panel="farms" hidden>
+            <header class="page-head">
+                <div><h1>My farms</h1><p class="muted" id="farm-unit-note"></p></div>
+                <button type="button" class="primary small" id="add-farm">+ Add farm</button>
+            </header>
+            <div class="farm-stack" id="farm-list"></div>
+            <p class="empty" id="farm-empty" hidden>No farms found on your account.</p>
+        </section>
+
+        <section id="view-profile" data-panel="profile" hidden>
+            <header><h1>Profile</h1></header>
+            <article class="panel" data-editable>
+                <div class="panel-head"><h2>Personal information</h2><button type="button" class="secondary small" data-edit>Edit</button></div>
+                <dl class="details" id="profile-details" data-view-mode></dl>
+                <form class="stack-form" id="personal-form" data-edit-mode hidden novalidate>
+                    <label>First name<input name="first_name" type="text" maxlength="255" required autocomplete="given-name"></label>
+                    <label>Middle name <em>Optional</em><input name="middle_name" type="text" maxlength="255" autocomplete="additional-name"></label>
+                    <label>Last name<input name="last_name" type="text" maxlength="255" required autocomplete="family-name"></label>
+                    <label>Username<input name="username" type="text" maxlength="150" required pattern="[A-Za-z0-9_.\-]+" title="Letters, numbers, dots, dashes and underscores only" autocomplete="username"></label>
+                    <div class="modal-actions"><button type="button" class="secondary" data-cancel>Cancel</button><button class="primary" type="submit">Save</button></div>
+                    <p class="form-result" data-result role="status"></p>
+                </form>
+            </article>
+
+            <article class="panel" data-editable>
+                <div class="panel-head"><h2>Phone number</h2><button type="button" class="secondary small" data-edit>Edit</button></div>
+                <p class="muted" data-view-mode>Changing your phone number signs you out. Staff will verify the new number and mail you a new code before you can sign in again.</p>
+                <form class="stack-form" id="phone-form" data-edit-mode hidden novalidate>
+                    <label>New phone number<input name="phone_number" type="tel" maxlength="25" required placeholder="+63" autocomplete="tel"></label>
+                    <label>Current password
+                        <span class="password-field"><input name="current_password" type="password" maxlength="128" required autocomplete="current-password"><button type="button" class="toggle-password" data-toggle-password aria-pressed="false">Show</button></span>
+                    </label>
+                    <div class="modal-actions"><button type="button" class="secondary" data-cancel>Cancel</button><button class="primary" type="submit">Save</button></div>
+                    <p class="form-result" data-result role="status"></p>
+                </form>
+            </article>
+
+            <article class="panel" data-editable>
+                <div class="panel-head"><h2>Password</h2><button type="button" class="secondary small" data-edit>Edit</button></div>
+                <p class="muted" data-view-mode>&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;</p>
+                <form class="stack-form" id="password-form" data-edit-mode hidden novalidate>
+                    <label>Current password
+                        <span class="password-field"><input name="current_password" type="password" maxlength="128" required autocomplete="current-password"><button type="button" class="toggle-password" data-toggle-password aria-pressed="false">Show</button></span>
+                    </label>
+                    <label>New password
+                        <span class="password-field"><input name="new_password" type="password" maxlength="128" required autocomplete="new-password"><button type="button" class="toggle-password" data-toggle-password aria-pressed="false">Show</button></span>
+                    </label>
+                    <label>Confirm new password
+                        <span class="password-field"><input name="confirm_password" type="password" maxlength="128" required autocomplete="new-password"><button type="button" class="toggle-password" data-toggle-password aria-pressed="false">Show</button></span>
+                    </label>
+                    <div class="modal-actions"><button type="button" class="secondary" data-cancel>Cancel</button><button class="primary" type="submit">Save</button></div>
+                    <p class="form-result" data-result role="status"></p>
+                </form>
+            </article>
+            <button type="button" class="primary signout-inline" id="signout-profile">Sign out</button>
+        </section>
+    </main>
+
+    <input type="file" id="photo-input" accept="image/jpeg,image/png,image/webp" hidden>
+
+    <dialog id="farm-dialog" class="modal wide" data-region3-root
+            data-locations-url="{% static 'dashboard/region3_locations.json' %}"
+            data-tile-url="{% url 'farmer_web_map_tile' zoom=0 x=0 y=0 %}"
+            data-glyph-url="{% url 'farmer_web_map_glyph' fontstack='FONTSTACK' glyph_range='RANGE.pbf' %}"
+            data-lookup-url="{% url 'farmer_web_map_lookup' %}"
+            data-address-check-url="{% url 'farmer_web_address_check' %}"
+            data-postal-url="{% static 'dashboard/region3_postal_codes.json' %}">
+        <form class="stack-form wide" id="farm-form" method="dialog" novalidate>
+            {% csrf_token %}
+            <h2>Add a farm</h2>
+            <label>Farm name <em>Optional</em><input name="farm_name" type="text" maxlength="100" placeholder="e.g. North field"></label>
+            <label>Farm size
+                <span class="size-field"><input type="number" name="farm_size" required min="0.01" max="9999999999.99" step="any" inputmode="decimal" placeholder="e.g. 2.5"><select name="farm_size_unit" aria-label="Farm size unit"><option value="hectare">Hectares</option><option value="square_meter">Square meters</option><option value="square_yard">Square yards</option></select></span>
+                <small class="field-hint" data-size-hint role="status"></small>
+            </label>
+            <div class="two-col">
+                <label>House number <em>Optional</em><input name="farm_house_number" type="text" maxlength="30"></label>
+                <label>Street<input name="farm_street" type="text" required maxlength="220"></label>
+            </div>
+            <label>Postal code<input name="farm_postal_code" type="text" required maxlength="4" inputmode="numeric" pattern="[0-9]{4}" placeholder="Set from the map or city"></label>
+            {% include "dashboard/region3_picker.html" with prefix="farm_" required=True %}
+            <label class="photo-pick">Farm photo <em>Optional</em>
+                <input name="farm_photo" type="file" accept="image/jpeg,image/png,image/webp">
+                <span class="photo-preview" data-photo-preview hidden><img alt=""><small></small></span>
+                <small class="field-hint">JPG, PNG or WebP, up to 5 MB.</small>
+            </label>
+            <div class="modal-actions">
+                <button type="button" class="secondary" data-close>Cancel</button>
+                <button type="submit" class="primary">Add farm</button>
+            </div>
+            <p class="form-result" data-result role="status"></p>
+        </form>
+    </dialog>
+
+    <dialog id="photos-dialog" class="modal wide">
+        <form class="stack-form wide" id="photos-form" method="dialog" novalidate>
+            <h2 id="photos-title">Growth photos</h2>
+            <p class="muted">Photos show buyers how your crop progressed. Up to 10 photos per stage.</p>
+            <div id="photos-gallery" class="photo-gallery"></div>
+            <fieldset class="add-photo">
+                <legend>Add a photo</legend>
+                <label>Stage<select name="stage" required>
+                    <option value="land_preparation">Land preparation</option>
+                    <option value="planting">Planting</option>
+                    <option value="growing">Growing</option>
+                    <option value="harvesting">Harvesting</option>
+                    <option value="packing">Packing</option>
+                </select></label>
+                <label>Date taken<input name="taken_on" type="date" required></label>
+                <label class="full">Caption <em>Optional</em><input name="caption" type="text" maxlength="255"></label>
+                <label class="full photo-pick">Photo
+                    <input name="photo" type="file" accept="image/jpeg,image/png,image/webp" required>
+                    <span class="photo-preview" data-photo-preview hidden><img alt=""><small></small></span>
+                </label>
+            </fieldset>
+            <div class="modal-actions">
+                <button type="button" class="secondary" data-close>Close</button>
+                <button type="submit" class="primary">Upload photo</button>
+            </div>
+            <p class="form-result" data-result role="status"></p>
+        </form>
+    </dialog>
+
+    <dialog id="crop-dialog" class="modal">
+        <form class="stack-form" id="crop-form" method="dialog" novalidate>
+            <h2>Add a crop</h2>
+            <p class="muted">The crop starts hidden from buyers. You can add stock, price and a calendar afterwards.</p>
+            <label>Crop type<select name="crop_type_id" required></select></label>
+            <label>Title<input name="title" type="text" maxlength="255" required placeholder="e.g. Fresh Tomatoes"></label>
+            <label>Batch number <em>Optional</em><input name="batch_number" type="text" maxlength="255"></label>
+            <div class="modal-actions">
+                <button type="button" class="secondary" data-close>Cancel</button>
+                <button type="submit" class="primary">Add crop</button>
+            </div>
+            <p class="form-result" data-result role="status"></p>
+        </form>
+    </dialog>
+
+    <dialog id="calendar-dialog" class="modal">
+        <form class="stack-form" id="calendar-form" method="dialog" novalidate>
+            <h2 id="calendar-title">Crop calendar</h2>
+            <fieldset><legend>Land preparation</legend>
+                <label>Start<input type="date" name="land_preparation_start"></label>
+                <label>End<input type="date" name="land_preparation_end"></label>
+            </fieldset>
+            <fieldset><legend>Planting</legend>
+                <label>Start<input type="date" name="planting_start"></label>
+                <label>End<input type="date" name="planting_end"></label>
+            </fieldset>
+            <fieldset><legend>Harvesting</legend>
+                <label>Start<input type="date" name="harvesting_start"></label>
+                <label>End<input type="date" name="harvesting_end"></label>
+            </fieldset>
+            <label>Packing duration (days) <em>Optional</em><input type="number" name="packing_duration_days" min="0" max="32767" step="1"></label>
+            <label>Expected quantity (kg) <em>Optional</em><input type="number" name="expected_quantity_kg" min="0" max="9999999999.99" step="0.01"></label>
+            <label>Delivery date <em>Optional</em><input type="date" name="delivery_date"></label>
+            <div class="modal-actions">
+                <button type="button" class="secondary" data-close>Cancel</button>
+                <button type="submit" class="primary">Save calendar</button>
+            </div>
+            <p class="form-result" data-result role="status"></p>
+        </form>
+    </dialog>
+
+    <nav class="bottombar" aria-label="Main">
+        <a href="#home" data-view="home"><svg viewBox="0 0 24 24"><path d="M3 11 12 3l9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Home</span></a>
+        <a href="#farms" data-view="farms"><svg viewBox="0 0 24 24"><path d="M3 20h18M5 20V9l7-5 7 5v11M9 20v-6h6v6"/></svg><span>Farms</span></a>
+        <a href="#profile" data-view="profile"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg><span>Profile</span></a>
+    </nav>
+    <script src="{% url 'farmer_web_map_asset' asset='maplibre-gl.js' %}" defer></script>
+    <script src="{% static 'dashboard/region3_picker.js' %}" defer></script>
+    <script src="{% static 'farmers/portal.js' %}"></script>
+    <script src="{% static 'farmers/dashboard_web.js' %}" defer></script>
+</body>
+</html>

@@ -24,6 +24,8 @@ class Farm(models.Model):
     farm_size_hectares = models.DecimalField(
         max_digits=10, decimal_places=2, null=True, blank=True
     )
+    farm_name = models.CharField(max_length=100, null=True, blank=True)
+    photo_storage_key = models.CharField(max_length=255, null=True, blank=True)
     deleted_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
@@ -62,6 +64,7 @@ class Crop(models.Model):
         max_digits=12, decimal_places=2, null=True, blank=True
     )
     crop_image_url = models.CharField(max_length=500, null=True, blank=True)
+    image_storage_key = models.CharField(max_length=255, null=True, blank=True)
     harvested_at = models.DateTimeField(null=True, blank=True)
     expires_at = models.DateTimeField(null=True, blank=True)
     deleted_at = models.DateTimeField(null=True, blank=True)
@@ -69,6 +72,32 @@ class Crop(models.Model):
     class Meta:
         managed = True
         db_table = "CROPS"
+
+
+class CropStagePhoto(models.Model):
+    class Stage(models.TextChoices):
+        LAND_PREPARATION = "land_preparation", "Land preparation"
+        PLANTING = "planting", "Planting"
+        GROWING = "growing", "Growing"
+        HARVESTING = "harvesting", "Harvesting"
+        PACKING = "packing", "Packing"
+
+    photo_id = models.AutoField(primary_key=True)
+    crop = models.ForeignKey(
+        Crop, on_delete=models.CASCADE, related_name="stage_photos"
+    )
+    stage = models.CharField(max_length=20, choices=Stage.choices)
+    taken_on = models.DateField()
+    caption = models.CharField(max_length=255, blank=True, default="")
+    storage_key = models.CharField(max_length=255)
+    content_type = models.CharField(max_length=100)
+    file_size = models.IntegerField()
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "CROP_STAGE_PHOTOS"
+        ordering = ("taken_on", "photo_id")
+        indexes = [models.Index(fields=["crop", "stage"], name="stage_photo_crop_stage")]
 
 
 class CropOperatingExpense(models.Model):
@@ -333,6 +362,7 @@ class FarmerAdminAuditEvent(models.Model):
         REJECTED = "rejected", "Rejected request"
         CODE_ISSUED = "code_issued", "Code issued"
         CODE_MAILED = "code_mailed", "Code mailed"
+        CODE_REISSUED = "code_reissued", "Code reissued"
         MANUALLY_VERIFIED = "manually_verified", "Manually verified"
 
     event_id = models.AutoField(primary_key=True)

@@ -1,3 +1,15 @@
+# Farmer registration preview
+
+The farmer registration test page is available at
+`/users/frontend_access/farmers/`. Address fields use the Region III dropdowns
+and a confirmed map pin (same picker as the staff simulator), and "Validate
+details" checks both addresses server-side. It does not create accounts, upload
+documents, or connect to Cloudflare R2; document uploads are disabled.
+
+The map tiles, fonts, library and pin lookup are served publicly under
+`/users/frontend_access/farmers/map/` (no login, no rate limiting yet). They
+need the same local setup as the simulator (`npm ci` and
+`python manage.py prepare_simulator_assets`, about 490 MB of tile data).
 
 # Dashboard reference filters
 
@@ -52,6 +64,13 @@ explicitly if the assets cannot be downloaded or validated. The assets live in
 the build filesystem, not Git; future builds must prepare them again when they
 are absent. Map data is OpenStreetMap contributors' data under the Open Database
 License; the map displays the attribution.
+
+Web registration postal codes come from the kon2raya24/ph-postal dataset, which
+is derived from GeoNames postal codes (CC BY 4.0, https://www.geonames.org/).
+`dashboard/static/dashboard/region3_postal_codes.json` covers 124 of the 130
+Region III cities; the other six (Carranglan, General Mamerto Natividad,
+Science City of Muñoz, Talugtug, Angeles City, Olongapo City) must be entered
+manually and are checked only for a 4-digit format.
 
 After deployment, sign in as an authorized dashboard manager and click the
 Farmers, Bulk Buyers, or Logistics page title to open its simulator. The banner

@@ -223,7 +223,7 @@ def farmer_detail(request, user_id):
                 "crops",
                 queryset=Crop.objects.filter(deleted_at__isnull=True)
                 .select_related("crop_type")
-                .prefetch_related("calendars")
+                .prefetch_related("calendars", "stage_photos")
                 .order_by("crop_id"),
                 to_attr="active_crops",
             )

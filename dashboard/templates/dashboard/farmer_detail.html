@@ -173,7 +173,7 @@
                                 {% for farm in farms %}
                                     <tr>
                                         <td>{{ farm.farm_id }}</td>
-                                        <td>{{ farm.farm_size_hectares|default:"-" }} ha</td>
+                                        <td>{% if farm.farm_name %}{{ farm.farm_name }}<br>{% endif %}{{ farm.farm_size_hectares|default:"-" }} ha{% if farm.photo_storage_key %}<br><a href="{% url 'dashboard_farmer_photo' 'farm' farm.farm_id %}" target="_blank" rel="noopener">Farm photo</a>{% endif %}</td>
                                         <td>{% if farm.address %}{{ farm.address.street_address }}, {{ farm.address.barangay }}, {{ farm.address.municipality_city }}, {{ farm.address.province }} {{ farm.address.postal_code }}, {{ farm.address.country }}{% if farm.address.gps_coordinates %} ({{ farm.address.gps_coordinates }}){% endif %}{% else %}-{% endif %}</td>
                                         <td>{{ farm.active_crop_count }}</td>
                                         <td>{% if farm.deleted_at %}Archived{% else %}Active{% endif %}</td>
@@ -183,7 +183,7 @@
                                             <td colspan="5">
                                                 <table class="crop-table">
                                                     <thead>
-                                                        <tr><th>Crop</th><th>Batch</th><th>Stock (kg)</th><th>Calendar Stage</th></tr>
+                                                        <tr><th>Crop</th><th>Batch</th><th>Stock (kg)</th><th>Calendar Stage</th><th>Photos</th></tr>
                                                     </thead>
                                                     <tbody>
                                                         {% for crop in farm.active_crops %}
@@ -192,6 +192,11 @@
                                                                 <td>{{ crop.batch_number|default:"-" }}</td>
                                                                 <td>{% if crop.show_stock %}{{ crop.available_stock_kg|default:"-" }}{% else %}-{% endif %}</td>
                                                                 <td><span class="stage">{{ crop.stage }}</span></td>
+                                                                <td>
+                                                                    {% if crop.image_storage_key %}<a href="{% url 'dashboard_farmer_photo' 'crop' crop.crop_id %}" target="_blank" rel="noopener">Crop photo</a>{% endif %}
+                                                                    {% for photo in crop.stage_photos.all %}<a href="{% url 'dashboard_farmer_photo' 'stage' photo.photo_id %}" target="_blank" rel="noopener" title="{{ photo.caption }}">{{ photo.get_stage_display }} {{ photo.taken_on|date:"M j, Y" }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}
+                                                                    {% if not crop.image_storage_key and not crop.stage_photos.all %}-{% endif %}
+                                                                </td>
                                                             </tr>
                                                         {% endfor %}
                                                     </tbody>

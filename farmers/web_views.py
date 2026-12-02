@@ -1,0 +1,93 @@
+import json
+import re
+
+from django.http import JsonResponse
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_GET, require_POST
+
+from dashboard.map_data import (
+    map_asset_response,
+    map_glyph_response,
+    map_lookup_response,
+    map_tile_response,
+)
+from dashboard.region3 import ADDRESS_FIELDS, postal_code_for, validate_address
+
+ADDRESS_NAMES = ("personal_address", "farm_address")
+
+
+@never_cache
+@require_GET
+def map_asset(request, asset):
+    return map_asset_response(asset)
+
+
+@never_cache
+@require_GET
+def map_glyph(request, fontstack, glyph_range):
+    return map_glyph_response(fontstack, glyph_range)
+
+
+@never_cache
+@require_GET
+def map_tile(request, zoom, x, y):
+    return map_tile_response(zoom, x, y)
+
+
+@never_cache
+@require_POST
+def map_lookup(request):
+    return map_lookup_response(request)
+
+
+def normalized_address(address):
+    if not isinstance(address, dict):
+        return address
+    return {
+        field: value.strip() if isinstance(value, str) else value
+        for field, value in address.items()
+        if field in ADDRESS_FIELDS
+    }
+
+
+def check_address(address):
+    """validate_address plus the web form's pin and postal code rules."""
+    if isinstance(address, dict):
+        gps = address.get("gps_coordinates")
+        if not isinstance(gps, str) or not gps.strip():
+            return (
+                'You have not clicked "Confirm pin" yet. Place the pin on the map '
+                'and click "Confirm pin" to save the GPS coordinates.'
+            )
+    error = validate_address(address)
+    if error:
+        return error
+    postal_code = address["postal_code"]
+    expected = postal_code_for(address["province"], address["municipality_city"])
+    if expected is not None:
+        if postal_code != expected:
+            return f"The postal code for {address['municipality_city']} is {expected}."
+    elif not re.fullmatch(r"\d{4}", postal_code):
+        return "Enter the 4-digit postal code."
+    return None
+
+
+@never_cache
+@require_POST
+def address_check(request):
+    """Validate registration addresses against the Region III catalogue and pin."""
+    try:
+        payload = json.loads(request.body)
+    except UnicodeDecodeError, json.JSONDecodeError:
+        return JsonResponse({"detail": "Provide a JSON object."}, status=400)
+    if not isinstance(payload, dict):
+        return JsonResponse({"detail": "Provide a JSON object."}, status=400)
+    addresses = {name: normalized_address(payload.get(name)) for name in ADDRESS_NAMES}
+    errors = {
+        name: [error]
+        for name, address in addresses.items()
+        if (error := check_address(address))
+    }
+    if errors:
+        return JsonResponse(errors, status=400)
+    return JsonResponse({"valid": True, **addresses})

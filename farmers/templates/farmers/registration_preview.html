@@ -1,0 +1,139 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Farmer registration | Farm to Home</title>
+    <link rel="stylesheet" href="{% static 'farmers/registration_preview.css' %}">
+    <link rel="stylesheet" href="{% url 'farmer_web_map_asset' asset='maplibre-gl.css' %}">
+</head>
+<body>
+    <header class="site-header">
+        <div class="brand">
+            <span class="brand-mark" aria-hidden="true">
+                <svg viewBox="0 0 32 32" fill="none">
+                    <path d="M25 6C15 6 8 10 8 18c0 3 2 5 5 5 8 0 12-7 12-17Z" fill="currentColor"/>
+                    <path d="M7 26c3-7 7-11 13-14" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
+                </svg>
+            </span>
+            <span>Farm <span class="brand-accent">to</span> Home <small>FARMER PORTAL</small></span>
+        </div>
+        <span class="header-note">Farmer registration &middot; <a href="{% url 'farmer_web_login' %}">Already registered? Sign in</a></span>
+    </header>
+
+    <div class="preview-banner" role="note">
+        <strong>Testing page.</strong> Address entry is checked against the Region III catalogue. Submitting creates a real account in this environment's database and uploads your documents to private storage.
+    </div>
+
+    <main class="layout" data-region3-root
+          data-locations-url="{% static 'dashboard/region3_locations.json' %}"
+          data-tile-url="{% url 'farmer_web_map_tile' zoom=0 x=0 y=0 %}"
+          data-glyph-url="{% url 'farmer_web_map_glyph' fontstack='FONTSTACK' glyph_range='RANGE.pbf' %}"
+          data-lookup-url="{% url 'farmer_web_map_lookup' %}"
+          data-address-check-url="{% url 'farmer_web_address_check' %}"
+          data-postal-url="{% static 'dashboard/region3_postal_codes.json' %}"
+          data-upload-urls-url="/api/farmers/v2/register/upload-urls/"
+          data-login-url="{% url 'farmer_web_login' %}"
+          data-register-url="/api/farmers/v2/register/">
+        <aside class="intro">
+            <div class="intro-content">
+                <span class="eyebrow"><span aria-hidden="true">&#9679;</span> GROW WITH US</span>
+                <h1>From your farm<br>to more homes.</h1>
+                <p>Join Farm to Home and bring your farm, crops, and growing plans together in one place.</p>
+                <div class="journey">
+                    <h2>Getting started</h2>
+                    <ol>
+                        <li><span>01</span><div><strong>Tell us about yourself</strong><small>Account and farmer details</small></div></li>
+                        <li><span>02</span><div><strong>Add your first farm</strong><small>Farm details and documents</small></div></li>
+                        <li><span>03</span><div><strong>Verify your account</strong><small>Staff review and mailed code</small></div></li>
+                    </ol>
+                </div>
+            </div>
+            <div class="intro-footer">Built for the people who grow our food.</div>
+        </aside>
+
+        <section class="registration" aria-labelledby="registration-title">
+            <div class="registration-heading">
+                <div>
+                    <p class="section-kicker">FARMER REGISTRATION</p>
+                    <h2 id="registration-title">Let's get you growing.</h2>
+                    <p>Start with your details and your first farm.</p>
+                </div>
+                <span class="preview-tag">PREVIEW</span>
+            </div>
+            <div class="progress" aria-hidden="true"><span></span><span></span><span></span></div>
+
+            <form id="registration-form" method="post" action="#" novalidate>
+                {% csrf_token %}
+                <section class="form-section" aria-labelledby="account-title">
+                    <div class="section-title"><span>01</span><div><h3 id="account-title">Account details</h3><p>Set up your farmer account.</p></div></div>
+                    <div class="fields two-columns">
+                        <label>Username<input type="text" name="username" required maxlength="150" pattern="[A-Za-z0-9_.\-]+" autocomplete="username" placeholder="Choose a username"></label>
+                        <label>Phone number<input type="tel" name="phone_number" required pattern="\+?[0-9\s().\-]{7,25}" autocomplete="tel" placeholder="+63"></label>
+                        <label class="wide">Password
+                            <span class="password-field"><input type="password" name="password" required minlength="8" maxlength="128" autocomplete="new-password" placeholder="Create a password"><button type="button" class="toggle-password" data-toggle-password aria-pressed="false">Show</button></span>
+                        </label>
+                        <label class="wide">Confirm password
+                            <span class="password-field"><input type="password" name="password_confirm" required maxlength="128" autocomplete="new-password" placeholder="Enter the password again"><button type="button" class="toggle-password" data-toggle-password aria-pressed="false">Show</button></span>
+                            <small class="field-hint" data-password-match role="status"></small>
+                        </label>
+                    </div>
+                </section>
+
+                <section class="form-section" aria-labelledby="farmer-title">
+                    <div class="section-title"><span>02</span><div><h3 id="farmer-title">Farmer details</h3><p>Help us understand who you are.</p></div></div>
+                    <div class="fields three-columns">
+                        <label>First name<input type="text" name="first_name" required maxlength="255" placeholder="First name"></label>
+                        <label>Middle name <em>Optional</em><input type="text" name="middle_name" maxlength="255" placeholder="Middle name"></label>
+                        <label>Last name<input type="text" name="last_name" required maxlength="255" placeholder="Last name"></label>
+                    </div>
+                    <h4>Place of residence</h4>
+                    <div class="fields three-columns">
+                        <label>Region<input type="text" value="Region III" readonly></label>
+                        <label>House number<input type="text" name="personal_house_number" required maxlength="30" placeholder="House number"></label>
+                        <label>Street<input type="text" name="personal_street_address" required maxlength="220" placeholder="Street"></label>
+                        <label>Postal code<input type="text" name="personal_postal_code" required maxlength="4" inputmode="numeric" pattern="[0-9]{4}" placeholder="Set from the map or city"></label>
+                        <label>Country<input type="text" name="personal_country" value="Philippines" readonly></label>
+                    </div>
+                    {% include "dashboard/region3_picker.html" with prefix="personal_" required=True %}
+                </section>
+
+                <section class="form-section" aria-labelledby="farm-title">
+                    <div class="section-title"><span>03</span><div><h3 id="farm-title">Your first farm</h3><p>Tell us about your farming capacity.</p></div></div>
+                    <div class="fields three-columns">
+                        <label>Farm size
+                            <span class="size-field"><input type="number" name="farm_size" required min="0.01" max="9999999999.99" step="any" inputmode="decimal" placeholder="e.g. 2.5"><select name="farm_size_unit" aria-label="Farm size unit"><option value="hectare">Hectares</option><option value="square_meter">Square meters</option><option value="square_yard">Square yards</option></select></span>
+                            <small class="field-hint" data-size-hint role="status">Allowed: 0.1 to 1,000 hectares.</small>
+                        </label>
+                        <label>Region<input type="text" value="Region III" readonly></label>
+                        <label>House number <em>Optional</em><input type="text" name="farm_house_number" maxlength="30" placeholder="House number"></label>
+                        <label>Street<input type="text" name="farm_street_address" required maxlength="220" placeholder="Street"></label>
+                        <label>Postal code<input type="text" name="farm_postal_code" required maxlength="4" inputmode="numeric" pattern="[0-9]{4}" placeholder="Set from the map or city"></label>
+                        <label>Country<input type="text" name="farm_country" value="Philippines" readonly></label>
+                    </div>
+                    {% include "dashboard/region3_picker.html" with prefix="farm_" required=True %}
+                </section>
+
+                <section class="form-section" aria-labelledby="documents-title">
+                    <div class="section-title"><span>04</span><div><h3 id="documents-title">Verification documents</h3><p>Provide the documents needed for staff review.</p></div></div>
+                    <div class="document-grid">
+                        <label class="upload"><span aria-hidden="true">&#8593;</span><strong>Profile photo</strong><small data-file-name>Upload a clear photo of your face (JPG or PNG)</small><img class="preview" alt="" hidden data-preview><input type="file" name="doc_profile_photo" data-doc-type="Profile_Photo" accept="image/jpeg,image/png" required></label>
+                        <label class="upload"><span aria-hidden="true">&#8593;</span><strong>Utility bill</strong><small data-file-name>Upload JPG, PNG or PDF</small><img class="preview" alt="" hidden data-preview><input type="file" name="doc_utility" data-doc-type="Utility Bills" accept="image/jpeg,image/png,application/pdf" required></label>
+                        <label class="upload"><span aria-hidden="true">&#8593;</span><strong>Valid ID</strong><small data-file-name>Upload JPG, PNG or PDF</small><img class="preview" alt="" hidden data-preview><input type="file" name="doc_valid_id" data-doc-type="Valid_ID" accept="image/jpeg,image/png,application/pdf" required></label>
+                        <label class="upload"><span aria-hidden="true">&#8593;</span><strong>Owner address</strong><small data-file-name>Upload JPG, PNG or PDF</small><img class="preview" alt="" hidden data-preview><input type="file" name="doc_owner_address" data-doc-type="Owner_Address" accept="image/jpeg,image/png,application/pdf" required></label>
+                        <label class="upload"><span aria-hidden="true">&#8593;</span><strong>Farm ownership</strong><small data-file-name>Upload JPG, PNG or PDF</small><img class="preview" alt="" hidden data-preview><input type="file" name="doc_farm_ownership" data-doc-type="Farm_Ownership" accept="image/jpeg,image/png,application/pdf" required></label>
+                    </div>
+                    <div class="notice"><span aria-hidden="true">i</span><p>After staff review, your verification code will be mailed to you. You can sign in once your account is verified.</p></div>
+                </section>
+                <button class="submit-button" type="submit" id="submit-button">Complete registration <span aria-hidden="true">&rarr;</span></button>
+                <p class="form-result" id="form-result" role="status"></p>
+            </form>
+            <p class="footer-note">Documents are stored privately and reviewed by staff only.</p>
+        </section>
+    </main>
+    <script src="{% url 'farmer_web_map_asset' asset='maplibre-gl.js' %}" defer></script>
+    <script src="{% static 'dashboard/region3_picker.js' %}" defer></script>
+    <script src="{% static 'farmers/registration_web.js' %}" defer></script>
+</body>
+</html>

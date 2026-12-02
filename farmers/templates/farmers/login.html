@@ -1,0 +1,44 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Sign in | Farm to Home</title>
+    <link rel="stylesheet" href="{% static 'farmers/farmer_portal.css' %}">
+</head>
+<body class="auth-page">
+    <main class="auth-card" data-login-url="/api/farmers/login/" data-verify-url="/api/farmers/verify-code/" data-dashboard-url="{% url 'farmer_web_dashboard' %}">
+        <div class="brand">
+            <span class="brand-mark" aria-hidden="true">
+                <svg viewBox="0 0 32 32" fill="none"><path d="M25 6C15 6 8 10 8 18c0 3 2 5 5 5 8 0 12-7 12-17Z" fill="currentColor"/><path d="M7 26c3-7 7-11 13-14" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>
+            </span>
+            <span>Farm <span class="brand-accent">to</span> Home <small>FARMER PORTAL</small></span>
+        </div>
+
+        <form id="login-form" novalidate>
+            <h1>Welcome back</h1>
+            <p class="lead">Sign in to manage your farms and crops.</p>
+            <label>Username<input type="text" name="username" required maxlength="150" autocomplete="username"></label>
+            <label>Password
+                <span class="password-field"><input type="password" name="password" required maxlength="128" autocomplete="current-password"><button type="button" class="toggle-password" data-toggle-password aria-pressed="false">Show</button></span>
+            </label>
+            <button class="primary" type="submit">Sign in</button>
+            <p class="form-result" data-result role="status"></p>
+            <p class="alt">New to Farm to Home? <a href="{% url 'farmer_registration_preview' %}">Register as a farmer</a></p>
+        </form>
+
+        <form id="verify-form" hidden novalidate>
+            <h1>Verify your account</h1>
+            <p class="lead">Your account is approved once staff mail you an 8-character verification code. Enter it with your registered phone number.</p>
+            <label>Phone number<input type="tel" name="phone_number" required maxlength="25" autocomplete="tel" placeholder="+63"></label>
+            <label>Verification code<input type="text" name="verification_code" required maxlength="8" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false"></label>
+            <button class="primary" type="submit">Verify and sign in</button>
+            <button class="link" type="button" data-back>Back to sign in</button>
+            <p class="form-result" data-result role="status"></p>
+        </form>
+    </main>
+    <script src="{% static 'farmers/portal.js' %}"></script>
+    <script src="{% static 'farmers/login_web.js' %}"></script>
+</body>
+</html>

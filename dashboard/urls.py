@@ -25,6 +25,8 @@ from .views import (
     farmer_code_request_detail,
     farmer_code_requests,
     farmer_delete,
+    farmer_document_view,
+    farmer_photo_view,
     farmers_dashboard,
     logistics_dashboard,
 )
@@ -109,6 +111,16 @@ urlpatterns = [
         name="dashboard_account_code_request_detail",
     ),
     path("dashboard/", dashboard_users, name="dashboard_users"),
+    path(
+        "dashboard/farmer-documents/<int:doc_id>/",
+        farmer_document_view,
+        name="dashboard_farmer_document",
+    ),
+    path(
+        "dashboard/farmer-photos/<str:kind>/<int:object_id>/",
+        farmer_photo_view,
+        name="dashboard_farmer_photo",
+    ),
     path("dashboard/audit-logs/", dashboard_audit_logs, name="dashboard_audit_logs"),
     path("dashboard/reports/", dashboard_reports, name="dashboard_reports"),
     path(

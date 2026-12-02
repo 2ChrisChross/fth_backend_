@@ -1,0 +1,35 @@
+from django.urls import path
+from django.views.generic import TemplateView
+
+from . import web_views
+
+urlpatterns = [
+    path(
+        "",
+        TemplateView.as_view(template_name="farmers/registration_preview.html"),
+        name="farmer_registration_preview",
+    ),
+    path("address-check/", web_views.address_check, name="farmer_web_address_check"),
+    path(
+        "login/",
+        TemplateView.as_view(template_name="farmers/login.html"),
+        name="farmer_web_login",
+    ),
+    path(
+        "dashboard/",
+        TemplateView.as_view(template_name="farmers/dashboard.html"),
+        name="farmer_web_dashboard",
+    ),
+    path("map/assets/<str:asset>", web_views.map_asset, name="farmer_web_map_asset"),
+    path(
+        "map/glyphs/<str:fontstack>/<str:glyph_range>",
+        web_views.map_glyph,
+        name="farmer_web_map_glyph",
+    ),
+    path(
+        "map/tiles/<int:zoom>/<int:x>/<int:y>.pbf",
+        web_views.map_tile,
+        name="farmer_web_map_tile",
+    ),
+    path("map/lookup/", web_views.map_lookup, name="farmer_web_map_lookup"),
+]
