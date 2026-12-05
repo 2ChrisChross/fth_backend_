@@ -62,6 +62,7 @@ class FarmerTokenRefreshView(TokenRefreshView):
 
 
 @api_view(["POST"])
+@authentication_classes([])
 @permission_classes([AllowAny])
 def login_user(request):
     serializer = FarmerLoginSerializer(data=request.data)
@@ -219,6 +220,7 @@ def request_farmer_code(request):
 
 
 @api_view(["POST"])
+@authentication_classes([])
 @permission_classes([AllowAny])
 def verify_user_code(request):
     serializer = FarmerCodeRecoverySerializer(data=request.data)

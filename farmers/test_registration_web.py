@@ -1,13 +1,26 @@
 import json
+from types import SimpleNamespace
 
 from django.contrib.staticfiles import finders
 from django.test import Client, SimpleTestCase
 from django.urls import reverse
+from rest_framework.test import APIRequestFactory
 
 from dashboard.test_region3 import BALER
 
 
 class FarmerRegistrationWebTests(SimpleTestCase):
+    def test_public_login_and_verification_ignore_staff_session(self):
+        from farmers.views import login_user, verify_user_code
+
+        factory = APIRequestFactory(enforce_csrf_checks=True)
+        for view in (login_user, verify_user_code):
+            with self.subTest(view=view.__name__):
+                request = factory.post("/", {}, format="json")
+                request.user = SimpleNamespace(is_active=True, is_authenticated=True)
+                response = view(request)
+                self.assertEqual(response.status_code, 400, response.data)
+
     def post_check(self, payload, client=None):
         return (client or self.client).post(
             reverse("farmer_web_address_check"),
