@@ -27,6 +27,7 @@ from farmers.workflows import (
 from logistics.models import Vehicle
 from shared.audit import log_staff_audit_change
 from shared.models import AuditLog, ElectronicDocument, PhoneNumber
+from shared.registration import resolve_enum_order_id
 
 from .farmer_views import dashboard_user_delete
 from .filters import DashboardFilterForm
@@ -304,9 +305,13 @@ def farmer_code_request_detail(request, request_id):
 @dashboard_permission_required("farmers.view_farmer_applications")
 def farmer_document_view(request, doc_id):
     """Send staff to a short-lived private link for one stored document."""
+    role_id = resolve_enum_order_id("role", "Farmer")
+    if role_id is None:
+        raise Http404
     document = get_object_or_404(
         ElectronicDocument,
         doc_id=doc_id,
+        user__role=role_id,
         storage_key__isnull=False,
         date_time_deleted__isnull=True,
     )

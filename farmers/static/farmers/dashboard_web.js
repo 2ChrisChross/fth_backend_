@@ -3,7 +3,7 @@
 
     const SQUARE_METERS = {hectare: 10000, square_meter: 1, square_yard: 0.83612736};
     const UNIT_NAMES = {hectare: "ha", square_meter: "m²", square_yard: "sq yd"};
-    const VIEWS = ["home", "farms", "profile"];
+    const VIEWS = ["home", "farms", "messages", "profile"];
     const CALENDAR_DATES = [
         "land_preparation_start", "land_preparation_end",
         "planting_start", "planting_end",
@@ -23,6 +23,11 @@
     const farmForm = document.getElementById("farm-form");
     const photosDialog = document.getElementById("photos-dialog");
     const photosForm = document.getElementById("photos-form");
+    const expensesDialog = document.getElementById("expenses-dialog");
+    const expenseForm = document.getElementById("expense-form");
+    const expensesList = document.getElementById("expenses-list");
+    const expensesResult = document.getElementById("expenses-result");
+    const expensesRetry = document.getElementById("expenses-retry");
     const photoInput = document.getElementById("photo-input");
     const SIZE_NAMES = {hectare: "hectares", square_meter: "square meters", square_yard: "square yards"};
     let profile = null;
@@ -62,6 +67,29 @@
             if (active) link.setAttribute("aria-current", "page");
             else link.removeAttribute("aria-current");
         });
+        if (name === "messages") {
+            window.messaging.refresh();
+            loadMessageContacts().catch((error) => showBanner(error.message));
+        }
+    }
+
+    async function loadMessageContacts() {
+        const orders = await portal.api("/api/farmers/orders/");
+        if (!orders.ok) throw new Error("Could not load message contacts.");
+        const contacts = document.getElementById("message-contacts");
+        contacts.replaceChildren();
+        if (!orders.data.length) contacts.append(node("p", "No order contacts yet."));
+        orders.data.forEach((order) => {
+            const row = node("p", `Order #${order.order_id} `);
+            [[order.buyer_id, "Message buyer"], [order.delivery_manager_id, "Message logistics"]].forEach(([id, label]) => {
+                if (!id) return;
+                const button = node("button", label, "secondary small");
+                button.type = "button";
+                button.addEventListener("click", () => window.messaging.start(id).catch((error) => showBanner(error.message)));
+                row.append(button);
+            });
+            contacts.append(row);
+        });
     }
 
     function renderHome() {
@@ -69,7 +97,12 @@
         document.getElementById("verified-tick").hidden = profile.is_verified !== 1;
     }
 
-    const state = {farms: [], listings: [], calendars: {}, cropTypes: null};
+    const state = {farms: [], listings: [], calendars: {}, pricing: {}, cropTypes: null};
+
+    function localDate() {
+        const now = new Date();
+        return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    }
 
     function formatDate(value) {
         if (!value) return "Not set";
@@ -163,6 +196,103 @@
         window.scrollTo({top: 0, behavior: "smooth"});
     }
 
+    function validPricing(data, listingId) {
+        if (!data || data.listing_id !== listingId ||
+            typeof data.markup_per_kg !== "string" ||
+            !/^\d+\.\d{2}$/.test(data.markup_per_kg)) return false;
+        if (data.unavailable_reason === "no_expenses" || data.unavailable_reason === "missing_quantity") {
+            return data.suggested_price_per_kg === null;
+        }
+        return data.unavailable_reason === null &&
+            typeof data.suggested_price_per_kg === "string" &&
+            /^\d+\.\d{2}$/.test(data.suggested_price_per_kg);
+    }
+
+    function priceSuggestion(listing) {
+        const section = node("section", null, "price-suggestion");
+        const label = node("p", null, "suggested-price");
+        label.setAttribute("role", "status");
+        const status = node("p", "Saved to your account; the listing price is unchanged.", "field-hint");
+        const form = node("form", null, "markup-form");
+        const inputLabel = node("label", "Markup per kg (₱)");
+        const input = document.createElement("input");
+        input.type = "number";
+        input.min = "0";
+        input.max = "9999999999.99";
+        input.step = "0.01";
+        input.required = true;
+        input.setAttribute("inputmode", "decimal");
+        inputLabel.append(input);
+        const save = node("button", "Save markup", "secondary small");
+        save.type = "submit";
+        form.append(inputLabel, save);
+        function updatePrice() {
+            const pricing = state.pricing[listing.listing_id];
+            input.disabled = !pricing;
+            save.disabled = !pricing;
+            if (!pricing) {
+                input.value = "";
+                label.textContent = "Suggested price unavailable: could not load pricing. Refresh the page to retry.";
+            } else if (pricing.unavailable_reason === "no_expenses") {
+                input.value = pricing.markup_per_kg;
+                label.textContent = "Add an operating expense to see a suggested price.";
+            } else if (pricing.unavailable_reason === "missing_quantity") {
+                input.value = pricing.markup_per_kg;
+                label.textContent = "Set an expected quantity greater than zero to see a suggested price.";
+            } else {
+                input.value = pricing.markup_per_kg;
+                const price = pricing.suggested_price_per_kg;
+                if (typeof price !== "string" || !/^\d+\.\d{2}$/.test(price)) {
+                    label.textContent = "Suggested price unavailable: invalid pricing data.";
+                } else {
+                    const [whole, cents] = price.split(".");
+                    label.textContent = `Suggested price: ₱${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",")}.${cents}/kg`;
+                }
+            }
+        }
+        form.addEventListener("submit", async (event) => {
+            event.preventDefault();
+            if (!form.reportValidity() || !/^\d+(?:\.\d{1,2})?$/.test(input.value)) {
+                status.textContent = "Enter a non-negative markup with up to two decimal places.";
+                status.className = "field-hint error";
+                return;
+            }
+            input.disabled = true;
+            save.disabled = true;
+            try {
+                const result = await portal.api(`/api/farmers/listings/${listing.listing_id}/pricing/`, {
+                    method: "PATCH",
+                    body: JSON.stringify({markup_per_kg: input.value}),
+                });
+                if (!result.ok) {
+                    status.textContent = failure(result);
+                    status.className = "field-hint error";
+                    return;
+                }
+                if (!validPricing(result.data, listing.listing_id)) {
+                    state.pricing[listing.listing_id] = null;
+                    updatePrice();
+                    status.textContent = "Markup was saved, but pricing could not be read. Refresh the page.";
+                    status.className = "field-hint error";
+                    return;
+                }
+                state.pricing[listing.listing_id] = result.data;
+                updatePrice();
+                status.textContent = "Markup saved to your account; listing price is unchanged.";
+                status.className = "field-hint";
+            } catch (error) {
+                status.textContent = "Could not save markup. Check your connection and try again.";
+                status.className = "field-hint error";
+            } finally {
+                input.disabled = !state.pricing[listing.listing_id];
+                save.disabled = !state.pricing[listing.listing_id];
+            }
+        });
+        updatePrice();
+        section.append(label, form, status);
+        return section;
+    }
+
     function cropCard(listing) {
         const card = node("div", null, "crop-card");
         const head = node("header");
@@ -190,10 +320,12 @@
         } else {
             card.append(node("p", "No crop calendar yet.", "muted"));
         }
+        card.append(priceSuggestion(listing));
         const row = node("div", null, "button-row");
         row.append(
             actionButton(calendarSet ? "Edit calendar" : "Add calendar", calendarSet ? "secondary small" : "primary small",
                 () => openCalendarDialog(listing, calendar)),
+            actionButton("Operating expenses", "secondary small", () => openExpensesDialog(listing)),
             actionButton(listing.image_url ? "Change crop photo" : "Add crop photo", "secondary small",
                 () => changePhoto(`/api/farmers/v2/crops/${listing.crop_id}/photo/`, "crop_photo")),
             actionButton("Growth photos", "secondary small", () => openPhotosDialog(listing)),
@@ -301,11 +433,20 @@
         if (!farms.ok || !listings.ok) throw new Error("data");
         state.farms = farms.data;
         state.listings = listings.data;
-        const calendars = await Promise.all(listings.data.map((listing) =>
-            portal.api(`/api/farmers/listings/${listing.listing_id}/calendar/`)));
+        const [calendars, pricing] = await Promise.all([
+            Promise.all(listings.data.map((listing) =>
+                portal.api(`/api/farmers/listings/${listing.listing_id}/calendar/`).catch(() => null))),
+            Promise.all(listings.data.map((listing) =>
+                portal.api(`/api/farmers/listings/${listing.listing_id}/pricing/`).catch(() => null))),
+        ]);
         state.calendars = {};
+        state.pricing = {};
         listings.data.forEach((listing, index) => {
-            if (calendars[index].ok) state.calendars[listing.listing_id] = calendars[index].data;
+            if (calendars[index] && calendars[index].ok) {
+                state.calendars[listing.listing_id] = calendars[index].data;
+            }
+            state.pricing[listing.listing_id] = pricing[index] && pricing[index].ok &&
+                validPricing(pricing[index].data, listing.listing_id) ? pricing[index].data : null;
         });
         renderFarms();
         renderCrops(state.listings);
@@ -367,6 +508,172 @@
             ? "Too many attempts. Wait a while and try again."
             : portal.flatten(result.data) || "Could not save your changes.";
     }
+
+    let expenseListing = null;
+    let editingExpense = null;
+    let expensesBusy = false;
+
+    function expenseMessage(message, ok) {
+        expensesResult.textContent = message;
+        expensesResult.className = `form-result ${ok ? "ok" : "error"}`;
+    }
+
+    function setExpenseBusy(busy) {
+        expensesBusy = busy;
+        expensesDialog.querySelectorAll("button, input").forEach((element) => {
+            element.disabled = busy;
+        });
+    }
+
+    function resetExpenseForm(expense = null) {
+        editingExpense = expense;
+        expenseForm.reset();
+        expenseForm.elements.tag.value = expense ? expense.tag : "";
+        expenseForm.elements.amount.value = expense ? expense.amount : "";
+        expenseForm.elements.expense_date.value = expense ? (expense.expense_date || "") : localDate();
+        expenseForm.elements.expense_date.required = !expense || Boolean(expense.expense_date);
+        document.getElementById("expense-date-hint").hidden = !expense || Boolean(expense.expense_date);
+        document.getElementById("expense-form-title").textContent = expense ? "Edit expense" : "Add expense";
+        document.getElementById("expense-save").textContent = expense ? "Save changes" : "Add expense";
+        document.getElementById("expense-cancel").hidden = !expense;
+    }
+
+    function expenseUrl() {
+        return `/api/farmers/listings/${expenseListing.listing_id}/expenses/`;
+    }
+
+    async function loadExpenses(savedMessage = "") {
+        expensesRetry.hidden = true;
+        let result;
+        try {
+            result = await portal.api(expenseUrl());
+        } catch (error) {
+            state.pricing[expenseListing.listing_id] = null;
+            renderFarms();
+            expensesList.replaceChildren();
+            expensesRetry.hidden = false;
+            expenseMessage(`${savedMessage}Could not load expenses. Check your connection and retry.`, false);
+            return false;
+        }
+        if (!result.ok || !Array.isArray(result.data)) {
+            state.pricing[expenseListing.listing_id] = null;
+            renderFarms();
+            expensesList.replaceChildren();
+            expensesRetry.hidden = false;
+            const detail = result.ok ? "The server returned invalid expense data." : failure(result);
+            expenseMessage(`${savedMessage}Could not load expenses: ${detail}`, false);
+            return false;
+        }
+        expensesList.replaceChildren();
+        if (!result.data.length) {
+            expensesList.append(node("p", "No expenses recorded yet.", "empty"));
+        }
+        result.data.forEach((expense) => {
+            const item = node("div", null, "expense-item");
+            const details = node("div");
+            details.append(
+                node("strong", expense.tag),
+                node("span", `₱${Number(expense.amount).toLocaleString("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2})} · ${expense.expense_date ? formatDate(expense.expense_date) : "Date not recorded"}`, "muted"),
+            );
+            const actions = node("div", null, "button-row");
+            actions.append(
+                actionButton("Edit", "secondary small", () => {
+                    resetExpenseForm(expense);
+                    expenseMessage("", true);
+                    expenseForm.elements.tag.focus();
+                }),
+                actionButton("Delete", "secondary small danger", () => deleteExpense(expense)),
+            );
+            item.append(details, actions);
+            expensesList.append(item);
+        });
+        try {
+            const pricing = await portal.api(`/api/farmers/listings/${expenseListing.listing_id}/pricing/`);
+            state.pricing[expenseListing.listing_id] = pricing.ok &&
+                validPricing(pricing.data, expenseListing.listing_id) ? pricing.data : null;
+        } catch (error) {
+            state.pricing[expenseListing.listing_id] = null;
+        }
+        renderFarms();
+        if (!state.pricing[expenseListing.listing_id]) {
+            expenseMessage(`${savedMessage}Could not refresh suggested pricing. Refresh the page to retry.`, false);
+            return false;
+        }
+        return true;
+    }
+
+    async function openExpensesDialog(listing) {
+        expenseListing = listing;
+        resetExpenseForm();
+        expenseMessage("", true);
+        document.getElementById("expenses-title").textContent =
+            `Operating expenses: ${listing.title || listing.crop_name || "Crop"}`;
+        expensesList.replaceChildren(node("p", "Loading expenses...", "muted"));
+        expensesDialog.showModal();
+        setExpenseBusy(true);
+        await loadExpenses();
+        setExpenseBusy(false);
+    }
+
+    async function deleteExpense(expense) {
+        if (!window.confirm("Delete this expense? This cannot be undone.")) return;
+        setExpenseBusy(true);
+        try {
+            const result = await portal.api(`${expenseUrl()}${expense.expense_id}/`, {method: "DELETE"});
+            if (!result.ok) {
+                expenseMessage(failure(result), false);
+                return;
+            }
+            if (editingExpense && editingExpense.expense_id === expense.expense_id) resetExpenseForm();
+            if (await loadExpenses("Expense deleted. ")) expenseMessage("Expense deleted.", true);
+        } catch (error) {
+            expenseMessage("Could not delete the expense. Check your connection and try again.", false);
+        } finally {
+            setExpenseBusy(false);
+        }
+    }
+
+    expensesDialog.addEventListener("cancel", (event) => {
+        if (expensesBusy) event.preventDefault();
+    });
+    document.getElementById("expense-cancel").addEventListener("click", () => {
+        resetExpenseForm();
+        expenseMessage("", true);
+    });
+    expensesRetry.addEventListener("click", async () => {
+        setExpenseBusy(true);
+        if (await loadExpenses()) expenseMessage("", true);
+        setExpenseBusy(false);
+    });
+    expenseForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        if (!expenseForm.reportValidity() || !expenseListing) return;
+        const body = {
+            tag: expenseForm.elements.tag.value.trim(),
+            amount: expenseForm.elements.amount.value,
+            expense_date: expenseForm.elements.expense_date.value || null,
+        };
+        if (!body.tag) {
+            expenseMessage("Enter a description for the expense.", false);
+            return;
+        }
+        const url = editingExpense ? `${expenseUrl()}${editingExpense.expense_id}/` : expenseUrl();
+        const method = editingExpense ? "PATCH" : "POST";
+        setExpenseBusy(true);
+        try {
+            const result = await portal.api(url, {method, body: JSON.stringify(body)});
+            if (!result.ok) {
+                expenseMessage(failure(result), false);
+                return;
+            }
+            resetExpenseForm();
+            if (await loadExpenses("Expense saved. ")) expenseMessage("Expense saved.", true);
+        } catch (error) {
+            expenseMessage("Could not save the expense. Check your connection and try again.", false);
+        } finally {
+            setExpenseBusy(false);
+        }
+    });
 
     personalForm.addEventListener("submit", (event) => {
         event.preventDefault();

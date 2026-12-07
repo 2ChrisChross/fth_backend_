@@ -5,12 +5,15 @@ from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db import DatabaseError, connection
 from django.db.models import Prefetch
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
 
 from businesses.models import BulkBuyer
+from farmers import r2
 from logistics.models import LogisticsCompany, Vehicle
+from shared.audit import log_staff_audit_change
 from shared.code_workflows import (
     AccountWorkflowConflict,
     AccountWorkflowValidationError,
@@ -19,7 +22,13 @@ from shared.code_workflows import (
     mark_account_code_mailed,
     review_account_code_request,
 )
-from shared.models import AccountCodeRequest, AuditLog, EmailAddress, PhoneNumber
+from shared.models import (
+    AccountCodeRequest,
+    AuditLog,
+    ElectronicDocument,
+    EmailAddress,
+    PhoneNumber,
+)
 
 from .permissions import (
     dashboard_navigation,
@@ -296,3 +305,38 @@ def account_code_request_detail(request, kind, request_id):
             "documents": documents,
         },
     )
+
+
+@never_cache
+@require_http_methods(["GET"])
+@dashboard_permission_required("farmers.view_farmer_code_requests")
+def account_document_view(request, kind, request_id, doc_id):
+    _kind_label(kind)
+    if not (
+        has_dashboard_permission(request.user, "farmers.review_farmer_code_requests")
+        and has_dashboard_permission(request.user, "farmers.view_farmer_applications")
+    ):
+        raise PermissionDenied
+    code_request = get_object_or_404(
+        AccountCodeRequest, request_id=request_id, kind=kind
+    )
+    document = get_object_or_404(
+        ElectronicDocument,
+        doc_id=doc_id,
+        user=code_request.user,
+        storage_key__isnull=False,
+        date_time_deleted__isnull=True,
+    )
+    try:
+        url = r2.presigned_view_url(document.storage_key)
+    except r2.R2NotConfigured:
+        return HttpResponse("Document storage is not configured.", status=503)
+    log_staff_audit_change(
+        staff_user=request.user,
+        user=document.user,
+        action_type="DOCUMENT_VIEWED",
+        target_table="ELECTRONIC_DOCUMENTS",
+        target_id=document.doc_id,
+        request=request,
+    )
+    return redirect(url)

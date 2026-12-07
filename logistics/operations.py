@@ -220,6 +220,11 @@ class DeliveriesView(LogisticsView):
                     "trip_id": assignment.trip_id,
                     "delivery_date": assignment.order.delivery_date,
                     "reservation_status": assignment.order.reservation.status,
+                    "buyer_id": assignment.order.buyer_id,
+                    "farmer_id": (
+                        assignment.order.reservation.crop.farm.user_id
+                        if assignment.order.reservation.crop.farm else None
+                    ),
                     "pickup_address": address_data(
                         assignment.order.reservation.pickup_address
                     ),

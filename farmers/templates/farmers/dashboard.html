@@ -6,6 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Dashboard | Farm to Home</title>
     <link rel="stylesheet" href="{% static 'farmers/farmer_portal.css' %}">
+    <link rel="stylesheet" href="{% static 'businesses/buyer.css' %}">
     <link rel="stylesheet" href="{% url 'farmer_web_map_asset' asset='maplibre-gl.css' %}">
 </head>
 <body class="dash" data-login-url="{% url 'farmer_web_login' %}">
@@ -19,6 +20,7 @@
         <nav class="nav" aria-label="Main">
             <a href="#home" data-view="home"><svg viewBox="0 0 24 24"><path d="M3 11 12 3l9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Home</span></a>
             <a href="#farms" data-view="farms"><svg viewBox="0 0 24 24"><path d="M3 20h18M5 20V9l7-5 7 5v11M9 20v-6h6v6"/></svg><span>Farms</span></a>
+            <a href="#messages" data-view="messages"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5c-1.3 0-2.6-.3-3.7-.8L4 21l1.5-4A8.5 8.5 0 1 1 21 11.5Z"/><path d="M8 11h8M8 14h5"/></svg><span>Messages <span data-unread></span></span></a>
             <a href="#profile" data-view="profile"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg><span>Profile</span></a>
         </nav>
         <button type="button" class="signout" id="signout">Sign out</button>
@@ -58,6 +60,23 @@
             <p class="empty" id="farm-empty" hidden>No farms found on your account.</p>
         </section>
 
+        <section id="view-messages" data-panel="messages" hidden>
+            <header><h1>Messages</h1><p class="muted">Stay connected with your buyers and delivery partners.</p></header>
+            {% if enable_mock_buyers %}
+            <details class="panel message-tools" id="mock-buyers">
+                <summary>Manage mock buyers</summary>
+                <p class="muted">Private test accounts. Replies are simulated while this dashboard stays open.</p>
+                <form id="mock-buyer-form" class="stack-form">
+                    <label>Mock buyer name<input name="name" maxlength="100" required></label>
+                    <button class="primary small" type="submit">Create mock buyer</button>
+                </form>
+                <p id="mock-buyer-status" role="status"></p>
+                <div id="mock-buyer-list"></div>
+            </details>
+            {% endif %}
+            <details class="panel message-tools"><summary>Start a conversation from an order</summary><div id="message-contacts"></div></details>
+            {% include "shared/messages.html" with message_api="/api/farmers" %}
+        </section>
         <section id="view-profile" data-panel="profile" hidden>
             <header><h1>Profile</h1></header>
             <article class="panel" data-editable>
@@ -187,6 +206,28 @@
         </form>
     </dialog>
 
+    <dialog id="expenses-dialog" class="modal wide" aria-labelledby="expenses-title">
+        <section>
+            <h2 id="expenses-title">Operating expenses</h2>
+            <p class="muted">Expenses are recorded for this listing and do not change its price.</p>
+            <div id="expenses-list" class="expenses-list" aria-live="polite"></div>
+            <button type="button" class="secondary small" id="expenses-retry" hidden>Retry loading</button>
+            <form class="stack-form wide" id="expense-form" novalidate>
+                <h3 id="expense-form-title">Add expense</h3>
+                <label>Description<input name="tag" type="text" maxlength="255" required placeholder="e.g. Fertilizer"></label>
+                <label>Amount (₱)<input name="amount" type="number" min="0" max="9999999999.99" step="0.01" inputmode="decimal" required></label>
+                <label>Expense date<input name="expense_date" type="date" required></label>
+                <small class="field-hint" id="expense-date-hint" hidden>Older expenses may have no recorded date.</small>
+                <div class="modal-actions">
+                    <button type="button" class="secondary" id="expense-cancel" hidden>Cancel edit</button>
+                    <button type="submit" class="primary" id="expense-save">Add expense</button>
+                </div>
+            </form>
+            <p class="form-result" id="expenses-result" role="status"></p>
+            <div class="modal-actions"><button type="button" class="secondary" data-close>Close</button></div>
+        </section>
+    </dialog>
+
     <dialog id="calendar-dialog" class="modal">
         <form class="stack-form" id="calendar-form" method="dialog" novalidate>
             <h2 id="calendar-title">Crop calendar</h2>
@@ -216,11 +257,14 @@
     <nav class="bottombar" aria-label="Main">
         <a href="#home" data-view="home"><svg viewBox="0 0 24 24"><path d="M3 11 12 3l9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Home</span></a>
         <a href="#farms" data-view="farms"><svg viewBox="0 0 24 24"><path d="M3 20h18M5 20V9l7-5 7 5v11M9 20v-6h6v6"/></svg><span>Farms</span></a>
+        <a href="#messages" data-view="messages"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5c-1.3 0-2.6-.3-3.7-.8L4 21l1.5-4A8.5 8.5 0 1 1 21 11.5Z"/><path d="M8 11h8M8 14h5"/></svg><span>Messages <span data-unread></span></span></a>
         <a href="#profile" data-view="profile"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg><span>Profile</span></a>
     </nav>
     <script src="{% url 'farmer_web_map_asset' asset='maplibre-gl.js' %}" defer></script>
     <script src="{% static 'dashboard/region3_picker.js' %}" defer></script>
     <script src="{% static 'farmers/portal.js' %}"></script>
+    <script src="{% static 'shared/messages.js' %}" defer></script>
+    {% if enable_mock_buyers %}<script src="{% static 'farmers/mock_buyers.js' %}" defer></script>{% endif %}
     <script src="{% static 'farmers/dashboard_web.js' %}" defer></script>
 </body>
 </html>

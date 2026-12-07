@@ -5,6 +5,36 @@ Base URL: `/api/farmers/`
 All request and response bodies are JSON unless noted otherwise. Farmer access
 tokens must be sent as `Authorization: Bearer <access>`.
 
+## Optional mock buyers
+
+Set `ENABLE_MOCK_BUYERS=true` and apply migration `api.0018` to enable this
+test feature. It is disabled by default. Each verified farmer can create private
+mock buyer accounts with `POST mock-buyers/` and `{"name":"Demo buyer"}`.
+The response contains the mock `id` and an already-created `conversation`;
+`GET mock-buyers/` lists only that farmer's mock accounts. Mock users cannot
+log in and cannot be contacted by other accounts. They are labeled as mock,
+not verified, in conversation participant responses.
+
+After sending a message in that conversation, the web dashboard chooses a
+10–20 second delay and calls `POST mock-buyers/<id>/replies/<message_id>/`.
+The server allows one preset reply per farmer message, no earlier than ten
+seconds after the message was created. Closing or reloading the dashboard
+cancels pending replies; browser throttling or network delays may make replies
+later than 20 seconds. Mobile clients wishing to simulate replies must schedule
+this request themselves while their screen is active. The endpoint does not
+schedule a background job.
+
+The five preset replies ask about availability, quantity, price, harvest timing
+and delivery arrangements. They are selected randomly.
+
+`DELETE mock-buyers/<id>/` permanently removes the mock user, its conversations,
+messages, reports and image objects. If image deletion fails, the account is
+locked and marked `deleting`; retry deletion to finish cleanup. Previously
+deleted image files cannot be restored if a later deletion fails. Unattached
+pending uploads are left for the R2 `pending/` lifecycle rule. This feature
+creates actual test user and conversation rows, which can affect administrative
+counts. Rate limiting is not currently implemented.
+
 ## Farmer Authentication
 
 ### Log in
@@ -268,28 +298,61 @@ access token. Each endpoint limits results and changes to that farmer's records.
   Harvest quantities are informational and do not change marketplace stock.
 - `GET listings/<listing_id>/expenses/` lists operating expenses for a listing
   of an active crop on the farmer's active farm. `POST` to the same path adds an expense, for
-  example `{"tag": "Fertilizer", "amount": "500.00"}`. Tags are free text,
+  example `{"tag": "Fertilizer", "amount": "500.00", "expense_date": "2026-12-01"}`.
+  `expense_date` is an optional, nullable `YYYY-MM-DD` date; existing entries
+  and older clients without a date remain supported. Tags are free text,
   amounts are non-negative totals (not per kilogram), and multiple entries,
   including repeated tags, are allowed. Use the same currency as the listing
   price. Expenses belong to the listing, not other listings of the same crop;
-  they do not automatically change prices. Editing and deletion are not yet
-  exposed. The former crop-expense API is no longer available. The legacy crop
+  they do not automatically change prices.
+  `PATCH listings/<listing_id>/expenses/<expense_id>/` updates any subset of
+  `tag`, `amount`, and `expense_date` (use `null` to clear the date);
+  `DELETE` permanently removes the entry and returns 204. Both require the
+  farmer's owned, non-deleted listing and return 404 for another listing or
+  farmer. Migration `farmers.0012` adds the date column without inventing dates
+  for existing expenses. The former crop-expense API is no longer available. The legacy crop
   expense table is retained; migration `farmers.0009` stops if it contains
   records, so they can be reviewed rather than silently reassigned.
+- `GET listings/<listing_id>/pricing/` returns the farmer's saved `markup_per_kg`,
+  `total_expenses`, `expected_quantity_kg`, and `suggested_price_per_kg`, as
+  decimal strings, plus `listing_id` and `unavailable_reason`. The suggested
+  price is `(sum of listing expenses / expected kilograms) + markup_per_kg`,
+  rounded half up to two decimal places. When no expenses exist or expected
+  quantity is missing or zero, the suggested price is `null` and the reason is
+  respectively `no_expenses` or `missing_quantity`. A missing expense total or
+  expected quantity is also `null`. Zero-valued expenses are valid.
+  `PATCH` the same URL with `{"markup_per_kg": "2.50"}` to save the non-negative
+  fixed peso markup per kg (up to 10 digits before and 2 after the decimal);
+  it returns the updated pricing object. Both operations require farmer JWT
+  authentication and the farmer's own listing; another farmer's listing
+  returns 404. The calculation reads current expenses and calendar each time.
+  Markup does not change `price_per_kg`. Migration `farmers.0013` sets existing
+  listings to zero; previous browser-only markups are not imported.
+
+  Example response to `GET listings/1/pricing/`:
+
+  ```json
+  {
+    "listing_id": 1,
+    "markup_per_kg": "2.50",
+    "total_expenses": "750.00",
+    "expected_quantity_kg": "100.00",
+    "suggested_price_per_kg": "10.00",
+    "unavailable_reason": null
+  }
+  ```
 - `GET orders/` lists orders created through the buyer reservation workflow
   for the farmer's crops, including `reservation_status` and `delivery_status`.
   The latter is `not_assigned`, `awaiting_trip`, `planned`, `in_transit`,
   `completed`, or `unknown`. Historical orders without a reservation are not
   included. The separate legacy `order_status` may be null.
-- `GET messages/` lists messages addressed to this farmer, including sender
-  identity, sender kind, body and time. Verified buyers and logistics managers
-  can send messages using their respective `farmer-messages/` endpoint. This
-  requires the `api.0012_farmer_messages` migration. There are no replies,
-  notifications, rate limits, or moderation; do not rely on it in production.
+- The former `GET messages/` one-way inbox has been removed. Use the
+  conversation endpoints in [buyer API documentation](../businesses/API.md).
+  Existing one-way message records are retained but are not shown or migrated.
 
 ## V2 Farms And Photos
 
-All endpoints are under `/api/farmers/`, need `Authorization: Bearer <access>`, and are additive: the V1 endpoints above are unchanged. Photo URLs in responses are presigned and expire after 5 minutes, so re-fetch rather than cache them. If object storage is not configured, URLs are `null` and `POST v2/uploads/` returns 503. Throttle: 120 photo requests per hour per user.
+All endpoints are under `/api/farmers/`, need `Authorization: Bearer <access>`, and are additive except for the removed one-way inbox noted above. Photo URLs in responses are presigned and expire after 5 minutes, so re-fetch rather than cache them. If object storage is not configured, URLs are `null` and `POST v2/uploads/` returns 503. Throttle: 120 photo requests per hour per user.
 
 ### Upload flow (all photo types)
 

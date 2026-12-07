@@ -304,6 +304,11 @@ def request_new_account_code(username, password, kind):
             or not check_password(password, user.password_hash or "")
         ):
             return
+        if kind == "businesses":
+            from businesses.registration_v2 import documents_need_replacement
+
+            if documents_need_replacement(user):
+                return
         requests = AccountCodeRequest.objects.filter(user=user, kind=kind)
         if not requests.exists():
             return

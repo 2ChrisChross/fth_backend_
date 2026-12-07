@@ -410,11 +410,10 @@
             </form>
         </details>
         <details>
-            <summary>Orders and messages</summary>
-            <p class="help">Orders show reservations created by the buyer API. Messages come from verified buyers and logistics managers.</p>
+            <summary>Orders</summary>
+            <p class="help">Orders show reservations created by the buyer API.</p>
             <div class="actions">
                 <button type="button" data-get="orders/">View orders</button>
-                <button type="button" data-get="messages/">View messages</button>
             </div>
         </details>
         <details>
@@ -436,19 +435,6 @@
                     <label>Document URL <input name="file_url" type="url" required></label>
                 </div>
                 <div class="actions"><button type="submit">Submit document</button></div>
-            </form>
-        </details>
-    {% endif %}
-    {% if section != "farmers" %}
-        <details>
-            <summary>Message a farmer</summary>
-            <p class="help">Sign in as a verified account. Enter the recipient's farmer ID from the local Farmers simulator.</p>
-            <form id="farmer-message-form">
-                <div class="grid">
-                    <label>Farmer ID <input name="farmer_id" type="number" min="1" required></label>
-                    <label>Message <textarea name="body" maxlength="4000" required></textarea></label>
-                </div>
-                <div class="actions"><button type="submit">Send message</button></div>
             </form>
         </details>
     {% endif %}

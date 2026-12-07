@@ -1,6 +1,11 @@
 from django.urls import include, path
 
-from .account_views import account_code_request_detail, account_code_requests
+from . import message_reports
+from .account_views import (
+    account_code_request_detail,
+    account_code_requests,
+    account_document_view,
+)
 from .farmer_views import farmer_detail
 from .simulator import (
     simulator_farmer_api,
@@ -110,6 +115,11 @@ urlpatterns = [
         account_code_request_detail,
         name="dashboard_account_code_request_detail",
     ),
+    path(
+        "dashboard/account-code-requests/<str:kind>/<int:request_id>/documents/<int:doc_id>/",
+        account_document_view,
+        name="dashboard_account_document",
+    ),
     path("dashboard/", dashboard_users, name="dashboard_users"),
     path(
         "dashboard/farmer-documents/<int:doc_id>/",
@@ -123,6 +133,17 @@ urlpatterns = [
     ),
     path("dashboard/audit-logs/", dashboard_audit_logs, name="dashboard_audit_logs"),
     path("dashboard/reports/", dashboard_reports, name="dashboard_reports"),
+    path("dashboard/message-reports/", message_reports.reports, name="dashboard_message_reports"),
+    path(
+        "dashboard/message-reports/<int:report_id>/",
+        message_reports.detail,
+        name="dashboard_message_report_detail",
+    ),
+    path(
+        "dashboard/message-reports/<int:report_id>/images/<int:image_id>/",
+        message_reports.image,
+        name="dashboard_message_report_image",
+    ),
     path(
         "dashboard/delete/<int:user_id>/",
         dashboard_user_delete,

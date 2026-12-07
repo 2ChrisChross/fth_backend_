@@ -1,3 +1,5 @@
+import hashlib
+import json
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.db import transaction
@@ -13,10 +15,10 @@ from farmers import r2
 from farmers.models import Crop, MarketplaceListing
 from logistics.models import DeliveryAssignment, LogisticsCompany
 from shared.account_api import BuyerAuthentication
-from shared.models import Order, OrderItem
+from shared.models import Order, OrderItem, User
 from shared.registration import resolve_enum_order_id
 
-from .models import OrderReservation
+from .models import OrderRequest, OrderReservation
 
 
 class OrderInputSerializer(serializers.Serializer):
@@ -35,6 +37,28 @@ class OrderInputSerializer(serializers.Serializer):
         return value
 
 
+class OrderV2InputSerializer(OrderInputSerializer):
+    idempotency_key = serializers.UUIDField()
+    confirm_repeat = serializers.BooleanField(default=False)
+
+    def validate_delivery_date(self, value):
+        return value
+
+
+def order_fingerprint(data):
+    payload = {
+        "listing_id": data["listing_id"],
+        "quantity_kg": str(data["quantity_kg"]),
+        "delivery_date": str(data["delivery_date"])
+        if data.get("delivery_date")
+        else None,
+        "delivery_company_id": data.get("delivery_company_id"),
+    }
+    return hashlib.sha256(
+        json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+
+
 def available_listings():
     return (
         MarketplaceListing.objects.filter(
@@ -50,17 +74,24 @@ def available_listings():
         .filter(
             Q(crop__expires_at__isnull=True) | Q(crop__expires_at__gt=timezone.now())
         )
-        .select_related("crop", "crop__crop_type", "calendar")
+        .select_related("crop", "crop__crop_type", "crop__farm__user", "calendar")
         .prefetch_related("crop__stage_photos")
     )
 
 
-def listing_data(listing):
+def listing_data(listing, farmer_role):
     crop = listing.crop
+    farmer = crop.farm.user
+    can_message = (
+        farmer and farmer.is_verified == 1 and not farmer.deleted_at
+        and farmer_role is not None and farmer.role == farmer_role
+    )
     return {
         "listing_id": listing.listing_id,
         "title": listing.listing_title,
         "crop_name": crop.crop_type.crop_name if crop.crop_type else None,
+        "farm_name": crop.farm.farm_name,
+        "farmer_id": farmer.pk if can_message else None,
         "calendar_id": listing.calendar_id,
         "price_per_kg": listing.listing_price_per_kg,
         "available_stock_kg": crop.available_stock_kg,
@@ -79,7 +110,10 @@ def listing_data(listing):
 
 
 def order_data(order):
-    assignment = DeliveryAssignment.objects.filter(order=order).first()
+    assignment = DeliveryAssignment.objects.select_related("company__user").filter(order=order).first()
+    crop = order.reservation.crop
+    farm = crop.farm
+    manager = assignment.company.user if assignment else None
     return {
         "order_id": order.order_id,
         "total_payment": order.total_payment,
@@ -89,6 +123,13 @@ def order_data(order):
         "created_at": order.created_at,
         "delivery_company_id": assignment.company_id if assignment else None,
         "trip_id": assignment.trip_id if assignment else None,
+        "crop_name": crop.crop_type.crop_name if crop.crop_type else None,
+        "farm_name": farm.farm_name if farm else None,
+        "farmer_id": farm.user_id if farm else None,
+        "buyer_id": order.buyer_id,
+        "delivery_manager_id": (
+            manager.pk if manager and manager.is_verified == 1 and not manager.deleted_at else None
+        ),
         "items": [
             {
                 "calendar_id": item.calendar_id,
@@ -108,7 +149,8 @@ class BuyerView(APIView):
 class ListingsView(BuyerView):
     def get(self, request):
         listings = available_listings().order_by("listing_id")
-        return Response([listing_data(listing) for listing in listings])
+        farmer_role = resolve_enum_order_id("role", "Farmer")
+        return Response([listing_data(listing, farmer_role) for listing in listings])
 
 
 class DeliveryCompaniesView(BuyerView):
@@ -124,13 +166,19 @@ class DeliveryCompaniesView(BuyerView):
         ).order_by("logistics_business_id")
         return Response(
             [
-                {"company_id": company.pk, "business_name": company.business_name}
+                {
+                    "company_id": company.pk,
+                    "business_name": company.business_name,
+                    "manager_id": company.user_id,
+                }
                 for company in companies
             ]
         )
 
 
 class OrdersView(BuyerView):
+    protected_order = False
+
     def get(self, request):
         orders = (
             Order.objects.filter(
@@ -142,10 +190,41 @@ class OrdersView(BuyerView):
         return Response([order_data(order) for order in orders])
 
     def post(self, request):
-        serializer = OrderInputSerializer(data=request.data)
+        serializer_class = (
+            OrderV2InputSerializer if self.protected_order else OrderInputSerializer
+        )
+        serializer = serializer_class(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
         with transaction.atomic():
+            fingerprint = None
+            if self.protected_order:
+                User.objects.select_for_update(no_key=True).get(pk=request.user.pk)
+                fingerprint = order_fingerprint(data)
+                previous = (
+                    OrderRequest.objects.select_related("order__reservation")
+                    .filter(buyer=request.user, key=data["idempotency_key"])
+                    .first()
+                )
+                if previous:
+                    if previous.fingerprint != fingerprint:
+                        return Response(
+                            {
+                                "detail": (
+                                    "This request key was already used "
+                                    "for a different order."
+                                )
+                            },
+                            status=409,
+                        )
+                    return Response(order_data(previous.order))
+                if (
+                    data.get("delivery_date")
+                    and data["delivery_date"] < timezone.localdate()
+                ):
+                    raise ValidationError(
+                        {"delivery_date": ["Delivery date cannot be in the past."]}
+                    )
             listing = (
                 available_listings()
                 .select_for_update(of=("self",))
@@ -155,6 +234,32 @@ class OrdersView(BuyerView):
             if listing is None:
                 raise ValidationError({"listing_id": ["Listing is not available."]})
             crop = Crop.objects.select_for_update().get(pk=listing.crop_id)
+            if self.protected_order and not data["confirm_repeat"]:
+                matches = OrderReservation.objects.filter(
+                    order__buyer=request.user,
+                    order__deleted_at__isnull=True,
+                    status=OrderReservation.Status.RESERVED,
+                    crop__farm_id=crop.farm_id,
+                )
+                if crop.crop_type_id is not None:
+                    matches = matches.filter(
+                        Q(crop__crop_type_id=crop.crop_type_id)
+                        | Q(crop__crop_type__isnull=True)
+                    )
+                order_ids = list(matches.values_list("order_id", flat=True))
+                if order_ids:
+                    return Response(
+                        {
+                            "code": "repeat_order_confirmation_required",
+                            "detail": (
+                                "You may already have an active reservation for "
+                                "this crop from this farm. Confirm to place another "
+                                "order."
+                            ),
+                            "order_ids": order_ids,
+                        },
+                        status=409,
+                    )
             if (
                 listing.calendar.crop_id != crop.pk
                 or crop.deleted_at is not None
@@ -228,7 +333,18 @@ class OrdersView(BuyerView):
             crop.save(update_fields=["available_stock_kg"])
             if company is not None:
                 DeliveryAssignment.objects.create(order=order, company=company)
+            if self.protected_order:
+                OrderRequest.objects.create(
+                    buyer=request.user,
+                    key=data["idempotency_key"],
+                    fingerprint=fingerprint,
+                    order=order,
+                )
         return Response(order_data(order), status=201)
+
+
+class OrdersV2View(OrdersView):
+    protected_order = True
 
 
 class OrderCancelView(BuyerView):

@@ -297,6 +297,84 @@ class FarmerMarketplaceTests(TestCase):
             404,
         )
 
+    def test_expense_date_edit_and_delete_are_listing_and_owner_scoped(self):
+        farmer = self.login("farmers", self.farmer)
+        other = self.login("farmers", self.other)
+        payload = {
+            "crop_id": self.old_crop.pk,
+            "title": "Tomatoes",
+            "price_per_kg": "4",
+            "is_active": False,
+        }
+        first = farmer.post("/api/farmers/listings/", payload, format="json")
+        second = farmer.post("/api/farmers/listings/", payload, format="json")
+        self.assertEqual(first.status_code, 201, first.data)
+        self.assertEqual(second.status_code, 201, second.data)
+        url = f"/api/farmers/listings/{first.data['listing_id']}/expenses/"
+        created = farmer.post(url, {"tag": "Seed", "amount": "10.00"}, format="json")
+        self.assertEqual(created.status_code, 201, created.data)
+        self.assertIsNone(created.data["expense_date"])
+        detail = f"{url}{created.data['expense_id']}/"
+        wrong_listing = (
+            f"/api/farmers/listings/{second.data['listing_id']}/expenses/"
+            f"{created.data['expense_id']}/"
+        )
+        for client, target in ((other, detail), (farmer, wrong_listing)):
+            self.assertEqual(client.patch(target, {"amount": "1"}, format="json").status_code, 404)
+            self.assertEqual(client.delete(target).status_code, 404)
+        self.assertEqual(APIClient().delete(detail).status_code, 401)
+        for invalid in (
+            {"amount": "-1"},
+            {"tag": ""},
+            {"expense_date": "2026-02-30"},
+        ):
+            self.assertEqual(farmer.patch(detail, invalid, format="json").status_code, 400)
+        changed = farmer.patch(
+            detail, {"tag": "Fertilizer", "amount": "12.50", "expense_date": "2026-12-01"},
+            format="json",
+        )
+        self.assertEqual(changed.status_code, 200, changed.data)
+        self.assertEqual(changed.data["expense_date"], "2026-12-01")
+        self.assertEqual(farmer.get(url).data[0]["amount"], "12.50")
+        self.assertEqual(farmer.patch(detail, {"expense_date": None}, format="json").status_code, 200)
+        self.assertEqual(farmer.delete(detail).status_code, 204)
+        self.assertEqual(farmer.get(url).data, [])
+        self.assertEqual(farmer.delete(detail).status_code, 404)
+
+    def test_listing_pricing_is_persistent_scoped_and_recalculated(self):
+        farmer = self.login("farmers", self.farmer)
+        other = self.login("farmers", self.other)
+        listing = MarketplaceListing.objects.create(
+            crop=self.old_crop, calendar=self.old_calendar, listing_price_per_kg="15.00"
+        )
+        another = MarketplaceListing.objects.create(crop=self.old_crop)
+        url = f"/api/farmers/listings/{listing.pk}/pricing/"
+        self.assertEqual(other.get(url).status_code, 404)
+        self.assertEqual(other.patch(url, {"markup_per_kg": "3"}, format="json").status_code, 404)
+        self.assertEqual(APIClient().get(url).status_code, 401)
+        self.assertEqual(farmer.get(url).data["unavailable_reason"], "no_expenses")
+        for invalid in ("-1", "1.234", "10000000000.00"):
+            self.assertEqual(farmer.patch(url, {"markup_per_kg": invalid}, format="json").status_code, 400)
+        response = farmer.patch(url, {"markup_per_kg": "2.50"}, format="json")
+        self.assertEqual(response.status_code, 200, response.data)
+        listing.refresh_from_db()
+        another.refresh_from_db()
+        self.assertEqual(listing.markup_per_kg, Decimal("2.50"))
+        self.assertEqual(another.markup_per_kg, Decimal("0.00"))
+        self.assertEqual(listing.listing_price_per_kg, Decimal("15.00"))
+        expense = ListingOperatingExpense.objects.create(
+            listing=listing, tag="Seeds", amount=Decimal("750.00")
+        )
+        self.assertEqual(farmer.get(url).data["unavailable_reason"], "missing_quantity")
+        self.old_calendar.expected_quantity_kg = Decimal("100.00")
+        self.old_calendar.save(update_fields=["expected_quantity_kg"])
+        self.assertEqual(farmer.get(url).data["suggested_price_per_kg"], "10.00")
+        expense.amount = Decimal("50.00")
+        expense.save(update_fields=["amount"])
+        self.assertEqual(farmer.get(url).data["suggested_price_per_kg"], "3.00")
+        expense.delete()
+        self.assertIsNone(farmer.get(url).data["suggested_price_per_kg"])
+
     def test_existing_crop_without_type_cannot_be_listed(self):
         farmer = self.login("farmers", self.farmer)
         self.old_crop.crop_type = None
@@ -520,61 +598,6 @@ class FarmerMarketplaceTests(TestCase):
         self.assertEqual(result["delivery_status"], "completed")
         self.assertEqual(result["reservation_status"], "delivered")
 
-    def test_verified_senders_and_recipient_scoped_inbox(self):
-        farmer = self.login("farmers", self.farmer)
-        other = self.login("farmers", self.other)
-        buyer = self.login("businesses", self.buyer)
-        manager = self.login("logistics", self.manager)
-        payload = {"farmer_id": self.farmer.pk, "body": "Hello farmer"}
-        self.assertEqual(
-            farmer.post(
-                "/api/businesses/farmer-messages/", payload, format="json"
-            ).status_code,
-            401,
-        )
-        self.assertEqual(
-            buyer.post(
-                "/api/businesses/farmer-messages/",
-                {"farmer_id": self.pending.pk, "body": "Hello"},
-                format="json",
-            ).status_code,
-            404,
-        )
-        self.assertEqual(
-            buyer.post(
-                "/api/businesses/farmer-messages/",
-                {"farmer_id": self.farmer.pk, "body": "  "},
-                format="json",
-            ).status_code,
-            400,
-        )
-        self.assertEqual(
-            buyer.post(
-                "/api/businesses/farmer-messages/", payload, format="json"
-            ).status_code,
-            201,
-        )
-        self.assertEqual(
-            manager.post(
-                "/api/logistics/farmer-messages/", payload, format="json"
-            ).status_code,
-            201,
-        )
-        messages = farmer.get("/api/farmers/messages/").data
-        self.assertEqual(
-            {message["sender_kind"] for message in messages},
-            {"businesses", "logistics"},
-        )
-        self.assertEqual(other.get("/api/farmers/messages/").data, [])
-        self.buyer.is_verified = 0
-        self.buyer.save(update_fields=["is_verified"])
-        self.assertEqual(
-            buyer.post(
-                "/api/businesses/farmer-messages/", payload, format="json"
-            ).status_code,
-            401,
-        )
-
     @override_settings(DEBUG=True, ENABLE_LOCAL_SIMULATOR=True)
     def test_simulator_farmer_list_requires_staff_and_paginates(self):
         staff = get_user_model().objects.create_superuser(
@@ -700,7 +723,7 @@ class FarmerMarketplaceTests(TestCase):
         )
         self.assertEqual(response.status_code, 400, response.content)
         for action in (
-            "farms/", "crop-types/", "crops/", "listings/", "orders/", "messages/"
+            "farms/", "crop-types/", "crops/", "listings/", "orders/"
         ):
             self.assertEqual(self.client.get(base + action).status_code, 200, action)
         self.assertEqual(self.client.post(base + "login/").status_code, 404)

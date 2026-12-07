@@ -102,9 +102,9 @@ trips from planned to in transit to completed. Completing a trip updates its
 reservations. Assignment is explicit; there is no automatic routing or partial
 delivery.
 
-Verified buyers and logistics managers can send farmer messages via
-[shared/farmer_messages.py](shared/farmer_messages.py). Farmers have an inbox;
-there are no replies, moderation, notifications or rate limits.
+Two-way messaging is implemented in [shared/conversations.py](shared/conversations.py).
+The older one-way messaging endpoints have been removed; their records remain
+separate in the database.
 
 ### Dashboard and audit
 

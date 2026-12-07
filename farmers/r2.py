@@ -63,10 +63,14 @@ def get_client():
     )
 
 
-def _presigned_slot(key, content_type, size, claims, limit):
-    url = get_client().generate_presigned_url(
+def _presigned_slot(key, content_type, size, claims, limit, bind_size=False):
+    client = get_client()
+    params = {"Bucket": bucket_name(), "Key": key, "ContentType": content_type}
+    if bind_size:
+        params["ContentLength"] = size
+    url = client.generate_presigned_url(
         "put_object",
-        Params={"Bucket": bucket_name(), "Key": key, "ContentType": content_type},
+        Params=params,
         ExpiresIn=UPLOAD_URL_SECONDS,
     )
     token = signing.dumps(
@@ -88,7 +92,7 @@ def _check_size(size, limit):
         raise UploadError(f"Files must be {limit // (1024 * 1024)} MB or smaller.")
 
 
-def create_upload_slot(doc_type, content_type, size):
+def create_upload_slot(doc_type, content_type, size, bind_size=False):
     """Issue a presigned PUT for one file plus a signed token naming the object."""
     if content_type not in ALLOWED_CONTENT_TYPES:
         raise UploadError("Only JPG, PNG or PDF files are allowed.")
@@ -97,18 +101,21 @@ def create_upload_slot(doc_type, content_type, size):
     _check_size(size, MAX_UPLOAD_BYTES)
     extension = ALLOWED_CONTENT_TYPES[content_type][0]
     key = f"{PENDING_PREFIX}{uuid.uuid4()}.{extension}"
-    slot = _presigned_slot(key, content_type, size, {"d": doc_type}, MAX_UPLOAD_BYTES)
+    slot = _presigned_slot(
+        key, content_type, size, {"d": doc_type}, MAX_UPLOAD_BYTES, bind_size
+    )
     return {"doc_type": doc_type, **slot}
 
 
-def create_image_slot(purpose, user_id, content_type, size):
+def create_image_slot(purpose, user_id, content_type, size, bind_size=False):
     """Issue a presigned PUT for a farm, crop or stage photo owned by one farmer."""
     if content_type not in IMAGE_TYPES:
         raise UploadError("Only JPG, PNG or WebP images are allowed.")
     _check_size(size, MAX_IMAGE_BYTES)
     key = f"{PENDING_PREFIX}{uuid.uuid4()}.{IMAGE_TYPES[content_type]}"
     slot = _presigned_slot(
-        key, content_type, size, {"d": purpose, "u": user_id}, MAX_IMAGE_BYTES
+        key, content_type, size, {"d": purpose, "u": user_id}, MAX_IMAGE_BYTES,
+        bind_size,
     )
     return {"purpose": purpose, **slot}
 
@@ -137,7 +144,7 @@ def _matches_type(content_type, header):
     return False
 
 
-def verify_upload(payload):
+def verify_upload(payload, require_stable=False):
     """Confirm the object exists and matches what the token promised."""
     client = get_client()
     key = payload["key"]
@@ -155,14 +162,33 @@ def verify_upload(payload):
         raise UploadError("Uploaded file type does not match.")
     if not _matches_type(payload["content_type"], header):
         raise UploadError("An uploaded file does not match its file type.")
+    if require_stable:
+        etag = head.get("ETag")
+        if not etag or start.get("ETag") != etag:
+            raise UploadError("The uploaded file changed. Upload it again.")
+        return etag
 
 
-def copy_object(source_key, destination_key):
-    get_client().copy_object(
-        Bucket=bucket_name(),
-        Key=destination_key,
-        CopySource={"Bucket": bucket_name(), "Key": source_key},
-    )
+def copy_object(source_key, destination_key, expected_etag=None, content_type=None):
+    client = get_client()
+    params = {
+        "Bucket": bucket_name(),
+        "Key": destination_key,
+        "CopySource": {"Bucket": bucket_name(), "Key": source_key},
+    }
+    if expected_etag is not None:
+        params["CopySourceIfMatch"] = expected_etag
+    if content_type is not None:
+        params["MetadataDirective"] = "REPLACE"
+        params["ContentType"] = content_type
+    try:
+        client.copy_object(**params)
+    except ClientError as exc:
+        if expected_etag is not None and exc.response.get("ResponseMetadata", {}).get(
+            "HTTPStatusCode"
+        ) in (404, 412):
+            raise UploadError("The uploaded file changed. Upload it again.") from exc
+        raise
 
 
 def delete_object(key):

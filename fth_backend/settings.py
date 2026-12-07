@@ -34,6 +34,7 @@ DEBUG = os.environ.get("DEBUG", "True").lower() == "true"
 
 ENABLE_LOCAL_SIMULATOR = os.environ.get("ENABLE_LOCAL_SIMULATOR", "").lower() == "true"
 ENABLE_LIVE_SIMULATOR = os.environ.get("ENABLE_LIVE_SIMULATOR", "").lower() == "true"
+ENABLE_MOCK_BUYERS = os.environ.get("ENABLE_MOCK_BUYERS", "").lower() == "true"
 
 ALLOWED_HOSTS = (os.environ.get("ALLOWED_HOSTS") or "localhost 127.0.0.1").split(" ")
 

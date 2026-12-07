@@ -1,7 +1,11 @@
 from django.contrib.auth.hashers import make_password
 from django.db import IntegrityError, transaction
 from django.utils import timezone
-from rest_framework.decorators import api_view, permission_classes
+from rest_framework.decorators import (
+    api_view,
+    authentication_classes,
+    permission_classes,
+)
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
@@ -18,7 +22,50 @@ from .models import BulkBuyer
 from .serializers import BulkBuyerRegistrationSerializer
 
 
+def create_buyer(data, role_id, request):
+    personal_address = create_address(data["personal_address"], "residence")
+    business_address = create_address(data["business_address"], "business")
+    user = User.objects.create(
+        username=data["username"],
+        password_hash=make_password(data["password"]),
+        date_of_birth=data["date_of_birth"],
+        personal_address=personal_address,
+        role=role_id,
+        is_verified=0,
+        first_name=data["first_name"],
+        middle_name=data.get("middle_name") or None,
+        last_name=data["last_name"],
+    )
+    PhoneNumber.objects.create(
+        user=user,
+        mobile_number=data["phone_number"],
+        phone_type="mobile",
+        contact_status=1,
+        is_verified=0,
+    )
+    buyer = BulkBuyer.objects.create(
+        user=user,
+        address=business_address,
+        business_name=data["business_name"],
+        is_verified=0,
+        date_time_created=timezone.now(),
+    )
+    create_registration_documents(user, data["documents"])
+    AccountCodeRequest.objects.create(user=user, kind="businesses")
+    _log_audit_change(
+        user=user,
+        action_type="CREATE",
+        target_table="BULK_BUYERS",
+        target_id=buyer.business_id,
+        old_values={},
+        new_values=_serialize_model(buyer),
+        request=request,
+    )
+    return user
+
+
 @api_view(["POST"])
+@authentication_classes([])
 @permission_classes([AllowAny])
 def register(request):
     request_data = request.data if isinstance(request.data, dict) else {}
@@ -37,44 +84,7 @@ def register(request):
 
     try:
         with transaction.atomic():
-            personal_address = create_address(data["personal_address"], "residence")
-            business_address = create_address(data["business_address"], "business")
-            user = User.objects.create(
-                username=username,
-                password_hash=make_password(data["password"]),
-                date_of_birth=data["date_of_birth"],
-                personal_address=personal_address,
-                role=role_id,
-                is_verified=0,
-                first_name=data["first_name"],
-                middle_name=data.get("middle_name") or None,
-                last_name=data["last_name"],
-            )
-            PhoneNumber.objects.create(
-                user=user,
-                mobile_number=data["phone_number"],
-                phone_type="mobile",
-                contact_status=1,
-                is_verified=0,
-            )
-            bulk_buyer = BulkBuyer.objects.create(
-                user=user,
-                address=business_address,
-                business_name=data["business_name"],
-                is_verified=0,
-                date_time_created=timezone.now(),
-            )
-            create_registration_documents(user, data["documents"])
-            AccountCodeRequest.objects.create(user=user, kind="businesses")
-            _log_audit_change(
-                user=user,
-                action_type="CREATE",
-                target_table="BULK_BUYERS",
-                target_id=bulk_buyer.business_id,
-                old_values={},
-                new_values=_serialize_model(bulk_buyer),
-                request=request,
-            )
+            create_buyer(data, role_id, request)
     except IntegrityError:
         return Response(
             {"non_field_errors": ["Registration conflicts with an existing record."]},
@@ -85,6 +95,7 @@ def register(request):
 
 
 @api_view(["POST"])
+@authentication_classes([])
 @permission_classes([AllowAny])
 def verify_code(request):
     data = request.data if isinstance(request.data, dict) else {}

@@ -65,7 +65,7 @@
         <h2>Submitted documents</h2>
         <ul>
             {% for document in documents %}
-                <li>{% if document.safe_file_url %}<a href="{{ document.safe_file_url }}" target="_blank" rel="noopener">{{ document.doc_title|default:"Document" }}</a>{% else %}{{ document.doc_title|default:"Document" }} (no safe file link){% endif %}</li>
+                <li>{% if document.storage_key %}<a href="{% url 'dashboard_account_document' kind code_request.request_id document.doc_id %}" target="_blank" rel="noopener">{{ document.doc_title|default:"Document" }}</a>{% elif document.safe_file_url %}<a href="{{ document.safe_file_url }}" target="_blank" rel="noopener">{{ document.doc_title|default:"Document" }}</a>{% else %}{{ document.doc_title|default:"Document" }} (no safe file link){% endif %}</li>
             {% empty %}<li>No submitted documents.</li>{% endfor %}
         </ul>
     </section>

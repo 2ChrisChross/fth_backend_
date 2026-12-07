@@ -1,0 +1,17 @@
+{% extends "dashboard/base.html" %}
+{% block title %}Message report | FTH Dashboard{% endblock %}
+{% block page_title %}Message report #{{ report.pk }}{% endblock %}
+{% block header_actions %}<a class="button" href="{% url 'dashboard_message_reports' %}">Back to message reports</a>{% endblock %}
+{% block content %}
+<p>Reported by {{ report.reporter.username|default:"Unavailable user" }} on {{ report.created_at }}</p>
+<p>Reason: {{ report.reason }}</p>
+<h2>Conversation</h2>
+{% for message in messages %}
+<article>
+  <h3>{{ message.sender.username|default:"Unavailable user" }} — {{ message.created_at }}</h3>
+  <p>{{ message.body|linebreaksbr }}</p>
+  {% for image in message.images.all %}<a href="{% url 'dashboard_message_report_image' report.pk image.pk %}" target="_blank" rel="noopener">View image</a>{% endfor %}
+</article>
+{% empty %}<p>No messages.</p>{% endfor %}
+<nav>{% if page.has_previous %}<a href="?page={{ page.previous_page_number }}">Previous</a>{% endif %} Page {{ page.number }} of {{ page.paginator.num_pages }} {% if page.has_next %}<a href="?page={{ page.next_page_number }}">Next</a>{% endif %}</nav>
+{% endblock %}

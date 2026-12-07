@@ -8,15 +8,25 @@ from shared.account_api import (
     ProfileView,
     RefreshView,
 )
-from shared.farmer_messages import SendFarmerMessageView
+from shared.conversation_urls import conversation_patterns
 
-from .commerce import DeliveryCompaniesView, ListingsView, OrderCancelView, OrdersView
+from . import registration_v2
+from .commerce import (
+    DeliveryCompaniesView,
+    ListingsView,
+    OrderCancelView,
+    OrdersV2View,
+    OrdersView,
+)
 from .views import register, verify_code
 
 app_name = "businesses_api"
 
 urlpatterns = [
     path("register/", register, name="register"),
+    path("v2/register/upload-urls/", registration_v2.upload_slots, name="v2_uploads"),
+    path("v2/register/", registration_v2.register, name="v2_register"),
+    path("v2/reapply/", registration_v2.reapply, name="v2_reapply"),
     path("verify-code/", verify_code, name="verify_code"),
     path(
         "code-requests/",
@@ -46,14 +56,10 @@ urlpatterns = [
         name="delivery_companies",
     ),
     path("orders/", OrdersView.as_view(), name="orders"),
-    path(
-        "farmer-messages/",
-        SendFarmerMessageView.as_view(
-            authentication_classes=[BuyerAuthentication], sender_kind="businesses"
-        ),
-        name="farmer_messages",
-    ),
+    path("v2/orders/", OrdersV2View.as_view(), name="v2_orders"),
     path(
         "orders/<int:order_id>/cancel/", OrderCancelView.as_view(), name="cancel_order"
     ),
 ]
+
+urlpatterns += conversation_patterns(BuyerAuthentication)

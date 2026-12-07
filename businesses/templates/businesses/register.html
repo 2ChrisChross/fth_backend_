@@ -1,0 +1,49 @@
+{% load static %}
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Buyer registration | Farm to Home</title>
+<link rel="stylesheet" href="{% static 'farmers/registration_preview.css' %}">
+<link rel="stylesheet" href="{% url 'farmer_web_map_asset' asset='maplibre-gl.css' %}"></head>
+<body>
+<header class="site-header"><div class="brand">Farm to Home <small>BUYER PORTAL</small></div><a href="{% url 'buyer_web_login' %}">Sign in</a></header>
+<main class="layout" data-region3-root
+ data-locations-url="{% static 'dashboard/region3_locations.json' %}"
+ data-postal-url="{% static 'dashboard/region3_postal_codes.json' %}"
+ data-tile-url="{% url 'farmer_web_map_tile' zoom=0 x=0 y=0 %}"
+ data-glyph-url="{% url 'farmer_web_map_glyph' fontstack='FONTSTACK' glyph_range='RANGE.pbf' %}"
+ data-lookup-url="{% url 'farmer_web_map_lookup' %}">
+<aside class="intro"><div class="intro-content"><span class="eyebrow">BUY DIRECT</span><h1>Fresh from the farm.</h1><p>Create your bulk buyer account. Staff will review your documents and mail a verification code.</p></div></aside>
+<section class="registration"><div class="registration-heading"><div><p class="section-kicker">BULK BUYER REGISTRATION</p><h2>Create your account</h2><p>For businesses buying in bulk.</p></div></div>
+<form id="buyer-register" novalidate>{% csrf_token %}
+<section class="form-section"><h3>Account and business</h3><div class="fields two-columns">
+<label>Username<input name="username" maxlength="150" required autocomplete="username"></label>
+<label>Phone number<input name="phone_number" type="tel" required maxlength="255" autocomplete="tel"></label>
+<label>Password<input name="password" type="password" required maxlength="128" autocomplete="new-password"></label>
+<label>Confirm password<input name="password_confirm" type="password" required maxlength="128" autocomplete="new-password"></label>
+<label>First name<input name="first_name" required maxlength="255"></label>
+<label>Middle name <em>Optional</em><input name="middle_name" maxlength="255"></label>
+<label>Last name<input name="last_name" required maxlength="255"></label>
+<label>Date of birth<input name="date_of_birth" type="date" required></label>
+<label>Business name<input name="business_name" required maxlength="255"></label>
+</div></section>
+<section class="form-section"><h3>Personal address</h3><div class="fields two-columns">
+<label>Street address<input name="personal_street_address" required maxlength="255"></label>
+<label>Postal code<input name="personal_postal_code" required maxlength="4" pattern="[0-9]{4}"></label>
+<input type="hidden" name="personal_country" value="Philippines"></div>
+{% include "dashboard/region3_picker.html" with prefix="personal_" required=True %}</section>
+<section class="form-section"><h3>Business address</h3><div class="fields two-columns">
+<label>Street address<input name="business_street_address" required maxlength="255"></label>
+<label>Postal code<input name="business_postal_code" required maxlength="4" pattern="[0-9]{4}"></label>
+<input type="hidden" name="business_country" value="Philippines"></div>
+{% include "dashboard/region3_picker.html" with prefix="business_" required=True %}</section>
+<section class="form-section"><h3>Verification documents</h3><p>JPG, PNG or PDF; maximum 10 MB per document.</p><div class="document-grid">
+<label class="upload"><strong>Birth certificate</strong><input type="file" data-doc-type="birth_certificate" accept="image/jpeg,image/png,application/pdf" required></label>
+<label class="upload"><strong>Business utility bill</strong><input type="file" data-doc-type="business_utility_bill" accept="image/jpeg,image/png,application/pdf" required></label>
+<label class="upload"><strong>Business permit</strong><input type="file" data-doc-type="business_permit" accept="image/jpeg,image/png,application/pdf" required></label>
+<label class="upload"><strong>National ID</strong><input type="file" data-doc-type="national_id" accept="image/jpeg,image/png,application/pdf" required></label>
+</div></section>
+<button type="submit" class="submit-button">Submit registration</button><p id="result" class="form-result" role="status"></p></form></section></main>
+<script src="{% url 'farmer_web_map_asset' asset='maplibre-gl.js' %}" defer></script>
+<script src="{% static 'dashboard/region3_picker.js' %}" defer></script>
+<script src="{% static 'businesses/register.js' %}" defer></script>
+</body></html>

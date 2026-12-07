@@ -50,3 +50,24 @@ class OrderReservation(models.Model):
     status = models.CharField(
         max_length=16, choices=Status.choices, default=Status.RESERVED
     )
+
+
+class OrderRequest(models.Model):
+    buyer = models.ForeignKey("api.User", on_delete=models.CASCADE)
+    key = models.UUIDField()
+    fingerprint = models.CharField(max_length=64)
+    order = models.OneToOneField("api.Order", on_delete=models.CASCADE)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["buyer", "key"], name="buyer_order_request_key"
+            )
+        ]
+
+
+class BuyerDocumentUpload(models.Model):
+    upload_key = models.CharField(max_length=255, unique=True)
+    document = models.OneToOneField(
+        "api.ElectronicDocument", on_delete=models.SET_NULL, null=True
+    )

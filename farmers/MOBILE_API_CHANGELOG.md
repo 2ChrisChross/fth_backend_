@@ -1,13 +1,30 @@
 # Mobile API changelog (web farmer portal work)
 
-Everything added while building the web farmer portal. All V1 endpoints keep
-working unchanged; new behaviour is on `v2/` URLs or is additive in responses.
+Changes made while building the web farmer portal. Most V1 endpoints continue
+to work; the legacy one-way messaging endpoints have been removed as noted below.
 Full payloads are in [API.md](./API.md). Base path: `/api/farmers/`.
 
 ## Migrations to apply
 
 `manage.py migrate` (farmers 0010 audit action, farmers 0011 farm/crop photos,
-api 0014 document object storage).
+farmers 0012 expense date, farmers 0013 listing markup, api 0014 document object
+storage, api 0017 conversations, businesses 0005 order requests and 0006 buyer
+upload claims, api 0018 mock buyers).
+
+## Buyer portal and conversations
+
+See [buyer and logistics API documentation](../businesses/API.md) for private
+buyer registration uploads, reapplication after document purge, retry-safe
+orders, and two-way conversations across all three roles. The old farmer
+`GET messages/` and buyer/logistics `POST farmer-messages/` endpoints have been
+removed; their stored records are retained, not migrated into conversations.
+Farmer and buyer web dashboards now include Messages;
+the logistics messaging interfaces are APIs for the mobile team. Schedule the
+document retention command described there.
+
+Optional private mock buyers use `mock-buyers/` and are disabled unless
+`ENABLE_MOCK_BUYERS=true`; see [API.md](./API.md) for scheduling replies,
+deletion semantics, and limitations.
 
 ## 1. Registration with image uploads (V2)
 
@@ -82,6 +99,27 @@ requests return 503.
 
 Existing `listings/<id>/calendar/` GET/PATCH is used by the web (add/edit
 calendar, packing days, expected quantity, delivery date). No change.
+
+## 9. Listing operating expenses
+
+- `GET/POST listings/<listing_id>/expenses/` lists and adds expenses as before.
+  Responses now include the additive `expense_date` field (`YYYY-MM-DD` or
+  `null`); POST accepts this optional field so older mobile clients still work.
+- `PATCH listings/<listing_id>/expenses/<expense_id>/` updates `tag`, `amount`
+  and/or `expense_date` (`null` clears the date). `DELETE` permanently deletes
+  the expense and returns 204. Both are limited to the farmer's own listing.
+- Existing expenses have no recorded date after migration. The web form requires
+  a date for new entries but permits editing an older undated entry without
+  inventing a date. Expenses are per listing and do not change listing prices.
+- The web form defaults new expense dates to the device's local date. The web
+  dashboard uses `GET listings/<listing_id>/pricing/` for the server-calculated
+  suggestion and `PATCH` with `{"markup_per_kg": "2.50"}` to save a fixed peso
+  markup per kg. It is stored per listing, shared across devices, and does not
+  change the listing price. Existing listings start at zero; previous
+  browser-only markups must be re-entered. The response includes decimal-string
+  markup, expense total, expected kilograms and suggested price; the suggestion
+  is `null` with `unavailable_reason` (`no_expenses` or `missing_quantity`) if
+  prerequisites are missing. See [API.md](./API.md) for calculation and limits.
 
 ## Staff web changes (no app impact)
 

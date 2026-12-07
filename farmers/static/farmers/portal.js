@@ -3,6 +3,7 @@
 
     const ACCESS = "fth_access";
     const REFRESH = "fth_refresh";
+    let refreshInFlight = null;
 
     function csrf() {
         const input = document.querySelector("[name=csrfmiddlewaretoken]");
@@ -50,26 +51,42 @@
             return Boolean(sessionStorage.getItem(ACCESS) && sessionStorage.getItem(REFRESH));
         },
         async refresh() {
-            const refresh = sessionStorage.getItem(REFRESH);
-            if (!refresh) return false;
-            const result = await postJson("/api/farmers/token/refresh/", {refresh});
-            if (!result.ok || !result.data.access) return false;
-            sessionStorage.setItem(ACCESS, result.data.access);
-            if (result.data.refresh) sessionStorage.setItem(REFRESH, result.data.refresh);
-            return true;
+            if (!refreshInFlight) {
+                refreshInFlight = (async () => {
+                    const refresh = sessionStorage.getItem(REFRESH);
+                    if (!refresh) return false;
+                    const result = await postJson("/api/farmers/token/refresh/", {refresh});
+                    if (!result.ok || !result.data || !result.data.access) return false;
+                    sessionStorage.setItem(ACCESS, result.data.access);
+                    if (result.data.refresh) sessionStorage.setItem(REFRESH, result.data.refresh);
+                    return true;
+                })();
+            }
+            const pending = refreshInFlight;
+            try {
+                return await pending;
+            } finally {
+                if (refreshInFlight === pending) refreshInFlight = null;
+            }
         },
         // Authenticated call that refreshes the access token once on a 401.
         async api(url, options = {}) {
-            const send = () => request(url, {
+            const send = (token) => request(url, {
                 ...options,
                 headers: {
                     "Content-Type": "application/json",
                     ...(options.headers || {}),
-                    Authorization: `Bearer ${sessionStorage.getItem(ACCESS)}`,
+                    Authorization: `Bearer ${token}`,
                 },
             });
-            let result = await send();
-            if (result.status === 401 && (await portal.refresh())) result = await send();
+            const token = sessionStorage.getItem(ACCESS);
+            let result = await send(token);
+            if (result.status === 401) {
+                const current = sessionStorage.getItem(ACCESS);
+                if ((current && current !== token) || await portal.refresh()) {
+                    result = await send(sessionStorage.getItem(ACCESS));
+                }
+            }
             return result;
         },
         async uploadImage(file, purpose) {

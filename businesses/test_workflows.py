@@ -9,7 +9,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from businesses.models import BulkBuyer
-from farmers.models import Crop, CropCalendar, Farm, MarketplaceListing
+from farmers.models import Crop, CropCalendar, CropType, Farm, MarketplaceListing
 from logistics.models import LogisticsCompany, Vehicle
 from shared.code_workflows import (
     AccountWorkflowConflict,
@@ -161,6 +161,64 @@ class BuyerLogisticsWorkflowTests(TestCase):
         self.assertEqual(buyer.post(url, {}, format="json").status_code, 409)
         self.crop.refresh_from_db()
         self.assertEqual(self.crop.available_stock_kg, Decimal("100"))
+
+    def test_v2_orders_warn_for_same_crop_type_and_allow_confirmation(self):
+        buyer, _ = self.login("businesses", "workflow_buyer")
+        crop_type = CropType.objects.create(crop_name="Mango")
+        self.crop.crop_type = crop_type
+        self.crop.save(update_fields=["crop_type"])
+        first = buyer.post(
+            "/api/businesses/v2/orders/",
+            {
+                "listing_id": self.listing.pk,
+                "quantity_kg": "5",
+                "idempotency_key": "aa753167-654a-4a80-8c43-602a668caaa1",
+            },
+            format="json",
+        )
+        self.assertEqual(first.status_code, 201, first.data)
+        other_crop = Crop.objects.create(
+            farm=self.crop.farm, crop_type=crop_type, available_stock_kg=10
+        )
+        calendar = CropCalendar.objects.create(crop=other_crop)
+        listing = MarketplaceListing.objects.create(
+            crop=other_crop, calendar=calendar, listing_price_per_kg=1, is_active=1
+        )
+        payload = {
+            "listing_id": listing.pk,
+            "quantity_kg": "1",
+            "idempotency_key": "aa753167-654a-4a80-8c43-602a668caaa2",
+        }
+        warning = buyer.post("/api/businesses/v2/orders/", payload, format="json")
+        self.assertEqual(warning.status_code, 409)
+        self.assertEqual(warning.data["order_ids"], [first.data["order_id"]])
+        payload["confirm_repeat"] = True
+        confirmed = buyer.post("/api/businesses/v2/orders/", payload, format="json")
+        self.assertEqual(confirmed.status_code, 201, confirmed.data)
+        other_crop.refresh_from_db()
+        self.assertEqual(other_crop.available_stock_kg, Decimal("9"))
+
+    def test_v2_order_retry_returns_same_order_and_rejects_changed_payload(self):
+        buyer, _ = self.login("businesses", "workflow_buyer")
+        payload = {
+            "listing_id": self.listing.pk,
+            "quantity_kg": "5",
+            "idempotency_key": "aa753167-654a-4a80-8c43-602a668caaa3",
+        }
+        first = buyer.post("/api/businesses/v2/orders/", payload, format="json")
+        self.assertEqual(first.status_code, 201, first.data)
+        retry = buyer.post("/api/businesses/v2/orders/", payload, format="json")
+        self.assertEqual(retry.status_code, 200, retry.data)
+        self.assertEqual(retry.data["order_id"], first.data["order_id"])
+        payload["quantity_kg"] = "6"
+        self.assertEqual(
+            buyer.post(
+                "/api/businesses/v2/orders/", payload, format="json"
+            ).status_code,
+            409,
+        )
+        self.crop.refresh_from_db()
+        self.assertEqual(self.crop.available_stock_kg, Decimal("95"))
 
     def test_assigned_delivery_requires_company_and_sequential_transitions(self):
         buyer, _ = self.login("businesses", "workflow_buyer")

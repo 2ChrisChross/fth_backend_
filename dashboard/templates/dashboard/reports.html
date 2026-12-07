@@ -92,6 +92,7 @@
 {% endblock %}
 {% block page_title %}Reports{% endblock %}
 {% block header_actions %}
+    <a class="btn btn-secondary" href="{% url 'dashboard_message_reports' %}">Message reports</a>
     <a class="btn btn-secondary" href="{% url 'farmers:dashboard' %}">Back to dashboard</a>
 {% endblock %}
 {% block content %}

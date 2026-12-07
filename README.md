@@ -1,3 +1,8 @@
+# API documentation
+
+The [combined API guide](API_GUIDE.md) contains the farmer, buyer, logistics,
+and mobile changelog documentation in one file.
+
 # Farmer registration preview
 
 The farmer registration test page is available at
@@ -76,3 +81,19 @@ After deployment, sign in as an authorized dashboard manager and click the
 Farmers, Bulk Buyers, or Logistics page title to open its simulator. The banner
 identifies live-database mode. Farmer simulator access is logged without
 passwords or request bodies.
+
+## Optional mock buyer messaging
+
+Mock buyers are disabled by default. After backing up the database, reviewing
+the migration plan and applying migrations, set `ENABLE_MOCK_BUYERS=true` in
+the application environment and restart or redeploy. On Windows PowerShell,
+set `$env:ENABLE_MOCK_BUYERS = "true"` in the same shell before starting Django.
+On Render, add the variable in the service Environment and redeploy. Remove
+the variable or set it to `false` and restart to disable the feature.
+
+The farmer dashboard's Messages tab can create and delete private mock buyers.
+These are real test rows in the configured database. Deletion permanently
+removes the mock buyer's conversations, reports and image objects. Replies
+occur only while the dashboard remains open; see
+[farmers/API.md](farmers/API.md#optional-mock-buyers) for the API, cleanup,
+timing and rate-limiting limitations. Test in staging before production.

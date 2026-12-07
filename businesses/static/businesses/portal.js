@@ -1,0 +1,53 @@
+(() => {
+    "use strict";
+    const ACCESS = "fth_buyer_access";
+    const REFRESH = "fth_buyer_refresh";
+    let pendingRefresh = null;
+    const flatten = (data) => typeof data === "object" && data !== null ? Object.values(data).map(flatten).join(" ") : String(data || "");
+    async function request(url, options = {}) {
+        const response = await fetch(url, options);
+        const text = await response.text();
+        let data = null;
+        if (text) {
+            try { data = JSON.parse(text); }
+            catch { data = {detail: `Server returned HTTP ${response.status}.`}; }
+        }
+        return {ok: response.ok, status: response.status, data};
+    }
+    const portal = {
+        flatten,
+        postJson(url, body) { return request(url, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)}); },
+        saveTokens(tokens) { sessionStorage.setItem(ACCESS, tokens.access); sessionStorage.setItem(REFRESH, tokens.refresh); },
+        clearTokens() { sessionStorage.removeItem(ACCESS); sessionStorage.removeItem(REFRESH); },
+        hasSession() { return Boolean(sessionStorage.getItem(ACCESS) && sessionStorage.getItem(REFRESH)); },
+        async refresh() {
+            if (!pendingRefresh) pendingRefresh = (async () => {
+                const token = sessionStorage.getItem(REFRESH);
+                if (!token) return false;
+                const response = await portal.postJson("/api/businesses/token/refresh/", {refresh: token});
+                if (!response.ok || !response.data?.access) return false;
+                portal.saveTokens(response.data);
+                return true;
+            })();
+            const current = pendingRefresh;
+            try { return await current; }
+            finally { if (pendingRefresh === current) pendingRefresh = null; }
+        },
+        async api(url, options = {}) {
+            const send = (token) => request(url, {...options, headers: {"Content-Type": "application/json", ...(options.headers || {}), Authorization: `Bearer ${token}`}});
+            const token = sessionStorage.getItem(ACCESS);
+            let response = await send(token);
+            if (response.status === 401) {
+                const current = sessionStorage.getItem(ACCESS);
+                if ((current && current !== token) || await portal.refresh()) response = await send(sessionStorage.getItem(ACCESS));
+            }
+            return response;
+        },
+        async logout() {
+            const refresh = sessionStorage.getItem(REFRESH);
+            try { return await portal.api("/api/businesses/logout/", {method: "POST", body: JSON.stringify({refresh})}); }
+            finally { portal.clearTokens(); }
+        },
+    };
+    window.portal = portal;
+})();

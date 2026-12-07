@@ -8,7 +8,7 @@ from shared.account_api import (
     ProfileView,
     RefreshView,
 )
-from shared.farmer_messages import SendFarmerMessageView
+from shared.conversation_urls import conversation_patterns
 
 from .operations import (
     DeliveriesView,
@@ -50,13 +50,8 @@ urlpatterns = [
         "vehicles/<int:vehicle_id>/", VehicleDetailView.as_view(), name="vehicle_detail"
     ),
     path("deliveries/", DeliveriesView.as_view(), name="deliveries"),
-    path(
-        "farmer-messages/",
-        SendFarmerMessageView.as_view(
-            authentication_classes=[LogisticsAuthentication], sender_kind="logistics"
-        ),
-        name="farmer_messages",
-    ),
     path("trips/", TripsView.as_view(), name="trips"),
     path("trips/<int:trip_id>/", TripDetailView.as_view(), name="trip_detail"),
 ]
+
+urlpatterns += conversation_patterns(LogisticsAuthentication)

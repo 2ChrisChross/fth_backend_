@@ -750,12 +750,6 @@
         form.querySelector("button[type=submit]").disabled = false;
     }
 
-    handle("farmer-message-form", async (form, values) => {
-        show(await api("farmer-messages/", "POST", values));
-        form.elements.body.value = "";
-        setStatus("Message sent.");
-    });
-
     root.querySelectorAll("[data-get]").forEach((button) => {
         button.addEventListener("click", async () => {
             try {

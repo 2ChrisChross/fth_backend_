@@ -1,7 +1,8 @@
 from django.urls import path
 
-from shared.farmer_messages import FarmerInboxView
+from shared.conversation_urls import conversation_patterns
 
+from .authentication import FarmerJWTAuthentication
 from .marketplace import (
     CropsView,
     CropTypesView,
@@ -11,8 +12,11 @@ from .marketplace import (
     FarmerOrdersView,
     FarmsView,
     ListingCalendarView,
+    ListingExpenseDetailView,
     ListingExpensesView,
+    ListingPricingView,
 )
+from .mock_buyers import MockBuyerDeleteView, MockBuyerReplyView, MockBuyerView
 from .photos_v2 import (
     CropPhotoView,
     CropStagePhotoDetailView,
@@ -106,12 +110,28 @@ urlpatterns = [
         name="listing_expenses",
     ),
     path(
+        "listings/<int:listing_id>/expenses/<int:expense_id>/",
+        ListingExpenseDetailView.as_view(),
+        name="listing_expense_detail",
+    ),
+    path(
+        "listings/<int:listing_id>/pricing/",
+        ListingPricingView.as_view(),
+        name="listing_pricing",
+    ),
+    path(
         "listings/<int:listing_id>/",
         FarmerListingDetailView.as_view(),
         name="listing_detail",
     ),
     path("orders/", FarmerOrdersView.as_view(), name="orders"),
-    path("messages/", FarmerInboxView.as_view(), name="messages"),
+    path("mock-buyers/", MockBuyerView.as_view(), name="mock_buyers"),
+    path("mock-buyers/<int:mock_id>/", MockBuyerDeleteView.as_view(), name="mock_buyer_delete"),
+    path(
+        "mock-buyers/<int:mock_id>/replies/<int:message_id>/",
+        MockBuyerReplyView.as_view(),
+        name="mock_buyer_reply",
+    ),
     path("code-requests/", request_farmer_code, name="code_request"),
     path("recover/", recover_farmer_account, name="recover"),
     path(
@@ -161,3 +181,5 @@ urlpatterns = [
         name="admin_manually_verify_farmer",
     ),
 ]
+
+urlpatterns += conversation_patterns(FarmerJWTAuthentication)

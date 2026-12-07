@@ -187,6 +187,93 @@ class FarmerMessage(models.Model):
         ordering = ["-created_at", "-id"]
 
 
+class Conversation(models.Model):
+    first = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name="+")
+    second = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name="+")
+    first_read_id = models.BigIntegerField(default=0)
+    second_read_id = models.BigIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "CONVERSATIONS"
+        constraints = [
+            models.UniqueConstraint(fields=["first", "second"], name="conversation_pair"),
+            models.CheckConstraint(
+                condition=models.Q(first_id__lt=models.F("second_id")),
+                name="conversation_ordered_pair",
+            ),
+        ]
+
+
+class ConversationMessage(models.Model):
+    conversation = models.ForeignKey(
+        Conversation, on_delete=models.CASCADE, related_name="messages"
+    )
+    sender = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name="+")
+    body = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "CONVERSATION_MESSAGES"
+        ordering = ["id"]
+
+
+class MockBuyer(models.Model):
+    owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name="mock_buyers")
+    buyer = models.OneToOneField(User, on_delete=models.CASCADE, related_name="mock_buyer")
+    deleting = models.BooleanField(default=False)
+
+
+class MockBuyerReply(models.Model):
+    source = models.OneToOneField(
+        ConversationMessage, on_delete=models.CASCADE, related_name="mock_reply"
+    )
+    reply = models.OneToOneField(
+        ConversationMessage, on_delete=models.CASCADE, related_name="+"
+    )
+
+
+class MessageImage(models.Model):
+    message = models.ForeignKey(
+        ConversationMessage, on_delete=models.CASCADE, related_name="images"
+    )
+    storage_key = models.CharField(max_length=255, unique=True)
+    upload_key = models.CharField(max_length=255, unique=True)
+    content_type = models.CharField(max_length=100)
+    file_size = models.IntegerField()
+
+    class Meta:
+        db_table = "MESSAGE_IMAGES"
+
+
+class MessageBlock(models.Model):
+    blocker = models.ForeignKey(User, on_delete=models.CASCADE, related_name="+")
+    blocked = models.ForeignKey(User, on_delete=models.CASCADE, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "MESSAGE_BLOCKS"
+        constraints = [
+            models.UniqueConstraint(fields=["blocker", "blocked"], name="message_block_pair"),
+            models.CheckConstraint(
+                condition=~models.Q(blocker=models.F("blocked")), name="message_block_not_self"
+            ),
+        ]
+
+
+class MessageReport(models.Model):
+    conversation = models.ForeignKey(
+        Conversation, on_delete=models.CASCADE, related_name="reports"
+    )
+    reporter = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name="+")
+    reason = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "MESSAGE_REPORTS"
+        ordering = ["-created_at", "-id"]
+
+
 class PhoneNumber(models.Model):
     phone_id = models.AutoField(primary_key=True)
     user = models.ForeignKey(

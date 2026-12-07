@@ -119,6 +119,19 @@ a { color: var(--green); }
 .stack-form fieldset.add-photo { grid-template-columns: 1fr 1fr; }
 .stack-form fieldset.add-photo .full { grid-column: 1 / -1; }
 .danger { color: #a11b1b; border-color: #e6c3c3; }
+.expenses-list { display: grid; gap: 8px; margin: 14px 0; }
+.expense-item { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: #fafcf9; }
+.expense-item strong, .expense-item .muted { display: block; overflow-wrap: anywhere; }
+.expense-item .button-row { flex-shrink: 0; }
+#expense-form { margin-top: 18px; }
+#expense-form h3 { margin: 0; font-size: 15px; }
+#expenses-result { text-align: left; }
+.price-suggestion { margin: 10px 0 14px; padding: 10px 12px; border: 1px solid #d5e9d0; border-radius: 10px; background: #f1f8ed; }
+.suggested-price { margin: 0 0 8px; color: #286237; font-size: 13px; font-weight: 700; }
+.markup-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.markup-form label { color: #3a4b40; font-size: 12px; font-weight: 700; }
+.markup-form input { display: block; width: 140px; max-width: 100%; height: 36px; margin-top: 5px; padding: 0 9px; border: 1px solid #cbd9cb; border-radius: 8px; background: #fff; font: inherit; }
+.price-suggestion .field-hint { margin-bottom: 0; }
 
 .bottombar { position: fixed; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-around; padding: 8px 6px calc(8px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: #fff; }
 .bottombar a { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 4px; color: #8a978e; font-size: 11px; text-decoration: none; }

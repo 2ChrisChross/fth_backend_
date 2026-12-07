@@ -1,0 +1,19 @@
+{% load static %}
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Buyer sign in | Farm to Home</title><link rel="stylesheet" href="{% static 'farmers/farmer_portal.css' %}"></head>
+<body class="auth-page"><main class="auth-card">
+<div class="brand">Farm to Home <small>BUYER PORTAL</small></div>
+<form id="login"><h1>Welcome back</h1><label>Username<input name="username" required autocomplete="username"></label><label>Password<input name="password" type="password" required autocomplete="current-password"></label><button class="primary">Sign in</button></form>
+<p><button class="link" type="button" data-open="verify">Enter a mailed verification code</button></p>
+<form id="verify" hidden><h2>Verify your account</h2><p>After staff review, enter the code mailed to you.</p><label>Phone number<input name="phone_number" required autocomplete="tel"></label><label>Verification code<input name="verification_code" required maxlength="8" autocomplete="one-time-code"></label><button class="primary">Verify</button></form>
+<p><button class="link" type="button" data-open="request-code">Request another review or code</button></p>
+<form id="request-code" hidden><h2>Request review</h2><p>If eligible, staff will review your request. If your documents were purged, use the replacement form below.</p><label>Username<input name="username" required autocomplete="username"></label><label>Password<input name="password" type="password" required autocomplete="current-password"></label><button class="primary">Submit request</button></form>
+<p><button class="link" type="button" data-open="reapply">Replace purged documents and reapply</button></p>
+<form id="reapply" hidden><h2>Replace documents</h2><p>For rejected applications whose documents have been purged. Provide all four files again, JPG, PNG or PDF up to 10 MB each.</p>
+<label>Username<input name="username" required autocomplete="username"></label><label>Password<input name="password" type="password" required autocomplete="current-password"></label>
+<label>Birth certificate<input type="file" data-doc-type="birth_certificate" accept="image/jpeg,image/png,application/pdf" required></label>
+<label>Business utility bill<input type="file" data-doc-type="business_utility_bill" accept="image/jpeg,image/png,application/pdf" required></label>
+<label>Business permit<input type="file" data-doc-type="business_permit" accept="image/jpeg,image/png,application/pdf" required></label>
+<label>National ID<input type="file" data-doc-type="national_id" accept="image/jpeg,image/png,application/pdf" required></label>
+<button class="primary">Submit documents</button></form>
+<p id="result" class="form-result" role="status"></p><p class="alt">New buyer? <a href="{% url 'buyer_web_register' %}">Register</a></p>
+</main><script src="{% static 'businesses/portal.js' %}"></script><script src="{% static 'businesses/login.js' %}"></script></body></html>

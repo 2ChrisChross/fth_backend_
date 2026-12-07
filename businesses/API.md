@@ -42,20 +42,79 @@ delivery process before relying on this workflow for production onboarding.
 Account verification does not change the separate business or company approval
 status.
 
-### Message a farmer
+### Buyer registration with private uploads (V2)
 
-Verified buyers and logistics managers can send a message to any verified,
-active farmer using `POST /api/businesses/farmer-messages/` or
-`POST /api/logistics/farmer-messages/`, respectively:
+The buyer website is at `/users/frontend_access/businesses/`. The V1
+URL-based registration endpoint remains available. The website uses:
 
-```json
-{"farmer_id": 1, "body": "Hello from a test account"}
-```
+1. `POST v2/register/upload-urls/` with `{"files": [{"doc_type":
+   "birth_certificate", "content_type": "image/png", "size": 1234}]}`. Document
+   types are `birth_certificate`, `business_utility_bill`, `business_permit`,
+   and `national_id`. Each slot contains an upload URL, headers and token.
+2. PUT each file to its slot URL with the supplied headers.
+3. `POST v2/register/` with the V1 account fields, `password_confirm`, and
+   `uploads` containing the four tokens instead of `documents`. Both
+   `personal_address` and `business_address` must be valid Region III
+   addresses with GPS coordinates. One token is required per document type.
 
-The body must be nonempty and at most 4,000 characters. Farmers read these
-messages using `GET /api/farmers/messages/`. This requires migration
-`api.0012_farmer_messages`. It has no replies, notifications, rate limiting,
-or moderation and is not production-ready.
+Documents are JPG, PNG or PDF, up to 10 MB each. Upload tokens last one hour;
+PUT URLs last ten minutes. The API checks file size, type and signature and
+binds the copy to the verified object. Staff application views generate
+short-lived links and audit access. No malware scanning is currently provided.
+The PUT signature includes the exact declared content length; upload clients
+must send that length. Browsers set it automatically when uploading a `File`.
+
+Run `python manage.py purge_rejected_buyer_documents --dry-run` to preview,
+then schedule `python manage.py purge_rejected_buyer_documents` daily. It purges
+private V2 files at least 90 days after the latest rejection, unless the
+document was subsequently approved. It leaves approved files and applications
+in place; legacy external document URLs are not controlled by this command.
+Failures are reported and require investigation.
+
+If files have been purged, a normal `code-requests/` call cannot reopen the
+application. After obtaining and uploading four fresh slots, submit
+`POST v2/reapply/` with `username`, `password` and `uploads`. This replaces
+the documents and creates a new review request. The sign-in page provides
+both the normal code-request and replacement-document flows.
+
+### Two-way conversations
+
+The following paths are available under each of `/api/farmers/`,
+`/api/businesses/` and `/api/logistics/`, with the corresponding role's bearer
+token. Only verified, active accounts of different roles can start a private
+two-person conversation. The website offers contextual starts from listings
+and orders; logistics apps can use delivery participant IDs. The old
+`farmer-messages/` and farmer `messages/` endpoints have been removed. Their
+existing records remain in the database and are not moved into conversations.
+Mobile clients should use the conversation endpoints below.
+
+- `GET conversations/`: conversations, participant name, role, verified flag,
+  unread count, and block state.
+- `POST conversations/`: `{"recipient_id": 123}` starts or retrieves a pair.
+- `GET conversations/<id>/messages/?after=0`: up to 100 messages after the
+  supplied message ID, oldest first; use the last ID for the next page.
+- `POST conversations/<id>/messages/`: `{"body": "Hello", "uploads": []}`.
+  Supply text or at least one image; at most five images per message.
+- `POST conversations/<id>/read/`: `{"message_id": 123}` advances the
+  caller's read cursor through that conversation's message.
+- `POST` / `DELETE conversations/<id>/block/`: block / unblock the other
+  participant. A block by either party stops sending in both directions but
+  preserves history.
+- `POST conversations/<id>/report/`: `{"reason": "..."}` reports the whole
+  conversation. Staff with dashboard reports access can inspect it and its
+  images; each conversation or image view is audited.
+
+For each image, `POST conversations/<id>/uploads/` with `content_type` and
+byte `size`, PUT to the returned URL, then send its `upload_token` in the
+message. JPEG, PNG and WebP are accepted, each up to 5 MB. Tokens are bound
+to the sender and conversation and can be used once. For an image ID returned
+by the message list, `GET conversations/<id>/images/<image_id>/` returns a
+private, five-minute view URL only to participants. Message history is kept;
+deleted users appear unavailable. Unread indicators are in-app only.
+As with buyer registration uploads, the PUT must use the exact signed length.
+
+Images are not malware-scanned, and messaging has no rate limiting. Address
+these limitations and review abuse-handling operations before production use.
 
 ## Buyer marketplace and orders
 
@@ -90,6 +149,27 @@ Orders have `reservation_status` values `reserved`, `cancelled`, or `delivered`.
 The separate legacy `order_status` field is not set by this workflow. Historical
 orders without reservations are not shown by this API. Ordering the same listing
 twice creates two orders; clients must avoid retrying a request blindly.
+
+### Retry-safe reservations (V2)
+
+`POST /api/businesses/v2/orders/` accepts the same order fields plus a required
+`idempotency_key` (a client-generated UUID). Reuse the same key and order fields
+when retrying a submission: a completed request returns the existing order with
+HTTP 200 rather than reserving stock again. Reusing the key with different order
+fields returns HTTP 409. Generate a new key for each intentional new order.
+Keep the key and request fields until the outcome is known, including across a
+page reload, so a lost response can be retried safely.
+
+If the buyer already has a reserved order for the same crop type on the same
+farm, the endpoint responds with HTTP 409, code
+`repeat_order_confirmation_required`, and the matching `order_ids`. To proceed,
+resubmit the same request and key with `"confirm_repeat": true`. If either crop
+has no recorded type, the endpoint warns conservatively about active reservations
+on that farm. Cancelled and delivered reservations do not trigger this warning.
+Legacy `orders/` behavior is unchanged; clients using it do not obtain these
+protections. Deploy migration `businesses.0005_orderrequest` before using V2.
+Simultaneous legacy orders do not participate in V2's per-buyer locking, so a
+repeat warning may miss a concurrently created legacy reservation.
 
 ## Logistics vehicles and deliveries
 

@@ -28,7 +28,6 @@ from farmers.marketplace import (
 from farmers.views import farmer_profile
 from farmers.views import register_user as register_farmer
 from logistics.views import register as register_logistics
-from shared.farmer_messages import FarmerInboxView
 from shared.models import User
 from shared.registration import resolve_enum_order_id
 
@@ -210,7 +209,6 @@ def simulator_farmer_api(request, farmer_id, action):
         "crops/": CropsView,
         "listings/": FarmerListingsView,
         "orders/": FarmerOrdersView,
-        "messages/": FarmerInboxView,
     }
     view = views.get(action)
     kwargs = {}

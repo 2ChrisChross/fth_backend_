@@ -1,7 +1,18 @@
+from django.conf import settings
 from django.urls import path
 from django.views.generic import TemplateView
 
 from . import web_views
+
+
+class FarmerDashboardView(TemplateView):
+    template_name = "farmers/dashboard.html"
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["enable_mock_buyers"] = settings.ENABLE_MOCK_BUYERS
+        return context
+
 
 urlpatterns = [
     path(
@@ -17,7 +28,7 @@ urlpatterns = [
     ),
     path(
         "dashboard/",
-        TemplateView.as_view(template_name="farmers/dashboard.html"),
+        FarmerDashboardView.as_view(),
         name="farmer_web_dashboard",
     ),
     path("map/assets/<str:asset>", web_views.map_asset, name="farmer_web_map_asset"),

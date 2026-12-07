@@ -178,12 +178,25 @@ class MarketplaceListing(models.Model):
     listing_price_per_kg = models.DecimalField(
         max_digits=12, decimal_places=2, null=True, blank=True
     )
+    markup_per_kg = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=Decimal("0.00"),
+        db_default=Decimal("0.00"),
+        validators=[MinValueValidator(Decimal("0"))],
+    )
     is_active = models.SmallIntegerField(null=True, blank=True)
     created_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         managed = True
         db_table = "MARKETPLACE_LISTINGS"
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(markup_per_kg__gte=0),
+                name="listing_markup_nonnegative",
+            )
+        ]
 
 
 class ListingOperatingExpense(models.Model):
@@ -195,6 +208,7 @@ class ListingOperatingExpense(models.Model):
     amount = models.DecimalField(
         max_digits=12, decimal_places=2, validators=[MinValueValidator(Decimal("0"))]
     )
+    expense_date = models.DateField(null=True, blank=True)
 
     class Meta:
         db_table = "LISTING_OPERATING_EXPENSES"

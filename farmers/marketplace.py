@@ -1,6 +1,7 @@
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal, localcontext
 
 from django.db import transaction
+from django.db.models import Sum
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import serializers
@@ -174,8 +175,48 @@ class ListingOperatingExpenseSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = ListingOperatingExpense
-        fields = ("expense_id", "tag", "amount")
+        fields = ("expense_id", "tag", "amount", "expense_date")
         read_only_fields = ("expense_id",)
+
+
+class ListingMarkupSerializer(serializers.Serializer):
+    markup_per_kg = serializers.DecimalField(
+        max_digits=12, decimal_places=2, min_value=Decimal("0")
+    )
+
+
+def suggested_price(total, quantity, markup):
+    if total is None or quantity is None or quantity <= 0:
+        return None
+    with localcontext() as context:
+        context.prec = max(28, len(total.as_tuple().digits) + 20)
+        return (total / quantity + markup).quantize(
+            Decimal("0.01"), rounding=ROUND_HALF_UP
+        )
+
+
+def listing_pricing_data(listing):
+    calendar = listing.calendar
+    if calendar is not None and calendar.crop_id != listing.crop_id:
+        raise serializers.ValidationError(
+            {"calendar": "The listing calendar does not belong to its crop."}
+        )
+    total = listing.operating_expenses.aggregate(total=Sum("amount"))["total"]
+    quantity = calendar.expected_quantity_kg if calendar else None
+    price = suggested_price(total, quantity, listing.markup_per_kg)
+    reason = None
+    if total is None:
+        reason = "no_expenses"
+    elif quantity is None or quantity <= 0:
+        reason = "missing_quantity"
+    return {
+        "listing_id": listing.pk,
+        "markup_per_kg": format(listing.markup_per_kg, ".2f"),
+        "total_expenses": format(total, ".2f") if total is not None else None,
+        "expected_quantity_kg": format(quantity, ".2f") if quantity is not None else None,
+        "suggested_price_per_kg": str(price) if price is not None else None,
+        "unavailable_reason": reason,
+    }
 
 
 class ListingCalendarSerializer(serializers.ModelSerializer):
@@ -370,6 +411,49 @@ class ListingExpensesView(FarmerView):
         serializer.is_valid(raise_exception=True)
         serializer.save(listing=listing)
         return Response(serializer.data, status=201)
+
+
+class ListingExpenseDetailView(FarmerView):
+    def get_expense(self, request, listing_id, expense_id):
+        return get_object_or_404(
+            ListingOperatingExpense.objects.filter(
+                listing__in=owned_listings(request.user), listing_id=listing_id
+            ),
+            pk=expense_id,
+        )
+
+    def patch(self, request, listing_id, expense_id):
+        expense = self.get_expense(request, listing_id, expense_id)
+        serializer = ListingOperatingExpenseSerializer(
+            expense, data=request.data, partial=True
+        )
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data)
+
+    def delete(self, request, listing_id, expense_id):
+        expense = self.get_expense(request, listing_id, expense_id)
+        expense.delete()
+        return Response(status=204)
+
+
+class ListingPricingView(FarmerView):
+    def get_listing(self, request, listing_id):
+        return get_object_or_404(
+            owned_listings(request.user).select_related("calendar"), pk=listing_id
+        )
+
+    def get(self, request, listing_id):
+        return Response(listing_pricing_data(self.get_listing(request, listing_id)))
+
+    @transaction.atomic
+    def patch(self, request, listing_id):
+        listing = self.get_listing(request, listing_id)
+        serializer = ListingMarkupSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        listing.markup_per_kg = serializer.validated_data["markup_per_kg"]
+        listing.save(update_fields=["markup_per_kg"])
+        return Response(listing_pricing_data(listing))
 
 
 class ListingCalendarView(FarmerView):
