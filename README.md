@@ -4,6 +4,28 @@
 built and is kept current with every change. [docs/CHANGELOG.md](docs/CHANGELOG.md)
 records each change: what changed, why, which migrations, and the API impact.
 
+# Local setup and tests
+
+Create a git-ignored `.env` file in the repo root with your local values:
+
+```
+DEBUG=true
+POSTGRES_PASSWORD=...
+```
+
+`DEBUG` defaults to off. With it off, `SECRET_KEY` must be set or the app
+refuses to start.
+
+Run the tests:
+
+```
+python manage.py prepare_test_database        # once, or after schema changes
+FTH_DATABASE_TESTS=1 python manage.py test farmers businesses logistics shared dashboard --keepdb
+```
+
+On Render, schedule `python manage.py run_daily_maintenance` as a daily cron
+job, and set `SECRET_KEY`, `ALLOWED_HOSTS` and `CSRF_TRUSTED_ORIGINS`.
+
 # API documentation
 
 The [combined API guide](API_GUIDE.md) contains the farmer, buyer, logistics,

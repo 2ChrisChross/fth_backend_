@@ -4,12 +4,21 @@ Changes made while building the web farmer portal. Most V1 endpoints continue
 to work; the legacy one-way messaging endpoints have been removed as noted below.
 Full payloads are in [API.md](./API.md). Base path: `/api/farmers/`.
 
+## Rate limits (429)
+
+`login/`, `verify-code/`, `recover/`, `code-requests/`, `token/refresh/`,
+`register/` and `document-requests/` (all roles) are now rate-limited per
+client IP and per username or phone number. When a limit is hit the response is
+**HTTP 429** with `{"detail": "Request was throttled. Expected available in N
+seconds."}`, plus a `Retry-After` header. Show a "too many attempts, try again
+later" message; don't retry automatically.
+
 ## Migrations to apply
 
 `manage.py migrate` (farmers 0010 audit action, farmers 0011 farm/crop photos,
 farmers 0012 expense date, farmers 0013 listing markup, api 0014 document object
 storage, api 0017 conversations, businesses 0005 order requests and 0006 buyer
-upload claims, api 0018 mock buyers).
+upload claims, api 0018 mock buyers, api 0019 cache table).
 
 ## Buyer portal and conversations
 

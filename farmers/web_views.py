@@ -12,6 +12,7 @@ from dashboard.map_data import (
     map_tile_response,
 )
 from dashboard.region3 import ADDRESS_FIELDS, postal_code_for, validate_address
+from shared.throttles import plain_view_rate_limited, too_many_requests
 
 ADDRESS_NAMES = ("personal_address", "farm_address")
 
@@ -37,6 +38,9 @@ def map_tile(request, zoom, x, y):
 @never_cache
 @require_POST
 def map_lookup(request):
+    # Public and CPU-heavy (point-in-polygon over Region III boundaries).
+    if plain_view_rate_limited(request, "map_lookup_ip"):
+        return too_many_requests()
     return map_lookup_response(request)
 
 

@@ -1,7 +1,12 @@
 from django.contrib.auth.hashers import make_password
 from django.db import IntegrityError, transaction
 from django.utils import timezone
-from rest_framework.decorators import api_view, permission_classes
+from rest_framework.decorators import (
+    api_view,
+    authentication_classes,
+    permission_classes,
+    throttle_classes,
+)
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
@@ -13,13 +18,16 @@ from shared.registration import (
     create_registration_documents,
     resolve_enum_order_id,
 )
+from shared.throttles import CODE_THROTTLES, RegisterIPThrottle
 
 from .models import LogisticsCompany, Vehicle
 from .serializers import LogisticsRegistrationSerializer
 
 
 @api_view(["POST"])
+@authentication_classes([])
 @permission_classes([AllowAny])
+@throttle_classes([RegisterIPThrottle])
 def register(request):
     request_data = request.data if isinstance(request.data, dict) else {}
     serializer = LogisticsRegistrationSerializer(data=request_data)
@@ -114,7 +122,9 @@ def register(request):
 
 
 @api_view(["POST"])
+@authentication_classes([])
 @permission_classes([AllowAny])
+@throttle_classes(CODE_THROTTLES)
 def verify_code(request):
     data = request.data if isinstance(request.data, dict) else {}
     phone_number = str(data.get("phone_number") or "").strip()

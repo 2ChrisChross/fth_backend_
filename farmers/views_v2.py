@@ -20,6 +20,7 @@ from farmers.workflows import (
     FarmerWorkflowValidationError,
     submit_farmer_document,
 )
+from shared.throttles import LoginAccountThrottle
 
 
 class UploadThrottle(AnonRateThrottle):
@@ -101,7 +102,7 @@ def register_user_v2(request):
 
 @api_view(["POST"])
 @permission_classes([AllowAny])
-@throttle_classes([UploadThrottle])
+@throttle_classes([UploadThrottle, LoginAccountThrottle])
 def document_request_upload_slot(request, request_id):
     farmer = _farmer_from_credentials(request.data)
     if farmer is None:
@@ -128,7 +129,7 @@ def document_request_upload_slot(request, request_id):
 
 @api_view(["POST"])
 @permission_classes([AllowAny])
-@throttle_classes([UploadThrottle])
+@throttle_classes([UploadThrottle, LoginAccountThrottle])
 def submit_document_request_v2(request, request_id):
     farmer = _farmer_from_credentials(request.data)
     if farmer is None:

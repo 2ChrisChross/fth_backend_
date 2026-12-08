@@ -9,6 +9,7 @@ from rest_framework.decorators import (
     api_view,
     authentication_classes,
     permission_classes,
+    throttle_classes,
 )
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
@@ -43,6 +44,13 @@ from farmers.workflows import (
 )
 from shared.models import PhoneNumber, User
 from shared.registration import resolve_enum_order_id
+from shared.throttles import (
+    CODE_THROTTLES,
+    CREDENTIAL_THROTTLES,
+    LOGIN_THROTTLES,
+    RefreshIPThrottle,
+    RegisterIPThrottle,
+)
 
 from .authentication import FarmerJWTAuthentication
 from .serializers import (
@@ -58,12 +66,14 @@ from .serializers import (
 class FarmerTokenRefreshView(TokenRefreshView):
     authentication_classes = []
     permission_classes = [AllowAny]
+    throttle_classes = [RefreshIPThrottle]
     serializer_class = FarmerTokenRefreshSerializer
 
 
 @api_view(["POST"])
 @authentication_classes([])
 @permission_classes([AllowAny])
+@throttle_classes(LOGIN_THROTTLES)
 def login_user(request):
     serializer = FarmerLoginSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
@@ -140,7 +150,9 @@ def farmer_profile(request):
 
 
 @api_view(["POST"])
+@authentication_classes([])
 @permission_classes([AllowAny])
+@throttle_classes(CODE_THROTTLES)
 def request_farmer_code(request):
     serializer = FarmerCodeRequestSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
@@ -227,6 +239,7 @@ def request_farmer_code(request):
 @api_view(["POST"])
 @authentication_classes([])
 @permission_classes([AllowAny])
+@throttle_classes(CODE_THROTTLES)
 def verify_user_code(request):
     serializer = FarmerCodeRecoverySerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
@@ -288,7 +301,9 @@ def verify_user_code(request):
 
 
 @api_view(["POST"])
+@authentication_classes([])
 @permission_classes([AllowAny])
+@throttle_classes(CODE_THROTTLES)
 def recover_farmer_account(request):
     serializer = FarmerCodeRecoverySerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
@@ -635,7 +650,9 @@ def _farmer_from_credentials(data):
 
 
 @api_view(["POST"])
+@authentication_classes([])
 @permission_classes([AllowAny])
+@throttle_classes(CREDENTIAL_THROTTLES)
 def farmer_document_requests(request):
     farmer = _farmer_from_credentials(request.data)
     if farmer is None:
@@ -664,7 +681,9 @@ def farmer_document_requests(request):
 
 
 @api_view(["POST"])
+@authentication_classes([])
 @permission_classes([AllowAny])
+@throttle_classes(CREDENTIAL_THROTTLES)
 def submit_farmer_document_request(request, request_id):
     farmer = _farmer_from_credentials(request.data)
     if farmer is None:
@@ -691,7 +710,9 @@ def submit_farmer_document_request(request, request_id):
 
 
 @api_view(["POST"])
+@authentication_classes([])
 @permission_classes([AllowAny])
+@throttle_classes([RegisterIPThrottle])
 def register_user(request):
     request_data = request.data if isinstance(request.data, dict) else {}
     serializer = FarmerRegistrationSerializer(data=request_data)

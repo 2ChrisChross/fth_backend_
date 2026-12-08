@@ -35,14 +35,15 @@
             output.textContent = "Account verified. Sign in with your username and password.";
             verify.hidden = true;
         });
-        requestCode.addEventListener("submit", (event) => {
-            event.preventDefault();
-            run(requestCode, async () => {
-                const response = await portal.postJson("/api/businesses/code-requests/", {username: requestCode.elements.username.value.trim(), password: requestCode.elements.password.value});
-                if (!response.ok) throw new Error(portal.flatten(response.data) || "Could not request review.");
-                requestCode.reset(); requestCode.hidden = true;
-                output.textContent = response.data.detail;
-            });
+    });
+    // Attached at load time: the form must work without verifying a code first.
+    requestCode.addEventListener("submit", (event) => {
+        event.preventDefault();
+        run(requestCode, async () => {
+            const response = await portal.postJson("/api/businesses/code-requests/", {username: requestCode.elements.username.value.trim(), password: requestCode.elements.password.value});
+            if (!response.ok) throw new Error(portal.flatten(response.data) || "Could not request review.");
+            requestCode.reset(); requestCode.hidden = true;
+            output.textContent = response.data.detail;
         });
     });
     reapply.addEventListener("submit", (event) => {

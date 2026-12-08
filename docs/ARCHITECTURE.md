@@ -4,7 +4,7 @@
 > code, schema, configuration or endpoints must update the affected section here
 > and add an entry to [CHANGELOG.md](CHANGELOG.md) in the same piece of work.
 >
-> **Documented state:** commit `a8a6b81` (branch `fth-web-v2`, 2026-12-07).
+> **Documented state:** branch `super-fth`, phase 1 hardening (2026-12-08).
 > **Last updated:** 2026-12-08.
 
 Related references (more detail, not repeated here):
@@ -107,9 +107,15 @@ presigned URL. Django then verifies the object and copies it to a permanent key
 
 | Variable | Read in | Default / notes |
 |---|---|---|
-| `SECRET_KEY` | settings | Insecure dev fallback. Also signs JWTs and R2 upload tokens. |
-| `DEBUG` | settings | **Defaults to `True`** |
+| `SECRET_KEY` | settings | **Required when `DEBUG` is off** (startup fails without it). A dev fallback is used only with `DEBUG=true` or under `manage.py test`. Also signs JWTs and R2 upload tokens. |
+| `DEBUG` | settings | **Defaults to off.** Set `DEBUG=true` in `.env` for local development. |
 | `ALLOWED_HOSTS` | settings | Space-separated; default `localhost 127.0.0.1` |
+| `CSRF_TRUSTED_ORIGINS` | settings | Space-separated full origins, for example `https://fth.onrender.com` |
+| `SECURE_SSL_REDIRECT` | settings | Default on when `DEBUG` is off. The root health check `/` is exempt. |
+| `SECURE_HSTS_SECONDS` | settings | Default `3600` when `DEBUG` is off. Raise it once HTTPS is confirmed. `SECURE_HSTS_INCLUDE_SUBDOMAINS` defaults to off. |
+| `NUM_PROXIES` | settings | Default `1` (Render). The number of proxies that append to `X-Forwarded-For`; rate limits use the client IP this implies. |
+| `CACHE_BACKEND` | settings | Default: database cache (table `fth_cache`). `locmem` gives per-process memory. |
+| `THROTTLE_*` | settings | Override individual rate limits (§18) |
 | `DATABASE_URL` | settings | Takes precedence. Must be PostgreSQL. |
 | `POSTGRES_DB/USER/PASSWORD/HOST/PORT` | settings | Used when `DATABASE_URL` is unset. Default DB `fth_local_test_env`. |
 | `ENABLE_LOCAL_SIMULATOR` | settings | `true` enables the loopback-only simulator |
@@ -117,10 +123,21 @@ presigned URL. Django then verifies the object and copies it to a permanent key
 | `ENABLE_MOCK_BUYERS` | settings | `true` enables the farmer mock-buyer feature |
 | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME`, `R2_ENDPOINT_URL` | [farmers/r2.py](../farmers/r2.py) | If any is missing, R2 features return 503 |
 
-Settings that are **not** configured: no `REST_FRAMEWORK` block (DRF defaults:
-Session + Basic auth, `AllowAny`, no global throttles), no `CACHES` (per-process
-local memory), no `LOGGING`, no HTTPS/HSTS/secure-cookie settings, no
-`CSRF_TRUSTED_ORIGINS`. Email uses the console backend. `TIME_ZONE` is UTC.
+For local development, settings read a git-ignored `.env` file in the repo
+root. Real environment variables always take precedence over it.
+
+Other defaults:
+
+- **`REST_FRAMEWORK`** defaults are deny-by-default: no authentication classes
+  and `IsAuthenticated`. A view that forgets to declare its classes therefore
+  rejects everyone. Every real view declares its own.
+- **Cache:** the database cache `fth_cache`, shared by all workers. It is
+  created by migration `api.0019`. Tests use in-memory caching.
+- **When `DEBUG` is off:** secure session and CSRF cookies, an HTTPS redirect,
+  HSTS, and `X-Forwarded-Proto` is trusted. Always: `X_FRAME_OPTIONS=DENY` and
+  HTTP-only session cookies.
+- **Not configured yet:** `LOGGING`. Email uses the console backend.
+- `TIME_ZONE` is UTC.
 
 ### Deployment (Render)
 
@@ -128,6 +145,14 @@ Build: install requirements, `collectstatic`, then `npm ci && python manage.py
 prepare_simulator_assets`. The last command downloads about 374 MB and installs
 about 490 MB of tiles. There is no deploy configuration file in the repository;
 the build is configured in the Render UI.
+
+Required on Render:
+
+- `SECRET_KEY` and `ALLOWED_HOSTS`.
+- `CSRF_TRUSTED_ORIGINS` for the web portals and the dashboard.
+- Run `python manage.py migrate` on every deploy. Among other things, it creates
+  the rate-limit cache table.
+- A daily cron job running `python manage.py run_daily_maintenance`.
 
 ## 4. Code layout
 
@@ -540,8 +565,8 @@ the JWT-protected API.
   the map pin.
 - **Map serving** ([dashboard/map_data.py](../dashboard/map_data.py)): MapLibre
   assets from `node_modules`, glyphs from a zip, vector tiles from
-  `local_map_data/philippines.mbtiles`. The farmer portal's copy is **public and
-  unthrottled**.
+  `local_map_data/philippines.mbtiles`. The farmer portal's copy is public. Its
+  CPU-heavy pin lookup is rate-limited per IP (`map_lookup_ip`).
 
 ## 16. Audit and retention
 
@@ -552,11 +577,15 @@ the JWT-protected API.
   Entries store old and new values as JSON and the client IP (taken from
   `X-Forwarded-For` when present).
 - `FARMER_ADMIN_AUDIT_EVENTS` records farmer code-request actions.
-- Retention commands, intended to run daily but **not scheduled anywhere yet**:
-  - `purge_rejected_documents [--days 90] [--dry-run]` deletes the R2 documents
-    of farmers rejected more than N days ago.
-  - `purge_rejected_buyer_documents [--days 90] [--dry-run]` does the same for
-    rejected buyers, and also deletes objects from replaced documents.
+- **Daily housekeeping:** `run_daily_maintenance [--days 90] [--dry-run]`
+  ([shared/management/commands/run_daily_maintenance.py](../shared/management/commands/run_daily_maintenance.py))
+  is the single command to schedule as a daily cron job. It runs the following,
+  continues past a failing step, and exits non-zero if any step failed:
+  - `purge_rejected_documents`: deletes the R2 documents of farmers rejected
+    more than N days ago.
+  - `purge_rejected_buyer_documents`: does the same for rejected buyers, and
+    also deletes objects from replaced documents.
+  - Deletes expired rows from `FARMER_REVOKED_REFRESH_TOKENS`.
 - Approved users' documents are kept indefinitely.
 
 ## 17. Data model
@@ -633,7 +662,7 @@ Latest migration per app:
 
 | App | Latest migration |
 |---|---|
-| shared/api | `0018_mockbuyer_mockbuyerreply` |
+| shared/api | `0019_create_cache_table` |
 | farmers | `0013_listing_markup_per_kg` |
 | businesses | `0006_buyerdocumentupload` |
 | logistics | `0004_deliveryassignment` |
@@ -644,28 +673,54 @@ A fresh database needs that script **before** `migrate`.
 
 ## 18. Throttling and abuse protection
 
-| Endpoint group | Throttle |
+Rate limits for public and credential-checking endpoints are in
+[shared/throttles.py](../shared/throttles.py). Two kinds work together:
+
+- **Per IP:** generous, because mobile carriers share one IP across many
+  people.
+- **Per account:** strict, keyed on the `username` or `phone_number` in the
+  request body (case-insensitive).
+
+Rates are in `REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]` and can be overridden
+with `THROTTLE_*` environment variables. A limited request gets 429.
+
+| Endpoints | Scopes (default rate) |
 |---|---|
-| Farmer V2 registration and uploads | 20/h and 60/h per IP |
-| Buyer V2 registration and uploads | 20/h and 60/h per IP |
+| `login/` (all three roles) | `login_ip` (100/h) + `login_account` (10/h per username) |
+| `verify-code/` (all roles), farmer `recover/` and `code-requests/` | `code_ip` (60/h) + `code_account` (10/h per phone number or username) |
+| Buyer and logistics `code-requests/`, farmer `document-requests/…` (credentials in the body) | `code_ip` (60/h) + `login_account` (10/h) |
+| `token/refresh/` (all roles) | `refresh_ip` (600/h) |
+| V1 `register/` (all roles) | `register_ip` (20/h) |
+| Public map pin lookup | `map_lookup_ip` (300/h) |
+| Farmer and buyer V2 registration and uploads | 20/h and 60/h per IP (fixed in their views) |
+| Farmer V2 document-request upload and submit | 60/h per IP + `login_account` |
 | Farmer password and phone change | 10/h per user |
 | Farmer photo endpoints | 120/h per user |
-| **Everything else** (all logins, `verify-code/`, `recover/`, `code-requests/`, token refresh, V1 registration, orders, messaging, public map lookup) | **None** |
+| Authenticated domain endpoints (orders, listings, messaging, trips) | None |
 
-Throttle counters live in the default local-memory cache, so they are
-per-process. With several gunicorn workers the effective limit is multiplied by
-the number of workers.
+- **Shared counters:** they live in the database cache, so limits hold across
+  all gunicorn workers.
+- **Client IP:** taken from `X-Forwarded-For` with `NUM_PROXIES=1`, so only the
+  address added by Render's proxy counts. A client can't bypass the limit by
+  sending a spoofed header.
+- **Under `manage.py test`:** default rates are very high, and the throttle
+  tests ([shared/test_throttles.py](../shared/test_throttles.py)) set their own
+  low rates.
 
 ## 19. Testing and tooling
 
 - Tests live in each app (`tests.py` and `test_*.py`), plus a few Node tests
   (`test_*.js`).
-- The tests need PostgreSQL. Tests marked `FTH_DATABASE_TESTS=1` need a
-  disposable test database that already has the historical schema.
+- The tests need PostgreSQL. Put local credentials in `.env`.
+- Run `python manage.py prepare_test_database` first. It recreates
+  `test_<NAME>` on a local host and loads the historical schema. Then always
+  run tests with `--keepdb`.
 - Checks:
   - `python manage.py check`
   - `python manage.py makemigrations --check --dry-run`
-  - `python manage.py test farmers businesses logistics shared dashboard`
+  - `FTH_DATABASE_TESTS=1 python manage.py test farmers businesses logistics shared dashboard --keepdb`
+    (the variable includes the integration tests)
+  - `node --test farmers/test_*.js dashboard/test_*.js`
   - `python -m ruff check .`
 - There is no CI.
 - Seed commands (`seed_users`, `seed_farms`) refuse to run against a non-local
@@ -677,26 +732,21 @@ Kept in sync with the backlog. Remove an item here (and log it in the
 changelog) when it is fixed.
 
 1. **Security:**
-   - No throttling on login, verify-code, recover or code-requests.
-   - Throttle counters are per process.
-   - `DEBUG` defaults to `True`, and `SECRET_KEY` has a fallback.
-   - `check --deploy` fails on the email backend and warns about HSTS, SSL
-     redirect and secure cookies.
+   - `check --deploy` still fails on the console email backend (mail.E001).
+     It also warns that HSTS subdomains and preload are off, which is
+     deliberate until there's a custom domain.
    - Ungrouped staff get full dashboard access.
-2. **Logistics `register/` and `verify-code/`** do not clear DRF's default
-   authentication classes (unlike the other public endpoints).
-3. **Buyer portal bug:** the "request code" form handler is only attached after
-   the verify form has been submitted ([businesses/static/businesses/login.js](../businesses/static/businesses/login.js)).
-4. **Fresh-database setup** depends on raw SQL and is not purely migration-driven.
-5. **No database checks** on stock, price or status. Enum `ordering` is not
+   - No `LOGGING` configuration.
+2. **Fresh-database setup** depends on raw SQL and is not purely migration-driven.
+3. **No database checks** on stock, price or status. Enum `ordering` is not
    unique per type. `mobile_number` is neither indexed nor normalised.
    `gps_coordinates` may contain region names instead of coordinates.
-6. **No pagination** on API lists (listings, orders, conversations list).
-7. **Retention commands are not scheduled.** Revoked-token cleanup only happens
-   when another token is revoked.
-8. **Status columns that no flow keeps up to date:** `ORDERS.order_status`,
+4. **No pagination** on API lists (listings, orders, conversations list).
+5. **The daily cron job must be created in Render:**
+   `python manage.py run_daily_maintenance`.
+6. **Status columns that no flow keeps up to date:** `ORDERS.order_status`,
    `BULK_BUYERS.is_verified` and `LOGISTICS_COMPANIES.is_verified` are not
    updated by the verification or order flows.
-9. **Not built:** logistics V2 and portal, notifications, payments, and the
+7. **Not built:** logistics V2 and portal, notifications, payments, and the
    older `CROP_OPERATING_EXPENSES` has no API.
-10. **No CI.** There are 137 ruff findings, mostly long lines.
+8. **No CI.** There are 137 ruff findings, mostly long lines.

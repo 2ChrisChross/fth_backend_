@@ -14,6 +14,11 @@ from farmers.tokens import FarmerRefreshToken, token_matches_password
 from shared.code_workflows import request_new_account_code
 from shared.models import User
 from shared.registration import resolve_enum_order_id
+from shared.throttles import (
+    CREDENTIAL_THROTTLES,
+    LOGIN_THROTTLES,
+    RefreshIPThrottle,
+)
 
 
 def active_user(user_id, role):
@@ -57,6 +62,7 @@ class LoginSerializer(serializers.Serializer):
 class CodeRequestView(APIView):
     authentication_classes = []
     permission_classes = [AllowAny]
+    throttle_classes = CREDENTIAL_THROTTLES
     kind = None
 
     def post(self, request):
@@ -148,6 +154,7 @@ class ProfileSerializer(serializers.Serializer):
 class LoginView(APIView):
     authentication_classes = []
     permission_classes = [AllowAny]
+    throttle_classes = LOGIN_THROTTLES
     role = None
 
     def post(self, request):
@@ -170,6 +177,7 @@ class LoginView(APIView):
 class RefreshView(APIView):
     authentication_classes = []
     permission_classes = [AllowAny]
+    throttle_classes = [RefreshIPThrottle]
     role = None
 
     def post(self, request):

@@ -32,6 +32,58 @@ and risks".
 system, and this changelog, rebuilt from the git history.
 **Migrations:** none. **API impact:** none.
 
+### 2026-12-08 — Phase 1: security hardening, bug fixes, daily maintenance
+**What:**
+- **Rate limits** ([shared/throttles.py](../shared/throttles.py)) on every
+  login, `verify-code/`, `recover/`, `code-requests/`, token refresh, V1
+  `register/`, the credential-based farmer document-request endpoints, and the
+  public map pin lookup. Each is limited per IP (generous) and per username or
+  phone number (strict). Rates are configurable through `THROTTLE_*`.
+- **Shared cache:** the database cache (`fth_cache`), so limits hold across
+  gunicorn workers.
+- **Deny-by-default DRF settings:** no implicit Session/Basic auth; a view
+  without explicit permissions rejects everyone.
+- **Production-safe settings:**
+  - `DEBUG` now defaults to **off**.
+  - `SECRET_KEY` is required when `DEBUG` is off.
+  - When `DEBUG` is off: HTTPS redirect (the `/` health check is exempt),
+    secure cookies, HSTS (3600 s) and the trusted proxy header.
+  - Always: `X_FRAME_OPTIONS=DENY`.
+  - New settings: `CSRF_TRUSTED_ORIGINS`, `NUM_PROXIES`.
+- **Fixed:** the buyer portal's "Request another review or code" form did
+  nothing until the verify form had been submitted.
+- **Fixed:** logistics `register/` and `verify-code/`, and the farmer
+  `code-requests/`, `recover/`, `document-requests/` and V1 `register/`
+  endpoints, ran DRF's default Session/Basic authentication. They now use none,
+  like the other public endpoints.
+- **New command `run_daily_maintenance`:** both document purges plus cleanup of
+  expired revoked tokens, for one daily cron job.
+- **Local and test setup:** a `.env` loader; the `prepare_test_database`
+  command; stale simulator tests updated (these landed in commit `82bd95b`).
+
+**Why:** brute-force and enumeration protection, safe production defaults,
+and the two bugs found while documenting.
+
+**Migrations:** `api.0019_create_cache_table`
+
+**API impact:** the endpoints above can now return **429 Too Many Requests**,
+and mobile clients should show a "try again later" message. Nothing else
+changes.
+
+**Config/ops (Render), before deploying:**
+1. Set `SECRET_KEY`, or the app will not start.
+2. Set `CSRF_TRUSTED_ORIGINS=https://<your-domain>`.
+3. Make sure `migrate` runs.
+4. Add a daily cron job: `python manage.py run_daily_maintenance`.
+
+Locally, add `DEBUG=true` to `.env`.
+
+**Files:** `fth_backend/settings.py`, `shared/throttles.py`, the
+farmer/buyer/logistics/account views, `farmers/web_views.py`,
+`businesses/static/businesses/login.js`,
+`shared/management/commands/run_daily_maintenance.py`,
+`shared/test_throttles.py`.
+
 ### 2026-12-08 — Claude Code project skills added
 **What:** Added `.claude/skills/` with six project skills (tooling only):
 `fth-update-docs`, `fth-verify`, `fth-add-endpoint`, `fth-migration`,

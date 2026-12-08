@@ -1,0 +1,53 @@
+"""One entry point for scheduled housekeeping (a single daily cron job).
+
+Runs, in order, and reports every step even if an earlier one fails:
+
+1. purge_rejected_documents        (farmer documents, rejected > --days ago)
+2. purge_rejected_buyer_documents  (buyer documents, rejected > --days ago)
+3. delete expired rows from FARMER_REVOKED_REFRESH_TOKENS
+
+Exits with an error if any step failed, so the scheduler can alert.
+"""
+
+from django.core.management import call_command
+from django.core.management.base import BaseCommand, CommandError
+from django.utils import timezone
+
+from farmers.models import FarmerRevokedRefreshToken
+
+
+class Command(BaseCommand):
+    help = "Run daily housekeeping: document retention and token cleanup."
+
+    def add_arguments(self, parser):
+        parser.add_argument("--days", type=int, default=90)
+        parser.add_argument("--dry-run", action="store_true")
+
+    def handle(self, *args, **options):
+        failures = []
+        for name in ("purge_rejected_documents", "purge_rejected_buyer_documents"):
+            self.stdout.write(f"Running {name}...")
+            try:
+                call_command(
+                    name,
+                    days=options["days"],
+                    dry_run=options["dry_run"],
+                    stdout=self.stdout,
+                    stderr=self.stderr,
+                )
+            except Exception as exc:  # keep going; report at the end
+                failures.append(f"{name}: {exc}")
+                self.stderr.write(f"{name} failed: {exc}")
+
+        expired = FarmerRevokedRefreshToken.objects.filter(
+            expires_at__lt=timezone.now()
+        )
+        if options["dry_run"]:
+            self.stdout.write(f"Would delete {expired.count()} expired revoked tokens.")
+        else:
+            deleted, _ = expired.delete()
+            self.stdout.write(f"Deleted {deleted} expired revoked tokens.")
+
+        if failures:
+            raise CommandError("; ".join(failures))
+        self.stdout.write(self.style.SUCCESS("Daily maintenance finished."))

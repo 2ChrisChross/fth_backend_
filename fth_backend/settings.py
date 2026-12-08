@@ -11,6 +11,7 @@ https://docs.djangoproject.com/en/6.1/ref/settings/
 """
 
 import os
+import sys
 from datetime import timedelta
 from pathlib import Path
 
@@ -39,22 +40,53 @@ def _load_local_env(path):
 _load_local_env(BASE_DIR / ".env")
 
 
-# Quick-start development settings - unsuitable for production
-# See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
+def env_flag(name, default=False):
+    value = os.environ.get(name)
+    if value is None or not value.strip():
+        return default
+    return value.strip().lower() in {"1", "true", "yes", "on"}
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = os.environ.get(
-    "SECRET_KEY", "dev-secret-key-for-local-setup-not-for-production"
-)
 
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = os.environ.get("DEBUG", "True").lower() == "true"
+# `manage.py test` (local or CI) gets safe development defaults.
+TESTING = len(sys.argv) > 1 and sys.argv[1] == "test"
 
-ENABLE_LOCAL_SIMULATOR = os.environ.get("ENABLE_LOCAL_SIMULATOR", "").lower() == "true"
-ENABLE_LIVE_SIMULATOR = os.environ.get("ENABLE_LIVE_SIMULATOR", "").lower() == "true"
-ENABLE_MOCK_BUYERS = os.environ.get("ENABLE_MOCK_BUYERS", "").lower() == "true"
+# Production is the default: local development sets DEBUG=true in .env.
+DEBUG = env_flag("DEBUG")
 
-ALLOWED_HOSTS = (os.environ.get("ALLOWED_HOSTS") or "localhost 127.0.0.1").split(" ")
+DEV_SECRET_KEY = "dev-secret-key-for-local-setup-not-for-production"
+SECRET_KEY = os.environ.get("SECRET_KEY", "").strip()
+if not SECRET_KEY:
+    if not (DEBUG or TESTING):
+        raise ImproperlyConfigured(
+            "SECRET_KEY must be set when DEBUG is off. Generate one with: "
+            'python -c "import secrets; print(secrets.token_urlsafe(64))"'
+        )
+    SECRET_KEY = DEV_SECRET_KEY
+
+ENABLE_LOCAL_SIMULATOR = env_flag("ENABLE_LOCAL_SIMULATOR")
+ENABLE_LIVE_SIMULATOR = env_flag("ENABLE_LIVE_SIMULATOR")
+ENABLE_MOCK_BUYERS = env_flag("ENABLE_MOCK_BUYERS")
+
+ALLOWED_HOSTS = (os.environ.get("ALLOWED_HOSTS") or "localhost 127.0.0.1").split()
+
+# Full origins (scheme + host) allowed to POST forms with CSRF, space-separated,
+# e.g. "https://fth.onrender.com". Needed for the web portals and dashboard
+# when served over HTTPS behind Render's proxy.
+CSRF_TRUSTED_ORIGINS = os.environ.get("CSRF_TRUSTED_ORIGINS", "").split()
+
+# HTTPS hardening. Render terminates TLS and forwards X-Forwarded-Proto.
+if not DEBUG:
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SECURE_SSL_REDIRECT = env_flag("SECURE_SSL_REDIRECT", default=not TESTING)
+    # The root health check must answer over plain HTTP for load balancers.
+    SECURE_REDIRECT_EXEMPT = [r"^$"]
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    # Start small; raise to 31536000 once HTTPS is confirmed everywhere.
+    SECURE_HSTS_SECONDS = int(os.environ.get("SECURE_HSTS_SECONDS", "3600"))
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = env_flag("SECURE_HSTS_INCLUDE_SUBDOMAINS")
+SESSION_COOKIE_HTTPONLY = True
+X_FRAME_OPTIONS = "DENY"
 
 
 # Application definition
@@ -176,6 +208,46 @@ STORAGES = {
 MAILERS = {
     "default": {
         "BACKEND": "django.core.mail.backends.console.EmailBackend",
+    },
+}
+
+# Cache: shared by every gunicorn worker so rate limits are global. The table
+# is created by migration api.0019. Tests use per-process memory.
+if TESTING or os.environ.get("CACHE_BACKEND", "").lower() == "locmem":
+    CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+else:
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.db.DatabaseCache",
+            "LOCATION": "fth_cache",
+        }
+    }
+
+
+def throttle_rate(env_name, default):
+    # Tests share one in-memory cache, so real limits would leak between tests;
+    # throttle tests set their own low rates with override_settings.
+    return os.environ.get(env_name, "100000/hour" if TESTING else default)
+
+
+# Every API view declares its own authentication and permission classes.
+# These defaults only apply to a view that forgets: it then rejects everyone,
+# instead of silently allowing anonymous access or staff Basic/Session auth.
+REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": [],
+    "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
+    # Proxies in front of Django that append to X-Forwarded-For (Render: 1).
+    # Locally there is no proxy, and DRF then uses REMOTE_ADDR.
+    "NUM_PROXIES": int(os.environ.get("NUM_PROXIES", "1")),
+    # Rates for shared/throttles.py ("<count>/<second|minute|hour|day>").
+    "DEFAULT_THROTTLE_RATES": {
+        "login_ip": throttle_rate("THROTTLE_LOGIN_IP", "100/hour"),
+        "login_account": throttle_rate("THROTTLE_LOGIN_ACCOUNT", "10/hour"),
+        "code_ip": throttle_rate("THROTTLE_CODE_IP", "60/hour"),
+        "code_account": throttle_rate("THROTTLE_CODE_ACCOUNT", "10/hour"),
+        "refresh_ip": throttle_rate("THROTTLE_REFRESH_IP", "600/hour"),
+        "register_ip": throttle_rate("THROTTLE_REGISTER_IP", "20/hour"),
+        "map_lookup_ip": throttle_rate("THROTTLE_MAP_LOOKUP_IP", "300/hour"),
     },
 }
 
