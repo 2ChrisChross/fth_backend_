@@ -56,10 +56,17 @@ class MockBuyerView(APIView):
 
     def get(self, request):
         buyers = MockBuyer.objects.filter(owner=request.user).select_related("buyer")
-        return Response([
-            {"id": item.pk, "buyer_id": item.buyer_id, "name": item.buyer.first_name, "deleting": item.deleting}
-            for item in buyers
-        ])
+        return Response(
+            [
+                {
+                    "id": item.pk,
+                    "buyer_id": item.buyer_id,
+                    "name": item.buyer.first_name,
+                    "deleting": item.deleting,
+                }
+                for item in buyers
+            ]
+        )
 
     def post(self, request):
         serializer = MockBuyerInput(data=request.data)
@@ -78,7 +85,13 @@ class MockBuyerView(APIView):
             mock = MockBuyer.objects.create(owner=request.user, buyer=buyer)
             first, second = sorted((request.user.pk, buyer.pk))
             conversation = Conversation.objects.create(first_id=first, second_id=second)
-        return Response({"id": mock.pk, "conversation": conversation_data(conversation, request.user)}, status=201)
+        return Response(
+            {
+                "id": mock.pk,
+                "conversation": conversation_data(conversation, request.user),
+            },
+            status=201,
+        )
 
 
 class MockBuyerDeleteView(MockBuyerView):
@@ -94,20 +107,37 @@ class MockBuyerDeleteView(MockBuyerView):
                     Q(first=mock.buyer) | Q(second=mock.buyer)
                 )
             )
-            if any(request.user.pk not in (item.first_id, item.second_id) for item in conversations):
+            if any(
+                request.user.pk not in (item.first_id, item.second_id)
+                for item in conversations
+            ):
                 logger.error("Mock buyer %s has an unexpected conversation", mock.pk)
-                return Response({"detail": "Cannot delete this mock buyer; contact support."}, status=409)
+                return Response(
+                    {"detail": "Cannot delete this mock buyer; contact support."},
+                    status=409,
+                )
             mock.deleting = True
             mock.save(update_fields=["deleting"])
             ids = [item.pk for item in conversations]
 
         try:
-            keys = list(MessageImage.objects.filter(message__conversation_id__in=ids).values_list("storage_key", flat=True))
+            keys = list(
+                MessageImage.objects.filter(
+                    message__conversation_id__in=ids
+                ).values_list("storage_key", flat=True)
+            )
             for key in keys:
                 r2.delete_object(key)
         except Exception:
             logger.exception("Could not remove images for mock buyer %s", mock_id)
-            return Response({"detail": "Could not delete the images. Retry deleting this mock buyer."}, status=503)
+            return Response(
+                {
+                    "detail": (
+                        "Could not delete the images. Retry deleting this mock buyer."
+                    )
+                },
+                status=503,
+            )
 
         with transaction.atomic():
             mock = get_object_or_404(
@@ -125,7 +155,9 @@ class MockBuyerReplyView(MockBuyerView):
         with transaction.atomic():
             mock = get_object_or_404(
                 MockBuyer.objects.select_for_update(),
-                pk=mock_id, owner=request.user, deleting=False,
+                pk=mock_id,
+                owner=request.user,
+                deleting=False,
             )
             conversation = get_object_or_404(
                 Conversation.objects.select_for_update().filter(
@@ -134,9 +166,16 @@ class MockBuyerReplyView(MockBuyerView):
                 )
             )
             source = get_object_or_404(
-                ConversationMessage, pk=message_id, conversation=conversation, sender=request.user
+                ConversationMessage,
+                pk=message_id,
+                conversation=conversation,
+                sender=request.user,
             )
-            existing = MockBuyerReply.objects.filter(source=source).select_related("reply").first()
+            existing = (
+                MockBuyerReply.objects.filter(source=source)
+                .select_related("reply")
+                .first()
+            )
             if existing:
                 return Response(message_data(existing.reply))
             if source.created_at + timedelta(seconds=10) > timezone.now():
@@ -144,7 +183,9 @@ class MockBuyerReplyView(MockBuyerView):
             if block_state(request.user, mock.buyer)[1]:
                 return Response({"detail": "Messaging is unavailable."}, status=403)
             reply = ConversationMessage.objects.create(
-                conversation=conversation, sender=mock.buyer, body=random.choice(REPLIES)
+                conversation=conversation,
+                sender=mock.buyer,
+                body=random.choice(REPLIES),
             )
             MockBuyerReply.objects.create(source=source, reply=reply)
         return Response(message_data(reply), status=201)

@@ -81,7 +81,14 @@ class SeedFarmsCommandTests(SimpleTestCase):
     @patch("shared.management.commands.seed_farms.User")
     @patch("shared.management.commands.seed_farms._farmer_role_id", return_value=1)
     def test_only_missing_farms_are_created(
-        self, _role, users, crop_types, seeded_farms, create_farm, _backfill, _transaction
+        self,
+        _role,
+        users,
+        crop_types,
+        seeded_farms,
+        create_farm,
+        _backfill,
+        _transaction,
     ):
         from django.core.management import call_command
 
@@ -146,7 +153,13 @@ class CropCalendarStageTests(SimpleTestCase):
     def test_stock_only_from_harvesting_onward(self):
         from dashboard.services import stage_has_stock
 
-        for stage in ("Land preparation", "Planting", "Growing", "Scheduled", "No calendar"):
+        for stage in (
+            "Land preparation",
+            "Planting",
+            "Growing",
+            "Scheduled",
+            "No calendar",
+        ):
             self.assertFalse(stage_has_stock(stage), stage)
         for stage in ("Harvesting", "Packing", "Ready for delivery", "Delivered"):
             self.assertTrue(stage_has_stock(stage), stage)

@@ -87,7 +87,9 @@ class FarmSerializer(serializers.ModelSerializer):
         address = Address.objects.create(
             **validated_data.pop("address"), address_type="farm"
         )
-        validated_data["farm_name"] = (validated_data.get("farm_name") or "").strip() or None
+        validated_data["farm_name"] = (
+            validated_data.get("farm_name") or ""
+        ).strip() or None
         return Farm.objects.create(
             user=self.context["request"].user, address=address, **validated_data
         )
@@ -213,7 +215,9 @@ def listing_pricing_data(listing):
         "listing_id": listing.pk,
         "markup_per_kg": format(listing.markup_per_kg, ".2f"),
         "total_expenses": format(total, ".2f") if total is not None else None,
-        "expected_quantity_kg": format(quantity, ".2f") if quantity is not None else None,
+        "expected_quantity_kg": format(quantity, ".2f")
+        if quantity is not None
+        else None,
         "suggested_price_per_kg": str(price) if price is not None else None,
         "unavailable_reason": reason,
     }
@@ -328,12 +332,18 @@ class FarmsView(FarmerView):
                 raise serializers.ValidationError(
                     {
                         "farm_id": (
-                            "This farmer already has a farm with this ID. Use Update farm."
+                            "This farmer already has a farm with this ID. "
+                            "Use Update farm."
                         )
                     }
                 )
             raise serializers.ValidationError(
-                {"farm_id": "Farm IDs are assigned automatically. Clear the ID to add a farm."}
+                {
+                    "farm_id": (
+                        "Farm IDs are assigned automatically. "
+                        "Clear the ID to add a farm."
+                    )
+                }
             )
         serializer = FarmSerializer(data=request.data, context={"request": request})
         serializer.is_valid(raise_exception=True)
@@ -344,9 +354,11 @@ class FarmsView(FarmerView):
 class FarmDetailView(FarmerView):
     @transaction.atomic
     def patch(self, request, farm_id):
-        farm = Farm.objects.select_for_update().filter(
-            pk=farm_id, user=request.user, deleted_at__isnull=True
-        ).first()
+        farm = (
+            Farm.objects.select_for_update()
+            .filter(pk=farm_id, user=request.user, deleted_at__isnull=True)
+            .first()
+        )
         if farm is None:
             raise NotFound("Active farm not found for this farmer.")
         serializer = FarmSerializer(farm, data=request.data, partial=True)
@@ -396,9 +408,7 @@ class CropsView(FarmerView):
 
 class ListingExpensesView(FarmerView):
     def get_listing(self, request, listing_id):
-        return get_object_or_404(
-            owned_listings(request.user), pk=listing_id
-        )
+        return get_object_or_404(owned_listings(request.user), pk=listing_id)
 
     def get(self, request, listing_id):
         listing = self.get_listing(request, listing_id)

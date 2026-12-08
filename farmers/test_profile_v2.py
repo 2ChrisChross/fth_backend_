@@ -24,9 +24,7 @@ def fake_user(password="Current-pass-77"):
 
 class PasswordChangeTests(SimpleTestCase):
     def check(self, **data):
-        serializer = PasswordChangeSerializer(
-            data=data, context={"user": fake_user()}
-        )
+        serializer = PasswordChangeSerializer(data=data, context={"user": fake_user()})
         serializer.is_valid()
         return serializer.errors
 

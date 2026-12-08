@@ -1,4 +1,4 @@
-﻿from django.contrib import messages
+from django.contrib import messages
 from django.contrib.admin.views.decorators import staff_member_required
 from django.contrib.auth import logout
 from django.contrib.auth.decorators import login_required
@@ -160,12 +160,14 @@ def farmer_code_requests(request):
 
         return return_to_unified_queue(request) or redirect("dashboard_code_requests")
 
-    code_requests = FarmerCodeRequest.objects.select_related("user").order_by(
-        "requested_at"
-    ).prefetch_related(
-        Prefetch(
-            "user__phone_numbers",
-            queryset=PhoneNumber.objects.order_by("phone_id"),
+    code_requests = (
+        FarmerCodeRequest.objects.select_related("user")
+        .order_by("requested_at")
+        .prefetch_related(
+            Prefetch(
+                "user__phone_numbers",
+                queryset=PhoneNumber.objects.order_by("phone_id"),
+            )
         )
     )
     if selected_status != "all":
@@ -265,8 +267,7 @@ def farmer_code_request_detail(request, request_id):
             else document.file_url
         )
         document.is_image = bool(
-            document.storage_key
-            and (document.content_type or "").startswith("image/")
+            document.storage_key and (document.content_type or "").startswith("image/")
         )
     profile_photo = next(
         (

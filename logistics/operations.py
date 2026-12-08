@@ -223,7 +223,8 @@ class DeliveriesView(LogisticsView):
                     "buyer_id": assignment.order.buyer_id,
                     "farmer_id": (
                         assignment.order.reservation.crop.farm.user_id
-                        if assignment.order.reservation.crop.farm else None
+                        if assignment.order.reservation.crop.farm
+                        else None
                     ),
                     "pickup_address": address_data(
                         assignment.order.reservation.pickup_address

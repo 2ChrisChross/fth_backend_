@@ -11,7 +11,9 @@ from dashboard import message_reports
 class MessageReportPermissionTests(SimpleTestCase):
     def request(self):
         request = RequestFactory().get("/dashboard/message-reports/")
-        request.user = SimpleNamespace(is_authenticated=True, is_active=True, is_staff=True)
+        request.user = SimpleNamespace(
+            is_authenticated=True, is_active=True, is_staff=True
+        )
         return request
 
     @patch("dashboard.permissions.has_dashboard_permission", return_value=False)
@@ -24,11 +26,15 @@ class MessageReportPermissionTests(SimpleTestCase):
     @patch("dashboard.message_reports.log_staff_audit_change")
     @patch("dashboard.message_reports.get_object_or_404")
     @patch("dashboard.permissions.has_dashboard_permission", return_value=True)
-    def test_opening_report_is_audited(self, permission, get_report, audit, navigation, render):
+    def test_opening_report_is_audited(
+        self, permission, get_report, audit, navigation, render
+    ):
         messages = Mock()
         messages.select_related.return_value.prefetch_related.return_value = []
         reporter = object()
-        report = SimpleNamespace(pk=11, reporter=reporter, conversation=SimpleNamespace(messages=messages))
+        report = SimpleNamespace(
+            pk=11, reporter=reporter, conversation=SimpleNamespace(messages=messages)
+        )
         get_report.return_value = report
         request = self.request()
         response = message_reports.detail(request, 11)

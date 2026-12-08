@@ -66,9 +66,7 @@ class CombinedVerificationQueueTests(TestCase):
         response = self.client.get(self.url, {"farmer_id": self.farmer.user_id})
         self.assertContains(response, "Farmer Applicant")
         self.assertNotContains(response, "Buyer Applicant")
-        self.assertContains(
-            response, f'name="farmer_id" value="{self.farmer.user_id}"'
-        )
+        self.assertContains(response, f'name="farmer_id" value="{self.farmer.user_id}"')
         response = self.client.get(
             self.url,
             {"type": "businesses", "farmer_id": self.farmer.user_id},

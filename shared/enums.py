@@ -26,10 +26,7 @@ def enum_rows(enum_type, values=None, connection_=None):
         return []
     table = conn.ops.quote_name(TABLE)
     quoted = conn.ops.quote_name(column)
-    sql = (
-        f"SELECT {quoted}, value FROM {table} "
-        f"WHERE LOWER(type) = LOWER(%s)"
-    )
+    sql = f"SELECT {quoted}, value FROM {table} WHERE LOWER(type) = LOWER(%s)"
     params = [str(enum_type)]
     if values:
         placeholders = ", ".join(["%s"] * len(values))

@@ -20,6 +20,7 @@ OPEN_CODE_REQUEST_STATUSES = (
     FarmerCodeRequest.Status.MAILED,
 )
 
+
 def _code_request_snapshot(code_request):
     return {
         "status": code_request.status,
@@ -45,6 +46,7 @@ def _log_code_request_action(
         new_values=new_values,
         request=request,
     )
+
 
 class FarmerWorkflowConflict(Exception):
     pass
@@ -103,7 +105,7 @@ def request_farmer_documents(user_id, staff_user, doc_types, message, request=No
         )
     try:
         doc_types = list(dict.fromkeys(int(value) for value in doc_types))
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         raise FarmerWorkflowValidationError("Choose valid document types.")
     if not doc_types:
         raise FarmerWorkflowValidationError("Choose at least one document type.")
@@ -140,7 +142,10 @@ def request_farmer_documents(user_id, staff_user, doc_types, message, request=No
                 target_table="FARMER_DOCUMENT_REQUESTS",
                 target_id=doc_request.request_id,
                 old_values={},
-                new_values={**_document_request_snapshot(doc_request), "reason": message},
+                new_values={
+                    **_document_request_snapshot(doc_request),
+                    "reason": message,
+                },
                 request=request,
             )
             created.append(doc_request)
@@ -156,9 +161,11 @@ def revoke_farmer_document_request(request_id, staff_user, reason, request=None)
     if not reason:
         raise FarmerWorkflowValidationError("A reason is required to revoke a request.")
     with transaction.atomic():
-        doc_request = FarmerDocumentRequest.objects.select_for_update().select_related(
-            "user"
-        ).get(request_id=request_id)
+        doc_request = (
+            FarmerDocumentRequest.objects.select_for_update()
+            .select_related("user")
+            .get(request_id=request_id)
+        )
         if doc_request.status != FarmerDocumentRequest.Status.PENDING:
             raise FarmerWorkflowConflict("Only pending requests can be revoked.")
         old = _document_request_snapshot(doc_request)
@@ -228,9 +235,11 @@ def review_farmer_code_request(
         )
 
     with transaction.atomic():
-        code_request = FarmerCodeRequest.objects.select_for_update().select_related(
-            "user"
-        ).get(request_id=request_id)
+        code_request = (
+            FarmerCodeRequest.objects.select_for_update()
+            .select_related("user")
+            .get(request_id=request_id)
+        )
         if code_request.status != FarmerCodeRequest.Status.PENDING_REVIEW:
             raise FarmerWorkflowConflict("Only pending requests can be reviewed.")
         old_values = _code_request_snapshot(code_request)
@@ -264,7 +273,9 @@ def review_farmer_code_request(
         _log_code_request_action(
             staff_user,
             code_request,
-            "CODE_REQUEST_APPROVED" if decision == "approve" else "CODE_REQUEST_REJECTED",
+            "CODE_REQUEST_APPROVED"
+            if decision == "approve"
+            else "CODE_REQUEST_REJECTED",
             old_values,
             reason,
             request,
@@ -281,9 +292,11 @@ REISSUABLE_STATUSES = (
 
 def issue_farmer_code(request_id, staff_user, request=None, reissue=False):
     with transaction.atomic():
-        code_request = FarmerCodeRequest.objects.select_for_update().select_related(
-            "user"
-        ).get(request_id=request_id)
+        code_request = (
+            FarmerCodeRequest.objects.select_for_update()
+            .select_related("user")
+            .get(request_id=request_id)
+        )
         if reissue:
             if code_request.status not in REISSUABLE_STATUSES:
                 raise FarmerWorkflowConflict(
@@ -295,12 +308,17 @@ def issue_farmer_code(request_id, staff_user, request=None, reissue=False):
         if code_request.purpose == FarmerCodeRequest.Purpose.VERIFICATION:
             ensure_no_pending_document_requests(farmer)
         farmer_role_id = resolve_enum_order_id("role", "Farmer")
-        if farmer_role_id is None or farmer.role != farmer_role_id or (
-            code_request.purpose == FarmerCodeRequest.Purpose.VERIFICATION
-            and farmer.is_verified == 1
-        ) or (
-            code_request.purpose == FarmerCodeRequest.Purpose.RECOVERY
-            and farmer.is_verified != 1
+        if (
+            farmer_role_id is None
+            or farmer.role != farmer_role_id
+            or (
+                code_request.purpose == FarmerCodeRequest.Purpose.VERIFICATION
+                and farmer.is_verified == 1
+            )
+            or (
+                code_request.purpose == FarmerCodeRequest.Purpose.RECOVERY
+                and farmer.is_verified != 1
+            )
         ):
             raise FarmerWorkflowConflict(
                 "The farmer account is not eligible for this code."
@@ -359,9 +377,11 @@ def issue_farmer_code(request_id, staff_user, request=None, reissue=False):
 def mark_farmer_code_mailed(request_id, staff_user, request=None):
     code_expired = False
     with transaction.atomic():
-        code_request = FarmerCodeRequest.objects.select_for_update().select_related(
-            "user"
-        ).get(request_id=request_id)
+        code_request = (
+            FarmerCodeRequest.objects.select_for_update()
+            .select_related("user")
+            .get(request_id=request_id)
+        )
         if code_request.status != FarmerCodeRequest.Status.CODE_ISSUED:
             raise FarmerWorkflowConflict("Only issued codes can be marked as mailed.")
         old_values = _code_request_snapshot(code_request)

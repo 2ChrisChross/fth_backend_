@@ -81,7 +81,9 @@ class FarmerRegistrationWebTests(SimpleTestCase):
 
     def test_address_check_explains_unconfirmed_pin(self):
         unpinned = {**BALER, "gps_coordinates": ""}
-        response = self.post_check({"personal_address": unpinned, "farm_address": BALER})
+        response = self.post_check(
+            {"personal_address": unpinned, "farm_address": BALER}
+        )
 
         self.assertEqual(response.status_code, 400)
         self.assertIn("Confirm pin", response.json()["personal_address"][0])

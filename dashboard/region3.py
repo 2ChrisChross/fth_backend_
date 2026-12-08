@@ -103,7 +103,13 @@ def lookup_index():
                 geometry = barangay_boundaries[barangay["code"]]
                 barangays.append((barangay, geometry, geometry_bounds(geometry)))
             index.append(
-                (province, city, city_geometry, geometry_bounds(city_geometry), barangays)
+                (
+                    province,
+                    city,
+                    city_geometry,
+                    geometry_bounds(city_geometry),
+                    barangays,
+                )
             )
     return index
 

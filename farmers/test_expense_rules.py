@@ -42,7 +42,9 @@ class SuggestedPriceTests(SimpleTestCase):
             Decimal("0.01"),
         )
         self.assertEqual(
-            suggested_price(Decimal("99999999999900.00"), Decimal("1.00"), Decimal("0.01")),
+            suggested_price(
+                Decimal("99999999999900.00"), Decimal("1.00"), Decimal("0.01")
+            ),
             Decimal("99999999999900.01"),
         )
 

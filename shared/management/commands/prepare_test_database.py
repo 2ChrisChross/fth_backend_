@@ -37,12 +37,8 @@ class Command(BaseCommand):
         host = database.get("HOST") or ""
         allowed = LOCAL_HOSTS | ({options["allow_host"]} - {""})
         if host not in allowed:
-            raise CommandError(
-                f"Refusing to touch non-local database host {host!r}."
-            )
-        test_name = database.get("TEST", {}).get("NAME") or (
-            "test_" + database["NAME"]
-        )
+            raise CommandError(f"Refusing to touch non-local database host {host!r}.")
+        test_name = database.get("TEST", {}).get("NAME") or ("test_" + database["NAME"])
         if not test_name.startswith("test_"):
             raise CommandError("The test database name must start with 'test_'.")
 

@@ -28,12 +28,15 @@ class BuyerDocumentRetentionTests(TestCase):
             is_verified=0,
         )
         self.document = ElectronicDocument.objects.create(
-            user=self.user, doc_title="national_id",
+            user=self.user,
+            doc_title="national_id",
             storage_key=f"businesses/{self.user.pk}/documents/example.png",
             date_time_uploaded=timezone.now() - timedelta(days=120),
         )
         self.rejected = AccountCodeRequest.objects.create(
-            user=self.user, kind="businesses", status=AccountCodeRequest.Status.REJECTED,
+            user=self.user,
+            kind="businesses",
+            status=AccountCodeRequest.Status.REJECTED,
             reviewed_at=timezone.now() - timedelta(days=91),
         )
 
@@ -58,8 +61,10 @@ class BuyerDocumentRetentionTests(TestCase):
     @patch("farmers.r2.delete_object")
     def test_approved_document_is_retained(self, delete):
         AuditLog.objects.create(
-            user=self.user, target_table="ACCOUNT_CODE_REQUESTS",
-            action_type="CODE_REQUEST_APPROVED", created_at=timezone.now() - timedelta(days=100),
+            user=self.user,
+            target_table="ACCOUNT_CODE_REQUESTS",
+            action_type="CODE_REQUEST_APPROVED",
+            created_at=timezone.now() - timedelta(days=100),
         )
         call_command("purge_rejected_buyer_documents", verbosity=0)
         self.document.refresh_from_db()
@@ -75,15 +80,29 @@ class BuyerDocumentRetentionTests(TestCase):
         self.document.date_time_deleted = timezone.now()
         self.document.save(update_fields=["storage_key", "date_time_deleted"])
         read.side_effect = lambda name: {
-            "key": "pending/" + name, "doc_type": PREFIX + name,
-            "content_type": "image/png", "size": 20,
+            "key": "pending/" + name,
+            "doc_type": PREFIX + name,
+            "content_type": "image/png",
+            "size": 20,
         }
         response = APIClient().post(
             "/api/businesses/v2/reapply/",
-            {"username": self.user.username, "password": "Password-for-test-271",
-             "uploads": list(DOCUMENT_TYPES)},
+            {
+                "username": self.user.username,
+                "password": "Password-for-test-271",
+                "uploads": list(DOCUMENT_TYPES),
+            },
             format="json",
         )
         self.assertEqual(response.status_code, 201, response.data)
-        self.assertEqual(self.user.electronic_documents.filter(date_time_deleted__isnull=True).count(), 4)
-        self.assertTrue(AccountCodeRequest.objects.filter(user=self.user, status=AccountCodeRequest.Status.PENDING_REVIEW).exists())
+        self.assertEqual(
+            self.user.electronic_documents.filter(
+                date_time_deleted__isnull=True
+            ).count(),
+            4,
+        )
+        self.assertTrue(
+            AccountCodeRequest.objects.filter(
+                user=self.user, status=AccountCodeRequest.Status.PENDING_REVIEW
+            ).exists()
+        )

@@ -27,7 +27,13 @@ def return_to_unified_queue(request):
     params.pop("queue", None)
     for key in list(params):
         if key not in {
-            "type", "status", "farmer_id", "page", "purpose", "date_from", "date_to"
+            "type",
+            "status",
+            "farmer_id",
+            "page",
+            "purpose",
+            "date_from",
+            "date_to",
         }:
             params.pop(key)
     url = reverse("dashboard_verification_requests")

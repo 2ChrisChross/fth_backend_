@@ -83,8 +83,11 @@ def listing_data(listing, farmer_role):
     crop = listing.crop
     farmer = crop.farm.user
     can_message = (
-        farmer and farmer.is_verified == 1 and not farmer.deleted_at
-        and farmer_role is not None and farmer.role == farmer_role
+        farmer
+        and farmer.is_verified == 1
+        and not farmer.deleted_at
+        and farmer_role is not None
+        and farmer.role == farmer_role
     )
     return {
         "listing_id": listing.listing_id,
@@ -110,7 +113,11 @@ def listing_data(listing, farmer_role):
 
 
 def order_data(order):
-    assignment = DeliveryAssignment.objects.select_related("company__user").filter(order=order).first()
+    assignment = (
+        DeliveryAssignment.objects.select_related("company__user")
+        .filter(order=order)
+        .first()
+    )
     crop = order.reservation.crop
     farm = crop.farm
     manager = assignment.company.user if assignment else None
@@ -128,7 +135,9 @@ def order_data(order):
         "farmer_id": farm.user_id if farm else None,
         "buyer_id": order.buyer_id,
         "delivery_manager_id": (
-            manager.pk if manager and manager.is_verified == 1 and not manager.deleted_at else None
+            manager.pk
+            if manager and manager.is_verified == 1 and not manager.deleted_at
+            else None
         ),
         "items": [
             {

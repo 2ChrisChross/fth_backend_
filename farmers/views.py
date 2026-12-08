@@ -113,7 +113,7 @@ def logout_user(request):
     try:
         refresh = FarmerRefreshToken(str(request.data.get("refresh") or ""))
         token_user_id = refresh["user_id"]
-    except (KeyError, TokenError, TypeError):
+    except KeyError, TokenError, TypeError:
         return Response(
             {"detail": "A valid refresh token is required."},
             status=status.HTTP_400_BAD_REQUEST,
@@ -178,10 +178,7 @@ def request_farmer_code(request):
                 purpose == FarmerCodeRequest.Purpose.VERIFICATION
                 and user.is_verified != 1
             )
-            or (
-                purpose == FarmerCodeRequest.Purpose.RECOVERY
-                and user.is_verified == 1
-            )
+            or (purpose == FarmerCodeRequest.Purpose.RECOVERY and user.is_verified == 1)
         )
     )
     if eligible:
@@ -244,15 +241,18 @@ def verify_user_code(request):
     serializer = FarmerCodeRecoverySerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
     data = serializer.validated_data
-    users = User.objects.filter(
-        phone_numbers__mobile_number=data["phone_number"],
-        deleted_at__isnull=True,
-    ).filter(Q(is_verified=0) | Q(is_verified__isnull=True)).order_by("-user_id")
+    users = (
+        User.objects.filter(
+            phone_numbers__mobile_number=data["phone_number"],
+            deleted_at__isnull=True,
+        )
+        .filter(Q(is_verified=0) | Q(is_verified__isnull=True))
+        .order_by("-user_id")
+    )
     now = timezone.now()
     for user in users:
         if (
-            user.verification_code_purpose
-            != FarmerCodeRequest.Purpose.VERIFICATION
+            user.verification_code_purpose != FarmerCodeRequest.Purpose.VERIFICATION
             or user.verification_code_expires_at is None
             or user.verification_code_expires_at <= now
             or not check_password(
@@ -260,11 +260,15 @@ def verify_user_code(request):
             )
         ):
             continue
-        code_request = FarmerCodeRequest.objects.filter(
-            user=user,
-            purpose=FarmerCodeRequest.Purpose.VERIFICATION,
-            status=FarmerCodeRequest.Status.MAILED,
-        ).order_by("-code_issued_at").first()
+        code_request = (
+            FarmerCodeRequest.objects.filter(
+                user=user,
+                purpose=FarmerCodeRequest.Purpose.VERIFICATION,
+                status=FarmerCodeRequest.Status.MAILED,
+            )
+            .order_by("-code_issued_at")
+            .first()
+        )
         if code_request is None:
             continue
         with transaction.atomic():
@@ -273,7 +277,10 @@ def verify_user_code(request):
                 return Response(
                     {
                         "valid": False,
-                        "detail": "Additional documents were requested. Submit them before verifying.",
+                        "detail": (
+                            "Additional documents were requested. "
+                            "Submit them before verifying."
+                        ),
                     },
                     status=status.HTTP_200_OK,
                 )
@@ -331,11 +338,15 @@ def recover_farmer_account(request):
             )
         ):
             continue
-        code_request = FarmerCodeRequest.objects.filter(
-            user=user,
-            purpose=FarmerCodeRequest.Purpose.RECOVERY,
-            status=FarmerCodeRequest.Status.MAILED,
-        ).order_by("-code_issued_at").first()
+        code_request = (
+            FarmerCodeRequest.objects.filter(
+                user=user,
+                purpose=FarmerCodeRequest.Purpose.RECOVERY,
+                status=FarmerCodeRequest.Status.MAILED,
+            )
+            .order_by("-code_issued_at")
+            .first()
+        )
         if code_request is None:
             continue
         with transaction.atomic():
@@ -371,9 +382,7 @@ def recover_farmer_account(request):
 @authentication_classes([SessionAuthentication])
 @permission_classes([CanViewFarmerCodeRequests])
 def admin_code_requests(request):
-    requests = FarmerCodeRequest.objects.select_related("user").order_by(
-        "requested_at"
-    )
+    requests = FarmerCodeRequest.objects.select_related("user").order_by("requested_at")
     request_status = request.query_params.get("status")
     if request_status:
         if request_status not in FarmerCodeRequest.Status.values:
@@ -573,7 +582,9 @@ def admin_farmer_document_requests(request, user_id):
         )
         return Response(
             {
-                "results": [_document_request_payload(item, labels) for item in requests_],
+                "results": [
+                    _document_request_payload(item, labels) for item in requests_
+                ],
                 "document_types": [
                     {"doc_type": ordering, "label": label}
                     for ordering, label in labels.items()
@@ -706,7 +717,9 @@ def submit_farmer_document_request(request, request_id):
         return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
     except FarmerWorkflowConflict as exc:
         return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
-    return Response({"request_id": doc_request.request_id, "status": doc_request.status})
+    return Response(
+        {"request_id": doc_request.request_id, "status": doc_request.status}
+    )
 
 
 @api_view(["POST"])

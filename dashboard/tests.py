@@ -1,4 +1,3 @@
-﻿import re
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
@@ -22,8 +21,8 @@ from .permissions import (
 )
 from .services import (
     _paginate_queryset,
-    build_dashboard_rows,
     audit_log_reason,
+    build_dashboard_rows,
     database_ready_for_dashboard,
     farmer_users,
 )
@@ -33,8 +32,11 @@ from .workflows import DashboardWorkflowValidationError, update_dashboard_status
 
 class DashboardStaticFilesTests(SimpleTestCase):
     def test_collected_dashboard_scripts_are_served_with_debug_disabled(self):
-        with TemporaryDirectory() as static_root, override_settings(
-            STATIC_ROOT=static_root, DEBUG=False, ALLOWED_HOSTS=["testserver"]
+        with (
+            TemporaryDirectory() as static_root,
+            override_settings(
+                STATIC_ROOT=static_root, DEBUG=False, ALLOWED_HOSTS=["testserver"]
+            ),
         ):
             call_command("collectstatic", interactive=False, verbosity=0)
             client = Client()
@@ -310,13 +312,15 @@ class DashboardSidebarTests(SimpleTestCase):
         for label in ("Reports", "Verification Requests", "Audit Logs"):
             self.assertIn(label, feature_section)
             self.assertNotIn(f">{label}</a>", user_section)
-        self.assertIn('class="nav-link active" href="/dashboard/logistics/"', user_section)
+        self.assertIn(
+            'class="nav-link active" href="/dashboard/logistics/"', user_section
+        )
 
     def test_sidebar_hides_empty_groups_for_restricted_staff(self):
         user = self.staff_request("/dashboard/").user
         user.groups.exists.return_value = True
-        user.has_perm.side_effect = lambda permission: permission == (
-            "farmers.view_dashboard_reports"
+        user.has_perm.side_effect = lambda permission: (
+            permission == ("farmers.view_dashboard_reports")
         )
         rendered = get_template("dashboard/base.html").render(
             {"sections": dashboard_navigation(user)}
@@ -358,11 +362,12 @@ class DashboardSidebarTests(SimpleTestCase):
             form.confirm_login_allowed(non_staff_user)
 
     def test_dashboard_pages_include_post_logout_form(self):
-        for path, view in (
-            ("/dashboard/", dashboard_users),
-        ):
-            with self.subTest(path=path), patch(
-                "dashboard.views.database_ready_for_dashboard", return_value=False
+        for path, view in (("/dashboard/", dashboard_users),):
+            with (
+                self.subTest(path=path),
+                patch(
+                    "dashboard.views.database_ready_for_dashboard", return_value=False
+                ),
             ):
                 response = view(self.staff_request(path))
                 self.assertContains(response, 'method="post"')
@@ -412,7 +417,8 @@ class DashboardSidebarTests(SimpleTestCase):
     ):
         user = MagicMock()
         user.phone_numbers.order_by.return_value.first.return_value = None
-        user.farms.select_related.return_value.order_by.return_value.first.return_value = None
+        farms = user.farms.select_related.return_value.order_by.return_value
+        farms.first.return_value = None
         scoped_users.return_value.select_for_update.return_value.get.return_value = user
         request = self.factory.post("/dashboard/farmers/delete/12/")
         request.user = self.staff_request("/dashboard/").user
@@ -427,6 +433,7 @@ class DashboardSidebarTests(SimpleTestCase):
 
         self.assertIn("<dialog", rendered)
         self.assertIn("showModal", rendered)
+
 
 class AuditLogReasonTests(SimpleTestCase):
     def setUp(self):

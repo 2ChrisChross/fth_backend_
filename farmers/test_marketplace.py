@@ -282,7 +282,9 @@ class FarmerMarketplaceTests(TestCase):
         )
         self.assertEqual(farmer.get(second_url).data, [])
         self.assertEqual(
-            ListingOperatingExpense.objects.filter(listing_id=first.data["listing_id"]).count(),
+            ListingOperatingExpense.objects.filter(
+                listing_id=first.data["listing_id"]
+            ).count(),
             3,
         )
         self.assertEqual(
@@ -320,7 +322,9 @@ class FarmerMarketplaceTests(TestCase):
             f"{created.data['expense_id']}/"
         )
         for client, target in ((other, detail), (farmer, wrong_listing)):
-            self.assertEqual(client.patch(target, {"amount": "1"}, format="json").status_code, 404)
+            self.assertEqual(
+                client.patch(target, {"amount": "1"}, format="json").status_code, 404
+            )
             self.assertEqual(client.delete(target).status_code, 404)
         self.assertEqual(APIClient().delete(detail).status_code, 401)
         for invalid in (
@@ -328,15 +332,20 @@ class FarmerMarketplaceTests(TestCase):
             {"tag": ""},
             {"expense_date": "2026-02-30"},
         ):
-            self.assertEqual(farmer.patch(detail, invalid, format="json").status_code, 400)
+            self.assertEqual(
+                farmer.patch(detail, invalid, format="json").status_code, 400
+            )
         changed = farmer.patch(
-            detail, {"tag": "Fertilizer", "amount": "12.50", "expense_date": "2026-12-01"},
+            detail,
+            {"tag": "Fertilizer", "amount": "12.50", "expense_date": "2026-12-01"},
             format="json",
         )
         self.assertEqual(changed.status_code, 200, changed.data)
         self.assertEqual(changed.data["expense_date"], "2026-12-01")
         self.assertEqual(farmer.get(url).data[0]["amount"], "12.50")
-        self.assertEqual(farmer.patch(detail, {"expense_date": None}, format="json").status_code, 200)
+        self.assertEqual(
+            farmer.patch(detail, {"expense_date": None}, format="json").status_code, 200
+        )
         self.assertEqual(farmer.delete(detail).status_code, 204)
         self.assertEqual(farmer.get(url).data, [])
         self.assertEqual(farmer.delete(detail).status_code, 404)
@@ -350,11 +359,18 @@ class FarmerMarketplaceTests(TestCase):
         another = MarketplaceListing.objects.create(crop=self.old_crop)
         url = f"/api/farmers/listings/{listing.pk}/pricing/"
         self.assertEqual(other.get(url).status_code, 404)
-        self.assertEqual(other.patch(url, {"markup_per_kg": "3"}, format="json").status_code, 404)
+        self.assertEqual(
+            other.patch(url, {"markup_per_kg": "3"}, format="json").status_code, 404
+        )
         self.assertEqual(APIClient().get(url).status_code, 401)
         self.assertEqual(farmer.get(url).data["unavailable_reason"], "no_expenses")
         for invalid in ("-1", "1.234", "10000000000.00"):
-            self.assertEqual(farmer.patch(url, {"markup_per_kg": invalid}, format="json").status_code, 400)
+            self.assertEqual(
+                farmer.patch(
+                    url, {"markup_per_kg": invalid}, format="json"
+                ).status_code,
+                400,
+            )
         response = farmer.patch(url, {"markup_per_kg": "2.50"}, format="json")
         self.assertEqual(response.status_code, 200, response.data)
         listing.refresh_from_db()
@@ -451,7 +467,9 @@ class FarmerMarketplaceTests(TestCase):
         url = f"/api/farmers/listings/{first.pk}/calendar/"
         self.assertEqual(other.get(url).status_code, 404)
         self.assertEqual(
-            other.patch(url, {"planting_start": "2027-01-02"}, format="json").status_code,
+            other.patch(
+                url, {"planting_start": "2027-01-02"}, format="json"
+            ).status_code,
             404,
         )
         self.assertEqual(farmer.get(url).data["calendar_id"], self.old_calendar.pk)
@@ -493,7 +511,9 @@ class FarmerMarketplaceTests(TestCase):
         self.assertIsNone(response.data["planting_end"])
         self.assertEqual(response.data["calendar_id"], previous_id)
         self.assertEqual(
-            farmer.patch(url, {"planting_end": "2027-01-01"}, format="json").status_code,
+            farmer.patch(
+                url, {"planting_end": "2027-01-01"}, format="json"
+            ).status_code,
             400,
         )
         self.assertEqual(
@@ -501,7 +521,9 @@ class FarmerMarketplaceTests(TestCase):
             400,
         )
         self.assertEqual(
-            farmer.patch(url, {"expected_quantity_kg": "-1"}, format="json").status_code,
+            farmer.patch(
+                url, {"expected_quantity_kg": "-1"}, format="json"
+            ).status_code,
             400,
         )
         self.assertEqual(farmer.patch(url, {}, format="json").status_code, 400)
@@ -659,17 +681,19 @@ class FarmerMarketplaceTests(TestCase):
         self.assertEqual(response.status_code, 200, response.content)
         self.assertEqual(APIClient().get("/api/farmers/me/").status_code, 401)
         self.assertEqual(
-            APIClient().patch(
-                "/api/farmers/me/", {"first_name": "Blocked"}, format="json"
-            ).status_code,
+            APIClient()
+            .patch("/api/farmers/me/", {"first_name": "Blocked"}, format="json")
+            .status_code,
             401,
         )
         self.assertEqual(
-            APIClient().post(
+            APIClient()
+            .post(
                 "/api/farmers/login/",
                 {"username": self.pending.username, "password": self.password},
                 format="json",
-            ).status_code,
+            )
+            .status_code,
             403,
         )
         self.assertEqual(
@@ -722,15 +746,14 @@ class FarmerMarketplaceTests(TestCase):
             content_type="application/json",
         )
         self.assertEqual(response.status_code, 400, response.content)
-        for action in (
-            "farms/", "crop-types/", "crops/", "listings/", "orders/"
-        ):
+        for action in ("farms/", "crop-types/", "crops/", "listings/", "orders/"):
             self.assertEqual(self.client.get(base + action).status_code, 200, action)
         self.assertEqual(self.client.post(base + "login/").status_code, 404)
         self.assertEqual(self.client.delete(base + "me/").status_code, 405)
         self.assertEqual(
             self.client.get(
-                base + "me/", REMOTE_ADDR="127.0.0.1",
+                base + "me/",
+                REMOTE_ADDR="127.0.0.1",
                 HTTP_X_FORWARDED_FOR="192.0.2.1",
             ).status_code,
             404,
@@ -755,12 +778,10 @@ class FarmerMarketplaceTests(TestCase):
         client.force_login(staff)
         url = f"/dashboard/local-test/farmers/{self.farmer.pk}/api/me/"
         expense_url = (
-            f"/dashboard/local-test/farmers/{self.farmer.pk}/api/"
-            "listings/1/expenses/"
+            f"/dashboard/local-test/farmers/{self.farmer.pk}/api/listings/1/expenses/"
         )
         calendar_url = (
-            f"/dashboard/local-test/farmers/{self.farmer.pk}/api/"
-            "listings/1/calendar/"
+            f"/dashboard/local-test/farmers/{self.farmer.pk}/api/listings/1/calendar/"
         )
         self.assertEqual(
             client.patch(
@@ -788,7 +809,9 @@ class FarmerMarketplaceTests(TestCase):
         self.assertEqual(page.status_code, 200)
         self.assertEqual(
             client.patch(
-                url, {"first_name": "Allowed"}, content_type="application/json",
+                url,
+                {"first_name": "Allowed"},
+                content_type="application/json",
                 HTTP_X_CSRFTOKEN=client.cookies["csrftoken"].value,
             ).status_code,
             200,
@@ -838,8 +861,11 @@ class FarmerMarketplaceTests(TestCase):
         self.assertContains(page, "Live database warning.")
         with self.assertLogs("dashboard.simulator", level="WARNING") as logs:
             response = client.patch(
-                url, {"first_name": "Live edit"}, content_type="application/json",
-                HTTP_X_CSRFTOKEN=client.cookies["csrftoken"].value, **proxy,
+                url,
+                {"first_name": "Live edit"},
+                content_type="application/json",
+                HTTP_X_CSRFTOKEN=client.cookies["csrftoken"].value,
+                **proxy,
             )
         self.assertEqual(response.status_code, 200, response.content)
         self.assertIn(

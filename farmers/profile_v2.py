@@ -60,11 +60,7 @@ class PhoneChangeSerializer(CurrentPasswordSerializer):
         current = user.phone_numbers.order_by("phone_id").first()
         if current is not None and current.mobile_number == value:
             raise serializers.ValidationError("This is already your phone number.")
-        if (
-            PhoneNumber.objects.filter(mobile_number=value)
-            .exclude(user=user)
-            .exists()
-        ):
+        if PhoneNumber.objects.filter(mobile_number=value).exclude(user=user).exists():
             raise serializers.ValidationError("This phone number is already in use.")
         return value
 

@@ -133,7 +133,11 @@ urlpatterns = [
     ),
     path("dashboard/audit-logs/", dashboard_audit_logs, name="dashboard_audit_logs"),
     path("dashboard/reports/", dashboard_reports, name="dashboard_reports"),
-    path("dashboard/message-reports/", message_reports.reports, name="dashboard_message_reports"),
+    path(
+        "dashboard/message-reports/",
+        message_reports.reports,
+        name="dashboard_message_reports",
+    ),
     path(
         "dashboard/message-reports/<int:report_id>/",
         message_reports.detail,

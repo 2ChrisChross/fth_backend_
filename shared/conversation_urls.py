@@ -14,7 +14,9 @@ from shared.conversations import (
 def conversation_patterns(authentication):
     kwargs = {"authentication_classes": [authentication]}
     return [
-        path("conversations/", ConversationsView.as_view(**kwargs), name="conversations"),
+        path(
+            "conversations/", ConversationsView.as_view(**kwargs), name="conversations"
+        ),
         path(
             "conversations/<int:conversation_id>/messages/",
             ConversationMessagesView.as_view(**kwargs),

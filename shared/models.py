@@ -188,8 +188,12 @@ class FarmerMessage(models.Model):
 
 
 class Conversation(models.Model):
-    first = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name="+")
-    second = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name="+")
+    first = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, related_name="+"
+    )
+    second = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, related_name="+"
+    )
     first_read_id = models.BigIntegerField(default=0)
     second_read_id = models.BigIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -197,7 +201,9 @@ class Conversation(models.Model):
     class Meta:
         db_table = "CONVERSATIONS"
         constraints = [
-            models.UniqueConstraint(fields=["first", "second"], name="conversation_pair"),
+            models.UniqueConstraint(
+                fields=["first", "second"], name="conversation_pair"
+            ),
             models.CheckConstraint(
                 condition=models.Q(first_id__lt=models.F("second_id")),
                 name="conversation_ordered_pair",
@@ -209,7 +215,9 @@ class ConversationMessage(models.Model):
     conversation = models.ForeignKey(
         Conversation, on_delete=models.CASCADE, related_name="messages"
     )
-    sender = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name="+")
+    sender = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, related_name="+"
+    )
     body = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -219,8 +227,12 @@ class ConversationMessage(models.Model):
 
 
 class MockBuyer(models.Model):
-    owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name="mock_buyers")
-    buyer = models.OneToOneField(User, on_delete=models.CASCADE, related_name="mock_buyer")
+    owner = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name="mock_buyers"
+    )
+    buyer = models.OneToOneField(
+        User, on_delete=models.CASCADE, related_name="mock_buyer"
+    )
     deleting = models.BooleanField(default=False)
 
 
@@ -254,9 +266,12 @@ class MessageBlock(models.Model):
     class Meta:
         db_table = "MESSAGE_BLOCKS"
         constraints = [
-            models.UniqueConstraint(fields=["blocker", "blocked"], name="message_block_pair"),
+            models.UniqueConstraint(
+                fields=["blocker", "blocked"], name="message_block_pair"
+            ),
             models.CheckConstraint(
-                condition=~models.Q(blocker=models.F("blocked")), name="message_block_not_self"
+                condition=~models.Q(blocker=models.F("blocked")),
+                name="message_block_not_self",
             ),
         ]
 
@@ -265,7 +280,9 @@ class MessageReport(models.Model):
     conversation = models.ForeignKey(
         Conversation, on_delete=models.CASCADE, related_name="reports"
     )
-    reporter = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name="+")
+    reporter = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, related_name="+"
+    )
     reason = models.TextField()
     created_at = models.DateTimeField(auto_now_add=True)
 

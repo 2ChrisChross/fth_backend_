@@ -40,9 +40,19 @@ class UploadSlotTests(SimpleTestCase):
             mock.patch.object(r2, "bucket_name", return_value="b"),
         ):
             r2.create_upload_slot("buyer:test", "image/png", 100, bind_size=True)
-            self.assertEqual(client.generate_presigned_url.call_args.kwargs["Params"]["ContentLength"], 100)
+            self.assertEqual(
+                client.generate_presigned_url.call_args.kwargs["Params"][
+                    "ContentLength"
+                ],
+                100,
+            )
             r2.create_image_slot("message:1", 1, "image/png", 50, bind_size=True)
-            self.assertEqual(client.generate_presigned_url.call_args.kwargs["Params"]["ContentLength"], 50)
+            self.assertEqual(
+                client.generate_presigned_url.call_args.kwargs["Params"][
+                    "ContentLength"
+                ],
+                50,
+            )
 
     def test_verify_rejects_wrong_magic_bytes(self):
         client = mock.Mock()
@@ -79,6 +89,15 @@ class UploadSlotTests(SimpleTestCase):
                 r2.verify_upload(payload, require_stable=True)
             client.get_object.return_value["ETag"] = '"original"'
             etag = r2.verify_upload(payload, require_stable=True)
-            r2.copy_object(payload["key"], "safe/x.png", expected_etag=etag, content_type="image/png")
-        self.assertEqual(client.copy_object.call_args.kwargs["CopySourceIfMatch"], '"original"')
-        self.assertEqual(client.copy_object.call_args.kwargs["MetadataDirective"], "REPLACE")
+            r2.copy_object(
+                payload["key"],
+                "safe/x.png",
+                expected_etag=etag,
+                content_type="image/png",
+            )
+        self.assertEqual(
+            client.copy_object.call_args.kwargs["CopySourceIfMatch"], '"original"'
+        )
+        self.assertEqual(
+            client.copy_object.call_args.kwargs["MetadataDirective"], "REPLACE"
+        )

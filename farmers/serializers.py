@@ -141,7 +141,9 @@ class FarmerRegistrationSerializer(serializers.Serializer):
     baranggay = serializers.CharField(max_length=255)
     house_number = serializers.CharField(max_length=255)
     street = serializers.CharField(max_length=255)
-    postal_code = serializers.RegexField(r"^[A-Za-z0-9][A-Za-z0-9 -]{2,19}$", max_length=20)
+    postal_code = serializers.RegexField(
+        r"^[A-Za-z0-9][A-Za-z0-9 -]{2,19}$", max_length=20
+    )
     farm_size = serializers.DecimalField(
         max_digits=10,
         decimal_places=2,
@@ -219,7 +221,11 @@ class FarmerRegistrationSerializer(serializers.Serializer):
                 validate_url(url)
             except DjangoValidationError as exc:
                 raise serializers.ValidationError(
-                    {"documents": [f"Document {index} must be a valid HTTP or HTTPS URL."]}
+                    {
+                        "documents": [
+                            f"Document {index} must be a valid HTTP or HTTPS URL."
+                        ]
+                    }
                 ) from exc
         attrs["document_urls"] = document_urls
 
@@ -268,7 +274,9 @@ class FarmerRegistrationSerializer(serializers.Serializer):
 
 
 class FarmerDashboardRegistrationSerializer(FarmerRegistrationSerializer):
-    language = serializers.RegexField(r"^[1-9][0-9]*$", required=False, allow_blank=True)
+    language = serializers.RegexField(
+        r"^[1-9][0-9]*$", required=False, allow_blank=True
+    )
     preferred_language = serializers.RegexField(
         r"^[1-9][0-9]*$", required=False, allow_blank=True
     )

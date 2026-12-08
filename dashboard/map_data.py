@@ -93,7 +93,7 @@ def map_lookup_response(request):
         latitude, longitude = parse_coordinates(
             payload.get("latitude"), payload.get("longitude")
         )
-    except (UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError):
+    except UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError:
         return JsonResponse(
             {"detail": "Provide valid latitude and longitude."}, status=400
         )

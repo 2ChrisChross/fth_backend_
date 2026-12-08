@@ -126,7 +126,11 @@ urlpatterns = [
     ),
     path("orders/", FarmerOrdersView.as_view(), name="orders"),
     path("mock-buyers/", MockBuyerView.as_view(), name="mock_buyers"),
-    path("mock-buyers/<int:mock_id>/", MockBuyerDeleteView.as_view(), name="mock_buyer_delete"),
+    path(
+        "mock-buyers/<int:mock_id>/",
+        MockBuyerDeleteView.as_view(),
+        name="mock_buyer_delete",
+    ),
     path(
         "mock-buyers/<int:mock_id>/replies/<int:message_id>/",
         MockBuyerReplyView.as_view(),

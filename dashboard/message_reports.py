@@ -50,7 +50,9 @@ def detail(request, report_id):
         request=request,
     )
     page = Paginator(
-        report.conversation.messages.select_related("sender").prefetch_related("images"),
+        report.conversation.messages.select_related("sender").prefetch_related(
+            "images"
+        ),
         100,
     ).get_page(request.GET.get("page"))
     return render(

@@ -83,7 +83,9 @@ def documents_need_replacement(user):
     active = documents.filter(date_time_deleted__isnull=True).filter(
         Q(storage_key__isnull=False) | (Q(file_url__isnull=False) & ~Q(file_url=""))
     )
-    return not set(DOCUMENT_TYPES).issubset(set(active.values_list("doc_title", flat=True)))
+    return not set(DOCUMENT_TYPES).issubset(
+        set(active.values_list("doc_title", flat=True))
+    )
 
 
 class BuyerRegistrationV2Serializer(BulkBuyerRegistrationSerializer):
@@ -135,12 +137,14 @@ def discard(keys):
 
 def store_documents(user, payloads, copied):
     for payload in payloads:
-        name = payload["doc_type"][len(PREFIX):]
+        name = payload["doc_type"][len(PREFIX) :]
         extension = r2.ALLOWED_CONTENT_TYPES[payload["content_type"]][0]
         key = f"businesses/{user.pk}/documents/{uuid.uuid4()}.{extension}"
         copied.append(key)
         r2.copy_object(
-            payload["key"], key, expected_etag=payload["etag"],
+            payload["key"],
+            key,
+            expected_etag=payload["etag"],
             content_type=payload["content_type"],
         )
         document = ElectronicDocument.objects.create(
@@ -168,7 +172,9 @@ def upload_slots(request):
         slots = []
         for item in serializer.validated_data["files"]:
             slot = r2.create_upload_slot(
-                PREFIX + item["doc_type"], item["content_type"], item["size"],
+                PREFIX + item["doc_type"],
+                item["content_type"],
+                item["size"],
                 bind_size=True,
             )
             slot["doc_type"] = item["doc_type"]
@@ -314,4 +320,6 @@ def reapply(request):
         user=user, storage_key__in=removed, date_time_deleted__isnull=False
     ).update(storage_key=None)
     discard(payload["key"] for payload in data["uploads"])
-    return Response({"detail": "Replacement documents submitted for review."}, status=201)
+    return Response(
+        {"detail": "Replacement documents submitted for review."}, status=201
+    )

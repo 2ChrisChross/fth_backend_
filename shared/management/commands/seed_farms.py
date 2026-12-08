@@ -7,8 +7,8 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from farmers.models import Crop, CropCalendar, CropType, Farm, MarketplaceListing
 from dashboard.services import crop_calendar_stage, stage_has_stock
+from farmers.models import Crop, CropCalendar, CropType, Farm, MarketplaceListing
 from shared.models import Address, EnumeratedValue, User
 
 from .seed_users import LOCAL_HOSTS
@@ -51,7 +51,9 @@ def _status_order(stage):
 
 
 def _add_calendar(crop, index):
-    start = timezone.localdate() + timedelta(days=CALENDAR_START_OFFSETS[index % len(CALENDAR_START_OFFSETS)])
+    start = timezone.localdate() + timedelta(
+        days=CALENDAR_START_OFFSETS[index % len(CALENDAR_START_OFFSETS)]
+    )
     day = timedelta(days=1)
     prep_end = start + 13 * day
     plant_start = prep_end + day
@@ -139,7 +141,9 @@ def _create_farm(user, number, crop_types, crops_per_farm):
             farm=farm,
             crop_type=crop_type,
             batch_number=f"SEED-{farm.farm_id}-{offset + 1}",
-            available_stock_kg=Decimal(CROP_STOCKS[(number + offset) % len(CROP_STOCKS)]),
+            available_stock_kg=Decimal(
+                CROP_STOCKS[(number + offset) % len(CROP_STOCKS)]
+            ),
             price_per_kg=Decimal(CROP_PRICES[(number + offset) % len(CROP_PRICES)]),
             harvested_at=now - timedelta(days=2 + offset),
             expires_at=now

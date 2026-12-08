@@ -38,7 +38,7 @@ DASHBOARD_SECTIONS = [
 def audit_log_reason(log):
     try:
         values = json.loads(log.new_values or "{}")
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return ""
     reason = values.get("reason") if isinstance(values, dict) else None
     return str(reason) if reason else ""
@@ -85,9 +85,12 @@ def crop_calendar_stage(calendar, today=None):
     if within(c.harvesting_start, c.harvesting_end):
         return "Harvesting"
     if c.harvesting_end and today > c.harvesting_end:
-        return "Packing" if c.packing_duration_days is not None and today <= (
-            c.harvesting_end + timedelta(days=c.packing_duration_days)
-        ) else "Ready for delivery"
+        return (
+            "Packing"
+            if c.packing_duration_days is not None
+            and today <= (c.harvesting_end + timedelta(days=c.packing_duration_days))
+            else "Ready for delivery"
+        )
     if c.planting_end and today > c.planting_end:
         return "Growing"
     if c.land_preparation_end and today > c.land_preparation_end:
@@ -210,9 +213,8 @@ def build_dashboard_rows(
             .values("created_at")[:1]
         )
         users = (
-            farmer_users().annotate(
-                dashboard_created_at=Subquery(creation_date_query)
-            )
+            farmer_users()
+            .annotate(dashboard_created_at=Subquery(creation_date_query))
             .select_related("personal_address")
             .prefetch_related(
                 Prefetch(
@@ -221,9 +223,7 @@ def build_dashboard_rows(
                 ),
                 Prefetch(
                     "farms",
-                    queryset=Farm.objects.select_related("address").order_by(
-                        "farm_id"
-                    ),
+                    queryset=Farm.objects.select_related("address").order_by("farm_id"),
                 ),
             )
         )
@@ -489,13 +489,9 @@ def build_dashboard_rows(
             ("barangay", "address__barangay"),
         ):
             if filters.get(name):
-                bulk_buyers = bulk_buyers.filter(
-                    **{f"{field}__iexact": filters[name]}
-                )
+                bulk_buyers = bulk_buyers.filter(**{f"{field}__iexact": filters[name]})
         bulk_buyers = apply_date_filter(bulk_buyers, "dashboard_created_at", filters)
-        bulk_buyers, page_obj = _paginate_queryset(
-            bulk_buyers, page_number, page_size
-        )
+        bulk_buyers, page_obj = _paginate_queryset(bulk_buyers, page_number, page_size)
         rows = []
         for bulk_buyer in bulk_buyers:
             owner = bulk_buyer.user

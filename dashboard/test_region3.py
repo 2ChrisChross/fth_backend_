@@ -122,7 +122,9 @@ class Region3ValidationTests(SimpleTestCase):
         }
         entries = [
             (
-                {"name": "Province"}, {"name": "City"}, city_geometry,
+                {"name": "Province"},
+                {"name": "City"},
+                city_geometry,
                 (0, 0, 4, 4),
                 [
                     ({"name": "First"}, barangay_geometry, (0, 0, 2, 2)),
@@ -221,8 +223,10 @@ class Region3SimulatorTests(SimpleTestCase):
         )
         self.assertEqual(response.status_code, 403)
         response = Client(enforce_csrf_checks=True).post(
-            "/dashboard/local-map/lookup/", data="{}",
-            content_type="application/json", REMOTE_ADDR="127.0.0.1",
+            "/dashboard/local-map/lookup/",
+            data="{}",
+            content_type="application/json",
+            REMOTE_ADDR="127.0.0.1",
         )
         self.assertEqual(response.status_code, 403)
 
@@ -247,7 +251,9 @@ class Region3SimulatorTests(SimpleTestCase):
             ({"latitude": 15.75999, "longitude": 121.56087}, "matched"),
             ({"latitude": 14.5995, "longitude": 120.9842}, "outside"),
         ):
-            request = self.factory.post("/", data=json.dumps(payload), content_type="application/json")
+            request = self.factory.post(
+                "/", data=json.dumps(payload), content_type="application/json"
+            )
             response = simulator_map_lookup(request)
             self.assertEqual(response.status_code, 200)
             self.assertEqual(json.loads(response.content)["status"], expected)
@@ -257,7 +263,9 @@ class Region3SimulatorTests(SimpleTestCase):
             {"latitude": 91, "longitude": 120},
             {},
         ):
-            request = self.factory.post("/", data=json.dumps(payload), content_type="application/json")
+            request = self.factory.post(
+                "/", data=json.dumps(payload), content_type="application/json"
+            )
             self.assertEqual(simulator_map_lookup(request).status_code, 400)
 
 

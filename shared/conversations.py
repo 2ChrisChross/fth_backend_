@@ -47,7 +47,8 @@ def person_data(user):
         "user_id": user.pk,
         "name": " ".join(
             part for part in (user.first_name, user.middle_name, user.last_name) if part
-        ) or user.username,
+        )
+        or user.username,
         "role": role_for(user),
         "verified": mock is None,
         "is_mock": mock is not None,
@@ -71,7 +72,9 @@ def participant_conversation(user, pk, lock=False):
 
 
 def other_user(conversation, user):
-    return conversation.second if conversation.first_id == user.pk else conversation.first
+    return (
+        conversation.second if conversation.first_id == user.pk else conversation.first
+    )
 
 
 def block_state(user, other):
@@ -121,12 +124,15 @@ class ConversationView(APIView):
 class ConversationsView(ConversationView):
     def get(self, request):
         deleting_buyers = MockBuyer.objects.filter(deleting=True).values("buyer_id")
-        conversations = Conversation.objects.filter(
-            Q(first=request.user) | Q(second=request.user)
-        ).exclude(
-            Q(first_id__in=deleting_buyers) | Q(second_id__in=deleting_buyers)
-        ).select_related("first", "second").order_by("-id")
-        return Response([conversation_data(item, request.user) for item in conversations])
+        conversations = (
+            Conversation.objects.filter(Q(first=request.user) | Q(second=request.user))
+            .exclude(Q(first_id__in=deleting_buyers) | Q(second_id__in=deleting_buyers))
+            .select_related("first", "second")
+            .order_by("-id")
+        )
+        return Response(
+            [conversation_data(item, request.user) for item in conversations]
+        )
 
     def post(self, request):
         serializer = ConversationInput(data=request.data)
@@ -151,7 +157,10 @@ class ConversationsView(ConversationView):
         conversation, created = Conversation.objects.get_or_create(
             first_id=first_id, second_id=second_id
         )
-        return Response(conversation_data(conversation, request.user), status=201 if created else 200)
+        return Response(
+            conversation_data(conversation, request.user),
+            status=201 if created else 200,
+        )
 
 
 class ImageSlotInput(serializers.Serializer):
@@ -160,7 +169,6 @@ class ImageSlotInput(serializers.Serializer):
 
 
 class ConversationImageSlotView(ConversationView):
-
     def post(self, request, conversation_id):
         conversation = participant_conversation(request.user, conversation_id)
         other = other_user(conversation, request.user)
@@ -170,8 +178,10 @@ class ConversationImageSlotView(ConversationView):
         serializer.is_valid(raise_exception=True)
         try:
             slot = r2.create_image_slot(
-                f"message:{conversation.pk}", request.user.pk,
-                serializer.validated_data["content_type"], serializer.validated_data["size"],
+                f"message:{conversation.pk}",
+                request.user.pk,
+                serializer.validated_data["content_type"],
+                serializer.validated_data["size"],
                 bind_size=True,
             )
         except r2.UploadError as exc:
@@ -200,9 +210,7 @@ def message_data(message):
         "sender_id": message.sender_id,
         "body": message.body,
         "created_at": message.created_at,
-        "images": [
-            {"image_id": image.pk} for image in message.images.all()
-        ],
+        "images": [{"image_id": image.pk} for image in message.images.all()],
     }
 
 
@@ -215,7 +223,6 @@ def discard(keys):
 
 
 class ConversationMessagesView(ConversationView):
-
     def get(self, request, conversation_id):
         conversation = participant_conversation(request.user, conversation_id)
         try:
@@ -224,7 +231,9 @@ class ConversationMessagesView(ConversationView):
                 raise ValueError
         except ValueError:
             raise ValidationError({"after": "Provide a nonnegative message ID."})
-        messages = conversation.messages.filter(id__gt=after).prefetch_related("images")[:100]
+        messages = conversation.messages.filter(id__gt=after).prefetch_related(
+            "images"
+        )[:100]
         return Response([message_data(message) for message in messages])
 
     def post(self, request, conversation_id):
@@ -242,7 +251,9 @@ class ConversationMessagesView(ConversationView):
                     or item["user_id"] != request.user.pk
                     or item["content_type"] not in r2.IMAGE_TYPES
                 ):
-                    raise r2.UploadError("Image upload is not valid for this conversation.")
+                    raise r2.UploadError(
+                        "Image upload is not valid for this conversation."
+                    )
                 item["etag"] = r2.verify_upload(item, require_stable=True)
         except r2.UploadError as exc:
             return Response({"detail": str(exc)}, status=400)
@@ -252,24 +263,33 @@ class ConversationMessagesView(ConversationView):
         copied = []
         try:
             with transaction.atomic():
-                conversation = participant_conversation(request.user, conversation_id, lock=True)
+                conversation = participant_conversation(
+                    request.user, conversation_id, lock=True
+                )
                 other = other_user(conversation, request.user)
                 if block_state(request.user, other)[1]:
                     return Response({"detail": "Messaging is unavailable."}, status=403)
                 message = ConversationMessage.objects.create(
-                    conversation=conversation, sender=request.user, body=data.get("body", "")
+                    conversation=conversation,
+                    sender=request.user,
+                    body=data.get("body", ""),
                 )
                 for item in payloads:
                     extension = r2.IMAGE_TYPES[item["content_type"]]
                     key = f"messages/{conversation.pk}/{uuid.uuid4()}.{extension}"
                     copied.append(key)
                     r2.copy_object(
-                        item["key"], key, expected_etag=item["etag"],
+                        item["key"],
+                        key,
+                        expected_etag=item["etag"],
                         content_type=item["content_type"],
                     )
                     MessageImage.objects.create(
-                        message=message, storage_key=key, upload_key=item["key"],
-                        content_type=item["content_type"], file_size=item["size"],
+                        message=message,
+                        storage_key=key,
+                        upload_key=item["key"],
+                        content_type=item["content_type"],
+                        file_size=item["size"],
                     )
         except IntegrityError:
             discard(copied)
@@ -285,10 +305,11 @@ class ConversationMessagesView(ConversationView):
 
 
 class MessageImageView(ConversationView):
-
     def get(self, request, conversation_id, image_id):
         conversation = participant_conversation(request.user, conversation_id)
-        image = get_object_or_404(MessageImage, pk=image_id, message__conversation=conversation)
+        image = get_object_or_404(
+            MessageImage, pk=image_id, message__conversation=conversation
+        )
         try:
             url = r2.presigned_view_url(image.storage_key)
         except r2.R2NotConfigured:
@@ -302,27 +323,34 @@ class ReadInput(serializers.Serializer):
 
 
 class ConversationReadView(ConversationView):
-
     def post(self, request, conversation_id):
         serializer = ReadInput(data=request.data)
         serializer.is_valid(raise_exception=True)
         with transaction.atomic():
-            conversation = participant_conversation(request.user, conversation_id, lock=True)
+            conversation = participant_conversation(
+                request.user, conversation_id, lock=True
+            )
             message = get_object_or_404(
-                ConversationMessage, conversation=conversation,
+                ConversationMessage,
+                conversation=conversation,
                 pk=serializer.validated_data["message_id"],
             )
-            field = "first_read_id" if conversation.first_id == request.user.pk else "second_read_id"
+            field = (
+                "first_read_id"
+                if conversation.first_id == request.user.pk
+                else "second_read_id"
+            )
             setattr(conversation, field, max(getattr(conversation, field), message.pk))
             conversation.save(update_fields=[field])
         return Response({"read_through": getattr(conversation, field)})
 
 
 class ConversationBlockView(ConversationView):
-
     def post(self, request, conversation_id):
         with transaction.atomic():
-            conversation = participant_conversation(request.user, conversation_id, lock=True)
+            conversation = participant_conversation(
+                request.user, conversation_id, lock=True
+            )
             other = other_user(conversation, request.user)
             if other is None:
                 return Response({"detail": "Participant is unavailable."}, status=404)
@@ -331,7 +359,9 @@ class ConversationBlockView(ConversationView):
 
     def delete(self, request, conversation_id):
         with transaction.atomic():
-            conversation = participant_conversation(request.user, conversation_id, lock=True)
+            conversation = participant_conversation(
+                request.user, conversation_id, lock=True
+            )
             other = other_user(conversation, request.user)
             MessageBlock.objects.filter(blocker=request.user, blocked=other).delete()
         return Response(conversation_data(conversation, request.user))
@@ -342,12 +372,13 @@ class ReportInput(serializers.Serializer):
 
 
 class ConversationReportView(ConversationView):
-
     def post(self, request, conversation_id):
         conversation = participant_conversation(request.user, conversation_id)
         serializer = ReportInput(data=request.data)
         serializer.is_valid(raise_exception=True)
         report = MessageReport.objects.create(
-            conversation=conversation, reporter=request.user, reason=serializer.validated_data["reason"]
+            conversation=conversation,
+            reporter=request.user,
+            reason=serializer.validated_data["reason"],
         )
         return Response({"report_id": report.pk}, status=201)

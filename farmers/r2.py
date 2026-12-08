@@ -114,7 +114,11 @@ def create_image_slot(purpose, user_id, content_type, size, bind_size=False):
     _check_size(size, MAX_IMAGE_BYTES)
     key = f"{PENDING_PREFIX}{uuid.uuid4()}.{IMAGE_TYPES[content_type]}"
     slot = _presigned_slot(
-        key, content_type, size, {"d": purpose, "u": user_id}, MAX_IMAGE_BYTES,
+        key,
+        content_type,
+        size,
+        {"d": purpose, "u": user_id},
+        MAX_IMAGE_BYTES,
         bind_size,
     )
     return {"purpose": purpose, **slot}

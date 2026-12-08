@@ -97,7 +97,9 @@ class CropStagePhoto(models.Model):
     class Meta:
         db_table = "CROP_STAGE_PHOTOS"
         ordering = ("taken_on", "photo_id")
-        indexes = [models.Index(fields=["crop", "stage"], name="stage_photo_crop_stage")]
+        indexes = [
+            models.Index(fields=["crop", "stage"], name="stage_photo_crop_stage")
+        ]
 
 
 class CropOperatingExpense(models.Model):
@@ -114,7 +116,8 @@ class CropOperatingExpense(models.Model):
         db_table = "CROP_OPERATING_EXPENSES"
         constraints = [
             models.CheckConstraint(
-                condition=models.Q(amount__gte=0), name="crop_expense_amount_nonnegative"
+                condition=models.Q(amount__gte=0),
+                name="crop_expense_amount_nonnegative",
             )
         ]
 

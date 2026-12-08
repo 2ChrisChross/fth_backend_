@@ -419,7 +419,9 @@ class BuyerLogisticsWorkflowTests(TestCase):
         )
         self.assertEqual(response.status_code, 201, response.content)
         self.assertEqual(
-            User.objects.get(username=payload["username"]).personal_address.gps_coordinates,
+            User.objects.get(
+                username=payload["username"]
+            ).personal_address.gps_coordinates,
             address["gps_coordinates"],
         )
         self.assertNotIn("verification_code", response.json())
@@ -505,7 +507,9 @@ class BuyerLogisticsWorkflowTests(TestCase):
         )
         self.assertEqual(response.status_code, 201, response.content)
         self.assertEqual(
-            User.objects.get(username=payload["username"]).personal_address.gps_coordinates,
+            User.objects.get(
+                username=payload["username"]
+            ).personal_address.gps_coordinates,
             address["gps_coordinates"],
         )
         self.assertNotIn("verification_code", response.json())

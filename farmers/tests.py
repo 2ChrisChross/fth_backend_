@@ -255,16 +255,19 @@ class FarmerRegistrationRouteTests(SimpleTestCase):
         self.assertIn("language", serializer.errors)
 
         data = self.valid_registration_data()
-        data["document_types"] = ["Utility Bills", "", "Owner_Address", "Farm_Ownership"]
+        data["document_types"] = [
+            "Utility Bills",
+            "",
+            "Owner_Address",
+            "Farm_Ownership",
+        ]
         serializer = FarmerDashboardRegistrationSerializer(data=data)
 
         self.assertFalse(serializer.is_valid())
         self.assertIn("document_types", serializer.errors)
 
     @patch("farmers.serializers.User.objects.filter")
-    def test_farmer_dashboard_edit_does_not_require_a_new_password(
-        self, filter_users
-    ):
+    def test_farmer_dashboard_edit_does_not_require_a_new_password(self, filter_users):
         filter_users.return_value.exclude.return_value.exists.return_value = False
         data = self.valid_registration_data()
         data.pop("password")
@@ -330,9 +333,7 @@ class FarmerJWTAuthenticationTests(SimpleTestCase):
         token = FarmerRefreshToken.for_user(user)
 
         self.assertEqual(token["password_version"], password_version(user))
-        self.assertEqual(
-            token.access_token["password_version"], password_version(user)
-        )
+        self.assertEqual(token.access_token["password_version"], password_version(user))
 
     @patch("farmers.tokens.FarmerRevokedRefreshToken.objects.filter")
     @patch("farmers.authentication.get_active_farmer")
@@ -504,9 +505,7 @@ class FarmerCodeRequestAuditLogTests(SimpleTestCase):
 
     def test_approve_is_written_to_the_audit_log(self):
         request = MagicMock()
-        workflows.review_farmer_code_request(
-            7, self.staff, "approve", request=request
-        )
+        workflows.review_farmer_code_request(7, self.staff, "approve", request=request)
 
         logged = self._logged()
         self.assertEqual(logged["action_type"], "CODE_REQUEST_APPROVED")
@@ -721,8 +720,14 @@ class AdminDocumentRequestApiTests(SimpleTestCase):
 
     def _doc_request(self, **overrides):
         values = dict(
-            request_id=7, doc_type=1, message="why", status="pending",
-            requested_at=None, submitted_at=None, revoked_at=None, revoke_reason="",
+            request_id=7,
+            doc_type=1,
+            message="why",
+            status="pending",
+            requested_at=None,
+            submitted_at=None,
+            revoked_at=None,
+            revoke_reason="",
         )
         values.update(overrides)
         return MagicMock(**values)
@@ -740,8 +745,11 @@ class AdminDocumentRequestApiTests(SimpleTestCase):
     def test_staff_without_permission_is_denied(self):
         self.perm.return_value = False
         response = self._call(
-            views.admin_farmer_document_requests, "post",
-            "/x/", {"doc_types": [1], "message": "m"}, user_id=3,
+            views.admin_farmer_document_requests,
+            "post",
+            "/x/",
+            {"doc_types": [1], "message": "m"},
+            user_id=3,
         )
         self.assertEqual(response.status_code, 403)
 
@@ -752,8 +760,11 @@ class AdminDocumentRequestApiTests(SimpleTestCase):
         self.perm.assert_called_with(self.staff, "farmers.view_farmer_applications")
         with patch.object(views, "request_farmer_documents", return_value=[]):
             self._call(
-                views.admin_farmer_document_requests, "post",
-                "/x/", {"doc_types": [1], "message": "m"}, user_id=3,
+                views.admin_farmer_document_requests,
+                "post",
+                "/x/",
+                {"doc_types": [1], "message": "m"},
+                user_id=3,
             )
         self.perm.assert_called_with(self.staff, "farmers.request_farmer_documents")
 
@@ -774,8 +785,11 @@ class AdminDocumentRequestApiTests(SimpleTestCase):
             views, "request_farmer_documents", return_value=[self._doc_request()]
         ) as create:
             response = self._call(
-                views.admin_farmer_document_requests, "post",
-                "/x/", {"doc_types": [1], "message": "m"}, user_id=3,
+                views.admin_farmer_document_requests,
+                "post",
+                "/x/",
+                {"doc_types": [1], "message": "m"},
+                user_id=3,
             )
         self.assertEqual(response.status_code, 201)
         self.assertEqual(response.data["results"][0]["request_id"], 7)
@@ -783,8 +797,11 @@ class AdminDocumentRequestApiTests(SimpleTestCase):
 
     def test_create_requires_a_list_of_types(self):
         response = self._call(
-            views.admin_farmer_document_requests, "post",
-            "/x/", {"doc_types": 1, "message": "m"}, user_id=3,
+            views.admin_farmer_document_requests,
+            "post",
+            "/x/",
+            {"doc_types": 1, "message": "m"},
+            user_id=3,
         )
         self.assertEqual(response.status_code, 400)
 
@@ -797,8 +814,11 @@ class AdminDocumentRequestApiTests(SimpleTestCase):
         for error, expected in cases:
             with patch.object(views, "request_farmer_documents", side_effect=error):
                 response = self._call(
-                    views.admin_farmer_document_requests, "post",
-                    "/x/", {"doc_types": [1], "message": "m"}, user_id=3,
+                    views.admin_farmer_document_requests,
+                    "post",
+                    "/x/",
+                    {"doc_types": [1], "message": "m"},
+                    user_id=3,
                 )
             self.assertEqual(response.status_code, expected)
 
@@ -808,8 +828,11 @@ class AdminDocumentRequestApiTests(SimpleTestCase):
             views, "revoke_farmer_document_request", return_value=revoked
         ) as revoke:
             response = self._call(
-                views.admin_revoke_document_request, "post",
-                "/x/", {"reason": "oops"}, request_id=7,
+                views.admin_revoke_document_request,
+                "post",
+                "/x/",
+                {"reason": "oops"},
+                request_id=7,
             )
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["status"], "revoked")
@@ -826,8 +849,11 @@ class AdminDocumentRequestApiTests(SimpleTestCase):
                 views, "revoke_farmer_document_request", side_effect=error
             ):
                 response = self._call(
-                    views.admin_revoke_document_request, "post",
-                    "/x/", {"reason": "r"}, request_id=7,
+                    views.admin_revoke_document_request,
+                    "post",
+                    "/x/",
+                    {"reason": "r"},
+                    request_id=7,
                 )
             self.assertEqual(response.status_code, expected)
 
