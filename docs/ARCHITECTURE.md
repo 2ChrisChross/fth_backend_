@@ -721,8 +721,12 @@ with `THROTTLE_*` environment variables. A limited request gets 429.
   - `FTH_DATABASE_TESTS=1 python manage.py test farmers businesses logistics shared dashboard --keepdb`
     (the variable includes the integration tests)
   - `node --test farmers/test_*.js dashboard/test_*.js`
-  - `python -m ruff check .`
-- There is no CI.
+  - `python -m ruff check .` and `python -m ruff format --check .`
+    (applied migrations are excluded)
+- **CI** ([.github/workflows/ci.yml](../.github/workflows/ci.yml)) runs on
+  pushes to `main`, `fth-web-v2` and `super-fth`, and on pull requests. It
+  starts a PostgreSQL 17 service and runs everything above, plus a check that
+  production settings refuse to start without `SECRET_KEY`.
 - Seed commands (`seed_users`, `seed_farms`) refuse to run against a non-local
   database host.
 
@@ -749,4 +753,3 @@ changelog) when it is fixed.
    updated by the verification or order flows.
 7. **Not built:** logistics V2 and portal, notifications, payments, and the
    older `CROP_OPERATING_EXPENSES` has no API.
-8. **No CI.** There are 137 ruff findings, mostly long lines.

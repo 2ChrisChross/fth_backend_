@@ -32,6 +32,21 @@ and risks".
 system, and this changelog, rebuilt from the git history.
 **Migrations:** none. **API impact:** none.
 
+### 2026-12-08 — CI and code formatting
+**What:**
+- Added a GitHub Actions workflow (`.github/workflows/ci.yml`). It runs: ruff
+  lint and format checks; Django `check`; migration drift; the
+  SECRET_KEY-required check; `prepare_test_database`; the full Python suite
+  including the integration tests; and the Node tests, against a PostgreSQL 17
+  service.
+- Formatted the codebase with `ruff format` (commit `dbdf23a`, formatting
+  only). Applied migrations are excluded from formatting and import sorting.
+
+**Migrations:** none. **API impact:** none.
+
+**Config/ops:** CI runs once the branch is pushed to GitHub. No secrets are
+needed.
+
 ### 2026-12-08 — Phase 1: security hardening, bug fixes, daily maintenance
 **What:**
 - **Rate limits** ([shared/throttles.py](../shared/throttles.py)) on every
