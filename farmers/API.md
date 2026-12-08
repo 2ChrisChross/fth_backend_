@@ -107,15 +107,19 @@ address when present. Passwords and verification codes are never returned.
 ```
 
 The username must be unique. Password changes use the Django-configured
-password validators. A successful response returns the updated profile, not the
-new password.
+password validators. Changing the password, here or through the V2 endpoint
+below, signs the farmer out everywhere: every access and refresh token issued
+before the change stops working. A response that changes the password also
+contains a new `access` and `refresh` pair for the device that made the change;
+store it and discard the old tokens. The password itself is never returned.
 
 The web portal uses two V2 endpoints that do not change the mobile contract
 (both need a farmer bearer token and the current password, limited to 10
 requests per hour per farmer):
 
 - `POST /api/farmers/v2/me/password/` with `current_password` and
-  `new_password` (Django validators apply).
+  `new_password` (Django validators apply). Returns `detail` and a new
+  `access`/`refresh` pair; all earlier tokens stop working.
 - `POST /api/farmers/v2/me/phone/` with `current_password` and `phone_number`.
   The number must not belong to another account. The account is set to
   unverified, existing tokens stop working, and a new verification request is

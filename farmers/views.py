@@ -26,7 +26,7 @@ from farmers.permissions import (
     CanViewFarmerCodeRequests,
 )
 from farmers.registration import create_farmer_registration
-from farmers.tokens import FarmerRefreshToken
+from farmers.tokens import FarmerRefreshToken, fresh_tokens
 from farmers.workflows import (
     OPEN_CODE_REQUEST_STATUSES,
     FarmerWorkflowConflict,
@@ -130,8 +130,13 @@ def farmer_profile(request):
         context={"request": request},
     )
     serializer.is_valid(raise_exception=True)
+    password_changed = bool(serializer.validated_data.get("new_password"))
     serializer.save()
-    return Response(FarmerProfileSerializer(request.user).data)
+    data = FarmerProfileSerializer(request.user).data
+    if password_changed:
+        # Existing tokens, including the one on this request, no longer work.
+        data = {**data, **fresh_tokens(request.user)}
+    return Response(data)
 
 
 @api_view(["POST"])

@@ -11,7 +11,7 @@ from rest_framework_simplejwt.settings import api_settings
 
 from shared.models import User
 
-from .tokens import FarmerRefreshToken
+from .tokens import FarmerRefreshToken, token_matches_password
 
 
 class FarmerProfileSerializer(serializers.Serializer):
@@ -112,7 +112,8 @@ class FarmerTokenRefreshSerializer(TokenRefreshSerializer):
         except (KeyError, TokenError, TypeError) as exc:
             raise InvalidToken("Token is invalid.") from exc
 
-        if get_active_farmer(user_id) is None:
+        user = get_active_farmer(user_id)
+        if user is None or not token_matches_password(refresh, user):
             raise InvalidToken("Token is not for an active farmer account.")
         # simplejwt's default validate looks the user up in Django's auth user
         # table, which does not hold farmers, so rotate the token here.

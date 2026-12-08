@@ -5,7 +5,7 @@ from django.test import SimpleTestCase
 from django.urls import resolve, reverse
 from rest_framework.exceptions import AuthenticationFailed
 from rest_framework.test import APIRequestFactory, force_authenticate
-from rest_framework_simplejwt.exceptions import TokenError
+from rest_framework_simplejwt.exceptions import InvalidToken, TokenError
 
 from shared.models import User
 
@@ -16,8 +16,9 @@ from .serializers import (
     FarmerDashboardUpdateSerializer,
     FarmerProfileSerializer,
     FarmerRegistrationSerializer,
+    FarmerTokenRefreshSerializer,
 )
-from .tokens import FarmerRefreshToken
+from .tokens import FarmerRefreshToken, fresh_tokens, password_version
 
 
 class FarmerRegistrationRouteTests(SimpleTestCase):
@@ -278,11 +279,11 @@ class FarmerJWTAuthenticationTests(SimpleTestCase):
     @patch("farmers.authentication.resolve_enum_order_id", return_value=7)
     @patch("farmers.authentication.User.objects.filter")
     def test_authentication_resolves_verified_farmer(self, filter_users, resolve_role):
-        user = User(user_id=12, role=7, is_verified=1)
+        user = User(user_id=12, role=7, is_verified=1, password_hash="hash-1")
         filter_users.return_value.first.return_value = user
 
         authenticated_user = authentication.FarmerJWTAuthentication().get_user(
-            {"user_id": 12}
+            {"user_id": 12, "password_version": password_version(user)}
         )
 
         self.assertIs(authenticated_user, user)
@@ -296,6 +297,84 @@ class FarmerJWTAuthenticationTests(SimpleTestCase):
 
         with self.assertRaises(AuthenticationFailed):
             authentication.FarmerJWTAuthentication().get_user({"user_id": 12})
+
+    @patch("farmers.authentication.resolve_enum_order_id", return_value=7)
+    @patch("farmers.authentication.User.objects.filter")
+    def test_authentication_rejects_token_without_password_version(
+        self, filter_users, resolve_role
+    ):
+        filter_users.return_value.first.return_value = User(
+            user_id=12, role=7, is_verified=1, password_hash="hash-1"
+        )
+
+        with self.assertRaises(AuthenticationFailed):
+            authentication.FarmerJWTAuthentication().get_user({"user_id": 12})
+
+    @patch("farmers.authentication.resolve_enum_order_id", return_value=7)
+    @patch("farmers.authentication.User.objects.filter")
+    def test_authentication_rejects_token_after_password_change(
+        self, filter_users, resolve_role
+    ):
+        user = User(user_id=12, role=7, is_verified=1, password_hash="hash-1")
+        claim = password_version(user)
+        user.password_hash = "hash-2"
+        filter_users.return_value.first.return_value = user
+
+        with self.assertRaises(AuthenticationFailed):
+            authentication.FarmerJWTAuthentication().get_user(
+                {"user_id": 12, "password_version": claim}
+            )
+
+    def test_tokens_carry_password_version(self):
+        user = User(user_id=12, password_hash="hash-1")
+        token = FarmerRefreshToken.for_user(user)
+
+        self.assertEqual(token["password_version"], password_version(user))
+        self.assertEqual(
+            token.access_token["password_version"], password_version(user)
+        )
+
+    @patch("farmers.tokens.FarmerRevokedRefreshToken.objects.filter")
+    @patch("farmers.authentication.get_active_farmer")
+    def test_refresh_rejected_after_password_change(self, get_farmer, filter_revoked):
+        filter_revoked.return_value.exists.return_value = False
+        user = User(user_id=12, role=7, is_verified=1, password_hash="hash-1")
+        refresh = str(FarmerRefreshToken.for_user(user))
+        user.password_hash = "hash-2"
+        get_farmer.return_value = user
+
+        serializer = FarmerTokenRefreshSerializer(data={"refresh": refresh})
+        with self.assertRaises(InvalidToken):
+            serializer.is_valid()
+
+    @patch("farmers.tokens.FarmerRefreshToken.blacklist")
+    @patch("farmers.tokens.FarmerRevokedRefreshToken.objects.filter")
+    @patch("farmers.authentication.get_active_farmer")
+    def test_rotated_refresh_keeps_password_version(
+        self, get_farmer, filter_revoked, blacklist
+    ):
+        filter_revoked.return_value.exists.return_value = False
+        user = User(user_id=12, role=7, is_verified=1, password_hash="hash-1")
+        get_farmer.return_value = user
+
+        serializer = FarmerTokenRefreshSerializer(
+            data={"refresh": str(FarmerRefreshToken.for_user(user))}
+        )
+        serializer.is_valid(raise_exception=True)
+
+        rotated = FarmerRefreshToken(serializer.validated_data["refresh"])
+        self.assertEqual(rotated["password_version"], password_version(user))
+        blacklist.assert_called_once()
+
+    @patch("farmers.tokens.FarmerRevokedRefreshToken.objects.filter")
+    def test_fresh_tokens_match_new_password(self, filter_revoked):
+        filter_revoked.return_value.exists.return_value = False
+        user = User(user_id=12, password_hash="hash-2")
+
+        tokens = fresh_tokens(user)
+
+        refresh = FarmerRefreshToken(tokens["refresh"])
+        self.assertEqual(refresh["password_version"], password_version(user))
 
     def test_refresh_token_uses_farmer_identifier(self):
         token = FarmerRefreshToken.for_user(User(user_id=12))

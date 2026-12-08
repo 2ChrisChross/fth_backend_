@@ -5,6 +5,8 @@ from rest_framework_simplejwt.settings import api_settings
 from shared.models import User
 from shared.registration import resolve_enum_order_id
 
+from .tokens import token_matches_password
+
 
 def get_active_farmer(user_id):
     user = User.objects.filter(
@@ -26,7 +28,8 @@ class FarmerJWTAuthentication(JWTAuthentication):
             raise AuthenticationFailed("Token has no farmer identifier.") from exc
 
         user = get_active_farmer(user_id)
-        if user is None:
+        # Tokens issued before the latest password change no longer match.
+        if user is None or not token_matches_password(validated_token, user):
             raise AuthenticationFailed(
                 "This token is not for an active farmer account."
             )

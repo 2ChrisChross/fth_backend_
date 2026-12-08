@@ -119,17 +119,19 @@ address when present. Passwords and verification codes are never returned.
 ```
 
 The username must be unique. Password changes use the Django-configured
-password validators. A successful response returns the updated profile, not the
-new password. Farmer password changes, whether here or through the V2 endpoint
-below, do not revoke existing farmer tokens; they remain usable while the
-account is eligible and the tokens have not expired or been revoked.
+password validators. Changing the password, here or through the V2 endpoint
+below, signs the farmer out everywhere: every access and refresh token issued
+before the change stops working. A response that changes the password also
+contains a new `access` and `refresh` pair for the device that made the change;
+store it and discard the old tokens. The password itself is never returned.
 
 The web portal uses two V2 endpoints that do not change the mobile contract
 (both need a farmer bearer token and the current password, limited to 10
 requests per hour per farmer):
 
 - `POST /api/farmers/v2/me/password/` with `current_password` and
-  `new_password` (Django validators apply).
+  `new_password` (Django validators apply). Returns `detail` and a new
+  `access`/`refresh` pair; all earlier tokens stop working.
 - `POST /api/farmers/v2/me/phone/` with `current_password` and `phone_number`.
   The number must not belong to another account. The account is set to
   unverified, and a verification request is opened for staff if one is not
@@ -817,6 +819,11 @@ deletion semantics, and limitations.
 - `GET/PATCH me/` for name and username (unchanged endpoint).
 - New `POST v2/me/password/` `{current_password, new_password}`; common/weak
   passwords are rejected by Django validators.
+- **Behaviour change:** changing the password through `PATCH me/` or
+  `v2/me/password/` now invalidates every existing farmer token. Both responses
+  include a new `access` and `refresh`; the app must save them. Tokens issued
+  before this release are not bound to a password and are rejected, so every
+  farmer has to sign in again once after the deploy.
 - New `POST v2/me/phone/` `{phone_number, current_password}`; this signs the
   user out, so the app must send them to login.
 

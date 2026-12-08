@@ -2,8 +2,15 @@ from unittest.mock import MagicMock, patch
 
 from django.contrib.auth.hashers import make_password
 from django.test import SimpleTestCase
+from rest_framework.test import APIRequestFactory, force_authenticate
 
-from farmers.profile_v2 import PasswordChangeSerializer, PhoneChangeSerializer
+from farmers.profile_v2 import (
+    PasswordChangeSerializer,
+    PhoneChangeSerializer,
+    change_password_v2,
+)
+from farmers.tokens import FarmerRefreshToken, token_matches_password
+from shared.models import User
 
 
 def fake_user(password="Current-pass-77"):
@@ -36,6 +43,31 @@ class PasswordChangeTests(SimpleTestCase):
             current_password="Current-pass-77", new_password="Fresh-pass-4242"
         )
         self.assertEqual(errors, {})
+
+
+class PasswordChangeViewTests(SimpleTestCase):
+    @patch("farmers.tokens.FarmerRevokedRefreshToken.objects.filter")
+    @patch.object(User, "save")
+    def test_change_returns_tokens_for_the_new_password(self, save, filter_revoked):
+        filter_revoked.return_value.exists.return_value = False
+        user = User(user_id=12, role=7, is_verified=1)
+        user.password_hash = make_password("Current-pass-77")
+        old_tokens = FarmerRefreshToken.for_user(user)
+        request = APIRequestFactory().post(
+            "/api/farmers/v2/me/password/",
+            {"current_password": "Current-pass-77", "new_password": "Fresh-pass-4242"},
+            format="json",
+        )
+        force_authenticate(request, user=user)
+
+        response = change_password_v2(request)
+
+        self.assertEqual(response.status_code, 200)
+        save.assert_called_once_with(update_fields=["password_hash"])
+        self.assertFalse(token_matches_password(old_tokens, user))
+        new_refresh = FarmerRefreshToken(response.data["refresh"])
+        self.assertTrue(token_matches_password(new_refresh, user))
+        self.assertTrue(token_matches_password(new_refresh.access_token, user))
 
 
 class PhoneChangeTests(SimpleTestCase):

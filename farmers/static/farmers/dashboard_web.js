@@ -728,6 +728,10 @@
                 body: JSON.stringify({current_password: e.current_password.value, new_password: e.new_password.value}),
             });
             if (!result.ok) return setResult(passwordForm, failure(result), false);
+            // The old tokens stop working once the password changes.
+            if (result.data && result.data.access && result.data.refresh) {
+                portal.saveTokens(result.data);
+            }
             passwordForm.dispatchEvent(new Event("saved"));
         });
     });

@@ -56,6 +56,11 @@ deletion semantics, and limitations.
 - `GET/PATCH me/` for name and username (unchanged endpoint).
 - New `POST v2/me/password/` `{current_password, new_password}`; common/weak
   passwords are rejected by Django validators.
+- **Behaviour change:** changing the password through `PATCH me/` or
+  `v2/me/password/` now invalidates every existing farmer token. Both responses
+  include a new `access` and `refresh`; the app must save them. Tokens issued
+  before this release are not bound to a password and are rejected, so every
+  farmer has to sign in again once after the deploy.
 - New `POST v2/me/phone/` `{phone_number, current_password}`; this signs the
   user out, so the app must send them to login.
 

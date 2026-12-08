@@ -1,7 +1,6 @@
 from django.contrib.auth.hashers import check_password, make_password
 from django.contrib.auth.password_validation import validate_password
 from django.db import IntegrityError, transaction
-from django.utils.crypto import constant_time_compare, salted_hmac
 from rest_framework import serializers
 from rest_framework.exceptions import AuthenticationFailed
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -11,7 +10,7 @@ from rest_framework_simplejwt.authentication import JWTAuthentication
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.settings import api_settings
 
-from farmers.tokens import FarmerRefreshToken
+from farmers.tokens import FarmerRefreshToken, token_matches_password
 from shared.code_workflows import request_new_account_code
 from shared.models import User
 from shared.registration import resolve_enum_order_id
@@ -24,19 +23,6 @@ def active_user(user_id, role):
     return User.objects.filter(
         user_id=user_id, role=role_id, is_verified=1, deleted_at__isnull=True
     ).first()
-
-
-def password_version(user):
-    return salted_hmac(
-        "shared.account_api.password", user.password_hash or ""
-    ).hexdigest()
-
-
-def token_matches_password(token, user):
-    version = token.get("password_version")
-    return isinstance(version, str) and constant_time_compare(
-        version, password_version(user)
-    )
 
 
 class RoleAuthentication(JWTAuthentication):
@@ -178,7 +164,6 @@ class LoginView(APIView):
         if user.is_verified != 1 or role_id is None or user.role != role_id:
             return Response({"detail": "This account cannot log in here."}, status=403)
         refresh = FarmerRefreshToken.for_user(user)
-        refresh["password_version"] = password_version(user)
         return Response({"access": str(refresh.access_token), "refresh": str(refresh)})
 
 

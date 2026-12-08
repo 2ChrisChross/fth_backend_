@@ -17,6 +17,7 @@ from shared.models import PhoneNumber
 
 from .authentication import FarmerJWTAuthentication
 from .models import FarmerCodeRequest
+from .tokens import fresh_tokens
 from .workflows import OPEN_CODE_REQUEST_STATUSES
 
 
@@ -80,7 +81,12 @@ def change_password_v2(request):
     user = request.user
     user.password_hash = make_password(serializer.validated_data["new_password"])
     user.save(update_fields=["password_hash"])
-    return Response({"detail": "Password updated."})
+    return Response(
+        {
+            "detail": "Password updated. Other devices are signed out.",
+            **fresh_tokens(user),
+        }
+    )
 
 
 @api_view(["POST"])
