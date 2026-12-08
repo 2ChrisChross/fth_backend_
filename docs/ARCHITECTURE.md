@@ -4,7 +4,7 @@
 > code, schema, configuration or endpoints must update the affected section here
 > and add an entry to [CHANGELOG.md](CHANGELOG.md) in the same piece of work.
 >
-> **Documented state:** branch `super-fth`, phase 1 hardening (2026-12-08).
+> **Documented state:** branch `super-fth`, phase 2 pagination and data integrity (2026-12-08).
 > **Last updated:** 2026-12-08.
 
 Related references (more detail, not repeated here):
@@ -178,6 +178,20 @@ Module conventions inside apps:
 | `marketplace.py`, `commerce.py`, `operations.py` | Domain views for farmers, buyers and logistics |
 
 ## 5. Routing map
+
+**Pagination (opt-in), [shared/pagination.py](../shared/pagination.py).**
+Without `?limit=`, these list endpoints return the plain JSON array they
+always have:
+
+- buyer `listings/` and `orders/`
+- farmer `farms/`, `crops/`, `listings/` and `orders/`
+- logistics `vehicles/`, `deliveries/` and `trips/`
+- `conversations/` for every role
+
+With `?limit=N` (1–100) and optional `?offset=M`, they return
+`{count, limit, offset, next, previous, results}`. Invalid values return 400.
+New clients should always send `limit`. Messages use their own `?after=`
+cursor, with at most 100 per call.
 
 Root URLconf ([fth_backend/urls.py](../fth_backend/urls.py)), in order:
 
@@ -644,6 +658,28 @@ erDiagram
 
 These are the constraints enforced in the database itself:
 
+- **Value checks** (migrations `farmers.0014`, `api.0020`, `businesses.0007`
+  and `logistics.0005`):
+
+  | Constraint | Rule |
+  |---|---|
+  | `crop_stock_nonnegative`, `crop_price_nonnegative` | `CROPS` stock and price ≥ 0 |
+  | `listing_price_nonnegative` | `MARKETPLACE_LISTINGS` price ≥ 0 |
+  | `listing_is_active_flag` | `is_active` is 0 or 1 |
+  | `user_is_verified_state` | `USERS.is_verified` is 0 (unverified), 1 (verified) or 2 (rejected) |
+  | `order_total_nonnegative` | `ORDERS.total_payment` ≥ 0 |
+  | `order_item_quantity_positive`, `order_item_price_nonnegative` | `ORDER_ITEMS` quantity > 0 and price ≥ 0 |
+  | `reservation_status_valid` | reserved, cancelled or delivered |
+  | `vehicle_weight_capacity_positive`, `vehicle_volume_capacity_positive` | `VEHICLES` capacities > 0 |
+
+  NULL passes every check, because the legacy columns are nullable.
+
+  The checks were added as PostgreSQL **`NOT VALID`** constraints. They apply
+  to every new or updated row immediately, but the migration does not scan or
+  fail on existing rows. `python manage.py audit_data_integrity` prints
+  violation counts and row IDs. `--validate` marks clean checks VALID.
+- **Index:** `PHONE_NUMBERS.mobile_number`, used for verification and recovery
+  lookups.
 - `uq_enumerated_value (type, value)`
 - `conversation_pair`, `conversation_ordered_pair`
 - `message_block_pair`, `message_block_not_self`
@@ -654,7 +690,18 @@ These are the constraints enforced in the database itself:
 - non-negative amount checks on both expense tables and on `markup_per_kg`
 - one-to-one order links (reservation, delivery assignment, order request)
 
-Stock, prices and status columns have **no** database checks.
+**Reported but not enforced:** duplicate enum values that differ only by case.
+Some databases name the enum ordering column `order_id`, so a database rule
+on it isn't portable.
+
+**Phone numbers** ([shared/phones.py](../shared/phones.py)):
+
+- New and changed numbers are stored as `+639XXXXXXXXX`.
+- Lookups (verify-code, recover, code-requests, phone change) match every
+  equivalent spelling (`09…`, `639…`, `9…`), so older rows keep working.
+- `python manage.py normalize_phone_numbers [--apply]` rewrites older rows. It
+  is a dry run by default and skips numbers that would collide with another
+  user's.
 
 ### Migration history
 
@@ -662,10 +709,10 @@ Latest migration per app:
 
 | App | Latest migration |
 |---|---|
-| shared/api | `0019_create_cache_table` |
-| farmers | `0013_listing_markup_per_kg` |
-| businesses | `0006_buyerdocumentupload` |
-| logistics | `0004_deliveryassignment` |
+| shared/api | `0020_integrity_checks` |
+| farmers | `0014_integrity_checks` |
+| businesses | `0007_integrity_checks` |
+| logistics | `0005_integrity_checks` |
 
 The original tables come from
 [database_migrations/20260930_local_dev_schema.sql](../database_migrations/20260930_local_dev_schema.sql).
@@ -742,10 +789,11 @@ changelog) when it is fixed.
    - Ungrouped staff get full dashboard access.
    - No `LOGGING` configuration.
 2. **Fresh-database setup** depends on raw SQL and is not purely migration-driven.
-3. **No database checks** on stock, price or status. Enum `ordering` is not
-   unique per type. `mobile_number` is neither indexed nor normalised.
-   `gps_coordinates` may contain region names instead of coordinates.
-4. **No pagination** on API lists (listings, orders, conversations list).
+3. **Data rules on existing rows:** run `audit_data_integrity --validate`
+   against production once its counts are zero. Enum duplicates are reported
+   only. `gps_coordinates` may contain region names instead of coordinates.
+4. **Pagination is opt-in.** Older clients that send no `limit` still get
+   full lists.
 5. **The daily cron job must be created in Render:**
    `python manage.py run_daily_maintenance`.
 6. **Status columns that no flow keeps up to date:** `ORDERS.order_status`,

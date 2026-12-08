@@ -10,9 +10,9 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from businesses.commerce import order_data
-from logistics.models import DeliveryAssignment
+from businesses.commerce import ORDER_RELATED, order_assignment, order_data
 from shared.models import Address, Order
+from shared.pagination import paginated_response
 
 from . import r2
 from .authentication import FarmerJWTAuthentication
@@ -321,7 +321,9 @@ class FarmsView(FarmerView):
             .select_related("address")
             .order_by("farm_id")
         )
-        return Response(FarmSerializer(farms, many=True).data)
+        return paginated_response(
+            request, farms, lambda page: FarmSerializer(page, many=True).data
+        )
 
     def post(self, request):
         if "farm_id" in request.data:
@@ -389,8 +391,10 @@ class CropsView(FarmerView):
             .select_related("crop_type")
             .order_by("crop_id")
         )
-        return Response(
-            [
+        return paginated_response(
+            request,
+            crops,
+            lambda page: [
                 {
                     "crop_id": crop.pk,
                     "farm_id": crop.farm_id,
@@ -401,8 +405,8 @@ class CropsView(FarmerView):
                     "price_per_kg": crop.price_per_kg,
                     "image_url": crop_image_url(crop),
                 }
-                for crop in crops
-            ]
+                for crop in page
+            ],
         )
 
 
@@ -525,7 +529,11 @@ class FarmerListingsView(FarmerView):
             .select_related("crop", "crop__crop_type")
             .order_by("listing_id")
         )
-        return Response([farmer_listing_data(listing) for listing in listings])
+        return paginated_response(
+            request,
+            listings,
+            lambda page: [farmer_listing_data(listing) for listing in page],
+        )
 
     @transaction.atomic
     def post(self, request):
@@ -611,6 +619,26 @@ class FarmerListingDetailView(FarmerView):
         return Response(farmer_listing_data(listing))
 
 
+def delivery_status(order):
+    assignment = order_assignment(order)
+    if assignment is None:
+        return "not_assigned"
+    if assignment.trip is None:
+        return "awaiting_trip"
+    return {1: "planned", 2: "in_transit", 3: "completed"}.get(
+        assignment.trip.trip_status, "unknown"
+    )
+
+
+def farmer_order_data(order):
+    return {
+        **order_data(order),
+        "crop_id": order.reservation.crop_id,
+        "buyer_id": order.buyer_id,
+        "delivery_status": delivery_status(order),
+    }
+
+
 class FarmerOrdersView(FarmerView):
     def get(self, request):
         orders = (
@@ -619,32 +647,10 @@ class FarmerOrdersView(FarmerView):
                 deleted_at__isnull=True,
                 reservation__isnull=False,
             )
-            .select_related("reservation", "reservation__crop")
+            .select_related(*ORDER_RELATED, "delivery_assignment__trip")
             .prefetch_related("items")
             .order_by("-order_id")
         )
-        results = []
-        for order in orders:
-            assignment = (
-                DeliveryAssignment.objects.filter(order=order)
-                .select_related("trip")
-                .first()
-            )
-            delivery_status = "not_assigned"
-            if assignment:
-                delivery_status = "awaiting_trip"
-                if assignment.trip:
-                    delivery_status = {
-                        1: "planned",
-                        2: "in_transit",
-                        3: "completed",
-                    }.get(assignment.trip.trip_status, "unknown")
-            results.append(
-                {
-                    **order_data(order),
-                    "crop_id": order.reservation.crop_id,
-                    "buyer_id": order.buyer_id,
-                    "delivery_status": delivery_status,
-                }
-            )
-        return Response(results)
+        return paginated_response(
+            request, orders, lambda page: [farmer_order_data(order) for order in page]
+        )

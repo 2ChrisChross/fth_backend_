@@ -14,6 +14,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import UserRateThrottle
 
 from shared.models import PhoneNumber
+from shared.phones import normalize_phone, phone_lookup_values
 
 from .authentication import FarmerJWTAuthentication
 from .models import FarmerCodeRequest
@@ -55,12 +56,16 @@ class PhoneChangeSerializer(CurrentPasswordSerializer):
     phone_number = serializers.RegexField(r"^\+?[0-9\s().-]{7,25}$", max_length=25)
 
     def validate_phone_number(self, value):
-        value = value.strip()
+        value = normalize_phone(value)
         user = self.context["user"]
         current = user.phone_numbers.order_by("phone_id").first()
-        if current is not None and current.mobile_number == value:
+        if current is not None and normalize_phone(current.mobile_number) == value:
             raise serializers.ValidationError("This is already your phone number.")
-        if PhoneNumber.objects.filter(mobile_number=value).exclude(user=user).exists():
+        if (
+            PhoneNumber.objects.filter(mobile_number__in=phone_lookup_values(value))
+            .exclude(user=user)
+            .exists()
+        ):
             raise serializers.ValidationError("This phone number is already in use.")
         return value
 

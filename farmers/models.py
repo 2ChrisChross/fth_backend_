@@ -72,6 +72,18 @@ class Crop(models.Model):
     class Meta:
         managed = True
         db_table = "CROPS"
+        # Added NOT VALID (farmers.0014): enforced for new and updated rows;
+        # `manage.py audit_data_integrity --validate` checks existing rows.
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(available_stock_kg__gte=0),
+                name="crop_stock_nonnegative",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(price_per_kg__gte=0),
+                name="crop_price_nonnegative",
+            ),
+        ]
 
 
 class CropStagePhoto(models.Model):
@@ -198,7 +210,15 @@ class MarketplaceListing(models.Model):
             models.CheckConstraint(
                 condition=models.Q(markup_per_kg__gte=0),
                 name="listing_markup_nonnegative",
-            )
+            ),
+            models.CheckConstraint(
+                condition=models.Q(listing_price_per_kg__gte=0),
+                name="listing_price_nonnegative",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(is_active__in=[0, 1]),
+                name="listing_is_active_flag",
+            ),
         ]
 
 

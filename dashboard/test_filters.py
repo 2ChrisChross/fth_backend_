@@ -1,5 +1,6 @@
 from datetime import datetime
 from datetime import timezone as datetime_timezone
+from decimal import Decimal
 from html import unescape
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
@@ -288,12 +289,13 @@ class DashboardFilterTests(TestCase):
 
         Vehicle.objects.create(
             plate_number="CAPACITY",
-            max_weight_capacity_kg=0,
+            # Capacities must be positive (vehicle_weight_capacity_positive).
+            max_weight_capacity_kg=Decimal("0.50"),
             max_volume_capacity_m3=5,
             is_refrigerated=1,
         )
         logistics = self.client.get(reverse("logistics:dashboard"))
-        self.assertContains(logistics, 'data-column="weight" hidden>0.00')
+        self.assertContains(logistics, 'data-column="weight" hidden>0.50')
         self.assertContains(logistics, 'data-column="volume" hidden>5.00')
         self.assertContains(logistics, 'data-column="refrigerated" hidden>Yes')
 

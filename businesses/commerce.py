@@ -2,6 +2,7 @@ import hashlib
 import json
 from decimal import ROUND_HALF_UP, Decimal
 
+from django.core.exceptions import ObjectDoesNotExist
 from django.db import transaction
 from django.db.models import F, Q
 from django.utils import timezone
@@ -16,6 +17,7 @@ from farmers.models import Crop, MarketplaceListing
 from logistics.models import DeliveryAssignment, LogisticsCompany
 from shared.account_api import BuyerAuthentication
 from shared.models import Order, OrderItem, User
+from shared.pagination import paginated_response
 from shared.registration import resolve_enum_order_id
 
 from .models import OrderRequest, OrderReservation
@@ -112,12 +114,23 @@ def listing_data(listing, farmer_role):
     }
 
 
+# select_related() paths that let order_data() run without extra queries.
+ORDER_RELATED = (
+    "reservation__crop__farm",
+    "reservation__crop__crop_type",
+    "delivery_assignment__company__user",
+)
+
+
+def order_assignment(order):
+    try:
+        return order.delivery_assignment
+    except ObjectDoesNotExist:
+        return None
+
+
 def order_data(order):
-    assignment = (
-        DeliveryAssignment.objects.select_related("company__user")
-        .filter(order=order)
-        .first()
-    )
+    assignment = order_assignment(order)
     crop = order.reservation.crop
     farm = crop.farm
     manager = assignment.company.user if assignment else None
@@ -159,7 +172,11 @@ class ListingsView(BuyerView):
     def get(self, request):
         listings = available_listings().order_by("listing_id")
         farmer_role = resolve_enum_order_id("role", "Farmer")
-        return Response([listing_data(listing, farmer_role) for listing in listings])
+        return paginated_response(
+            request,
+            listings,
+            lambda page: [listing_data(listing, farmer_role) for listing in page],
+        )
 
 
 class DeliveryCompaniesView(BuyerView):
@@ -193,10 +210,13 @@ class OrdersView(BuyerView):
             Order.objects.filter(
                 buyer=request.user, deleted_at__isnull=True, reservation__isnull=False
             )
+            .select_related(*ORDER_RELATED)
             .prefetch_related("items")
             .order_by("-order_id")
         )
-        return Response([order_data(order) for order in orders])
+        return paginated_response(
+            request, orders, lambda page: [order_data(order) for order in page]
+        )
 
     def post(self, request):
         serializer_class = (

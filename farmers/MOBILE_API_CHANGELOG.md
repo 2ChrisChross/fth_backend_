@@ -13,12 +13,28 @@ client IP and per username or phone number. When a limit is hit the response is
 seconds."}`, plus a `Retry-After` header. Show a "too many attempts, try again
 later" message; don't retry automatically.
 
+## Pagination (opt-in) and phone format
+
+List endpoints accept `?limit=N` (1–100) and `?offset=M`, and then return
+`{count, limit, offset, next, previous, results}`. Without `limit`, they
+return the same plain array as before.
+
+The endpoints are: farmer `farms/`, `crops/`, `listings/` and `orders/`; buyer
+`listings/` and `orders/`; logistics `vehicles/`, `deliveries/` and `trips/`;
+and `conversations/`. New app versions should always send `limit` and follow
+`next`.
+
+Phone numbers are saved in the form `+639XXXXXXXXX`. You can still send
+`09XXXXXXXXX`, `+63 9XX…` or similar; the server converts them. Verification
+and recovery match any of these forms.
+
 ## Migrations to apply
 
 `manage.py migrate` (farmers 0010 audit action, farmers 0011 farm/crop photos,
 farmers 0012 expense date, farmers 0013 listing markup, api 0014 document object
 storage, api 0017 conversations, businesses 0005 order requests and 0006 buyer
-upload claims, api 0018 mock buyers, api 0019 cache table).
+upload claims, api 0018 mock buyers, api 0019 cache table, api 0020 / farmers 0014 / businesses 0007 /
+logistics 0005 integrity checks).
 
 ## Buyer portal and conversations
 

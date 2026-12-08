@@ -66,6 +66,16 @@ class Vehicle(models.Model):
     class Meta:
         managed = True
         db_table = "VEHICLES"
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(max_weight_capacity_kg__gt=0),
+                name="vehicle_weight_capacity_positive",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(max_volume_capacity_m3__gt=0),
+                name="vehicle_volume_capacity_positive",
+            ),
+        ]
 
 
 class DeliveryTrip(models.Model):

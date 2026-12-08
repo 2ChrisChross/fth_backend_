@@ -23,6 +23,7 @@ from shared.models import (
     MockBuyer,
     User,
 )
+from shared.pagination import paginated_response
 from shared.registration import resolve_enum_order_id
 
 logger = logging.getLogger(__name__)
@@ -130,8 +131,10 @@ class ConversationsView(ConversationView):
             .select_related("first", "second")
             .order_by("-id")
         )
-        return Response(
-            [conversation_data(item, request.user) for item in conversations]
+        return paginated_response(
+            request,
+            conversations,
+            lambda page: [conversation_data(item, request.user) for item in page],
         )
 
     def post(self, request):

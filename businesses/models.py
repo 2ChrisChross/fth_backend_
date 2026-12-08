@@ -51,6 +51,14 @@ class OrderReservation(models.Model):
         max_length=16, choices=Status.choices, default=Status.RESERVED
     )
 
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(status__in=["reserved", "cancelled", "delivered"]),
+                name="reservation_status_valid",
+            ),
+        ]
+
 
 class OrderRequest(models.Model):
     buyer = models.ForeignKey("api.User", on_delete=models.CASCADE)

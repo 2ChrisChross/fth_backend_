@@ -32,6 +32,50 @@ and risks".
 system, and this changelog, rebuilt from the git history.
 **Migrations:** none. **API impact:** none.
 
+### 2026-12-08 — Phase 2: pagination and data integrity
+**What:**
+- **Opt-in pagination** ([shared/pagination.py](../shared/pagination.py)) on
+  buyer listings and orders; farmer farms, crops, listings and orders;
+  logistics vehicles, deliveries and trips; and conversations. `?limit=`
+  (1–100) and `?offset=` return `{count, limit, offset, next, previous,
+  results}`. Without `limit` the response is unchanged.
+- **Fewer queries:**
+  - Order lists load reservation, crop, farm and delivery assignment in one
+    query (`ORDER_RELATED`), instead of one extra query per order.
+  - The farmer order list reuses this.
+  - Logistics deliveries sum quantities in SQL, instead of one query per row.
+- **Database value checks**, added `NOT VALID` so existing data can't block the
+  deploy: crop stock and price, listing price and `is_active`,
+  `USERS.is_verified`, order totals, order-item quantity and price,
+  reservation status, vehicle capacities.
+- **Index** on `PHONE_NUMBERS.mobile_number`.
+- **Phone numbers** ([shared/phones.py](../shared/phones.py)): new and changed
+  numbers are stored as `+639XXXXXXXXX`, and lookups match every equivalent
+  spelling.
+- **New commands:** `audit_data_integrity [--validate]` and
+  `normalize_phone_numbers [--apply]`.
+
+**Why:** unbounded lists, extra queries per row, and invalid values that
+nothing stopped.
+
+**Migrations:** `farmers.0014_integrity_checks`, `api.0020_integrity_checks`,
+`businesses.0007_integrity_checks`, `logistics.0005_integrity_checks`
+
+**API impact:**
+- Pagination is opt-in, so no change for existing clients.
+- Phone numbers for new or changed accounts are returned as `+639…`.
+- Writes with negative stock or prices were already rejected by the
+  serializers. The database now enforces the same rules.
+
+**Config/ops:** after deploying, run `python manage.py audit_data_integrity`
+on Render. When every count is 0, run it with `--validate`. Optionally run
+`normalize_phone_numbers`, then again with `--apply`.
+
+**Files:** `shared/pagination.py`, `shared/phones.py`, the two new commands,
+the list views in `businesses/commerce.py`, `farmers/marketplace.py`,
+`logistics/operations.py` and `shared/conversations.py`, the phone write and
+lookup sites, the models, and `shared/test_data_quality.py`.
+
 ### 2026-12-08 — CI and code formatting
 **What:**
 - Added a GitHub Actions workflow (`.github/workflows/ci.yml`). It runs: ruff

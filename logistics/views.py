@@ -13,6 +13,7 @@ from rest_framework.response import Response
 from shared.audit import _log_audit_change, _serialize_model
 from shared.code_workflows import verify_account_code
 from shared.models import AccountCodeRequest, PhoneNumber, User
+from shared.phones import normalize_phone
 from shared.registration import (
     create_address,
     create_registration_documents,
@@ -70,7 +71,7 @@ def register(request):
             )
             PhoneNumber.objects.create(
                 user=user,
-                mobile_number=data["phone_number"],
+                mobile_number=normalize_phone(data["phone_number"]),
                 phone_type="mobile",
                 contact_status=1,
                 is_verified=0,

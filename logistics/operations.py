@@ -13,6 +13,7 @@ from rest_framework.views import APIView
 from businesses.models import OrderReservation
 from shared.account_api import LogisticsAuthentication
 from shared.enums import enum_rows
+from shared.pagination import paginated_response
 
 from .models import (
     DeliveryAssignment,
@@ -147,7 +148,9 @@ class VehiclesView(LogisticsView):
         vehicles = Vehicle.objects.filter(
             logistics_business=company, deleted_at__isnull=True
         ).order_by("vehicle_id")
-        return Response(VehicleSerializer(vehicles, many=True).data)
+        return paginated_response(
+            request, vehicles, lambda page: VehicleSerializer(page, many=True).data
+        )
 
     def post(self, request):
         company = company_for(request.user)
@@ -210,11 +213,15 @@ class DeliveriesView(LogisticsView):
                 "order",
                 "order__reservation__pickup_address",
                 "order__reservation__destination_address",
+                "order__reservation__crop__farm",
             )
+            .annotate(quantity_kg=Sum("order__items__quantity_ordered_kg"))
             .order_by("id")
         )
-        return Response(
-            [
+        return paginated_response(
+            request,
+            assignments,
+            lambda page: [
                 {
                     "order_id": assignment.order_id,
                     "trip_id": assignment.trip_id,
@@ -232,12 +239,10 @@ class DeliveriesView(LogisticsView):
                     "destination_address": address_data(
                         assignment.order.reservation.destination_address
                     ),
-                    "quantity_kg": assignment.order.items.aggregate(
-                        total=Sum("quantity_ordered_kg")
-                    )["total"],
+                    "quantity_kg": assignment.quantity_kg,
                 }
-                for assignment in assignments
-            ]
+                for assignment in page
+            ],
         )
 
 
@@ -249,7 +254,9 @@ class TripsView(LogisticsView):
             .distinct()
             .order_by("-trip_id")
         )
-        return Response([trip_data(trip) for trip in trips])
+        return paginated_response(
+            request, trips, lambda page: [trip_data(trip) for trip in page]
+        )
 
     def post(self, request):
         company = company_for(request.user)

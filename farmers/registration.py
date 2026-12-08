@@ -6,12 +6,13 @@ from django.db import transaction
 from farmers.models import Farm, FarmerCodeRequest
 from shared.audit import log_staff_audit_change
 from shared.models import ElectronicDocument, PhoneNumber, User
+from shared.phones import normalize_phone
 from shared.registration import create_address, resolve_enum_order_id
 
 
 @transaction.atomic
 def create_farmer_registration(data, request, staff_user=None):
-    phone_number = data["phonenumber"]
+    phone_number = normalize_phone(data["phonenumber"])
     username = data["username"]
     first_name = data["firstname"]
     middle_name = (

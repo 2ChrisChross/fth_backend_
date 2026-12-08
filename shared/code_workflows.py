@@ -7,6 +7,7 @@ from django.utils.crypto import constant_time_compare, get_random_string
 
 from shared.audit import log_staff_audit_change
 from shared.models import AccountCodeRequest, PhoneNumber, User
+from shared.phones import phone_lookup_values
 from shared.registration import resolve_enum_order_id
 
 CODE_LIFETIME = timedelta(days=14)
@@ -232,7 +233,11 @@ def verify_account_code(phone_number, code, kind):
     if not phone_number or not code or role_id is None:
         return False
     user_ids = (
-        User.objects.filter(role=role_id, phone_numbers__mobile_number=phone_number)
+        User.objects.filter(
+            role=role_id,
+            phone_numbers__mobile_number__in=phone_lookup_values(phone_number),
+        )
+        .distinct()
         .order_by("-user_id")
         .values_list("user_id", flat=True)
     )

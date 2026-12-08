@@ -102,6 +102,13 @@ class User(models.Model):
     class Meta:
         managed = True
         db_table = "USERS"
+        constraints = [
+            # 0 unverified, 1 verified, 2 rejected.
+            models.CheckConstraint(
+                condition=models.Q(is_verified__in=[0, 1, 2]),
+                name="user_is_verified_state",
+            ),
+        ]
 
     @property
     def is_authenticated(self):
@@ -300,7 +307,10 @@ class PhoneNumber(models.Model):
         blank=True,
         related_name="phone_numbers",
     )
-    mobile_number = models.CharField(max_length=255, null=True, blank=True)
+    # New rows are stored as +639XXXXXXXXX (shared/phones.py).
+    mobile_number = models.CharField(
+        max_length=255, null=True, blank=True, db_index=True
+    )
     phone_type = models.CharField(max_length=255, null=True, blank=True)
     contact_status = models.BigIntegerField(null=True, blank=True)
     is_verified = models.BigIntegerField(null=True, blank=True)
@@ -414,6 +424,12 @@ class Order(models.Model):
     class Meta:
         managed = True
         db_table = "ORDERS"
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(total_payment__gte=0),
+                name="order_total_nonnegative",
+            ),
+        ]
 
 
 class OrderItem(models.Model):
@@ -438,6 +454,16 @@ class OrderItem(models.Model):
     class Meta:
         managed = True
         db_table = "ORDER_ITEMS"
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(quantity_ordered_kg__gt=0),
+                name="order_item_quantity_positive",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(price_at_purchase__gte=0),
+                name="order_item_price_nonnegative",
+            ),
+        ]
 
 
 class OrderStatusHistory(models.Model):

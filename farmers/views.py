@@ -43,6 +43,7 @@ from farmers.workflows import (
     submit_farmer_document,
 )
 from shared.models import PhoneNumber, User
+from shared.phones import phone_lookup_values
 from shared.registration import resolve_enum_order_id
 from shared.throttles import (
     CODE_THROTTLES,
@@ -159,7 +160,7 @@ def request_farmer_code(request):
     data = serializer.validated_data
     user = (
         User.objects.filter(
-            phone_numbers__mobile_number=data["phone_number"],
+            phone_numbers__mobile_number__in=phone_lookup_values(data["phone_number"]),
             first_name__iexact=data["first_name"],
             last_name__iexact=data["last_name"],
             deleted_at__isnull=True,
@@ -243,10 +244,11 @@ def verify_user_code(request):
     data = serializer.validated_data
     users = (
         User.objects.filter(
-            phone_numbers__mobile_number=data["phone_number"],
+            phone_numbers__mobile_number__in=phone_lookup_values(data["phone_number"]),
             deleted_at__isnull=True,
         )
         .filter(Q(is_verified=0) | Q(is_verified__isnull=True))
+        .distinct()
         .order_by("-user_id")
     )
     now = timezone.now()
@@ -322,12 +324,16 @@ def recover_farmer_account(request):
             {"detail": "The recovery code is invalid or expired."},
             status=status.HTTP_400_BAD_REQUEST,
         )
-    users = User.objects.filter(
-        phone_numbers__mobile_number=data["phone_number"],
-        is_verified=1,
-        role=farmer_role_id,
-        deleted_at__isnull=True,
-    ).order_by("-user_id")
+    users = (
+        User.objects.filter(
+            phone_numbers__mobile_number__in=phone_lookup_values(data["phone_number"]),
+            is_verified=1,
+            role=farmer_role_id,
+            deleted_at__isnull=True,
+        )
+        .distinct()
+        .order_by("-user_id")
+    )
     for user in users:
         if (
             user.verification_code_purpose != FarmerCodeRequest.Purpose.RECOVERY
