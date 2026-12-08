@@ -185,7 +185,8 @@ class SimulatorAccessTests(SimpleTestCase):
         self.assertIn('href="/dashboard/local-test/farmers/"', html)
         self.assertIn('value="test_farmer"', html)
         self.assertIn('data-get="orders/"', html)
-        self.assertIn('data-get="messages/"', html)
+        # One-way messaging was replaced by conversations in the web portals.
+        self.assertNotIn('data-get="messages/"', html)
         self.assertIn("Test farmer login", html)
         self.assertIn('id="farmer-farms"', html)
         self.assertIn('id="farmer-listings"', html)
@@ -220,11 +221,13 @@ class SimulatorAccessTests(SimpleTestCase):
 
     @patch("dashboard.simulator.dashboard_navigation", return_value=[])
     @patch("dashboard.simulator.simulator_allowed", return_value=True)
-    def test_buyer_and_logistics_have_message_form(self, allowed, navigation):
+    def test_buyer_and_logistics_pages_drop_legacy_message_form(
+        self, allowed, navigation
+    ):
         for section in ("businesses", "logistics"):
             with self.subTest(section=section):
                 html = simulator_page(self.request, section).content.decode()
-                self.assertIn('id="farmer-message-form"', html)
+                self.assertNotIn('id="farmer-message-form"', html)
                 self.assertNotIn('id="farmer-search-form"', html)
                 self.assertIn('id="refresh-token"', html)
 
