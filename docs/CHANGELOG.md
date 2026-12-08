@@ -4,7 +4,7 @@ All notable changes to the Farm to Home backend. Newest first.
 [ARCHITECTURE.md](ARCHITECTURE.md) describes the current state; this file
 records how the system got there.
 
-**Last commit documented:** `11c60d7` (2026-12-08).
+**Last commit documented:** `fbaf298` (2026-12-08).
 
 ## How to add an entry
 
@@ -26,6 +26,12 @@ and risks".
 ---
 
 ## Unreleased
+
+### 2026-12-08 — Phase 6: walkthrough
+**What:** Added [WALKTHROUGH.md](WALKTHROUGH.md): code map, one request traced
+end to end, core ideas, local setup, recipes for common changes, operations,
+troubleshooting and open decisions. Linked from README and ARCHITECTURE.
+**Migrations:** none. **API impact:** none.
 
 ### 2026-12-08 — Phase 5: single API reference, two fixes
 **What:**

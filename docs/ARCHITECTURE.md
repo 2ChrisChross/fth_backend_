@@ -8,6 +8,7 @@
 > **Last updated:** 2026-12-08.
 
 Related references (more detail, not repeated here):
+[WALKTHROUGH.md](WALKTHROUGH.md) (guided tour and change recipes),
 [API_GUIDE.md](../API_GUIDE.md) (every endpoint: auth, request, response, errors),
 [farmers/MOBILE_API_CHANGELOG.md](../farmers/MOBILE_API_CHANGELOG.md),
 [dashboard/ADMIN_GUIDE.md](../dashboard/ADMIN_GUIDE.md) (staff operations),

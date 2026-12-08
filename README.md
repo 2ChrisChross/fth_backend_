@@ -1,5 +1,8 @@
 # Architecture and change history
 
+New here? Start with [docs/WALKTHROUGH.md](docs/WALKTHROUGH.md), a guided tour
+with recipes for common changes.
+
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) describes how the whole system is
 built and is kept current with every change. [docs/CHANGELOG.md](docs/CHANGELOG.md)
 records each change: what changed, why, which migrations, and the API impact.
