@@ -49,7 +49,7 @@ Farm to Home connects four kinds of people:
 |---|---|---|
 | **Farmer** | `USERS` row, role `Farmer` | Mobile app (V1/V2 API) and farmer web portal |
 | **Bulk buyer** | `USERS` row, role `Bulk_Buyer`, plus `BULK_BUYERS` | Mobile app and buyer web portal |
-| **Logistics manager** | `USERS` row, role `Logistics_Manager`, plus `LOGISTICS_COMPANIES` | Mobile app (API only, no web portal yet) |
+| **Logistics manager** | `USERS` row, role `Logistics_Manager`, plus `LOGISTICS_COMPANIES` | Mobile app and the logistics web portal |
 | **Staff** | Django `auth_user` (separate from `USERS`) | Server-rendered dashboard at `/dashboard/` and Django admin |
 
 Core flow:
@@ -200,6 +200,7 @@ Root URLconf ([fth_backend/urls.py](../fth_backend/urls.py)), in order:
 | `admin/` | Django admin (all models registered by [shared/admin.py](../shared/admin.py)) |
 | `users/frontend_access/farmers/` | Farmer web portal ([farmers/web_urls.py](../farmers/web_urls.py)) |
 | `users/frontend_access/businesses/` | Buyer web portal ([businesses/web_urls.py](../businesses/web_urls.py)) |
+| `users/frontend_access/logistics/` | Logistics web portal ([logistics/web_urls.py](../logistics/web_urls.py)) |
 | `""` → `dashboard/…` | Staff dashboard and simulators ([dashboard/urls.py](../dashboard/urls.py)) |
 | `api/farmers/` | Farmer API ([farmers/api_urls.py](../farmers/api_urls.py)) |
 | `api/businesses/` | Buyer API ([businesses/api_urls.py](../businesses/api_urls.py)) |
@@ -232,7 +233,8 @@ Root URLconf ([fth_backend/urls.py](../fth_backend/urls.py)), in order:
 
 ### Logistics API (`/api/logistics/`)
 
-`register/`, `verify-code/`, `code-requests/`, `login/`, `token/refresh/`,
+`register/` (V1), `v2/register/upload-urls/`, `v2/register/`, `v2/reapply/`,
+`verify-code/`, `code-requests/`, `login/`, `token/refresh/`,
 `logout/`, `me/`, `vehicles/` (GET/POST), `vehicles/<id>/` (PATCH/DELETE),
 `deliveries/`, `trips/` (GET/POST), `trips/<id>/` (PATCH status), and
 `conversations/…`.
@@ -294,7 +296,15 @@ after a single-flight refresh.
 | Farmer V2 `v2/register/upload-urls/` → R2 PUT → `v2/register/` | 5 R2 uploads: Utility Bills, Valid_ID, Owner_Address, Farm_Ownership, Profile_Photo | Farm size unit conversion (0.1–1000 ha). Region III address and map pin validated server-side. [farmers/registration_v2.py](../farmers/registration_v2.py) |
 | Buyer V1 `POST /api/businesses/register/` | 4 URLs | [businesses/views.py](../businesses/views.py) |
 | Buyer V2 `v2/register/upload-urls/` → R2 → `v2/register/` | 4 R2 uploads: birth_certificate, business_utility_bill, business_permit, national_id | `v2/reapply/` replaces documents after a rejection. [businesses/registration_v2.py](../businesses/registration_v2.py) |
-| Logistics `POST /api/logistics/register/` | 7 URLs | Also creates the company and the first vehicle. **No V2/R2 flow yet.** |
+| Logistics V1 `POST /api/logistics/register/` | 7 URLs | Also creates the company and the first vehicle. [logistics/views.py](../logistics/views.py) |
+| Logistics V2 `v2/register/upload-urls/` → R2 → `v2/register/` | 7 R2 uploads: ltfrb_franchise_for_trucking, vehicle_photo, vehicle_driver_license, national_id, official_receipt, certificate_of_registration, nbi_clearance | Same body as V1 plus `password_confirm` and `uploads`; both addresses need a confirmed map pin. The vehicle photo is linked to the first vehicle. `v2/reapply/` replaces purged documents. [logistics/registration_v2.py](../logistics/registration_v2.py) |
+
+Buyer and logistics V2 share one implementation,
+[shared/account_documents.py](../shared/account_documents.py). Each app declares a
+`DocumentSet` (kind, role, document types, R2 folder, token prefix, claim table,
+audit action) and calls the shared helpers for upload slots, registration,
+document storage and reapplication. Each upload token can be claimed once
+(`BuyerDocumentUpload` / `LogisticsDocumentUpload`, unique `upload_key`).
 
 Every registration creates, in one transaction: addresses, an unverified `USERS`
 row, a `PHONE_NUMBERS` row, the role-specific rows, the documents, and a code
@@ -366,7 +376,7 @@ sequenceDiagram
 | Images | jpeg, png or webp, up to 5 MB |
 | Presigned PUT / upload token / presigned GET | 600 s / 3600 s / 300 s |
 | Upload token | `django.core.signing`, salt `farmers.r2.upload`. Carries the key, content type, size, doc type or purpose, and the user for images. |
-| Permanent keys | `farmers/<uid>/<doctype>/…`, `farmers/<uid>/requests/<rid>/…`, `farmers/<uid>/farms/<farm_id>/…`, `farmers/<uid>/crops/<crop_id>/[<stage>/]…`, `businesses/<uid>/documents/…`, `messages/<conv>/…` |
+| Permanent keys | `farmers/<uid>/<doctype>/…`, `farmers/<uid>/requests/<rid>/…`, `farmers/<uid>/farms/<farm_id>/…`, `farmers/<uid>/crops/<crop_id>/[<stage>/]…`, `businesses/<uid>/documents/…`, `logistics/<uid>/documents/…`, `messages/<conv>/…` |
 
 The database stores **object keys**, never URLs. Viewing always goes through a
 short-lived presigned GET, issued only after a permission check. Staff document
@@ -557,7 +567,7 @@ These are browser test clients built on the same JSON API the mobile app uses.
 |---|---|---|
 | Farmer (`/users/frontend_access/farmers/`) | `""` (V2 registration), `login/`, `dashboard/` (home, farms, messages, profile), `address-check/` (POST), `map/…` (public tiles, glyphs, assets, lookup) | [farmers/static/farmers/](../farmers/static/farmers/). Tokens are stored under `fth_access` and `fth_refresh`. |
 | Buyer (`/users/frontend_access/businesses/`) | `""` (V2 registration), `login/` (login, verify, request code, reapply), `dashboard/` (marketplace, orders, messages, profile) | [businesses/static/businesses/](../businesses/static/businesses/). Tokens are stored under `fth_buyer_access` and `fth_buyer_refresh`. |
-| Logistics | — | Not built |
+| Logistics (`/users/frontend_access/logistics/`) | `""` (V2 registration with company, first vehicle and 7 documents), `login/` (login, verify, request code, reapply), `dashboard/` (deliveries with trip planning, trips with start/complete, vehicles add/remove, messages, profile) | [logistics/static/logistics/](../logistics/static/logistics/), pages in [logistics/web_views.py](../logistics/web_views.py) (they embed the body-type list). Reuses the buyer `portal.js` and `login.js`, configured by `data-api`/`data-storage`/`data-home` on `<body>`. Tokens are stored under `fth_logistics_access` and `fth_logistics_refresh`. |
 
 Portal pages do no server-side authentication. The protected data comes from
 the JWT-protected API.
@@ -597,8 +607,10 @@ the JWT-protected API.
   continues past a failing step, and exits non-zero if any step failed:
   - `purge_rejected_documents`: deletes the R2 documents of farmers rejected
     more than N days ago.
-  - `purge_rejected_buyer_documents`: does the same for rejected buyers, and
-    also deletes objects from replaced documents.
+  - `purge_rejected_account_documents [--kind businesses|logistics|all]`: does
+    the same for rejected buyers and logistics managers, and also deletes
+    objects from replaced documents. `purge_rejected_buyer_documents` still
+    works (it is `--kind businesses`).
   - Deletes expired rows from `FARMER_REVOKED_REFRESH_TOKENS`.
 - Approved users' documents are kept indefinitely.
 
@@ -712,7 +724,7 @@ Latest migration per app:
 | shared/api | `0020_integrity_checks` |
 | farmers | `0014_integrity_checks` |
 | businesses | `0007_integrity_checks` |
-| logistics | `0005_integrity_checks` |
+| logistics | `0006_logisticsdocumentupload` |
 
 The original tables come from
 [database_migrations/20260930_local_dev_schema.sql](../database_migrations/20260930_local_dev_schema.sql).
@@ -767,7 +779,7 @@ with `THROTTLE_*` environment variables. A limited request gets 429.
   - `python manage.py makemigrations --check --dry-run`
   - `FTH_DATABASE_TESTS=1 python manage.py test farmers businesses logistics shared dashboard --keepdb`
     (the variable includes the integration tests)
-  - `node --test farmers/test_*.js dashboard/test_*.js`
+  - `node --test farmers/test_*.js dashboard/test_*.js logistics/test_*.js`
   - `python -m ruff check .` and `python -m ruff format --check .`
     (applied migrations are excluded)
 - **CI** ([.github/workflows/ci.yml](../.github/workflows/ci.yml)) runs on
@@ -799,5 +811,5 @@ changelog) when it is fixed.
 6. **Status columns that no flow keeps up to date:** `ORDERS.order_status`,
    `BULK_BUYERS.is_verified` and `LOGISTICS_COMPANIES.is_verified` are not
    updated by the verification or order flows.
-7. **Not built:** logistics V2 and portal, notifications, payments, and the
+7. **Not built:** notifications, payments, and the
    older `CROP_OPERATING_EXPENSES` has no API.

@@ -1,0 +1,21 @@
+.logistics-dashboard {
+    --green: #1d5fa8;
+    --lime: #2470c2;
+    --line: #dde6f0;
+    --muted: #5d6b7a;
+    color: #1f2a36;
+    background: #f5f8fb;
+}
+.logistics-dashboard .brand { color: #174b85; }
+.logistics-dashboard .nav a.active { background: #e6f0fb; color: var(--green); }
+.logistics-dashboard .bottombar a.active { color: var(--green); }
+.logistics-dashboard .secondary { border-color: #c9d8e8; color: #24476b; }
+.logistics-dashboard .secondary:hover { background: #eef5fc; }
+.logistics-dashboard .stack-form input, .logistics-dashboard .stack-form select { border-color: #d5e1ec; background: #f9fbfd; }
+.logistics-dashboard .messages-ui { --message-tint:#e6f0fb; --message-surface:#f7fafd; --message-avatar:#d6e6f7; --message-muted:#5d6b7a; }
+.logistics-list { display:grid; gap:14px; }
+.logistics-list .panel { margin:0; }
+.logistics-list label.pick { display:flex; gap:8px; align-items:center; font-weight:600; }
+.status-pill { display:inline-block; padding:2px 10px; border-radius:999px; background:#e6f0fb; color:#174b85; font-size:12px; font-weight:700; }
+.status-pill.done { background:#e5f4e3; color:#2f7d13; }
+label.checkbox { display:flex; gap:8px; align-items:center; }

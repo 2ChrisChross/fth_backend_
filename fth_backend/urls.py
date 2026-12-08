@@ -24,6 +24,7 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     path("users/frontend_access/farmers/", include("farmers.web_urls")),
     path("users/frontend_access/businesses/", include("businesses.web_urls")),
+    path("users/frontend_access/logistics/", include("logistics.web_urls")),
     path("", include("dashboard.urls")),
     path("api/farmers/", include("farmers.api_urls")),
     path("api/businesses/", include("businesses.api_urls")),

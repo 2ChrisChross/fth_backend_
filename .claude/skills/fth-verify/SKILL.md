@@ -15,7 +15,7 @@ resolves to it.
 python manage.py check
 python manage.py makemigrations --check --dry-run   # must print "No changes detected"
 python -m ruff check <changed files>                # lint only what you touched
-node --test farmers/test_*.js dashboard/test_*.js   # portal JS unit tests
+node --test farmers/test_*.js dashboard/test_*.js logistics/test_*.js   # portal JS unit tests
 ```
 
 - The repo already has about 137 ruff findings, mostly E501 long lines. Don't

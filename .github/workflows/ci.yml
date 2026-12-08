@@ -77,4 +77,4 @@ jobs:
           --keepdb --noinput
 
       - name: Portal JavaScript tests
-        run: node --test farmers/test_*.js dashboard/test_*.js
+        run: node --test farmers/test_*.js dashboard/test_*.js logistics/test_*.js

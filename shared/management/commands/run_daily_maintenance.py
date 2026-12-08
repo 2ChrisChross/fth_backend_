@@ -2,8 +2,8 @@
 
 Runs, in order, and reports every step even if an earlier one fails:
 
-1. purge_rejected_documents        (farmer documents, rejected > --days ago)
-2. purge_rejected_buyer_documents  (buyer documents, rejected > --days ago)
+1. purge_rejected_documents          (farmer documents, rejected > --days ago)
+2. purge_rejected_account_documents  (buyer and logistics documents)
 3. delete expired rows from FARMER_REVOKED_REFRESH_TOKENS
 
 Exits with an error if any step failed, so the scheduler can alert.
@@ -25,7 +25,7 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         failures = []
-        for name in ("purge_rejected_documents", "purge_rejected_buyer_documents"):
+        for name in ("purge_rejected_documents", "purge_rejected_account_documents"):
             self.stdout.write(f"Running {name}...")
             try:
                 call_command(

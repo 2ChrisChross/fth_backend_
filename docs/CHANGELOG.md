@@ -4,7 +4,7 @@ All notable changes to the Farm to Home backend. Newest first.
 [ARCHITECTURE.md](ARCHITECTURE.md) describes the current state; this file
 records how the system got there.
 
-**Last commit documented:** `a8a6b81` (2026-12-07).
+**Last commit documented:** `2ac389b` (2026-12-08).
 
 ## How to add an entry
 
@@ -26,6 +26,46 @@ and risks".
 ---
 
 ## Unreleased
+
+### 2026-12-08 — Phase 3: logistics V2 registration and web portal
+**What:**
+- **Logistics V2 registration** with private R2 documents:
+  `v2/register/upload-urls/`, `v2/register/` and `v2/reapply/` under
+  `/api/logistics/`. Seven document types; the vehicle photo is linked to the
+  first vehicle. Passwords are validated and confirmed; both addresses need a
+  confirmed map pin.
+- The buyer V2 code was generalised into
+  [shared/account_documents.py](../shared/account_documents.py) (`DocumentSet`)
+  and both apps now use it. Buyer behaviour is unchanged; buyer `v2/reapply/`
+  also gets the per-account throttle.
+- V1 logistics registration was split into `registration_preconditions()` and
+  `create_logistics_account()` so V1 and V2 share them. Vehicle capacities
+  must be at least 0.01 at registration.
+- `request_new_account_code` blocks logistics accounts whose documents were
+  purged (they must use `v2/reapply/`), as it already did for buyers.
+- New `purge_rejected_account_documents --kind businesses|logistics|all`;
+  `purge_rejected_buyer_documents` is now an alias for `--kind businesses`.
+  `run_daily_maintenance` runs the new command.
+- **Logistics web portal** at `/users/frontend_access/logistics/`:
+  registration, sign-in/verify/request-code/reapply, and a dashboard for
+  deliveries (select orders + vehicle to plan a trip), trips (start,
+  complete), vehicles (add, remove), messages and profile. The buyer
+  `portal.js`/`login.js` are now configurable via `<body data-api data-storage
+  data-home>`, and the logistics pages reuse them.
+**Why:** logistics was the only role without the private-document flow or a
+web client.
+**Migrations:** logistics.0006_logisticsdocumentupload (new table).
+**API impact:** new logistics V2 endpoints; V1 unchanged. Mobile apps can move
+logistics registration to V2 when ready.
+**Config/ops:** run `migrate`. If you scheduled `purge_rejected_buyer_documents`
+directly, switch it to `run_daily_maintenance` (or
+`purge_rejected_account_documents`) so logistics documents are purged too.
+**Tests:** logistics/test_registration_v2.py, logistics/test_web.py,
+logistics/test_portal_config.js (node, added to CI).
+**Files:** shared/account_documents.py, logistics/registration_v2.py,
+logistics/web_views.py, logistics/web_urls.py, logistics/templates/,
+logistics/static/, businesses/registration_v2.py,
+businesses/static/businesses/{portal,login}.js, fth_backend/urls.py.
 
 ### 2026-12-08 — Architecture documentation started
 **What:** Added `docs/ARCHITECTURE.md`, a full description of the current

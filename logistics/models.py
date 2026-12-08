@@ -175,3 +175,15 @@ class VehicleStatusHistory(models.Model):
     class Meta:
         managed = True
         db_table = "VEHICLE_STATUS_HISTORY"
+
+
+class LogisticsDocumentUpload(models.Model):
+    """Records each pending R2 upload claimed by a logistics registration.
+
+    The unique upload_key stops one upload token being used twice.
+    """
+
+    upload_key = models.CharField(max_length=255, unique=True)
+    document = models.OneToOneField(
+        "api.ElectronicDocument", on_delete=models.SET_NULL, null=True
+    )

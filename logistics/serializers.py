@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from rest_framework import serializers
 
 from shared.serializers import (
@@ -20,11 +22,12 @@ class StrictBooleanField(serializers.BooleanField):
 class LogisticsVehicleInputSerializer(serializers.Serializer):
     model = serializers.CharField(max_length=255)
     plate_number = serializers.CharField(max_length=255)
+    # Must be positive (vehicle_*_capacity_positive database checks).
     max_weight_capacity_kg = serializers.DecimalField(
-        max_digits=10, decimal_places=2, min_value=0
+        max_digits=10, decimal_places=2, min_value=Decimal("0.01")
     )
     max_volume_capacity_m3 = serializers.DecimalField(
-        max_digits=10, decimal_places=2, min_value=0
+        max_digits=10, decimal_places=2, min_value=Decimal("0.01")
     )
     body_type = serializers.CharField(max_length=255)
     is_refrigerated = StrictBooleanField()

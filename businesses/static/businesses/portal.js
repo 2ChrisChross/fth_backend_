@@ -1,7 +1,12 @@
 (() => {
     "use strict";
-    const ACCESS = "fth_buyer_access";
-    const REFRESH = "fth_buyer_refresh";
+    // Shared by the buyer and logistics portals: <body data-api="/api/logistics"
+    // data-storage="fth_logistics"> selects the API and the session keys.
+    const config = document.body?.dataset || {};
+    const API = config.api || "/api/businesses";
+    const STORAGE = config.storage || "fth_buyer";
+    const ACCESS = `${STORAGE}_access`;
+    const REFRESH = `${STORAGE}_refresh`;
     let pendingRefresh = null;
     const flatten = (data) => typeof data === "object" && data !== null ? Object.values(data).map(flatten).join(" ") : String(data || "");
     async function request(url, options = {}) {
@@ -15,6 +20,7 @@
         return {ok: response.ok, status: response.status, data};
     }
     const portal = {
+        API,
         flatten,
         postJson(url, body) { return request(url, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)}); },
         saveTokens(tokens) { sessionStorage.setItem(ACCESS, tokens.access); sessionStorage.setItem(REFRESH, tokens.refresh); },
@@ -24,7 +30,7 @@
             if (!pendingRefresh) pendingRefresh = (async () => {
                 const token = sessionStorage.getItem(REFRESH);
                 if (!token) return false;
-                const response = await portal.postJson("/api/businesses/token/refresh/", {refresh: token});
+                const response = await portal.postJson(`${API}/token/refresh/`, {refresh: token});
                 if (!response.ok || !response.data?.access) return false;
                 portal.saveTokens(response.data);
                 return true;
@@ -45,7 +51,7 @@
         },
         async logout() {
             const refresh = sessionStorage.getItem(REFRESH);
-            try { return await portal.api("/api/businesses/logout/", {method: "POST", body: JSON.stringify({refresh})}); }
+            try { return await portal.api(`${API}/logout/`, {method: "POST", body: JSON.stringify({refresh})}); }
             finally { portal.clearTokens(); }
         },
     };

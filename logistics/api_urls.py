@@ -10,6 +10,7 @@ from shared.account_api import (
 )
 from shared.conversation_urls import conversation_patterns
 
+from . import registration_v2
 from .operations import (
     DeliveriesView,
     TripDetailView,
@@ -23,6 +24,13 @@ app_name = "logistics_api"
 
 urlpatterns = [
     path("register/", register, name="register"),
+    path(
+        "v2/register/upload-urls/",
+        registration_v2.upload_slots,
+        name="register_v2_upload_urls",
+    ),
+    path("v2/register/", registration_v2.register, name="register_v2"),
+    path("v2/reapply/", registration_v2.reapply, name="reapply_v2"),
     path("verify-code/", verify_code, name="verify_code"),
     path(
         "code-requests/", CodeRequestView.as_view(kind="logistics"), name="code_request"

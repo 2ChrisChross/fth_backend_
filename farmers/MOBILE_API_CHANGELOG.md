@@ -4,6 +4,23 @@ Changes made while building the web farmer portal. Most V1 endpoints continue
 to work; the legacy one-way messaging endpoints have been removed as noted below.
 Full payloads are in [API.md](./API.md). Base path: `/api/farmers/`.
 
+## Logistics V2 registration (new)
+
+`/api/logistics/` now has the same private-document flow as buyers:
+
+1. `POST v2/register/upload-urls/` with `{"files": [{doc_type, content_type,
+   size}, …]}` for all seven types: `ltfrb_franchise_for_trucking`,
+   `vehicle_photo`, `vehicle_driver_license`, `national_id`,
+   `official_receipt`, `certificate_of_registration`, `nbi_clearance`.
+2. `PUT` each file to its `upload_url` with the returned `upload_headers`.
+3. `POST v2/register/` with the V1 body (without `documents`) plus
+   `password_confirm` and `uploads` (the seven `upload_token`s). Returns
+   `201 {"user_id"}`; 409 for a taken username or reused upload.
+4. After a rejection whose documents were purged, `POST v2/reapply/` with
+   `{username, password, uploads}`.
+
+V1 `register/` still works.
+
 ## Rate limits (429)
 
 `login/`, `verify-code/`, `recover/`, `code-requests/`, `token/refresh/`,

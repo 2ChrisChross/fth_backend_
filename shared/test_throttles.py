@@ -217,7 +217,7 @@ class DailyMaintenanceTests(TestCase):
         )
         self.assertEqual(
             [c.args[0] for c in purge.call_args_list],
-            ["purge_rejected_documents", "purge_rejected_buyer_documents"],
+            ["purge_rejected_documents", "purge_rejected_account_documents"],
         )
 
     @patch(

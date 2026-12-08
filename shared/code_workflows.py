@@ -309,11 +309,14 @@ def request_new_account_code(username, password, kind):
             or not check_password(password, user.password_hash or "")
         ):
             return
-        if kind == "businesses":
-            from businesses.registration_v2 import documents_need_replacement
+        # Accounts whose documents were purged must use v2/reapply/ instead.
+        from shared.account_documents import (
+            document_set_for,
+            documents_need_replacement,
+        )
 
-            if documents_need_replacement(user):
-                return
+        if documents_need_replacement(document_set_for(kind), user):
+            return
         requests = AccountCodeRequest.objects.filter(user=user, kind=kind)
         if not requests.exists():
             return
