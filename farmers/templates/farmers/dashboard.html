@@ -7,6 +7,7 @@
     <title>Dashboard | Farm to Home</title>
     <link rel="stylesheet" href="{% static 'farmers/farmer_portal.css' %}">
     <link rel="stylesheet" href="{% static 'businesses/buyer.css' %}">
+    <link rel="stylesheet" href="{% static 'shared/notifications.css' %}">
     <link rel="stylesheet" href="{% url 'farmer_web_map_asset' asset='maplibre-gl.css' %}">
 </head>
 <body class="dash" data-login-url="{% url 'farmer_web_login' %}">
@@ -21,6 +22,7 @@
             <a href="#home" data-view="home"><svg viewBox="0 0 24 24"><path d="M3 11 12 3l9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Home</span></a>
             <a href="#farms" data-view="farms"><svg viewBox="0 0 24 24"><path d="M3 20h18M5 20V9l7-5 7 5v11M9 20v-6h6v6"/></svg><span>Farms</span></a>
             <a href="#messages" data-view="messages"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5c-1.3 0-2.6-.3-3.7-.8L4 21l1.5-4A8.5 8.5 0 1 1 21 11.5Z"/><path d="M8 11h8M8 14h5"/></svg><span>Messages <span data-unread></span></span></a>
+            <a href="#notifications" data-view="notifications"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span>Notifications <span data-notification-count></span></span></a>
             <a href="#profile" data-view="profile"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg><span>Profile</span></a>
         </nav>
         <button type="button" class="signout" id="signout">Sign out</button>
@@ -58,6 +60,11 @@
             </header>
             <div class="farm-stack" id="farm-list"></div>
             <p class="empty" id="farm-empty" hidden>No farms found on your account.</p>
+        </section>
+
+        <section id="view-notifications" data-panel="notifications" hidden>
+            <header><h1>Notifications</h1><p class="muted">Orders, deliveries, messages and account updates.</p></header>
+            {% include "shared/notifications.html" with notification_api="/api/farmers" routes='{"message":"messages","order":"home","trip":"home"}' %}
         </section>
 
         <section id="view-messages" data-panel="messages" hidden>
@@ -258,12 +265,14 @@
         <a href="#home" data-view="home"><svg viewBox="0 0 24 24"><path d="M3 11 12 3l9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Home</span></a>
         <a href="#farms" data-view="farms"><svg viewBox="0 0 24 24"><path d="M3 20h18M5 20V9l7-5 7 5v11M9 20v-6h6v6"/></svg><span>Farms</span></a>
         <a href="#messages" data-view="messages"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5c-1.3 0-2.6-.3-3.7-.8L4 21l1.5-4A8.5 8.5 0 1 1 21 11.5Z"/><path d="M8 11h8M8 14h5"/></svg><span>Messages <span data-unread></span></span></a>
+        <a href="#notifications" data-view="notifications"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span>Alerts <span data-notification-count></span></span></a>
         <a href="#profile" data-view="profile"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg><span>Profile</span></a>
     </nav>
     <script src="{% url 'farmer_web_map_asset' asset='maplibre-gl.js' %}" defer></script>
     <script src="{% static 'dashboard/region3_picker.js' %}" defer></script>
     <script src="{% static 'farmers/portal.js' %}"></script>
     <script src="{% static 'shared/messages.js' %}" defer></script>
+    <script src="{% static 'shared/notifications.js' %}" defer></script>
     {% if enable_mock_buyers %}<script src="{% static 'farmers/mock_buyers.js' %}" defer></script>{% endif %}
     <script src="{% static 'farmers/dashboard_web.js' %}" defer></script>
 </body>

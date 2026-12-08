@@ -18,7 +18,7 @@
     }
     function showView() {
         const hash = location.hash.slice(1);
-        const view = ["marketplace", "orders", "messages", "profile"].includes(hash) ? hash : "marketplace";
+        const view = ["marketplace", "orders", "messages", "notifications", "profile"].includes(hash) ? hash : "marketplace";
         document.querySelectorAll("[data-panel]").forEach((panel) => { panel.hidden = panel.dataset.panel !== view; });
         document.querySelectorAll("[data-view]").forEach((link) => link.classList.toggle("active", link.dataset.view === view));
         if (view === "orders") loadOrders().catch(showError);

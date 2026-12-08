@@ -22,7 +22,7 @@
         if (!response.ok) throw new Error(portal.flatten(response.data) || `Request failed (${response.status}).`);
         return response.data;
     }
-    const views = ["deliveries", "trips", "vehicles", "messages", "profile"];
+    const views = ["deliveries", "trips", "vehicles", "messages", "notifications", "profile"];
     function showView() {
         const hash = location.hash.slice(1);
         const view = views.includes(hash) ? hash : "deliveries";

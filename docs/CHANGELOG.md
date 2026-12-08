@@ -4,7 +4,7 @@ All notable changes to the Farm to Home backend. Newest first.
 [ARCHITECTURE.md](ARCHITECTURE.md) describes the current state; this file
 records how the system got there.
 
-**Last commit documented:** `2ac389b` (2026-12-08).
+**Last commit documented:** `5e5fd8a` (2026-12-08).
 
 ## How to add an entry
 
@@ -26,6 +26,40 @@ and risks".
 ---
 
 ## Unreleased
+
+### 2026-12-08 — Phase 4: notifications and SMTP email
+**What:**
+- New `NOTIFICATIONS` table and [shared/notifications.py](../shared/notifications.py).
+  `notify()` stores an in-app notification in the event's transaction and,
+  after commit, hands it to each channel in `NOTIFICATION_CHANNELS`
+  (default: email). Channel errors are logged, never raised. `LogChannel`
+  is the template for an SMS or push provider.
+- Events: review approved/rejected (farmer, buyer, logistics; emailed),
+  account verified, farmer documents requested (emailed), order placed,
+  delivery assigned, order cancelled, trip planned / in transit /
+  completed, and new message (one unread per conversation).
+- Inbox API under every role: `notifications/`, `notifications/unread-count/`,
+  `notifications/<id>/read/`, `notifications/read-all/`.
+- A Notifications view with an unread badge in the farmer, buyer and
+  logistics web dashboards (shared widget).
+- Email: SMTP is configured from `EMAIL_HOST` and related env vars through
+  Django 6.1 `MAILERS`; console otherwise. `DEFAULT_FROM_EMAIL` is
+  configurable. With `EMAIL_HOST` set, `check --deploy` no longer reports
+  mail.E001.
+**Why:** users had no way to learn about orders, deliveries or review
+decisions except by checking each screen; staff decisions were silent.
+**Migrations:** api.0021_notifications (new table).
+**API impact:** new `notifications/…` endpoints for all roles; existing
+responses unchanged. Mobile apps can poll `notifications/unread-count/`.
+**Config/ops:** set `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`,
+`EMAIL_HOST_PASSWORD` and `DEFAULT_FROM_EMAIL` on Render; run `migrate`.
+**Tests:** shared/test_notifications.py (9); mocked farmer workflow tests
+now patch the notification calls.
+**Files:** shared/models.py, shared/notifications.py, shared/notification_api.py,
+shared/code_workflows.py, farmers/workflows.py, farmers/views.py,
+businesses/commerce.py, logistics/operations.py, shared/conversations.py,
+*/api_urls.py, fth_backend/settings.py, shared/templates|static/shared/notifications.*,
+the three dashboard templates and scripts.
 
 ### 2026-12-08 — Phase 3: logistics V2 registration and web portal
 **What:**

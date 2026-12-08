@@ -1,6 +1,7 @@
 from django.urls import path
 
 from shared.conversation_urls import conversation_patterns
+from shared.notification_api import notification_patterns
 
 from .authentication import FarmerJWTAuthentication
 from .marketplace import (
@@ -187,3 +188,4 @@ urlpatterns = [
 ]
 
 urlpatterns += conversation_patterns(FarmerJWTAuthentication)
+urlpatterns += notification_patterns(FarmerJWTAuthentication)

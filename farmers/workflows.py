@@ -8,6 +8,7 @@ from django.utils.crypto import get_random_string
 from shared.audit import _log_audit_change, log_staff_audit_change
 from shared.enums import enum_rows
 from shared.models import ElectronicDocument, PhoneNumber, User
+from shared.notifications import Kind, notify, notify_review, notify_verified
 from shared.registration import resolve_enum_order_id
 
 from .models import FarmerAdminAuditEvent, FarmerCodeRequest, FarmerDocumentRequest
@@ -153,6 +154,14 @@ def request_farmer_documents(user_id, staff_user, doc_types, message, request=No
             raise FarmerWorkflowConflict(
                 "Those documents have already been requested from this farmer."
             )
+        notify(
+            farmer,
+            Kind.DOCUMENTS_REQUESTED,
+            "More documents are needed",
+            message,
+            {"request_ids": [item.request_id for item in created]},
+            email=True,
+        )
     return created
 
 
@@ -279,6 +288,12 @@ def review_farmer_code_request(
             old_values,
             reason,
             request,
+        )
+        notify_review(
+            code_request.user,
+            decision == "approve",
+            reason,
+            purpose=code_request.purpose,
         )
     return code_request
 
@@ -474,4 +489,5 @@ def manually_verify_farmer(user_id, staff_user, reason, request=None):
             new_values={"is_verified": 1, "reason": reason},
             request=request,
         )
+        notify_verified(farmer)
     return farmer

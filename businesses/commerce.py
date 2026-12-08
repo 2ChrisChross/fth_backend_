@@ -17,6 +17,7 @@ from farmers.models import Crop, MarketplaceListing
 from logistics.models import DeliveryAssignment, LogisticsCompany
 from shared.account_api import BuyerAuthentication
 from shared.models import Order, OrderItem, User
+from shared.notifications import notify_order_cancelled, notify_order_placed
 from shared.pagination import paginated_response
 from shared.registration import resolve_enum_order_id
 
@@ -369,6 +370,7 @@ class OrdersView(BuyerView):
                     fingerprint=fingerprint,
                     order=order,
                 )
+            notify_order_placed(order, data["quantity_kg"], company)
         return Response(order_data(order), status=201)
 
 
@@ -414,4 +416,7 @@ class OrderCancelView(BuyerView):
             reservation.save(update_fields=["status"])
             reservation.order.updated_at = timezone.now()
             reservation.order.save(update_fields=["updated_at"])
+            notify_order_cancelled(
+                reservation.order, assignment.company if assignment else None
+            )
         return Response(order_data(reservation.order))

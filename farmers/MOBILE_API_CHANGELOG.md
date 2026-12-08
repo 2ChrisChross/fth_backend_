@@ -4,6 +4,24 @@ Changes made while building the web farmer portal. Most V1 endpoints continue
 to work; the legacy one-way messaging endpoints have been removed as noted below.
 Full payloads are in [API.md](./API.md). Base path: `/api/farmers/`.
 
+## Notifications (new, all roles)
+
+Every role's API (`/api/farmers/`, `/api/businesses/`, `/api/logistics/`) now
+has an in-app inbox:
+
+- `GET notifications/` newest first (`?unread=1`, `?limit=`/`?offset=`).
+  Items: `notification_id`, `kind`, `title`, `body`, `data` (for example
+  `{"order_id": 12, "trip_id": 3}` or `{"conversation_id": 5}`),
+  `created_at`, `read_at`.
+- `GET notifications/unread-count/` → `{"unread": n}`. Poll this for a badge.
+- `POST notifications/<id>/read/` and `POST notifications/read-all/`.
+
+Kinds: `account.approved`, `account.rejected`, `account.verified`,
+`documents.requested`, `order.placed`, `order.cancelled`,
+`delivery.assigned`, `trip.planned`, `trip.in_transit`, `trip.completed`,
+`message.received`. Use the prefix before the dot to choose the screen to
+open. There is no push yet.
+
 ## Logistics V2 registration (new)
 
 `/api/logistics/` now has the same private-document flow as buyers:

@@ -29,7 +29,7 @@ Related references (more detail, not repeated here):
 9. [Farmer domain: farms, crops, listings, calendars, pricing](#9-farmer-domain)
 10. [Buyer domain: marketplace and orders](#10-buyer-domain-marketplace-and-orders)
 11. [Logistics domain: vehicles, deliveries, trips](#11-logistics-domain)
-12. [Messaging](#12-messaging)
+12. [Messaging and notifications](#12-messaging-and-notifications)
 13. [Staff dashboard](#13-staff-dashboard)
 14. [Web portals](#14-web-portals)
 15. [Simulators and map data](#15-simulators-and-map-data)
@@ -122,6 +122,10 @@ presigned URL. Django then verifies the object and copies it to a permanent key
 | `ENABLE_LIVE_SIMULATOR` | settings | `true` enables the simulator on a deployed server |
 | `ENABLE_MOCK_BUYERS` | settings | `true` enables the farmer mock-buyer feature |
 | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME`, `R2_ENDPOINT_URL` | [farmers/r2.py](../farmers/r2.py) | If any is missing, R2 features return 503 |
+| `EMAIL_HOST` | settings | Turns on SMTP for the `default` mailer. Without it email is printed to the console and `check --deploy` reports mail.E001. |
+| `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS`, `EMAIL_TIMEOUT` | settings | SMTP options; defaults 587, empty, empty, on, 10 s |
+| `DEFAULT_FROM_EMAIL` | settings | Sender address. Default `Farm to Home <no-reply@farmtohome.invalid>`; set a real one. |
+| `NOTIFICATION_CHANNELS` | settings | Comma-separated channel classes (§12). Default `shared.notifications.EmailChannel`. |
 
 For local development, settings read a git-ignored `.env` file in the repo
 root. Real environment variables always take precedence over it.
@@ -136,7 +140,7 @@ Other defaults:
 - **When `DEBUG` is off:** secure session and CSRF cookies, an HTTPS redirect,
   HSTS, and `X-Forwarded-Proto` is trusted. Always: `X_FRAME_OPTIONS=DENY` and
   HTTP-only session cookies.
-- **Not configured yet:** `LOGGING`. Email uses the console backend.
+- **Not configured yet:** `LOGGING`. Email uses SMTP when `EMAIL_HOST` is set (Django 6.1 `MAILERS`), otherwise the console backend.
 - `TIME_ZONE` is UTC.
 
 ### Deployment (Render)
@@ -222,22 +226,23 @@ Root URLconf ([fth_backend/urls.py](../fth_backend/urls.py)), in order:
 | Orders | `orders/` (read-only) |
 | Mock buyers (flag) | `mock-buyers/`, `mock-buyers/<id>/`, `mock-buyers/<id>/replies/<message_id>/` |
 | Staff (session auth) | `admin/code-requests/…` (list, detail, review, issue-code, mark-mailed), `admin/farmers/<id>/document-requests/`, `admin/document-requests/<id>/revoke/`, `admin/farmers/<id>/verify/` |
-| Messaging | `conversations/…` (see §12) |
+| Messaging and notifications | `conversations/…`, `notifications/…` (see §12) |
 
 ### Buyer API (`/api/businesses/`)
 
 `register/` (V1), `v2/register/upload-urls/`, `v2/register/`, `v2/reapply/`,
 `verify-code/`, `code-requests/`, `login/`, `token/refresh/`, `logout/`, `me/`,
 `listings/`, `delivery-companies/`, `orders/` (GET/POST V1), `v2/orders/`
-(idempotent POST), `orders/<id>/cancel/`, and `conversations/…`.
+(idempotent POST), `orders/<id>/cancel/`, `conversations/…` and
+`notifications/…`.
 
 ### Logistics API (`/api/logistics/`)
 
 `register/` (V1), `v2/register/upload-urls/`, `v2/register/`, `v2/reapply/`,
 `verify-code/`, `code-requests/`, `login/`, `token/refresh/`,
 `logout/`, `me/`, `vehicles/` (GET/POST), `vehicles/<id>/` (PATCH/DELETE),
-`deliveries/`, `trips/` (GET/POST), `trips/<id>/` (PATCH status), and
-`conversations/…`.
+`deliveries/`, `trips/` (GET/POST), `trips/<id>/` (PATCH status),
+`conversations/…` and `notifications/…`.
 
 ## 6. Identity, roles and authentication
 
@@ -491,7 +496,7 @@ scoped to the manager's `LogisticsCompany`.
   Routing, partial delivery and drivers other than the manager are not
   implemented.
 
-## 12. Messaging
+## 12. Messaging and notifications
 
 Code: [shared/conversations.py](../shared/conversations.py) and [shared/conversation_urls.py](../shared/conversation_urls.py).
 The same routes are mounted under each role's API prefix with that role's
@@ -523,6 +528,62 @@ open. Deleting one removes its conversations, images and user row.
 
 The older one-way `FARMER_MESSAGES` table remains, but its endpoints have been
 removed.
+
+### Notifications
+
+Code: [shared/notifications.py](../shared/notifications.py) (service and
+channels) and [shared/notification_api.py](../shared/notification_api.py)
+(inbox). Table `NOTIFICATIONS` (`api.0021`).
+
+```mermaid
+sequenceDiagram
+    participant V as View / workflow
+    participant N as notify()
+    participant DB as NOTIFICATIONS
+    participant C as Channels (after commit)
+    V->>N: notify(user, kind, title, body, data, email)
+    N->>DB: insert row (same transaction as the event)
+    N-->>C: on_commit: EmailChannel, SMS/push channels…
+    C-->>C: failures are logged, never raised
+```
+
+- `notify()` runs **inside** the event's transaction, so a rolled-back event
+  leaves no notification and sends nothing. External delivery runs after
+  commit, for every class in `settings.NOTIFICATION_CHANNELS` (env
+  `NOTIFICATION_CHANNELS`, comma-separated dotted paths; default
+  `shared.notifications.EmailChannel`).
+- **Email** is sent only for events marked `email=True` (review decisions and
+  farmer document requests), to the user's active `EMAIL_ADDRESSES` rows, or
+  for logistics managers without one, the company `contact_email`.
+- **SMS / push:** write a class with `send(notification, email)` (copy
+  `LogChannel`) and add it to `NOTIFICATION_CHANNELS`. Nothing else changes.
+
+| Kind | Sent to | When | Email |
+|---|---|---|---|
+| `account.approved` / `account.rejected` | Applicant | Staff review of a farmer, buyer or logistics code request | yes |
+| `account.verified` | The user | Code verified, or staff manual verification | no |
+| `documents.requested` | Farmer | Staff request more documents | yes |
+| `order.placed` | Farmer | Buyer reserves stock (V1 and V2) | no |
+| `delivery.assigned` | Logistics manager | An order names their company | no |
+| `order.cancelled` | Farmer and assigned company | Buyer cancels | no |
+| `trip.planned` / `trip.in_transit` / `trip.completed` | Buyer and farmer of each order on the trip | Trip created or its status changes | no |
+| `message.received` | Recipient | New message; at most one unread per conversation | no |
+
+Inbox routes, mounted under each role's prefix with that role's
+authentication (`notification_patterns(auth)`):
+
+| Route | Purpose |
+|---|---|
+| `notifications/` | GET, newest first. `?unread=1`; supports `?limit=`/`?offset=`. Items: `notification_id, kind, title, body, data, created_at, read_at`. |
+| `notifications/unread-count/` | GET `{"unread": n}` |
+| `notifications/<id>/read/` | POST: mark one read (404 for another user's) |
+| `notifications/read-all/` | POST `{"marked_read": n}` |
+
+The three web dashboards include the shared widget
+([shared/templates/shared/notifications.html](../shared/templates/shared/notifications.html),
+[shared/static/shared/notifications.js](../shared/static/shared/notifications.js)):
+a Notifications view, an unread badge that refreshes every minute, and
+click-through to the related view (`data-routes`).
 
 ## 13. Staff dashboard
 
@@ -661,7 +722,7 @@ erDiagram
 
 | App | Tables |
 |---|---|
-| shared (`api`) | USERS, ADDRESSES, PHONE_NUMBERS, EMAIL_ADDRESSES, ENUMERATED_VALUES, ELECTRONIC_DOCUMENTS, AUDIT_LOGS, ORDERS, ORDER_ITEMS, ORDER_STATUS_HISTORY, ACCOUNT_CODE_REQUESTS, FARMER_MESSAGES (legacy), CONVERSATIONS, CONVERSATION_MESSAGES, MESSAGE_IMAGES, MESSAGE_BLOCKS, MESSAGE_REPORTS, PROVINCES, MUNICIPALITIES, BARANGAYS, api_mockbuyer, api_mockbuyerreply |
+| shared (`api`) | USERS, ADDRESSES, PHONE_NUMBERS, EMAIL_ADDRESSES, ENUMERATED_VALUES, ELECTRONIC_DOCUMENTS, AUDIT_LOGS, ORDERS, ORDER_ITEMS, ORDER_STATUS_HISTORY, ACCOUNT_CODE_REQUESTS, NOTIFICATIONS, FARMER_MESSAGES (legacy), CONVERSATIONS, CONVERSATION_MESSAGES, MESSAGE_IMAGES, MESSAGE_BLOCKS, MESSAGE_REPORTS, PROVINCES, MUNICIPALITIES, BARANGAYS, api_mockbuyer, api_mockbuyerreply |
 | farmers | FARMS, CROP_TYPES, CROPS, CROP_CALENDARS, CROP_STAGE_PHOTOS, CROP_OPERATING_EXPENSES, MARKETPLACE_LISTINGS, LISTING_OPERATING_EXPENSES, FARMER_CODE_REQUESTS, FARMER_DOCUMENT_REQUESTS, FARMER_REVOKED_REFRESH_TOKENS, FARMER_ADMIN_AUDIT_EVENTS |
 | businesses | BULK_BUYERS, businesses_orderreservation, businesses_orderrequest, businesses_buyerdocumentupload |
 | logistics | LOGISTICS_COMPANIES, VEHICLES, DELIVERY_TRIPS, TRIP_MANIFESTS, VEHICLE_STATUS_HISTORY, logistics_deliveryassignment |
@@ -721,7 +782,7 @@ Latest migration per app:
 
 | App | Latest migration |
 |---|---|
-| shared/api | `0020_integrity_checks` |
+| shared/api | `0021_notifications` |
 | farmers | `0014_integrity_checks` |
 | businesses | `0007_integrity_checks` |
 | logistics | `0006_logisticsdocumentupload` |
@@ -795,7 +856,7 @@ Kept in sync with the backlog. Remove an item here (and log it in the
 changelog) when it is fixed.
 
 1. **Security:**
-   - `check --deploy` still fails on the console email backend (mail.E001).
+   - `check --deploy` reports mail.E001 until `EMAIL_HOST` is set on Render.
      It also warns that HSTS subdomains and preload are off, which is
      deliberate until there's a custom domain.
    - Ungrouped staff get full dashboard access.
@@ -811,5 +872,6 @@ changelog) when it is fixed.
 6. **Status columns that no flow keeps up to date:** `ORDERS.order_status`,
    `BULK_BUYERS.is_verified` and `LOGISTICS_COMPANIES.is_verified` are not
    updated by the verification or order flows.
-7. **Not built:** notifications, payments, and the
+7. **Not built:** payments, SMS/push notification providers (the channel
+   hook exists), and the
    older `CROP_OPERATING_EXPENSES` has no API.

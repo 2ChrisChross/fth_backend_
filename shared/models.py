@@ -1,5 +1,6 @@
 from django.conf import settings
 from django.db import models
+from django.utils import timezone
 
 
 class Province(models.Model):
@@ -482,3 +483,30 @@ class OrderStatusHistory(models.Model):
     class Meta:
         managed = True
         db_table = "ORDER_STATUS_HISTORY"
+
+
+class Notification(models.Model):
+    """In-app notification for any role. Created by shared.notifications.notify
+    in the same transaction as the event; email and other channels are sent
+    after commit."""
+
+    notification_id = models.BigAutoField(primary_key=True)
+    user = models.ForeignKey(
+        "User", on_delete=models.CASCADE, related_name="notifications"
+    )
+    kind = models.CharField(max_length=50)
+    title = models.CharField(max_length=200)
+    body = models.TextField(blank=True, default="")
+    data = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(default=timezone.now)
+    read_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "NOTIFICATIONS"
+        ordering = ["-created_at", "-notification_id"]
+        indexes = [
+            models.Index(
+                fields=["user", "read_at", "-created_at"],
+                name="notification_inbox_idx",
+            )
+        ]

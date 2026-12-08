@@ -13,6 +13,7 @@ from rest_framework.views import APIView
 from businesses.models import OrderReservation
 from shared.account_api import LogisticsAuthentication
 from shared.enums import enum_rows
+from shared.notifications import notify_trip
 from shared.pagination import paginated_response
 
 from .models import (
@@ -332,6 +333,7 @@ class TripsView(LogisticsView):
                 TripManifest.objects.create(
                     trip=trip, order=assignment.order, dropoff_sequence=sequence
                 )
+            notify_trip(trip)
         return Response(trip_data(trip), status=201)
 
 
@@ -362,4 +364,5 @@ class TripDetailView(LogisticsView):
                 OrderReservation.objects.filter(
                     order__delivery_assignment__trip=trip
                 ).update(status=OrderReservation.Status.DELIVERED)
+            notify_trip(trip)
         return Response(trip_data(trip))

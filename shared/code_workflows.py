@@ -7,6 +7,7 @@ from django.utils.crypto import constant_time_compare, get_random_string
 
 from shared.audit import log_staff_audit_change
 from shared.models import AccountCodeRequest, PhoneNumber, User
+from shared.notifications import notify_review, notify_verified
 from shared.phones import phone_lookup_values
 from shared.registration import resolve_enum_order_id
 
@@ -83,6 +84,7 @@ def review_account_code_request(
             else "CODE_REQUEST_REJECTED"
         )
         _audit(code_request, staff_user, action, previous, request)
+        notify_review(code_request.user, decision == "approve", reason)
     return code_request
 
 
@@ -225,6 +227,7 @@ def manually_verify_account(request_id, staff_user, reason, request=None):
             new_values={**_snapshot(code_request), "reason": reason, "is_verified": 1},
             request=request,
         )
+        notify_verified(user)
     return user
 
 
@@ -253,6 +256,7 @@ def verify_account_code(phone_number, code, kind):
                     if user.is_verified != 1:
                         user.is_verified = 1
                         user.save(update_fields=["is_verified"])
+                        notify_verified(user)
                     return True
                 continue
             code_request = (
@@ -289,6 +293,7 @@ def verify_account_code(phone_number, code, kind):
             code_request.status = AccountCodeRequest.Status.COMPLETED
             code_request.save(update_fields=["status"])
             PhoneNumber.objects.filter(user=user).update(is_verified=1)
+            notify_verified(user)
             return True
     return False
 

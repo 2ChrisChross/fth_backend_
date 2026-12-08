@@ -3,7 +3,7 @@
 
     const SQUARE_METERS = {hectare: 10000, square_meter: 1, square_yard: 0.83612736};
     const UNIT_NAMES = {hectare: "ha", square_meter: "m²", square_yard: "sq yd"};
-    const VIEWS = ["home", "farms", "messages", "profile"];
+    const VIEWS = ["home", "farms", "messages", "notifications", "profile"];
     const CALENDAR_DATES = [
         "land_preparation_start", "land_preparation_end",
         "planting_start", "planting_end",

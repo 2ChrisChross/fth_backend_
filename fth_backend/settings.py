@@ -205,11 +205,42 @@ STORAGES = {
 # Email
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
 
-MAILERS = {
-    "default": {
-        "BACKEND": "django.core.mail.backends.console.EmailBackend",
-    },
-}
+# Set EMAIL_HOST (and usually EMAIL_PORT, EMAIL_HOST_USER, EMAIL_HOST_PASSWORD,
+# EMAIL_USE_TLS) to send real email. Without EMAIL_HOST, email is printed to
+# the console, and `check --deploy` reports mail.E001 as a reminder.
+if os.environ.get("EMAIL_HOST"):
+    MAILERS = {
+        "default": {
+            "BACKEND": "django.core.mail.backends.smtp.EmailBackend",
+            "OPTIONS": {
+                "host": os.environ["EMAIL_HOST"],
+                "port": int(os.environ.get("EMAIL_PORT", "587")),
+                "username": os.environ.get("EMAIL_HOST_USER", ""),
+                "password": os.environ.get("EMAIL_HOST_PASSWORD", ""),
+                "use_tls": env_flag("EMAIL_USE_TLS", True),
+                "timeout": int(os.environ.get("EMAIL_TIMEOUT", "10")),
+            },
+        },
+    }
+else:
+    MAILERS = {
+        "default": {
+            "BACKEND": "django.core.mail.backends.console.EmailBackend",
+        },
+    }
+DEFAULT_FROM_EMAIL = os.environ.get(
+    "DEFAULT_FROM_EMAIL", "Farm to Home <no-reply@farmtohome.invalid>"
+)
+
+# Where notifications go besides the in-app inbox (shared/notifications.py).
+# Comma-separated dotted paths; add an SMS or push channel here.
+NOTIFICATION_CHANNELS = [
+    path.strip()
+    for path in os.environ.get(
+        "NOTIFICATION_CHANNELS", "shared.notifications.EmailChannel"
+    ).split(",")
+    if path.strip()
+]
 
 # Cache: shared by every gunicorn worker so rate limits are global. The table
 # is created by migration api.0019. Tests use per-process memory.

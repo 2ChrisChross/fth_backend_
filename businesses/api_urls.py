@@ -9,6 +9,7 @@ from shared.account_api import (
     RefreshView,
 )
 from shared.conversation_urls import conversation_patterns
+from shared.notification_api import notification_patterns
 
 from . import registration_v2
 from .commerce import (
@@ -63,3 +64,4 @@ urlpatterns = [
 ]
 
 urlpatterns += conversation_patterns(BuyerAuthentication)
+urlpatterns += notification_patterns(BuyerAuthentication)

@@ -492,9 +492,10 @@ class FarmerCodeRequestAuditLogTests(SimpleTestCase):
             patch.object(workflows.transaction, "atomic"),
             patch.object(workflows.FarmerAdminAuditEvent.objects, "create"),
             patch.object(workflows, "log_staff_audit_change"),
+            patch.object(workflows, "notify_review"),
         ]
         self.audit = patches[3].start()
-        for item in patches[:3]:
+        for item in patches[:3] + patches[4:]:
             item.start()
         for item in patches:
             self.addCleanup(item.stop)
@@ -581,11 +582,13 @@ class FarmerDocumentRequestWorkflowTests(SimpleTestCase):
             patch.object(
                 workflows, "document_type_choices", return_value=[(1, "A"), (2, "B")]
             ),
+            patch.object(workflows, "notify"),
         ]
         self.staff_audit = patches[1].start()
         self.farmer_audit = patches[2].start()
         patches[0].start()
         patches[3].start()
+        self.notify = patches[4].start()
         for item in patches:
             self.addCleanup(item.stop)
 

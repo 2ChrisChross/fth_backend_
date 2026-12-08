@@ -23,6 +23,7 @@ from shared.models import (
     MockBuyer,
     User,
 )
+from shared.notifications import notify_message
 from shared.pagination import paginated_response
 from shared.registration import resolve_enum_order_id
 
@@ -277,6 +278,7 @@ class ConversationMessagesView(ConversationView):
                     sender=request.user,
                     body=data.get("body", ""),
                 )
+                notify_message(conversation, request.user, other)
                 for item in payloads:
                     extension = r2.IMAGE_TYPES[item["content_type"]]
                     key = f"messages/{conversation.pk}/{uuid.uuid4()}.{extension}"
