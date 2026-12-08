@@ -1,3 +1,9 @@
+# Architecture and change history
+
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) describes how the whole system is
+built and is kept current with every change. [docs/CHANGELOG.md](docs/CHANGELOG.md)
+records each change: what changed, why, which migrations, and the API impact.
+
 # API documentation
 
 The [combined API guide](API_GUIDE.md) contains the farmer, buyer, logistics,
