@@ -10,7 +10,7 @@ from rest_framework_simplejwt.authentication import JWTAuthentication
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.settings import api_settings
 
-from farmers.tokens import FarmerRefreshToken, token_matches_password
+from farmers.tokens import FarmerRefreshToken, fresh_tokens, token_matches_password
 from shared.code_workflows import request_new_account_code
 from shared.models import User
 from shared.registration import resolve_enum_order_id
@@ -269,6 +269,8 @@ class ProfileView(APIView):
                     {"username": ["This username is already in use."]}, status=409
                 )
             raise
-        return Response(
-            ProfileSerializer(request.user, context={"role": self.role}).data
-        )
+        data = ProfileSerializer(request.user, context={"role": self.role}).data
+        if "new_password" in serializer.validated_data:
+            # Every older token stopped working; keep this device signed in.
+            data = {**data, **fresh_tokens(request.user)}
+        return Response(data)

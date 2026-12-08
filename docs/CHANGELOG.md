@@ -4,7 +4,7 @@ All notable changes to the Farm to Home backend. Newest first.
 [ARCHITECTURE.md](ARCHITECTURE.md) describes the current state; this file
 records how the system got there.
 
-**Last commit documented:** `5e5fd8a` (2026-12-08).
+**Last commit documented:** `11c60d7` (2026-12-08).
 
 ## How to add an entry
 
@@ -26,6 +26,27 @@ and risks".
 ---
 
 ## Unreleased
+
+### 2026-12-08 — Phase 5: single API reference, two fixes
+**What:**
+- [API_GUIDE.md](../API_GUIDE.md) rewritten as the one complete API
+  reference, checked against the code: conventions (auth, tokens, errors,
+  rate limits, pagination, uploads), every farmer, buyer and logistics
+  endpoint, conversations, notifications, web/dashboard routes, and a
+  "Known quirks" list. `farmers/API.md` and `businesses/API.md` now point
+  to it.
+- **Fix:** buyer and logistics `PATCH me/` with `new_password` now return a
+  fresh `access`/`refresh` pair (as the farmer API already did). Before,
+  the caller's own tokens stopped working and nothing replaced them.
+- **Fix:** logistics registration (V1 and V2) rejected unknown body-type
+  names but accepted any number; numbers must now be a configured body
+  type.
+**Migrations:** none.
+**API impact:** `PATCH me/` (buyer, logistics) responses gain `access` and
+`refresh` when the password changes. Registration with an unknown numeric
+`body_type` now returns 400.
+**Files:** API_GUIDE.md, farmers/API.md, businesses/API.md,
+shared/account_api.py, logistics/views.py, tests, docs links, skills.
 
 ### 2026-12-08 — Phase 4: notifications and SMTP email
 **What:**

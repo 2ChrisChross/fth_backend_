@@ -239,3 +239,11 @@ class LogisticsRegistrationV2FlowTests(TestCase):
         )
         call_command("purge_rejected_buyer_documents", verbosity=0)
         delete.assert_not_called()
+
+    def test_unknown_numeric_body_type_is_rejected(self, *mocks):
+        data = payload("fleet_bad_body")
+        data["vehicle"]["body_type"] = "987654"
+        response = APIClient().post("/api/logistics/v2/register/", data, format="json")
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertIn("vehicle", response.data)
+        self.assertFalse(User.objects.filter(username="fleet_bad_body").exists())

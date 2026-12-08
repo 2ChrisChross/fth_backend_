@@ -176,6 +176,7 @@ class LogisticsRegistrationTests(SimpleTestCase):
 
         with (
             patch("logistics.views.resolve_enum_order_id", return_value=1),
+            patch("logistics.views.enum_rows", return_value=[(1, "Other")]),
             patch("logistics.views.User.objects") as user_manager,
         ):
             user_manager.filter.return_value.exists.return_value = True

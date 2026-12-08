@@ -28,8 +28,10 @@ job, and set `SECRET_KEY`, `ALLOWED_HOSTS` and `CSRF_TRUSTED_ORIGINS`.
 
 # API documentation
 
-The [combined API guide](API_GUIDE.md) contains the farmer, buyer, logistics,
-and mobile changelog documentation in one file.
+[API_GUIDE.md](API_GUIDE.md) is the single complete API reference: every
+endpoint for farmers, buyers, logistics, conversations, notifications and the
+web pages, with auth, request fields, responses and errors. Mobile-facing
+changes are listed in [farmers/MOBILE_API_CHANGELOG.md](farmers/MOBILE_API_CHANGELOG.md).
 
 # Farmer registration preview
 
@@ -123,5 +125,5 @@ The farmer dashboard's Messages tab can create and delete private mock buyers.
 These are real test rows in the configured database. Deletion permanently
 removes the mock buyer's conversations, reports and image objects. Replies
 occur only while the dashboard remains open; see
-[farmers/API.md](farmers/API.md#optional-mock-buyers) for the API, cleanup,
+[API_GUIDE.md](API_GUIDE.md#mock-buyers-feature-flag) for the API, cleanup,
 timing and rate-limiting limitations. Test in staging before production.

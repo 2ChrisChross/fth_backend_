@@ -32,9 +32,8 @@ implemented. The simulators are development tools, not the mobile application.
 | [package.json](package.json), [package-lock.json](package-lock.json) | MapLibre dependency and lockfile for the local address picker. |
 | [pyproject.toml](pyproject.toml), [requirements.txt](requirements.txt) | Ruff configuration and runtime Python dependencies. |
 
-[farmers/API.md](farmers/API.md), [businesses/API.md](businesses/API.md), and
-[dashboard/ADMIN_GUIDE.md](dashboard/ADMIN_GUIDE.md) document endpoint payloads
-and staff operations in more detail.
+[API_GUIDE.md](API_GUIDE.md) documents every endpoint, and
+[dashboard/ADMIN_GUIDE.md](dashboard/ADMIN_GUIDE.md) covers staff operations.
 
 ## Request routing and authentication
 

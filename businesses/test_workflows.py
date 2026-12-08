@@ -314,6 +314,10 @@ class BuyerLogisticsWorkflowTests(TestCase):
             ).status_code,
             401,
         )
+        # The device that changed the password gets a working new pair.
+        buyer.credentials(HTTP_AUTHORIZATION=f"Bearer {response.data['access']}")
+        self.assertEqual(buyer.get("/api/businesses/me/").status_code, 200)
+        self.assertIn("refresh", response.data)
 
     def test_trip_rejects_over_capacity_and_duplicate_orders(self):
         buyer, _ = self.login("businesses", "workflow_buyer")

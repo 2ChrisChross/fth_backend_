@@ -8,8 +8,7 @@
 > **Last updated:** 2026-12-08.
 
 Related references (more detail, not repeated here):
-[API_GUIDE.md](../API_GUIDE.md) (endpoint payloads),
-[farmers/API.md](../farmers/API.md), [businesses/API.md](../businesses/API.md),
+[API_GUIDE.md](../API_GUIDE.md) (every endpoint: auth, request, response, errors),
 [farmers/MOBILE_API_CHANGELOG.md](../farmers/MOBILE_API_CHANGELOG.md),
 [dashboard/ADMIN_GUIDE.md](../dashboard/ADMIN_GUIDE.md) (staff operations),
 [CODEBASE_GUIDE.md](../CODEBASE_GUIDE.md) (database review and backlog).

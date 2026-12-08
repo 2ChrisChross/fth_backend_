@@ -2,7 +2,13 @@
 
 Changes made while building the web farmer portal. Most V1 endpoints continue
 to work; the legacy one-way messaging endpoints have been removed as noted below.
-Full payloads are in [API.md](./API.md). Base path: `/api/farmers/`.
+Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`.
+
+## Password change returns new tokens (buyer, logistics)
+
+`PATCH /api/businesses/me/` and `PATCH /api/logistics/me/` with
+`new_password` now include `"access"` and `"refresh"` in the response. Save
+them: every older token stops working. (The farmer endpoints already did this.)
 
 ## Notifications (new, all roles)
 
@@ -73,7 +79,7 @@ logistics 0005 integrity checks).
 
 ## Buyer portal and conversations
 
-See [buyer and logistics API documentation](../businesses/API.md) for private
+See [API_GUIDE.md](../API_GUIDE.md) for private
 buyer registration uploads, reapplication after document purge, retry-safe
 orders, and two-way conversations across all three roles. The old farmer
 `GET messages/` and buyer/logistics `POST farmer-messages/` endpoints have been
@@ -83,7 +89,7 @@ the logistics messaging interfaces are APIs for the mobile team. Schedule the
 document retention command described there.
 
 Optional private mock buyers use `mock-buyers/` and are disabled unless
-`ENABLE_MOCK_BUYERS=true`; see [API.md](./API.md) for scheduling replies,
+`ENABLE_MOCK_BUYERS=true`; see [API_GUIDE.md](../API_GUIDE.md#mock-buyers-feature-flag) for scheduling replies,
 deletion semantics, and limitations.
 
 ## 1. Registration with image uploads (V2)
@@ -184,7 +190,7 @@ calendar, packing days, expected quantity, delivery date). No change.
   browser-only markups must be re-entered. The response includes decimal-string
   markup, expense total, expected kilograms and suggested price; the suggestion
   is `null` with `unavailable_reason` (`no_expenses` or `missing_quantity`) if
-  prerequisites are missing. See [API.md](./API.md) for calculation and limits.
+  prerequisites are missing. See [API_GUIDE.md](../API_GUIDE.md) for calculation and limits.
 
 ## Staff web changes (no app impact)
 

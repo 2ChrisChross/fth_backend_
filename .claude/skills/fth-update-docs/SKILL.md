@@ -47,8 +47,8 @@ Pure refactors with no behaviour change only need a one-line changelog entry.
    | Gap fixed or found | §20 Known gaps and risks (remove fixed items, add new ones) |
 
    Also bump **"Documented state"** and **"Last updated"** at the top.
-4. **If the mobile API changed**, also update `API_GUIDE.md` and the per-app
-   `API.md`. For farmer endpoints, update `farmers/MOBILE_API_CHANGELOG.md`
+4. **If any endpoint changed**, update its entry in `API_GUIDE.md` (the single
+   complete API reference). For mobile-facing changes, update `farmers/MOBILE_API_CHANGELOG.md`
    too, including its "Migrations to apply" list.
 5. **Check accuracy:** every file path you link must exist, and every claim must
    come from the code, not from memory. Write in plain statements and link to

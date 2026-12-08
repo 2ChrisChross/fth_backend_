@@ -82,7 +82,8 @@ trust a role or user ID sent in the request body.
 
 ## 5. Docs
 
-- Update the endpoint payloads in `API_GUIDE.md` and the per-app `API.md`.
+- Update the endpoint's entry in `API_GUIDE.md`, the single complete API
+  reference (auth, throttle, request table, response, errors).
 - Mobile-facing farmer changes also go in `farmers/MOBILE_API_CHANGELOG.md`.
 - Run the `fth-update-docs` skill (ARCHITECTURE.md §5, the domain section,
   §18 throttles, CHANGELOG).

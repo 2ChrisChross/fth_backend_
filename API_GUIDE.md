@@ -1,896 +1,1795 @@
-# Farm to Home API guide
+# Farm to Home API reference
 
-This document combines the farmer API, buyer and logistics APIs, and mobile
-API changelog. It describes the current repository implementation; deployments
-may differ until their code, migrations, and configuration are updated.
+Every HTTP endpoint of the Farm to Home backend, in one file. It is written
+for mobile and web developers who call the API, and for whoever maintains it.
+
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains how the system is built.
+- [docs/CHANGELOG.md](docs/CHANGELOG.md) records what changed and when.
+- [farmers/MOBILE_API_CHANGELOG.md](farmers/MOBILE_API_CHANGELOG.md) lists
+  changes that need action in the mobile app.
+
+**Keep this file current.** When you add or change an endpoint, update its
+entry here in the same commit (the `fth-add-endpoint` and `fth-update-docs`
+skills include this step).
 
 ## Contents
 
-- [Farmer API](#farmer-api)
-- [Buyer and logistics APIs](#buyer-and-logistics-apis)
-- [Mobile API changelog](#mobile-api-changelog-web-farmer-portal-work)
-
-## Farmer API
-
-Base URL: `/api/farmers/`
-
-All request and response bodies are JSON unless noted otherwise. Farmer access
-tokens must be sent as `Authorization: Bearer <access>`.
-
-### Optional mock buyers
-
-Set `ENABLE_MOCK_BUYERS=true` and apply migration `api.0018` to enable this
-test feature. It is disabled by default. Each verified farmer can create private
-mock buyer accounts with `POST mock-buyers/` and `{"name":"Demo buyer"}`.
-The response contains the mock `id` and an already-created `conversation`;
-`GET mock-buyers/` lists only that farmer's mock accounts. Mock users cannot
-log in and cannot be contacted by other accounts. They are labeled as mock,
-not verified, in conversation participant responses.
-
-After sending a message in that conversation, the web dashboard chooses a
-10–20 second delay and calls `POST mock-buyers/<id>/replies/<message_id>/`.
-The server allows one preset reply per farmer message, no earlier than ten
-seconds after the message was created. Closing or reloading the dashboard
-cancels pending replies; browser throttling or network delays may make replies
-later than 20 seconds. Mobile clients wishing to simulate replies must schedule
-this request themselves while their screen is active. The endpoint does not
-schedule a background job.
-
-The five preset replies ask about availability, quantity, price, harvest timing
-and delivery arrangements. They are selected randomly.
-
-`DELETE mock-buyers/<id>/` permanently removes the mock user, its conversations,
-messages, reports and image objects. If image deletion fails, the account is
-locked and marked `deleting`; retry deletion to finish cleanup. Previously
-deleted image files cannot be restored if a later deletion fails. Unattached
-pending uploads are left for the R2 `pending/` lifecycle rule. This feature
-creates actual test user and conversation rows, which can affect administrative
-counts. Rate limiting is not currently implemented.
-
-### Farmer Authentication
-
-#### Log in
-
-`POST /api/farmers/login/`
-
-```json
-{
-  "username": "farmer-name",
-  "password": "your-password"
-}
-```
-
-Successful response (`200`):
-
-```json
-{
-  "access": "<access-jwt>",
-  "refresh": "<refresh-jwt>"
-}
-```
-
-Only verified, active farmer accounts can log in. Access tokens expire after 15
-minutes. Refresh tokens expire after 7 days and rotate when refreshed.
-
-#### Refresh tokens
-
-`POST /api/farmers/token/refresh/`
-
-```json
-{
-  "refresh": "<refresh-jwt>"
-}
-```
-
-Successful response (`200`) contains a new `access` and rotated `refresh`
-token. Store the returned refresh token and stop using the submitted one.
-
-#### Log out
-
-`POST /api/farmers/logout/`
-
-Requires a valid access token and the matching refresh token:
-
-```json
-{
-  "refresh": "<refresh-jwt>"
-}
-```
-
-Successful response is `204 No Content`. The refresh token is revoked. The
-current access token remains valid until its short expiry.
-
-#### Read or update the farmer profile
-
-`GET /api/farmers/me/` requires a farmer access token. The response includes the
-farmer's `user_id`, `username`, name, registered phone number, and farm size and
-address when present. Passwords and verification codes are never returned.
-
-`PATCH /api/farmers/me/` accepts any subset of these fields:
-
-```json
-{
-  "username": "new-farmer-name",
-  "first_name": "First",
-  "middle_name": "Middle",
-  "last_name": "Last",
-  "new_password": "a-new-password"
-}
-```
-
-The username must be unique. Password changes use the Django-configured
-password validators. Changing the password, here or through the V2 endpoint
-below, signs the farmer out everywhere: every access and refresh token issued
-before the change stops working. A response that changes the password also
-contains a new `access` and `refresh` pair for the device that made the change;
-store it and discard the old tokens. The password itself is never returned.
-
-The web portal uses two V2 endpoints that do not change the mobile contract
-(both need a farmer bearer token and the current password, limited to 10
-requests per hour per farmer):
-
-- `POST /api/farmers/v2/me/password/` with `current_password` and
-  `new_password` (Django validators apply). Returns `detail` and a new
-  `access`/`refresh` pair; all earlier tokens stop working.
-- `POST /api/farmers/v2/me/phone/` with `current_password` and `phone_number`.
-  The number must not belong to another account. The account is set to
-  unverified, and a verification request is opened for staff if one is not
-  already open. Existing tokens cannot be used while the account is unverified;
-  they are not revoked and may work again after verification if still valid.
-
-### Registration And Verification
-
-#### Register
-
-`POST /api/farmers/register/` creates the farmer, farm, phone, and submitted
-documents. It also creates a `verification` code request in `pending_review`
-status. Registration does not issue or expose a verification code, and does not
-issue JWTs. The mobile client must upload documents to its document-storage
-service separately and send the resulting URLs in this request. The V2 flow
-below supports direct private uploads; neither flow accepts multipart files.
-
-```json
-{
-  "phonenumber": "+639123456789",
-  "username": "farmer-name",
-  "password": "your-password",
-  "firstname": "First",
-  "lastname": "Last",
-  "role": "Farmer",
-  "region": "Region name",
-  "province": "Province name",
-  "municipality": "Municipality name",
-  "baranggay": "Barangay name",
-  "house_number": "12",
-  "street": "Farm Road",
-  "postal_code": "1000",
-  "farm_size": "2.50",
-  "farm_region": "Region name",
-  "farm_province": "Province name",
-  "farm_municipality": "Municipality name",
-  "farm_barangay": "Barangay name",
-  "farm_house_number": "12",
-  "farm_street": "Farm Road",
-  "farm_postal_code": "1000",
-  "documents": [
-    "https://files.example/utility-bill.jpg",
-    "https://files.example/valid-id.jpg",
-    "https://files.example/owner-address.jpg",
-    "https://files.example/farm-ownership.jpg"
-  ],
-  "document_types": [
-    "Utility Bills",
-    "Valid_ID",
-    "Owner_Address",
-    "Farm_Ownership"
-  ]
-}
-```
-
-`role` must be `Farmer`; at least four non-empty HTTP or HTTPS document URLs
-are required. Only the first four are saved. `/api/register/` is a legacy alias
-for this endpoint; `/api/verify-code/` is an alias for farmer verification.
-
-#### Farmer private registration uploads (V2)
-
-1. `POST /api/farmers/v2/register/upload-urls/` with, for example,
-   `{"files":[{"doc_type":"Valid_ID","content_type":"image/jpeg","size":1234}]}`.
-   The response is `{"uploads":[...]}`; each slot contains `doc_type`,
-   `upload_url`, `upload_headers`, `upload_token`, `expires_in`, and
-   `max_bytes`. Request each document type at most once per batch.
-2. PUT each file's raw bytes to its `upload_url` with the returned headers,
-   without the farmer bearer token.
-3. `POST /api/farmers/v2/register/` using the V1 fields shown above except
-   `role`, `documents`, and `document_types`, plus `uploads` containing one
-   token for each of `Utility Bills`, `Valid_ID`, `Owner_Address`,
-   `Farm_Ownership`, and `Profile_Photo`.
-
-The four verification documents accept JPEG, PNG, or PDF; the profile photo
-accepts JPEG or PNG. Each file is limited to 10 MiB. PUT URLs expire after ten
-minutes and upload tokens after one hour. The server verifies the uploaded
-size, content type, and file signature. Slots are limited to 60 requests per
-hour and registration to 20 per hour, using anonymous throttles.
-
-`password_confirm` is optional in the API; if supplied, it must match
-`password`, which must pass Django's configured validators. The website asks
-for confirmation. `farm_size_unit` may be `hectare` (default), `square_meter`,
-or `square_yard`.
-`farm_size` is converted to hectares and must be 0.1–1000 ha. `house_number`
-max 30, `street` max 220, `farm_house_number` optional, and `farm_street` max
-220. Unlike the website's address-check step and the V2 farm creation endpoint,
-V2 registration itself does **not** validate the Region III catalogue, postal
-code against locality, or GPS pin. `personal_gps_coordinates` and
-`farm_gps_coordinates` are optional API fields. Clients wanting the website's
-address rules must validate addresses separately.
-Optional fields include `middle_name`, `language`, `preferred_language`,
-`onboarding_status`, `payment_method`, `preferred_payment_method`,
-`municipality_city`, `barangay`, `country`, and `farm_country`. A successful
-response (`201`) includes `user_id`, `phone_id`, `farm_id`, and
-`code_request_id`.
-
-After staff review, approval, code issuance, and mailing, submit:
-
-`POST /api/farmers/verify-code/`
-
-```json
-{
-  "phone_number": "+639123456789",
-  "verification_code": "ABCD2345"
-}
-```
-
-Successful response: `{"valid": true}`. This consumes the one-time code and
-verifies the account; it does not log the farmer in. The farmer then uses the
-username/password login endpoint. An invalid, expired, or not-yet-mailed code
-returns HTTP 200 with `{"valid": false}`. A valid code is also blocked while
-additional document requests are pending, with `valid: false` and a `detail`
-message. Invalid input can return 400.
-
-#### Request a verification or recovery code
-
-`POST /api/farmers/code-requests/`
-
-```json
-{
-  "phone_number": "+639123456789",
-  "first_name": "First",
-  "last_name": "Last",
-  "purpose": "recovery"
-}
-```
-
-`purpose` is `verification` or `recovery`. Verification requests are for
-unverified farmers; recovery requests are for verified farmers. Registration
-creates the initial verification request automatically. The endpoint always
-returns `202` with a generic message so it does not disclose whether an account
-matches the submitted details, provided the input passes validation; malformed
-input returns 400. Staff review and mail approved codes.
-
-#### Recover access
-
-`POST /api/farmers/recover/`
-
-```json
-{
-  "phone_number": "+639123456789",
-  "verification_code": "ABCD2345"
-}
-```
-
-A valid mailed recovery code is consumed and returns normal farmer `access` and
-`refresh` JWTs. These tokens grant full farmer API access. Use `GET /me/` to
-retrieve a forgotten username and `PATCH /me/` to change the password or
-username. Invalid or expired codes return `400`.
-
-Codes are stored as password hashes, expire 14 days after staff issue them, and
-can be used only once. A replacement request invalidates any outstanding code
-for that purpose.
-
-#### Respond to staff document requests
-
-These endpoints use username and password in the JSON body rather than a JWT,
-so an unverified farmer can use them:
-
-1. `POST /api/farmers/document-requests/` with `{"username":"farmer-name",
-   "password":"your-password"}` returns `{"requests":[...]}` for pending
-   requests, including `request_id`, `doc_type`, `doc_type_label`, `message`,
-   and `requested_at`.
-2. `POST /api/farmers/v2/document-requests/<request_id>/upload-url/` with the
-   same credentials, `content_type`, and integer byte `size` returns one upload
-   slot. PUT the file to its `upload_url` using `upload_headers`.
-3. `POST /api/farmers/v2/document-requests/<request_id>/submit/` with the same
-   credentials and `upload_token` attaches it and returns `request_id` and
-   `status`. The upload token must belong to that request.
-
-The V2 document limits and expiry times above apply; both request-specific V2
-endpoints use the 60/hour anonymous upload throttle. Invalid credentials return
-401; unavailable requests return 404, and a request that is no longer pending
-can return 409. Alternatively, the legacy
-`POST /api/farmers/document-requests/<request_id>/submit/` accepts credentials
-and `file_url` starting with `http://` or `https://`.
-
-### Farms, Listings, Orders And Messages
-
-The following paths start with `/api/farmers/` and require a verified farmer's
-access token. Each endpoint limits results and changes to that farmer's records.
-
-- `GET farms/` lists active farms. `POST farms/` creates a farm with
-  `farm_size_hectares` and an `address` object containing `street_address`,
-  `barangay`, `municipality_city`, `province`, and `postal_code`. `country`
-  and `gps_coordinates` are optional. Farm IDs are generated by the database;
-  do not provide `farm_id` when creating a farm. Multiple farms may have the
-  same address.
-- `PATCH farms/<farm_id>/` updates `farm_name`, `farm_size_hectares`, and/or address fields.
-  An address change creates a new farm address; it does not change pickup
-  addresses saved on existing crop calendars or orders.
-- `GET crop-types/` lists crop type IDs. `GET crops/` lists the farmer's active
-  crops, including those without a marketplace listing. `GET listings/` lists
-  the farmer's crop listings. `POST listings/` can create a crop, calendar, and
-  listing:
-
-  ```json
-  {
-    "farm_id": 1,
-    "crop_type_id": 1,
-    "batch_number": "TEST-1",
-    "title": "Tomatoes",
-    "available_stock_kg": "50.00",
-    "price_per_kg": "25.00",
-    "is_active": true
-  }
-  ```
-
-  Alternatively, replace `farm_id` and `crop_type_id` with an owned `crop_id`
-  to list an existing crop. Its most recent calendar is copied as the initial
-  schedule, or a new calendar is created if needed. Omit `available_stock_kg` when listing an existing
-  crop; its stock remains unchanged. Stock is shared by all listings for the
-  crop and can be changed separately through a listing update. The batch
-  number is optional. A new
-  calendar uses the farm's current address as its pickup address and has no
-  growing-stage dates by default.
-  `PATCH listings/<listing_id>/` changes any of `batch_number`, `title`,
-  `available_stock_kg`, `price_per_kg`, and `is_active`. Stock is the remaining
-  **unreserved** quantity; changing it does not alter existing reservations.
-  Deactivate a listing to remove it from the buyer marketplace.
-- `GET listings/<listing_id>/calendar/` reads the listing's schedule.
-  `PATCH` accepts any subset of `land_preparation_start`, `land_preparation_end`,
-  `planting_start`, `planting_end`, `harvesting_start`, `harvesting_end`,
-  `packing_duration_days`, `expected_quantity_kg`, `actual_harvested_kg`,
-  `preorder_lead_time_days`, and `delivery_date`. Dates use `YYYY-MM-DD`;
-  fields can be cleared with `null`, durations and quantities must be
-  non-negative, and each end date must be on or after its corresponding start.
-  Scheduling resets the stored manual stage so dashboard stage calculation uses
-  dates. The dashboard's crop-level stage uses the crop's most recently created
-  calendar. The delivery date is planned; the existing stage calculation calls
-  it delivered once that date arrives, not as confirmation of an actual delivery.
-  If the calendar is shared by other listings or referenced by an order, a copy
-  is made before updating it, preserving the other listing and past order.
-  Harvest quantities are informational and do not change marketplace stock.
-- `GET listings/<listing_id>/expenses/` lists operating expenses for a listing
-  of an active crop on the farmer's active farm. `POST` to the same path adds an expense, for
-  example `{"tag": "Fertilizer", "amount": "500.00", "expense_date": "2026-12-01"}`.
-  `expense_date` is an optional, nullable `YYYY-MM-DD` date; existing entries
-  and older clients without a date remain supported. Tags are free text,
-  amounts are non-negative totals (not per kilogram), and multiple entries,
-  including repeated tags, are allowed. Use the same currency as the listing
-  price. Expenses belong to the listing, not other listings of the same crop;
-  they do not automatically change prices.
-  `PATCH listings/<listing_id>/expenses/<expense_id>/` updates any subset of
-  `tag`, `amount`, and `expense_date` (use `null` to clear the date);
-  `DELETE` permanently removes the entry and returns 204. Both require the
-  farmer's owned, non-deleted listing and return 404 for another listing or
-  farmer. Migration `farmers.0012` adds the date column without inventing dates
-  for existing expenses. The former crop-expense API is no longer available. The legacy crop
-  expense table is retained; migration `farmers.0009` stops if it contains
-  records, so they can be reviewed rather than silently reassigned.
-- `GET listings/<listing_id>/pricing/` returns the farmer's saved `markup_per_kg`,
-  `total_expenses`, `expected_quantity_kg`, and `suggested_price_per_kg`, as
-  decimal strings, plus `listing_id` and `unavailable_reason`. The suggested
-  price is `(sum of listing expenses / expected kilograms) + markup_per_kg`,
-  rounded half up to two decimal places. When no expenses exist or expected
-  quantity is missing or zero, the suggested price is `null` and the reason is
-  respectively `no_expenses` or `missing_quantity`. A missing expense total or
-  expected quantity is also `null`. Zero-valued expenses are valid.
-  `PATCH` the same URL with `{"markup_per_kg": "2.50"}` to save the non-negative
-  fixed peso markup per kg (up to 10 digits before and 2 after the decimal);
-  it returns the updated pricing object. Both operations require farmer JWT
-  authentication and the farmer's own listing; another farmer's listing
-  returns 404. The calculation reads current expenses and calendar each time.
-  Markup does not change `price_per_kg`. Migration `farmers.0013` sets existing
-  listings to zero; previous browser-only markups are not imported.
-
-  Example response to `GET listings/1/pricing/`:
-
-  ```json
-  {
-    "listing_id": 1,
-    "markup_per_kg": "2.50",
-    "total_expenses": "750.00",
-    "expected_quantity_kg": "100.00",
-    "suggested_price_per_kg": "10.00",
-    "unavailable_reason": null
-  }
-  ```
-- `GET orders/` lists orders created through the buyer reservation workflow
-  for the farmer's crops, including `reservation_status` and `delivery_status`.
-  The latter is `not_assigned`, `awaiting_trip`, `planned`, `in_transit`,
-  `completed`, or `unknown`. Historical orders without a reservation are not
-  included. The separate legacy `order_status` may be null.
-- The former `GET messages/` one-way inbox has been removed. Use the
-  conversation endpoints in [buyer API documentation](#buyer-and-logistics-apis).
-  Existing one-way message records are retained but are not shown or migrated.
-
-### V2 Farms And Photos
-
-All endpoints are under `/api/farmers/`, need `Authorization: Bearer <access>`, and are additive except for the removed one-way inbox noted above. Photo URLs in responses are presigned and expire after 5 minutes, so re-fetch rather than cache them. If object storage is not configured, URLs are `null` and `POST v2/uploads/` returns 503. Throttle: 120 photo requests per hour per user.
-
-#### Upload flow (all photo types)
-
-1. `POST v2/uploads/` with `{"purpose": "farm_photo" | "crop_photo" | "stage_photo", "content_type": "image/jpeg", "size": 123456}` returns `upload_url`, `upload_headers`, `upload_token`.
-2. `PUT` the raw file bytes to `upload_url` with exactly `upload_headers` (no Authorization header).
-3. Send `upload_token` to the attach endpoint below. Tokens last 1 hour and are bound to the user and purpose.
-
-Limits: JPEG, PNG or WebP; 5 MB maximum; the file contents must match the declared type.
-
-#### Farms
-
-- `POST v2/farms/` creates a farm. Body: `farm_name` (optional, 100), `farm_size`, `farm_size_unit` (`hectare` | `square_meter` | `square_yard`), `house_number` (optional), `street`, `barangay`, `municipality_city`, `province`, `postal_code`, `gps_coordinates`. Size must be between 0.1 and 1000 hectares after conversion. The address must be Region III with a confirmed pin; address errors come back under `address`. Returns the farm (`farm_id`, `farm_name`, `farm_size_hectares`, `address`, `photo_url`) with 201. There is no limit on farms per farmer.
-- `PUT v2/farms/<id>/photo/` `{"upload_token"}` sets the farm photo (replaces the old one). `DELETE` removes it (204).
-- `GET farms/` (V1) now also returns `farm_name` and `photo_url`.
-
-#### Crop photo
-
-- `PUT v2/crops/<crop_id>/photo/` `{"upload_token"}` sets the single crop picture, replacing the old one. `DELETE` removes it (204).
-- `GET listings/` and `GET crops/` now return `image_url` (the new picture, or the legacy `crop_image_url`).
-
-#### Growth (stage) photos
-
-Stages: `land_preparation`, `planting`, `growing`, `harvesting`, `packing`. Maximum 10 photos per crop per stage.
-
-- `GET v2/crops/<crop_id>/stage-photos/?stage=` lists photos (`photo_id`, `stage`, `stage_label`, `taken_on`, `caption`, `photo_url`).
-- `POST v2/crops/<crop_id>/stage-photos/` with `{"upload_token", "stage", "taken_on" (YYYY-MM-DD, not in the future), "caption" (optional, 255)}` returns the photo with 201.
-- `DELETE v2/crops/<crop_id>/stage-photos/<photo_id>/` returns 204.
-
-Buyers see `image_url` and `stage_photos` on each available listing. Buyer
-stage photo entries contain `stage`, `stage_label`, `taken_on`, `caption`, and
-`photo_url` but not `photo_id`. Staff view photos on the farmer detail page.
-
-### Staff Code Administration
-
-Staff endpoints use Django session authentication and require an active,
-authenticated staff account (`is_staff`). The dashboard permission check
-allows superusers and staff with no groups; other staff need the corresponding
-dashboard permission.
-Unsafe requests also require the Django CSRF token.
-These endpoints are intended for the existing Django dashboard, not the Flutter
-client. The farmer `User` model is separate from Django's staff-user model.
-
-- `GET /api/farmers/admin/code-requests/` lists requests. Optional `?status=`
-  accepts `pending_review`, `approved`, `rejected`, `code_issued`, `mailed`,
-  `completed`, or `expired`.
-- `GET /api/farmers/admin/code-requests/{request_id}/` returns request details,
-  submitted documents, and staff audit events.
-- `POST /api/farmers/admin/code-requests/{request_id}/review/` accepts
-  `{"decision":"approve","reason":"..."}` or
-  `{"decision":"reject","reason":"..."}`. Rejection requires a reason.
-- `POST /api/farmers/admin/code-requests/{request_id}/issue-code/` issues a code
-  for an approved request. The plaintext code is returned only in this staff
-  response so staff can mail it. Do not log or expose this response to farmers.
-- `POST /api/farmers/admin/code-requests/{request_id}/mark-mailed/` records the
-  staff member and time the code was mailed.
-- `GET /api/farmers/admin/farmers/{user_id}/document-requests/` lists requests
-  and configured document types. `POST` to the same URL with
-  `{"doc_types":[1],"message":"Please provide this document."}` requests
-  configured type IDs; select IDs from the GET response rather than assuming
-  specific values. `POST /api/farmers/admin/document-requests/{request_id}/revoke/`
-  with `{"reason":"..."}` revokes a pending request.
-- `POST /api/farmers/admin/farmers/{user_id}/verify/` manually verifies an
-  account; the request must include a non-empty `reason`.
-
-Request transitions are enforced by the API. Repeated review, issue, or mailing
-actions that do not match the current state return `409 Conflict`. Pending
-document requests prevent verification-code issuance and verification.
+1. [Conventions](#conventions)
+2. [Farmer API (`/api/farmers/`)](#farmer-api-apifarmers)
+3. [Buyer API (`/api/businesses/`)](#buyer-api-apibusinesses)
+4. [Logistics API (`/api/logistics/`)](#logistics-api-apilogistics)
+5. [Conversations (all roles)](#conversations-all-roles)
+6. [Notifications (all roles)](#notifications-all-roles)
+7. [Web pages, dashboard and health check](#web-pages-dashboard-and-health-check)
+8. [Known quirks](#known-quirks)
 
 ---
 
-## Buyer and logistics APIs
+## Conventions
 
-These endpoints are an initial backend workflow, not a payment or delivery
-platform. They use JSON and require an `Authorization: Bearer <access>` header
-except for registration and its upload slots, reapplication, verification,
-code requests, login, and refresh.
+### Base URLs and roles
 
-Run `python manage.py migrate` before using the new endpoints. The migrations
-add order-reservation and delivery-assignment tables without altering existing
-orders.
+| Prefix | Who uses it | Token |
+|---|---|---|
+| `/api/farmers/` | Farmers (mobile app and farmer web portal) | Farmer JWT |
+| `/api/businesses/` | Bulk buyers (mobile app and buyer web portal) | Buyer JWT |
+| `/api/logistics/` | Logistics managers (mobile app and logistics web portal) | Logistics JWT |
+| `/api/` | Two legacy aliases for older farmer apps | none |
 
-### Accounts
+All three roles use the same token format, but each prefix accepts only its
+own role. A buyer token sent to `/api/logistics/…` gets `401`. Only
+**verified** accounts can sign in or use a token.
 
-For buyers use `/api/businesses/`; for logistics managers use `/api/logistics/`.
-Each base URL provides:
+All request and response bodies are JSON (`Content-Type: application/json`)
+unless an entry says otherwise. Dates are `YYYY-MM-DD` and timestamps are ISO
+8601 in UTC. **Decimals come in two forms:** fields produced by a DRF
+serializer are strings (`"12.50"`), and values the view builds by hand are
+numbers (`12.5`). Each entry says which; parse both defensively.
 
-- `POST register/`: creates a pending account and staff verification request.
-  Required fields are defined in the respective registration serializers.
-- `POST verify-code/`: submit `{"phone_number": "...", "verification_code": "..."}`.
-  New accounts can verify only after staff review, issue a code, and record
-  mailing. Issued codes expire after 14 days and are single-use. The response
-  is HTTP 200 with `{"valid": true}` or `{"valid": false}`.
-- `POST code-requests/`: submit `{"username": "...", "password": "..."}` to
-  request another review after rejection or expiry. The response is always
-  generic for validly formatted input. Existing accounts created before this
-  workflow retain their original verification path.
-- `POST login/`: `{"username": "...", "password": "..."}`. Only verified,
-  active accounts of the corresponding role can log in. Returns `access` and
-  `refresh` tokens.
-- `POST token/refresh/`: `{"refresh": "..."}`. Returns a new access token and
-  a rotated refresh token; the old refresh token cannot be reused.
-- `POST logout/`: submit the current refresh token. It is revoked; the access
-  token remains valid until it expires.
-- `GET me/`: user details, phone number and basic business or company details.
-- `PATCH me/`: update `username`, `first_name`, `middle_name`, `last_name`,
-  and/or `new_password`. Changing the password invalidates existing access and
-  refresh tokens; log in again.
+### Authentication and tokens
 
-Access tokens expire after 15 minutes; refresh tokens after seven days.
+1. `POST {prefix}login/` with `{"username", "password"}` returns
+   `{"access", "refresh"}` (role-specific extras are listed per API).
+2. Send `Authorization: Bearer <access>` on every protected call.
+3. Access tokens last **15 minutes**. Refresh tokens last **7 days** and
+   **rotate**: `POST {prefix}token/refresh/` with `{"refresh"}` returns a new
+   pair, and the old refresh token stops working. Store the new one every
+   time.
+4. `POST {prefix}logout/` with `{"refresh"}` revokes the refresh token.
+5. Changing the password invalidates **every** access and refresh token
+   issued before the change (tokens carry a `password_version` claim). The
+   password-change endpoints return a fresh `access`/`refresh` pair for the
+   device that made the change; every other device must sign in again.
 
-Staff must deliver the code outside the application. Neither verification nor
-code requests currently have rate limiting; add abuse protection and a secure
-delivery process before relying on this workflow for production onboarding.
-Account verification does not change the separate business or company approval
-status.
+401 bodies you may see:
 
-#### V1 buyer and logistics registration fields
+- no header: `{"detail": "Authentication credentials were not provided."}`
+- bad, expired or wrong-type JWT: `{"detail": "Given token not valid for any token type", "code": "token_not_valid", "messages": [...]}`
+- valid JWT for an inactive account, another role, or an old password: `{"detail": "Token is not for an active account of this role."}`
 
-Both `POST register/` endpoints require `username`, `password`, `first_name`,
-`last_name`, `date_of_birth` (`YYYY-MM-DD`), `phone_number`, `role`,
-`personal_address`, and `documents`. `middle_name` is optional. Each address
-requires `street_address`, `barangay`, `municipality_city`, `province`, and
-`postal_code`; `country` defaults to `Philippines` and `gps_coordinates` is
-optional. These V1 endpoints do not apply the V2 Region III address checks.
+Endpoints marked **Auth: None** take no token and ignore one if sent.
+Staff-only endpoints use the Django session of a signed-in staff user and are
+not for app clients.
 
-- Buyer: `role` must be `Bulk_Buyer`; also supply `business_name` and
-  `business_address`. `documents` is an array of `{"type":"...",
-  "url":"..."}` objects including `birth_certificate`,
-  `business_utility_bill`, `business_permit`, and `national_id`.
-- Logistics: `role` must be `Logistics_Manager`; also supply `company_name`,
-  `company_phone`, `company_email`, `company_address`, and `vehicle`. The
-  vehicle requires `model`, `plate_number`, `max_weight_capacity_kg`,
-  `max_volume_capacity_m3`, `body_type` (a configured body type name or
-  ordering value supplied as a string), and `is_refrigerated` (a JSON boolean).
-  Registration accepts nonnegative capacities; the separate vehicle-management
-  API requires positive capacities.
-  Document types must include `ltfrb_franchise_for_trucking`, `vehicle_photo`,
-  `vehicle_driver_license`, `national_id`, `official_receipt`,
-  `certificate_of_registration`, and `nbi_clearance`.
+### Errors
 
-Document type input is lowercased and spaces are replaced with underscores.
-The V1 `url` field is a nonempty string, not a private upload token; clients
-must arrange storage separately. Both V1 registrations return 201 with an empty
-body, create a pending verification request, and do not issue tokens.
+| Status | Meaning | Body |
+|---|---|---|
+| `400` | Validation failed | `{"field": ["message", …], …}`, or `{"non_field_errors": [...]}`, or `{"detail": "..."}` |
+| `401` | Missing, expired or wrong-role token, or bad credentials | `{"detail": "..."}` |
+| `403` | Authenticated but not allowed (for example, messaging blocked) | `{"detail": "..."}` |
+| `404` | Not found, **or not yours**. The API does not reveal other users' records. | `{"detail": "..."}` |
+| `409` | Conflict with the current state (already used, wrong status, active trip…) | `{"detail": "..."}`, sometimes with a `code` |
+| `429` | Rate limited | `{"detail": "Request was throttled. Expected available in N seconds."}` plus a `Retry-After` header |
+| `503` | A dependency is not configured (usually R2 file storage) | `{"detail": "..."}` |
 
-#### Buyer registration with private uploads (V2)
+Nested objects report nested errors, for example
+`{"vehicle": {"body_type": ["Select a valid body type."]}}`.
 
-The buyer website is at `/users/frontend_access/businesses/`. The V1
-URL-based registration endpoint remains available. The website uses:
+### Rate limits
 
-1. `POST v2/register/upload-urls/` with `{"files": [{"doc_type":
-   "birth_certificate", "content_type": "image/png", "size": 1234}]}`. Document
-   types are `birth_certificate`, `business_utility_bill`, `business_permit`,
-   and `national_id`. One to four distinct types may be requested per batch.
-   The `uploads` response array contains the type, upload URL, headers, token,
-   expiry and maximum size for each slot.
-2. PUT each file to its slot URL with the supplied headers.
-3. `POST v2/register/` with the V1 account fields, `password_confirm`, and
-   `uploads` containing the four tokens instead of `documents`. Both
-   `personal_address` and `business_address` must be valid Region III
-   addresses with GPS coordinates. One token is required per document type.
-   `role` must be `Bulk_Buyer` and `password_confirm` must match `password`.
-   Success is HTTP 201 with `{"user_id": ...}`.
+Public endpoints that take credentials or create accounts are rate-limited per
+client IP and, where a username or phone is in the body, per account. Defaults
+(per hour, configurable with `THROTTLE_*` environment variables):
 
-Documents are JPG, PNG or PDF, up to 10 MB each. Upload tokens last one hour;
-PUT URLs last ten minutes. The API checks file size, type and signature and
-binds the copy to the verified object. Staff application views generate
-short-lived links and audit access. No malware scanning is currently provided.
-The PUT signature includes the exact declared content length; upload clients
-must send that length. Browsers set it automatically when uploading a `File`.
-Slot requests are throttled to 60/hour and registration and reapplication to
-20/hour using anonymous throttles.
+| Scope | Default | Applies to |
+|---|---|---|
+| `login_ip` / `login_account` | 100 / 10 | `login/` |
+| `code_ip` / `code_account` | 60 / 10 | `verify-code/`, `recover/`, `code-requests/`, document-request endpoints |
+| `refresh_ip` | 600 | `token/refresh/` |
+| `register_ip` | 20 | V1 `register/` |
+| buyer/logistics `*_register_v2`, `*_upload_v2` | 20 / 60 | V2 registration, reapply and upload slots |
+| `map_lookup_ip` | 300 | web map lookup |
 
-Run `python manage.py purge_rejected_buyer_documents --dry-run` to preview,
-then schedule `python manage.py purge_rejected_buyer_documents` daily. It purges
-private V2 files at least 90 days after the latest rejection, unless the
-document was subsequently approved. It leaves approved files and applications
-in place; legacy external document URLs are not controlled by this command.
-The command also retries deletion of replaced files that could not be removed
-earlier. Failures are reported and require investigation.
+On `429`, show "too many attempts, try again later" and do not retry
+automatically.
 
-If files have been purged, a normal `code-requests/` call cannot reopen the
-application. After obtaining and uploading four fresh slots, submit
-`POST v2/reapply/` with `username`, `password` and `uploads`. This replaces
-the documents and creates a new review request. The sign-in page provides
-both the normal code-request and replacement-document flows.
+### Pagination (opt-in)
 
-#### Two-way conversations
+List endpoints marked **Paginated** return a plain JSON array by default. Add
+`?limit=N` (1–100) and optionally `?offset=M` (default 0) to get:
 
-The following paths are available under each of `/api/farmers/`,
-`/api/businesses/` and `/api/logistics/`, with the corresponding role's bearer
-token. Only verified, active accounts of different roles can start a private
-two-person conversation. The website offers contextual starts from listings
-and orders; logistics apps can use delivery participant IDs. The old
-`farmer-messages/` and farmer `messages/` endpoints have been removed. Their
-existing records remain in the database and are not moved into conversations.
-Mobile clients should use the conversation endpoints below.
+```json
+{"count": 57, "limit": 20, "offset": 0,
+ "next": "https://…?limit=20&offset=20", "previous": null,
+ "results": [ … ]}
+```
 
-- `GET conversations/`: conversations, participant name, role, verified flag,
-  unread count, and block state.
-- `POST conversations/`: `{"recipient_id": 123}` starts or retrieves a pair.
-  It returns 201 when created or 200 for an existing pair. Mock buyers are
-  created through the farmer mock-buyer endpoint, not this endpoint.
-- `GET conversations/<id>/messages/?after=0`: up to 100 messages after the
-  supplied message ID, oldest first; use the last ID for the next page.
-- `POST conversations/<id>/messages/`: `{"body": "Hello", "uploads": []}`.
-  Supply text or at least one image; text is limited to 4,000 characters and
-  each message can contain at most five images.
-- `POST conversations/<id>/read/`: `{"message_id": 123}` advances the
-  caller's read cursor through that conversation's message.
-- `POST` / `DELETE conversations/<id>/block/`: block / unblock the other
-  participant. A block by either party stops sending in both directions but
-  preserves history.
-- `POST conversations/<id>/report/`: `{"reason": "..."}` reports the whole
-  conversation; the reason is required and limited to 2,000 characters.
-  Staff with dashboard reports access can inspect it and its
-  images; each conversation or image view is audited.
+Bad values give `400` with `{"limit": "Must be a whole number from 1 to 100."}`
+or `{"offset": "Must be a whole number of 0 or more."}`. New clients should
+always send `limit` and follow `next`.
 
-For each image, `POST conversations/<id>/uploads/` with `content_type` and
-byte `size`, PUT to the returned URL, then send its `upload_token` in the
-message. JPEG, PNG and WebP are accepted, each up to 5 MB. Tokens are bound
-to the sender and conversation and can be used once. For an image ID returned
-by the message list, `GET conversations/<id>/images/<image_id>/` returns a
-private, five-minute view URL only to participants. Message history is kept;
-deleted users appear unavailable. Unread indicators are in-app only.
-As with buyer registration uploads, the PUT must use the exact signed length.
+### Phone numbers
 
-Images are not malware-scanned, and messaging has no rate limiting. Address
-these limitations and review abuse-handling operations before production use.
+Numbers are stored as `+639XXXXXXXXX`. You may send `09XXXXXXXXX`,
+`639XXXXXXXXX`, `+63 9XX XXX XXXX` and similar; the server converts them.
+Lookups (verification, recovery) match any of these spellings.
 
-### Buyer marketplace and orders
+### File uploads (Cloudflare R2)
 
-All paths below start with `/api/businesses/`.
+Files never pass through the API server. Every V2 upload has three steps:
 
-- `GET listings/` lists active, unexpired listings with a matching crop calendar,
-  available stock, and a nonnegative price.
-- `GET delivery-companies/` lists companies whose manager account is verified and
-  active. This does not imply the company itself has been approved.
-- `GET orders/` lists orders created by this API, including cancelled orders.
-- `POST orders/` reserves stock and creates a single-item order:
+1. **Request a slot** from the endpoint for that feature. The response holds
+   `upload_url`, `upload_headers`, `upload_token`, `expires_in` (600 s) and
+   `max_bytes`.
+2. **`PUT` the file** to `upload_url` with exactly the `upload_headers`
+   (the `Content-Type` must match the slot). Some slots also fix the byte
+   size.
+3. **Submit the `upload_token`** (valid 1 hour) to the feature's endpoint.
+   The server checks the object's size, type and magic bytes, then copies it
+   to permanent storage. Each token works once.
 
-  ```json
-  {
-    "listing_id": 1,
-    "quantity_kg": "12.50",
-    "delivery_date": "2027-01-15",
-    "delivery_company_id": 1
-  }
-  ```
+| Kind | Types | Max size |
+|---|---|---|
+| Documents | `image/jpeg`, `image/png`, `application/pdf` | 10 MB |
+| Images (photos, message images) | `image/jpeg`, `image/png`, `image/webp` | 5 MB |
 
-  `delivery_date` and `delivery_company_id` are optional; the date cannot be
-  in the past for a new order. Omitting the company
-  leaves delivery to be arranged outside this workflow. When a company is chosen,
-  the calendar must have a pickup address and the buyer must have a business
-  address. The first active business address is used as the destination.
-  The current listing price is stored per kilogram, and the total is rounded
-  half up to two decimal places. The total is a quote, **not a payment**.
-- `POST orders/<order_id>/cancel/` cancels a reservation and restores stock,
-  provided it has not been assigned to a trip. A second cancellation is rejected.
+Stored files are only ever returned as short-lived (5 minute) presigned URLs.
+If R2 is not configured on the server, upload endpoints return `503`.
 
-Orders have `reservation_status` values `reserved`, `cancelled`, or `delivered`.
-The separate legacy `order_status` field is not set by this workflow. Historical
-orders without reservations are not shown by this API. Ordering the same listing
-twice creates two orders; clients must avoid retrying a request blindly.
+### Enumerated values
 
-#### Retry-safe reservations (V2)
-
-`POST /api/businesses/v2/orders/` accepts the same order fields plus a required
-`idempotency_key` (a client-generated UUID). Reuse the same key and order fields
-when retrying a submission: a completed request returns the existing order with
-HTTP 200 rather than reserving stock again. Reusing the key with different order
-fields returns HTTP 409. Generate a new key for each intentional new order.
-Keep the key and request fields until the outcome is known, including across a
-page reload, so a lost response can be retried safely.
-
-If the buyer already has a reserved order for the same crop type on the same
-farm, the endpoint responds with HTTP 409, code
-`repeat_order_confirmation_required`, and the matching `order_ids`. To proceed,
-resubmit the same request and key with `"confirm_repeat": true`. If either crop
-has no recorded type, the endpoint warns conservatively about active reservations
-on that farm. Cancelled and delivered reservations do not trigger this warning.
-Legacy `orders/` behavior is unchanged; clients using it do not obtain these
-protections. Deploy migration `businesses.0005_orderrequest` before using V2.
-Simultaneous legacy orders do not participate in V2's per-buyer locking, so a
-repeat warning may miss a concurrently created legacy reservation.
-
-### Logistics vehicles and deliveries
-
-All paths below start with `/api/logistics/`.
-
-- `GET vehicles/` and `POST vehicles/` list and create the manager's vehicles.
-  Example creation body:
-
-  ```json
-  {
-    "truck_model": "Truck",
-    "plate_number": "ABC-123",
-    "max_weight_capacity_kg": "500.00",
-    "max_volume_capacity_m3": "10.00",
-    "body_type": 1,
-    "is_refrigerated": 0
-  }
-  ```
-
-  `body_type` must be a configured `body_type` ordering value. Boolean-like
-  vehicle fields use `0` or `1`. `PATCH vehicles/<vehicle_id>/` updates a vehicle
-  and `DELETE vehicles/<vehicle_id>/` soft-deletes it. Neither is allowed while
-  that vehicle has a planned or in-transit trip.
-- `GET deliveries/` lists only orders explicitly assigned to this company by
-  buyers, including their pickup and destination addresses.
-- `GET trips/` lists this company's trips. `POST trips/` creates a trip with
-  an owned vehicle and one or more unassigned orders:
-
-  ```json
-  {"vehicle_id": 1, "order_ids": [1, 2], "eta": "2027-01-15T10:00:00Z"}
-  ```
-
-  `eta` is optional. Provide 1–100 distinct order IDs; their supplied order is
-  the drop-off sequence.
-  The manager is recorded as the driver. The total order weight must fit the
-  vehicle; volume is not calculated. There is no automatic routing or dispatch.
-- `PATCH trips/<trip_id>/` changes `trip_status` in sequence from `1` (planned)
-  to `2` (in transit) to `3` (completed), for example `{"trip_status": 2}`.
-  Completing a trip marks its reservations delivered. There is no proof of
-  delivery, dispute handling, trip cancellation, or partial delivery.
-
-These APIs do not charge buyers, pay farmers or carriers, provide refunds, or
-send notifications. Review these assumptions before using them for real orders.
+Some fields take values from the `ENUMERATED_VALUES` table (roles, body types,
+document types, crop types). Entries say whether a field takes the **value
+name** (for example `"Other"`) or its **ordering number** (for example `1`).
 
 ---
 
-## Mobile API changelog (web farmer portal work)
+## Farmer API (`/api/farmers/`)
 
-Historical notes from building the web farmer portal, corrected to reflect the
-current implementation. Most V1 endpoints continue
-to work; the legacy one-way messaging endpoints have been removed as noted below.
-Full payloads are in [API.md](#farmer-api). Base path: `/api/farmers/`.
+Everything below is derived from `farmers/api_urls.py`, the views in `farmers/views.py`, `views_v2.py`, `profile_v2.py`, `photos_v2.py`, `marketplace.py`, `mock_buyers.py`, their serializers and `farmers/r2.py`.
 
-### Migrations to apply
+**Farmer-specific notes** (the general [Conventions](#conventions) also apply)
 
-`manage.py migrate` (farmers 0010 audit action, farmers 0011 farm/crop photos,
-farmers 0012 expense date, farmers 0013 listing markup, api 0014 document object
-storage, api 0017 conversations, businesses 0005 order requests and 0006 buyer
-upload claims, api 0018 mock buyers).
+- **Farmer JWT (Bearer):** `Authorization: Bearer <access>`. The token must belong to a user whose role is Farmer, who is verified (`is_verified = 1`), not deleted, and whose password has not changed since the token was issued (tokens carry a `password_version` claim). Otherwise the response is `401`. A missing header also gives `401` `{"detail": "Authentication credentials were not provided."}`.
+- **Staff session:** Django session cookie of an active staff user (`is_staff`). Superusers, and staff users that belong to no group, pass every staff check; other staff need the named permission. Unsafe methods (POST) need a CSRF token (DRF `SessionAuthentication`). Failing auth or permission gives `403` (not 401).
+- **Errors:** validation errors are `400` with DRF's shape `{"field": ["message"]}` (or `{"non_field_errors": [...]}`). Other errors are `{"detail": "..."}`.
+- **Throttling:** `429` `{"detail": "Request was throttled. Expected available in N seconds."}`. Configurable scopes (env var, default): `login_ip` (`THROTTLE_LOGIN_IP`, 100/hour), `login_account` (`THROTTLE_LOGIN_ACCOUNT`, 10/hour, keyed on `username` in the body), `code_ip` (60/hour), `code_account` (10/hour, keyed on `phone_number`, then `username`), `refresh_ip` (600/hour), `register_ip` (20/hour). Hard-coded scopes: `farmer_upload` 60/hour per IP, `farmer_register_v2` 20/hour per IP, `farmer_sensitive_change` 10/hour per user, `farmer_photo` 120/hour per user.
+- **Opt-in pagination:** list endpoints marked "paginated" return a plain JSON array by default. With `?limit=N` (1–100) and optional `?offset=M` (≥ 0) they return `{"count", "limit", "offset", "next", "previous", "results"}`. Bad values give `400` `{"limit": "Must be a whole number from 1 to 100."}` / `{"offset": "Must be a whole number of 0 or more."}`.
+- **Decimals:** fields produced by a DRF `DecimalField` are JSON **strings** (`"12.50"`); values the view builds by hand from model fields are JSON **numbers** (`12.5`). Each endpoint says which.
+- **Dates:** dates are `YYYY-MM-DD`; datetimes are ISO 8601.
+- **R2 storage unconfigured:** when any of `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME`, `R2_ENDPOINT_URL` is missing, upload endpoints return `503`. Read endpoints then return `photo_url`/`image_url` as `null` instead of failing.
 
-### Buyer portal and conversations
+**V2 presigned upload flow (R2)**
 
-See [buyer and logistics API documentation](#buyer-and-logistics-apis) for private
-buyer registration uploads, reapplication after document purge, retry-safe
-orders, and two-way conversations across all three roles. The old farmer
-`GET messages/` and buyer/logistics `POST farmer-messages/` endpoints have been
-removed; their stored records are retained, not migrated into conversations.
-Farmer and buyer web dashboards now include Messages;
-the logistics messaging interfaces are APIs for the mobile team. Schedule the
-document retention command described there.
+1. Ask for a slot (`v2/register/upload-urls/`, `v2/document-requests/{id}/upload-url/` or `v2/uploads/`). You get `upload_url`, `upload_headers`, `upload_token`, `expires_in`, `max_bytes`.
+2. `PUT` the raw file bytes to `upload_url` within `expires_in` (600 s), sending exactly the `upload_headers` (`Content-Type`). Do not send the bearer token to R2.
+3. Send `upload_token` to the submit endpoint within 1 hour of issue. The server checks the object exists, that its size and `Content-Type` match what the slot was requested for, and that the file's first bytes match the type (JPEG/PNG/PDF/WebP signature). It then copies it to a permanent key and deletes the pending object.
 
-Optional private mock buyers use `mock-buyers/` and are disabled unless
-`ENABLE_MOCK_BUYERS=true`; see [API.md](#farmer-api) for scheduling replies,
-deletion semantics, and limitations.
+| Slot kind | Allowed `content_type` | Max size |
+|---|---|---|
+| Documents (registration, document requests) | `image/jpeg`, `image/png`, `application/pdf` (`Profile_Photo` must be JPEG or PNG) | 10 MB (10 485 760 bytes) |
+| Photos (farm, crop, stage) | `image/jpeg`, `image/png`, `image/webp` | 5 MB (5 242 880 bytes) |
 
-### 1. Registration with image uploads (V2)
+Slot errors (`400`): `"Only JPG, PNG or PDF files are allowed."`, `"The profile photo must be a JPG or PNG image."`, `"Only JPG, PNG or WebP images are allowed."`, `"Provide the file size in bytes."` (size must be a JSON integer > 0), `"Files must be 10 MB or smaller."` / `"... 5 MB or smaller."`.
+Submit errors (`400`): `"Upload token is invalid or expired."`, `"A document was not uploaded. Upload it again."`, `"Uploaded file size does not match."`, `"Uploaded file type does not match."`, `"An uploaded file does not match its file type."`, `"Document storage is unavailable. Try again."`.
 
-- `POST v2/register/upload-urls/` returns presigned R2 upload slots for the
-  profile photo and verification documents; the client `PUT`s the files to R2.
-- `POST v2/register/` registers using the returned upload tokens instead of URLs.
-  V1 `register/` (URL based) is untouched.
-- The V2 registration API checks password strength, matching confirmation if
-  supplied, field lengths, and farm size 0.1 to 1000 ha (units: hectare,
-  square_meter, square_yard); farm house number is optional. The website
-  additionally requires password confirmation and validates Region III
-  addresses, postal codes and confirmed GPS pins before calling the API.
-  Those address checks are not enforced by the V2 registration endpoint itself.
-- Postal codes are looked up from the Region III data set
-  (`dashboard/static/dashboard/region3_postal_codes.json`) by locality code.
-- The `purge_rejected_documents` management command must be scheduled to remove
-  private files for accounts with rejected verification status. Its default
-  90-day clock begins when the command first observes that status, not at
-  rejection. It does not purge external URLs. Even `--dry-run` updates rejection
-  timestamps; preview carefully. The command targets rejected-status accounts
-  generally, not only farmers.
-- Document re-requests by staff: `v2/document-requests/<id>/upload-url/` and
-  `v2/document-requests/<id>/submit/`.
+---
 
-### 2. Login, verification code and tokens
+### Farmer account and tokens
 
-- `verify-code/` then `login/` as before. After registration the user is sent to
-  login.
-- **Fix:** `token/refresh/` returned HTTP 500 (`FieldError: user_id`). It now
-  works with rotation and blacklisting (access 15 min, refresh 7 days). Mobile
-  refresh was affected by the same bug; retest it.
+#### POST /api/farmers/login/
+Exchanges a username and password for a JWT pair.
+- **Auth:** None
+- **Throttle:** `login_ip` + `login_account`
+- **Request (JSON):**
 
-### 3. Profile
+| field | type | required | rules |
+|---|---|---|---|
+| username | string | yes | max 150 |
+| password | string | yes | |
 
-- `GET/PATCH me/` for name and username (unchanged endpoint).
-- New `POST v2/me/password/` `{current_password, new_password}`; common/weak
-  passwords are rejected by Django validators.
-- **Behaviour change:** changing the password through `PATCH me/` or
-  `v2/me/password/` now invalidates every existing farmer token. Both responses
-  include a new `access` and `refresh`; the app must save them. Tokens issued
-  before this release are not bound to a password and are rejected, so every
-  farmer has to sign in again once after the deploy.
-- New `POST v2/me/phone/` `{phone_number, current_password}`; this signs the
-  user out, so the app must send them to login.
+- **Response:** `200`
+```json
+{"access": "<jwt>", "refresh": "<jwt>"}
+```
+Access token lifetime 15 minutes, refresh token 7 days. Claims include `user_id` and `password_version`.
+- **Errors:** `400` validation; `401` `"Invalid username or password."`; `403` `"Account verification is required before login."` (checked before role); `403` `"This account cannot use farmer login."`; `429`.
 
-### 4. Staff code re-issue
+#### POST /api/farmers/token/refresh/
+Exchanges a refresh token for a new access token and a new (rotated) refresh token.
+- **Auth:** None (the refresh token is the credential)
+- **Throttle:** `refresh_ip`
+- **Request (JSON):** `refresh` (string, required).
+- **Response:** `200` `{"access": "<jwt>", "refresh": "<jwt>"}`. Rotation is on: the submitted refresh token is revoked; store the new one.
+- **Errors:** `400` `{"refresh": ["This field is required."]}`; `401` `{"detail": "Token is invalid.", "code": "token_not_valid"}` (malformed, expired or revoked) or `"Token is not for an active farmer account."` (user no longer an active verified farmer, or password changed since issue); `429`.
 
-Staff can reissue a previously issued code through the staff dashboard; a
-reissue is recorded as `CODE_REISSUED`. Initial issuance is `CODE_ISSUED`.
+#### POST /api/farmers/logout/
+Revokes the given refresh token.
+- **Auth:** Farmer JWT (Bearer)
+- **Request (JSON):** `refresh` (string, required) — must belong to the same farmer as the access token.
+- **Response:** `204` no body. The access token itself stays valid until it expires (max 15 min); the client should discard it.
+- **Errors:** `400` `"A valid refresh token is required."`; `401`; `403` `"Refresh token does not belong to the authenticated farmer."`.
 
-### 5. Farms (V2)
+#### GET /api/farmers/me/
+Returns the signed-in farmer's profile and first active farm.
+- **Auth:** Farmer JWT (Bearer)
+- **Response:** `200`
+```json
+{
+  "user_id": 12, "username": "juan", "first_name": "Juan", "middle_name": null,
+  "last_name": "Cruz", "phone_number": "+639171234567", "is_verified": 1,
+  "preferred_area_unit": "hectare",
+  "farm": {
+    "farm_id": 3, "farm_size_hectares": 1.5,
+    "address": {"street_address": "12 Rizal St", "barangay": "...", "municipality_city": "...",
+                "province": "...", "postal_code": "2000", "country": "Philippines",
+                "gps_coordinates": "15.1,120.6"}
+  }
+}
+```
+`phone_number` is the farmer's first phone (or `null`). `farm` is the lowest-ID non-deleted farm or `null`; its `address` may be `null`. `farm_size_hectares` here is a number. `preferred_area_unit` is `hectare`, `square_meter` or `square_yard` or `null` (set at V2 registration; `null` for accounts created another way).
+- **Errors:** `401`.
 
-- `POST v2/farms/` adds a farm (optional `farm_name`, same size rules as V2
-  registration, plus Region III address and pin validation). Unlimited farms
-  per farmer.
-- `GET farms/` now also returns `farm_name` and `photo_url` (additive).
-- `PUT/DELETE v2/farms/<id>/photo/` sets or removes the farm photo.
+#### PATCH /api/farmers/me/
+Partially updates the profile; optionally changes the password.
+- **Auth:** Farmer JWT (Bearer)
+- **Request (JSON, all optional):**
 
-### 6. Crop pictures and growth photos (V2)
+| field | type | required | rules |
+|---|---|---|---|
+| username | string | no | max 150; must not be used by another user ("This username is already in use."). No character rules here (unlike registration). |
+| first_name | string | no | max 255, not blank |
+| middle_name | string/null | no | max 255, blank or null allowed |
+| last_name | string | no | max 255, not blank |
+| new_password | string | no | Django password validators. **No current password is required here**; prefer `POST v2/me/password/`. |
 
-- `PUT/DELETE v2/crops/<crop_id>/photo/`: one main picture per crop.
-- Stage photos: `GET/POST v2/crops/<crop_id>/stage-photos/`,
-  `DELETE v2/crops/<crop_id>/stage-photos/<photo_id>/`. Stages:
-  land_preparation, planting, growing, harvesting, packing. Each photo has a
-  taken-on date and optional caption. Max 10 per crop per stage.
-- `listings/` and `crops/` gain `image_url` (additive).
-- Buyer listing responses gain `image_url` and `stage_photos` (additive; ignore
-  unknown keys). Stage photos belong to the crop, so every listing of the same
-  crop shows the same photos.
+Read-only fields (`user_id`, `phone_number`, `is_verified`, `preferred_area_unit`, `farm`) are ignored.
+- **Response:** `200` the same shape as `GET me/`. If `new_password` was set, the body also contains `"access"` and `"refresh"`: all earlier tokens (including the one used for this request) stop working, so replace them.
+- **Errors:** `400` validation; `401`.
 
-### 7. Upload flow and limits (all photos)
+#### POST /api/farmers/v2/me/password/
+Changes the password after checking the current one; signs out other devices.
+- **Auth:** Farmer JWT (Bearer)
+- **Throttle:** `farmer_sensitive_change` (10/hour per user)
+- **Request (JSON):**
 
-1. `POST v2/uploads/` `{purpose, content_type, size}` gives `upload_url`,
-   `upload_headers`, `upload_token`.
-2. `PUT` the bytes to `upload_url` with `upload_headers` (no bearer token).
-3. Send `upload_token` to the attach endpoint.
+| field | type | required | rules |
+|---|---|---|---|
+| current_password | string | yes | max 128; must match ("The current password is incorrect.") |
+| new_password | string | yes | max 128; Django password validators |
 
-JPEG, PNG or WebP, max 5 MB, content must match the type. Tokens last 1 hour and
-are tied to the user and purpose. View URLs expire after 5 minutes; refetch
-instead of caching. When storage is not configured, URLs are `null` and slot
-requests return 503.
+- **Response:** `200`
+```json
+{"detail": "Password updated. Other devices are signed out.", "access": "<jwt>", "refresh": "<jwt>"}
+```
+All earlier tokens stop working; use the returned pair.
+- **Errors:** `400` validation; `401`; `429`.
 
-### 8. Calendars
+#### POST /api/farmers/v2/me/phone/
+Changes the phone number and sends the account back through staff verification.
+- **Auth:** Farmer JWT (Bearer)
+- **Throttle:** `farmer_sensitive_change` (10/hour per user)
+- **Request (JSON):**
 
-Existing `listings/<id>/calendar/` GET/PATCH is used by the web (add/edit
-calendar, packing days, expected quantity, delivery date). No change.
+| field | type | required | rules |
+|---|---|---|---|
+| current_password | string | yes | max 128; must match |
+| phone_number | string | yes | regex `^\+?[0-9\s().-]{7,25}$`; PH mobiles normalised to `+639XXXXXXXXX`; must differ from the current number ("This is already your phone number."); must not belong to another user ("This phone number is already in use.") |
 
-### 9. Listing operating expenses
+- **Response:** `200`
+```json
+{"detail": "Phone number updated. Staff must verify it again before you can sign in.", "reverification_required": true}
+```
+Side effects: the account becomes unverified, any outstanding code is cleared, and a verification code request is opened (if none is open). From now on every token returns `401` and login returns `403` until staff verify the account again (see `verify-code/`).
+- **Errors:** `400` validation; `401`; `429`.
 
-- `GET/POST listings/<listing_id>/expenses/` lists and adds expenses as before.
-  Responses now include the additive `expense_date` field (`YYYY-MM-DD` or
-  `null`); POST accepts this optional field so older mobile clients still work.
-- `PATCH listings/<listing_id>/expenses/<expense_id>/` updates `tag`, `amount`
-  and/or `expense_date` (`null` clears the date). `DELETE` permanently deletes
-  the expense and returns 204. Both are limited to the farmer's own listing.
-- Existing expenses have no recorded date after migration. The web form requires
-  a date for new entries but permits editing an older undated entry without
-  inventing a date. Expenses are per listing and do not change listing prices.
-- The web form defaults new expense dates to the device's local date. The web
-  dashboard uses `GET listings/<listing_id>/pricing/` for the server-calculated
-  suggestion and `PATCH` with `{"markup_per_kg": "2.50"}` to save a fixed peso
-  markup per kg. It is stored per listing, shared across devices, and does not
-  change the listing price. Existing listings start at zero; previous
-  browser-only markups must be re-entered. The response includes decimal-string
-  markup, expense total, expected kilograms and suggested price; the suggestion
-  is `null` with `unavailable_reason` (`no_expenses` or `missing_quantity`) if
-  prerequisites are missing. See [API.md](#farmer-api) for calculation and limits.
+---
 
-### Staff web changes (no app impact)
+### Registration and verification
 
-Farmer detail page shows profile photo, documents, farm and crop photos, and
-stage photos via `dashboard/farmer-photos/<kind>/<id>/`.
+#### POST /api/farmers/register/
+V1 registration with four document URLs (no file upload). Creates an unverified farmer, phone, residence and farm addresses, farm, documents and a verification code request.
+- **Auth:** None
+- **Throttle:** `register_ip`
+- **Request (JSON object; anything else is treated as `{}`):**
+
+| field | type | required | rules |
+|---|---|---|---|
+| phonenumber | string | yes | regex `^\+?[0-9\s().-]{7,25}$`, max 25; normalised to `+639…` |
+| username | string | yes | regex `^[A-Za-z0-9_.-]+$`, max 150 |
+| password | string | yes | no strength validation in V1 |
+| role | string | yes in effect | must equal `"Farmer"` (`{"role": ["Must be Farmer."]}`) |
+| firstname, lastname | string | yes | max 255 |
+| region, province, municipality, baranggay, house_number, street | string | yes | max 255 each (note spelling `baranggay`) |
+| postal_code, farm_postal_code | string | yes | regex `^[A-Za-z0-9][A-Za-z0-9 -]{2,19}$`, max 20 |
+| farm_size | decimal | yes | ≥ 0, max 10 digits, 2 decimals; hectares |
+| farm_region, farm_province, farm_municipality, farm_barangay, farm_house_number, farm_street | string | yes | max 255 each |
+| documents | list of strings (or a single string) | yes* | at least 4 non-blank http/https URLs; only the first 4 are stored |
+| document_1 … document_4 | string | * | used instead of `documents` when `documents` is absent |
+| document_types (alias `document_type`) | list or string | no | each one of `Utility Bills`, `Valid_ID`, `Owner_Address`, `Farm_Ownership`; missing positions default to that order |
+| middle_name (aliases `midle_name`, `middlename`) | string | no | |
+| language / preferred_language, payment_method / preferred_payment_method, onboarding_status | string | no | numeric string used as an enum ID; otherwise matched by name (case-insensitive); unknown → `null`. `onboarding_status` defaults to `Profile_Created` |
+| country, farm_country | string | no | default `Philippines` |
+| personal_gps_coordinates, farm_gps_coordinates | string | no | max 255. When absent, GPS is filled from `farm_region` / `region` (legacy behaviour) |
+| municipality_city, barangay | string | no | aliases; never used in practice because `municipality`/`baranggay` are required |
+
+- **Response:** `201`
+```json
+{
+  "message": "Registration successful.", "user_id": 12, "username": "juan", "phone_id": 9,
+  "farm_id": 3, "code_request_id": 41, "language_order_id": 1, "role_order_id": 2,
+  "onboarding_status_order_id": 1, "payment_method_order_id": null,
+  "document_type_order_ids": [1, 2, 3, 4], "document_count": 4
+}
+```
+The account cannot log in until staff issue and mail a code and the farmer submits it to `verify-code/`.
+- **Errors:** `400` validation (`documents`: "Provide at least four document URLs.", "Document N must be a valid HTTP or HTTPS URL."; `document_types`: "Select a supported document type."); `429`. A duplicate username is **not** pre-validated in V1; the database unique constraint then fails, which most likely surfaces as `500` (not tested). Phone uniqueness is not checked.
+
+#### POST /api/farmers/v2/register/upload-urls/
+Step 1 of V2 registration: returns one presigned upload slot per registration document.
+- **Auth:** None
+- **Throttle:** `farmer_upload` (60/hour per IP)
+- **Request (JSON):**
+
+| field | type | required | rules |
+|---|---|---|---|
+| files | list | yes | non-empty; each `doc_type` at most once ("Send each document type only once.") |
+| files[].doc_type | string | yes | `Utility Bills`, `Valid_ID`, `Owner_Address`, `Farm_Ownership`, `Profile_Photo` |
+| files[].content_type | string | yes | document types table above |
+| files[].size | integer | yes | ≥ 1, ≤ 10 MB |
+
+- **Response:** `200`
+```json
+{"uploads": [{"doc_type": "Valid_ID", "upload_url": "https://...", "upload_headers": {"Content-Type": "image/jpeg"},
+              "upload_token": "<signed>", "expires_in": 600, "max_bytes": 10485760}]}
+```
+Then PUT each file (step 2) and pass all five tokens to `v2/register/`.
+- **Errors:** `400` validation or `{"detail": "<slot error>"}`; `503` `{"detail": "Document storage is not available: Missing environment variables: ..."}`; `429`.
+
+#### POST /api/farmers/v2/register/
+Step 3 of V2 registration: creates the farmer from form fields plus five uploaded documents.
+- **Auth:** None
+- **Throttle:** `farmer_register_v2` (20/hour per IP)
+- **Request (JSON):** the V1 fields above, with these differences:
+
+| field | type | required | rules |
+|---|---|---|---|
+| uploads | list of strings | yes | exactly one valid `upload_token` for each of the five doc types (incl. `Profile_Photo`): "Upload one file for each of the five document types." |
+| username | string | yes | V1 regex; must be unused ("This username is already taken.", case-sensitive check) |
+| password | string | yes | max 128; Django password validators |
+| password_confirm | string | no | if sent, must equal `password` ("The passwords do not match.") |
+| house_number | string | yes | max 30 |
+| street, farm_street | string | yes | max 220 |
+| farm_house_number | string | no | max 30, blank allowed |
+| farm_size | decimal | yes | ≥ 0, max 14 digits, 2 decimals, in `farm_size_unit`; converted to hectares and must be 0.1–1000 ha |
+| farm_size_unit | string | no | `hectare` (default), `square_meter`, `square_yard`; saved as the farmer's `preferred_area_unit` |
+| role, documents, document_1..4, document_types | — | no | accepted but ignored in V2 |
+
+Address fields are not checked against the Region III catalogue in this endpoint (unlike `v2/farms/`).
+- **Response:** `201`, same shape as V1 `register/` with `document_count: 5`.
+- **Errors:** `400` validation; `400` `{"uploads": ["<submit error>"]}` when a file is missing or does not match; `400` `{"username": ["This username is already taken."]}` on a race; `503` storage unavailable; `429`.
+
+#### POST /api/farmers/verify-code/
+Submits the mailed verification code; on success the account becomes verified.
+- **Auth:** None
+- **Throttle:** `code_ip` + `code_account`
+- **Request (JSON):**
+
+| field | type | required | rules |
+|---|---|---|---|
+| phone_number | string | yes | max 255; any common PH spelling (`09…`, `+639…`, `639…`) matches |
+| verification_code | string | yes | max 8; case-sensitive (codes use `A–Z` without I/O and `2–9`) |
+
+- **Response:** always `200` once the body is valid:
+  - `{"valid": true}` — verified; the farmer can now log in.
+  - `{"valid": false}` — no unverified account with that phone has a matching, unexpired (14-day) verification code whose request was marked mailed.
+  - `{"valid": false, "detail": "Additional documents were requested. Submit them before verifying."}` — staff asked for more documents first.
+- **Errors:** `400` validation; `429`.
+- Note: this view does not check the account's role; it matches any unverified user with a verification-purpose code.
+
+---
+
+### Recovery and code requests
+
+#### POST /api/farmers/code-requests/
+Asks staff for a verification or recovery code. The response never reveals whether an account matched.
+- **Auth:** None
+- **Throttle:** `code_ip` + `code_account`
+- **Request (JSON):**
+
+| field | type | required | rules |
+|---|---|---|---|
+| phone_number | string | yes | max 255 |
+| first_name | string | yes | max 255, matched case-insensitively |
+| last_name | string | yes | max 255, matched case-insensitively |
+| purpose | string | yes | `verification` (account must be unverified) or `recovery` (account must be verified) |
+
+- **Response:** `202` `{"detail": "If the account is eligible, the request will be reviewed."}`. If eligible: any already-issued or mailed code for that purpose is expired, and a new request (status `pending_review`) is created unless one is still open.
+- **Errors:** `400` validation; `429`.
+
+#### POST /api/farmers/recover/
+Signs a verified farmer in with a mailed recovery code (for a forgotten password).
+- **Auth:** None
+- **Throttle:** `code_ip` + `code_account`
+- **Request (JSON):** `phone_number` (string, max 255, required), `verification_code` (string, max 8, required).
+- **Response:** `200` `{"access": "<jwt>", "refresh": "<jwt>"}`. The code is consumed. The client should then set a new password with `PATCH me/` (`new_password`), which does not need the old one.
+- **Errors:** `400` validation; `400` `"The recovery code is invalid or expired."`; `429`.
+
+---
+
+### Document requests
+
+Staff can ask an (often unverified) farmer for more documents. Unverified farmers cannot log in, so these endpoints authenticate with `username` + `password` in the body. They work for any non-deleted farmer account, verified or not.
+
+#### POST /api/farmers/document-requests/
+Lists the farmer's pending document requests.
+- **Auth:** None (body credentials)
+- **Throttle:** `code_ip` + `login_account`
+- **Request (JSON):** `username`, `password` (strings, required).
+- **Response:** `200`
+```json
+{"requests": [{"request_id": 5, "doc_type": 6, "doc_type_label": "National ID",
+               "message": "Please upload a clearer ID.", "requested_at": "2026-12-01T08:00:00Z"}]}
+```
+Ordered oldest first. `doc_type` is the document-type enum ID.
+- **Errors:** `401` `"Invalid username or password."` (also for non-farmer accounts); `429`.
+
+#### POST /api/farmers/document-requests/{request_id}/submit/
+V1: answers a pending request with a file URL.
+- **Auth:** None (body credentials)
+- **Throttle:** `code_ip` + `login_account`
+- **Request (JSON):** `username`, `password`, `file_url` (must start with `http://` or `https://`).
+- **Response:** `200` `{"request_id": 5, "status": "submitted"}`
+- **Errors:** `400` `"Provide a valid HTTP or HTTPS file URL."`; `401`; `404` `"Request not found."` (not this farmer's); `409` `"This request is no longer pending."`; `429`.
+
+#### POST /api/farmers/v2/document-requests/{request_id}/upload-url/
+V2 step 1: presigned upload slot for answering one pending request.
+- **Auth:** None (body credentials)
+- **Throttle:** `farmer_upload` (60/hour per IP) + `login_account`
+- **Request (JSON):**
+
+| field | type | required | rules |
+|---|---|---|---|
+| username, password | string | yes | farmer credentials |
+| content_type | string | yes | `image/jpeg`, `image/png`, `application/pdf` |
+| size | integer | yes | JSON integer > 0, ≤ 10 MB (a numeric string is rejected) |
+
+- **Response:** `200` one slot: `{"doc_type": "request:5", "upload_url", "upload_headers", "upload_token", "expires_in": 600, "max_bytes": 10485760}`.
+- **Errors:** `400` `{"detail": "<slot error>"}`; `401`; `404` (request not found, not this farmer's, or not pending); `503`; `429`.
+
+#### POST /api/farmers/v2/document-requests/{request_id}/submit/
+V2 step 3: submits the uploaded file for the request.
+- **Auth:** None (body credentials)
+- **Throttle:** `farmer_upload` + `login_account`
+- **Request (JSON):** `username`, `password`, `upload_token` (from the slot for this same request).
+- **Response:** `200` `{"request_id": 5, "status": "submitted"}`
+- **Errors:** `400` `{"detail": "<submit error>"}` or `"Upload token is for a different request."`; `401`; `404` `"Request not found."`; `409` `"This request is no longer pending."`; `503`; `429`.
+
+---
+
+### Farms
+
+Farm object (from `FarmSerializer`; `farm_size_hectares` is a **string**):
+```json
+{"farm_id": 3, "farm_name": "North field", "farm_size_hectares": "1.50",
+ "address": {"street_address": "12 Rizal St", "barangay": "...", "municipality_city": "...",
+             "province": "...", "postal_code": "2000", "country": "Philippines", "gps_coordinates": "15.1,120.6"},
+ "photo_url": "https://...presigned (valid 5 min)... or null"}
+```
+
+#### GET /api/farmers/farms/
+Lists the farmer's non-deleted farms (by `farm_id`).
+- **Auth:** Farmer JWT (Bearer)
+- **Response:** `200` array of farm objects. Paginated (opt-in).
+- **Errors:** `400` bad pagination; `401`.
+
+#### POST /api/farmers/farms/
+Creates a farm (V1; no Region III address check).
+- **Auth:** Farmer JWT (Bearer)
+- **Request (JSON):**
+
+| field | type | required | rules |
+|---|---|---|---|
+| farm_name | string/null | no | max 100; blank becomes `null` |
+| farm_size_hectares | decimal | yes | ≥ 0, max 10 digits, 2 decimals |
+| address | object | yes | |
+| address.street_address, barangay, municipality_city, province | string | yes | max 255, not blank |
+| address.postal_code | string | yes | max 20, not blank |
+| address.country | string | no | max 255; default `Philippines` |
+| address.gps_coordinates | string/null | no | max 255 |
+| farm_id | — | must be absent | sending it gives `400` ("Farm IDs are assigned automatically. Clear the ID to add a farm." or, if it is one of yours, "This farmer already has a farm with this ID. Use Update farm.") |
+
+- **Response:** `201` farm object.
+- **Errors:** `400`; `401`.
+
+#### PATCH /api/farmers/farms/{farm_id}/
+Partially updates a farm. Any field from `POST farms/` may be sent; address sub-fields not sent keep their old values.
+- **Auth:** Farmer JWT (Bearer)
+- **Response:** `200` farm object.
+- **Errors:** `400`; `401`; `404` `"Active farm not found for this farmer."`.
+
+#### POST /api/farmers/v2/farms/
+Adds a farm with the same address rules and area units as the web registration.
+- **Auth:** Farmer JWT (Bearer)
+- **Throttle:** `farmer_photo` (120/hour per user)
+- **Request (JSON):**
+
+| field | type | required | rules |
+|---|---|---|---|
+| farm_name | string | no | max 100 |
+| house_number | string | no | max 30 |
+| street | string | yes | max 220 |
+| barangay, municipality_city, province | string | yes | max 255; must exist in the Region III catalogue |
+| postal_code | string | yes | max 20; must equal the catalogue code for the city, else exactly 4 digits |
+| gps_coordinates | string | yes | max 255; `"lat,lng"` inside Region III, resolving to the same province, city and barangay |
+| farm_size | decimal | yes | ≥ 0, max 14 digits, 2 decimals |
+| farm_size_unit | string | no | `hectare` (default), `square_meter`, `square_yard`; result must be 0.1–1000 ha |
+
+Country is always set to `Philippines`. `street_address` is stored as `"<house_number> <street>"`.
+- **Response:** `201` farm object.
+- **Errors:** `400` validation, `{"farm_size": ["Farm size must be between 0.1 and 1000 hectares."]}`, `{"address": ["<message>"]}` (e.g. "The pin is outside Region III.", "The postal code for X is NNNN."); `401`; `429`.
+
+---
+
+### Crops and photos
+
+#### GET /api/farmers/crop-types/
+Lists all crop types (for the listing form).
+- **Auth:** Farmer JWT (Bearer)
+- **Response:** `200` `[{"crop_type_id": 1, "crop_name": "Rice"}]`, sorted by name. Not paginated.
+- **Errors:** `401`.
+
+#### GET /api/farmers/crops/
+Lists the farmer's crops on non-deleted farms (by `crop_id`).
+- **Auth:** Farmer JWT (Bearer)
+- **Response:** `200`, paginated (opt-in). Decimals are **numbers**.
+```json
+[{"crop_id": 7, "farm_id": 3, "crop_type_id": 1, "crop_name": "Rice", "batch_number": "B-01",
+  "available_stock_kg": 120.0, "price_per_kg": 45.5, "image_url": "https://... or null"}]
+```
+`image_url` is a 5-minute presigned R2 link when a photo was uploaded, otherwise the legacy stored URL, otherwise `null`.
+- **Errors:** `400` bad pagination; `401`.
+
+#### PUT /api/farmers/v2/farms/{farm_id}/photo/
+Sets (or replaces) the farm photo from an uploaded image (step 3 of the flow; slot purpose `farm_photo`).
+- **Auth:** Farmer JWT (Bearer)
+- **Throttle:** `farmer_photo`
+- **Request (JSON):** `upload_token` (string, required) — from a `v2/uploads/` slot with purpose `farm_photo` issued to this farmer.
+- **Response:** `200` `{"photo_url": "https://..."}`. The previous photo is deleted.
+- **Errors:** `400` `{"upload_token": ["<submit error>"]}` (wrong purpose or another farmer's token gives "Upload token is invalid or expired."); `401`; `404` `"Active farm not found for this farmer."`; `503` `"Photo storage is not available. Try again later."`; `429`.
+
+#### DELETE /api/farmers/v2/farms/{farm_id}/photo/
+Removes the farm photo.
+- **Auth:** Farmer JWT (Bearer)
+- **Throttle:** `farmer_photo`
+- **Response:** `204` (also when there was no photo).
+- **Errors:** `401`; `404`; `429`.
+
+#### PUT /api/farmers/v2/crops/{crop_id}/photo/
+Sets (or replaces) a crop's main photo (slot purpose `crop_photo`). Same request, response and errors as the farm photo; `404` is `"Active crop not found for this farmer."`.
+- **Auth:** Farmer JWT (Bearer)
+- **Throttle:** `farmer_photo`
+
+#### DELETE /api/farmers/v2/crops/{crop_id}/photo/
+Removes the crop's uploaded photo. `204`; `401`; `404`; `429`.
+- **Auth:** Farmer JWT (Bearer)
+- **Throttle:** `farmer_photo`
+
+#### GET /api/farmers/v2/crops/{crop_id}/stage-photos/
+Lists the crop's growth-stage photos, ordered by `taken_on` then `photo_id`.
+- **Auth:** Farmer JWT (Bearer)
+- **Throttle:** `farmer_photo`
+- **Query:** `stage` (optional filter; an unknown value just returns `[]`).
+- **Response:** `200`, not paginated.
+```json
+[{"photo_id": 4, "stage": "planting", "stage_label": "Planting", "taken_on": "2026-11-02",
+  "caption": "", "photo_url": "https://... or null"}]
+```
+- **Errors:** `401`; `404` `"Active crop not found for this farmer."`; `429`.
+
+#### POST /api/farmers/v2/crops/{crop_id}/stage-photos/
+Adds a stage photo (slot purpose `stage_photo`).
+- **Auth:** Farmer JWT (Bearer)
+- **Throttle:** `farmer_photo`
+- **Request (JSON):**
+
+| field | type | required | rules |
+|---|---|---|---|
+| upload_token | string | yes | `stage_photo` slot issued to this farmer |
+| stage | string | yes | `land_preparation`, `planting`, `growing`, `harvesting`, `packing` |
+| taken_on | date | yes | not in the future |
+| caption | string | no | max 255 |
+
+- **Response:** `201` one stage photo object.
+- **Errors:** `400` validation, `{"stage": ["A crop can have at most 10 photos per stage."]}`, `{"upload_token": [...]}`; `401`; `404`; `503`; `429`.
+
+#### DELETE /api/farmers/v2/crops/{crop_id}/stage-photos/{photo_id}/
+Deletes one stage photo.
+- **Auth:** Farmer JWT (Bearer)
+- **Throttle:** `farmer_photo`
+- **Response:** `204`.
+- **Errors:** `401`; `404` `"Active crop not found for this farmer."` / `"Photo not found for this crop."`; `429`.
+
+---
+
+### Uploads
+
+#### POST /api/farmers/v2/uploads/
+Step 1 for farm, crop and stage photos: returns a presigned slot bound to the signed-in farmer.
+- **Auth:** Farmer JWT (Bearer)
+- **Throttle:** `farmer_photo` (120/hour per user)
+- **Request (JSON):**
+
+| field | type | required | rules |
+|---|---|---|---|
+| purpose | string | yes | `farm_photo`, `crop_photo`, `stage_photo` |
+| content_type | string | yes | `image/jpeg`, `image/png`, `image/webp` |
+| size | integer | yes | ≥ 1, ≤ 5 MB |
+
+- **Response:** `200`
+```json
+{"purpose": "crop_photo", "upload_url": "https://...", "upload_headers": {"Content-Type": "image/png"},
+ "upload_token": "<signed>", "expires_in": 600, "max_bytes": 5242880}
+```
+Then PUT the file and send `upload_token` to the matching photo endpoint. The token only works for that purpose and that farmer.
+- **Errors:** `400` validation or `{"detail": ["<slot error>"]}` (note: a list here); `401`; `503` `"Photo storage is not available. Try again later."`; `429`.
+
+---
+
+### Listings, calendars, expenses and pricing
+
+Listing object (hand-built; decimals are **numbers**):
+```json
+{"listing_id": 11, "farm_id": 3, "crop_id": 7, "crop_type_id": 1, "crop_name": "Rice",
+ "batch_number": "B-01", "title": "Fresh rice", "available_stock_kg": 120.0, "price_per_kg": 45.5,
+ "is_active": true, "calendar_id": 20, "image_url": "https://... or null"}
+```
+`available_stock_kg` is the crop's stock; `price_per_kg` is the listing price. Only listings whose crop and farm are not deleted are visible; others give `404`.
+
+#### GET /api/farmers/listings/
+Lists the farmer's listings (by `listing_id`).
+- **Auth:** Farmer JWT (Bearer)
+- **Response:** `200` array of listing objects. Paginated (opt-in).
+- **Errors:** `400` bad pagination; `401`.
+
+#### POST /api/farmers/listings/
+Creates a listing, either for an existing crop or for a new crop.
+- **Auth:** Farmer JWT (Bearer)
+- **Request (JSON):**
+
+| field | type | required | rules |
+|---|---|---|---|
+| title | string | yes | max 255 |
+| price_per_kg | decimal | yes | ≥ 0, max 12 digits, 2 decimals |
+| is_active | boolean | yes | |
+| batch_number | string | no | max 255, blank allowed |
+| crop_id | integer | mode A | existing crop of yours (≥ 1). Must not be sent with `farm_id`/`crop_type_id` or `available_stock_kg` |
+| farm_id, crop_type_id | integer | mode B | both required when `crop_id` is absent |
+| available_stock_kg | decimal | mode B: yes | ≥ 0, max 12 digits, 2 decimals |
+
+Mode A copies the crop's latest calendar (or makes an empty one) and does not change the crop's own price. Mode B creates a crop with the given stock and price, plus an empty calendar.
+- **Response:** `201` listing object.
+- **Errors:** `400` `{"non_field_errors": ["Choose an existing crop or a farm and crop type, not both."]}`, `"Update existing crop stock separately after creating the listing."`, `"Provide an existing crop ID, or both a farm ID and crop type ID."`, `{"available_stock_kg": ["Enter available stock for the new crop."]}`, `{"crop_id": ["This crop has no crop type and cannot be listed."]}`; `401`; `404` crop, farm or crop type not found.
+
+#### PATCH /api/farmers/listings/{listing_id}/
+Partially updates a listing and its crop.
+- **Auth:** Farmer JWT (Bearer)
+- **Request (JSON, all optional):** `title` (max 255), `batch_number` (max 255, blank ok; sets the crop's batch), `available_stock_kg` (decimal ≥ 0; sets the crop's stock), `price_per_kg` (decimal ≥ 0; sets both the listing and crop price), `is_active` (boolean). Unknown fields are ignored; an empty body returns `200` unchanged.
+- **Response:** `200` listing object.
+- **Errors:** `400`; `401`; `404`.
+
+#### GET /api/farmers/listings/{listing_id}/calendar/
+Returns the listing's crop calendar.
+- **Auth:** Farmer JWT (Bearer)
+- **Response:** `200` (decimals are **strings**; when the listing has no calendar every field, including `calendar_id`, is `null`):
+```json
+{"calendar_id": 20, "land_preparation_start": "2026-10-01", "land_preparation_end": "2026-10-10",
+ "planting_start": null, "planting_end": null, "harvesting_start": null, "harvesting_end": null,
+ "packing_duration_days": 2, "expected_quantity_kg": "500.00", "actual_harvested_kg": null,
+ "preorder_lead_time_days": 7, "delivery_date": null}
+```
+- **Errors:** `400` `{"calendar": ["The listing calendar does not belong to its crop."]}` (data inconsistency); `401`; `404`.
+
+#### PATCH /api/farmers/listings/{listing_id}/calendar/
+Updates calendar fields; creates the calendar if missing.
+- **Auth:** Farmer JWT (Bearer)
+- **Request (JSON, at least one field):**
+
+| field | type | rules |
+|---|---|---|
+| land_preparation_start/_end, planting_start/_end, harvesting_start/_end | date/null | per stage, end must not be before start (checked against stored values too) |
+| delivery_date | date/null | |
+| packing_duration_days, preorder_lead_time_days | integer/null | 0–32767 |
+| expected_quantity_kg, actual_harvested_kg | decimal/null | ≥ 0, max 12 digits, 2 decimals |
+
+If the calendar is shared with another listing or already used by order items, the server copies it first and links this listing to the copy, so **`calendar_id` in the response may change**.
+- **Response:** `200` calendar object.
+- **Errors:** `400` `["Provide at least one schedule field."]` (bare list), `{"<stage>_end": ["The end date must not be before the start date."]}`, field validation; `401`; `404`.
+
+#### GET /api/farmers/listings/{listing_id}/expenses/
+Lists the listing's operating expenses (by `expense_id`).
+- **Auth:** Farmer JWT (Bearer)
+- **Response:** `200` `[{"expense_id": 1, "tag": "Fertilizer", "amount": "1500.00", "expense_date": "2026-11-01"}]` (`amount` is a string). Not paginated.
+- **Errors:** `401`; `404`.
+
+#### POST /api/farmers/listings/{listing_id}/expenses/
+Adds an operating expense.
+- **Auth:** Farmer JWT (Bearer)
+- **Request (JSON):** `tag` (string, required, max 255), `amount` (decimal, required, ≥ 0, max 12 digits, 2 decimals), `expense_date` (date, optional, nullable).
+- **Response:** `201` expense object.
+- **Errors:** `400`; `401`; `404`.
+
+#### PATCH /api/farmers/listings/{listing_id}/expenses/{expense_id}/
+Partially updates an expense (same fields as POST, all optional).
+- **Auth:** Farmer JWT (Bearer)
+- **Response:** `200` expense object.
+- **Errors:** `400`; `401`; `404` (expense not on this listing or listing not yours).
+
+#### DELETE /api/farmers/listings/{listing_id}/expenses/{expense_id}/
+Deletes an expense.
+- **Auth:** Farmer JWT (Bearer)
+- **Response:** `204`.
+- **Errors:** `401`; `404`.
+
+#### GET /api/farmers/listings/{listing_id}/pricing/
+Returns the suggested price: total expenses ÷ calendar `expected_quantity_kg` + markup, rounded half-up to 2 decimals.
+- **Auth:** Farmer JWT (Bearer)
+- **Response:** `200` (all amounts are **strings** or `null`):
+```json
+{"listing_id": 11, "markup_per_kg": "5.00", "total_expenses": "1500.00", "expected_quantity_kg": "500.00",
+ "suggested_price_per_kg": "8.00", "unavailable_reason": null}
+```
+`unavailable_reason` is `"no_expenses"` (no expenses), `"missing_quantity"` (no calendar, or quantity null or ≤ 0) or `null`; `suggested_price_per_kg` is `null` when a reason is set. The suggestion is not applied to the listing.
+- **Errors:** `400` `{"calendar": [...]}` (data inconsistency); `401`; `404`.
+
+#### PATCH /api/farmers/listings/{listing_id}/pricing/
+Sets the listing's markup per kg.
+- **Auth:** Farmer JWT (Bearer)
+- **Request (JSON):** `markup_per_kg` (decimal, required, ≥ 0, max 12 digits, 2 decimals).
+- **Response:** `200` pricing object as in GET.
+- **Errors:** `400`; `401`; `404`.
+
+---
+
+### Orders
+
+#### GET /api/farmers/orders/
+Lists non-deleted orders whose reservation is for one of the farmer's crops, newest first.
+- **Auth:** Farmer JWT (Bearer)
+- **Response:** `200`, paginated (opt-in). Decimals are **numbers**.
+```json
+[{"order_id": 30, "total_payment": 2275.0, "delivery_date": "2026-12-10", "order_status": 1,
+  "reservation_status": "...", "created_at": "2026-12-01T09:00:00Z",
+  "delivery_company_id": null, "trip_id": null, "crop_name": "Rice", "farm_name": "North field",
+  "farmer_id": 12, "buyer_id": 40, "delivery_manager_id": null,
+  "items": [{"calendar_id": 20, "quantity_kg": 50.0, "price_per_kg": 45.5}],
+  "crop_id": 7, "delivery_status": "not_assigned"}]
+```
+`order_status` is an integer enum ID (values not defined in this module). `reservation_status` is the reservation's status string. `delivery_status` is `not_assigned`, `awaiting_trip`, `planned`, `in_transit`, `completed` or `unknown`. `delivery_manager_id` is set only when the assigned company's user is verified and not deleted.
+- **Errors:** `400` bad pagination; `401`.
+
+---
+
+### Conversations and notifications
+
+- `conversations/…` (7 routes, Farmer JWT) — see [Conversations](#conversations-all-roles).
+- `notifications/…` (4 routes, Farmer JWT) — see [Notifications](#notifications-all-roles).
+
+---
+
+### Mock buyers (feature flag)
+
+Test helpers that let a farmer chat with fake buyers. Every route returns `404` (before authentication) unless the `ENABLE_MOCK_BUYERS` environment flag is on. Responses are sent with no-cache headers.
+
+#### GET /api/farmers/mock-buyers/
+Lists the farmer's mock buyers.
+- **Auth:** Farmer JWT (Bearer)
+- **Response:** `200` `[{"id": 2, "buyer_id": 55, "name": "Test buyer", "deleting": false}]`. Not paginated. `deleting: true` means a delete started but did not finish; retry the delete.
+- **Errors:** `401`; `404` flag off.
+
+#### POST /api/farmers/mock-buyers/
+Creates a verified fake bulk-buyer account and a conversation with it.
+- **Auth:** Farmer JWT (Bearer)
+- **Request (JSON):** `name` (string, required, max 100).
+- **Response:** `201` `{"id": 2, "conversation": { ...conversation object, see [Conversations](#conversations-all-roles)... }}`
+- **Errors:** `400`; `401`; `404` flag off; `503` `"Buyer role is not configured."`.
+
+#### DELETE /api/farmers/mock-buyers/{mock_id}/
+Deletes a mock buyer, its conversations and their message images.
+- **Auth:** Farmer JWT (Bearer)
+- **Response:** `204`.
+- **Errors:** `401`; `404` (not yours, or flag off); `409` `"Cannot delete this mock buyer; contact support."` (it has a conversation with someone else); `503` `"Could not delete the images. Retry deleting this mock buyer."`.
+
+#### POST /api/farmers/mock-buyers/{mock_id}/replies/{message_id}/
+Gets the mock buyer's canned reply to one of the farmer's messages in their conversation.
+- **Auth:** Farmer JWT (Bearer)
+- **Request:** no body.
+- **Response:** `201` message object (see [Conversations](#conversations-all-roles)) the first time; `200` with the same reply on later calls (idempotent). The reply text is a random pick from five fixed questions.
+- **Errors:** `401`; `403` `"Messaging is unavailable."` (blocked); `404` (mock buyer not yours or being deleted, conversation missing, or message not sent by you in it; or flag off); `409` `"The reply is not ready yet."` (less than 10 seconds since the message was sent — retry).
+
+---
+
+### Staff administration
+
+All staff endpoints use **Staff session** auth (see conventions); POST needs CSRF. None are paginated.
+
+#### GET /api/farmers/admin/code-requests/
+Lists farmer code requests, oldest first.
+- **Auth:** Staff session + permission `farmers.view_farmer_code_requests`
+- **Query:** `status` (optional): `pending_review`, `approved`, `rejected`, `code_issued`, `mailed`, `completed`, `expired`.
+- **Response:** `200`
+```json
+[{"request_id": 41, "purpose": "verification", "status": "pending_review",
+  "requested_at": "...", "reviewed_at": null, "review_reason": "", "code_issued_at": null,
+  "code_expires_at": null, "mailed_at": null,
+  "farmer": {"user_id": 12, "username": "juan", "first_name": "Juan", "last_name": "Cruz", "phone_number": "+639171234567"}}]
+```
+- **Errors:** `400` `{"status": ["Select a valid request status."]}`; `403`.
+
+#### GET /api/farmers/admin/code-requests/{request_id}/
+Full detail of one request, with the farmer's documents and audit events.
+- **Auth:** Staff session + permission `farmers.view_farmer_applications`
+- **Response:** `200` — the list fields plus `reviewed_by`, `issued_by`, `mailed_by` (staff user IDs or `null`); `farmer` adds `middle_name`, `is_verified` (boolean) and `documents` (`[{"doc_id", "doc_title", "file_url", "verification_status"}]`, non-deleted only); `audit_events` is `[{"action", "reason", "created_at", "staff_user_id"}]`.
+- **Errors:** `403`; `404`.
+
+#### POST /api/farmers/admin/code-requests/{request_id}/review/
+Approves or rejects a pending request; notifies the farmer.
+- **Auth:** Staff session + permission `farmers.review_farmer_code_requests`
+- **Request (JSON):** `decision` (`approve` or `reject`, case-insensitive), `reason` (string; required for `reject`).
+- **Response:** `200` `{"request_id": 41, "status": "approved"}`
+- **Errors:** `400` `"Choose approve or reject."` / `"A reason is required when rejecting a request."`; `403`; `404` `"Request not found."`; `409` `"Only pending requests can be reviewed."`.
+
+#### POST /api/farmers/admin/code-requests/{request_id}/issue-code/
+Generates the 8-character code for an approved request (valid 14 days). The plain code is returned only here, to be mailed to the farmer.
+- **Auth:** Staff session + permission `farmers.issue_farmer_codes`
+- **Request:** no body.
+- **Response:** `200`, header `Cache-Control: no-store`:
+```json
+{"request_id": 41, "status": "code_issued", "code": "K7P2QW9M", "expires_at": "2026-12-22T08:00:00Z"}
+```
+- **Errors:** `403`; `404` `"Request not found."`; `409` `"Only approved requests can receive a code."`, `"The farmer has unanswered document requests. They must submit the documents or the requests must be revoked."` (verification only), `"The farmer account is not eligible for this code."`.
+
+#### POST /api/farmers/admin/code-requests/{request_id}/mark-mailed/
+Records that the code was mailed; only after this can the farmer use it.
+- **Auth:** Staff session + permission `farmers.issue_farmer_codes`
+- **Request:** no body.
+- **Response:** `200` `{"request_id": 41, "status": "mailed"}`
+- **Errors:** `403`; `404`; `409` `"Only issued codes can be marked as mailed."`, `"The code has expired; issue a new code request."` (the request is also set to `expired`).
+
+#### GET /api/farmers/admin/farmers/{user_id}/document-requests/
+Lists every document request for a farmer (newest first) and the requestable document types.
+- **Auth:** Staff session + permission `farmers.view_farmer_applications`
+- **Response:** `200` (an unknown `user_id` returns empty `results`, not 404):
+```json
+{"results": [{"request_id": 5, "doc_type": 6, "doc_type_label": "National ID", "message": "...",
+              "status": "pending", "requested_at": "...", "submitted_at": null, "revoked_at": null, "revoke_reason": ""}],
+ "document_types": [{"doc_type": 1, "label": "Utility Bills"}]}
+```
+`status` is `pending`, `submitted` or `revoked`. Types offered: Utility Bills, Valid ID, Owner Address, Farm Ownership, Birth Certificate, National ID, NBI Clearance (only those present in the enum table).
+- **Errors:** `403`.
+
+#### POST /api/farmers/admin/farmers/{user_id}/document-requests/
+Requests one or more documents from a farmer; notifies the farmer (in-app and email).
+- **Auth:** Staff session + permission `farmers.request_farmer_documents`
+- **Request (JSON):** `doc_types` (list of `doc_type` IDs from `document_types`, required, non-empty; duplicates collapse), `message` (string, required, explains why).
+- **Response:** `201` `{"results": [<document request>, ...]}` — only newly created ones; types already pending are skipped.
+- **Errors:** `400` `"Provide doc_types as a list."`, `"A message explaining why the documents are needed is required."`, `"Choose valid document types."`, `"Choose at least one document type."`; `403`; `404` `"Farmer not found."`; `409` `"Documents can only be requested from farmer accounts."`, `"Those documents have already been requested from this farmer."`.
+
+#### POST /api/farmers/admin/document-requests/{request_id}/revoke/
+Revokes a pending document request.
+- **Auth:** Staff session + permission `farmers.request_farmer_documents`
+- **Request (JSON):** `reason` (string, required).
+- **Response:** `200` the document request object (status `revoked`).
+- **Errors:** `400` `"A reason is required to revoke a request."`; `403`; `404` `"Document request not found."`; `409` `"Only pending requests can be revoked."`.
+
+#### POST /api/farmers/admin/farmers/{user_id}/verify/
+Manually verifies a farmer without a code.
+- **Auth:** Staff session + permission `farmers.manually_verify_farmer`
+- **Request (JSON):** `reason` (string, required).
+- **Response:** `200` `{"user_id": 12, "is_verified": true}`
+- **Errors:** `400` `"A reason is required for manual verification."`; `403`; `404` `"Farmer not found."`; `409` `"Only farmer accounts can be manually verified."`, `"The farmer is already verified."`, the unanswered-document-requests message.
+
+---
+
+### Legacy aliases (/api/)
+
+Mounted from `shared/api_urls.py`; same view functions as the farmer routes, so contracts and throttle counters are shared.
+
+#### POST /api/register/
+Alias of `POST /api/farmers/register/` (V1 registration). **Throttle:** `register_ip`.
+
+#### POST /api/verify-code/
+Alias of `POST /api/farmers/verify-code/`. **Throttle:** `code_ip` + `code_account`.
+
+---
+
+## Buyer API (`/api/businesses/`)
+
+### Account and tokens
+
+#### POST /api/businesses/login/
+Exchange a username and password for a token pair.
+- **Auth:** None
+- **Throttle:** `login_ip`, `login_account`
+- **Request:**
+
+| field | type | required | rules |
+|---|---|---|---|
+| username | string | yes | max 150 |
+| password | string | yes | whitespace is not trimmed |
+
+- **Response:** 200 `{"access": "<jwt>", "refresh": "<jwt>"}`
+- **Errors:** 400 missing fields. 401 `{"detail": "Invalid username or password."}` (unknown or deleted user, or wrong password). 403 `{"detail": "This account cannot log in here."}` (the account is not verified yet, or it is not a `Bulk_Buyer`).
+
+#### POST /api/businesses/token/refresh/
+Rotate a refresh token: you get a new access token and a new refresh token, and the old refresh token is blacklisted.
+- **Auth:** None (the refresh token is in the body)
+- **Throttle:** `refresh_ip`
+- **Request:** `refresh` (string, required)
+- **Response:** 200 `{"access": "<jwt>", "refresh": "<jwt>"}`. The new refresh token gets a fresh 7-day expiry, so the session slides forward with use.
+- **Errors:** 400 when `refresh` is missing. 401 `{"detail": "A valid refresh token is required."}`: the token is invalid, expired or already used/blacklisted, the account is no longer a verified, non-deleted buyer, or the password changed since the token was issued. Store the new refresh token immediately: reusing the old one gives 401.
+
+#### POST /api/businesses/logout/
+Revoke one refresh token (normally this device's).
+- **Auth:** Buyer JWT (Bearer)
+- **Throttle:** none
+- **Request:** `refresh` (string, required)
+- **Response:** 204, no body. The access token stays valid until it expires (at most 15 minutes).
+- **Errors:** 400 `{"detail": "A valid refresh token is required."}` (malformed, expired or already blacklisted). 403 `{"detail": "Token belongs to another account."}`. 401 auth.
+
+#### GET /api/businesses/me/
+The signed-in buyer's profile.
+- **Auth:** Buyer JWT (Bearer)
+- **Response:** 200
+```json
+{"user_id": 42, "username": "acme", "first_name": "Ana", "middle_name": null,
+ "last_name": "Cruz", "phone_number": "+639171234567",
+ "organization": {"business_id": 7, "business_name": "Acme Foods"}}
+```
+`phone_number` is the account's first phone row, or null. `organization` is the first non-deleted `BULK_BUYERS` row, or null.
+
+#### PATCH /api/businesses/me/
+Partly update the profile and/or change the password.
+- **Auth:** Buyer JWT (Bearer)
+- **Request** (every field is optional; omitted fields stay as they are):
+
+| field | type | required | rules |
+|---|---|---|---|
+| username | string | no | max 150, not blank, must be unique |
+| first_name | string | no | max 255, not blank |
+| middle_name | string/null | no | max 255, blank or null allowed |
+| last_name | string | no | max 255, not blank |
+| new_password | string | no | write-only, not trimmed. Must pass Django's validators (similarity to user attributes, minimum length 8, common-password list, not all digits) |
+
+`user_id`, `phone_number` and `organization` are read-only and ignored if sent. There is no current-password check: the bearer token is enough.
+- **Response:** 200 with the same shape as GET. If `new_password` was set, the body also contains `"access"` and `"refresh"`: every earlier token (including the one used for this request) stops working, so replace them.
+- **Errors:** 400 `{"username": ["This username is already in use."]}` or a validator message. 409 with the same username body when a concurrent request takes the name first (IntegrityError). 401 auth.
+
+### Registration (V1 and V2) and reapply
+
+New accounts start with `is_verified = 0` and an `AccountCodeRequest` (`kind = "businesses"`, status `pending_review`). Staff review the request and mail a verification code. The user enters it through `verify-code/`, then logs in.
+
+Common nested **address object** (`AddressInputSerializer`):
+
+| field | type | required | rules |
+|---|---|---|---|
+| street_address | string | yes | max 255 |
+| barangay | string | yes | max 255 |
+| municipality_city | string | yes | max 255 |
+| province | string | yes | max 255 |
+| postal_code | string | yes | max 20 |
+| country | string | no | max 255, default `"Philippines"` |
+| gps_coordinates | string | no (V1) / **yes (V2)** | max 255 |
+
+#### POST /api/businesses/register/
+Legacy (V1) registration. Documents are sent as URLs that the client already hosts.
+- **Auth:** None
+- **Throttle:** `register_ip`
+- **Request:**
+
+| field | type | required | rules |
+|---|---|---|---|
+| username | string | yes | max 150, unique |
+| password | string | yes | **no strength validation in V1** |
+| first_name / last_name | string | yes | max 255 |
+| middle_name | string | no | max 255, blank allowed |
+| date_of_birth | date | yes | `YYYY-MM-DD` |
+| phone_number | string | yes | max 255. A PH mobile is stored as `+639XXXXXXXXX`; other input is stored trimmed |
+| business_name | string | yes | max 255 |
+| role | string | yes in practice | must be exactly `"Bulk_Buyer"` (`validate()` rejects a missing value) |
+| personal_address | address | yes | see above |
+| business_address | address | yes | see above |
+| documents | list of `{type, url}` | yes | `type` max 100 (lower-cased, spaces become `_`), `url` max 500. Must include all of `birth_certificate`, `business_utility_bill`, `business_permit`, `national_id` |
+
+- **Response:** 201 with an **empty body**.
+- **Errors:** 400 validation (`{"role": ["Must be Bulk_Buyer."]}`, `{"documents": ["Provide all required document types and URLs."]}`, or `{"role": ["This role is not configured."]}` when the role enum is missing). 409 `{"username": ["This username is already in use."]}` or `{"non_field_errors": ["Registration conflicts with an existing record."]}`. 429.
+
+#### POST /api/businesses/v2/register/upload-urls/
+Step 1 of V2: get one presigned R2 PUT slot per document.
+- **Auth:** None
+- **Throttle:** `buyer_upload_v2` (60/hour per IP)
+- **Request:** `files`: a non-empty list of at most 4 items, each document type at most once.
+
+| field | type | required | rules |
+|---|---|---|---|
+| files[].doc_type | string | yes | `birth_certificate`, `business_utility_bill`, `business_permit` or `national_id` |
+| files[].content_type | string | yes | `image/jpeg`, `image/png` or `application/pdf` |
+| files[].size | int | yes | bytes, 1 to 10 MB (10485760) |
+
+- **Response:** 200
+```json
+{"uploads": [{"doc_type": "national_id", "upload_url": "https://…", "upload_headers": {"Content-Type": "image/jpeg"},
+  "upload_token": "…", "expires_in": 600, "max_bytes": 10485760}]}
+```
+Then `PUT` the file bytes to `upload_url` with the `upload_headers`. The URL is valid for 600 s and is signed for the exact `Content-Length = size`. The `upload_token` is valid for 1 hour.
+- **Errors:** 400 validation, `{"files": ["Send each document type only once."]}`, or `{"detail": "Only JPG, PNG or PDF files are allowed."}` / `"Files must be 10 MB or smaller."`. 503 `{"detail": "Document storage is unavailable."}` (R2 not configured). 429.
+
+#### POST /api/businesses/v2/register/
+Step 2 of V2: create the account from the form plus the 4 upload tokens.
+- **Auth:** None
+- **Throttle:** `buyer_register_v2` (20/hour per IP)
+- **Request:** the same fields as V1, with these differences:
+
+| field | type | required | rules |
+|---|---|---|---|
+| documents | — | — | not used (ignored) |
+| uploads | list of strings | yes | exactly 4 `upload_token`s, one per required document type, all distinct |
+| password | string | yes | max 128, not trimmed, must pass Django's password validators |
+| password_confirm | string | yes | must equal `password` |
+| role | string | yes in practice | `"Bulk_Buyer"` |
+| personal_address / business_address | address | yes | also checked against the Region III catalogue: `gps_coordinates` required (the pin), country Philippines, valid province/city/barangay, postal code must match the city (or be 4 digits when unknown) |
+
+- **Response:** 201 `{"user_id": 42}`
+- **Errors:** 400 field errors, including `{"password_confirm": ["The passwords do not match."]}`, an address message under `personal_address` / `business_address`, `{"uploads": ["Upload token is invalid or expired."]}` or `["Upload one file for each required document."]`, and verification failures such as `{"uploads": ["A document was not uploaded. Upload it again."]}`, `"Uploaded file size does not match."`, `"Uploaded file type does not match."`, `"An uploaded file does not match its file type."`, `"The uploaded file changed. Upload it again."`. 409 `{"username": ["This username is already in use."]}` or `{"detail": "Registration conflicts with an existing record."}` (this includes reusing an upload token that was already claimed). 503 `{"detail": "Buyer role is not configured."}` or `{"detail": "Document storage is unavailable."}`. 429.
+
+#### POST /api/businesses/v2/reapply/
+After staff **reject** an application and the rejected documents are purged, submit 4 new documents and reopen review.
+- **Auth:** None (username and password in the body)
+- **Throttle:** `buyer_register_v2`, `login_account`
+- **Request:**
+
+| field | type | required | rules |
+|---|---|---|---|
+| username | string | yes | max 150 |
+| password | string | yes | not trimmed |
+| uploads | list of strings | yes | exactly 4 tokens from `v2/register/upload-urls/`, one per document type |
+
+- **Response:** 201 `{"detail": "Replacement documents submitted for review."}`. The old documents are soft-deleted and a new `pending_review` code request is created.
+- **Errors:** 400 upload-token or verification errors (same messages as V2 register, under `uploads`). 401 `{"detail": "Invalid username or password."}`. 409 `{"detail": "This account cannot submit replacement documents."}` when the account is already verified, its latest request is not `rejected`, or its documents have not been purged (some active required document is still on file). 409 `{"detail": "A document upload was already used."}`. 503 role not configured / storage unavailable. 429.
+
+### Verification and code requests
+
+#### POST /api/businesses/verify-code/
+Enter the code staff mailed. On success the account becomes verified and can log in.
+- **Auth:** None
+- **Throttle:** `code_ip`, `code_account`
+- **Request:** `phone_number` (string; any PH spelling is matched), `verification_code` (string). Both are trimmed. Missing values just give `valid: false`.
+- **Response:** **always 200** `{"valid": true|false}`. True only when a buyer with that phone has a `mailed` code request whose code has not expired (codes live 14 days) and the code matches. Accounts created before the review workflow (with no code requests) are checked against their legacy plain code. Success marks the phones verified, completes the request and sends an `account.verified` notification.
+- **Errors:** 429 only.
+
+#### POST /api/businesses/code-requests/
+Ask for a new verification code, for example after the previous one expired.
+- **Auth:** None (credentials in the body)
+- **Throttle:** `code_ip`, `login_account`
+- **Request:** `username` (string, max 150), `password` (string)
+- **Response:** **always 202** `{"detail": "If the account is eligible, the request will be reviewed."}`. The response never reveals whether anything happened. A new request is created only when the credentials match an unverified buyer that already has at least one code request, has no purged documents (otherwise use `v2/reapply/`), and has no request in progress (`pending_review` / `approved`, or an issued or mailed code that has not expired; an expired one is marked `expired` and replaced).
+- **Errors:** 400 missing fields. 429.
+
+### Marketplace
+
+#### GET /api/businesses/listings/
+The marketplace listings that are available now, ordered by `listing_id`.
+- **Auth:** Buyer JWT (Bearer)
+- **Pagination:** opt-in `?limit=&offset=`
+- **Filter (server side):** the listing is active, the crop and farm exist and are not deleted, the crop has stock > 0 and has not expired, the price is ≥ 0, and the listing's calendar belongs to the same crop.
+- **Response:** 200 `[listing, ...]`
+```json
+{"listing_id": 5, "title": "Fresh tomatoes", "crop_name": "Tomato", "farm_name": "Green Acres",
+ "farmer_id": 12, "calendar_id": 9, "price_per_kg": 45.5, "available_stock_kg": 120.0,
+ "image_url": "https://… (presigned, ~5 min) | legacy url | null",
+ "stage_photos": [{"stage": "planting", "stage_label": "Planting", "taken_on": "2026-10-01",
+                   "caption": "", "photo_url": "https://…|null"}]}
+```
+`farmer_id` is null unless the farmer is a verified, non-deleted `Farmer`. Use it as `recipient_id` to start a conversation. `stage` is one of `land_preparation`, `planting`, `growing`, `harvesting`, `packing`. Photo URLs expire after 300 s and are null when R2 is not configured.
+
+#### GET /api/businesses/delivery-companies/
+Logistics companies that can be chosen for an order, ordered by id.
+- **Auth:** Buyer JWT (Bearer)
+- **Response:** 200 (plain array, not paginated) `[{"company_id": 3, "business_name": "FastHaul", "manager_id": 77}]`. A company is listed only if its manager is a verified, non-deleted `Logistics_Manager`. `manager_id` can be used as a conversation `recipient_id`.
+- **Errors:** 503 `{"detail": "Logistics role is not configured."}`.
+
+### Orders
+
+**Order object** (`order_data`), returned by every order endpoint:
+```json
+{"order_id": 101, "total_payment": 455.0, "delivery_date": "2026-12-20", "order_status": null,
+ "reservation_status": "reserved", "created_at": "2026-12-08T03:12:00Z",
+ "delivery_company_id": 3, "trip_id": null, "crop_name": "Tomato", "farm_name": "Green Acres",
+ "farmer_id": 12, "buyer_id": 42, "delivery_manager_id": 77,
+ "items": [{"calendar_id": 9, "quantity_kg": 10.0, "price_per_kg": 45.5}]}
+```
+- `reservation_status` is `reserved`, `cancelled` or `delivered` (it becomes `delivered` when the logistics trip is completed). It is the field to use for order state.
+- `order_status` is a legacy integer column. No code in this API sets it, so expect `null`.
+- `delivery_company_id` / `trip_id` are null when no company was chosen or no trip has been planned yet. `delivery_manager_id` is null unless the company's manager is verified and not deleted.
+- `total_payment` = `quantity_kg × price_per_kg`, rounded half-up to 2 decimal places. Each order has exactly one item.
+
+**Order input fields** (shared by V1 and V2):
+
+| field | type | required | rules |
+|---|---|---|---|
+| listing_id | int | yes | ≥ 1. Must be an available listing (see Listings) |
+| quantity_kg | decimal | yes | max 12 digits, 2 decimal places, ≥ 0.01, ≤ the crop's available stock |
+| delivery_date | date/null | no | `YYYY-MM-DD`, not before today (server local date) |
+| delivery_company_id | int/null | no | ≥ 1. See requirements below |
+
+**`delivery_company_id` requirements:** when it is set, the company must be in the `delivery-companies/` list (not deleted, with a verified, non-deleted logistics manager); otherwise 400 `{"delivery_company_id": ["Company is not available."]}`. The buyer must also have a non-deleted business with an address, and the listing's calendar must have a pickup address; otherwise 400 `{"delivery_company_id": ["Pickup and business addresses are required."]}`. The buyer's business address becomes the delivery destination, and the company gets a delivery assignment plus a `delivery.assigned` notification. When the field is omitted or null, the order has no destination and no company.
+
+**Placing an order** reserves stock immediately: the crop's `available_stock_kg` drops by `quantity_kg`. The farmer gets an `order.placed` notification.
+
+#### GET /api/businesses/orders/
+The buyer's orders, newest first (`-order_id`). Soft-deleted orders and orders without a reservation are excluded.
+- **Auth:** Buyer JWT (Bearer)
+- **Pagination:** opt-in `?limit=&offset=`
+- **Response:** 200 `[order, ...]` or a paginated envelope.
+
+#### GET /api/businesses/v2/orders/
+Identical to `GET orders/` (`OrdersV2View` inherits it).
+
+#### POST /api/businesses/orders/
+Place an order (V1, **no idempotency**: a retried request can create a duplicate order).
+- **Auth:** Buyer JWT (Bearer)
+- **Request:** order input fields (above).
+- **Response:** 201 order object.
+- **Errors:** 400 `{"listing_id": ["Listing is not available."]}`, `{"quantity_kg": ["Requested stock is unavailable."]}`, `{"quantity_kg": ["Order total is too large."]}` (total ≥ 10,000,000,000), `{"delivery_date": ["Delivery date cannot be in the past."]}`, the two `delivery_company_id` errors, or field validation. 503 `{"detail": "Logistics role is not configured."}` (only when `delivery_company_id` is set). 401.
+
+#### POST /api/businesses/v2/orders/
+Place an order with retry safety and duplicate-order protection. **New clients should use this endpoint.**
+- **Auth:** Buyer JWT (Bearer)
+- **Request:** the order input fields plus:
+
+| field | type | required | rules |
+|---|---|---|---|
+| idempotency_key | UUID string | yes | generate once per order attempt and reuse it on every retry of that attempt |
+| confirm_repeat | bool | no | default `false`. Send `true` only after the user confirms a repeat order |
+
+- **Idempotency contract:**
+  - Keys are scoped per buyer. The server stores a SHA-256 **fingerprint** of `listing_id`, `quantity_kg` (as a decimal string), `delivery_date` and `delivery_company_id`. `confirm_repeat` is **not** part of the fingerprint.
+  - When the key was already used with the **same** fingerprint, the response is **200** with the *current* state of the original order (it may now be cancelled). No new order is created. This check comes before the past-date, listing, stock and repeat checks, so a late retry still succeeds.
+  - When the key was used with a **different** fingerprint: **409** `{"detail": "This request key was already used for a different order."}`.
+  - Requests from the same buyer are serialized (the buyer row is locked), so concurrent retries cannot create two orders.
+  - The key is stored only when an order is created. A request that fails (400/409/503) can be retried with the same key.
+- **Repeat-order guard** (skipped when `confirm_repeat: true`): when the buyer already has a non-deleted order with a `reserved` reservation for a crop **from the same farm** whose crop type matches (when the new crop has a type, existing crops with the same type or no type match; when it has none, any crop from that farm matches), the response is
+  **409** `{"code": "repeat_order_confirmation_required", "detail": "You may already have an active reservation for this crop from this farm. Confirm to place another order.", "order_ids": [97, 88]}`.
+  Show the user the existing orders, then resend the **same body and the same `idempotency_key`** with `confirm_repeat: true`. This guard runs after the listing check and before the stock check.
+- **Response:** 201 order object (new order), or 200 order object (idempotent replay).
+- **Errors:** the same as V1, plus 400 when `idempotency_key` is missing or not a UUID, and the two 409s above. Tell the 409s apart by `code`: only the repeat-order 409 has it.
+
+#### POST /api/businesses/orders/{order_id}/cancel/
+Cancel the buyer's own order and give the stock back to the crop. Works for V1 and V2 orders.
+- **Auth:** Buyer JWT (Bearer)
+- **Request:** no body.
+- **Rules:** the order must belong to the caller and have a reservation, the reservation must still be `reserved`, and the order must not be on a logistics trip yet (`trip_id` is null). On success the reserved quantity is added back to `available_stock_kg` (even if the crop has since expired), `reservation_status` becomes `cancelled`, and the farmer, plus the logistics manager when a company was assigned, get an `order.cancelled` notification. The delivery assignment is kept, so `delivery_company_id` stays set.
+- **Response:** 200 order object (`reservation_status: "cancelled"`).
+- **Errors:** 404 `{"detail": "Order not found."}` (not yours, or no reservation). 409 `{"detail": "Order cannot be cancelled."}` (already cancelled or delivered). 409 `{"detail": "Order is already assigned to a trip."}`. 409 `{"detail": "Stock cannot be restored automatically."}` (null stock or quantity). 409 `{"detail": "Restored stock would exceed the allowed maximum."}`. The view does not check the order's `deleted_at` (see open questions).
+
+---
+
+---
+
+## Logistics API (`/api/logistics/`)
+
+Routes: `logistics/api_urls.py`. Views: `logistics/views.py` (V1 register, verify-code), `logistics/registration_v2.py` (V2), `logistics/operations.py` (vehicles, deliveries, trips), `shared/account_api.py` (login, refresh, logout, me, code-requests), `shared/account_documents.py` (V2 document logic).
+
+**Logistics-specific notes** (the general [Conventions](#conventions) also apply)
+
+- **Logistics JWT (Bearer):** `Authorization: Bearer <access>`. `LogisticsAuthentication` accepts a token only if its user still exists, is not soft-deleted, has `is_verified = 1`, has role `Logistics_Manager`, and the token's `password_version` claim matches the current password hash. Changing the password (see `PATCH /me/`) invalidates every token already issued for that account. A missing or invalid token gets `401 {"detail": "..."}`.
+- **Token lifetimes** (`SIMPLE_JWT`): access 15 min, refresh 7 days. Refresh rotates, and the old refresh token is blacklisted.
+- **Validation errors** (DRF): `400` with `{"field": ["message"], ...}`. Nested errors are nested, for example `{"vehicle": {"body_type": ["..."]}}`.
+- **Throttles:** an exceeded limit returns `429 {"detail": "Request was throttled. Expected available in N seconds."}` (DRF default). The `*_ip`/`*_account` rates come from `REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]`, each overridable by an env var: `login_ip` 100/h (`THROTTLE_LOGIN_IP`), `login_account` 10/h, `code_ip` 60/h, `code_account` 10/h, `refresh_ip` 600/h, `register_ip` 20/h. Account throttles are keyed on a body field (`username`, or `phone_number` then `username` for `code_account`), lowercased. The V2 scopes `logistics_register_v2` (20/h) and `logistics_upload_v2` (60/h) are hard-coded per IP and env vars cannot change them.
+- **Company scoping:** every operations endpoint (vehicles, deliveries, trips) first loads the caller's non-deleted `LogisticsCompany`. If it has none, the response is `404`. Objects belonging to another company also return `404`.
+- **Opt-in pagination** (`shared/pagination.py`), on the list endpoints marked below. Without `?limit=` the response is a plain JSON array. With `?limit=N` (1–100) and optional `?offset=M` (≥0) the response is `{"count", "limit", "offset", "next", "previous", "results": [...]}`. A bad `limit`/`offset` returns `400 {"limit": "Must be a whole number from 1 to 100."}` / `{"offset": "Must be a whole number of 0 or more."}`.
+- **Number formats in responses:** vehicle capacities come from a DRF `DecimalField` and are **strings** (`"1000.00"`). `quantity_kg` and `weight_utilization_pct` are raw Decimals that DRF's JSON encoder writes as **numbers**. Datetimes are ISO 8601 UTC (`...Z`). Dates are `YYYY-MM-DD`.
+
+**Address object** (`AddressInputSerializer`, used in registration):
+
+| field | type | required | rules |
+|---|---|---|---|
+| street_address | string | yes | max 255 |
+| barangay | string | yes | max 255 |
+| municipality_city | string | yes | max 255 |
+| province | string | yes | max 255 |
+| postal_code | string | yes | max 20 |
+| country | string | no | max 255, defaults to `"Philippines"` |
+| gps_coordinates | string | no (V1) / **yes (V2)** | max 255; `"lat,lng"` |
+
+V2 additionally runs `check_address` (`farmers/web_views.py`) on each address. It requires non-blank `gps_coordinates`. The province, city and barangay must exist in the Region III catalogue and match the pin's point-in-polygon lookup. The country must be Philippines. The postal code must equal the catalogue code for the city, or be 4 digits if the catalogue has none. On failure the response is `400 {"personal_address": ["<message>"]}` (or `company_address`).
+
+**Address output** (deliveries): `{street_address, barangay, municipality_city, province, postal_code, country, gps_coordinates}` or `null`.
+
+### Account and tokens
+
+#### POST /api/logistics/login/
+Exchanges username and password for a JWT pair.
+- **Auth:** None
+- **Throttle:** `login_ip`, `login_account`
+- **Request:**
+
+| field | type | required | rules |
+|---|---|---|---|
+| username | string | yes | max 150 |
+| password | string | yes | not trimmed |
+
+- **Response:** `200 {"access": "<jwt>", "refresh": "<jwt>"}`
+- **Errors:** `400` missing fields. `401 {"detail": "Invalid username or password."}` (also for soft-deleted users). `403 {"detail": "This account cannot log in here."}` when the account is not verified or its role is not `Logistics_Manager`. `429`.
+
+#### POST /api/logistics/token/refresh/
+Rotates a refresh token: the old one is blacklisted and a new pair is returned.
+- **Auth:** None (the refresh token is in the body)
+- **Throttle:** `refresh_ip`
+- **Request:** `refresh` (string, required)
+- **Response:** `200 {"access": "...", "refresh": "..."}`. Store the new refresh token, because the old one no longer works.
+- **Errors:** `400` field missing. `401 {"detail": "A valid refresh token is required."}` for an expired, blacklisted or malformed token, an account that is no longer active/verified/Logistics_Manager, or a password changed since the token was issued. `429`.
+
+#### POST /api/logistics/logout/
+Blacklists the given refresh token.
+- **Auth:** Logistics JWT (Bearer)
+- **Throttle:** none
+- **Request:** `refresh` (string, required)
+- **Response:** `204` (empty)
+- **Errors:** `400 {"detail": "A valid refresh token is required."}`. `401` no or invalid access token. `403 {"detail": "Token belongs to another account."}`.
+
+#### GET /api/logistics/me/
+Returns the caller's profile and company.
+- **Auth:** Logistics JWT (Bearer)
+- **Response:** `200`
+```json
+{"user_id": 12, "username": "acme", "first_name": "Ana", "middle_name": null,
+ "last_name": "Cruz", "phone_number": "+639171234567",
+ "organization": {"company_id": 3, "business_name": "Acme Haulers",
+                  "contact_phone": "...", "contact_email": "..."}}
+```
+`phone_number` is the user's first phone record, or `null`. `organization` is `null` if the user has no non-deleted company.
+
+#### PATCH /api/logistics/me/
+Partial update of the caller's profile and/or password.
+- **Auth:** Logistics JWT (Bearer)
+- **Request** (all optional):
+
+| field | type | rules |
+|---|---|---|
+| username | string | max 150; unique (`400 "This username is already in use."`) |
+| first_name | string | max 255 |
+| middle_name | string/null | max 255, blank allowed |
+| last_name | string | max 255 |
+| new_password | string | write-only, not trimmed; Django password validators (min length, common, numeric, similarity to user) |
+
+`user_id`, `phone_number` and `organization` are read-only and ignored on input.
+- **Response:** `200` with the same shape as GET.
+- **Errors:** `400` validation. `409 {"username": ["This username is already in use."]}` if a concurrent write takes the username.
+- **Note:** if `new_password` was set, the body also contains `"access"` and `"refresh"`. Every earlier token (including the caller's) stops working, so replace them.
+
+### Registration (V1 and V2) and reapply
+
+New accounts are created unverified (`is_verified = 0`). Registration also creates the personal and company addresses, a phone record (PH mobiles normalised to `+639XXXXXXXXX`), the `LogisticsCompany`, the first `Vehicle` (`current_health_status = 0`), and an `AccountCodeRequest` (kind `logistics`, pending staff review). The account can log in only after staff review, code issue and mailing, and then `verify-code/`.
+
+**Registration vehicle object** (`LogisticsVehicleInputSerializer`, V1 and V2):
+
+| field | type | required | rules |
+|---|---|---|---|
+| model | string | yes | max 255 (stored as `truck_model`) |
+| plate_number | string | yes | max 255 |
+| max_weight_capacity_kg | decimal | yes | ≥ 0.01, max 10 digits, 2 decimal places |
+| max_volume_capacity_m3 | decimal | yes | ≥ 0.01, max 10 digits, 2 decimal places |
+| body_type | string | yes | max 255. The **enum value name** from `ENUMERATED_VALUES` type `body_type`, case-insensitive (e.g. `"Other"`). Unknown name → `400 {"vehicle": {"body_type": ["Select a valid body type."]}}` |
+| is_refrigerated | **JSON boolean** | yes | `true`/`false` only; `0`/`1`/`"true"` → `"Must be a JSON boolean."` |
+
+> Caveat: the lookup is `shared.registration.resolve_enum_order_id`. It returns any all-digit string (e.g. `"3"`, or a JSON number, which the CharField turns into a string) as that integer **without checking that it is a configured body type**. Send the value name.
+
+**Shared top-level fields (V1 and V2):**
+
+| field | type | required | rules |
+|---|---|---|---|
+| username | string | yes | max 150; must be unused (`409 {"username": ["This username is already in use."]}`) |
+| password | string | yes | see V1/V2 differences |
+| first_name | string | yes | max 255 |
+| middle_name | string | no | max 255, blank allowed |
+| last_name | string | yes | max 255 |
+| date_of_birth | date | yes | `YYYY-MM-DD` |
+| phone_number | string | yes | max 255 |
+| company_name | string | yes | max 255 |
+| company_phone | string | yes | max 255 (stored as given, not normalised) |
+| company_email | email | yes | max 255 |
+| role | string | **effectively yes** | declared optional, but `validate()` rejects anything other than exactly `"Logistics_Manager"` (`400 {"role": ["Must be Logistics_Manager."]}`) |
+| personal_address | object | yes | address object |
+| company_address | object | yes | address object |
+| vehicle | object | yes | vehicle object |
+
+#### POST /api/logistics/register/
+V1 registration with document URLs (no file upload).
+- **Auth:** None
+- **Throttle:** `register_ip`
+- **Request:** shared fields plus `documents`. `password` has no length or strength validation in V1.
+
+`documents[]` (list):
+
+| field | type | required | rules |
+|---|---|---|---|
+| type | string | yes | max 100; normalised to lowercase with spaces → `_` |
+| url | string | yes | max 500; trimmed; format not validated |
+
+The set must include all 7 types: `ltfrb_franchise_for_trucking`, `vehicle_photo`, `vehicle_driver_license`, `national_id`, `official_receipt`, `certificate_of_registration`, `nbi_clearance`. Extra types are accepted and stored. The `vehicle_photo` document is linked to the new vehicle.
+- **Response:** `201` with an empty body.
+- **Errors:** `400` validation (missing doc types → `{"documents": ["Provide all required document types and URLs."]}`), `{"role": ["This role is not configured."]}` if the role enum is missing, invalid body type. `409` duplicate username, or `{"non_field_errors": ["Registration conflicts with an existing record."]}` on a DB integrity error. `429`.
+
+#### POST /api/logistics/v2/register/upload-urls/
+Step 1 of V2: get presigned Cloudflare R2 PUT URLs for the registration documents.
+- **Auth:** None
+- **Throttle:** `logistics_upload_v2` (60/hour per IP)
+- **Request:** `{"files": [...]}`. 1–7 items, each `doc_type` at most once.
+
+| field | type | required | rules |
+|---|---|---|---|
+| doc_type | choice | yes | one of the 7 document types above |
+| content_type | string | yes | `image/jpeg`, `image/png` or `application/pdf` |
+| size | integer | yes | bytes, ≥1, ≤ 10 MB (10485760) |
+
+- **Response:** `200`
+```json
+{"uploads": [{"doc_type": "national_id", "upload_url": "https://...",
+  "upload_headers": {"Content-Type": "image/jpeg"}, "upload_token": "<signed>",
+  "expires_in": 600, "max_bytes": 10485760}]}
+```
+Then `PUT` each file to `upload_url` with `upload_headers`. The URL is signed with the exact `Content-Length` = `size` and expires in 600 s. The `upload_token` is valid for 1 hour.
+- **Errors:** `400` validation, or `{"detail": "Only JPG, PNG or PDF files are allowed."}` / `{"detail": "Files must be 10 MB or smaller."}`. `503 {"detail": "Document storage is unavailable."}` when R2 is not configured. `429`.
+
+#### POST /api/logistics/v2/register/
+Step 3 of V2: create the account from the form plus the 7 upload tokens.
+- **Auth:** None
+- **Throttle:** `logistics_register_v2` (20/hour per IP; the counter is shared with `v2/reapply/`)
+- **Request:** shared fields (no `documents`) plus:
+
+| field | type | required | rules |
+|---|---|---|---|
+| password | string | yes | max 128, not trimmed, Django password validators |
+| password_confirm | string | yes | must equal `password` (`"The passwords do not match."`) |
+| uploads | string[] | yes | exactly 7 `upload_token`s, one per document type, distinct objects |
+
+Both addresses go through the Region III `check_address` (see above).
+- **Response:** `201 {"user_id": 42}`
+- **Errors:** `400`: validation, or `{"uploads": ["Upload token is invalid or expired."]}`, `{"uploads": ["Upload one file for each required document."]}`. Object checks may also fail with `{"uploads": ["A document was not uploaded. Upload it again."]}`, `"Uploaded file size does not match."`, `"Uploaded file type does not match."`, `"An uploaded file does not match its file type."`, `"The uploaded file changed. Upload it again."` or `"Document storage is unavailable. Try again."`. `409` duplicate username, or `{"detail": "Registration conflicts with an existing record."}` (for example an upload token already claimed). `503` storage not configured. `429`.
+- Files are copied to `logistics/<user_id>/documents/`, the pending objects are deleted, and the `vehicle_photo` document is linked to the first vehicle.
+
+#### POST /api/logistics/v2/reapply/
+After a rejected review whose documents were purged, submits 7 replacement documents and reopens review.
+- **Auth:** None (username and password in the body)
+- **Throttle:** `logistics_register_v2` (shared with V2 register), `login_account`
+- **Request:**
+
+| field | type | required | rules |
+|---|---|---|---|
+| username | string | yes | max 150 |
+| password | string | yes | not trimmed |
+| uploads | string[] | yes | exactly 7 tokens from `v2/register/upload-urls/`, one per type |
+
+- **Response:** `201 {"detail": "Replacement documents submitted for review."}`. The old documents are soft-deleted and a new pending `AccountCodeRequest` is created.
+- **Errors:** `400` validation or upload errors (as in V2 register, under `uploads`). `401 {"detail": "Invalid username or password."}`. `409 {"detail": "This account cannot submit replacement documents."}`: the account is already verified, the latest logistics code request is not `REJECTED`, or the documents still exist and need no replacement. `409 {"detail": "A document upload was already used."}`. `503` role not configured or storage unavailable. `429`.
+
+### Verification and code requests
+
+#### POST /api/logistics/verify-code/
+Verifies the account with the code that staff mailed.
+- **Auth:** None
+- **Throttle:** `code_ip`, `code_account` (keyed on `phone_number`)
+- **Request:** `phone_number` (string, any PH mobile spelling is matched), `verification_code` (string, trimmed, case-sensitive; issued codes are 8 characters from `A–Z` without I/O and `2–9`). Missing values are not a 400; they produce `valid: false`.
+- **Response:** always `200 {"valid": true|false}`. `true` only if a Logistics_Manager account with that phone has a **mailed**, unexpired (14-day) code that matches. On success the account and its phones are marked verified, the request becomes `COMPLETED`, and a "verified" notification is sent. Legacy accounts with no code requests compare against their stored plain code.
+- **Errors:** `429` only.
+
+#### POST /api/logistics/code-requests/
+Asks staff for a new verification code (for example after expiry).
+- **Auth:** None (credentials in the body)
+- **Throttle:** `code_ip`, `login_account`
+- **Request:** `username` (string, max 150), `password` (string)
+- **Response:** always `202 {"detail": "If the account is eligible, the request will be reviewed."}`, whether or not anything happened. A new request is created only when: the credentials are valid, the account is unverified, the documents were not purged (purged accounts must use `v2/reapply/`), the account has at least one earlier logistics request, and no request is pending/approved or holding an unexpired issued/mailed code. An expired active code is marked `EXPIRED` first.
+- **Errors:** `400` missing fields. `429`.
+
+### Vehicles
+
+All vehicle endpoints need **Logistics JWT (Bearer)**, have no throttle, and are scoped to the caller's company. Soft-deleted vehicles are invisible.
+
+**Vehicle object** (`VehicleSerializer`):
+
+| field | type | in request | rules |
+|---|---|---|---|
+| vehicle_id | int | read-only | |
+| truck_model | string | required on POST | max 255, not blank/null |
+| plate_number | string | required on POST | max 255, not blank/null (no uniqueness check) |
+| max_weight_capacity_kg | decimal | required on POST | must be > 0; max 10 digits, 2 dp; **string in responses** |
+| max_volume_capacity_m3 | decimal | required on POST | must be > 0; max 10 digits, 2 dp; string in responses |
+| body_type | **integer** | required on POST | the enum **ordering integer** (`ENUMERATED_VALUES.ordering`/legacy `order_id` for type `body_type`), **not** the value name; must be configured, else `"Select a configured body type."` |
+| is_refrigerated | **integer 0/1** | optional (default 0) | `0` or `1` (`"Use 0 or 1."`); JSON `true`/`false` is rejected as not an integer |
+| is_air_conditioned | integer/null | optional | `0`, `1` or `null` |
+
+> body_type and is_refrigerated use **different formats** in registration and on these endpoints. Registration takes the value **name** (`"Other"`) and a JSON boolean. `/vehicles/` takes the ordering **integer** and `0/1`. The web portal reads the name ↔ integer map from the `body_type` enum rows that the server renders into the page.
+
+#### GET /api/logistics/vehicles/
+Lists the company's vehicles, ordered by `vehicle_id`.
+- **Response:** `200 [vehicle, ...]`. **Supports opt-in pagination.**
+```json
+[{"vehicle_id": 7, "truck_model": "Isuzu Elf", "plate_number": "ABC 1234",
+  "max_weight_capacity_kg": "2000.00", "max_volume_capacity_m3": "12.50",
+  "body_type": 3, "is_refrigerated": 1, "is_air_conditioned": null}]
+```
+- **Errors:** `401`, `404` (no company), `400` bad pagination params.
+
+#### POST /api/logistics/vehicles/
+Adds a vehicle to the company.
+- **Request:** vehicle object (without `vehicle_id`).
+- **Response:** `201` vehicle object.
+- **Errors:** `400` validation, `401`, `404` (no company).
+
+#### PATCH /api/logistics/vehicles/{vehicle_id}/
+Partially updates a vehicle. The same field rules apply to the fields sent.
+- **Response:** `200` vehicle object.
+- **Errors:** `400`, `401`, `404` (not this company's vehicle or deleted). `409 {"detail": "Vehicle has an active trip."}` while the vehicle has a trip with status 1 or 2.
+
+#### DELETE /api/logistics/vehicles/{vehicle_id}/
+Soft-deletes the vehicle (`deleted_at` set).
+- **Response:** `204`
+- **Errors:** `401`, `404`, `409 {"detail": "Vehicle has an active trip."}`.
+
+### Deliveries
+
+#### GET /api/logistics/deliveries/
+Lists orders assigned to the caller's company (`DeliveryAssignment`), ordered by assignment id. Includes only non-deleted orders whose reservation status is `reserved` or `delivered` (cancelled orders are excluded).
+- **Auth:** Logistics JWT (Bearer)
+- **Response:** `200 [delivery, ...]`. **Supports opt-in pagination.**
+```json
+[{"order_id": 101, "trip_id": null, "delivery_date": "2026-12-12",
+  "reservation_status": "reserved", "buyer_id": 55, "farmer_id": 9,
+  "pickup_address": {"street_address": "...", "barangay": "...", "municipality_city": "...",
+                     "province": "...", "postal_code": "2000", "country": "Philippines",
+                     "gps_coordinates": "15.03,120.69"},
+  "destination_address": { "...": "same shape" },
+  "quantity_kg": 250.0}]
+```
+
+| field | meaning |
+|---|---|
+| order_id | order id (use it in `POST /trips/`) |
+| trip_id | trip the order is on, or `null` if not yet planned |
+| delivery_date | `YYYY-MM-DD` or `null` |
+| reservation_status | `"reserved"` or `"delivered"` |
+| buyer_id | buyer's user id (or `null`) |
+| farmer_id | user id of the crop's farm owner, or `null` if the crop has no farm |
+| pickup_address / destination_address | address output or `null` |
+| quantity_kg | sum of the order items' `quantity_ordered_kg` (number), or `null` if the order has no items |
+
+- **Errors:** `401`, `404` (no company), `400` bad pagination params.
+
+### Trips
+
+**Trip status integers:** `1` planned, `2` in transit, `3` completed. The only allowed transitions are `1 → 2` and `2 → 3`. "Active" means status 1 or 2.
+
+**Trip object** (`trip_data`):
+```json
+{"trip_id": 5, "vehicle_id": 7, "driver_id": 12, "trip_status": 1,
+ "eta": "2026-12-12T08:00:00Z", "weight_utilization_pct": 62.5,
+ "order_ids": [101, 103]}
+```
+`driver_id` is the logistics manager who created the trip. `order_ids` are in drop-off sequence (the order given at creation). `weight_utilization_pct` is a number (2 dp). `eta` may be `null`.
+
+#### GET /api/logistics/trips/
+Lists trips that contain at least one of the company's assignments, newest first (`-trip_id`).
+- **Auth:** Logistics JWT (Bearer)
+- **Response:** `200 [trip, ...]`. **Supports opt-in pagination.**
+- **Errors:** `401`, `404` (no company), `400` bad pagination params.
+
+#### POST /api/logistics/trips/
+Plans a trip: puts reserved orders on one of the company's vehicles.
+- **Auth:** Logistics JWT (Bearer)
+- **Request:**
+
+| field | type | required | rules |
+|---|---|---|---|
+| vehicle_id | int | yes | ≥1; the company's own non-deleted vehicle |
+| order_ids | int[] | yes | 1–100 items, each ≥1, **unique** (`"Order IDs must be unique."`); list order = drop-off sequence 1..n |
+| eta | datetime | no | ISO 8601, nullable |
+
+Creation rules, checked in a transaction with row locks:
+1. The vehicle must belong to the company and not be deleted (else `404`), and must have **no active trip** (else `409 {"detail": "Vehicle has an active trip."}`).
+2. Every order must have a `DeliveryAssignment` to **this company**, a reservation in status `reserved`, no trip yet, and must not be deleted. Otherwise `400 {"order_ids": ["Orders are not available to this company."]}`.
+3. Total `quantity_ordered_kg` across the orders (orders without items count as 0) must be ≤ the vehicle's `max_weight_capacity_kg`. Otherwise `400 {"order_ids": ["Orders exceed vehicle weight capacity."]}`. Volume is **not** checked.
+- **Effect:** creates the trip with status 1, `weight_utilization_pct = total / capacity × 100`, links each assignment to the trip, creates `TripManifest` rows with `dropoff_sequence`, and sends a "trip planned" notification to each order's buyer and farmer.
+- **Response:** `201` trip object.
+- **Errors:** `400` (validation and the rules above), `401`, `404`, `409`.
+
+#### PATCH /api/logistics/trips/{trip_id}/
+Advances a trip's status.
+- **Auth:** Logistics JWT (Bearer)
+- **Request:** `trip_status`, a choice of `2` or `3` (strings `"2"`/`"3"` are also accepted). Any other value (including `1`) → `400`.
+- **Rules:** only `1 → 2` and `2 → 3`. Anything else → `409 {"detail": "Invalid trip status transition."}`. The trip must contain one of the company's assignments, else `404`.
+- **Effect:** on `3` (completed), every `OrderReservation` for orders on the trip is set to `delivered`. Every successful change sends an "in transit" / "delivered" notification to each order's buyer and farmer.
+- **Response:** `200` trip object.
+- **Errors:** `400`, `401`, `404`, `409`.
+
+### Conversations and notifications (mounted at the end of this router)
+
+- `/api/logistics/conversations/...` (list/create, messages, uploads, images, read, block, report), authenticated with the Logistics JWT. See [Conversations](#conversations-all-roles).
+- `/api/logistics/notifications/...` (list, unread-count, read-all, `{id}/read/`), authenticated with the Logistics JWT. See [Notifications](#notifications-all-roles).
+
+---
+
+## Conversations (all roles)
+
+The same routes are mounted under each role prefix, and each prefix only accepts that role's JWT:
+
+| `{role}` prefix | accepted token |
+|---|---|
+| `/api/farmers/` | farmer JWT (`FarmerJWTAuthentication`) |
+| `/api/businesses/` | buyer JWT (`BuyerAuthentication`) |
+| `/api/logistics/` | logistics manager JWT (`LogisticsAuthentication`) |
+
+Every conversation response carries `Cache-Control` headers that prevent caching (`never_cache`).
+
+**Rules**
+- **Who can message whom:** a conversation always has exactly two users **with different roles**: farmer ↔ buyer, farmer ↔ logistics manager, or buyer ↔ logistics manager. Two users of the same role cannot talk, and nobody can message themselves. The recipient must be verified and not deleted.
+- **Mock buyers:** farmers can create simulated buyer accounts (`farmers/mock_buyers.py`). They cannot be chosen as `recipient_id` (404). A conversation that involves a mock buyer is visible only to the farmer who owns it, and it disappears (404, excluded from the list) while the mock buyer is being deleted.
+- **One conversation per pair:** creating a conversation that already exists returns the existing one.
+- **Blocking:** either participant can block the other. While **either** side has a block, **or** the other participant is unavailable (deleted, unverified, same role or no role), `blocked` is `true`, and sending a message or requesting an image slot gives 403 `{"detail": "Messaging is unavailable."}`. Reading history and viewing images still work. Only your own block can be removed.
+- **Not a participant / unknown id:** 404 on every `{conversation_id}` route.
+
+**Conversation object**
+```json
+{"conversation_id": 8,
+ "participant": {"user_id": 12, "name": "Juan Dela Cruz", "role": "Farmer", "verified": true,
+                 "is_mock": false, "mock_buyer_id": null},
+ "blocked": false, "blocked_by_me": false, "unread_count": 3}
+```
+- `participant.role` is `Farmer`, `Bulk_Buyer` or `Logistics_Manager`. `name` is first, middle and last name joined, or the username when those are empty. For a mock buyer, `verified` is false, `is_mock` is true and `mock_buyer_id` is set.
+- When the other user is deleted or unverified, `participant` is only `{"name": "Unavailable user", "role": null, "verified": false}`. **There is no `user_id` in that case.**
+- `unread_count` counts messages from the other user with an id above your read pointer.
+
+**Message object**: `{"message_id": 55, "sender_id": 12, "body": "Hello", "created_at": "…", "images": [{"image_id": 3}]}`. `sender_id` can be null if the sender row was removed.
+
+#### GET {role}/conversations/
+List my conversations, newest conversation first (ordered by conversation id, **not** by latest message).
+- **Auth:** the role's JWT (Bearer)
+- **Pagination:** opt-in `?limit=&offset=`
+- **Response:** 200 `[conversation, ...]` or a paginated envelope.
+
+#### POST {role}/conversations/
+Open (or fetch) the conversation with a user.
+- **Auth:** the role's JWT (Bearer)
+- **Request:** `recipient_id` (int, ≥ 1, required). Get it from listing `farmer_id`, order `farmer_id` / `buyer_id` / `delivery_manager_id`, or delivery company `manager_id`.
+- **Response:** 201 conversation object when it was created, 200 when it already existed. Blocks are not checked here.
+- **Errors:** 400 validation. 404 `{"detail": "Recipient is unavailable."}`: unknown, unverified or deleted user, yourself, the same role as you, a user with no recognized role, or a mock buyer.
+
+#### GET {role}/conversations/{conversation_id}/messages/
+Fetch messages in ascending id order, at most **100** per call.
+- **Auth:** the role's JWT (Bearer)
+- **Query:** `after` (int ≥ 0, default 0): returns messages with `message_id > after`. This is a **cursor**, not limit/offset pagination. To load history, call with `after=0`, then repeat with the last `message_id` you received until you get fewer than 100. To poll for new messages, pass the newest id you have.
+- **Response:** 200 `[message, ...]` (plain array).
+- **Errors:** 400 `{"after": "Provide a nonnegative message ID."}`. 404.
+
+#### POST {role}/conversations/{conversation_id}/uploads/
+Get a presigned R2 slot for one message image.
+- **Auth:** the role's JWT (Bearer)
+- **Request:**
+
+| field | type | required | rules |
+|---|---|---|---|
+| content_type | string | yes | `image/jpeg`, `image/png` or `image/webp` |
+| size | int | yes | bytes, 1 to 5 MB (5242880) |
+
+- **Response:** 200 `{"purpose": "message:8", "upload_url": "https://…", "upload_headers": {"Content-Type": "image/png"}, "upload_token": "…", "expires_in": 600, "max_bytes": 5242880}`. `PUT` the bytes to `upload_url` with `upload_headers`. The URL lasts 600 s and is bound to the exact size. The token lasts 1 hour and is valid only for this conversation and this user.
+- **Errors:** 400 `{"detail": "Only JPG, PNG or WebP images are allowed."}` / `"Files must be 5 MB or smaller."` / validation. 403 `{"detail": "Messaging is unavailable."}`. 404. 503 `{"detail": "Image storage is unavailable."}`.
+
+#### POST {role}/conversations/{conversation_id}/messages/
+Send a message with text and/or up to 5 images.
+- **Auth:** the role's JWT (Bearer)
+- **Request:**
+
+| field | type | required | rules |
+|---|---|---|---|
+| body | string | no | max 4000, blank allowed |
+| uploads | list of strings | no | max 5 `upload_token`s from this conversation's `uploads/`, each used once |
+
+At least one of these must be present: non-blank `body` or one upload.
+- **Response:** 201 message object. The images are copied to permanent storage. The recipient gets a `message.received` notification, unless one for this conversation is still unread.
+- **Errors:** 400 `{"non_field_errors": ["Provide text or at least one image."]}`, `{"detail": "Each image can be attached only once."}`, `{"detail": "Image upload is not valid for this conversation."}` (wrong conversation, wrong user or not an image), `{"detail": "Upload token is invalid or expired."}`, or an R2 verification message (`"A document was not uploaded. Upload it again."`, size/type mismatch, `"The uploaded file changed. Upload it again."`; the wording comes from the shared R2 helper and says "document"). 403 `{"detail": "Messaging is unavailable."}` (blocked; this is checked after the uploads are verified). 404. 409 `{"detail": "An image upload was already used."}`. 503 `{"detail": "Image storage is unavailable."}`.
+
+#### GET {role}/conversations/{conversation_id}/images/{image_id}/
+Get a short-lived link to view one message image.
+- **Auth:** the role's JWT (Bearer)
+- **Response:** 200 `{"url": "https://…"}` (presigned GET, valid 300 s; fetch a new one when it expires).
+- **Errors:** 404 (not a participant, or the image is not in this conversation). 503 `{"detail": "Image storage is unavailable."}`.
+
+#### POST {role}/conversations/{conversation_id}/read/
+Move my read pointer forward.
+- **Auth:** the role's JWT (Bearer)
+- **Request:** `message_id` (int ≥ 1, required; must be a message in this conversation)
+- **Response:** 200 `{"read_through": 55}`. The pointer only moves forward (`max(old, message_id)`), so sending an older id is harmless and returns the current pointer. Send the newest id you have shown. This does **not** mark the `message.received` notification as read; use the notification endpoints for that.
+- **Errors:** 400 validation. 404 (conversation or message).
+
+#### POST {role}/conversations/{conversation_id}/block/
+Block the other participant. Idempotent.
+- **Auth:** the role's JWT (Bearer)
+- **Response:** 200 conversation object (`blocked: true`, `blocked_by_me: true`).
+- **Errors:** 404 (including `{"detail": "Participant is unavailable."}` when the other user row no longer exists).
+
+#### DELETE {role}/conversations/{conversation_id}/block/
+Remove my block. The other side's block, if any, stays.
+- **Auth:** the role's JWT (Bearer)
+- **Response:** 200 conversation object.
+- **Errors:** 404.
+
+#### POST {role}/conversations/{conversation_id}/report/
+Report the conversation to staff.
+- **Auth:** the role's JWT (Bearer)
+- **Request:** `reason` (string, required, not blank, max 2000)
+- **Response:** 201 `{"report_id": 4}`
+- **Errors:** 400 validation. 404.
+
+---
+
+## Notifications (all roles)
+
+Mounted under `/api/farmers/`, `/api/businesses/` and `/api/logistics/`, each with that role's JWT. A user only ever sees their own notifications. Rows are created in the same database transaction as the event, so a rolled-back action leaves no notification. Email (only for kinds marked email below), and any other configured channel (`NOTIFICATION_CHANNELS`), is sent after commit. A failed channel is logged and does not affect the request.
+
+**Notification object**
+```json
+{"notification_id": 31, "kind": "order.placed", "title": "New reservation: 10.00 kg of Tomato",
+ "body": "Order #101. The stock has been reserved for the buyer.", "data": {"order_id": 101},
+ "created_at": "2026-12-08T03:12:00Z", "read_at": null}
+```
+
+#### GET {role}/notifications/
+My inbox, newest first.
+- **Auth:** the role's JWT (Bearer)
+- **Query:** `unread=1` or `unread=true` for unread only (any other value is ignored). Opt-in `?limit=&offset=`.
+- **Response:** 200 `[notification, ...]` or a paginated envelope.
+
+#### GET {role}/notifications/unread-count/
+- **Auth:** the role's JWT (Bearer)
+- **Response:** 200 `{"unread": 4}`
+
+#### POST {role}/notifications/{notification_id}/read/
+Mark one notification as read. Idempotent: `read_at` keeps its first value.
+- **Auth:** the role's JWT (Bearer)
+- **Response:** 200 notification object.
+- **Errors:** 404 when it is not yours or does not exist.
+
+#### POST {role}/notifications/read-all/
+Mark every unread notification as read.
+- **Auth:** the role's JWT (Bearer)
+- **Response:** 200 `{"marked_read": 4}`
+
+### Notification kinds
+
+| kind | recipient | `data` | when it fires | email |
+|---|---|---|---|---|
+| `account.approved` | applicant (any role) | `{"purpose": "verification"}`; farmers can also get `"recovery"` | staff approve a verification request (`shared/code_workflows.review_account_code_request` for buyers/logistics) or a farmer code request (`farmers/workflows.py`). Body: a code will be mailed | yes |
+| `account.rejected` | applicant (any role) | `{"purpose": …}` (same as above) | staff reject the request. Body is `"Reason: <reason>"` | yes |
+| `account.verified` | the user | `{}` | the account becomes verified: a successful `verify-code/` (all roles), or staff manual verification | no |
+| `documents.requested` | farmer | `{"request_ids": [int, ...]}` | staff ask a farmer for more documents (`farmers/workflows.py`). Body is the staff message | yes |
+| `order.placed` | farmer who owns the crop | `{"order_id": int}` | a buyer places an order (V1 or V2). Title: `New reservation: <qty> kg of <crop>` | no |
+| `delivery.assigned` | logistics manager of the chosen company | `{"order_id": int}` | an order is placed with `delivery_company_id` | no |
+| `order.cancelled` | farmer, plus the logistics manager when a company was assigned | `{"order_id": int}` | the buyer cancels the order | no |
+| `trip.planned` | buyer and farmer of every order on the trip | `{"order_id": int, "trip_id": int}` | a logistics manager creates a trip (status 1) | no |
+| `trip.in_transit` | same | same | trip status changes to 2 | no |
+| `trip.completed` | same | same | trip status changes to 3. The reservations become `delivered` | no |
+| `message.received` | the other conversation participant | `{"conversation_id": int}` | a message is sent. **At most one unread notification per conversation:** no new one is created while an unread one for that conversation exists. Title: `New message from <name>` | no |
+
+The buyer does not get a notification for orders they place or cancel themselves. A buyer can get the `account.*` kinds, `trip.*` and `message.received`. Account notifications sent before verification are in the inbox once the user can log in. Email goes to the user's non-deleted email addresses, or, for logistics managers with none, to the company contact email.
+
+---
+
+## Web pages, dashboard and health check
+
+These routes are not part of the JSON API. Portal pages are static shells: the logistics and business portals call `/api/logistics/` or `/api/businesses/` with a JWT kept in `sessionStorage`. "Staff" below means a Django session login with `is_staff`, redirecting to `/dashboard/login/` if absent. The listed dashboard permission is required only when the staff user belongs to a group. Superusers and staff with no groups pass. Lacking the permission → `403`.
+
+| Path | Method | Purpose | Auth |
+|---|---|---|---|
+| `/` | GET | Health check: `{"message": "FTH API is running."}` | None |
+| `/admin/` | GET/POST | Django admin | Django admin (staff session) |
+| `/users/frontend_access/farmers/` | GET | Farmer registration preview page | None |
+| `/users/frontend_access/farmers/address-check/` | POST | Validates registration addresses (JSON, see below) | None (CSRF token required) |
+| `/users/frontend_access/farmers/login/` | GET | Farmer web login page | None |
+| `/users/frontend_access/farmers/dashboard/` | GET | Farmer web dashboard (`enable_mock_buyers` flag in context) | None (page shell) |
+| `/users/frontend_access/farmers/map/assets/<asset>` | GET | MapLibre `maplibre-gl.js` / `maplibre-gl.css` from `node_modules`; other names → 404; missing files → `503` JSON | None |
+| `/users/frontend_access/farmers/map/glyphs/<fontstack>/<range>` | GET | Font glyph PBF; only `Open Sans Regular`, range `N-(N+255).pbf` with N a multiple of 256 and ≤ 65280; else 404; missing zip → `503` | None |
+| `/users/frontend_access/farmers/map/tiles/<z>/<x>/<y>.pbf` | GET | Vector tile from `local_map_data/philippines.mbtiles` (gzip PBF); z ≤ 14; no tile → `204`; missing/unreadable DB → `503` | None |
+| `/users/frontend_access/farmers/map/lookup/` | POST | Region III point lookup (JSON, see below) | None; throttle `map_lookup_ip` (300/h per IP, `THROTTLE_MAP_LOOKUP_IP`) → `429 {"detail": "Too many requests. Please try again later."}` |
+| `/users/frontend_access/businesses/` | GET | Bulk-buyer registration page | None |
+| `/users/frontend_access/businesses/login/` | GET | Bulk-buyer login page | None |
+| `/users/frontend_access/businesses/dashboard/` | GET | Bulk-buyer dashboard page | None (page shell) |
+| `/users/frontend_access/logistics/` | GET | Logistics registration page (renders body types and the 7 document types) | None |
+| `/users/frontend_access/logistics/login/` | GET | Logistics login page | None |
+| `/users/frontend_access/logistics/dashboard/` | GET | Logistics dashboard page (vehicles, deliveries, trips via the API) | None (page shell) |
+| `/dashboard/login/` | GET/POST | Staff login form | None |
+| `/dashboard/logout/` | POST | Staff logout → redirect to login | Logged-in session |
+| `/dashboard/` | GET/POST | Staff users dashboard (sections, reports default) | Staff |
+| `/dashboard/farmers/` | GET/POST | Farmers section | Staff + `view_farmer_applications` or `manage_dashboard_records` |
+| `/dashboard/farmers/<user_id>/` | GET/POST | Farmer detail/edit | Staff + `view_farmer_applications` or `manage_dashboard_records` |
+| `/dashboard/farmers/delete/<user_id>/` | POST | Delete farmer | Staff + `manage_dashboard_records` |
+| `/dashboard/businesses/` | GET/POST | Bulk-buyers section | Staff + `manage_dashboard_records` |
+| `/dashboard/logistics/` | GET/POST | Logistics section | Staff + `manage_dashboard_records` |
+| `/dashboard/delete/<user_id>/` | POST | Delete a user | Staff + `manage_dashboard_records` |
+| `/dashboard/verification-requests/` | GET | Unified verification queue | Staff + `view_farmer_code_requests` |
+| `/dashboard/farmer-code-requests/` | GET/POST | Farmer code requests (review/issue actions via POST) | Staff + `view_farmer_code_requests` |
+| `/dashboard/farmer-code-requests/<request_id>/` | GET/POST | Farmer application detail (e.g. reissue code) | Staff + `view_farmer_applications` |
+| `/dashboard/account-code-requests/<kind>/` | GET/POST | Buyer/logistics code requests (`kind` = `businesses` or `logistics`, else 404) | Staff + `view_farmer_code_requests` |
+| `/dashboard/account-code-requests/<kind>/<request_id>/` | GET/POST | Account request detail (review, issue, mail, manual verify) | Staff + `view_farmer_code_requests` |
+| `/dashboard/account-code-requests/<kind>/<request_id>/documents/<doc_id>/` | GET | Opens a private account document | Staff + `view_farmer_code_requests` |
+| `/dashboard/farmer-documents/<doc_id>/` | GET | Redirect to a short-lived link for a farmer document | Staff + `view_farmer_applications` |
+| `/dashboard/farmer-photos/<kind>/<object_id>/` | GET | Redirect to a short-lived R2 link for a `farm`/`crop`/`stage` photo; `503` if R2 is not configured | Staff + `view_farmer_applications` or `manage_dashboard_records` |
+| `/dashboard/audit-logs/` | GET/POST | Audit log section | Staff + `view_dashboard_audit_logs` |
+| `/dashboard/reports/` | GET | Reports | Staff + `view_dashboard_reports` |
+| `/dashboard/message-reports/` | GET | Reported conversations list | Staff + `view_dashboard_reports` |
+| `/dashboard/message-reports/<report_id>/` | GET | Report detail | Staff + `view_dashboard_reports` |
+| `/dashboard/message-reports/<report_id>/images/<image_id>/` | GET | Image attached to a reported conversation | Staff + `view_dashboard_reports` |
+| `/dashboard/local-test/<section>/` | GET | Simulator page (`farmers`/`businesses`/`logistics`) | Simulator gate (below), else 404 |
+| `/dashboard/local-test/<section>/register/` | POST | Simulator registration | Simulator gate |
+| `/dashboard/local-test-farmers/` | GET | Simulator farmer list | Simulator gate |
+| `/dashboard/local-test/farmers/<farmer_id>/` | GET | Simulator farmer detail | Simulator gate |
+| `/dashboard/local-test/farmers/<farmer_id>/api/<action>` | GET/POST/PATCH | Simulator proxy to farmer API actions | Simulator gate |
+| `/dashboard/local-map/assets/<asset>` | GET | Same as farmer map assets | Simulator gate |
+| `/dashboard/local-map/glyphs/<fontstack>/<range>` | GET | Same as farmer glyphs | Simulator gate |
+| `/dashboard/local-map/tiles/<z>/<x>/<y>.pbf` | GET | Same as farmer tiles | Simulator gate |
+| `/dashboard/local-map/lookup/` | POST | Same as farmer map lookup (no rate limit) | Simulator gate |
+
+Permission codenames are all in the `farmers.` app label (e.g. `farmers.manage_dashboard_records`). **Simulator gate** (`dashboard/simulator.py`): with `ENABLE_LIVE_SIMULATOR`, staff with `manage_dashboard_records` may use it. Otherwise it needs `DEBUG` + `ENABLE_LOCAL_SIMULATOR`, a DB host of localhost, no `X-Forwarded-For`, a loopback client, and staff with `manage_dashboard_records`. Anything else gets `404`.
+
+#### POST /users/frontend_access/farmers/address-check/
+Validates the farmer web form's two addresses with the same `check_address` rules that logistics V2 uses.
+- **Request:** JSON object `{"personal_address": {...}, "farm_address": {...}}`. Both are required. Each takes the address fields (`street_address, barangay, municipality_city, province, postal_code, country, gps_coordinates`); unknown keys are dropped and strings trimmed. All 7 fields must be non-blank, including `country`, which must be Philippines. `gps_coordinates` is `"lat,lng"`.
+- **Response:** `200 {"valid": true, "personal_address": {...normalised}, "farm_address": {...normalised}}`
+- **Errors:** `400 {"detail": "Provide a JSON object."}` for a non-JSON or non-object body. `400 {"personal_address": ["<message>"], "farm_address": ["<message>"]}` with one message per failing address. Possible messages: the "Confirm pin" prompt; `Provide <field> for the complete address.`; `Country must be Philippines.`; `Select a valid Region III province, city or municipality, and barangay.`; `Confirm a valid latitude and longitude on the map.`; `The pin is outside Region III.`; `The pin's barangay cannot be determined reliably. Choose another pin.`; `The pin does not match the selected province, city, and barangay.`; `The postal code for <city> is <code>.`; `Enter the 4-digit postal code.` `405` for a method other than POST.
+
+#### POST /users/frontend_access/farmers/map/lookup/
+Finds the Region III barangay containing a point.
+- **Request:** JSON `{"latitude": <number|numeric string>, "longitude": <number|numeric string>}`. Latitude must be in −90..90 and longitude in −180..180, both finite. Booleans are rejected.
+- **Response:** `200` with one of: `{"status": "matched", "province": "...", "municipality_city": "...", "barangay": "..."}`, `{"status": "outside"}` (not in any Region III city), `{"status": "unresolved"}` (inside a city but no barangay), or `{"status": "ambiguous"}` (more than one barangay).
+- **Errors:** `400 {"detail": "Provide valid latitude and longitude."}`. `429` (rate limit above). `405` for a method other than POST.
+
+**Notes on the web routes**
+- The JSON web views (`address-check/`, `map/lookup/`) are plain Django views without `csrf_exempt`, and `CsrfViewMiddleware` is enabled. POSTs therefore need the CSRF cookie and an `X-CSRFToken` header (the farmer web JS sends them). Otherwise Django returns `403`.
+- Map, address-check and lookup responses are marked `never_cache`.
+
+---
+
+## Known quirks
+
+Behaviour found while writing this reference that clients should know about,
+or that may be worth changing. Fixed items are removed from this list.
+
+- **Order fields:** `order_status` is never set by any flow; use
+  `reservation_status` (`reserved`, `cancelled`, `delivered`).
+- **Buyer order cancel** does not check `Order.deleted_at`.
+- **V1 registration** (all roles) applies no password-strength rules and
+  returns a minimal body; prefer V2 where it exists.
+- **Farmer `PATCH me/`** can change the password without the current one;
+  `v2/me/password/` requires it. Prefer the V2 endpoint.
+- **Farmer phone change** (`v2/me/phone/`) makes the account unverified: every
+  token returns 401 until staff verify it again.
+- **Farmer `verify-code/`** matches by phone and code without checking the
+  role.
+- **Upload-slot errors** differ in shape: `v2/uploads/` returns
+  `{"detail": [msg]}`, the document endpoints a plain string.
+- **Trips** check weight capacity only, not volume.
+- **Staff session endpoints** return 403 (not 401) when not signed in, and
+  need a CSRF token on POST.
+- **Unchecked by the code at registration:** phone-number uniqueness; a
+  duplicate username on farmer V1 `register/` is not pre-checked (expect an
+  error rather than a field message).

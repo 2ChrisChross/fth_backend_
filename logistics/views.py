@@ -12,6 +12,7 @@ from rest_framework.response import Response
 
 from shared.audit import _log_audit_change, _serialize_model
 from shared.code_workflows import verify_account_code
+from shared.enums import enum_rows
 from shared.models import AccountCodeRequest, PhoneNumber, User
 from shared.phones import normalize_phone
 from shared.registration import (
@@ -91,7 +92,9 @@ def registration_preconditions(data):
     if role_id is None:
         return Response({"role": ["This role is not configured."]}, status=400)
     body_type_id = resolve_enum_order_id("body_type", data["vehicle"]["body_type"])
-    if body_type_id is None:
+    # resolve_enum_order_id passes digits through unchecked; only allow
+    # configured body types.
+    if body_type_id not in {ordering for ordering, _ in enum_rows("body_type")}:
         return Response(
             {"vehicle": {"body_type": ["Select a valid body type."]}},
             status=400,
