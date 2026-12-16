@@ -264,8 +264,9 @@ class MoverDocumentUpload(models.Model):
 
 class Delivery(models.Model):
     """An Open Delivery a Mover chose (ticket 20): an Accepted v3 Order
-    (ticket 40) that neither the Buyer nor the Farmer carries. One active Delivery per Order;
-    a released one (ticket 23) keeps its row for the record."""
+    (ticket 40) that neither the Buyer nor the Farmer carries. One active
+    Delivery per Order; a released one (ticket 23) keeps its row for the
+    record."""
 
     delivery_id = models.AutoField(primary_key=True)
     order = models.ForeignKey(
