@@ -27,6 +27,18 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-17 — Own Payout lists and user-flow diagrams kept (ticket 35)
+**What:** decision recorded, no code change. The Farmer and Mover Manager
+own-Payout lists (`GET /api/farmers/payouts/`, `GET /api/movers/payouts/`)
+and the diagrams in `docs/user-flows/` stay, and the marketplace spec now
+records them. Late-Payment refunds are not kept; ticket 47 removes them.
+**Why:** the 2026-12-16 review found them built with no ticket asking for
+them.
+**Migrations:** none
+**API impact:** none
+**Config/ops:** none
+**Files:** docs/ARCHITECTURE.md, `.scratch/marketplace-redesign/spec.md`
+
 ### 2026-12-17 — Three "logistics" names kept on purpose (ticket 34)
 **What:** decision recorded, no code change. The Mover app's Django label
 `logistics`, the legacy role value `Logistics_Manager` (still accepted by

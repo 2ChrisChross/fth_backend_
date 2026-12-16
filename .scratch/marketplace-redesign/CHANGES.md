@@ -1072,3 +1072,15 @@ Six tests for rules that had none. All pass on the existing code; no app code ch
 **Files:** `.scratch/marketplace-redesign/issues/06-mover-in-code-and-docs.md`; docs/ARCHITECTURE.md (§4 "Deliberate logistics names", replacing the paragraph on the app label), docs/CHANGELOG.md.
 
 **Tests:** none added; behaviour is unchanged. `movers/tests.py` (`Logistics_Manager` saved as `Mover_Manager`) and `movers/test_registration_v2.py` (documents stored under `logistics/<uid>/documents/`) already pin two of the three.
+
+## Ticket 35: Extras no ticket asked for
+
+**Behaviour:** none changed. Decided:
+- **Kept:** the own-Payout lists (`GET /api/farmers/payouts/`, `GET /api/movers/payouts/`, `payments/my_payouts.py`) and the user-flow diagrams in `docs/user-flows/`. Both are now recorded in `spec.md` ("Built beyond the tickets (kept)") and in `docs/ARCHITECTURE.md`.
+- **Not kept:** late-Payment refunds. They are left in place here; ticket 47 removes them with the rest of the refunds.
+
+**Migrations:** none.
+
+**Files:** `.scratch/marketplace-redesign/spec.md`; docs/ARCHITECTURE.md (related references, §10 Payouts), docs/CHANGELOG.md.
+
+**Tests:** none added; behaviour is unchanged. `payments/test_my_payouts.py` already covers the own-Payout lists.

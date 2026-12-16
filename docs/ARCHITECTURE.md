@@ -14,7 +14,8 @@ Related references (more detail, not repeated here):
 [dashboard/ADMIN_GUIDE.md](../dashboard/ADMIN_GUIDE.md) (staff operations),
 [CODEBASE_GUIDE.md](../CODEBASE_GUIDE.md) (database review and backlog),
 [GLOSSARY.md](../GLOSSARY.md) (domain terms), [adr/](adr/) (design decisions) and
-[user-flows/](user-flows/) (one Mermaid user-flow diagram per module).
+[user-flows/](user-flows/) (one Mermaid user-flow diagram per module; kept by
+ticket 35, so update the matching diagram when a flow changes).
 
 ---
 
@@ -831,6 +832,11 @@ cancelled (the Order was cancelled before it went out)
 - References are `fth-payout-<id>-<attempt>`. The recipient's current Payout
   number is copied onto each attempt. A `payout.*` webhook moves `sending` or
   `sent` to `succeeded` (`payout.sent` to the recipient) or `failed`.
+- **Own Payout lists** ([payments/my_payouts.py](../payments/my_payouts.py),
+  kept by ticket 35 though no ticket asked for them): `GET
+  /api/farmers/payouts/` and `GET /api/movers/payouts/` show the caller their
+  own newest 200 Payouts, the paid-out and upcoming totals, and what they
+  owe. Read-only.
 - **Deductions:** before a Payout's first attempt, the recipient's outstanding
   `OWED_AMOUNTS` (oldest first) are taken out of it; `deducted` records how
   much and the description says so. A Payout used up entirely is marked Paid
