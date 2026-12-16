@@ -126,6 +126,11 @@ class OrderTerms(models.Model):
     stock_held = models.BooleanField(default=False)
     # An Order on a Crop not yet harvested, taken against the expected harvest.
     is_preorder = models.BooleanField(default=False)
+    # How much of an accepted Preorder was taken from the Crop's stock once the
+    # harvest was entered (ticket 26); less than quantity_kg while it is short.
+    preorder_taken_kg = models.DecimalField(
+        max_digits=12, decimal_places=2, default=0, db_default=0
+    )
 
     class Fulfilment(models.TextChoices):
         BUYER_PICKUP = "buyer_pickup", "Buyer Pickup"
@@ -178,6 +183,11 @@ class OrderTerms(models.Model):
             models.CheckConstraint(
                 condition=models.Q(agreed_price_per_kg__gte=0),
                 name="order_terms_price_nonnegative",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(preorder_taken_kg__gte=0)
+                & models.Q(preorder_taken_kg__lte=models.F("quantity_kg")),
+                name="order_terms_preorder_taken_within_quantity",
             ),
             models.CheckConstraint(
                 condition=models.Q(

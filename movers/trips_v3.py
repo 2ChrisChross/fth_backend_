@@ -16,9 +16,9 @@ from rest_framework.response import Response
 
 from businesses.arrival_photos import (
     ArrivedInput,
+    arrive_with_photo,
     photo_slot_response,
     photo_url_response,
-    store_photo,
 )
 from businesses.models import OrderStatusChange, OrderTerms
 from businesses.order_flow import OrderFlowError, mark_arrived, mark_picked_up
@@ -167,18 +167,20 @@ class DeliveryArrivedView(MoverView):
             return Response(
                 {"detail": "Only a Picked Up Order can be marked Arrived."}, status=409
             )
+
+        def arrive(key):
+            with transaction.atomic():
+                mark_arrived(order_id, request.user, MOVER, key, **carried_by(company))
+                advance_trip(trip_under_lock(company, order_id))
+
         try:
-            key = store_photo(
-                request.user, order_id, serializer.validated_data["photo"]
+            arrive_with_photo(
+                request.user, order_id, serializer.validated_data["photo"], arrive
             )
         except r2.UploadError as error:
             return Response({"photo": [str(error)]}, status=400)
         except r2.R2NotConfigured:
             return Response({"detail": "Photo storage is unavailable."}, status=503)
-        try:
-            with transaction.atomic():
-                mark_arrived(order_id, request.user, MOVER, key, **carried_by(company))
-                advance_trip(trip_under_lock(company, order_id))
         except OrderFlowError as error:
             return flow_error_response(error)
         return Response(chosen_delivery_data(my_delivery(company, order_id)))

@@ -720,7 +720,7 @@ Mode A copies the crop's latest calendar (or makes an empty one) and does not ch
 #### PATCH /api/farmers/listings/{listing_id}/
 Partially updates a listing and its crop.
 - **Auth:** Farmer JWT (Bearer)
-- **Request (JSON, all optional):** `title` (max 255), `batch_number` (max 255, blank ok; sets the crop's batch), `available_stock_kg` (decimal ≥ 0; sets the crop's stock), `price_per_kg` (decimal ≥ 0; sets both the listing and crop price), `is_active` (boolean), `farmer_delivers` (boolean). Unknown fields are ignored; an empty body returns `200` unchanged. Changing `farmer_delivers` does not affect Orders already proposed: each v3 Order fixes who carries it at proposal.
+- **Request (JSON, all optional):** `title` (max 255), `batch_number` (max 255, blank ok; sets the crop's batch), `available_stock_kg` (decimal ≥ 0; sets the crop's stock; accepted Preorders on the Crop take their share of it first, and the response shows what is left; see "Preorders at harvest" under [v3 Orders](#orders-v3)), `price_per_kg` (decimal ≥ 0; sets both the listing and crop price), `is_active` (boolean), `farmer_delivers` (boolean). Unknown fields are ignored; an empty body returns `200` unchanged. Changing `farmer_delivers` does not affect Orders already proposed: each v3 Order fixes who carries it at proposal.
 - **Response:** `200` listing object.
 - **Errors:** `400`; `401`; `404`.
 
@@ -837,7 +837,7 @@ Accepts a Proposed Order: it becomes **Accepted**, the Pickup Date is set, the D
 - **Request (JSON):** `pickup_date` (date, required; today or later; for a Preorder, within the Crop's harvesting window, inclusive).
 - **Effect:**
   - Ordinary Order: the quantity is taken from the Crop's `available_stock_kg` now (stock is held).
-  - Preorder: no stock is taken (none exists yet). Accepted Preorders on one Crop may total at most 80% of the calendar's `expected_quantity_kg`; this is checked again here under a lock.
+  - Preorder: no stock is taken while the Crop has none yet. Accepted Preorders on one Crop may total at most 80% of the calendar's `expected_quantity_kg`; this is checked again here under a lock. If the Farmer has already entered the harvest (stock above 0), the Preorder's quantity is taken now like an ordinary Order (`409` if there is not enough).
   - Delivered Orders: the Delivery Fee is re-priced from the **current** Rate Card using the distance stored at proposal, then fixed. Later Rate Card edits do not change it. `total` changes if the Rate Card changed since proposal.
   - The Buyer gets an `order.accepted` notification asking them to pay within 24 hours. Unpaid Orders lapse (see `order.lapsed`).
 - **Response:** `200` v3 order object (`status: "accepted"`).
@@ -874,7 +874,7 @@ An upload slot for the arrival photo ([File uploads](#file-uploads-cloudflare-r2
 Picked Up → **Arrived**. **A photo is required.**
 - **Auth:** Farmer JWT (Bearer)
 - **Request:** `photo` (string, required): the `upload_token` from `photo-slot/`, after the file was `PUT` to R2.
-- **Effect:** the server checks the token was issued for this Order and this user and is an image, verifies the object, and moves it to private storage at `deliveries/<order_id>/<uuid>.<ext>`. The Buyer gets `order.arrived` ("confirm or report a problem within 24 hours"), and `confirm_by` is set.
+- **Effect:** the server checks the token was issued for this Order and this user and is an image, verifies the object, and moves it to private storage at `deliveries/<order_id>/<uuid>.<ext>`. If marking the Order Arrived then fails (for example a `409` because it was already marked), that copy is deleted and the uploaded file is kept, so the same `photo` token can be sent again while it is valid (1 hour). The Buyer gets `order.arrived` ("confirm or report a problem within 24 hours"), and `confirm_by` is set.
 - **Response:** `200` v3 order object (`status: "arrived"`, `has_arrival_photo: true`).
 - **Errors:** `400` `{"photo": ["This field is required."]}`; `400` `{"photo": ["Upload token is invalid or expired."]}` / `["This photo upload is not for this Order."]` / an object-check message; `401`; `404`; `409` `{"detail": "Only a Picked Up Order can be marked Arrived."}`; `503` photo storage unavailable.
 
@@ -1383,7 +1383,17 @@ carry it).
 `expected_quantity_kg` above 0 and both harvesting dates, takes Preorders
 (`is_preorder: true`). Accepted Preorders on one Crop may total at most 80% of
 the expected quantity. A Preorder's Pickup Date must fall within the harvesting
-window. No stock is taken for a Preorder.
+window. No stock is taken for a Preorder until the harvest is entered.
+
+**Preorders at harvest.** When the Farmer enters stock for the Crop
+(`PATCH /api/farmers/listings/{id}/` with `available_stock_kg`), accepted
+Preorders take their quantity from it first, oldest acceptance first; the
+response and the Listing show only what is left for ordinary Orders. Each
+Preorder is taken once, however often the stock is edited. If the harvest is
+smaller than the Preorders, stock goes to 0, the Farmer gets `preorder.short`
+and Staff settle the shortfall by hand; a later stock entry finishes the short
+Preorders first. A Preorder withdrawn, lapsed or cancelled before pickup
+returns what it took.
 
 **Delivery Fee.** For a delivered Order (`fulfilment` other than
 `buyer_pickup`) the fee is `base_fee + per_km_rate × distance_km`, using the
@@ -2280,6 +2290,7 @@ Mark every unread notification as read.
 | `order.declined` | Buyer | `{"order_id": int, "version": 3}` | the Farmer declines. Body includes the reason, if any | no |
 | `order.withdrawn` | Farmer | `{"order_id": int, "version": 3}` | the Buyer withdraws a Proposed or Accepted Order | no |
 | `order.lapsed` | Buyer and Farmer | `{"order_id": int, "version": 3}` | an Accepted Order is not paid within 24 hours (`process_order_deadlines`) | no |
+| `preorder.short` | Farmer | `{"crop_id": int, "order_ids": [int, ...]}` (the short Preorders) | the stock entered for a Crop does not cover its accepted Preorders; stock is set to 0 and Staff are emailed. Body lists each short Order and by how many kg | no |
 | `order.paid` | Buyer and Farmer | `{"order_id": int, "version": 3}` | the gateway confirms the Payment | no |
 | `order.picked_up` | Buyer | `{"order_id": int, "version": 3}` | the Mover or Farmer marks it Picked Up | no |
 | `order.arrived` | Buyer | `{"order_id": int, "version": 3}` | marked Arrived with a photo; confirm or report a problem within 24 hours | no |

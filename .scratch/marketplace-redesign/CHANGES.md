@@ -1004,6 +1004,52 @@ Six tests for rules that had none. All pass on the existing code; no app code ch
 
 **Result:** 455 Python tests pass; ruff, `check` and `makemigrations --check` are clean.
 
+## Ticket 26: Preorders take their stock at harvest
+
+**Behaviour:**
+- **Entering or editing a Crop's stock takes its accepted Preorders first.** The Farmer's `PATCH /api/farmers/listings/{id}/` with `available_stock_kg` now goes through `enter_stock()`:
+  - it locks the Crop's accepted Preorders not yet fully taken (oldest acceptance first), then the Crop;
+  - it sets the entered stock and, if it is above zero, takes each Preorder's remaining quantity from it;
+  - the response shows what is left for ordinary Orders. 100 kg expected, 80 kg preordered, 100 kg entered: **20 kg left**, so ordinary Orders can no longer buy 100 kg.
+- **Taken exactly once.** What each Preorder took is kept in `ORDER_TERMS.preorder_taken_kg`; a database check keeps it between 0 and the quantity.
+  - Editing the stock again only sets what is left; nothing is taken twice.
+  - Two edits at once: the second waits on the Preorder locks and then finds nothing left to take.
+- **A short harvest** (smaller than the accepted Preorders):
+  - stock goes to **zero**, never below; Preorders are filled oldest first, and the one that runs out keeps a partial take;
+  - the Farmer gets `preorder.short` (body lists each short Order and by how many kg) and `STAFF_ALERT_EMAILS` get an email, to settle the shortfall by hand;
+  - a later stock entry finishes the short Preorders before anything is left for ordinary Orders.
+- **A Preorder proposed before the harvest and accepted after it** takes its stock at acceptance, like an ordinary Order (409 if there is not enough).
+- **Returning stock:** a Preorder withdrawn, lapsed or cancelled before pickup returns exactly what it took (`release_stock()`), so a short Preorder returns only its partial take. A Preorder declined while Proposed never took anything.
+- Entering 0, or editing other fields, takes nothing and alerts nobody.
+- v1/v2 endpoints are unchanged.
+
+**Not covered:** after a short or exactly-matching harvest leaves stock at 0, the Listing counts as a Preorder Listing again (no stock, expected quantity, harvest window), with whatever room is left under the 80% cap. Any Preorder accepted then takes its stock at the next stock entry.
+
+**Migration:** `businesses/migrations/0017_preorder_taken_kg.py` (column with default 0, plus check `order_terms_preorder_taken_within_quantity`).
+
+**Files:**
+- New: `businesses/test_preorder_stock.py`.
+- Changed: `businesses/order_flow.py` (`enter_stock`, `waiting_preorders`, `alert_preorder_shortfall`, `is_harvested`; `hold_stock`, `release_stock` and `accept` handle Preorders), `businesses/models.py`, `farmers/marketplace.py` (`FarmerListingDetailView.patch`), `shared/notifications.py` (`PREORDER_SHORT`).
+- Docs: `docs/ARCHITECTURE.md` (§10 Preorders, §12 notification kinds, §17 checks, §20 "Not built"), `docs/CHANGELOG.md`, `API_GUIDE.md`, `farmers/MOBILE_API_CHANGELOG.md`.
+
+**Tests:** `PreorderStockTests` (11): the 100/80/100 case can't oversell; editing again takes nothing twice; editing other fields takes nothing; withdrawn and Staff-cancelled Preorders return their stock; a declined Preorder takes nothing; a short harvest goes to zero and alerts the Farmer and Staff; a short Preorder returns only its partial take; more stock later finishes the shortfall once; accepting after the harvest takes stock, or is refused if too little. `ConcurrentStockEntryTests` (1): two stock entries committed from two connections at once take each Preorder once (it fails if the Preorder lock is removed). It is a `TransactionTestCase` that deletes only its own rows, so the prepared test database keeps its seeded rows.
+
+## Ticket 29: Arrival photos aren't left behind when Arrived fails
+
+**Behaviour:**
+- **Arrived** (`POST /api/movers/v3/deliveries/<id>/arrived/`, `/api/farmers/v3/orders/<id>/arrived/`) now goes through `businesses.arrival_photos.arrive_with_photo(user, order_id, token, mark_arrived)`. It checks the token and the upload, copies the photo to `deliveries/<order_id>/<uuid>.<ext>`, then calls the carrier's Arrived step with the new key (Mover: `mark_arrived` and `advance_trip` in one transaction; Farmer: `mark_arrived`).
+- If that step fails for any reason (for example a `409` because another request marked the Order first), the copy is deleted and the error is raised again, so the response is unchanged. The pending upload is kept, so the same token can be sent again while valid.
+- On success the Order points at the copy and only the pending upload is deleted. Before, the pending upload was deleted right after the copy, before the Order was updated.
+- `store_photo()` is removed; nothing else used it.
+
+**Migrations:** none.
+
+**Files:** `businesses/arrival_photos.py`, `movers/trips_v3.py`, `farmers/orders_v3.py`; API_GUIDE.md, farmers/MOBILE_API_CHANGELOG.md, docs/ARCHITECTURE.md, docs/CHANGELOG.md.
+
+**Tests** (`movers/test_trips_v3.py`; `FakeStorage` now records deletions and can run a hook after a copy):
+- `test_a_failed_arrived_deletes_the_copied_photo` and `test_a_failed_farmer_arrived_deletes_the_copied_photo`: another request marks the Order Arrived while the photo is copied; the response is 409, the copy is deleted, the pending upload is not, and the Order has no photo key.
+- `test_a_successful_arrived_keeps_the_photo` and `test_a_successful_farmer_arrived_keeps_the_photo`: the Order points at the one copy, which is not deleted; only the pending upload is.
+
 ## Ticket 30: OpenStreetMap credit wherever Movers see a route
 
 **Behaviour:**

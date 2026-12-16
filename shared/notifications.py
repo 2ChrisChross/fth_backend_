@@ -54,6 +54,7 @@ class Kind:
     PAYOUT_NUMBER_REQUESTED = "payout_number.requested"
     PAYOUT_NUMBER_APPROVED = "payout_number.approved"
     PAYOUT_NUMBER_REJECTED = "payout_number.rejected"
+    PREORDER_SHORT = "preorder.short"
 
 
 def notify(user, kind, title, body="", data=None, email=False):
