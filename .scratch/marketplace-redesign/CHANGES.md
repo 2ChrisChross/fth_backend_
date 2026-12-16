@@ -1273,3 +1273,26 @@ Six tests for rules that had none. All pass on the existing code; no app code ch
 - `OrderFlowTestBase.pay_first()` forges the old pay-first state (Paid, cleared Payment, Farmer Payout) for the tests of refunds, amounts owed and the Preorder wait that tickets 41/45-47 remove.
 - Reworked for the new flow: `movers/test_trips_v3.py` (`accepted_order`, `order.payment_requested`), `movers/test_open_deliveries.py`, `movers/test_releases.py` (unchosen: cancel or pickup, no refund), `businesses/test_completion.py` (Payment completes; no auto-completion; Staff completion pays no one), `businesses/test_cancellation.py` (new test: cancelling an Accepted Delivery moves no money; refund tests use `paid_first_order`), `businesses/test_orders_v3.py` (nothing lapses), `businesses/test_preorder_stock.py`, `payments/tests.py` (Arrived Orders), `payments/test_payouts.py` (Buyer Pickups paid at pickup), `payments/test_my_payouts.py`, `dashboard/test_marketplace_order_pages.py`; `payments/test_pay_at_pickup.py` drops "Delivered Orders still pay first".
 - `shared/test_orders_v3.js`: new test for Pay/Report on Arrived, no Pay on Accepted, steps without Paid and the next steps; the Farmer's and unchosen tests use Accepted.
+
+## Ticket 42: Buyer Strikes, starting with withdrawals
+
+**Behaviour:**
+- **Buyer Strikes:** a new `BUYER_STRIKES` table (`businesses.BuyerStrike`): Buyer (`api.User`), Order, reason, note, `recorded_by` (Staff, empty when automatic), `created_at`. Kept apart from Mover `STRIKES` (`movers.Strike`) so neither has a nullable owner.
+  - **For tickets 43, 45 and 46:** add a member to `BuyerStrike.Reason` (a choices-only migration) and call `businesses.strikes.strike_buyer(terms, reason, note="", staff_user=None)` inside the transaction holding the Order's lock. A unique constraint on (Order, reason) plus `get_or_create` records at most one Strike per Order and reason, so a command run twice gives one Strike (ticket 43's criterion). Pass `staff_user` for ticket 46's Staff choice.
+  - Ticket 48 can count a Buyer's Strikes with `user.buyer_strikes.count()`.
+- **Withdrawing** (`POST /api/businesses/v3/orders/<id>/withdraw/`): Proposed or Accepted only; Picked Up or later is 409 `"Only a Proposed or Accepted Order can be withdrawn."` (was "Only an unpaid Order…"). Free while Proposed, and once Accepted until 24 hours before the start of the Pickup Date; later it records a `late_withdrawal` Strike. The response adds `"strike": true/false`. Stock, the chosen Delivery and the Farmer's and Mover's `order.withdrawn` work as ticket 40 left them.
+- **One cut-off for both:** `businesses/strikes.py` has `pickup_starts`, `strike_free_until` and `is_late` (24 hours before midnight of the Pickup Date, `TIME_ZONE`). `movers/releases.py` now imports `is_late` from there instead of its own copy (`LATE_RELEASE` and `pickup_starts` removed from it).
+- **Buyer order object** adds `withdraw_free_until`: the cut-off for an Accepted Order, `null` otherwise.
+- **Buyer portal:** Withdraw warns when it will record a Strike (`ordersV3.withdrawGivesStrike`) and says when one was recorded.
+- **Dashboard:** Marketplace Orders has **Buyer Strikes** (per Buyer: username, Business, count, latest) and **Recent Buyer Strikes** (50, with Order link, reason, note, recorded by). An Order's page lists its Buyer Strikes under History.
+
+**Migrations:** `businesses/migrations/0020_buyer_strikes.py`.
+
+**Files:**
+- New: `businesses/strikes.py`, `businesses/test_buyer_strikes.py`.
+- Changed: `businesses/models.py`, `businesses/order_flow.py` (`withdraw` returns the Strike or None), `businesses/orders_v3.py`, `movers/releases.py`, `dashboard/marketplace_orders.py`, `dashboard/marketplace_order_views.py`, both Marketplace Orders templates, `shared/static/shared/orders_v3.js`, `businesses/static/businesses/dashboard.js`, `businesses/test_cancellation.py` (new 409 message), `shared/test_orders_v3.js`.
+- Docs: API_GUIDE.md, docs/ARCHITECTURE.md (gaps 14 and 15), docs/CHANGELOG.md. No Farmer API change, so no mobile changelog entry.
+
+**Tests:**
+- New `businesses/test_buyer_strikes.py` (6): withdrawing within 24 hours of the Pickup Date gives one Strike, returns the stock, frees the Delivery and notifies the Farmer and Mover; withdrawing earlier or while Proposed is free; a Picked Up Order can't be withdrawn; Staff see Buyer Strikes on Marketplace Orders and the Order page; the Buyer's order shows `withdraw_free_until`; `strike_buyer` run twice records one Strike.
+- `shared/test_orders_v3.js`: `withdrawGivesStrike` before and after the cut-off.

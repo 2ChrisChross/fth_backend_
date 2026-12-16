@@ -57,6 +57,10 @@
     {% endfor %}
     </tbody>
 </table>
+{% if buyer_strikes %}
+<h3>Buyer Strikes on this Order</h3>
+<ul>{% for strike in buyer_strikes %}<li>{{ strike.created_at|date:"Y-m-d H:i" }} · {{ terms.order.buyer.username }} · {{ strike.get_reason_display }}{% if strike.note %} · {{ strike.note }}{% endif %}{% if strike.recorded_by %} · recorded by {{ strike.recorded_by.username }}{% endif %}</li>{% endfor %}</ul>
+{% endif %}
 
 <h2>Mover</h2>
 <table>

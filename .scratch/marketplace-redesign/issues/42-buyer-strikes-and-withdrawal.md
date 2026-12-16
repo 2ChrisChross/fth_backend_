@@ -9,9 +9,11 @@
 
 **Status:** ready-for-agent
 
-- [ ] A Buyer can withdraw a Proposed or Accepted Order, but not one that is Picked Up or later.
-- [ ] Withdrawing less than 24 hours before the Pickup Date records one Buyer Strike; earlier, none.
-- [ ] A withdrawn Order returns its stock and frees its Delivery, and the Mover who chose it is notified.
-- [ ] Staff see Buyer Strikes on the dashboard, as they do Mover Strikes.
+- [x] A Buyer can withdraw a Proposed or Accepted Order, but not one that is Picked Up or later.
+- [x] Withdrawing less than 24 hours before the Pickup Date records one Buyer Strike; earlier, none.
+- [x] A withdrawn Order returns its stock and frees its Delivery, and the Mover who chose it is notified.
+- [x] Staff see Buyer Strikes on the dashboard, as they do Mover Strikes.
 
 ## Comments
+
+- 2026-12-17 (implementer, branch `ticket-42`): Buyer Strikes are a separate `BUYER_STRIKES` table (`businesses.BuyerStrike`) with `businesses.strikes.strike_buyer()`; later tickets add a `Reason` and call it, and a unique (Order, reason) makes each rule record at most one Strike per Order. Withdrawing an Accepted Order less than 24 hours before the start of the Pickup Date records a `late_withdrawal` Strike (same cut-off as a Mover's late release, now shared); `withdraw/` returns `strike`, the Buyer's order has `withdraw_free_until`, and the Buyer portal warns first. Staff see Buyer Strikes on Marketplace Orders and on each Order's page. Migration `businesses.0020_buyer_strikes`. See CHANGES.md "Ticket 42".

@@ -27,6 +27,40 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-17 — Buyer Strikes, starting with withdrawals (ticket 42)
+**What:** a **Strike** can now be recorded against a Buyer as well as a
+Mover.
+- New `BUYER_STRIKES` table (`businesses.BuyerStrike`): Buyer, Order, reason,
+  note, the Staff member who recorded it (empty when automatic), created at.
+  At most one Strike per Order and reason. `businesses/strikes.py` holds
+  `strike_buyer()`, which tickets 43, 45 and 46 call with their own reasons,
+  and the 24-hours-before-the-Pickup-Date cut-off now shared with a Mover's
+  late release.
+- Withdrawing is free while the Order is Proposed, and once Accepted until
+  24 hours before the start of the Pickup Date. Later it records a
+  `late_withdrawal` Strike. Picked Up or later can't be withdrawn (409 `"Only
+  a Proposed or Accepted Order can be withdrawn."`). Stock, the chosen
+  Delivery and the notifications work as before (ticket 40).
+- `withdraw/` answers with `"strike": true/false`; the Buyer's order object
+  has `withdraw_free_until`. The Buyer portal warns before a withdrawal that
+  records a Strike and says when one was recorded.
+- Staff: Marketplace Orders lists Buyer Strikes (per-Buyer count with their
+  Business and the latest, then the 50 most recent); an Order's page shows
+  its Buyer Strikes.
+**Why:** ticket 42 / ADR 0005: with pay on receipt, Farmers and Movers carry
+the risk of a Buyer letting an Order down, and Strikes are how Staff judge it.
+**Migrations:** `businesses.0020_buyer_strikes`.
+**API impact:** Buyer `v3/orders/<id>/withdraw/` adds `strike` and a new 409
+message; Buyer v3 order objects add `withdraw_free_until`. Farmer and Mover
+APIs unchanged; v1/v2 unchanged.
+**Config/ops:** none.
+**Files:** `businesses/models.py`, `businesses/strikes.py` (new),
+`businesses/order_flow.py` (`withdraw`), `businesses/orders_v3.py`,
+`movers/releases.py` (uses the shared cut-off), `dashboard/marketplace_orders.py`,
+`dashboard/marketplace_order_views.py` and their templates,
+`shared/static/shared/orders_v3.js`, `businesses/static/businesses/dashboard.js`;
+tests `businesses/test_buyer_strikes.py`, `shared/test_orders_v3.js`.
+
 ### 2026-12-17 — Delivered Orders are paid for on arrival (ticket 40)
 **What:** the rest of paying on receipt (ADR 0005), for Orders a Mover or the
 Farmer carries. No v3 Order is paid before pickup any more.

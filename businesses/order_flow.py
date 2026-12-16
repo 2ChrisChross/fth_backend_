@@ -32,7 +32,8 @@ from shared.models import Order, OrderItem
 from shared.notifications import Kind, notify
 
 from .delivery_fees import ATTRIBUTION, DeliveryFeeError, fee_for, quote
-from .models import OrderRequest, OrderStatusChange, OrderTerms
+from .models import BuyerStrike, OrderRequest, OrderStatusChange, OrderTerms
+from .strikes import is_late, strike_buyer
 
 logger = logging.getLogger(__name__)
 Status = OrderTerms.Status
@@ -543,12 +544,19 @@ def decline(farmer, order_id, reason=""):
 def withdraw(buyer, order_id):
     """The Buyer withdraws an Order before pickup; any held stock is
     released, and so is a Delivery a Mover already chose (ticket 40: an
-    Accepted Order is open to Movers at once)."""
+    Accepted Order is open to Movers at once).
+
+    It is free while Proposed, and once Accepted until 24 hours before the
+    Pickup Date; later it gives the Buyer a Strike (ticket 42). Returns the
+    Strike, or None."""
     from .cancellation import release_delivery  # cancellation builds on this
 
     terms = locked_terms(order_id, order__buyer=buyer)
     if terms.status not in (Status.PROPOSED, Status.ACCEPTED):
-        raise OrderFlowError("Only an unpaid Order can be withdrawn.")
+        raise OrderFlowError("Only a Proposed or Accepted Order can be withdrawn.")
+    strike = None
+    if terms.status == Status.ACCEPTED and is_late(terms):
+        strike = strike_buyer(terms, BuyerStrike.Reason.LATE_WITHDRAWAL)
     release_stock(terms)
     mover_user = release_delivery(terms)
     record(terms, Status.WITHDRAWN, buyer, Role.BUYER)
@@ -567,7 +575,7 @@ def withdraw(buyer, order_id):
             body + " You no longer carry it.",
             terms,
         )
-    return terms
+    return strike
 
 
 def check_payable(terms):

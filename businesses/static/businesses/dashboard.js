@@ -177,8 +177,10 @@
                 location.href = payment.checkout_url;
             }},
             withdraw: {label: "Withdraw", kind: "danger", run: async () => {
-                if (!confirm(`Withdraw Order #${order.order_id}? This ends it.`)) return;
-                await post(`${base}/withdraw/`); await reload();
+                const strike = orders.withdrawGivesStrike(order) ? " It is less than 24 hours before the Pickup Date, so this records a Strike against you." : "";
+                if (!confirm(`Withdraw Order #${order.order_id}? This ends it.${strike}`)) return;
+                const result = await post(`${base}/withdraw/`); await reload();
+                if (result.strike) showInfo(`Order #${order.order_id} was withdrawn and a Strike was recorded.`);
             }},
             confirm: {label: "Confirm it arrived well", kind: "primary", run: async () => {
                 if (!confirm(`Confirm Order #${order.order_id} arrived as agreed? This completes it and pays whoever carried it.`)) return;

@@ -4,6 +4,7 @@
   out of auto-completion, until Staff settle them: complete or cancel.
 - Ticket 23: Open Deliveries nobody chose for 48 hours; Movers' Strikes, and
   recording a no-show.
+- Ticket 42: Buyers' Strikes.
 - Ticket 24: cancelling a Paid, Picked Up or Arrived Order at the Buyer's or
   Farmer's request; Refunds (retry failed ones, refund money that arrived too
   late); amounts Farmers owe.
@@ -12,13 +13,13 @@
 from decimal import Decimal
 
 from django.contrib import messages
-from django.db.models import Count, F, Max
+from django.db.models import Count, F, Max, OuterRef, Subquery
 from django.shortcuts import redirect, render
 from django.views.decorators.cache import never_cache
 
 from businesses.cancellation import Requester, cancel
 from businesses.completion import staff_complete, who_carried
-from businesses.models import OrderTerms
+from businesses.models import BulkBuyer, BuyerStrike, OrderTerms
 from businesses.order_flow import OrderFlowError, crop_label
 from farmers import r2
 from movers.models import Mover, Strike
@@ -30,6 +31,26 @@ from .permissions import dashboard_navigation, dashboard_permission_required
 
 PERMISSION = "businesses.manage_orders"
 REQUESTERS = dict(Requester.CHOICES)
+
+
+def buyer_strike_rows():
+    """Each Buyer with a Strike: how many, the latest, and their Business."""
+    business = (
+        BulkBuyer.objects.filter(
+            user_id=OuterRef("buyer_id"), date_time_deleted__isnull=True
+        )
+        .order_by("business_id")
+        .values("business_name")[:1]
+    )
+    return (
+        BuyerStrike.objects.values("buyer_id", "buyer__username")
+        .annotate(
+            strike_count=Count("strike_id"),
+            last_strike=Max("created_at"),
+            business_name=Subquery(business),
+        )
+        .order_by("-strike_count", "buyer__username")
+    )
 
 
 def problem_rows():
@@ -150,6 +171,10 @@ def marketplace_orders(request):
             .filter(strike_count__gt=0)
             .order_by("-strike_count", "mover_name"),
             "strikes": Strike.objects.select_related("mover", "recorded_by")[:50],
+            "buyers": buyer_strike_rows(),
+            "buyer_strikes": BuyerStrike.objects.select_related("buyer", "recorded_by")[
+                :50
+            ],
             "sections": dashboard_navigation(request.user),
             "section": "marketplace_orders",
         },
