@@ -712,7 +712,11 @@ requires.
 base fee and per-km rate. Migration `businesses.0013` seeds the ADR 0004
 starting rates only when the table is empty (≤20 kg ₱49 + ₱6/km; ≤300 kg
 ₱115 + ₱20/km; ≤600 kg ₱200 + ₱20/km; ≤1000 kg ₱280 + ₱20/km; ≤5000 kg
-₱1600 + ₱36/km). Staff edit it on the dashboard (§13).
+₱1600 + ₱36/km). Staff edit it on the dashboard (§13). Values round half-up
+to 0.01 (`49.125` is saved as `49.13`). A save reads the bands with
+`select_for_update()` inside its transaction (`dashboard/rate_card.save_rate_card`),
+so two Staff saving at once take turns and each audit entry's "before" values
+are the ones the save actually replaced.
 
 ### Payments (ADR 0002)
 
@@ -732,7 +736,9 @@ plus the Delivery Fee) and splits it into **Payouts**. The
 - **Charges:** `POST /ewallets/charges` (`channel_code: PH_GCASH`,
   `ONE_TIME_PAYMENT`, Basic auth with the secret key, our reference as the
   `Idempotency-key`). Payouts use the **Payouts API v2** (`POST /v2/payouts`)
-  and refunds `POST /ewallets/charges/{id}/refunds`. ⚠ None of these has been
+  and refunds `POST /ewallets/charges/{id}/refunds`. Amounts go out exactly
+  as stored: `exact_amount()` refuses a float, and `json_body()` writes the
+  Decimal as a JSON number (`629.00`) without converting it to float. ⚠ None of these has been
   called against Xendit: check the field names, the webhook events, and
   whether GCash allows partial refunds, in the sandbox before go-live.
 

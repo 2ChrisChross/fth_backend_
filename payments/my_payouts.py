@@ -5,9 +5,12 @@ GET payouts/ is mounted for Farmers (/api/farmers/payouts/) and Mover Managers
 authentication, like the Payout number. It is read-only: Payouts are made by
 the system (ticket 19) and amounts owed are settled from later Payouts
 (ticket 24).
+
+Money is Decimal, rounded half-up to 0.01, like every other money field
+(ticket 27); DRF's JSON encoder writes it as a number.
 """
 
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from django.db.models import F, Sum
 from rest_framework.permissions import IsAuthenticated
@@ -20,6 +23,7 @@ from shared.account_api import MoverAuthentication
 from .models import OwedAmount, Payout
 
 LIMIT = 200
+CENT = Decimal("0.01")
 # Payouts still on their way to the recipient's GCash number.
 UPCOMING = (
     Payout.Status.WAITING,
@@ -31,14 +35,18 @@ UPCOMING = (
 )
 
 
+def money(value):
+    return Decimal(value).quantize(CENT, rounding=ROUND_HALF_UP)
+
+
 def payout_data(payout):
     return {
         "payout_id": payout.pk,
         "order_id": payout.order_id,
         "kind": payout.kind,
         "kind_label": payout.get_kind_display(),
-        "amount": float(payout.amount),
-        "deducted": float(payout.deducted),
+        "amount": money(payout.amount),
+        "deducted": money(payout.deducted),
         "currency": payout.currency,
         "status": payout.status,
         "status_label": payout.get_status_display(),
@@ -50,15 +58,15 @@ def payout_data(payout):
 def owed_data(item):
     return {
         "order_id": item.order_id,
-        "amount": float(item.amount),
-        "settled": float(item.settled),
-        "remaining": float(item.remaining),
+        "amount": money(item.amount),
+        "settled": money(item.settled),
+        "remaining": money(item.remaining),
         "created_at": item.created_at,
     }
 
 
 def total(payouts):
-    return float(payouts.aggregate(sum=Sum("amount"))["sum"] or 0)
+    return money(payouts.aggregate(sum=Sum("amount"))["sum"] or 0)
 
 
 def my_payouts(user):
@@ -74,7 +82,7 @@ def my_payouts(user):
     return {
         "paid_out_total": total(totals.filter(status=Payout.Status.SUCCEEDED)),
         "upcoming_total": total(totals.filter(status__in=UPCOMING)),
-        "owed_total": float(sum((item.remaining for item in owed), Decimal("0"))),
+        "owed_total": money(sum((item.remaining for item in owed), Decimal("0"))),
         "owed": [owed_data(item) for item in owed],
         "payouts": [payout_data(payout) for payout in payouts],
     }

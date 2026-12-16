@@ -12,6 +12,14 @@ answer `429`; show "too many attempts, try again later" and do not retry
 automatically. Mover Managers have the same limit on
 `/api/movers/v3/deliveries/<id>/photo-slot/` and `.../arrived/`.
 
+## Payout amounts are Decimals (farmers and movers `payouts/`)
+
+`GET /api/farmers/payouts/` and `GET /api/movers/payouts/` used to build
+`amount`, `deducted`, `settled`, `remaining` and the three totals from floats.
+They are now Decimals rounded half-up to 0.01, the same as the v3 Order's
+money fields. The JSON is unchanged: they are still **numbers** (`4200.0`).
+Keep parsing them as numbers; no app change is needed.
+
 ## Password change returns new tokens (buyer, logistics)
 
 `PATCH /api/businesses/me/` and `PATCH /api/logistics/me/` with

@@ -924,7 +924,7 @@ Set the first number, or ask Staff to change it.
 #### GET /api/farmers/payouts/
 The caller's own Payouts (newest 200, by `payout_id` descending), their totals, and what they owe. Read-only. `payments/my_payouts.py` has one view per role, each naming its own authentication: `FarmerPayoutsView` here and `MoverPayoutsView` at `/api/movers/payouts/` for Mover Managers (Delivery Fee Payouts).
 - **Auth:** Farmer JWT (Bearer)
-- **Response:** `200` (decimals are **numbers**)
+- **Response:** `200` (decimals are **numbers**: since ticket 27 every amount and total is a Decimal rounded half-up to 0.01, built the same way as the v3 Order's money fields and never from a float; DRF's JSON encoder writes it as a number, so the JSON looks the same as before)
 ```json
 {"paid_out_total": 4200.0, "upcoming_total": 715.0, "owed_total": 0.0, "owed": [],
  "payouts": [{"payout_id": 3, "order_id": 140, "kind": "farmer", "kind_label": "Farmer Payout",
