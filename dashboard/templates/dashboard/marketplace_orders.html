@@ -138,4 +138,28 @@
     {% endfor %}
     </tbody>
 </table>
+
+<h2>Buyer Strikes</h2>
+<p>A Strike is recorded when a Buyer withdraws an Order less than 24 hours before its Pickup Date. Use them to judge which Buyers to trust and when to suspend an Account.</p>
+<table>
+    <thead><tr><th>Buyer</th><th>Business</th><th>Strikes</th><th>Latest</th></tr></thead>
+    <tbody>
+    {% for buyer in buyers %}
+        <tr><td>{{ buyer.buyer__username }}</td><td>{{ buyer.business_name|default:"-" }}</td><td>{{ buyer.strike_count }}</td><td>{{ buyer.last_strike|date:"Y-m-d H:i" }}</td></tr>
+    {% empty %}
+        <tr><td colspan="4">No Strikes.</td></tr>
+    {% endfor %}
+    </tbody>
+</table>
+<h3>Recent Buyer Strikes</h3>
+<table>
+    <thead><tr><th>When</th><th>Buyer</th><th>Order</th><th>Reason</th><th>Note</th><th>Recorded by</th></tr></thead>
+    <tbody>
+    {% for strike in buyer_strikes %}
+        <tr><td>{{ strike.created_at|date:"Y-m-d H:i" }}</td><td>{{ strike.buyer.username }}</td><td><a href="{% url 'dashboard_marketplace_order_detail' strike.order_id %}">#{{ strike.order_id }}</a></td><td>{{ strike.get_reason_display }}</td><td>{{ strike.note|default:"-" }}</td><td>{{ strike.recorded_by.username|default:"Automatic" }}</td></tr>
+    {% empty %}
+        <tr><td colspan="6">None.</td></tr>
+    {% endfor %}
+    </tbody>
+</table>
 {% endblock %}

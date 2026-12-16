@@ -40,6 +40,10 @@
     // A problem can be reported for 24 hours after arrival.
     const canReport = (order, now) => !order.problem_reported_at && now < time(order.arrived_at) + 24 * HOUR;
 
+    // Withdrawing an Accepted Order from 24 hours before its Pickup Date
+    // gives the Buyer a Strike (ticket 42); the server says from when.
+    const withdrawGivesStrike = (order, now = Date.now()) => Boolean(order.withdraw_free_until) && now >= time(order.withdraw_free_until);
+
     function buyerActions(order, now = Date.now()) {
         const actions = [];
         if (["proposed", "accepted"].includes(order.status)) actions.push("withdraw");
@@ -214,5 +218,5 @@
         return slot.upload_token;
     }
 
-    window.ordersV3 = {STATUS, FULFILMENT, ENDED, ACTIVE, peso, kg, when, roadDistance, buyerActions, farmerActions, steps, nextStep, card, pickImage, uploadArrivalPhoto};
+    window.ordersV3 = {STATUS, FULFILMENT, ENDED, ACTIVE, peso, kg, when, roadDistance, buyerActions, withdrawGivesStrike, farmerActions, steps, nextStep, card, pickImage, uploadArrivalPhoto};
 })();

@@ -97,3 +97,10 @@ test("a Buyer Pickup is paid once it is picked up, not on acceptance (ticket 39)
     // A Delivery switched to Buyer Pickup after paying first still shows Paid.
     assert.deepEqual(states({status: "paid"}), ["proposed:done", "accepted:done", "paid:current", "picked_up:todo", "completed:todo"]);
 });
+
+test("withdrawing gives the Buyer a Strike only from 24 hours before the Pickup Date (ticket 42)", () => {
+    assert.equal(orders.withdrawGivesStrike(order({status: "proposed", withdraw_free_until: null}), NOW), false);
+    assert.equal(orders.withdrawGivesStrike(order({status: "accepted", withdraw_free_until: at(1)}), NOW), false);
+    assert.equal(orders.withdrawGivesStrike(order({status: "accepted", withdraw_free_until: at(0)}), NOW), true);
+    assert.equal(orders.withdrawGivesStrike(order({status: "accepted", withdraw_free_until: at(-5)}), NOW), true);
+});

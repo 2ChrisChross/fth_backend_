@@ -11,7 +11,7 @@
 """
 
 import logging
-from datetime import datetime, time, timedelta
+from datetime import timedelta
 
 from django.conf import settings
 from django.core.mail import send_mail
@@ -29,6 +29,7 @@ from businesses.order_flow import (
     locked_terms,
     payment_total,
 )
+from businesses.strikes import is_late
 from payments.refunds import paid_payment, request_refund
 from shared.audit import log_staff_audit_change
 from shared.models import Order
@@ -40,20 +41,9 @@ from .trip_progress import leave_trip
 
 logger = logging.getLogger(__name__)
 Status = OrderTerms.Status
-# Releasing closer than this to the Pickup Date earns a Strike.
-LATE_RELEASE = timedelta(hours=24)
 # Staff hear about an Open Delivery nobody has chosen for this long.
 UNCHOSEN_ALERT = timedelta(hours=48)
 REFUND, BUYER_PICKUP = "refund", "buyer_pickup"
-
-
-def pickup_starts(terms):
-    """The start of the Pickup Date, in local time."""
-    return timezone.make_aware(datetime.combine(terms.pickup_date, time.min))
-
-
-def is_late(terms, now=None):
-    return (now or timezone.now()) >= pickup_starts(terms) - LATE_RELEASE
 
 
 def _release(terms, delivery, reason=None, note="", staff_user=None):

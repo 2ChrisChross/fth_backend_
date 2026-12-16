@@ -32,6 +32,7 @@ from .order_flow import (
     terms_data,
     withdraw,
 )
+from .strikes import strike_free_until
 
 
 class ProposeOrderSerializer(serializers.Serializer):
@@ -65,11 +66,15 @@ def buyer_terms(user):
 
 
 def buyer_order_data(terms):
-    """terms_data plus the Buyer's current Payment (ticket 17) and whether
-    the unchosen-Delivery choice is open."""
+    """terms_data plus the Buyer's current Payment (ticket 17), whether the
+    unchosen-Delivery choice is open, and until when withdrawing an Accepted
+    Order is free of a Strike (ticket 42)."""
     from payments.service import live_payment, payment_data
 
     data = terms_data(terms)
+    data["withdraw_free_until"] = (
+        strike_free_until(terms) if terms.status == OrderTerms.Status.ACCEPTED else None
+    )
     # On the Pickup Date of a Delivery no Mover chose, the Buyer may cancel
     # or switch to Buyer Pickup (ticket 23); this says the choice is open.
     data["unchosen_choice_open"] = bool(
@@ -201,11 +206,11 @@ class OrderV3DetailView(BuyerView):
 class OrderV3WithdrawView(BuyerView):
     def post(self, request, order_id):
         try:
-            withdraw(request.user, order_id)
+            strike = withdraw(request.user, order_id)
         except OrderFlowError as error:
             return flow_error_response(error)
         terms = buyer_terms(request.user).get(order_id=order_id)
-        return Response(terms_data(terms))
+        return Response({**terms_data(terms), "strike": strike is not None})
 
 
 class OrderV3ArrivalPhotoView(BuyerView):

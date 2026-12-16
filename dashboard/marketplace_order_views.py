@@ -11,7 +11,7 @@ from django.views.decorators.cache import never_cache
 
 from businesses.cancellation import CANCELLABLE, Requester
 from businesses.completion import who_carried
-from businesses.models import OrderTerms
+from businesses.models import BuyerStrike, OrderTerms
 from businesses.order_flow import OrderFlowError, crop_label, payment_total
 from farmers import r2
 from movers.models import Delivery, Strike
@@ -127,6 +127,9 @@ def marketplace_order_detail(request, order_id):
             "strikes": Strike.objects.filter(order_id=order_id).select_related(
                 "mover", "recorded_by"
             ),
+            "buyer_strikes": BuyerStrike.objects.filter(
+                order_id=order_id
+            ).select_related("recorded_by"),
             "photo_url": r2.safe_view_url(terms.arrival_photo_key)
             if terms.arrival_photo_key
             else None,

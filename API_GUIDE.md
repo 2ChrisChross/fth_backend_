@@ -1456,6 +1456,7 @@ returned by every v3 order endpoint for both the Buyer and the Farmer:
  "checkout_url": "https://checkout.xendit.co/…", "paid_at": null}
 ```
 `checkout_url` is set only while the Payment is `pending`.
+- **Buyer views only** also add `withdraw_free_until` (ISO datetime or `null`): for an Accepted Order, the moment from which [`withdraw/`](#post-apibusinessesv3ordersorder_idwithdraw) records a Buyer Strike (24 hours before the start of the Pickup Date); `null` in any other status (a Proposed Order is free to withdraw).
 - **Buyer views only** also add `unchosen_choice_open` (boolean): `true` while the Buyer may answer [`unchosen-choice/`](#post-apibusinessesv3ordersorder_idunchosen-choice), that is, the Order is an Accepted Mover Delivery, the Pickup Date offer was made, and no Mover holds it.
 
 #### GET /api/businesses/v3/listings/
@@ -1525,12 +1526,13 @@ One of the Buyer's v3 Orders, with its full status history.
 - **Errors:** 401. 404 (not yours, not a v3 Order, or deleted).
 
 #### POST /api/businesses/v3/orders/{order_id}/withdraw/
-Withdraw a Proposed or Accepted (unpaid) Order. Held stock goes back to the Crop and the Farmer gets an `order.withdrawn` notification.
+Withdraw a Proposed or Accepted Order (anything before Picked Up). Held stock goes back to the Crop and the Farmer gets an `order.withdrawn` notification.
 - **Auth:** Buyer JWT (Bearer)
 - **Request:** no body.
-- **Response:** 200 v3 order object (`status: "withdrawn"`).
+- **Response:** 200 v3 order object (`status: "withdrawn"`) plus `"strike": true/false`.
 - **Effect:** held stock goes back to the Crop. A Delivery a Mover already chose is released (and leaves its Trip); that Mover gets `order.withdrawn` too.
-- **Errors:** 401. 404 `{"detail": "Order not found."}`. 409 `{"detail": "Only an unpaid Order can be withdrawn."}` (already declined, withdrawn, lapsed, or further on).
+- **Strike (ticket 42):** withdrawing is free while the Order is Proposed, and once Accepted until **24 hours before the start of the Pickup Date** (midnight in the server's `TIME_ZONE`, UTC). Later, it records a **Buyer Strike** (`late_withdrawal`) and the response says `"strike": true`. The Buyer's order object gives the cut-off as `withdraw_free_until`.
+- **Errors:** 401. 404 `{"detail": "Order not found."}`. 409 `{"detail": "Only a Proposed or Accepted Order can be withdrawn."}` (already declined, withdrawn, lapsed, Picked Up or further on).
 
 #### POST /api/businesses/v3/orders/{order_id}/pay/
 Start **one GCash Payment** for an **Arrived** delivered Order (ticket 40) or a **Picked Up Buyer Pickup** (ticket 39), and only then: the full `total` (produce at the Agreed Price plus the Delivery Fee; produce only for a Buyer Pickup). Paying is the Buyer's confirmation of receipt. Send the Buyer to `checkout_url`; the Order becomes **Completed** only when the gateway confirms the Payment through the [webhook](#payments-webhook-apipayments), and the Farmer's Payout and the Delivery Fee Payout (to whoever carried it) go out then.
@@ -2376,9 +2378,9 @@ These routes are not part of the JSON API. Portal pages are static shells: the M
 | `/dashboard/rate-card/` | GET/POST | **Rate Card**: edit, add and delete the Delivery Fee weight bands (max weight, base fee, per-km rate). Each change is audited as `RATE_CARD_BAND_UPDATED` / `_CREATED` / `_DELETED` with old and new values. Rejects negative fees, non-numbers, duplicate weights, weights of 1,000,000 kg or more, and an empty card; two weights can be swapped in one save. Changes apply to new quotes and to Orders not yet accepted | Staff + `businesses.manage_rate_card` |
 | `/dashboard/payout-numbers/` | GET/POST | **Payout Numbers**: changes waiting for review and the last 50 decisions. POST `change_id` + `action` (`approve`, or `reject` with a required `reason`). Audited as `PAYOUT_NUMBER_APPROVED` / `_REJECTED`; the Account is notified | Staff + `api.review_payout_number_changes` |
 | `/dashboard/payouts/` | GET/POST | **Payouts**: failed Payouts and Payouts with no number (needs attention), Payments to refund, Preorder Payouts waiting for the harvest, Payouts being sent, the 50 latest paid out. POST `payout_id` retries a failed Payout with a new reference (audited `PAYOUT_RETRIED`) | Staff + `payments.manage_payouts` |
-| `/dashboard/marketplace-orders/` | GET/POST | **Marketplace Orders** (v3): reported problems (Complete order, audited `ORDER_COMPLETED_BY_STAFF`), Cancel an Order (`ORDER_CANCELLED_BY_STAFF`), refunds (retry failed, audited `REFUND_RETRIED`; refund late Payments in full), amounts owed, Open Deliveries no Mover has chosen for 48 hours, Mover Strikes and Record a no-show (`MOVER_NO_SHOW_STRIKE`). POST `action` = `complete`, `cancel` (`order_id`, `requested_by` = `farmer`/`buyer`, `note` required), `no_show`, `retry_refund` (`refund_id`) or `refund_payment` (`payment_id`) | Staff + `businesses.manage_orders` |
+| `/dashboard/marketplace-orders/` | GET/POST | **Marketplace Orders** (v3): reported problems (Complete order, audited `ORDER_COMPLETED_BY_STAFF`), Cancel an Order (`ORDER_CANCELLED_BY_STAFF`), refunds (retry failed, audited `REFUND_RETRIED`; refund late Payments in full), amounts owed, Open Deliveries no Mover has chosen for 48 hours, Mover Strikes and Record a no-show (`MOVER_NO_SHOW_STRIKE`), Buyer Strikes (per-Buyer count with their Business, and the 50 latest). POST `action` = `complete`, `cancel` (`order_id`, `requested_by` = `farmer`/`buyer`, `note` required), `no_show`, `retry_refund` (`refund_id`) or `refund_payment` (`payment_id`) | Staff + `businesses.manage_orders` |
 | `/dashboard/marketplace-orders/all/` | GET | **All Marketplace Orders**: every v3 Order, newest first, 50 a page. Filters: `q` (Order #, or part of the Buyer's or Farmer's username), `status` (`all`, `active`, `ended` or one status), `fulfilment`, `problem=1` | Staff + `businesses.manage_orders` |
-| `/dashboard/marketplace-orders/<order_id>/` | GET/POST | **One Order**: terms, history, the Mover that chose it, Strikes, Payments, Payouts, Refunds, amounts owed and the arrival photo. POST takes the same actions as Marketplace Orders and returns to this page; only the actions open for the Order's status are shown. `404` for an unknown Order | Staff + `businesses.manage_orders` |
+| `/dashboard/marketplace-orders/<order_id>/` | GET/POST | **One Order**: terms, history, the Mover that chose it, Mover and Buyer Strikes, Payments, Payouts, Refunds, amounts owed and the arrival photo. POST takes the same actions as Marketplace Orders and returns to this page; only the actions open for the Order's status are shown. `404` for an unknown Order | Staff + `businesses.manage_orders` |
 | `/dashboard/local-test/<section>/` | GET | Simulator page (`farmers`/`businesses`/`movers`) | Simulator gate (below), else 404 |
 | `/dashboard/local-test/<section>/register/` | POST | Simulator registration | Simulator gate |
 | `/dashboard/local-test-farmers/` | GET | Simulator farmer list | Simulator gate |
@@ -2437,7 +2439,7 @@ or that may be worth changing. Fixed items are removed from this list.
   but `ORDERS.total_payment` keeps the old total. Read `total` from the v3
   order object.
 - **Day boundaries use UTC** (`TIME_ZONE`): "Pickup Date not in the past",
-  the late-release Strike cut-off and the Pickup Date offer to the Buyer all
+  the late-release and late-withdrawal Strike cut-offs and the Pickup Date offer to the Buyer all
   start their days at 08:00 Philippine time.
 - **Xendit field names** for charges, Payouts (v2) and e-wallet refunds, and
   their webhooks, follow the documentation but are unverified against the

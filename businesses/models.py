@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
@@ -276,4 +277,49 @@ class RateCardBand(models.Model):
                 condition=models.Q(base_fee__gte=0, per_km_rate__gte=0),
                 name="rate_band_fees_nonnegative",
             ),
+        ]
+
+
+class BuyerStrike(models.Model):
+    """A Strike against a Buyer (ticket 42; see GLOSSARY.md: Strike). Staff
+    use them to judge which Buyers to trust and when to suspend an Account.
+    Mover Strikes are ``movers.Strike``.
+
+    Each rule that gives one adds a Reason here and calls
+    ``businesses.strikes.strike_buyer``. A Buyer gets at most one Strike per
+    Order for each Reason, so a rule that runs twice records it once.
+    """
+
+    class Reason(models.TextChoices):
+        LATE_WITHDRAWAL = (
+            "late_withdrawal",
+            "Withdrew within 24 hours of the Pickup Date",
+        )
+
+    strike_id = models.AutoField(primary_key=True)
+    buyer = models.ForeignKey(
+        "api.User", on_delete=models.PROTECT, related_name="buyer_strikes"
+    )
+    order = models.ForeignKey(
+        "api.Order", on_delete=models.PROTECT, related_name="buyer_strikes"
+    )
+    reason = models.CharField(max_length=32, choices=Reason.choices)
+    note = models.CharField(max_length=255, blank=True, default="")
+    # The Staff member who decided on it; empty for automatic Strikes.
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="recorded_buyer_strikes",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "BUYER_STRIKES"
+        ordering = ("-created_at", "-strike_id")
+        constraints = [
+            models.UniqueConstraint(
+                fields=["order", "reason"], name="uq_buyer_strike_per_order_reason"
+            )
         ]

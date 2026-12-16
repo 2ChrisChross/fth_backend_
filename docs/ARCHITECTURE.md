@@ -633,7 +633,7 @@ status change is written to **`ORDER_STATUS_CHANGES`** with who made it
 The Order data both sides see (`terms_data` in `order_flow.py`) includes
 `mover` (name and Manager user id while a Mover holds the Delivery, so the
 portals can offer "Message Mover"; one extra query per Mover-carried Order).
-The Buyer's adds `payment` and `unchosen_choice_open` (the Pickup Date
+The Buyer's adds `payment`, `withdraw_free_until` (ticket 42) and `unchosen_choice_open` (the Pickup Date
 choice of ticket 23 is open).
 
 ```mermaid
@@ -642,7 +642,7 @@ stateDiagram-v2
     proposed --> accepted: Farmer accepts, sets Pickup Date (stock held, fee fixed)
     proposed --> declined: Farmer declines (reason)
     proposed --> withdrawn: Buyer withdraws
-    accepted --> withdrawn: Buyer withdraws (stock and any chosen Delivery released)
+    accepted --> withdrawn: Buyer withdraws (stock and any chosen Delivery released; a Strike if late)
     accepted --> picked_up: Mover or Farmer collects at the Farm, or the Buyer collects a Buyer Pickup (Payment requested)
     picked_up --> arrived: delivered, with a photo (Payment requested)
     picked_up --> completed: a Buyer Pickup's Payment clears (Farmer Payout sent)
@@ -688,6 +688,8 @@ field).
 - **Decline / withdraw:** Decline is Proposed only. Withdraw is Proposed or
   Accepted and releases held stock and any Delivery a Mover chose (leaving its
   Trip). Each notifies the other party, and the Mover if there was one.
+  Withdrawing an Accepted Order less than 24 hours before the start of its
+  Pickup Date gives the Buyer a Strike (ticket 42, below).
 - **Buyer Pickup, paid at pickup** (ticket 39, the first slice of ADR 0005):
   nothing is owed on acceptance. `completion.collect_buyer_pickup()` (the
   Farmer's `picked-up/`) moves an Accepted Buyer Pickup to Picked Up, sets
@@ -1043,6 +1045,20 @@ migrations keep the words `claim` and `unclaimed`.
   (`STRIKES`, reason `late_release`). Staff record `no_show` Strikes from the
   dashboard, which also reopens the Delivery (audited
   `MOVER_NO_SHOW_STRIKE`).
+- **Buyer Strikes** ([businesses/strikes.py](../businesses/strikes.py),
+  ticket 42): `BUYER_STRIKES` (`businesses.BuyerStrike`) holds Strikes
+  against a Buyer, separate from Mover `STRIKES`. Every rule that gives one
+  adds a `BuyerStrike.Reason` and calls `strike_buyer(terms, reason, note,
+  staff_user)` inside the Order's locked transaction. A unique constraint on
+  (Order, reason) and `get_or_create` make each rule record at most one
+  Strike per Order, so a scheduled command that runs twice is safe. The one
+  rule today is `late_withdrawal`: `withdraw()` on an Accepted Order once
+  `is_late()` (the same 24-hours-before-the-Pickup-Date cut-off as a Mover's
+  late release, shared from `businesses/strikes.py`). Not paying in time
+  (ticket 43), an uncollected Buyer Pickup (ticket 45) and Staff's choice on
+  cancelling (ticket 46) are to add their reasons the same way. The Buyer's
+  order object carries the cut-off as `withdraw_free_until`, and the Buyer
+  portal warns before a withdrawal that records a Strike.
 - **Unchosen Deliveries:** an Open Delivery counts as open from its
   acceptance or its last release (`with_open_since`). After **48 hours** it is listed on
   Marketplace Orders and `alert_unchosen` emails `STAFF_ALERT_EMAILS` once
@@ -1237,13 +1253,14 @@ no group includes, declared on the models they guard:
   ones with **Retry**, audited `REFUND_RETRIED`; late Payments with **Refund in
   full**; the 50 latest); amounts owed and their total; Open Deliveries no
   Mover has chosen for 48 hours; Mover Strikes (per-Mover count, the 50 latest) and
-  **Record a no-show**.
+  **Record a no-show**; Buyer Strikes (per-Buyer count with their Business,
+  the 50 latest).
 - **All Marketplace Orders** (`/dashboard/marketplace-orders/all/`) and **one
   Order** (`/dashboard/marketplace-orders/<id>/`,
   [dashboard/marketplace_order_views.py](../dashboard/marketplace_order_views.py)):
   every v3 Order with search (Order #, Buyer or Farmer username) and filters
   (status or status group, who carries it, problem reported), 50 a page. The
-  Order page shows the terms, history (with who), the Mover that chose it, Strikes,
+  Order page shows the terms, history (with who), the Mover that chose it, Mover and Buyer Strikes,
   Payments, Payouts, Refunds, amounts owed and the arrival photo, and offers
   only the Staff actions open for its status (complete, no-show, cancel, retry
   a failed refund) through the Marketplace Orders handler. Same permission.
@@ -1385,6 +1402,8 @@ erDiagram
     DELIVERIES }o--|| MOVERS : by
     DELIVERIES }o--o| DELIVERY_TRIPS : on
     MOVERS ||--o{ STRIKES : earns
+    USERS ||--o{ BUYER_STRIKES : earns
+    ORDERS ||--o{ BUYER_STRIKES : for
     ORDERS ||--o| logistics_deliveryassignment : assigned
     logistics_deliveryassignment }o--|| MOVERS : to
     logistics_deliveryassignment }o--o| DELIVERY_TRIPS : on
@@ -1401,7 +1420,7 @@ erDiagram
 ```
 
 `RATE_CARD_BANDS` and `PAYMENT_GATEWAY_EVENTS` stand alone (no foreign keys).
-`STRIKES.recorded_by` and `REFUNDS.requested_by` point to the Staff member
+`STRIKES.recorded_by`, `BUYER_STRIKES.recorded_by` and `REFUNDS.requested_by` point to the Staff member
 (`auth_user`).
 
 ### Tables by owner app
@@ -1410,7 +1429,7 @@ erDiagram
 |---|---|
 | shared (`api`) | USERS, ADDRESSES, PHONE_NUMBERS, EMAIL_ADDRESSES, ENUMERATED_VALUES, ELECTRONIC_DOCUMENTS, AUDIT_LOGS, ORDERS, ORDER_ITEMS, ORDER_STATUS_HISTORY, ACCOUNT_CODE_REQUESTS, NOTIFICATIONS, FARMER_MESSAGES (legacy), CONVERSATIONS, CONVERSATION_MESSAGES, MESSAGE_IMAGES, MESSAGE_BLOCKS, MESSAGE_REPORTS, PROVINCES, MUNICIPALITIES, BARANGAYS, PAYOUT_ACCOUNTS, PAYOUT_NUMBER_CHANGES, api_mockbuyer, api_mockbuyerreply |
 | farmers | FARMS, CROP_TYPES, CROPS, CROP_CALENDARS, CROP_STAGE_PHOTOS, CROP_OPERATING_EXPENSES, MARKETPLACE_LISTINGS, LISTING_OPERATING_EXPENSES, FARMER_CODE_REQUESTS, FARMER_DOCUMENT_REQUESTS, FARMER_REVOKED_REFRESH_TOKENS, FARMER_ADMIN_AUDIT_EVENTS |
-| businesses | BULK_BUYERS, businesses_orderreservation, businesses_orderrequest, businesses_buyerdocumentupload, ORDER_TERMS, ORDER_STATUS_CHANGES, RATE_CARD_BANDS |
+| businesses | BULK_BUYERS, businesses_orderreservation, businesses_orderrequest, businesses_buyerdocumentupload, ORDER_TERMS, ORDER_STATUS_CHANGES, RATE_CARD_BANDS, BUYER_STRIKES |
 | movers (app label `logistics`) | MOVERS (was LOGISTICS_COMPANIES), VEHICLES, DRIVERS, DELIVERY_TRIPS, TRIP_MANIFESTS, VEHICLE_STATUS_HISTORY, DELIVERIES, STRIKES, logistics_deliveryassignment, logistics_moverdocumentupload |
 | payments | PAYMENTS, PAYMENT_GATEWAY_EVENTS, PAYOUTS, REFUNDS, OWED_AMOUNTS |
 
@@ -1637,7 +1656,7 @@ changelog) when it is fixed.
     volume. Revisit (give each Crop a volume per kg) if Movers report full
     vehicles below their weight cap.
 14. **Day boundaries are UTC.** `TIME_ZONE` is UTC, so the Pickup Date checks,
-    the late-release Strike cut-off and the Pickup Date offer start each day
+    the late-release and late-withdrawal Strike cut-offs and the Pickup Date offer start each day
     at 08:00 Philippine time.
 15. **v3 pays on receipt (ADR 0005), but the pay-first code is still there.**
     Buyer Pickups are paid at pickup (ticket 39) and delivered Orders on
@@ -1647,4 +1666,5 @@ changelog) when it is fixed.
     confirm step and the 24-hour completion, the Preorder Payout wait
     (ticket 41), and refunds and amounts owed (tickets 45-47). Still to come:
     the payment window and Unpaid (ticket 43), settling a problem at arrival
-    (ticket 44), and Buyer Strikes and withdrawal rules (ticket 42).
+    (ticket 44). Buyer Strikes exist (ticket 42) but only for late withdrawals
+    so far; the other reasons come with tickets 43, 45 and 46.

@@ -273,7 +273,8 @@ class CancellationTests(MoneyTestBase):
         )
         self.assertEqual(response.status_code, 409)
         self.assertEqual(
-            response.data["detail"], "Only an unpaid Order can be withdrawn."
+            response.data["detail"],
+            "Only a Proposed or Accepted Order can be withdrawn.",
         )
         self.assertEqual(self.terms(order_id).status, "paid")
         self.assertEqual(self.stock(), Decimal("90"))
