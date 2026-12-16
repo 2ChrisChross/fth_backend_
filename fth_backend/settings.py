@@ -288,6 +288,10 @@ REST_FRAMEWORK = {
         "refresh_ip": throttle_rate("THROTTLE_REFRESH_IP", "600/hour"),
         "register_ip": throttle_rate("THROTTLE_REGISTER_IP", "20/hour"),
         "map_lookup_ip": throttle_rate("THROTTLE_MAP_LOOKUP_IP", "300/hour"),
+        "arrival_photo": throttle_rate("THROTTLE_ARRIVAL_PHOTO", "120/hour"),
+        "payment_webhook_ip": throttle_rate(
+            "THROTTLE_PAYMENT_WEBHOOK_IP", "600/minute"
+        ),
     },
 }
 

@@ -243,6 +243,11 @@ class LogoutView(APIView):
 
 
 class ProfileView(APIView):
+    """GET or PATCH the caller's profile. Mount BuyerProfileView or
+    MoverProfileView (Farmers have farmers.views.farmer_profile). This base
+    authenticates nobody, so mounted on its own it refuses every request."""
+
+    authentication_classes = []
     permission_classes = [IsAuthenticated]
     role = None
 
@@ -276,3 +281,15 @@ class ProfileView(APIView):
             # Every older token stopped working; keep this device signed in.
             data = {**data, **fresh_tokens(request.user)}
         return Response(data)
+
+
+class BuyerProfileView(ProfileView):
+    authentication_classes = [BuyerAuthentication]
+    permission_classes = [IsAuthenticated]
+    role = "Bulk_Buyer"
+
+
+class MoverProfileView(ProfileView):
+    authentication_classes = [MoverAuthentication]
+    permission_classes = [IsAuthenticated]
+    role = "Mover_Manager"

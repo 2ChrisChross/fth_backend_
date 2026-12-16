@@ -54,6 +54,13 @@ class AccountThrottle(ConfiguredRateThrottle):
         return None
 
 
+class UserThrottle(ConfiguredRateThrottle):
+    """Keyed on the signed-in Account, for authenticated endpoints."""
+
+    def get_cache_key(self, request, view):
+        return self.cache_format % {"scope": self.scope, "ident": request.user.pk}
+
+
 class LoginIPThrottle(IPThrottle):
     scope = "login_ip"
 
@@ -83,6 +90,21 @@ class RegisterIPThrottle(IPThrottle):
     """V1 registration (V2 views keep their own upload and register limits)."""
 
     scope = "register_ip"
+
+
+class PaymentWebhookIPThrottle(IPThrottle):
+    """The payment gateway's webhook. The gateway sends every callback (and its
+    retries) from a few addresses, so the rate is high; it still slows anyone
+    guessing the callback token."""
+
+    scope = "payment_webhook_ip"
+
+
+class ArrivalPhotoThrottle(UserThrottle):
+    """photo-slot/ and arrived/ for Movers and Farmers share this limit: each
+    slot is a signed upload link, and each Arrived copies a stored file."""
+
+    scope = "arrival_photo"
 
 
 LOGIN_THROTTLES = [LoginIPThrottle, LoginAccountThrottle]

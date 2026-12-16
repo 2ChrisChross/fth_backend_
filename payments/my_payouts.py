@@ -1,9 +1,10 @@
 """What a Farmer or Mover Manager can see of their own money.
 
 GET payouts/ is mounted for Farmers (/api/farmers/payouts/) and Mover Managers
-(/api/movers/payouts/), each with their own authentication, like the Payout
-number. It is read-only: Payouts are made by the system (ticket 19) and
-amounts owed are settled from later Payouts (ticket 24).
+(/api/movers/payouts/) through a view per role that names its own
+authentication, like the Payout number. It is read-only: Payouts are made by
+the system (ticket 19) and amounts owed are settled from later Payouts
+(ticket 24).
 
 Money is Decimal, rounded half-up to 0.01, like every other money field
 (ticket 27); DRF's JSON encoder writes it as a number.
@@ -15,6 +16,9 @@ from django.db.models import F, Sum
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
+
+from farmers.authentication import FarmerJWTAuthentication
+from shared.account_api import MoverAuthentication
 
 from .models import OwedAmount, Payout
 
@@ -85,9 +89,22 @@ def my_payouts(user):
 
 
 class MyPayoutsView(APIView):
-    """GET the caller's Payouts (newest 200), totals, and what they owe."""
+    """GET the caller's Payouts (newest 200), totals, and what they owe. Mount
+    FarmerPayoutsView or MoverPayoutsView. This base authenticates nobody, so
+    mounted on its own it refuses every request."""
 
+    authentication_classes = []
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
         return Response(my_payouts(request.user))
+
+
+class FarmerPayoutsView(MyPayoutsView):
+    authentication_classes = [FarmerJWTAuthentication]
+    permission_classes = [IsAuthenticated]
+
+
+class MoverPayoutsView(MyPayoutsView):
+    authentication_classes = [MoverAuthentication]
+    permission_classes = [IsAuthenticated]

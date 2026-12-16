@@ -14,6 +14,9 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from farmers.authentication import FarmerJWTAuthentication
+
+from .account_api import MoverAuthentication
 from .audit import log_staff_audit_change
 from .models import PayoutAccount, PayoutNumberChange
 from .notifications import Kind, notify
@@ -174,9 +177,11 @@ class PayoutNumberSerializer(serializers.Serializer):
 
 
 class PayoutNumberView(APIView):
-    """GET or PUT the caller's Payout number. Mounted for Farmers and Mover
-    Managers with their own authentication; Buyers have no such route."""
+    """GET or PUT the caller's Payout number. Mount FarmerPayoutNumberView or
+    MoverPayoutNumberView; Buyers have no such route. This base authenticates
+    nobody, so mounted on its own it refuses every request."""
 
+    authentication_classes = []
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
@@ -196,3 +201,13 @@ class PayoutNumberView(APIView):
             )
             return Response(data, status=202)
         return Response(data)
+
+
+class FarmerPayoutNumberView(PayoutNumberView):
+    authentication_classes = [FarmerJWTAuthentication]
+    permission_classes = [IsAuthenticated]
+
+
+class MoverPayoutNumberView(PayoutNumberView):
+    authentication_classes = [MoverAuthentication]
+    permission_classes = [IsAuthenticated]

@@ -1086,6 +1086,43 @@ Six tests for rules that had none. All pass on the existing code; no app code ch
 - Updated to the new names: `movers/test_open_deliveries.py` (the choose response has `chosen_at` and no `claimed_at`; notification `delivery.chosen`), `movers/test_releases.py` (`unchosen-choice/`, `unchosen_choice_open`, `delivery.unchosen`), `shared/test_orders_v3.js`, `dashboard/test_marketplace_order_pages.py`, and the Mover fixtures in `businesses/test_workflows.py`, `shared/test_data_quality.py` and `shared/test_notifications.py`.
 - New: `shared/test_notifications.py` `test_stored_delivery_kinds_take_the_glossary_words`. Notifications stored under the old kinds are rewritten, others are left alone, and the reversal restores them.
 
+---
+
+## Ticket 28: Throttles and explicit authentication on the new endpoints
+
+**Behaviour:**
+- **The Xendit webhook is throttled** per IP with its own scope, `payment_webhook_ip`: 600/minute by default, set with `THROTTLE_PAYMENT_WEBHOOK_IP`.
+  - Xendit sends every callback and retry from a few addresses, so the rate sits well above that volume. A `429` is retried by Xendit like any non-2xx answer.
+  - Requests with a wrong token count towards the limit, so guessing the token is slow. They are still answered `401`.
+- **Arrival photos are throttled.** `photo-slot/` and `arrived/` for Movers (`/api/movers/v3/deliveries/<id>/…`) and Farmers (`/api/farmers/v3/orders/<id>/…`) share one counter per Account: `arrival_photo`, 120/hour, set with `THROTTLE_ARRIVAL_PHOTO`.
+- **Shared views name their own authentication.** Each role now has its own subclass, and the routes no longer pass `authentication_classes`:
+  - `FarmerPayoutNumberView` and `MoverPayoutNumberView` (`payout-number/`);
+  - `FarmerPayoutsView` and `MoverPayoutsView` (`payouts/`);
+  - `BuyerProfileView` and `MoverProfileView` (`me/`).
+
+  The shared bases set `authentication_classes = []`, so a bare mount refuses every request.
+  - The Farmer profile (`farmers.views.farmer_profile`) already declared its classes.
+  - Still on the route-supplied pattern, outside this ticket: `LogoutView` and the conversation and notification views.
+
+**Migrations:** none.
+
+**Files:**
+- `shared/throttles.py`: new `UserThrottle`, `ArrivalPhotoThrottle` and `PaymentWebhookIPThrottle`.
+- `fth_backend/settings.py`: the two new rates.
+- Views and routes:
+  - `payments/views.py`: the webhook throttle.
+  - `farmers/orders_v3.py` and `movers/trips_v3.py`: the arrival-photo throttle.
+  - `shared/payout_numbers.py`, `payments/my_payouts.py` and `shared/account_api.py`: the role subclasses.
+  - `farmers/api_urls.py`, `movers/api_urls.py` and `businesses/api_urls.py`: mount the role subclasses.
+- Docs: `API_GUIDE.md`, `docs/ARCHITECTURE.md` (§6 and §18), `docs/CHANGELOG.md` and `farmers/MOBILE_API_CHANGELOG.md`.
+
+**Tests:** `shared/test_throttles.py` (3 new):
+- the webhook gives `429` past its rate, and a wrong token is `401` until then;
+- for both Movers and Farmers, `photo-slot/` and `arrived/` share one per-Account counter and give `429` past it, and another Account is not limited;
+- each role view, mounted with no route arguments, lets in its own role's token (200) and refuses another role's token or none (401).
+
+**Result (merged with ticket 27):** 458 Python tests pass; ruff check and format are clean; `manage.py check` and `makemigrations --check` report nothing.
+
 ## Ticket 33: Trips and the Vehicle's volume cap
 
 **Behaviour:** none changed. Decided (b): Trips (v1 and v3) check the Vehicle's weight cap only, as they already did. A Vehicle's `max_volume_capacity_m3` is still required and validated on registration and `vehicles/`, but it is information only; Orders carry no volume. Ticket 21 now asks for the weight cap only.

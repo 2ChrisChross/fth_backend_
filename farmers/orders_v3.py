@@ -24,6 +24,7 @@ from businesses.order_flow import (
 )
 from businesses.orders_v3 import flow_error_response
 from shared.pagination import paginated_response
+from shared.throttles import ArrivalPhotoThrottle
 
 from . import r2
 from .marketplace import FarmerView
@@ -129,12 +130,16 @@ class FarmerOrderV3PickedUpView(FarmerView):
 
 
 class FarmerOrderV3PhotoSlotView(FarmerView):
+    throttle_classes = [ArrivalPhotoThrottle]
+
     def post(self, request, order_id):
         carried_terms(request.user, order_id)
         return photo_slot_response(request.user, order_id, request.data)
 
 
 class FarmerOrderV3ArrivedView(FarmerView):
+    throttle_classes = [ArrivalPhotoThrottle]
+
     def post(self, request, order_id):
         terms = carried_terms(request.user, order_id)
         serializer = ArrivedInput(data=request.data)
