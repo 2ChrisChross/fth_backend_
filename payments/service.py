@@ -125,12 +125,13 @@ def apply_charge_event(event, gateway_name, payload):
         payment.gateway_reference = event.gateway_reference
         try:
             with transaction.atomic():
-                if mark_paid(payment.order_id, payment.reference_id):
-                    from .payouts import schedule_farmer_payout
+                mark_paid(payment.order_id, payment.reference_id)
+                from .payouts import schedule_farmer_payout
 
-                    schedule_farmer_payout(payment.order_id)
+                schedule_farmer_payout(payment.order_id)
         except OrderFlowError:
-            # Paid at the gateway after the Order lapsed or was withdrawn.
+            # Paid at the gateway for an Order that can't be paid any more
+            # (withdrawn, cancelled, or already completed by another Payment).
             payment.needs_refund = True
             logger.error("Payment %s arrived for an unpayable Order", payment.pk)
         payment.save()

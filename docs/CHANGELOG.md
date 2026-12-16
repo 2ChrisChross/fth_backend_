@@ -86,6 +86,58 @@ APIs unchanged; v1/v2 unchanged.
 `shared/static/shared/orders_v3.js`, `businesses/static/businesses/dashboard.js`;
 tests `businesses/test_buyer_strikes.py`, `shared/test_orders_v3.js`.
 
+### 2026-12-17 — Paying first is removed from v3 (ticket 41)
+**What:** the cleanup after tickets 39 and 40. Nothing in v3 pays before
+receipt, so what only served that flow is deleted.
+- **No Paid status.** Order Statuses are Proposed, Accepted, Picked Up,
+  Arrived, Completed, or ending Declined, Withdrawn, Lapsed or Cancelled (the
+  `ORDER_TERMS` check constraint now allows only these). An Order left Paid
+  by the old flow goes back to Accepted, keeping its Payment and history.
+  `mark_picked_up()` takes only Accepted; a Buyer Pickup is never completed
+  by `picked-up/` (the Paid path of `collect_buyer_pickup` is gone).
+  `mark_paid()` always completes or raises: a second Payment clearing on a
+  Completed Order is flagged `needs_refund`.
+- **No confirm step, no automatic completion, no unpaid lapse.**
+  `POST /api/businesses/v3/orders/<id>/confirm/` is removed (404), `confirm_by`
+  is gone from the v3 Order object, and `process_order_deadlines` no longer
+  lapses Orders (`lapse_due_orders`) or completes Arrived ones
+  (`complete_due_arrivals`). Paying is the only way a Buyer completes an
+  Order. Staff completing a reported problem never pays anyone out.
+- **No Preorder Payout wait.** A Preorder's Farmer Payout goes out when the
+  Payment clears; the `waiting` Payout status, `release_ready_preorders`, the
+  release on reporting Ready for Delivery and the dashboard's "Waiting for
+  the harvest" table are gone. Any waiting Payout becomes pending.
+- `order.paid` and `order.arrived` notification kinds removed (not sent since
+  ticket 40). `order.lapsed` stays for ticket 45. `CONFIRM_WINDOW` is now
+  `REPORT_WINDOW` (24 hours to report a problem).
+- Portals: no Confirm button, no Paid step or `paid` status handling; the
+  Farmer's "Buyer collected it" always asks the Buyer to pay. Staff dashboard
+  and ADMIN_GUIDE copy describe paying on receipt (no Paid Orders, no
+  auto-completion, unchosen Deliveries counted from acceptance).
+- Refunds, amounts owed and the `pay_first()` test helper stay (tickets
+  45-47); `pay_first()` now leaves the Order Accepted.
+**Why:** ADR 0005; ticket 41.
+**Migrations:** `businesses.0021_remove_paid_status` (Paid → Accepted, status
+choices and check constraint), `payments.0004_remove_waiting_payouts`
+(waiting → pending, status choices).
+**API impact:** removed: Buyer `v3/orders/<id>/confirm/`, the `confirm_by`
+field, the `paid` Order status (and `?status=paid` matches nothing), the
+`waiting` Payout status, `order.paid` / `order.arrived` kinds. Mobile apps:
+see `farmers/MOBILE_API_CHANGELOG.md`. v1/v2 unchanged.
+**Config/ops:** run `migrate`; any waiting Payout is sent by the next
+`process_order_deadlines` run.
+**Files:** `businesses/models.py`, `businesses/order_flow.py`,
+`businesses/completion.py`, `businesses/cancellation.py`,
+`businesses/orders_v3.py`, `businesses/api_urls.py`,
+`businesses/management/commands/process_order_deadlines.py`,
+`payments/payouts.py`, `payments/models.py`, `payments/service.py`,
+`payments/my_payouts.py`, `farmers/marketplace.py`, `farmers/crop_stages.py`,
+`shared/notifications.py`, `dashboard/payouts.py`,
+`dashboard/marketplace_orders.py`, `dashboard/marketplace_order_views.py`,
+dashboard templates, `shared/static/shared/orders_v3.js`,
+`businesses/static/businesses/dashboard.js`,
+`farmers/static/farmers/orders_web.js`, tests.
+
 ### 2026-12-17 — Delivered Orders are paid for on arrival (ticket 40)
 **What:** the rest of paying on receipt (ADR 0005), for Orders a Mover or the
 Farmer carries. No v3 Order is paid before pickup any more.

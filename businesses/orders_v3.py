@@ -15,7 +15,7 @@ from shared.registration import resolve_enum_order_id
 
 from .arrival_photos import photo_url_response
 from .commerce import BuyerView, listing_data
-from .completion import confirm, report_problem
+from .completion import report_problem
 from .delivery_fees import ATTRIBUTION, DeliveryFeeError, quote
 from .models import OrderTerms
 from .order_flow import (
@@ -223,18 +223,6 @@ class OrderV3ArrivalPhotoView(BuyerView):
 
 class ReportProblemSerializer(serializers.Serializer):
     note = serializers.CharField(max_length=1000)
-
-
-class OrderV3ConfirmView(BuyerView):
-    """POST: the Buyer confirms an Arrived Order, which completes it."""
-
-    def post(self, request, order_id):
-        try:
-            confirm(request.user, order_id)
-        except OrderFlowError as error:
-            return flow_error_response(error)
-        terms = buyer_terms(request.user).get(order_id=order_id)
-        return Response(buyer_order_data(terms))
 
 
 class OrderV3ReportProblemView(BuyerView):

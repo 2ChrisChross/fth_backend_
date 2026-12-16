@@ -95,7 +95,6 @@ class OrderTerms(models.Model):
     class Status(models.TextChoices):
         PROPOSED = "proposed", "Proposed"
         ACCEPTED = "accepted", "Accepted"
-        PAID = "paid", "Paid"
         PICKED_UP = "picked_up", "Picked Up"
         ARRIVED = "arrived", "Arrived"
         COMPLETED = "completed", "Completed"
@@ -158,10 +157,11 @@ class OrderTerms(models.Model):
     arrived_at = models.DateTimeField(null=True, blank=True)
     arrival_photo_key = models.CharField(max_length=255, blank=True)
     # When the Buyer was asked to pay, once the produce reached them (ADR
-    # 0005): a Buyer Pickup at Picked Up (ticket 39).
+    # 0005): a Buyer Pickup at Picked Up (ticket 39), any other at Arrived
+    # (ticket 40).
     payment_requested_at = models.DateTimeField(null=True, blank=True)
-    # Completion (ticket 22): the Buyer confirms, reports a problem, or says
-    # nothing for 24 hours after arrival.
+    # Completion (ticket 22): the Buyer's Payment completes the Order; instead
+    # of paying they may report a problem within 24 hours of arrival.
     completed_at = models.DateTimeField(null=True, blank=True)
     problem_reported_at = models.DateTimeField(null=True, blank=True)
     problem_note = models.CharField(max_length=1000, blank=True)
@@ -198,7 +198,6 @@ class OrderTerms(models.Model):
                     status__in=[
                         "proposed",
                         "accepted",
-                        "paid",
                         "picked_up",
                         "arrived",
                         "completed",

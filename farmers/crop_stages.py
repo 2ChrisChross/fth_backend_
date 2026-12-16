@@ -39,20 +39,3 @@ def stage_key(calendar_status, orderings=None):
         if ordering == calendar_status:
             return key
     return None
-
-
-READY_STAGES = ("ready_for_delivery", "delivered")
-
-
-def crop_is_ready(crop_id):
-    """True once the Farmer has reported the Crop Ready for Delivery (or later)."""
-    from .models import CropCalendar
-
-    orderings = stage_orderings()
-    ready = [orderings[key] for key in READY_STAGES if key in orderings]
-    return (
-        bool(ready)
-        and CropCalendar.objects.filter(
-            crop_id=crop_id, calendar_status__in=ready
-        ).exists()
-    )

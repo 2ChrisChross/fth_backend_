@@ -5,7 +5,7 @@
 > and add an entry to [CHANGELOG.md](CHANGELOG.md) in the same piece of work.
 >
 > **Documented state:** branch `super-fth`, marketplace redesign tickets 01–13, 15 and 17–24 (2026-12-15).
-> **Last updated:** 2026-12-15.
+> **Last updated:** 2026-12-17.
 
 Related references (more detail, not repeated here):
 [WALKTHROUGH.md](WALKTHROUGH.md) (guided tour and change recipes),
@@ -197,8 +197,8 @@ Required on Render:
   the rate-limit cache table.
 - A daily cron job running `python manage.py run_daily_maintenance`.
 - A cron job **every 15 minutes** running
-  `python manage.py process_order_deadlines` (lapses, completions, unchosen
-  Deliveries, refunds and Payouts, §16; the daily job is not frequent enough).
+  `python manage.py process_order_deadlines` (unchosen Deliveries, refunds
+  and Payouts, §16; the daily job is not frequent enough).
 - `OPENROUTESERVICE_API_KEY` for Delivery Fees.
 - `XENDIT_SECRET_KEY` (test key) and `XENDIT_CALLBACK_TOKEN` for Payments, and
   the webhook URL `https://<host>/api/payments/xendit/webhook/` registered in
@@ -319,7 +319,7 @@ Root URLconf ([fth_backend/urls.py](../fth_backend/urls.py)), in order:
 `v3/listings/<id>/quote/`, `v3/orders/` (GET/POST), `v3/orders/<id>/`,
 `v3/orders/<id>/withdraw/`, `v3/orders/<id>/pay/` (view in
 `payments/views.py`), `v3/orders/<id>/arrival-photo/`,
-`v3/orders/<id>/confirm/`, `v3/orders/<id>/report-problem/`,
+`v3/orders/<id>/report-problem/`,
 `v3/orders/<id>/unchosen-choice/`, `conversations/…` and `notifications/…`.
 Buyers have no Payout number.
 
@@ -536,8 +536,8 @@ Every query is scoped to the caller's farms.
   stored as `CROP_CALENDARS.calendar_status` (an enum ordering) and is never
   worked out from dates; editing dates keeps it. The dashboard shows "Not
   reported" when it is unset and "No calendar" when there is no calendar.
-  Reporting `ready_for_delivery` (or `delivered`) releases the Crop's waiting
-  Preorder Payouts after commit (`crop_is_ready`, `release_ready_preorders`).
+  Nothing waits for a Crop Stage: a Preorder's Payout goes out when the
+  Buyer's Payment clears, like any other (ticket 41).
 - **Preorders:** a calendar with an expected quantity and both harvesting
   dates, on a Crop with no stock, lets the Listing take v3 Preorders (§10).
 - **Expenses and pricing:** `LISTING_OPERATING_EXPENSES` (tag, amount ≥ 0, date).
@@ -653,14 +653,15 @@ stateDiagram-v2
     arrived --> cancelled: Staff (e.g. a reported problem)
 ```
 
-Declined, Withdrawn, Lapsed, Completed and Cancelled are final. The Paid
-status and Lapsed-for-unpaid are left from paying first: nothing reaches them
-since ticket 40, and ticket 41 removes them (ticket 45 gives Lapsed its new
-meaning).
+Declined, Withdrawn, Lapsed, Completed and Cancelled are final. There is no
+Paid status (ticket 41; migration `businesses/0021` moved any Paid Order back
+to Accepted, keeping its history and Payment), and nothing lapses unpaid:
+nothing sets Lapsed until ticket 45 gives it its new meaning (a Buyer Pickup
+never collected). `ORDER_TERMS.status` has a check constraint on these values.
 
 **One module changes status.** Every transition goes through
 [businesses/order_flow.py](../businesses/order_flow.py): `propose`, `accept`,
-`decline`, `withdraw`, `lapse_due_orders`, `mark_paid`, `mark_picked_up`,
+`decline`, `withdraw`, `mark_paid`, `mark_picked_up`,
 `mark_arrived` and `record()`, which
 [businesses/completion.py](../businesses/completion.py) and
 [businesses/cancellation.py](../businesses/cancellation.py) use for Completed
@@ -700,28 +701,28 @@ field).
   Buyer Pickup only while it is Picked Up. When the Payment clears,
   `mark_paid()` completes it through `completion.complete()` (recorded by
   `system`, `order.completed`), and the Farmer's Payout is scheduled in the
-  same transaction. A Buyer Pickup already Paid (a Delivery the Buyer
-  switched to collecting, ticket 23) still goes Paid → Picked Up → Completed
-  in the one `picked-up/` call; nothing is Paid any more, so this path is
-  dead until ticket 41 removes it.
+  same transaction.
 - **Delivered Orders, paid on arrival** (ticket 40, ADR 0005): nothing is owed
   on acceptance, and a Mover's Order is an Open Delivery at once.
   `mark_picked_up()` takes an Accepted Order (the Mover on a Trip, or the
   Farmer who delivers). `mark_arrived()` (with the photo) sets `arrived_at`
   and `payment_requested_at` and notifies the Buyer (`order.payment_requested`,
-  produce plus Delivery Fee) instead of `order.arrived`. `check_payable()`
+  produce plus Delivery Fee). `check_payable()`
   lets the Buyer pay a delivered Order only while it is Arrived with no
   reported problem. When the Payment clears, `mark_paid()` completes it
   (recorded by `system`) and both Payouts are scheduled in that transaction:
   the Farmer's, and the Delivery Fee to whoever carried it. Paying is the
-  Buyer's confirmation of receipt: `confirm/` refuses an Order whose Payment
-  was requested, `terms_data` gives it no `confirm_by`, and
-  `complete_due_arrivals()` skips it. A reported problem pauses the Payment;
+  Buyer's only confirmation of receipt: there is no `confirm/` endpoint and
+  no `confirm_by`, and nothing completes by itself (ticket 41). A Payment
+  that clears when the Order can't be paid any more (withdrawn, cancelled, or
+  already completed by another Payment) makes `mark_paid()` raise, and the
+  money is flagged `needs_refund`. A reported problem pauses the Payment;
   Staff completing it on the dashboard send no Payouts, as nothing was paid
   (ticket 44 adds settling).
-- **Lapse:** nothing lapses unpaid any more. `lapse_due_orders()` returns 0
-  until ticket 41 removes it. `python manage.py process_order_deadlines` runs
-  the other deadlines and must be scheduled **every 15 minutes**.
+- **No lapse, no automatic completion** (ticket 41): ticket 10's lapse of
+  Orders unpaid 24 hours after acceptance and ticket 22's completion 24 hours
+  after arrival are gone. `python manage.py process_order_deadlines` runs the
+  remaining deadlines (§16) and must be scheduled **every 15 minutes**.
 
 **Preorders.** `is_preorder_listing()` is true when the Crop has no stock but
 the calendar has `expected_quantity_kg` > 0 and both harvesting dates.
@@ -842,8 +843,8 @@ remembered and the retry is processed.
   delivered Order, or a Picked Up Buyer Pickup, **Completed exactly once**
   (recorded by `system`, `order.completed`). The Delivery Fee Payout
   (`complete()`) and the Farmer's Payout are scheduled in the same
-  transaction. Money for an Order that can't be paid any more (cancelled
-  meanwhile) leaves the Order alone and flags the Payment `needs_refund` for
+  transaction. Money for an Order that can't be paid any more (withdrawn or
+  cancelled meanwhile, or already Completed) leaves the Order alone and flags the Payment `needs_refund` for
   Staff.
 - **Charge failed:** the Payment fails and the Order stays as it was
   (Arrived or Picked Up), so the Buyer can pay again.
@@ -861,7 +862,6 @@ attempts stuck in `sending` for 10 minutes or more with the same reference.
 per Order and kind, enforced by the database):
 
 ```
-waiting (Preorder, until the Crop is Ready for Delivery)
 no_number (recipient has no Payout number; notified once, by email too)
 pending -> sending -> sent -> succeeded ("Paid out")
                    \-> failed (Staff retry: a new attempt, a new reference)
@@ -870,8 +870,9 @@ cancelled (the Order was cancelled before it went out)
 
 - **`farmer`** (quantity × Agreed Price) is created when the Buyer's Payment
   clears and completes the Order. A Preorder's goes out at once too, since the
-  Buyer already has the produce; only a Preorder paid first (the old flow,
-  which nothing reaches since ticket 40) waits for Ready for Delivery.
+  Buyer already has the produce (ticket 41 removed the wait for Ready for
+  Delivery and the `waiting` status; migration `payments/0004` made any
+  waiting Payout pending).
 - **`delivery_fee`** is created when the Buyer's Payment completes the Order
   and goes to whoever carried it: the Mover Manager's Account, or the Farmer
   for Farmer-delivered Orders. A zero fee (Buyer Pickup) pays nothing. An
@@ -920,27 +921,27 @@ they never received it.
 - **Completion** ([businesses/completion.py](../businesses/completion.py)):
   the Buyer's cleared Payment completes an Arrived Order (ticket 40). Instead
   of paying, the Buyer can report a problem with a note within 24 hours of
-  arrival (`CONFIRM_WINDOW`). A report keeps the Order Arrived, pauses the
+  arrival (`REPORT_WINDOW`). A report keeps the Order Arrived, pauses the
   Payment (`pay/` answers 409) and sends it to Staff, who complete it
   (audited `ORDER_COMPLETED_BY_STAFF`, recorded with role `staff` and no
   user, since Staff are not marketplace users; no Payouts, as nothing was
   paid) or cancel it. Completion notifies the Buyer, the Farmer and whoever
   carried the Order (`who_carried`) and, when the Buyer paid, schedules the
-  Delivery Fee Payout to them (`complete(..., paid=...)`). The Buyer's
-  `confirm/` and the completion 24 hours after arrival
-  (`complete_due_arrivals`) now apply only to an Order paid first, which
-  nothing reaches any more; ticket 41 removes them.
+  Delivery Fee Payout to them (`complete(..., paid=...)`). Paying is the only
+  way a Buyer completes an Order: ticket 41 removed the `confirm/` endpoint
+  and the completion 24 hours after arrival.
 - **Cancellation** ([businesses/cancellation.py](../businesses/cancellation.py)):
   only Accepted, Picked Up or Arrived Orders, by Staff on Marketplace Orders,
   or by the Buyer cancelling an unchosen Delivery (§11). Nothing is paid
   before arrival, so cancelling an unpaid Order refunds nothing and records no
   amount owed (the Buyer is told "Nothing was paid"). For an Order with a
-  cleared Payment (paid first, the old flow) the rules are:
+  cleared Payment (paid first under the old flow, before ticket 41; such an
+  Order is Accepted) the rules are:
   - **The Farmer can't supply** (and "no Mover came"): full refund. A Farmer
     Payout already `sending`, `sent` or `succeeded` becomes an amount owed
     (plus anything it had deducted); one not yet sent is cancelled.
   - **The Buyer changed their mind:** only the Delivery Fee is refunded, and
-    only while the Order is still Paid. The Farmer keeps their Payout.
+    only while the Order is still Accepted. The Farmer keeps their Payout.
   - Either way: stock held is returned if cancelled before pickup; a Mover's
     Delivery is released and leaves its Trip; Buyer, Farmer and Mover get
     `order.cancelled`; Staff cancellations are audited as
@@ -953,7 +954,8 @@ To avoid deadlocks, code that changes an Order locks rows in one order:
 and the `DELIVERY_TRIPS` row (`advance_trip`). Starting a Payment and the
 charge webhook both lock the Order, then the Payment. Creating a Trip locks
 the Driver, then the Vehicle, then the Deliveries, and does not lock Orders.
-The scheduled sweeps lock one Order per transaction with `SKIP LOCKED`.
+The scheduled Pickup Date offer (`offer_unchosen_choice`) locks one Order per
+transaction and re-checks it.
 
 ## 11. Mover domain
 
@@ -1159,9 +1161,8 @@ sequenceDiagram
 | `order.accepted` | Buyer | Farmer accepts (says what they pay once they have the produce) | no |
 | `order.declined` | Buyer | Farmer declines, with the reason | no |
 | `order.withdrawn` | Farmer, and any Mover who chose it | Buyer withdraws | no |
-| `order.lapsed` | Buyer and Farmer | Not sent since ticket 40 (nothing lapses unpaid) | no |
+| `order.lapsed` | Buyer and Farmer | Not sent since ticket 40 (nothing lapses unpaid); kept for ticket 45's lapse of uncollected Buyer Pickups | no |
 | `preorder.short` | Farmer (Staff are emailed) | Stock entered for a Crop does not cover its accepted Preorders | no |
-| `order.paid` | Buyer and Farmer | Not sent since ticket 40 (the Payment completes the Order) | no |
 | `order.payment_requested` | Buyer | A delivered Order Arrived, or a Buyer Pickup was collected: pay now (tickets 39-40) | no |
 | `order.picked_up` | Buyer | A delivered Order was Picked Up | no |
 | `order.problem` | Farmer and the Mover who carried it | Buyer reports a problem | no |
@@ -1256,8 +1257,8 @@ no group includes, declared on the models they guard:
   the Account is notified.
 - **Payouts** (`/dashboard/payouts/`, [dashboard/payouts.py](../dashboard/payouts.py)):
   failed Payouts (with **Retry**, audited `PAYOUT_RETRIED`) and Payouts with no
-  number, Payments to refund (linking to Marketplace Orders), Preorder Payouts
-  waiting for the harvest, Payouts being sent, the 50 latest paid out.
+  number, Payments to refund (linking to Marketplace Orders), Payouts being
+  sent, the 50 latest paid out.
 - **Marketplace Orders** (`/dashboard/marketplace-orders/`,
   [dashboard/marketplace_orders.py](../dashboard/marketplace_orders.py)):
   reported problems with the Buyer's note and arrival photo (**Complete
@@ -1343,23 +1344,18 @@ checks every action again.
 - **Order deadlines:** `process_order_deadlines`
   ([businesses/management/commands/process_order_deadlines.py](../businesses/management/commands/process_order_deadlines.py))
   must run **every 15 minutes** as its own cron job. In order, it:
-  1. lapses nothing since ticket 40 (`lapse_due_orders`; ticket 41 removes
-     it);
-  2. completes Arrived Orders paid first, 24 hours old with no reported
-     problem (`complete_due_arrivals`); one paid on arrival completes only
-     when its Payment clears, so nothing reaches this now;
-  3. emails Staff about Open Deliveries no Mover has chosen for 48 hours
+  1. emails Staff about Open Deliveries no Mover has chosen for 48 hours
      (`alert_unchosen`) and, on the Pickup Date, offers the Buyer of a
      still-unchosen Delivery cancelling or Buyer Pickup
      (`offer_unchosen_choice`);
-  4. sends pending refunds and resends interrupted ones (`process_refunds`);
-  5. releases Preorder Payouts whose Crop is ready and Payouts whose recipient
-     now has a number, sends pending Payouts, and resends attempts stuck in
+  2. sends pending refunds and resends interrupted ones (`process_refunds`);
+  3. releases Payouts whose recipient now has a number, sends pending Payouts, and resends attempts stuck in
      `sending` for 10 minutes with the same reference (`process_payouts`).
      With payments unconfigured, Payouts and refunds simply stay pending.
 
-  It is safe to run twice at once: each Order is locked with `SKIP LOCKED` (or
-  locked and re-checked), and each Payout or refund is locked before it
+  It no longer lapses unpaid Orders or completes Arrived ones (ticket 41):
+  only the Buyer's Payment completes an Order. It is safe to run twice at
+  once: each Order is locked and re-checked, and each Payout or refund is locked before it
   changes.
 - Approved users' documents are kept indefinitely.
 - Audit action names to know: `MOVER_DOCUMENT_REPLACED` (older rows say
@@ -1540,9 +1536,9 @@ Latest migration per app:
 |---|---|
 | shared/api | `0024_delivery_chosen_kinds` |
 | farmers | `0015_who_carries_the_order` |
-| businesses | `0018_unchosen_deliveries` |
+| businesses | `0021_remove_paid_status` |
 | logistics (package `movers/`) | `0013_trip_soft_delete` |
-| payments | `0003_refunds_and_owed` |
+| payments | `0004_remove_waiting_payouts` |
 
 The original tables come from
 [database_migrations/20260930_local_dev_schema.sql](../database_migrations/20260930_local_dev_schema.sql).
@@ -1670,13 +1666,12 @@ changelog) when it is fixed.
 14. **Day boundaries are UTC.** `TIME_ZONE` is UTC, so the Pickup Date checks,
     the late-release and late-withdrawal Strike cut-offs and the Pickup Date offer start each day
     at 08:00 Philippine time.
-15. **v3 pays on receipt (ADR 0005), but the pay-first code is still there.**
+15. **v3 pays on receipt (ADR 0005), but refunds and amounts owed remain.**
     Buyer Pickups are paid at pickup (ticket 39) and delivered Orders on
-    arrival (ticket 40), so no v3 Order is paid before pickup and Payouts come
-    only from what the Buyer pays. What served paying first is dead but not
-    yet deleted: the Paid status, the lapse of unpaid Orders, the Buyer's
-    confirm step and the 24-hour completion, the Preorder Payout wait
-    (ticket 41), and refunds and amounts owed (tickets 45-47). Still to come:
-    the payment window and Unpaid (ticket 43), settling a problem at arrival
-    (ticket 44). Buyer Strikes exist (ticket 42) but only for late withdrawals
-    so far; the other reasons come with tickets 43, 45 and 46.
+    arrival (ticket 40), and ticket 41 deleted the Paid status, the lapse of
+    unpaid Orders, the Buyer's confirm step, the 24-hour completion and the
+    Preorder Payout wait. Still to come: refunds and amounts owed are dead
+    but not yet deleted (tickets 45-47), the payment window and Unpaid
+    (ticket 43), settling a problem at arrival (ticket 44). Buyer Strikes
+    exist (ticket 42) but only for late withdrawals so far; the other reasons
+    come with tickets 43, 45 and 46. Remove this gap when ticket 47 lands.

@@ -29,12 +29,12 @@ flowchart TD
     CHANGE -->|"Approve"| NUMOK["New number active, user notified"]
     CHANGE -->|"Reject with reason"| NUMNO["Old number kept, user notified"]
 
-    POUT --> ATTN["Failed Payouts: Retry.<br/>Payouts with no number, Preorder Payouts waiting,<br/>sending, latest paid"]
+    POUT --> ATTN["Failed Payouts: Retry.<br/>Payouts with no number,<br/>sending, latest paid"]
 
     MORD --> PROB["Reported problems: Buyer's note and photo"]
-    PROB -->|"Complete order"| PAYCARRIED["Whoever carried it is paid the Delivery Fee"]
+    PROB -->|"Complete order"| PAYCARRIED["Completed; the Buyer paid nothing,<br/>so no Payouts"]
     MORD --> CANCEL["Cancel an Order: who asked and why"]
-    CANCEL --> REFUND["Refund under the rules,<br/>Farmer may owe, everyone notified"]
+    CANCEL --> REFUND["Nothing paid: no money moves.<br/>Paid before pickup (old flow): refund under<br/>the rules, Farmer may owe. Everyone notified"]
     MORD --> REFUNDS["Refunds: retry failed ones,<br/>refund payments that came too late"]
     MORD --> OWED["Amounts Farmers owe"]
     MORD --> UNCL["Open Deliveries no Mover has chosen for 48 hours"]
