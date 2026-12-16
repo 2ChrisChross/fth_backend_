@@ -266,19 +266,6 @@ class CancellationTests(MoneyTestBase):
         self.assertFalse(payment.needs_refund)
         self.assertEqual(Refund.objects.get(payment=payment).amount, payment.amount)
 
-    def test_a_paid_order_cannot_be_withdrawn(self):
-        order_id = self.paid_first_order()
-        response = self.buyer_api.post(
-            f"/api/businesses/v3/orders/{order_id}/withdraw/"
-        )
-        self.assertEqual(response.status_code, 409)
-        self.assertEqual(
-            response.data["detail"], "Only an unpaid Order can be withdrawn."
-        )
-        self.assertEqual(self.terms(order_id).status, "paid")
-        self.assertEqual(self.stock(), Decimal("90"))
-        self.assertFalse(Refund.objects.filter(order_id=order_id).exists())
-
     def test_what_can_be_cancelled(self):
         order_id = self.chosen_order()
         self.plan([order_id])

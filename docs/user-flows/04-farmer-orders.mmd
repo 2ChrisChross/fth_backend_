@@ -8,25 +8,23 @@ flowchart TD
     REVIEW -->|"Accept"| DATE["Choose the Pickup Date<br/>(today or later; a Preorder's falls<br/>within the harvest window)"]
     DATE --> CHECKS{"Enough stock, or Preorder room<br/>within 80% of the expected harvest?"}
     CHECKS -->|"No"| REFUSED["Refused with the reason"] --> ORDERS
-    CHECKS -->|"Yes"| ACCEPTED["ACCEPTED: stock held,<br/>Delivery Fee fixed, Buyer has 24 hours to pay"]
-    ACCEPTED -->|"Buyer withdraws or doesn't pay"| ENDED(["WITHDRAWN or LAPSED:<br/>stock goes back"])
-    ACCEPTED -->|"Buyer pays"| PAID["PAID"]
+    CHECKS -->|"Yes"| ACCEPTED["ACCEPTED: stock held,<br/>Delivery Fee fixed; the Buyer pays on receipt"]
+    ACCEPTED -->|"Buyer withdraws"| ENDED(["WITHDRAWN: stock goes back"])
 
-    PAID --> PAYOUT{"Payout number set?"}
-    PAYOUT -->|"No"| NEEDNUM["Payout held: set your GCash number<br/>on Profile"] --> SENT
-    PAYOUT -->|"Yes, Preorder"| WAIT["Payout waits until you report<br/>the crop Ready for Delivery"] --> SENT
-    PAYOUT -->|"Yes"| SENT["Produce money sent to GCash<br/>(less anything you owe)"]
-
-    PAID --> CARRY{"Who carries it?"}
-    CARRY -->|"Buyer Pickup"| BUYER_COMES["Buyer collects on the Pickup Date"] --> COLLECTED["Mark: Buyer collected it"] --> DONE(["COMPLETED"])
+    ACCEPTED --> CARRY{"Who carries it?"}
+    CARRY -->|"Buyer Pickup"| BUYER_COMES["Buyer collects on the Pickup Date"] --> COLLECTED["Mark: Buyer collected it<br/>(the Buyer is asked to pay)"] --> BUYER_PAYS
     CARRY -->|"A Mover"| MOVER["Mover named on the Order;<br/>Message Mover. Hand over the produce"]
-    MOVER --> MOVER_DONE["Mover arrives, Buyer confirms"] --> DONE
+    MOVER --> MOVER_DONE["Mover arrives with a photo"] --> BUYER_CHECK
     CARRY -->|"You deliver"| SETOFF["Picked up: I'm setting off"]
     SETOFF --> ARRIVE["At the business: Arrived (take photo)"]
-    ARRIVE --> BUYER_CHECK{"Buyer confirms, reports a problem,<br/>or 24 hours pass"}
-    BUYER_CHECK -->|"Confirmed or 24 hours"| FEE["COMPLETED: your Delivery Fee Payout is sent"]
+    ARRIVE --> BUYER_CHECK{"Buyer pays or reports a problem"}
+    BUYER_CHECK -->|"Pays"| BUYER_PAYS["COMPLETED when the Buyer's Payment clears"]
     BUYER_CHECK -->|"Problem"| STAFF["Staff settle it: complete or cancel"]
 
-    PAID -.->|"You can't supply: ask Staff to cancel"| CANCEL["CANCELLED: Buyer fully refunded;<br/>money already paid to you is owed<br/>and taken from your next Payouts"]
+    BUYER_PAYS --> PAYOUT{"Payout number set?"}
+    PAYOUT -->|"No"| NEEDNUM["Payout held: set your GCash number<br/>on Profile"] --> SENT
+    PAYOUT -->|"Yes"| SENT["Produce money sent to GCash<br/>(Preorders too; less anything you owe),<br/>and your Delivery Fee if you carried it"]
+
+    ACCEPTED -.->|"You can't supply: ask Staff to cancel"| CANCEL["CANCELLED: stock goes back;<br/>nothing was paid, so nothing is owed"]
 
     HOME(["Home page"]) --> STATS["Earnings paid out, active sales,<br/>Payouts on the way, amount owed"]

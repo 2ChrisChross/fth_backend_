@@ -27,7 +27,7 @@
 {% if can_complete %}
 <form method="post">{% csrf_token %}<input type="hidden" name="order_id" value="{{ terms.order_id }}"><input type="hidden" name="action" value="complete">
     <label>Note <input name="note" maxlength="255"></label>
-    <button type="submit">Complete order{% if terms.payment_requested_at %} (unpaid: no Payouts){% else %} (whoever carried it is paid){% endif %}</button>
+    <button type="submit">Complete order (unpaid: no Payouts)</button>
 </form>
 {% endif %}
 {% if can_no_show %}

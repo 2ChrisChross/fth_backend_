@@ -180,10 +180,6 @@
                 if (!confirm(`Withdraw Order #${order.order_id}? This ends it.`)) return;
                 await post(`${base}/withdraw/`); await reload();
             }},
-            confirm: {label: "Confirm it arrived well", kind: "primary", run: async () => {
-                if (!confirm(`Confirm Order #${order.order_id} arrived as agreed? This completes it and pays whoever carried it.`)) return;
-                await post(`${base}/confirm/`); await reload();
-            }},
             report: {label: "Report a problem", kind: "danger", run: () => openDialog(reportDialog, reportForm, order)},
             unchosen: {label: "Cancel or collect it", kind: "primary", run: () => openDialog(unchosenDialog, unchosenForm, order)},
             photo: {label: "Arrival photo", run: async () => {

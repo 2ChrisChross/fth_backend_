@@ -3,7 +3,7 @@ title: 06 Payments, Payouts, Payout numbers and refunds
 ---
 flowchart TD
     subgraph PAYMENT["Buyer pays"]
-        ACC(["Accepted Order"]) --> START["Pay: one GCash charge for the total"]
+        ACC(["Arrived Order, or a Picked Up Buyer Pickup"]) --> START["Pay: one GCash charge for the total"]
         START --> PENDING{"Payment already pending?"}
         PENDING -->|"Yes"| SAME["Same checkout page again,<br/>never charged twice"]
         PENDING -->|"No"| NEW["New charge at Xendit"]
@@ -11,31 +11,29 @@ flowchart TD
         CHECKOUT --> HOOK["Xendit webhook (secret token checked,<br/>each event applied once)"]
         HOOK -->|"Unknown payment"| RETRYHOOK["409: Xendit retries later"]
         HOOK -->|"Failed"| FAILED["Payment failed: Buyer can pay again"]
-        HOOK -->|"Succeeded, Order still Accepted"| PAID["Order PAID"]
-        HOOK -->|"Succeeded, Order already lapsed or withdrawn"| LATEPAY["Flagged: Staff refund it in full"]
+        HOOK -->|"Succeeded, Order still awaiting it"| PAID["Order COMPLETED"]
+        HOOK -->|"Succeeded, Order cancelled or already completed"| LATEPAY["Flagged: Staff refund it in full"]
     end
 
     subgraph PAYOUTS["Money out"]
         PAID --> FP["Farmer Payout: quantity x Agreed Price"]
         FP --> NUM{"Payout number set?"}
         NUM -->|"No"| HOLD["Held; Farmer notified by email"]
-        NUM -->|"Yes, Preorder"| HARVEST["Waits for Ready for Delivery"]
         NUM -->|"Yes"| DEDUCT["Take out what the recipient owes"]
-        HOLD & HARVEST --> DEDUCT
+        HOLD --> DEDUCT
         DEDUCT --> SEND["Sent to GCash after commit<br/>(reference = idempotency key)"]
         SEND -->|"Gateway confirms"| OK["Paid out; payout.sent"]
         SEND -->|"Gateway fails"| PFAIL["Failed: Staff retry with a new reference"] --> SEND
-        DONE(["Order Completed"]) --> DF{"Who carried it?"}
+        PAID --> DF{"Who carried it?"}
         DF -->|"Mover or Farmer"| DFP["Delivery Fee Payout"] --> DEDUCT
         DF -->|"Buyer Pickup"| NONE["No Delivery Fee Payout"]
     end
 
     subgraph REFUNDS["Money back to the Buyer"]
-        CANCEL(["Staff cancel, or Buyer chooses a refund<br/>for an unchosen Delivery"]) --> RULE{"Why?"}
+        CANCEL(["Staff cancel an Order paid before pickup<br/>(old flow only; nothing else has been paid)"]) --> RULE{"Why?"}
         RULE -->|"Farmer can't supply / unchosen"| FULL["Full refund; Farmer Payout cancelled<br/>if unsent, else owed"]
         RULE -->|"Buyer changed their mind"| PART["Delivery Fee only, and only before pickup"]
-        SWITCH(["Unchosen Delivery switched to Buyer Pickup"]) --> FEEBACK["Delivery Fee refunded"]
-        FULL & PART & FEEBACK --> RSEND["Refund sent through Xendit"]
+        FULL & PART --> RSEND["Refund sent through Xendit"]
         RSEND -->|"Confirmed"| RDONE["refund.sent, emailed to the Buyer"]
         RSEND -->|"Failed"| RFAIL["Staff retry"] --> RSEND
     end

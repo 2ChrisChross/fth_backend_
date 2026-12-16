@@ -34,7 +34,6 @@ def payouts(request):
         "dashboard/payouts.html",
         {
             "attention": rows.filter(status__in=(Status.FAILED, Status.NO_NUMBER)),
-            "waiting": rows.filter(status=Status.WAITING),
             "in_progress": rows.filter(
                 status__in=(Status.PENDING, Status.SENDING, Status.SENT)
             ),

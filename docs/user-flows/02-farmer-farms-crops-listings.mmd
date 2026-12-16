@@ -14,7 +14,6 @@ flowchart TD
     HIDDEN --> STOCK["Set stock and price per kg,<br/>show it to Buyers"]
     HIDDEN --> CAL["Crop calendar: land preparation, planting,<br/>harvesting and delivery dates,<br/>expected quantity"]
     CAL --> STAGE["Report the Crop Stage<br/>(dates never change it)"]
-    STAGE -->|"Ready for Delivery"| PREORDER_PAY["Waiting Preorder Payouts are released"]
     HIDDEN --> EXPENSES["Operating expenses: add, edit, delete"]
     EXPENSES --> PRICING["Price suggestion from costs and margin"]
     PRICING --> STOCK

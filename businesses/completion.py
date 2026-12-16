@@ -1,15 +1,14 @@
-"""Completion (tickets 22, 39 and 40).
+"""Completion (tickets 22, 39-41).
 
 Every v3 Order is paid on receipt (ADR 0005): a delivered Order completes
 when the Buyer's Payment clears after it Arrived (ticket 40), and a Buyer
 Pickup when it clears after the Farmer marks it Picked Up (ticket 39). On
 Completed, the Delivery Fee Payout goes to whoever carried the Order: the
-Mover, or the Farmer.
+Mover, or the Farmer. Paying is the Buyer's only confirmation: there is no
+separate confirm step and nothing completes by itself (ticket 41).
 
 A reported problem pauses the Payment: the Order waits on the Staff dashboard
 until Staff complete it (with no Payment, so nobody is paid) or cancel it.
-The Buyer's confirm step and the completion 24 hours after arrival remain
-only for an Order paid first; ticket 41 removes them.
 """
 
 from django.db import transaction
@@ -22,12 +21,11 @@ from shared.notifications import Kind
 
 from .models import OrderStatusChange, OrderTerms
 from .order_flow import (
-    CONFIRM_WINDOW,
+    REPORT_WINDOW,
     OrderFlowError,
     _notify,
     crop_label,
     locked_terms,
-    mark_picked_up,
     payment_total,
     record,
 )
@@ -72,30 +70,15 @@ def complete(terms, by, role, note="", paid=True):
 
 
 @transaction.atomic
-def confirm(buyer, order_id):
-    """The Buyer confirms an Arrived Order: Arrived -> Completed."""
-    terms = locked_terms(order_id, order__buyer=buyer)
-    if terms.status != Status.ARRIVED:
-        raise OrderFlowError("Only an Arrived Order can be confirmed.")
-    if terms.problem_reported_at:
-        raise OrderFlowError(
-            "You reported a problem with this Order; Staff will resolve it."
-        )
-    if terms.payment_requested_at:
-        raise OrderFlowError("Paying for this Order confirms you received it.")
-    return complete(terms, buyer, Role.BUYER, "Confirmed by the Buyer")
-
-
-@transaction.atomic
 def report_problem(buyer, order_id, note):
-    """The Buyer reports a problem within 24 hours of arrival. The Order stays
-    Arrived, stops completing by itself, and goes to Staff."""
+    """The Buyer reports a problem within 24 hours of arrival instead of
+    paying. The Order stays Arrived and goes to Staff."""
     terms = locked_terms(order_id, order__buyer=buyer)
     if terms.status != Status.ARRIVED:
         raise OrderFlowError("You can only report a problem with an Arrived Order.")
     if terms.problem_reported_at:
         raise OrderFlowError("A problem was already reported for this Order.")
-    if timezone.now() > terms.arrived_at + CONFIRM_WINDOW:
+    if timezone.now() > terms.arrived_at + REPORT_WINDOW:
         raise OrderFlowError("The 24 hours to report a problem have passed.")
     terms.problem_reported_at = timezone.now()
     terms.problem_note = note
@@ -120,19 +103,8 @@ def collect_buyer_pickup(farmer, order_id):
 
     Paid on receipt (ticket 39, ADR 0005): an Accepted Order becomes Picked
     Up and its Payment is requested; it completes when the Payment clears.
-    An Order already Paid (a Delivery the Buyer switched to collecting,
-    ticket 23) goes Paid -> Picked Up -> Completed at once.
     """
     terms = locked_terms(order_id, farmer=farmer, fulfilment=Fulfilment.BUYER_PICKUP)
-    if terms.status == Status.PAID:
-        terms = mark_picked_up(
-            order_id,
-            farmer,
-            Role.FARMER,
-            farmer=farmer,
-            fulfilment=Fulfilment.BUYER_PICKUP,
-        )
-        return complete(terms, farmer, Role.FARMER, "Collected by the Buyer")
     if terms.status != Status.ACCEPTED:
         raise OrderFlowError("Only an Accepted Buyer Pickup can be marked Picked Up.")
     record(terms, Status.PICKED_UP, farmer, Role.FARMER, "Collected by the Buyer")
@@ -166,44 +138,6 @@ def staff_complete(order_id, staff_user, note="", request=None):
         request=request,
     )
     # Staff are dashboard accounts, not marketplace users: the audit log
-    # records who; the Order history records the role. An Order paid on
-    # arrival was never paid, so nobody is paid out (ticket 44 settles it).
-    return complete(
-        terms,
-        None,
-        Role.STAFF,
-        note or "Completed by Staff",
-        paid=not terms.payment_requested_at,
-    )
-
-
-def complete_due_arrivals(now=None):
-    """Complete every Arrived Order paid first, 24 hours old with no reported
-    problem. An Order paid on arrival (ticket 40) completes only when its
-    Payment clears, so this skips it.
-
-    Like the lapse sweep, each Order is locked with SKIP LOCKED in its own
-    transaction, so concurrent runs never complete (or pay) one twice.
-    """
-    now = now or timezone.now()
-    due_filter = {
-        "status": Status.ARRIVED,
-        "problem_reported_at__isnull": True,
-        "payment_requested_at__isnull": True,
-        "arrived_at__lte": now - CONFIRM_WINDOW,
-    }
-    due = OrderTerms.objects.filter(**due_filter).values_list("order_id", flat=True)
-    completed = 0
-    for order_id in list(due):
-        with transaction.atomic():
-            terms = (
-                OrderTerms.objects.select_for_update(of=("self",), skip_locked=True)
-                .select_related("crop__crop_type", "listing", "order__buyer", "farmer")
-                .filter(order_id=order_id, **due_filter)
-                .first()
-            )
-            if terms is None:
-                continue
-            complete(terms, None, Role.SYSTEM, "No problem reported within 24 hours")
-            completed += 1
-    return completed
+    # records who; the Order history records the role. The Buyer reported a
+    # problem instead of paying, so nobody is paid out (ticket 44 settles it).
+    return complete(terms, None, Role.STAFF, note or "Completed by Staff", paid=False)

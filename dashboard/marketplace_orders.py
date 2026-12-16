@@ -1,10 +1,10 @@
 """Staff view of v3 marketplace Orders.
 
-- Ticket 22: Orders whose Buyer reported a problem after arrival wait here,
-  out of auto-completion, until Staff settle them: complete or cancel.
+- Ticket 22: Orders whose Buyer reported a problem after arrival, instead of
+  paying, wait here until Staff settle them: complete or cancel.
 - Ticket 23: Open Deliveries nobody chose for 48 hours; Movers' Strikes, and
   recording a no-show.
-- Ticket 24: cancelling a Paid, Picked Up or Arrived Order at the Buyer's or
+- Ticket 24: cancelling an Accepted, Picked Up or Arrived Order at the Buyer's or
   Farmer's request; Refunds (retry failed ones, refund money that arrived too
   late); amounts Farmers owe.
 """
@@ -67,7 +67,10 @@ def handle_post(request):
     try:
         if action == "complete" and order_id:
             staff_complete(order_id, request.user, note, request=request)
-            return f"Order #{order_id} is completed; whoever carried it is being paid."
+            return (
+                f"Order #{order_id} is completed. The Buyer paid nothing, so no "
+                "Payouts go out."
+            )
         if action == "cancel" and order_id:
             requested_by = request.POST.get("requested_by")
             if requested_by not in REQUESTERS:

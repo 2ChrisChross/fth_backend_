@@ -34,7 +34,7 @@ from .order_flow import release_stock as return_stock
 
 Status = OrderTerms.Status
 Role = OrderStatusChange.Role
-CANCELLABLE = (Status.ACCEPTED, Status.PAID, Status.PICKED_UP, Status.ARRIVED)
+CANCELLABLE = (Status.ACCEPTED, Status.PICKED_UP, Status.ARRIVED)
 
 
 class Requester:
@@ -49,7 +49,9 @@ class Requester:
 
 def refund_amount(terms, requested_by, payment):
     if requested_by == Requester.BUYER:
-        if terms.status == Status.PAID:
+        # Before pickup (only an Order paid first under the old flow has a
+        # Payment then; tickets 46-47 remove refunds).
+        if terms.status == Status.ACCEPTED:
             return terms.delivery_fee
         return Decimal("0")
     return payment.amount if payment else Decimal("0")
@@ -116,7 +118,7 @@ def cancel(
     payment = paid_payment(order_id)
     amount = refund_amount(terms, requested_by, payment)
     before = terms.status
-    if before in (Status.ACCEPTED, Status.PAID):
+    if before == Status.ACCEPTED:
         return_stock(terms)
     if requested_by != Requester.BUYER:
         settle_farmer_payout(terms)
