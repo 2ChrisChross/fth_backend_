@@ -295,6 +295,8 @@ class BuyerStrike(models.Model):
             "late_withdrawal",
             "Withdrew within 24 hours of the Pickup Date",
         )
+        # Ticket 46: Staff cancelled the Order and chose to give a Strike.
+        STAFF_CANCELLATION = "staff_cancellation", "Cancelled by Staff with a Strike"
 
     strike_id = models.AutoField(primary_key=True)
     buyer = models.ForeignKey(

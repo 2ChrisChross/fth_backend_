@@ -30,18 +30,14 @@
 </table>
 
 <h2>Cancel an Order</h2>
-<p>Once the Farmer accepts, only Staff can cancel an Order (Accepted, Picked Up or Arrived), at the Buyer's or the Farmer's request. The Buyer pays on arrival, so an Order cancelled before it is paid moves no money.</p>
-<p>An Order the Buyer paid for before pickup (the old flow) is refunded under these rules:</p>
-<ul>
-    <li><strong>The Farmer can't supply:</strong> the Buyer gets a full refund. Whatever the Farmer was already paid is taken out of their next Payouts; a Payout not yet sent is cancelled.</li>
-    <li><strong>The Buyer changed their mind:</strong> only the Delivery Fee is refunded, and only if nobody has picked the produce up yet. The Farmer keeps their Payout.</li>
-</ul>
-<p>Stock held for the Order goes back to the Crop if it is cancelled before pickup. The Buyer, Farmer and any Mover are notified, and the cancellation is audited.</p>
+<p>Staff can cancel any Order before it is Completed, at the Buyer's or the Farmer's request. The Buyer pays on receipt and paying completes the Order, so cancelling moves no money: nothing is refunded, nothing is taken from the Farmer's future Payouts, and whoever already carried the Order is paid nothing.</p>
+<p>Decide whether the cancellation gives the Buyer a Strike. Stock held for the Order goes back to the Crop if it is cancelled before pickup, and a Mover's Delivery is freed. The Buyer, Farmer and any Mover are notified, and the cancellation is audited. While the Buyer's Payment is in progress at the gateway the Order can't be cancelled: wait until it fails (if it clears, the Order is Completed).</p>
 <form method="post">{% csrf_token %}<input type="hidden" name="action" value="cancel">
     <label>Order # <input name="order_id" type="number" min="1" required></label>
     <label>Who asked <select name="requested_by" required>{% for value, label in requesters %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></label>
     <label>Reason <input name="note" maxlength="255" required></label>
-    <button type="submit" onclick="return confirm('Cancel this Order and refund it under the rules above?')">Cancel order</button>
+    <label><input type="checkbox" name="strike"> Give the Buyer a Strike</label>
+    <button type="submit" onclick="return confirm('Cancel this Order? No money moves.')">Cancel order</button>
 </form>
 
 <h2>Refunds</h2>

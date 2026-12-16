@@ -27,6 +27,6 @@ flowchart TD
     BUYER_CHECK -->|"Confirmed or 24 hours"| FEE["COMPLETED: your Delivery Fee Payout is sent"]
     BUYER_CHECK -->|"Problem"| STAFF["Staff settle it: complete or cancel"]
 
-    PAID -.->|"You can't supply: ask Staff to cancel"| CANCEL["CANCELLED: Buyer fully refunded;<br/>money already paid to you is owed<br/>and taken from your next Payouts"]
+    PAID -.->|"You can't supply: ask Staff to cancel"| CANCEL["CANCELLED: no money moves<br/>(nothing was paid, nothing is owed);<br/>stock back if before pickup"]
 
     HOME(["Home page"]) --> STATS["Earnings paid out, active sales,<br/>Payouts on the way, amount owed"]

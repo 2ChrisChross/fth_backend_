@@ -27,6 +27,41 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-17 — Staff cancellations move no money (ticket 46)
+**What:** Staff can cancel any v3 Order before it is Completed (Proposed,
+Accepted, Picked Up or Arrived), at the Buyer's or the Farmer's request, and
+it moves no money.
+- No refund and no amount owed against the Farmer's future Payouts; whoever
+  already carried the Order earns nothing. `cancel()` no longer calls the
+  refund or amount-owed code (`refund_amount` and `settle_farmer_payout` are
+  gone from `businesses/cancellation.py`); the code itself stays until
+  ticket 47.
+- Refused while the Order's Payment is in progress at the gateway
+  (`pending`): "The Buyer's Payment is in progress at the gateway. Cancel
+  once it has failed; if it clears, the Order is Completed." An Order with a
+  cleared Payment (only the old pay-first state) is refused too.
+- Staff decide whether the Buyer gets a Strike: a **Give the Buyer a Strike**
+  checkbox on Marketplace Orders and on an Order's page records a
+  `staff_cancellation` Buyer Strike with the reason and the Staff member.
+- "Who asked" reads "The Farmer asked" / "The Buyer asked" (values
+  unchanged). The audit `ORDER_CANCELLED_BY_STAFF` records `strike` instead
+  of a refund amount. The Buyer's `order.cancelled` says nothing was paid and
+  whether a Strike was recorded; a Mover who already picked it up is told no
+  Delivery Fee is paid.
+- Stock (before pickup), the freed Delivery and its Trip, and the
+  notifications to Buyer, Farmer and Mover work as before.
+**Why:** ticket 46 / ADR 0005: Buyers pay on receipt and paying completes the
+Order, so a cancellable Order has nothing paid to give back.
+**Migrations:** `businesses.0021_staff_cancellation_strike` (choices only).
+**API impact:** none on the mobile APIs. Dashboard `cancel` POST takes an
+optional `strike`.
+**Config/ops:** none.
+**Files:** `businesses/cancellation.py`, `businesses/models.py`,
+`dashboard/marketplace_orders.py`, both Marketplace Orders templates,
+`businesses/test_cancellation.py`, `payments/tests.py`, docs
+(ARCHITECTURE.md, API_GUIDE.md, dashboard/ADMIN_GUIDE.md, user-flow
+diagrams 03, 04, 06 and 07).
+
 ### 2026-12-17 — Buyer Strikes, starting with withdrawals (ticket 42)
 **What:** a **Strike** can now be recorded against a Buyer as well as a
 Mover.

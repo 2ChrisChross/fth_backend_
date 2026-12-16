@@ -5,9 +5,10 @@
 - Ticket 23: Open Deliveries nobody chose for 48 hours; Movers' Strikes, and
   recording a no-show.
 - Ticket 42: Buyers' Strikes.
-- Ticket 24: cancelling a Paid, Picked Up or Arrived Order at the Buyer's or
-  Farmer's request; Refunds (retry failed ones, refund money that arrived too
-  late); amounts Farmers owe.
+- Ticket 46: cancelling any Order before it is Completed, at the Buyer's or
+  Farmer's request, with or without a Buyer Strike. It moves no money.
+- Ticket 24: Refunds (retry failed ones, refund money that arrived too late)
+  and amounts Farmers owe, until ticket 47 removes them.
 """
 
 from decimal import Decimal
@@ -95,15 +96,16 @@ def handle_post(request):
                 raise OrderFlowError("Choose who asked for the cancellation.")
             if not note:
                 raise OrderFlowError("Give a reason for the cancellation.")
-            _, refund = cancel(
+            _, strike = cancel(
                 order_id,
                 requested_by,
                 note,
                 staff_user=request.user,
                 request=request,
+                strike=bool(request.POST.get("strike")),
             )
-            refunded = f"₱{refund.amount} is being refunded" if refund else "No refund"
-            return f"Order #{order_id} is cancelled. {refunded}."
+            struck = " The Buyer got a Strike." if strike else ""
+            return f"Order #{order_id} is cancelled. No money moves.{struck}"
         if action == "no_show" and order_id:
             record_no_show(order_id, request.user, note, request=request)
             return f"No-show Strike recorded; Order #{order_id} is open again."

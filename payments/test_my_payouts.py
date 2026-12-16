@@ -6,7 +6,7 @@ from decimal import Decimal
 from unittest import skipUnless
 
 from businesses.test_cancellation import MoneyTestBase
-from payments.models import Payout
+from payments.models import OwedAmount, Payout
 
 RUN_DATABASE_TESTS = os.environ.get("FTH_DATABASE_TESTS") == "1"
 
@@ -20,8 +20,9 @@ class MyPayoutsTests(MoneyTestBase):
         self.assertEqual(empty.data["owed_total"], Decimal("0.00"))
         self.assertIsInstance(empty.data["paid_out_total"], Decimal)
 
-        # Paid first, so it can be cancelled into an amount owed (until
-        # tickets 46-47 remove amounts owed).
+        # Paid first, so it has a Farmer Payout. Cancelling no longer records
+        # amounts owed (ticket 46), so one is recorded directly until ticket
+        # 47 removes them.
         order_id = self.paid_first_order()
         payout = Payout.objects.get(order_id=order_id, kind="farmer")
         data = self.farmer_api.get("/api/farmers/payouts/").data
@@ -39,7 +40,9 @@ class MyPayoutsTests(MoneyTestBase):
         self.assertEqual(data["paid_out_total"], Decimal("0.00"))
 
         Payout.objects.filter(pk=payout.pk).update(status="succeeded")
-        self.cancel(order_id, "farmer", "Crop failed")
+        OwedAmount.objects.create(
+            user=self.farmer, order_id=order_id, amount=payout.amount
+        )
         data = self.farmer_api.get("/api/farmers/payouts/").data
         self.assertEqual(data["paid_out_total"], payout.amount)
         self.assertIsInstance(data["owed_total"], Decimal)
