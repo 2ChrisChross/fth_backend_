@@ -47,31 +47,35 @@ class GatewayConfigurationTests(SimpleTestCase):
         self.assertIsInstance(get_gateway(), XenditGateway)
 
 
+class Reply(BytesIO):
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+
+def fake_xendit(sent, reply):
+    """A stand-in for urlopen that records what we sent to Xendit."""
+
+    def fake_urlopen(request, timeout):
+        sent["url"] = request.full_url
+        sent["headers"] = dict(request.header_items())
+        sent["raw"] = request.data.decode()
+        sent["body"] = json.loads(request.data, parse_float=Decimal)
+        return Reply(json.dumps(reply).encode())
+
+    return patch("payments.xendit.urllib.request.urlopen", fake_urlopen)
+
+
 class XenditClientTests(SimpleTestCase):
     def test_gcash_charge_request_and_checkout_url(self):
         sent = {}
-
-        class Reply(BytesIO):
-            def __enter__(self):
-                return self
-
-            def __exit__(self, *args):
-                return False
-
-        def fake_urlopen(request, timeout):
-            sent["url"] = request.full_url
-            sent["headers"] = dict(request.header_items())
-            sent["body"] = json.loads(request.data)
-            return Reply(
-                json.dumps(
-                    {
-                        "id": "ewc_123",
-                        "actions": {"mobile_web_checkout_url": "https://pay.example/1"},
-                    }
-                ).encode()
-            )
-
-        with patch("payments.xendit.urllib.request.urlopen", fake_urlopen):
+        reply = {
+            "id": "ewc_123",
+            "actions": {"mobile_web_checkout_url": "https://pay.example/1"},
+        }
+        with fake_xendit(sent, reply):
             charge = XenditGateway(
                 "xnd_development_k", "https://api.x/"
             ).create_gcash_charge(
@@ -80,10 +84,38 @@ class XenditClientTests(SimpleTestCase):
         self.assertEqual(charge, Charge("ewc_123", "https://pay.example/1"))
         self.assertEqual(sent["url"], "https://api.x/ewallets/charges")
         self.assertEqual(sent["body"]["channel_code"], "PH_GCASH")
-        self.assertEqual(sent["body"]["amount"], 629.0)
+        # The stored amount, written exactly: never passed through a float.
+        self.assertEqual(sent["body"]["amount"], Decimal("629.00"))
+        self.assertIn('"amount": 629.00,', sent["raw"])
         self.assertEqual(sent["body"]["currency"], "PHP")
         self.assertEqual(sent["headers"]["Idempotency-key"], "fth-order-1-a")
         self.assertTrue(sent["headers"]["Authorization"].startswith("Basic "))
+
+    def test_payouts_and_refunds_send_the_exact_stored_amount(self):
+        gateway = XenditGateway("xnd_development_k", "https://api.x")
+        sent = {}
+        with fake_xendit(sent, {"id": "disb_1", "status": "ACCEPTED"}):
+            gateway.send_gcash_payout(
+                "fth-payout-1-a", Decimal("4200.10"), "09171234567", "Ana", "Order 1"
+            )
+        self.assertEqual(sent["body"]["amount"], Decimal("4200.10"))
+        self.assertIn('"amount": 4200.10,', sent["raw"])
+
+        with fake_xendit(sent, {"id": "ewr_1", "status": "SUCCEEDED"}):
+            gateway.refund_gcash_charge(
+                "ewc_1", "fth-refund-1", Decimal("123456789012.35"), "Cancelled"
+            )
+        self.assertEqual(sent["body"]["amount"], Decimal("123456789012.35"))
+        self.assertIn('"amount": 123456789012.35,', sent["raw"])
+
+    def test_an_amount_given_as_a_float_is_refused(self):
+        sent = {}
+        with fake_xendit(sent, {"id": "ewc_1"}):
+            with self.assertRaises(TypeError):
+                XenditGateway("k", "https://api.x").create_gcash_charge(
+                    "r", 629.1, "a", "b"
+                )
+        self.assertEqual(sent, {})
 
     def test_gateway_failures_become_gateway_errors(self):
         import urllib.error

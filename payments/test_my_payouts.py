@@ -2,6 +2,7 @@
 Payouts and amounts owed, and a Mover's own Strikes."""
 
 import os
+from decimal import Decimal
 from unittest import skipUnless
 
 from businesses.test_cancellation import MoneyTestBase
@@ -16,7 +17,8 @@ class MyPayoutsTests(MoneyTestBase):
         empty = self.farmer_api.get("/api/farmers/payouts/")
         self.assertEqual(empty.status_code, 200)
         self.assertEqual(empty.data["payouts"], [])
-        self.assertEqual(empty.data["owed_total"], 0)
+        self.assertEqual(empty.data["owed_total"], Decimal("0.00"))
+        self.assertIsInstance(empty.data["paid_out_total"], Decimal)
 
         order_id = self.paid_order()
         payout = Payout.objects.get(order_id=order_id, kind="farmer")
@@ -26,16 +28,25 @@ class MyPayoutsTests(MoneyTestBase):
         self.assertEqual(row["order_id"], order_id)
         self.assertEqual(row["kind"], "farmer")
         self.assertEqual(row["status"], "sent")
-        self.assertEqual(row["amount"], float(payout.amount))
-        self.assertEqual(data["upcoming_total"], float(payout.amount))
-        self.assertEqual(data["paid_out_total"], 0)
+        # Money is Decimal, like every other money field (never float).
+        self.assertIsInstance(row["amount"], Decimal)
+        self.assertEqual(row["amount"], payout.amount)
+        self.assertEqual(row["deducted"], Decimal("0.00"))
+        self.assertIsInstance(data["upcoming_total"], Decimal)
+        self.assertEqual(data["upcoming_total"], payout.amount)
+        self.assertEqual(data["paid_out_total"], Decimal("0.00"))
 
         Payout.objects.filter(pk=payout.pk).update(status="succeeded")
         self.cancel(order_id, "farmer", "Crop failed")
         data = self.farmer_api.get("/api/farmers/payouts/").data
-        self.assertEqual(data["paid_out_total"], float(payout.amount))
-        self.assertEqual(data["owed_total"], float(payout.amount))
-        self.assertEqual(data["owed"][0]["order_id"], order_id)
+        self.assertEqual(data["paid_out_total"], payout.amount)
+        self.assertIsInstance(data["owed_total"], Decimal)
+        self.assertEqual(data["owed_total"], payout.amount)
+        owed = data["owed"][0]
+        self.assertEqual(owed["order_id"], order_id)
+        for field in ("amount", "settled", "remaining"):
+            self.assertIsInstance(owed[field], Decimal)
+        self.assertEqual(owed["remaining"], payout.amount)
 
         # Another role's token, or the Mover's own list, shows none of it.
         self.assertEqual(self.buyer_api.get("/api/farmers/payouts/").status_code, 401)
