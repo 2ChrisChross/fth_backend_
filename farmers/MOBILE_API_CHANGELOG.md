@@ -7,6 +7,17 @@ Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`
 unless an entry names another. Mover apps use `/api/movers/` (see
 "The Mover API is `/api/movers/`" below).
 
+## A Buyer's record on Orders and Open Deliveries (2026-12-17, ticket 48)
+
+Every v3 Order you get from `v3/orders/…` adds `buyer_record`:
+`{"strikes": 2, "completed_orders": 3}`, the Buyer's Strikes and their
+Completed Orders. The Buyer pays on receipt, so show it on each Proposed
+Order before you accept, for example "3 Completed Orders · 2 Strikes".
+Additive; nothing else about the Buyer is added.
+
+**Mover apps** (`/api/movers/`): each Open Delivery from `open-deliveries/`
+adds the same `buyer_record`; show it before the Mover chooses.
+
 ## Delivered Orders are paid on arrival (2026-12-17, ticket 40)
 
 The Buyer no longer pays before pickup. For an Order you deliver yourself

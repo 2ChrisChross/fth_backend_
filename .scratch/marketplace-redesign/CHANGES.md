@@ -1296,3 +1296,24 @@ Six tests for rules that had none. All pass on the existing code; no app code ch
 **Tests:**
 - New `businesses/test_buyer_strikes.py` (6): withdrawing within 24 hours of the Pickup Date gives one Strike, returns the stock, frees the Delivery and notifies the Farmer and Mover; withdrawing earlier or while Proposed is free; a Picked Up Order can't be withdrawn; Staff see Buyer Strikes on Marketplace Orders and the Order page; the Buyer's order shows `withdraw_free_until`; `strike_buyer` run twice records one Strike.
 - `shared/test_orders_v3.js`: `withdrawGivesStrike` before and after the cut-off.
+
+## Ticket 48: A Buyer's record for Farmers and Movers
+
+**Behaviour:**
+- **Buyer's record:** the Buyer's Strike count (`BUYER_STRIKES`, every reason) and number of Completed Orders (v3 Orders in `completed`, soft-deleted Orders not counted), as `"buyer_record": {"strikes": n, "completed_orders": n}`.
+  - **Farmer:** on every `/api/farmers/v3/orders/…` response (list, detail, accept, decline, picked-up, arrived), via `farmer_order_data` in `farmers/orders_v3.py`. The Buyer's own order object does not carry it.
+  - **Mover:** on each Open Delivery from `GET /api/movers/open-deliveries/`. Not on `choose/` or chosen Deliveries (`v3/deliveries/`): the record is for deciding, and the chosen-Delivery queries stay unannotated.
+- `businesses/buyer_record.py`: `with_buyer_record(terms_queryset)` annotates `buyer_strike_count` and `buyer_completed_count` as correlated subqueries (one query for a whole list); `buyer_record_data(terms)` reads them. Later tickets that add Strike reasons need no change here.
+- Nothing else about the Buyer is exposed: the Farmer's Order keeps only `buyer_id` (as before), the Open Delivery only the drop-off area (as before).
+- **Portals:** `ordersV3.buyerRecord(record)` gives "3 Completed Orders · 2 Strikes" ("No Completed Orders yet · No Strikes" for a new Buyer). The shared Order card shows it as a "Buyer's record" fact when present (so on the Farmer portal only); the Mover portal shows "Buyer's record: …" on each Open Delivery.
+
+**Migrations:** none.
+
+**Files:**
+- New: `businesses/buyer_record.py`, `businesses/test_buyer_record.py`.
+- Changed: `farmers/orders_v3.py`, `movers/open_deliveries.py`, `shared/static/shared/orders_v3.js`, `movers/static/movers/dashboard.js`, `shared/test_orders_v3.js`.
+- Docs: API_GUIDE.md (v3 order object, Open Delivery object), docs/ARCHITECTURE.md, docs/CHANGELOG.md, farmers/MOBILE_API_CHANGELOG.md.
+
+**Tests:**
+- New `businesses/test_buyer_record.py` (3): the Farmer sees the Buyer's record on a proposal in the list and detail (another Buyer's history and deleted Orders not counted); a Mover sees it on an Open Delivery; nothing else about the Buyer (username, Business name, street, phone number) appears in either.
+- `shared/test_orders_v3.js`: `buyerRecord` wording, singular and plural, a new Buyer, and no record.

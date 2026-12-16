@@ -1450,6 +1450,7 @@ returned by every v3 order endpoint for both the Buyer and the Farmer:
 - `confirm_by` is `null` for every Order paid on receipt (paying is the confirmation). It is `arrived_at` + 24 hours only for an Arrived Order paid first under the old flow, which no Order reaches any more (ticket 41 removes the field). `problem_reported_at` / `problem_note` are set by `report-problem/`. The arrival photo's storage key is never returned; use the photo endpoints.
 - `mover` is `{"name": "<Mover name>", "user_id": <Mover Manager's user id>}` while a Mover holds the Order's Delivery (`fulfilment: "mover"`, chosen and not released), so the Buyer and Farmer can message them; otherwise `null`.
 - `history` lists every status change, oldest first. `by` is `buyer`, `farmer`, `mover`, `staff` or `system`. `note` holds, for example, the decline reason, `"Paid: Payment fth-order-…"` (completed by the Buyer's Payment), older notes such as `"Not paid within 24 hours"` (lapse) and `"Payment fth-order-…"` (paid first), `"Confirmed by the Buyer"`, `"No problem reported within 24 hours"`, `"Collected by the Buyer"` or a cancellation reason.
+- **Farmer views only** (every `/api/farmers/v3/orders/…` response) add `buyer_record`, the Buyer's record (ticket 48): `{"strikes": 2, "completed_orders": 3}`, the Buyer's Buyer Strikes (any reason) and their v3 Orders in `completed` status (deleted Orders not counted). The Buyer pays on receipt, so the Farmer sees it before accepting. Nothing else about the Buyer is added; `buyer_id` is still there for messaging.
 - **Buyer views only** (`GET v3/orders/`, `GET v3/orders/{id}/`, `confirm/`, `report-problem/`, `unchosen-choice/`) add `payment`: the Order's current Payment (pending or succeeded), or `null`:
 ```json
 {"payment_id": 9, "status": "pending", "amount": 4915.0, "currency": "PHP", "method": "gcash",
@@ -1993,9 +1994,10 @@ once a Mover chooses the Delivery:
  "pickup_area": {"barangay": "San Jose", "municipality_city": "Tarlac City", "province": "Tarlac"},
  "dropoff_area": {"barangay": "...", "municipality_city": "...", "province": "..."},
  "crop_name": "Tomato", "weight_kg": 100.0, "distance_km": 30.0, "delivery_fee": 715.0,
- "route_attribution": "© OpenStreetMap contributors"}
+ "route_attribution": "© OpenStreetMap contributors",
+ "buyer_record": {"strikes": 0, "completed_orders": 3}}
 ```
-`pickup_area` comes from the Listing calendar's pickup address, else the Farm's address; `dropoff_area` from the Buyer's first non-deleted Business with an address. Either may be `null`. `distance_km` is the road distance; whenever it is set, `route_attribution` is `"© OpenStreetMap contributors"` (as on the Buyer's and Farmer's Order) and must be shown with it. Both are `null` together.
+`buyer_record` (ticket 48, `GET open-deliveries/` only) is the Buyer's record: their Buyer Strikes (any reason) and their v3 Orders in `completed` status (deleted Orders not counted). The Buyer pays on arrival, so the Mover sees it before choosing. No other Buyer detail is shown until the Delivery is chosen. `pickup_area` comes from the Listing calendar's pickup address, else the Farm's address; `dropoff_area` from the Buyer's first non-deleted Business with an address. Either may be `null`. `distance_km` is the road distance; whenever it is set, `route_attribution` is `"© OpenStreetMap contributors"` (as on the Buyer's and Farmer's Order) and must be shown with it. Both are `null` together.
 
 **Chosen Delivery object** (`chosen_delivery_data`): the Open Delivery fields plus
 ```json

@@ -104,3 +104,11 @@ test("withdrawing gives the Buyer a Strike only from 24 hours before the Pickup 
     assert.equal(orders.withdrawGivesStrike(order({status: "accepted", withdraw_free_until: at(0)}), NOW), true);
     assert.equal(orders.withdrawGivesStrike(order({status: "accepted", withdraw_free_until: at(-5)}), NOW), true);
 });
+
+test("the Buyer's record reads as Completed Orders and Strikes (ticket 48)", () => {
+    assert.equal(orders.buyerRecord({strikes: 2, completed_orders: 3}), "3 Completed Orders · 2 Strikes");
+    assert.equal(orders.buyerRecord({strikes: 1, completed_orders: 1}), "1 Completed Order · 1 Strike");
+    assert.equal(orders.buyerRecord({strikes: 0, completed_orders: 0}), "No Completed Orders yet · No Strikes");
+    // The Buyer's own view has no record.
+    assert.equal(orders.buyerRecord(undefined), null);
+});
