@@ -1913,10 +1913,11 @@ Lists **v1/v2** orders assigned to the caller's Mover (`DeliveryAssignment`), or
 **Trip object** (`trip_data`):
 ```json
 {"trip_id": 5, "vehicle_id": 7, "driver_id": 3, "driver_name": "Juan Dela Cruz",
- "planned_by": 12, "flow": "v3", "trip_status": 1,
- "eta": "2026-12-12T08:00:00Z", "weight_utilization_pct": 62.5,
+ "planned_by": 12, "flow": "v3", "route_attribution": "© OpenStreetMap contributors",
+ "trip_status": 1, "eta": "2026-12-12T08:00:00Z", "weight_utilization_pct": 62.5,
  "order_ids": [101, 103]}
 ```
+`route_attribution` is `"© OpenStreetMap contributors"` on a v3 Trip, whose Deliveries are priced by road distance, and `null` on a v1 Trip. Show it with the Trip's route.
 `driver_id` is the **Driver record** (`null` for Trips made before Drivers existed) and `driver_name` its name. `planned_by` is the Mover Manager's user id. (**Changed:** before Drivers, `driver_id` held the Mover Manager's user id; that value is now `planned_by`.) `flow` is `"v3"` when the Trip carries chosen v3 Deliveries, else `"v1"`. `order_ids` are in drop-off sequence (the order given at creation). `weight_utilization_pct` is a number (2 dp). `eta` may be `null`.
 
 #### GET /api/movers/trips/
@@ -1968,9 +1969,10 @@ once a Mover chooses the Delivery:
 {"order_id": 140, "pickup_date": "2026-12-20",
  "pickup_area": {"barangay": "San Jose", "municipality_city": "Tarlac City", "province": "Tarlac"},
  "dropoff_area": {"barangay": "...", "municipality_city": "...", "province": "..."},
- "crop_name": "Tomato", "weight_kg": 100.0, "distance_km": 30.0, "delivery_fee": 715.0}
+ "crop_name": "Tomato", "weight_kg": 100.0, "distance_km": 30.0, "delivery_fee": 715.0,
+ "route_attribution": "© OpenStreetMap contributors"}
 ```
-`pickup_area` comes from the Listing calendar's pickup address, else the Farm's address; `dropoff_area` from the Buyer's first non-deleted Business with an address. Either may be `null`.
+`pickup_area` comes from the Listing calendar's pickup address, else the Farm's address; `dropoff_area` from the Buyer's first non-deleted Business with an address. Either may be `null`. `distance_km` is the road distance; whenever it is set, `route_attribution` is `"© OpenStreetMap contributors"` (as on the Buyer's and Farmer's Order) and must be shown with it. Both are `null` together.
 
 **Chosen Delivery object** (`chosen_delivery_data`): the Open Delivery fields plus
 ```json

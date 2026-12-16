@@ -1003,3 +1003,20 @@ Six tests for rules that had none. All pass on the existing code; no app code ch
 - `businesses/test_orders_v3.py` `RateCardDashboardTests`: `test_values_round_half_up_to_the_centavo` (49.125 → 49.13, 7.005 → 7.01); `test_a_save_locks_the_bands_and_audits_what_it_replaced` (the bands are read `FOR UPDATE` inside the save, and the audit "before" shows a change another Staff made after the page was opened).
 
 **Result:** 455 Python tests pass; ruff, `check` and `makemigrations --check` are clean.
+
+## Ticket 30: OpenStreetMap credit wherever Movers see a route
+
+**Behaviour:**
+- **Open and chosen Delivery objects** (`open_delivery_data`, and so `chosen_delivery_data`): `route_attribution` is "© OpenStreetMap contributors" whenever `distance_km` is set, else `null`, the same rule as `terms_data` for the Buyer and Farmer. Covers `GET open-deliveries/`, `POST open-deliveries/<id>/choose/`, `GET v3/deliveries/` and the v3 Delivery steps.
+- **Trip object** (`trip_data`): `route_attribution` is the credit on v3 Trips (priced by road distance) and `null` on v1 Trips. `flow` is now worked out once.
+- **Mover portal:** Open deliveries and My deliveries show "12.4 km by road (© OpenStreetMap contributors)" (My deliveries showed no distance before); a v3 Trip shows "Road distances © OpenStreetMap contributors" under its drop-off route. The text comes from the new `ordersV3.roadDistance()` in `shared/orders_v3.js`, which the Mover dashboard now loads before `dashboard.js`.
+
+**Migrations:** none.
+
+**Files:** `movers/open_deliveries.py`, `movers/operations.py`, `movers/static/movers/dashboard.js`, `movers/templates/movers/dashboard.html`, `shared/static/shared/orders_v3.js`; API_GUIDE.md, docs/ARCHITECTURE.md, docs/CHANGELOG.md.
+
+**Tests:**
+- `movers/test_open_deliveries.py` `test_open_and_chosen_deliveries_credit_openstreetmap`: the Open Delivery and the chosen Delivery carry the credit with their distance.
+- `movers/test_trips_v3.py` `test_chosen_deliveries_from_different_orders_share_a_trip`: a v3 Trip carries the credit.
+- `movers/test_web.py` `test_dashboard_loads_the_road_distance_credit_before_its_script`.
+- `shared/test_orders_v3.js` "a road distance always credits OpenStreetMap": the text, and `null` with no distance.

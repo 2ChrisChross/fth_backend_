@@ -27,6 +27,17 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-17 — Movers see the OpenStreetMap credit with every road distance (ticket 30)
+**What:**
+- Open and chosen Delivery objects (`GET /api/movers/open-deliveries/`, `POST …/choose/`, `GET /api/movers/v3/deliveries/` and the v3 Delivery steps) carry `route_attribution`: "© OpenStreetMap contributors" whenever `distance_km` is set, else `null`. This matches the Buyer's and Farmer's Order.
+- The Trip object carries `route_attribution`: the credit on v3 Trips, `null` on v1 Trips.
+- The Mover portal shows "12.4 km by road (© OpenStreetMap contributors)" on Open deliveries and My deliveries (which showed no distance before), and the credit under a v3 Trip's drop-off route. The text comes from the new `ordersV3.roadDistance()` in `shared/orders_v3.js`, which the Mover dashboard now loads.
+**Why:** ticket 13 requires every shown route to credit OpenStreetMap; the 2026-12-16 review found the Mover side did not.
+**Migrations:** none.
+**API impact:** new `route_attribution` field on Mover Open/chosen Delivery and Trip objects (additive). No mobile action needed; Mover apps that show a distance should show the credit with it.
+**Config/ops:** none.
+**Files:** `movers/open_deliveries.py`, `movers/operations.py`, `movers/static/movers/dashboard.js`, `movers/templates/movers/dashboard.html`, `shared/static/shared/orders_v3.js`; tests in `movers/test_open_deliveries.py`, `movers/test_trips_v3.py`, `movers/test_web.py`, `shared/test_orders_v3.js`.
+
 ### 2026-12-17 — Money stays Decimal and rounds half-up (ticket 27)
 **What:**
 - `GET /api/farmers/payouts/` and `/api/movers/payouts/` return amounts, deductions and totals as Decimals rounded half-up to 0.01 instead of floats.

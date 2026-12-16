@@ -77,6 +77,15 @@ class OpenDeliveryTests(OrderFlowTestBase):
         )
         self.assertNotIn("pickup_address", item)
 
+    def test_open_and_chosen_deliveries_credit_openstreetmap(self):
+        order_id = self.order()
+        item = self.haul_api.get("/api/movers/open-deliveries/").data[0]
+        self.assertIsNotNone(item["distance_km"])
+        self.assertEqual(item["route_attribution"], "© OpenStreetMap contributors")
+        self.choose(self.haul_api, order_id)
+        chosen = self.haul_api.get("/api/movers/v3/deliveries/").data[0]
+        self.assertEqual(chosen["route_attribution"], "© OpenStreetMap contributors")
+
     def propose_quantity(self):
         from decimal import Decimal
 

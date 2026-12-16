@@ -57,3 +57,10 @@ test("the next step names the deadline and the reasons", () => {
     assert.match(orders.nextStep(order({status: "paid", mover: {name: "Haul"}, pickup_date: "2026-12-20"}), "buyer"), /^Haul will carry it/);
     assert.equal(orders.peso(4915), "₱4,915.00");
 });
+
+test("a road distance always credits OpenStreetMap", () => {
+    const credit = "© OpenStreetMap contributors";
+    assert.equal(orders.roadDistance({distance_km: "12.40", route_attribution: credit}), "12.4 km by road (© OpenStreetMap contributors)");
+    assert.equal(orders.roadDistance({distance_km: null, route_attribution: null}), null);
+    assert.equal(orders.roadDistance({route_attribution: credit}), null);
+});
