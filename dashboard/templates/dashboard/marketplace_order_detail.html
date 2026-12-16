@@ -8,7 +8,7 @@
 <h2>Order</h2>
 <table>
     <tbody>
-        <tr><th>Status</th><td>{{ terms.get_status_display }}{% if terms.problem_reported_at %} · problem reported {{ terms.problem_reported_at|date:"Y-m-d H:i" }}{% endif %}</td></tr>
+        <tr><th>Status</th><td>{{ terms.get_status_display }}{% if terms.problem_reported_at %} · problem reported {{ terms.problem_reported_at|date:"Y-m-d H:i" }}{% endif %}{% if terms.payment_overdue_at %} · Payment overdue since {{ terms.payment_overdue_at|date:"Y-m-d H:i" }}{% endif %}</td></tr>
         <tr><th>Produce</th><td>{{ terms.quantity_kg }} kg of {{ crop }}{% if terms.is_preorder %} (Preorder){% endif %} · Listing #{{ terms.listing_id }} "{{ terms.listing.listing_title }}"</td></tr>
         <tr><th>Buyer</th><td>{{ terms.order.buyer.username }} (#{{ terms.order.buyer_id }})</td></tr>
         <tr><th>Farmer</th><td>{{ terms.farmer.username }} (#{{ terms.farmer_id }})</td></tr>
@@ -30,6 +30,13 @@
     <button type="submit">Complete order (unpaid: no Payouts)</button>
 </form>
 {% endif %}
+{% if can_close_unpaid %}
+<form method="post">{% csrf_token %}<input type="hidden" name="order_id" value="{{ terms.order_id }}"><input type="hidden" name="action" value="close_unpaid">
+    <label>Note <input name="note" maxlength="255"></label>
+    <button type="submit" onclick="return confirm('Close this Order as Unpaid? It can no longer be paid, and nobody is paid.')">Close as Unpaid</button>
+</form>
+<p>The Buyer did not pay within 24 hours of the Payment request ({{ terms.payment_requested_at|date:"Y-m-d H:i" }}). A late Payment still completes the Order; closing it as Unpaid means it can't be paid, and nobody is paid.</p>
+{% endif %}
 {% if can_no_show %}
 <form method="post">{% csrf_token %}<input type="hidden" name="order_id" value="{{ terms.order_id }}"><input type="hidden" name="action" value="no_show">
     <label>Note <input name="note" maxlength="255"></label>
@@ -45,7 +52,7 @@
 </form>
 <p>Cancelling moves no money: nothing is refunded or owed, and whoever already carried the Order is paid nothing. It is refused while the Buyer's Payment is in progress at the gateway.</p>
 {% endif %}
-{% if not can_complete and not can_no_show and not can_cancel %}<p>No Staff action is open for an Order in this status.</p>{% endif %}
+{% if not can_complete and not can_close_unpaid and not can_no_show and not can_cancel %}<p>No Staff action is open for an Order in this status.</p>{% endif %}
 
 <h2>History</h2>
 <table>

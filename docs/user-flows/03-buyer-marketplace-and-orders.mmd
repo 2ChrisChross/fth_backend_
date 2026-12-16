@@ -38,5 +38,8 @@ flowchart TD
     CHECK -->|"No: report a problem within 24 hours"| PROBLEM["Payment paused, waits for Staff"]
     PROBLEM -->|"Staff complete it"| COMPLETED_UNPAID(["COMPLETED, no Payouts"])
     PROBLEM -->|"Staff cancel it"| CANCELLED
+    ARRIVED -->|"Not paid within 24 hours (reminded 4 hours before)"| OVERDUE["Overdue: a Strike,<br/>no new Orders until you pay"]
+    OVERDUE -->|"Pay late"| COMPLETED
+    OVERDUE -->|"Staff give up"| UNPAID(["UNPAID: nobody is paid"])
 
     ACCEPTED & ARRIVED -.->|"Staff cancel at your or the Farmer's request<br/>(no money moves; maybe a Strike)"| CANCELLED

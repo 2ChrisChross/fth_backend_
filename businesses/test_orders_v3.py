@@ -340,7 +340,8 @@ class LapseTests(OrderFlowTestBase):
 
     def test_order_statuses_are_the_glossarys(self):
         # Proposed, Accepted, Picked Up, Arrived, Completed, or ending
-        # Declined, Withdrawn, Lapsed or Cancelled; there is no Paid step.
+        # Declined, Withdrawn, Lapsed, Cancelled or Unpaid (ticket 43); there
+        # is no Paid step.
         self.assertEqual(
             [label for _, label in OrderTerms.Status.choices],
             [
@@ -353,6 +354,7 @@ class LapseTests(OrderFlowTestBase):
                 "Withdrawn",
                 "Lapsed",
                 "Cancelled",
+                "Unpaid",
             ],
         )
         order_id = self.propose().data["order_id"]

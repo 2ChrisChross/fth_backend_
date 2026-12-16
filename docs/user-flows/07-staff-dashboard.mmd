@@ -33,6 +33,8 @@ flowchart TD
 
     MORD --> PROB["Reported problems: Buyer's note and photo"]
     PROB -->|"Complete order"| PAYCARRIED["Completed; the Buyer paid nothing,<br/>so no Payouts"]
+    MORD --> OVERDUE["Overdue Payments: unpaid 24 hours after the request"]
+    OVERDUE -->|"Close as Unpaid"| UNPAID["UNPAID: can't be paid, nobody is paid,<br/>everyone notified, audited"]
     MORD --> CANCEL["Cancel an Order before Completed:<br/>who asked, why, Strike or not"]
     CANCEL --> REFUND["No money moves; refused while a Payment<br/>is at the gateway; everyone notified"]
     MORD --> REFUNDS["Refunds: retry failed ones,<br/>refund payments that came too late"]
@@ -41,7 +43,7 @@ flowchart TD
     MORD --> STRIKES["Mover Strikes; record a no-show"]
     MORD --> BROWSE["Browse all Orders: search and filters"]
     BROWSE --> ONE["One Order: history, Mover, money, photo"]
-    ONE -->|"Actions open for its status"| ACT["Complete, record no-show,<br/>cancel, retry refund"]
+    ONE -->|"Actions open for its status"| ACT["Complete, close as Unpaid, record no-show,<br/>cancel, retry refund"]
 
     REPORTS --> MREP["Message reports: read the reported conversation<br/>(audited)"]
     PERM --> SIM["Local test simulators<br/>(development only)"]

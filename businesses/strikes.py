@@ -3,9 +3,9 @@ must give before a Pickup Date.
 
 A rule that gives a Buyer a Strike adds a ``BuyerStrike.Reason`` and calls
 ``strike_buyer`` inside the transaction that holds the Order's lock. Today
-the only rule is withdrawing late; not paying in time (ticket 43), an
-uncollected Buyer Pickup (ticket 45) and Staff's choice on cancelling
-(ticket 46) come next. Mover Strikes are in ``movers.releases``.
+the rules are withdrawing late and not paying in time (ticket 43,
+``payment_window``); an uncollected Buyer Pickup (ticket 45) and Staff's
+choice on cancelling (ticket 46) come next. Mover Strikes are in ``movers.releases``.
 """
 
 from datetime import datetime, time, timedelta
