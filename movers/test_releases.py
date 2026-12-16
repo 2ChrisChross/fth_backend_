@@ -45,8 +45,17 @@ class ReleaseTests(MoneyTestBase):
         self.assertEqual(response.data["strike"], False)
         self.assertFalse(Strike.objects.exists())
         self.assertIn(order_id, self.open_ids())
-        # Its Planned Trip had nothing else on it, so the Carrier is free.
-        self.assertFalse(DeliveryTrip.objects.filter(pk=trip_id).exists())
+        # Its Planned Trip had nothing else on it: it is kept on record as
+        # removed, leaves the Mover's Trip list, and frees the Carrier.
+        trip = DeliveryTrip.objects.get(pk=trip_id)
+        self.assertIsNotNone(trip.deleted_at)
+        self.assertEqual(
+            (trip.driver_id, trip.vehicle_id), (self.driver.pk, self.truck.pk)
+        )
+        listed = [
+            item["trip_id"] for item in self.haul_api.get("/api/movers/trips/").data
+        ]
+        self.assertNotIn(trip_id, listed)
         self.assertEqual(self.plan([self.chosen_order()]).status_code, 201)
         for user in (self.buyer, self.farmer):
             self.assertTrue(

@@ -27,6 +27,17 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-17 — Emptied Trips are kept on record (ticket 31)
+**What:**
+- A Planned v3 Trip left with no Deliveries (after a release or a Staff cancellation) is now soft-deleted (`DELIVERY_TRIPS.deleted_at`) instead of deleted, so its Driver, Vehicle and planner stay on record.
+- Removed Trips are left out of `GET /api/movers/trips/` and don't hold their Carrier: `DeliveryTrip.objects.in_progress()` (Planned or In transit, not removed) is used for every "active trip" check, and `uq_driver_one_trip_in_progress` now ignores removed Trips.
+- Amounts owed (the ticket's second part) are unchanged: ticket 47 removes them.
+**Why:** the 2026-12-16 review found Trips hard-deleted against the soft-delete rule.
+**Migrations:** logistics.0012_trip_soft_delete (adds `deleted_at`, rebuilds `uq_driver_one_trip_in_progress` with `deleted_at IS NULL`).
+**API impact:** none on the wire; an emptied Trip still disappears from the Mover's list as before. No mobile action needed.
+**Config/ops:** run `migrate`.
+**Files:** `movers/models.py`, `movers/trip_progress.py`, `movers/operations.py`, `movers/migrations/0012_trip_soft_delete.py`, tests in `movers/test_releases.py`, `businesses/test_cancellation.py`.
+
 ### 2026-12-17 — Money stays Decimal and rounds half-up (ticket 27)
 **What:**
 - `GET /api/farmers/payouts/` and `/api/movers/payouts/` return amounts, deductions and totals as Decimals rounded half-up to 0.01 instead of floats.

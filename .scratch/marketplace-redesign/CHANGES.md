@@ -1003,3 +1003,19 @@ Six tests for rules that had none. All pass on the existing code; no app code ch
 - `businesses/test_orders_v3.py` `RateCardDashboardTests`: `test_values_round_half_up_to_the_centavo` (49.125 → 49.13, 7.005 → 7.01); `test_a_save_locks_the_bands_and_audits_what_it_replaced` (the bands are read `FOR UPDATE` inside the save, and the audit "before" shows a change another Staff made after the page was opened).
 
 **Result:** 455 Python tests pass; ruff, `check` and `makemigrations --check` are clean.
+
+## Ticket 31: Trips keep their history
+
+**Behaviour:**
+- **A Planned v3 Trip left empty is removed, not deleted.** When its last Delivery leaves (a Mover release or a Staff cancellation), `advance_trip` sets `DELIVERY_TRIPS.deleted_at` and keeps the row, so the Driver, Vehicle and planner stay on record.
+- **A removed Trip is out of the Mover's list** (`GET /api/movers/trips/` filters `deleted_at IS NULL`) and **frees its Carrier**: every "active trip" check (planning a Trip, editing or deleting a Vehicle, deleting a Driver) uses `DeliveryTrip.objects.in_progress()`, which is Planned or In transit and not removed.
+- **Amounts owed are not changed here.** Ticket 25 drops them and ticket 47 deletes them, so the ticket's second part is left to ticket 47.
+- `TripManifest` rows are still deleted when a Delivery leaves a Trip that goes on, so a live Trip's `order_ids` doesn't list Orders no longer on it.
+
+**Migrations:** `logistics.0012_trip_soft_delete`: adds `DELIVERY_TRIPS.deleted_at` (nullable) and rebuilds the partial unique index `uq_driver_one_trip_in_progress` with `deleted_at IS NULL` added to its condition.
+
+**Files:** `movers/models.py` (`TripQuerySet.in_progress`, `DeliveryTrip.deleted_at`, constraint), `movers/trip_progress.py`, `movers/operations.py`, `movers/migrations/0012_trip_soft_delete.py`; API_GUIDE.md, docs/ARCHITECTURE.md, docs/CHANGELOG.md.
+
+**Tests:**
+- `movers/test_releases.py` `test_releasing_early_reopens_without_a_strike`: the emptied Trip is still there with `deleted_at` set and its Driver and Vehicle, is not in `GET /api/movers/trips/`, and the same Carrier can be put on a new Trip (passing both the code check and the database index).
+- `businesses/test_cancellation.py` `test_farmer_cant_supply_refunds_everything_and_the_farmer_owes`: after a Staff cancellation the emptied Trip is kept with `deleted_at` set and is not in the Mover's list.
