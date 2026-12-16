@@ -1377,11 +1377,11 @@ deliveries. Staff browse every Order at `/dashboard/marketplace-orders/all/`.
 | `accepted` | Farmer (`accept/`) | Pickup Date set, stock held (not for a Preorder), Delivery Fee fixed. Nothing is owed yet. A Mover-carried Order is an Open Delivery. |
 | `declined` | Farmer (`decline/`) | Ends the Order. |
 | `withdrawn` | Buyer (`withdraw/`), from `proposed` or `accepted` | Ends the Order; held stock and any Delivery a Mover chose are released. |
-| `lapsed` | Not set since ticket 40 (nothing lapses unpaid); ticket 45 gives it a new meaning | Ends the Order; held stock is released. |
+| `lapsed` | System (`process_order_deadlines`), from `accepted` | A Buyer Pickup the Buyer didn't collect within 3 days after its Pickup Date (ticket 45). Ends the Order; held stock goes back to the Crop and the Buyer gets an `uncollected_pickup` Strike. Nothing was paid, so nothing is owed. Older Orders may show `lapsed` from ticket 10's unpaid lapse. |
 | `picked_up` | Mover or Farmer (`picked-up/`) | The produce left the Farm. For a Buyer Pickup, the Buyer collected it and is asked to pay (`payment_requested_at`). |
 | `arrived` | Mover or Farmer (`arrived/`, with a photo) | The produce reached the Business, and the Buyer is asked to pay (`payment_requested_at`). They pay, or report a problem within 24 hours. |
 | `completed` | System, when the Buyer's Payment clears (an Arrived Order, or a Picked Up Buyer Pickup); Staff (a reported problem) | The Farmer's Payout and the Delivery Fee Payout (to whoever carried it) are sent. Staff completing an unpaid Order send no Payouts. |
-| `cancelled` | Staff (Accepted, Picked Up or Arrived Orders), or the Buyer cancelling an unchosen Delivery | Nothing was paid, so nothing is refunded (see [Marketplace Orders](#web-pages-dashboard-and-health-check)). |
+| `cancelled` | Staff (Accepted, Picked Up or Arrived Orders), or the Buyer cancelling an unchosen Delivery (free, no Strike) | Nothing was paid, so nothing is refunded (see [Marketplace Orders](#web-pages-dashboard-and-health-check)). |
 
 **Who carries it** (`fulfilment`, fixed when the Order is proposed):
 `buyer_pickup` (the Buyer chose Buyer Pickup), `farmer_delivers` (the Listing
@@ -1449,7 +1449,7 @@ returned by every v3 order endpoint for both the Buyer and the Farmer:
 - `distance_km` and `route_attribution` are `null` and `delivery_fee` is `0` for a Buyer Pickup.
 - There is no `confirm_by` (removed in ticket 41): paying is the confirmation. `problem_reported_at` / `problem_note` are set by `report-problem/`. The arrival photo's storage key is never returned; use the photo endpoints.
 - `mover` is `{"name": "<Mover name>", "user_id": <Mover Manager's user id>}` while a Mover holds the Order's Delivery (`fulfilment: "mover"`, chosen and not released), so the Buyer and Farmer can message them; otherwise `null`.
-- `history` lists every status change, oldest first. `by` is `buyer`, `farmer`, `mover`, `staff` or `system`. `note` holds, for example, the decline reason, `"Paid: Payment fth-order-…"` (completed by the Buyer's Payment), `"Collected by the Buyer"` or a cancellation reason. Orders from before ticket 41 may also show a `paid` step (note `"Payment fth-order-…"`, the old pay-first flow) and notes such as `"Not paid within 24 hours"` (lapse), `"Confirmed by the Buyer"` and `"No problem reported within 24 hours"`.
+- `history` lists every status change, oldest first. `by` is `buyer`, `farmer`, `mover`, `staff` or `system`. `note` holds, for example, the decline reason, `"Paid: Payment fth-order-…"` (completed by the Buyer's Payment), `"Collected by the Buyer"`, `"Not collected within 3 days after the Pickup Date"` (lapse, ticket 45) or a cancellation reason. Orders from before ticket 41 may also show a `paid` step (note `"Payment fth-order-…"`, the old pay-first flow) and notes such as `"Not paid within 24 hours"` (lapse), `"Confirmed by the Buyer"` and `"No problem reported within 24 hours"`.
 - **Buyer views only** (`GET v3/orders/`, `GET v3/orders/{id}/`, `report-problem/`, `unchosen-choice/`) add `payment`: the Order's current Payment (pending or succeeded), or `null`:
 ```json
 {"payment_id": 9, "status": "pending", "amount": 4915.0, "currency": "PHP", "method": "gcash",
@@ -1556,11 +1556,11 @@ Report a problem within 24 hours of arrival, instead of paying. The Order **stay
 - **Errors:** 400 `{"note": [...]}`. 401. 404. 409 `{"detail": "You can only report a problem with an Arrived Order."}`. 409 `{"detail": "A problem was already reported for this Order."}`. 409 `{"detail": "The 24 hours to report a problem have passed."}`.
 
 #### POST /api/businesses/v3/orders/{order_id}/unchosen-choice/
-The Buyer's answer when no Mover chose an Accepted Delivery by its Pickup Date. Nothing has been paid yet (ticket 40), so neither choice moves money. On that date `process_order_deadlines` sends the Buyer a `delivery.unchosen` notification (once per Order); this endpoint answers it.
+The Buyer's answer when no Mover chose an Accepted Delivery by its Pickup Date. Nothing has been paid yet (ADR 0005), so neither choice moves money (ticket 45). On that date `process_order_deadlines` sends the Buyer a `delivery.unchosen` notification (once per Order); this endpoint answers it.
 - **Auth:** Buyer JWT (Bearer)
-- **Request:** `choice` (required): `"refund"` or `"buyer_pickup"`.
-  - **`buyer_pickup`:** the Order becomes a Buyer Pickup (`fulfilment: "buyer_pickup"`, `delivery_fee: 0`, `distance_km: null`), so the Buyer no longer owes the Delivery Fee. The Farmer is told to mark it Picked Up when the Buyer comes, which asks the Buyer to pay for the produce (ticket 39).
-  - **`refund`** (the name stays until ticket 45): the Order is **Cancelled** (by `buyer`); held stock goes back to the Crop. Nothing is refunded and the Farmer owes nothing, as nothing was paid.
+- **Request:** `choice` (required): `"cancel"` or `"buyer_pickup"`. (`"refund"`, its name before ticket 45, is now refused with 400.)
+  - **`buyer_pickup`:** the Order becomes a Buyer Pickup (`fulfilment: "buyer_pickup"`, `delivery_fee: 0`, `distance_km: null`), so the Buyer no longer owes the Delivery Fee, and it leaves the Open Deliveries. The Farmer is told to mark it Picked Up when the Buyer comes, which asks the Buyer to pay for the produce (ticket 39). Like any Buyer Pickup it lapses with a Strike if not collected within 3 days after its Pickup Date.
+  - **`cancel`:** the Order is **Cancelled** (by `buyer`, note `"No Mover chose the Delivery; the Buyer cancelled it"`); held stock goes back to the Crop and the Buyer and Farmer get `order.cancelled`. It is free: no Strike, as it isn't the Buyer's fault. Nothing is refunded and the Farmer owes nothing, as nothing was paid.
 - **Response:** 200 v3 order object with `payment`.
 - **Errors:** 400 `{"choice": [...]}`. 401. 404 `{"detail": "Order not found."}`. 409 `{"detail": "This Order has no cancel or Buyer Pickup choice."}` (no offer was made, or the Order is not an Accepted Mover Delivery). 409 `{"detail": "A Mover has since chosen this Delivery."}`.
 
@@ -2298,7 +2298,7 @@ Mark every unread notification as read.
 | `order.accepted` | Buyer | `{"order_id": int, "version": 3}` | the Farmer accepts. Body gives the Pickup Date and the total, to pay once it has arrived (or once collected, for a Buyer Pickup) | no |
 | `order.declined` | Buyer | `{"order_id": int, "version": 3}` | the Farmer declines. Body includes the reason, if any | no |
 | `order.withdrawn` | Farmer, and the Mover who chose it | `{"order_id": int, "version": 3}` | the Buyer withdraws a Proposed or Accepted Order | no |
-| `order.lapsed` | Buyer and Farmer | `{"order_id": int, "version": 3}` | not sent since ticket 40: nothing lapses unpaid | no |
+| `order.lapsed` | Buyer and Farmer | `{"order_id": int, "version": 3}` | a Buyer Pickup was not collected within 3 days after its Pickup Date (ticket 45); the Buyer's body says they have a Strike | no |
 | `order.payment_requested` | Buyer | `{"order_id": int, "version": 3}` | a delivered Order is marked Arrived (produce plus Delivery Fee; ticket 40), or the Farmer marks a Buyer Pickup Picked Up (produce only; ticket 39). The body gives the amount to pay | no |
 | `preorder.short` | Farmer | `{"crop_id": int, "order_ids": [int, ...]}` (the short Preorders) | the stock entered for a Crop does not cover its accepted Preorders; stock is set to 0 and Staff are emailed. Body lists each short Order and by how many kg | no |
 | `order.picked_up` | Buyer | `{"order_id": int, "version": 3}` | the Mover or Farmer marks it Picked Up | no |
@@ -2425,11 +2425,8 @@ or that may be worth changing. Fixed items are removed from this list.
 - **v3 responses without `payment`:** `POST v3/orders/` and `withdraw/` return
   the v3 order object without the Buyer's `payment` field; the other Buyer v3
   endpoints include it.
-- **Switching to Buyer Pickup** (`unchosen-choice/`) sets `delivery_fee` to 0,
-  but `ORDERS.total_payment` keeps the old total. Read `total` from the v3
-  order object.
 - **Day boundaries use UTC** (`TIME_ZONE`): "Pickup Date not in the past",
-  the late-release and late-withdrawal Strike cut-offs and the Pickup Date offer to the Buyer all
+  the late-release and late-withdrawal Strike cut-offs, the Pickup Date offer to the Buyer and the lapse of an uncollected Buyer Pickup all
   start their days at 08:00 Philippine time.
 - **Xendit field names** for charges, Payouts (v2) and e-wallet refunds, and
   their webhooks, follow the documentation but are unverified against the

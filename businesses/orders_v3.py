@@ -240,13 +240,14 @@ class OrderV3ReportProblemView(BuyerView):
 
 
 class UnchosenChoiceSerializer(serializers.Serializer):
-    choice = serializers.ChoiceField(choices=("refund", "buyer_pickup"))
+    choice = serializers.ChoiceField(choices=("cancel", "buyer_pickup"))
 
 
 class OrderV3UnchosenChoiceView(BuyerView):
     """POST {choice}: no Mover chose the Delivery by its Pickup Date, so the
-    Buyer cancels it ("refund") or collects it with no Delivery Fee. Nothing
-    has been paid yet (ticket 40), so neither moves money."""
+    Buyer cancels it ("cancel": free, no Strike) or collects it with no
+    Delivery Fee ("buyer_pickup"). Nothing has been paid yet (ADR 0005), so
+    neither moves money (ticket 45)."""
 
     def post(self, request, order_id):
         from movers.releases import choose_after_unchosen

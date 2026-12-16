@@ -27,6 +27,41 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-17 — Orders that never get going (ticket 45)
+**What:**
+- **Unchosen Delivery:** on its Pickup Date the Buyer still chooses between
+  cancelling and Buyer Pickup (ticket 23), and neither moves any money. The
+  cancel choice is now called `cancel` (was `refund`). Cancelling is free and
+  gives no Strike: it isn't the Buyer's fault. It no longer goes through
+  `cancellation.cancel()` (no Payment lookup, no refund, nothing owed);
+  `Requester.UNCHOSEN` is gone. Switching makes it a Buyer Pickup with no
+  Delivery Fee, out of the Open Deliveries, as before.
+- **Uncollected Buyer Pickup:** an Accepted Buyer Pickup not Picked Up within
+  3 days after its Pickup Date becomes **Lapsed** (`process_order_deadlines`,
+  new `businesses/lapses.py`). Its stock goes back to the Crop, the Buyer
+  gets one `uncollected_pickup` Strike, and the Buyer and Farmer get
+  `order.lapsed`. Each Order lapses once, however often the command runs.
+- Portals: the Buyer's next step on an Accepted Buyer Pickup gives the last
+  day to collect it; a Lapsed Order reads "Lapsed: not collected within 3
+  days after the Pickup Date."; the unchosen dialog sends `cancel` and says
+  cancelling gives no Strike.
+**Why:** ticket 45 reworks tickets 10 (Lapsed now means a Buyer Pickup never
+collected) and 23 (no refunds) for pay on receipt (ADR 0005).
+**Migrations:** businesses.0022_uncollected_pickup_strikes (choices only).
+**API impact:** `POST /api/businesses/v3/orders/<id>/unchosen-choice/` takes
+`"cancel"` instead of `"refund"` (`"refund"` is 400). v3 Orders can be
+`lapsed` again, with `order.lapsed` sent to Buyer and Farmer. Mobile apps:
+see farmers/MOBILE_API_CHANGELOG.md.
+**Config/ops:** none new; `process_order_deadlines` must still run every 15
+minutes, and now prints "Uncollected Buyer Pickups: N lapsed."
+**Files:** `businesses/lapses.py` (new), `businesses/models.py`,
+`businesses/management/commands/process_order_deadlines.py`,
+`businesses/orders_v3.py`, `businesses/cancellation.py`, `movers/releases.py`,
+`shared/static/shared/orders_v3.js`,
+`businesses/templates/businesses/dashboard.html`; tests
+`businesses/test_lapsed_pickups.py` (new), `movers/test_releases.py`,
+`shared/test_orders_v3.js`, `dashboard/test_marketplace_order_pages.py`.
+
 ### 2026-12-17 — Buyer Strikes, starting with withdrawals (ticket 42)
 **What:** a **Strike** can now be recorded against a Buyer as well as a
 Mover.

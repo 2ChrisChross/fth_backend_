@@ -9,7 +9,7 @@ from django.core import mail
 from django.test import override_settings
 from django.utils import timezone
 
-from businesses.models import OrderStatusChange
+from businesses.models import BuyerStrike, OrderStatusChange
 from businesses.test_cancellation import PAGE, MoneyTestBase
 from movers.models import Delivery, DeliveryTrip, Strike
 from movers.releases import alert_unchosen, offer_unchosen_choice
@@ -177,10 +177,10 @@ class UnchosenTests(MoneyTestBase):
         self.assertEqual(done.data["status"], "picked_up")
         self.assertIsNotNone(done.data["payment_requested_at"])
 
-    def test_buyer_cancels_and_no_money_moves(self):
+    def test_buyer_cancels_free_and_no_money_moves(self):
         order_id = self.offered()
         stock = self.stock()
-        response = self.choose(order_id, "refund")
+        response = self.choose(order_id, "cancel")
         self.assertEqual(response.status_code, 200, response.data)
         self.assertEqual(response.data["status"], "cancelled")
         self.assertEqual(self.stock(), stock + self.terms(order_id).quantity_kg)
@@ -191,6 +191,11 @@ class UnchosenTests(MoneyTestBase):
         self.assertEqual(
             (change.status, change.changed_by_role), ("cancelled", "buyer")
         )
+        # It isn't the Buyer's fault that no Mover came: no Strike.
+        self.assertFalse(BuyerStrike.objects.exists())
+        # The old name for this choice is gone (ticket 45).
+        other = self.offered()
+        self.assertEqual(self.choose(other, "refund").status_code, 400)
 
     def test_the_choice_needs_an_offer_and_no_mover(self):
         def choice_open(order_id):
@@ -199,12 +204,12 @@ class UnchosenTests(MoneyTestBase):
 
         not_offered = self.accepted_order()
         self.assertFalse(choice_open(not_offered))
-        self.assertEqual(self.choose(not_offered, "refund").status_code, 409)
+        self.assertEqual(self.choose(not_offered, "cancel").status_code, 409)
         order_id = self.offered()
         self.assertTrue(choice_open(order_id))
         self.haul_api.post(f"/api/movers/open-deliveries/{order_id}/choose/")
         self.assertFalse(choice_open(order_id))
-        response = self.choose(order_id, "refund")
+        response = self.choose(order_id, "cancel")
         self.assertEqual(response.status_code, 409)
         self.assertEqual(
             response.data["detail"], "A Mover has since chosen this Delivery."

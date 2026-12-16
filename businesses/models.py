@@ -294,6 +294,11 @@ class BuyerStrike(models.Model):
             "late_withdrawal",
             "Withdrew within 24 hours of the Pickup Date",
         )
+        # Ticket 45: a Buyer Pickup not collected 3 days after its Pickup Date.
+        UNCOLLECTED_PICKUP = (
+            "uncollected_pickup",
+            "Did not collect a Buyer Pickup",
+        )
 
     strike_id = models.AutoField(primary_key=True)
     buyer = models.ForeignKey(

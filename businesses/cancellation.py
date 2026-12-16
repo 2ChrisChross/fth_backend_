@@ -1,12 +1,13 @@
 """Cancelling an Accepted v3 Order, or one on its way (tickets 23-24).
 
 Once accepted, only Staff cancel an Order (at the Buyer's or Farmer's
-request), except that the Buyer of an Open Delivery nobody chose by its
-Pickup Date may cancel it. Since ticket 40 nothing is paid before arrival, so
-most cancellations have nothing to refund (ticket 46 reworks this); for an
-Order with a Payment, the refund follows the agreed rules:
+request). (The Buyer of an Open Delivery nobody chose by its Pickup Date
+cancels it themselves in ``movers.releases``, ticket 45.) Since ticket 40
+nothing is paid before arrival, so most cancellations have nothing to refund
+(ticket 46 reworks this); for an Order with a Payment, the refund follows
+the agreed rules:
 
-- The Farmer can't supply (or no Mover came): the Buyer gets everything back.
+- The Farmer can't supply: the Buyer gets everything back.
   What the Farmer was already paid becomes an amount owed, taken out of their
   next Payouts; a Payout not yet sent is simply cancelled.
 - The Buyer changed their mind: only the Delivery Fee comes back, and only if
@@ -40,7 +41,6 @@ CANCELLABLE = (Status.ACCEPTED, Status.PICKED_UP, Status.ARRIVED)
 class Requester:
     FARMER = "farmer"  # The Farmer can't supply.
     BUYER = "buyer"  # The Buyer changed their mind.
-    UNCHOSEN = "unchosen"  # No Mover chose the Delivery (ticket 23).
     CHOICES = (
         (FARMER, "The Farmer can't supply"),
         (BUYER, "The Buyer changed their mind"),
