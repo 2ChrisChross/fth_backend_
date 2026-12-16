@@ -49,6 +49,12 @@
     const collectBy = (pickupDate) => new Date(Date.parse(`${pickupDate}T00:00:00Z`) + COLLECT_WITHIN_DAYS * 86400000).toISOString().slice(0, 10);
     const withdrawGivesStrike = (order, now = Date.now()) => Boolean(order.withdraw_free_until) && now >= time(order.withdraw_free_until);
 
+    // The Buyer's record (ticket 48): the Farmer and the Mover are paid only
+    // if the Buyer pays, so they see it before committing. Null where the
+    // server sends none (the Buyer's own view).
+    const counted = (count, one, none) => (count ? `${count} ${one}${count === 1 ? "" : "s"}` : none);
+    const buyerRecord = (record) => (record ? `${counted(record.completed_orders, "Completed Order", "No Completed Orders yet")} · ${counted(record.strikes, "Strike", "No Strikes")}` : null);
+
     function buyerActions(order, now = Date.now()) {
         const actions = [];
         if (["proposed", "accepted"].includes(order.status)) actions.push("withdraw");
@@ -160,6 +166,7 @@
         fact("How", FULFILMENT[order.fulfilment] || order.fulfilment);
         if (order.mover) fact("Mover", order.mover.name);
         fact("Pickup Date", order.pickup_date);
+        fact("Buyer's record", buyerRecord(order.buyer_record));
         article.append(facts);
         if (order.route_attribution) article.append(node("p", `Road distance ${order.route_attribution}`, "muted order-attribution"));
         const next = nextStep(order, role);
@@ -212,5 +219,5 @@
         return slot.upload_token;
     }
 
-    window.ordersV3 = {STATUS, FULFILMENT, ENDED, ACTIVE, peso, kg, when, roadDistance, buyerActions, withdrawGivesStrike, collectBy, farmerActions, steps, nextStep, card, pickImage, uploadArrivalPhoto};
+    window.ordersV3 = {STATUS, FULFILMENT, ENDED, ACTIVE, peso, kg, when, roadDistance, buyerRecord, buyerActions, withdrawGivesStrike, collectBy, farmerActions, steps, nextStep, card, pickImage, uploadArrivalPhoto};
 })();

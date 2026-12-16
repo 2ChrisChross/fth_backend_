@@ -634,7 +634,8 @@ The Order data both sides see (`terms_data` in `order_flow.py`) includes
 `mover` (name and Manager user id while a Mover holds the Delivery, so the
 portals can offer "Message Mover"; one extra query per Mover-carried Order).
 The Buyer's adds `payment`, `withdraw_free_until` (ticket 42) and `unchosen_choice_open` (the Pickup Date
-choice of ticket 23 is open).
+choice of ticket 23 is open). The Farmer's (`farmer_order_data` in
+`farmers/orders_v3.py`) adds `buyer_record`, the **Buyer's record** (ticket 48).
 
 ```mermaid
 stateDiagram-v2
@@ -1069,8 +1070,8 @@ migrations keep the words `claim` and `unclaimed`.
   adds a `BuyerStrike.Reason` and calls `strike_buyer(terms, reason, note,
   staff_user)` inside the Order's locked transaction. A unique constraint on
   (Order, reason) and `get_or_create` make each rule record at most one
-  Strike per Order, so a scheduled command that runs twice is safe. The one
-  rule today is `late_withdrawal`: `withdraw()` on an Accepted Order once
+  Strike per Order, so a scheduled command that runs twice is safe. The first
+  rule is `late_withdrawal`: `withdraw()` on an Accepted Order once
   `is_late()` (the same 24-hours-before-the-Pickup-Date cut-off as a Mover's
   late release, shared from `businesses/strikes.py`). `uncollected_pickup`
   (ticket 45) is recorded when a Buyer Pickup lapses (§10). Not paying in
@@ -1078,6 +1079,17 @@ migrations keep the words `claim` and `unclaimed`.
   their reasons the same way. The Buyer's
   order object carries the cut-off as `withdraw_free_until`, and the Buyer
   portal warns before a withdrawal that records a Strike.
+- **Buyer's record** ([businesses/buyer_record.py](../businesses/buyer_record.py),
+  ticket 48): the Buyer's Strike count (`BUYER_STRIKES`, any reason) and
+  number of Completed v3 Orders (not deleted). The Farmer and the Mover are
+  paid only if the Buyer pays on receipt, so they see it before committing:
+  `buyer_record` on every Farmer v3 Order and on each Open Delivery
+  (`GET open-deliveries/`; not on chosen Deliveries). `with_buyer_record`
+  annotates an `OrderTerms` queryset with both counts as subqueries, so a
+  list costs no extra query per row. Nothing else about the Buyer is shown.
+  The Farmer portal's Order card (`ordersV3.card`) and the Mover portal's
+  Open Deliveries show it as "Buyer's record: 3 Completed Orders · 2 Strikes"
+  (`ordersV3.buyerRecord`).
 - **Unchosen Deliveries:** an Open Delivery counts as open from its
   acceptance or its last release (`with_open_since`). After **48 hours** it is listed on
   Marketplace Orders and `alert_unchosen` emails `STAFF_ALERT_EMAILS` once

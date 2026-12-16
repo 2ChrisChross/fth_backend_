@@ -62,6 +62,31 @@ minutes, and now prints "Uncollected Buyer Pickups: N lapsed."
 `businesses/test_lapsed_pickups.py` (new), `movers/test_releases.py`,
 `shared/test_orders_v3.js`, `dashboard/test_marketplace_order_pages.py`.
 
+### 2026-12-17 — A Buyer's record for Farmers and Movers (ticket 48)
+**What:** Farmers and Movers see a Buyer's record before committing: the
+Buyer's **Strike** count and number of **Completed Orders** (v3 Orders in
+`completed`, deleted ones not counted).
+- Every Farmer v3 Order (`/api/farmers/v3/orders/…`) and each Open Delivery
+  (`GET /api/movers/open-deliveries/`) adds `buyer_record`:
+  `{"strikes": n, "completed_orders": n}`. Nothing else about the Buyer is
+  exposed.
+- New `businesses/buyer_record.py`: `with_buyer_record` annotates the
+  counts as subqueries (no extra query per row); `buyer_record_data` reads
+  them.
+- Farmer portal: each Order card shows "Buyer's record". Mover portal: each
+  Open Delivery shows it under the Delivery Fee.
+**Why:** ticket 48 / ADR 0005: with pay on receipt, the Farmer and the Mover
+carry the risk of a Buyer not paying.
+**Migrations:** none.
+**API impact:** Farmer v3 order objects and Mover Open Delivery objects add
+`buyer_record` (additive; see `farmers/MOBILE_API_CHANGELOG.md`). Buyer API
+and v1/v2 unchanged.
+**Config/ops:** none.
+**Files:** `businesses/buyer_record.py` (new), `farmers/orders_v3.py`,
+`movers/open_deliveries.py`, `shared/static/shared/orders_v3.js`,
+`movers/static/movers/dashboard.js`; tests `businesses/test_buyer_record.py`,
+`shared/test_orders_v3.js`.
+
 ### 2026-12-17 — Buyer Strikes, starting with withdrawals (ticket 42)
 **What:** a **Strike** can now be recorded against a Buyer as well as a
 Mover.

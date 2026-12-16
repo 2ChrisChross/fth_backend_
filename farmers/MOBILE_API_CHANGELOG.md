@@ -24,6 +24,17 @@ the Pickup Date.
 
 **App change:** Buyer apps send `"cancel"`. Nothing changes shape.
 
+## A Buyer's record on Orders and Open Deliveries (2026-12-17, ticket 48)
+
+Every v3 Order you get from `v3/orders/…` adds `buyer_record`:
+`{"strikes": 2, "completed_orders": 3}`, the Buyer's Strikes and their
+Completed Orders. The Buyer pays on receipt, so show it on each Proposed
+Order before you accept, for example "3 Completed Orders · 2 Strikes".
+Additive; nothing else about the Buyer is added.
+
+**Mover apps** (`/api/movers/`): each Open Delivery from `open-deliveries/`
+adds the same `buyer_record`; show it before the Mover chooses.
+
 ## No more paying first: `paid`, `confirm_by` and `waiting` are gone (2026-12-17, ticket 41)
 
 The cleanup after tickets 39 and 40. v3 Order `status` is never `paid` any
