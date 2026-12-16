@@ -26,7 +26,6 @@ LIMIT = 200
 CENT = Decimal("0.01")
 # Payouts still on their way to the recipient's GCash number.
 UPCOMING = (
-    Payout.Status.WAITING,
     Payout.Status.NO_NUMBER,
     Payout.Status.PENDING,
     Payout.Status.SENDING,

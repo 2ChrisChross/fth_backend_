@@ -13,8 +13,7 @@ flowchart LR
 
     subgraph BUYER["Buyer"]
         B_MKT["03 Browse Marketplace,<br/>propose an Order"]
-        B_PAY["03 Pay with GCash"]
-        B_DONE["03 Confirm or report a problem"]
+        B_PAY["03 Pay with GCash on receipt,<br/>or report a problem"]
     end
 
     subgraph MOVER["Mover"]
@@ -47,16 +46,13 @@ flowchart LR
     REVIEW -.-> S_VER
     F_FARM --> B_MKT
     B_MKT -->|"Proposed Order"| F_ORD
-    F_ORD -->|"Accepted"| B_PAY
-    B_PAY --> GW -->|"Paid"| PO_F
-    GW -->|"Paid, a Mover carries it"| M_OPEN
-    GW -->|"Paid, the Farmer carries it"| F_ORD
-    M_OPEN --> M_TRIP -->|"Arrived"| B_DONE
-    F_ORD -->|"Arrived"| B_DONE
-    B_DONE -->|"Completed"| PO_D
-    B_DONE -->|"Problem"| S_ORD
+    F_ORD -->|"Accepted, a Mover carries it"| M_OPEN
+    M_OPEN --> M_TRIP -->|"Arrived"| B_PAY
+    F_ORD -->|"Arrived, or a Buyer Pickup collected"| B_PAY
+    B_PAY --> GW -->|"Payment clears: Completed"| PO_F & PO_D
+    B_PAY -->|"Problem"| S_ORD
     S_ORD --> RF
-    CRON -.->|"lapse, auto-complete,<br/>unchosen alerts, resend money"| S_ORD
+    CRON -.->|"unchosen alerts, resend money"| S_ORD
     S_MONEY -.-> PO_F & PO_D
     NOTE -.->|"every step notifies"| FARMER & BUYER & MOVER
     MSG -.-> FARMER & BUYER & MOVER

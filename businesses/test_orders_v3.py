@@ -120,13 +120,14 @@ class OrderFlowTestBase(TestCase):
         return self.crop.available_stock_kg
 
     def pay_first(self, order_id):
-        """Put an Accepted Order in the state the old pay-first flow left it:
-        Paid, with a cleared Payment and the Farmer's Payout scheduled. Since
-        tickets 39-40 nothing reaches this through the API; tests of refunds
-        and amounts owed use it until tickets 46-47 remove those."""
+        """Give an Accepted Order what the old pay-first flow gave it: a
+        cleared Payment and the Farmer's Payout scheduled. It stays Accepted,
+        as there is no Paid status (ticket 41). Since tickets 39-40 nothing
+        reaches this through the API; tests of refunds and amounts owed use
+        it until tickets 46-47 remove those."""
         from django.db import transaction
 
-        from businesses.order_flow import locked_terms, payment_total, record
+        from businesses.order_flow import locked_terms, payment_total
         from payments.models import Payment
         from payments.payouts import schedule_farmer_payout
         from payments.xendit import NAME
@@ -143,8 +144,6 @@ class OrderFlowTestBase(TestCase):
                 status=Payment.Status.SUCCEEDED,
                 paid_at=timezone.now(),
             )
-            record(terms, OrderTerms.Status.PAID, None, OrderStatusChange.Role.SYSTEM)
-            terms.save(update_fields=["status"])
             schedule_farmer_payout(order_id)
         return order_id
 
@@ -315,7 +314,7 @@ class ProposedOrderTests(OrderFlowTestBase):
 @skipUnless(RUN_DATABASE_TESTS, "Requires a preinitialized PostgreSQL test database")
 class LapseTests(OrderFlowTestBase):
     """Ticket 10's lapse of Orders unpaid 24 hours after acceptance is gone:
-    the Buyer pays on receipt (tickets 39-40, ADR 0005)."""
+    the Buyer pays on receipt (tickets 39-41, ADR 0005)."""
 
     def run_command(self):
         from io import StringIO
@@ -332,10 +331,37 @@ class LapseTests(OrderFlowTestBase):
         OrderTerms.objects.filter(order_id=order_id).update(
             accepted_at=timezone.now() - timedelta(hours=30)
         )
-        self.assertIn("Lapsed 0 unpaid order(s).", self.run_command())
+        output = self.run_command()
+        # The deadlines command has no unpaid lapse step any more (ticket 41).
+        self.assertNotIn("unpaid", output)
         self.assertEqual(OrderTerms.objects.get(order_id=order_id).status, "accepted")
         self.assertEqual(self.stock(), Decimal("70"))
         self.assertFalse(Notification.objects.filter(kind="order.lapsed").exists())
+
+    def test_order_statuses_are_the_glossarys(self):
+        # Proposed, Accepted, Picked Up, Arrived, Completed, or ending
+        # Declined, Withdrawn, Lapsed, Cancelled or Unpaid (ticket 43); there
+        # is no Paid step.
+        self.assertEqual(
+            [label for _, label in OrderTerms.Status.choices],
+            [
+                "Proposed",
+                "Accepted",
+                "Picked Up",
+                "Arrived",
+                "Completed",
+                "Declined",
+                "Withdrawn",
+                "Lapsed",
+                "Cancelled",
+                "Unpaid",
+            ],
+        )
+        order_id = self.propose().data["order_id"]
+        from django.db import IntegrityError, transaction
+
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            OrderTerms.objects.filter(order_id=order_id).update(status="paid")
 
 
 @skipUnless(RUN_DATABASE_TESTS, "Requires a preinitialized PostgreSQL test database")

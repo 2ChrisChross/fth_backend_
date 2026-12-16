@@ -28,7 +28,7 @@ from .permissions import dashboard_navigation, dashboard_permission_required
 
 PAGE_SIZE = 50
 GROUPS = {
-    "active": ("proposed", "accepted", "paid", "picked_up", "arrived"),
+    "active": ("proposed", "accepted", "picked_up", "arrived"),
     "ended": ("declined", "withdrawn", "lapsed", "cancelled", "unpaid"),
 }
 

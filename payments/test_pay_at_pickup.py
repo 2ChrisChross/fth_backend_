@@ -9,14 +9,15 @@ import json
 import os
 from datetime import timedelta
 from decimal import Decimal
+from io import StringIO
 from unittest import skipUnless
 from unittest.mock import patch
 
+from django.core.management import call_command
 from django.test import override_settings
 from django.utils import timezone
 
 from businesses.models import OrderStatusChange, OrderTerms
-from businesses.order_flow import lapse_due_orders
 from businesses.test_orders_v3 import OrderFlowTestBase
 from farmers.models import Crop, CropCalendar, MarketplaceListing
 from payments.gateway import Charge, PayoutResult
@@ -119,6 +120,13 @@ class BuyerPickupPaysAtPickupTests(OrderFlowTestBase):
         self.assertIn("₱350.00", request.body)
         # Marking it again changes nothing.
         self.assertEqual(self.picked_up(order_id).status_code, 409)
+        # A Buyer Pickup has no Arrived step.
+        self.assertEqual(
+            self.farmer_api.post(
+                f"/api/farmers/v3/orders/{order_id}/arrived/", {"photo": "x"}
+            ).status_code,
+            404,
+        )
 
     def test_the_buyer_pays_for_the_produce_only_once_it_is_picked_up(self):
         order_id = self.accepted_pickup()
@@ -186,7 +194,8 @@ class BuyerPickupPaysAtPickupTests(OrderFlowTestBase):
             accepted_at=timezone.now() - timedelta(hours=30)
         )
 
-        self.assertEqual(lapse_due_orders(), 0)
+        with self.captureOnCommitCallbacks(execute=True):
+            call_command("process_order_deadlines", stdout=StringIO())
 
         self.assertEqual(self.detail(order_id)["status"], "accepted")
         self.assertEqual(self.picked_up(order_id).status_code, 200)

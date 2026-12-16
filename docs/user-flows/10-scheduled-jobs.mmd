@@ -2,12 +2,11 @@
 title: 10 Scheduled job - process_order_deadlines (every 15 minutes)
 ---
 flowchart TD
-    TICK(["Every 15 minutes"]) --> LAPSE["1. Accepted Orders unpaid for 24 hours:<br/>LAPSED, stock released, Buyer and Farmer told"]
-    LAPSE --> AUTO["2. Arrived Orders with no report for 24 hours:<br/>COMPLETED, whoever carried it is paid"]
-    AUTO --> REMIND["Payment requested 20 hours ago and unpaid:<br/>Buyer reminded once (ticket 43)"]
-    REMIND --> OVERDUE["Unpaid 24 hours after the Payment request:<br/>Buyer Strike, no new Orders until paid,<br/>Staff alerted once per Order"]
+    TICK(["Every 15 minutes"]) --> REMIND["1. Payment requested 20 hours ago and unpaid:<br/>Buyer reminded once"]
+    REMIND --> OVERDUE["2. Unpaid 24 hours after the Payment request:<br/>Buyer Strike, no new Orders until paid,<br/>Staff alerted once per Order"]
     OVERDUE --> ALERT["3. Open Deliveries no Mover has chosen for 48 hours:<br/>Staff alerted once (STAFF_ALERT_EMAILS)"]
-    ALERT --> OFFER["4. Still not chosen on the Pickup Date:<br/>Buyer offered refund or Buyer Pickup"]
+    ALERT --> OFFER["4. Still not chosen on the Pickup Date:<br/>Buyer offered cancelling or Buyer Pickup"]
     OFFER --> REF["5. Refunds stuck or interrupted: sent again"]
     REF --> PAY["6. Payouts ready or interrupted: sent again"]
     PAY --> TICK
+    NOTE["Nothing lapses unpaid and nothing completes by itself:<br/>only the Buyer's Payment completes an Order"] -.-> TICK

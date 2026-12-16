@@ -15,34 +15,30 @@ flowchart TD
 
     PROPOSED -->|"Withdraw"| WITHDRAWN(["WITHDRAWN"])
     PROPOSED -->|"Farmer declines"| DECLINED(["DECLINED with reason"])
-    PROPOSED -->|"Farmer accepts and sets the Pickup Date"| ACCEPTED["Order ACCEPTED<br/>stock held, Delivery Fee fixed"]
+    PROPOSED -->|"Farmer accepts and sets the Pickup Date"| ACCEPTED["Order ACCEPTED<br/>stock held, Delivery Fee fixed,<br/>nothing to pay yet"]
 
     ACCEPTED -->|"Withdraw"| WITHDRAWN
-    ACCEPTED -->|"Not paid within 24 hours"| LAPSED(["LAPSED, stock released"])
-    ACCEPTED --> PAY["Pay with GCash: full total"]
-    PAY --> GCASH["Xendit checkout page"]
-    GCASH -->|"Failed"| PAY
-    GCASH -->|"Success"| BACK["Back on Orders:<br/>Paid once GCash confirms"]
-    BACK --> PAID["Order PAID"]
-
-    PAID --> HOW{"Who carries it?"}
-    HOW -->|"Buyer Pickup"| COLLECT["Collect at the Farm on the Pickup Date"] --> FARMER_MARKS["Farmer marks it collected"] --> COMPLETED
+    ACCEPTED --> HOW{"Who carries it?"}
+    HOW -->|"Buyer Pickup"| COLLECT["Collect at the Farm on the Pickup Date"] --> FARMER_MARKS["Farmer marks it collected:<br/>PICKED UP, you are asked to pay"]
     HOW -->|"The Farmer"| FARMER_CARRIES["Farmer picks up, then arrives with a photo"]
     HOW -->|"A Mover"| OPEN["Open Delivery: waiting for a Mover"]
     OPEN -->|"A Mover chooses it"| MOVER_CARRIES["Mover named on the Order:<br/>Message Mover"] --> MOVER_TRIP["Mover picks up, then arrives with a photo"]
-    OPEN -->|"Nobody by the Pickup Date"| CHOICE{"Choose refund or pickup"}
-    CHOICE -->|"I'll collect it"| SWITCH["Becomes Buyer Pickup,<br/>Delivery Fee refunded"] --> COLLECT
-    CHOICE -->|"Full refund"| CANCELLED(["CANCELLED, everything refunded"])
+    OPEN -->|"Nobody by the Pickup Date"| CHOICE{"Cancel or collect it"}
+    CHOICE -->|"I'll collect it"| SWITCH["Becomes Buyer Pickup,<br/>no Delivery Fee"] --> COLLECT
+    CHOICE -->|"Cancel"| CANCELLED(["CANCELLED, nothing was paid"])
 
-    FARMER_CARRIES & MOVER_TRIP --> ARRIVED["Order ARRIVED<br/>view the arrival photo"]
-    ARRIVED --> CHECK{"Within 24 hours"}
-    CHECK -->|"Confirm it arrived well"| COMPLETED(["COMPLETED: whoever carried it is paid"])
-    CHECK -->|"Do nothing"| AUTO["Completes by itself after 24 hours"] --> COMPLETED
-    CHECK -->|"Report a problem with a note"| PROBLEM["Waits for Staff"]
-    PROBLEM -->|"Staff complete it"| COMPLETED
+    FARMER_CARRIES & MOVER_TRIP --> ARRIVED["Order ARRIVED: you are asked to pay<br/>view the arrival photo"]
+    ARRIVED --> CHECK{"Received as agreed?"}
+    CHECK -->|"Yes"| PAY["Pay with GCash: produce + Delivery Fee"]
+    FARMER_MARKS --> PAY_PICKUP["Pay with GCash: produce only"]
+    PAY & PAY_PICKUP --> GCASH["Xendit checkout page"]
+    GCASH -->|"Failed"| PAY
+    GCASH -->|"Success"| COMPLETED(["COMPLETED once GCash confirms:<br/>Farmer and whoever carried it are paid"])
+    CHECK -->|"No: report a problem within 24 hours"| PROBLEM["Payment paused, waits for Staff"]
+    PROBLEM -->|"Staff complete it"| COMPLETED_UNPAID(["COMPLETED, no Payouts"])
     PROBLEM -->|"Staff cancel it"| CANCELLED
     ARRIVED -->|"Not paid within 24 hours (reminded 4 hours before)"| OVERDUE["Overdue: a Strike,<br/>no new Orders until you pay"]
     OVERDUE -->|"Pay late"| COMPLETED
     OVERDUE -->|"Staff give up"| UNPAID(["UNPAID: nobody is paid"])
 
-    PAID & ARRIVED -.->|"Staff cancel at your or the Farmer's request"| CANCELLED
+    ACCEPTED & ARRIVED -.->|"Staff cancel at your or the Farmer's request"| CANCELLED

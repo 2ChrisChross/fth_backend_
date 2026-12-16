@@ -8,7 +8,7 @@ Mermaid viewer. Every file was checked with the Mermaid 11 parser.
 | [00-overview.mmd](00-overview.mmd) | All modules, and how an Order moves between them |
 | [01-accounts-and-access.mmd](01-accounts-and-access.mmd) | Registration, Staff review, Verification Codes, sign-in, reapply, recovery, phone change |
 | [02-farmer-farms-crops-listings.mmd](02-farmer-farms-crops-listings.mmd) | Farms, crops, calendars and Crop Stage, expenses and pricing, photos, who delivers, Preorders |
-| [03-buyer-marketplace-and-orders.mmd](03-buyer-marketplace-and-orders.mmd) | Marketplace, proposing with a quote, paying, delivery, confirm or report, unchosen choice |
+| [03-buyer-marketplace-and-orders.mmd](03-buyer-marketplace-and-orders.mmd) | Marketplace, proposing with a quote, delivery, paying on receipt or reporting a problem, unchosen choice |
 | [04-farmer-orders.mmd](04-farmer-orders.mmd) | Accept or decline, carrying an Order yourself, Buyer Pickup, Farmer Payouts |
 | [05-mover-deliveries-and-trips.mmd](05-mover-deliveries-and-trips.mmd) | Vehicles and Drivers, Open Deliveries, Trips, give back and Strikes, older v1 trips |
 | [06-payments-payouts-refunds.mmd](06-payments-payouts-refunds.mmd) | GCash payments, Payouts, refunds, Payout numbers |
