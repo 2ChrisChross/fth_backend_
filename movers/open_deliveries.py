@@ -29,7 +29,7 @@ ACTIVE_STATUSES = (
 )
 
 
-def active_claims():
+def active_deliveries():
     return Delivery.objects.filter(
         order_id=OuterRef("order_id"), released_at__isnull=True
     )
@@ -42,8 +42,8 @@ def open_deliveries():
             fulfilment=OrderTerms.Fulfilment.MOVER,
             order__deleted_at__isnull=True,
         )
-        .annotate(claimed=Exists(active_claims()))
-        .filter(claimed=False)
+        .annotate(chosen=Exists(active_deliveries()))
+        .filter(chosen=False)
         .select_related(
             "order__buyer",
             "listing__calendar__pickup_address",
@@ -83,7 +83,7 @@ def chosen_delivery_data(delivery):
         "delivery_id": delivery.pk,
         "status": terms.status,
         "trip_id": delivery.trip_id,
-        "claimed_at": delivery.claimed_at,
+        "chosen_at": delivery.chosen_at,
         "pickup_address": address_data(pickup_address(terms.listing)),
         "dropoff_address": address_data(business_address(terms.order.buyer)),
         "buyer_id": terms.order.buyer_id,
@@ -92,7 +92,7 @@ def chosen_delivery_data(delivery):
 
 
 @transaction.atomic
-def claim(mover, user, order_id):
+def choose(mover, user, order_id):
     """Give the Open Delivery to this Mover. Raises OrderFlowError if it isn't
     open (any more)."""
     terms = locked_terms(order_id)
@@ -106,7 +106,7 @@ def claim(mover, user, order_id):
     try:
         with transaction.atomic():
             delivery = Delivery.objects.create(
-                order_id=order_id, mover=mover, claimed_by=user
+                order_id=order_id, mover=mover, chosen_by=user
             )
     except IntegrityError:
         raise OrderFlowError(TAKEN) from None
@@ -116,12 +116,12 @@ def claim(mover, user, order_id):
         f"{crop_label(terms)}. Pickup Date: {terms.pickup_date}."
     )
     data = {"order_id": order_id, "version": 3}
-    notify(terms.order.buyer, Kind.DELIVERY_CLAIMED, title, body, data)
-    notify(terms.farmer, Kind.DELIVERY_CLAIMED, title, body, data)
+    notify(terms.order.buyer, Kind.DELIVERY_CHOSEN, title, body, data)
+    notify(terms.farmer, Kind.DELIVERY_CHOSEN, title, body, data)
     return delivery
 
 
-def chosen_by(mover):
+def deliveries_chosen_by(mover):
     return (
         Delivery.objects.filter(
             mover=mover,
@@ -148,14 +148,14 @@ class OpenDeliveriesView(MoverView):
         )
 
 
-class ClaimDeliveryView(MoverView):
+class ChooseDeliveryView(MoverView):
     def post(self, request, order_id):
         mover = company_for(request.user)
         try:
-            delivery = claim(mover, request.user, order_id)
+            delivery = choose(mover, request.user, order_id)
         except OrderFlowError as error:
             return flow_error_response(error)
-        delivery = chosen_by(mover).get(pk=delivery.pk)
+        delivery = deliveries_chosen_by(mover).get(pk=delivery.pk)
         return Response(chosen_delivery_data(delivery), status=201)
 
 
@@ -164,6 +164,6 @@ class ChosenDeliveriesView(MoverView):
         mover = company_for(request.user)
         return paginated_response(
             request,
-            chosen_by(mover),
+            deliveries_chosen_by(mover),
             lambda page: [chosen_delivery_data(delivery) for delivery in page],
         )

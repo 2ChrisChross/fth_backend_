@@ -13,7 +13,7 @@ receive messages, and accept or decline Orders. Buyers browse listings,
 reserve stock (v1/v2) or propose Orders at an Agreed Price (v3) and pay for
 them through GCash (Xendit). Mover Managers manage vehicles and Drivers,
 choose Open Deliveries and carry them on Trips. Farm to Home sends Payouts to
-Farmers and carriers out of each Payment. Staff use a server-rendered
+Farmers, and to whoever carried each Order, out of each Payment. Staff use a server-rendered
 dashboard to review accounts, issue verification codes, manage records, set
 the Rate Card, review Payout numbers, watch Payouts, and settle problems,
 cancellations and refunds.
@@ -31,7 +31,7 @@ mobile application.
 | [shared/](shared/) | Shared users, addresses, contact details, orders, documents, audit records, enum resolution, account authentication and account-verification workflows (`code_workflows.py`, `verification_codes.py`), road distance (`routing.py`), Payout numbers (`payout_numbers.py`) and the deprecated-API middleware (`middleware.py`). Its Django app label is `api`, retained for migration compatibility. |
 | [farmers/](farmers/) | Farmer registration, JWT authentication, farms, crops, listings, Crop Stages (`crop_stages.py`), orders including the Farmer side of v3 Orders (`orders_v3.py`: accept, decline, and carrying Farmer-delivered Orders and Buyer Pickups), messages, verification and document-request workflows. |
 | [businesses/](businesses/) | Bulk-buyer registration, marketplace listing queries, v1/v2 order reservations and cancellation, the v3 Order flow (`order_flow.py`, `orders_v3.py`), completion (`completion.py`), cancellation (`cancellation.py`), arrival photos (`arrival_photos.py`) and Delivery Fees (`delivery_fees.py`, Rate Card model). |
-| [movers/](movers/) | Mover registration, Movers, vehicles, Drivers, delivery assignments, manifests and trip transitions (`operations.py`), Open Deliveries (`open_deliveries.py`), v3 Trips (`trips_v3.py`, `trip_progress.py`), and releases, Strikes and unclaimed Deliveries (`releases.py`). Renamed from `logistics/`; its Django app label is still `logistics`, retained for migration compatibility. |
+| [movers/](movers/) | Mover registration, Movers, vehicles, Drivers, delivery assignments, manifests and trip transitions (`operations.py`), Open Deliveries (`open_deliveries.py`), v3 Trips (`trips_v3.py`, `trip_progress.py`), and releases, Strikes and unchosen Deliveries (`releases.py`). Renamed from `logistics/`; its Django app label is still `logistics`, retained for migration compatibility. |
 | [payments/](payments/) | Payments, Payouts, refunds and amounts owed. Only `xendit.py` talks to Xendit; the rest of the code uses `gateway.py` and the services (`service.py`, `payouts.py`, `refunds.py`). `views.py` has the Buyer's `pay/` and the Xendit webhook. |
 | [dashboard/](dashboard/) | Staff dashboard, permissions, reports, audit logs, verification queues, the Rate Card (`rate_card.py`), Payout Numbers (`payout_numbers.py`), Payouts (`payouts.py`) and Marketplace Orders (`marketplace_orders.py`) pages, and local-only simulators. |
 | [database_migrations/](database_migrations/) | Historical application schema, local test seed and compatibility SQL. These scripts are not general-purpose upgrade scripts. |
@@ -113,7 +113,7 @@ V1 has no idempotency key; V2 and v3 take one.
 the Buyer proposes at an Agreed Price, the Farmer accepts (holding stock and
 setting the Pickup Date) or declines, the Buyer may withdraw, and unpaid
 Accepted Orders lapse after 24 hours (`process_order_deadlines`, every 15
-minutes). The Buyer pays (Paid), the carrier marks Picked Up and Arrived (with
+minutes). The Buyer pays (Paid), whoever carries it marks Picked Up and Arrived (with
 a photo), and the Buyer confirms or reports a problem; silence completes it
 after 24 hours ([businesses/completion.py](businesses/completion.py)). Staff
 cancel Paid Orders with the refund rules in

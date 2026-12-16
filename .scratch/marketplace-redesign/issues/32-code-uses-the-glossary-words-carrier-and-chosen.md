@@ -10,9 +10,15 @@ v3 is neither committed nor released to the mobile apps, so renaming API fields,
 
 **Status:** ready-for-agent
 
-- [ ] "Carrier" in code only ever means a Driver with a Vehicle.
-- [ ] Choosing a Delivery uses "choose" and "chosen" in code, API fields and notifications. The only exceptions are old migrations.
-- [ ] Existing data keeps working after the migration.
-- [ ] `API_GUIDE.md`, `docs/ARCHITECTURE.md` and the tests use the new names.
+- [x] "Carrier" in code only ever means a Driver with a Vehicle.
+- [x] Choosing a Delivery uses "choose" and "chosen" in code, API fields and notifications. The only exceptions are old migrations.
+- [x] Existing data keeps working after the migration.
+- [x] `API_GUIDE.md`, `docs/ARCHITECTURE.md` and the tests use the new names.
 
 ## Comments
+- 2026-12-17 (implementer, branch `ticket-32`): Done.
+  - "Carrier" now only means a Driver with a Vehicle. The Delivery Fee payee is "whoever carried the Order" (`who_carried`, `carried_by`), the glossary's own wording, so no new term was needed.
+  - Choosing uses `choose`/`chosen` throughout: `choose()`, `Delivery.chosen_by`/`chosen_at`, API `chosen_at`, `delivery.chosen`. I also renamed "unclaimed" to "unchosen" (`unchosen_*` fields, `unchosen-choice/`, `unchosen_choice_open`, `delivery.unchosen`), so that "claim" stays only in old migrations and in its unrelated JWT and upload-token senses.
+  - Migrations: logistics 0012 and businesses 0017 use RenameField, so the data is kept. api 0024 rewrites stored notification kinds and is reversible, with a test.
+  - 452 Python tests and 17 JS tests pass.
+  - Backlog tickets 44 and 45 still say "carrier's Delivery Fee" and "Unclaimed Delivery". Read those as "whoever carried it" and "unchosen".

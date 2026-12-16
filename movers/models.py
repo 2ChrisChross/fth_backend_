@@ -246,9 +246,9 @@ class MoverDocumentUpload(models.Model):
 
 
 class Delivery(models.Model):
-    """A Mover's claim on an Open Delivery (ticket 20): a Paid v3 Order that
-    neither the Buyer nor the Farmer carries. One active claim per Order;
-    a released claim (ticket 23) keeps its row for the record."""
+    """An Open Delivery a Mover chose (ticket 20): a Paid v3 Order that
+    neither the Buyer nor the Farmer carries. One active Delivery per Order;
+    a released one (ticket 23) keeps its row for the record."""
 
     delivery_id = models.AutoField(primary_key=True)
     order = models.ForeignKey(
@@ -257,14 +257,14 @@ class Delivery(models.Model):
     mover = models.ForeignKey(
         "Mover", on_delete=models.PROTECT, related_name="deliveries"
     )
-    claimed_by = models.ForeignKey(
+    chosen_by = models.ForeignKey(
         "api.User",
         on_delete=models.SET_NULL,
         null=True,
         blank=True,
-        related_name="claimed_deliveries",
+        related_name="chosen_deliveries",
     )
-    claimed_at = models.DateTimeField(auto_now_add=True)
+    chosen_at = models.DateTimeField(auto_now_add=True)
     released_at = models.DateTimeField(null=True, blank=True)
     trip = models.ForeignKey(
         "DeliveryTrip",

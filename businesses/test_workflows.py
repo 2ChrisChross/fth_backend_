@@ -59,9 +59,9 @@ class BuyerMoverWorkflowTests(TestCase):
         )
         cls.company = Mover.objects.create(
             user=cls.manager,
-            mover_name="Carrier",
+            mover_name="Haulers",
             contact_phone="123",
-            contact_email="carrier@example.com",
+            contact_email="haulers@example.com",
         )
         Mover.objects.create(
             user=cls.other,
@@ -508,9 +508,9 @@ class BuyerMoverWorkflowTests(TestCase):
             "last_name": "Manager",
             "date_of_birth": "2000-01-01",
             "phone_number": "5550124",
-            "company_name": "Test Carrier",
+            "company_name": "Test Haulers",
             "company_phone": "5550124",
-            "company_email": "carrier@example.com",
+            "company_email": "haulers@example.com",
             "role": "Mover_Manager",
             "personal_address": address,
             "company_address": address,

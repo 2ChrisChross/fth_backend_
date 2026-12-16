@@ -32,7 +32,7 @@ Role = OrderStatusChange.Role
 Fulfilment = OrderTerms.Fulfilment
 
 
-def carrier_of(terms):
+def who_carried(terms):
     """The user who carried the Order and earns its Delivery Fee, or None."""
     if terms.fulfilment == Fulfilment.FARMER_DELIVERS:
         return terms.farmer
@@ -47,17 +47,18 @@ def carrier_of(terms):
 
 
 def complete(terms, by, role, note=""):
-    """Make a locked Order Completed and pay the carrier. Call in a transaction."""
+    """Make a locked Order Completed and pay whoever carried it. Call in a
+    transaction."""
     record(terms, Status.COMPLETED, by, role, note)
     terms.completed_at = timezone.now()
     terms.save(update_fields=["status", "completed_at"])
-    carrier = carrier_of(terms)
-    schedule_delivery_fee_payout(terms, carrier)
+    carried_by = who_carried(terms)
+    schedule_delivery_fee_payout(terms, carried_by)
     title = f"Order #{terms.order_id} completed"
     body = f"The order of {terms.quantity_kg} kg of {crop_label(terms)} is complete."
     recipients = [terms.order.buyer, terms.farmer]
-    if carrier is not None and carrier.pk != terms.farmer_id:
-        recipients.append(carrier)
+    if carried_by is not None and carried_by.pk != terms.farmer_id:
+        recipients.append(carried_by)
     for user in recipients:
         _notify(user, Kind.ORDER_COMPLETED, title, body, terms)
     return terms
@@ -96,9 +97,9 @@ def report_problem(buyer, order_id, note):
         "will review it."
     )
     recipients = [terms.farmer]
-    carrier = carrier_of(terms)
-    if carrier is not None and carrier.pk != terms.farmer_id:
-        recipients.append(carrier)
+    carried_by = who_carried(terms)
+    if carried_by is not None and carried_by.pk != terms.farmer_id:
+        recipients.append(carried_by)
     for user in recipients:
         _notify(user, Kind.ORDER_PROBLEM, title, body, terms)
     return terms
@@ -119,7 +120,7 @@ def complete_buyer_pickup(farmer, order_id):
 
 @transaction.atomic
 def staff_complete(order_id, staff_user, note="", request=None):
-    """Staff close a reported problem in the carrier's favour."""
+    """Staff close a reported problem in favour of whoever carried the Order."""
     terms = locked_terms(order_id)
     if terms.status != Status.ARRIVED or not terms.problem_reported_at:
         raise OrderFlowError("Only an Arrived Order with a reported problem.")

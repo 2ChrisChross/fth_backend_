@@ -19,7 +19,7 @@ from django.core.management.base import BaseCommand
 
 from businesses.completion import complete_due_arrivals
 from businesses.order_flow import lapse_due_orders
-from movers.releases import alert_unclaimed, offer_unclaimed_choice
+from movers.releases import alert_unchosen, offer_unchosen_choice
 from payments.payouts import process_payouts
 from payments.refunds import process_refunds
 
@@ -35,8 +35,8 @@ class Command(BaseCommand):
         self.stdout.write(f"Lapsed {lapsed} unpaid order(s).")
         completed = complete_due_arrivals()
         self.stdout.write(f"Completed {completed} arrived order(s).")
-        alerted = alert_unclaimed()
-        offered = offer_unclaimed_choice()
+        alerted = alert_unchosen()
+        offered = offer_unchosen_choice()
         self.stdout.write(
             f"Open Deliveries: {alerted} flagged to Staff, {offered} Buyers asked "
             "to choose a refund or Buyer Pickup."

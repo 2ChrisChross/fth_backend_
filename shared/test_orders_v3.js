@@ -27,9 +27,9 @@ test("the Buyer confirms or reports only before confirm_by, and once", () => {
     assert.deepEqual(plain(orders.buyerActions({...arrived, confirm_by: null, problem_reported_at: at(-1)}, NOW)), ["photo"]);
 });
 
-test("the unclaimed choice shows only when the server says it is open", () => {
+test("the unchosen choice shows only when the server says it is open", () => {
     assert.deepEqual(plain(orders.buyerActions(order({status: "paid"}), NOW)), []);
-    assert.deepEqual(plain(orders.buyerActions(order({status: "paid", unclaimed_choice_open: true}), NOW)), ["unclaimed"]);
+    assert.deepEqual(plain(orders.buyerActions(order({status: "paid", unchosen_choice_open: true}), NOW)), ["unchosen"]);
 });
 
 test("the Farmer marks only the Orders they carry", () => {

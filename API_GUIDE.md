@@ -1355,7 +1355,7 @@ through which every status change goes.
 
 All three web portals have v3 screens. The Buyer portal proposes Orders
 (with a live quote), pays, withdraws, confirms, reports problems and answers
-the unclaimed-Delivery choice. The Farmer portal accepts, declines and marks
+the unchosen-Delivery choice. The Farmer portal accepts, declines and marks
 Orders picked up or arrived. The Mover portal has Open Deliveries and My
 deliveries. Staff browse every Order at `/dashboard/marketplace-orders/all/`.
 
@@ -1372,7 +1372,7 @@ deliveries. Staff browse every Order at `/dashboard/marketplace-orders/all/`.
 | `picked_up` | Mover or Farmer (`picked-up/`) | The produce left the Farm. A Buyer Pickup goes straight on to `completed`. |
 | `arrived` | Mover or Farmer (`arrived/`, with a photo) | The produce reached the Business. The Buyer has 24 hours to confirm or report a problem (`confirm_by`). |
 | `completed` | Buyer (`confirm/`), System (24 hours after arrival with no report), Staff (a reported problem), or Farmer (Buyer Pickup collected) | The Delivery Fee Payout goes to whoever carried it. |
-| `cancelled` | Staff (Paid, Picked Up or Arrived Orders), or the Buyer choosing a refund for an unclaimed Delivery | Refunded under the cancellation rules (see [Marketplace Orders](#web-pages-dashboard-and-health-check)). |
+| `cancelled` | Staff (Paid, Picked Up or Arrived Orders), or the Buyer choosing a refund for an unchosen Delivery | Refunded under the cancellation rules (see [Marketplace Orders](#web-pages-dashboard-and-health-check)). |
 
 **Who carries it** (`fulfilment`, fixed when the Order is proposed):
 `buyer_pickup` (the Buyer chose Buyer Pickup), `farmer_delivers` (the Listing
@@ -1440,13 +1440,13 @@ returned by every v3 order endpoint for both the Buyer and the Farmer:
 - `confirm_by` is `arrived_at` + 24 hours while the Order is Arrived with no reported problem, else `null`. `problem_reported_at` / `problem_note` are set by `report-problem/`. The arrival photo's storage key is never returned; use the photo endpoints.
 - `mover` is `{"name": "<Mover name>", "user_id": <Mover Manager's user id>}` while a Mover holds the Order's Delivery (`fulfilment: "mover"`, chosen and not released), so the Buyer and Farmer can message them; otherwise `null`.
 - `history` lists every status change, oldest first. `by` is `buyer`, `farmer`, `mover`, `staff` or `system`. `note` holds, for example, the decline reason, `"Not paid within 24 hours"` (lapse), `"Payment fth-order-…"` (paid), `"Confirmed by the Buyer"`, `"No problem reported within 24 hours"`, `"Collected by the Buyer"` or a cancellation reason.
-- **Buyer views only** (`GET v3/orders/`, `GET v3/orders/{id}/`, `confirm/`, `report-problem/`, `unclaimed-choice/`) add `payment`: the Order's current Payment (pending or succeeded), or `null`:
+- **Buyer views only** (`GET v3/orders/`, `GET v3/orders/{id}/`, `confirm/`, `report-problem/`, `unchosen-choice/`) add `payment`: the Order's current Payment (pending or succeeded), or `null`:
 ```json
 {"payment_id": 9, "status": "pending", "amount": 4915.0, "currency": "PHP", "method": "gcash",
  "checkout_url": "https://checkout.xendit.co/…", "paid_at": null}
 ```
 `checkout_url` is set only while the Payment is `pending`.
-- **Buyer views only** also add `unclaimed_choice_open` (boolean): `true` while the Buyer may answer [`unclaimed-choice/`](#post-apibusinessesv3ordersorder_idunclaimed-choice), that is, the Order is a Paid Mover Delivery, the Pickup Date offer was made, and no Mover holds it.
+- **Buyer views only** also add `unchosen_choice_open` (boolean): `true` while the Buyer may answer [`unchosen-choice/`](#post-apibusinessesv3ordersorder_idunchosen-choice), that is, the Order is a Paid Mover Delivery, the Pickup Date offer was made, and no Mover holds it.
 
 #### GET /api/businesses/v3/listings/
 Listings a Buyer can order from in v3, ordered by `listing_id`. Includes Preorder Listings, which never appear in the v1 `listings/` feed.
@@ -1550,8 +1550,8 @@ Report a problem within 24 hours of arrival. The Order **stays Arrived** but sto
 - **Response:** 200 v3 order object with `payment` (`problem_reported_at` and `problem_note` set, `confirm_by: null`).
 - **Errors:** 400 `{"note": [...]}`. 401. 404. 409 `{"detail": "You can only report a problem with an Arrived Order."}`. 409 `{"detail": "A problem was already reported for this Order."}`. 409 `{"detail": "The 24 hours to report a problem have passed."}`.
 
-#### POST /api/businesses/v3/orders/{order_id}/unclaimed-choice/
-The Buyer's answer when no Mover chose a Paid Delivery by its Pickup Date. On that date `process_order_deadlines` sends the Buyer a `delivery.unclaimed` notification (once per Order); this endpoint answers it.
+#### POST /api/businesses/v3/orders/{order_id}/unchosen-choice/
+The Buyer's answer when no Mover chose a Paid Delivery by its Pickup Date. On that date `process_order_deadlines` sends the Buyer a `delivery.unchosen` notification (once per Order); this endpoint answers it.
 - **Auth:** Buyer JWT (Bearer)
 - **Request:** `choice` (required): `"refund"` or `"buyer_pickup"`.
   - **`buyer_pickup`:** the Order becomes a Buyer Pickup (`fulfilment: "buyer_pickup"`, `delivery_fee: 0`, `distance_km: null`) and the old Delivery Fee is refunded. The Farmer is told to mark it Picked Up when the Buyer comes, which completes it.
@@ -1984,7 +1984,7 @@ once a Mover chooses the Delivery:
 
 **Chosen Delivery object** (`chosen_delivery_data`): the Open Delivery fields plus
 ```json
-{"delivery_id": 31, "status": "paid", "trip_id": null, "claimed_at": "2026-12-16T01:00:00Z",
+{"delivery_id": 31, "status": "paid", "trip_id": null, "chosen_at": "2026-12-16T01:00:00Z",
  "pickup_address": {"street_address": "...", "barangay": "...", "municipality_city": "...",
                     "province": "...", "postal_code": "2300", "country": "Philippines",
                     "gps_coordinates": "15.48,120.59"},
@@ -2000,7 +2000,7 @@ All Open Deliveries, ordered by Pickup Date then `order_id`. **Supports opt-in p
 - **Errors:** `400` bad pagination, `401`, `404` (no Mover).
 
 #### POST /api/movers/open-deliveries/{order_id}/choose/
-Give the Open Delivery to the caller's Mover. The Order is locked and a partial unique constraint (`uq_one_active_delivery_per_order`) allows one active claim per Order, so only one Mover can win. The Buyer and the Farmer get `delivery.claimed` with the Mover's name.
+Give the Open Delivery to the caller's Mover. The Order is locked and a partial unique constraint (`uq_one_active_delivery_per_order`) allows one active Delivery per Order, so only one Mover can win. The Buyer and the Farmer get `delivery.chosen` with the Mover's name.
 - **Auth:** Mover JWT (Bearer)
 - **Request:** no body.
 - **Response:** `201` chosen delivery object.
@@ -2282,7 +2282,7 @@ Mark every unread notification as read.
 | `documents.requested` | farmer | `{"request_ids": [int, ...]}` | staff ask a farmer for more documents (`farmers/workflows.py`). Body is the staff message | yes |
 | `order.placed` | farmer who owns the crop | `{"order_id": int}` | a buyer places an order (V1 or V2). Title: `New reservation: <qty> kg of <crop>` | no |
 | `delivery.assigned` | Mover Manager of the chosen Mover | `{"order_id": int}` | an order is placed with `delivery_company_id` | no |
-| `order.cancelled` | farmer, plus the Mover Manager when a Mover was assigned (v1/v2); Buyer, Farmer and any Mover holding the Delivery (v3) | `{"order_id": int}` (v3 adds `"version": 3`) | the buyer cancels a v1/v2 order; Staff cancel a v3 Order, or the Buyer takes a refund for an unclaimed Delivery. The Buyer's body says what will be refunded | no |
+| `order.cancelled` | farmer, plus the Mover Manager when a Mover was assigned (v1/v2); Buyer, Farmer and any Mover holding the Delivery (v3) | `{"order_id": int}` (v3 adds `"version": 3`) | the buyer cancels a v1/v2 order; Staff cancel a v3 Order, or the Buyer takes a refund for an unchosen Delivery. The Buyer's body says what will be refunded | no |
 | `order.proposed` | Farmer who owns the Listing | `{"order_id": int, "version": 3}` | a Buyer proposes a v3 Order. Title: `New order proposal: <qty> kg of <crop>` | no |
 | `order.accepted` | Buyer | `{"order_id": int, "version": 3}` | the Farmer accepts. Body gives the Pickup Date and the total to pay within 24 hours | no |
 | `order.declined` | Buyer | `{"order_id": int, "version": 3}` | the Farmer declines. Body includes the reason, if any | no |
@@ -2294,9 +2294,9 @@ Mark every unread notification as read.
 | `order.arrived` | Buyer | `{"order_id": int, "version": 3}` | marked Arrived with a photo; confirm or report a problem within 24 hours | no |
 | `order.problem` | Farmer, and the Mover if one carried it | `{"order_id": int, "version": 3}` | the Buyer reports a problem | no |
 | `order.completed` | Buyer, Farmer, and the Mover if one carried it | `{"order_id": int, "version": 3}` | the Buyer confirms, 24 hours pass with no report, Staff complete a reported problem, or a Buyer Pickup is collected | no |
-| `delivery.claimed` | Buyer and Farmer | `{"order_id": int, "version": 3}` | a Mover chooses the Open Delivery (title names the Mover) | no |
+| `delivery.chosen` | Buyer and Farmer | `{"order_id": int, "version": 3}` | a Mover chooses the Open Delivery (title names the Mover) | no |
 | `delivery.released` | Buyer and Farmer | `{"order_id": int, "version": 3}` | the Mover releases the Delivery, or Staff record a no-show; it is open again | no |
-| `delivery.unclaimed` | Buyer and Farmer | `{"order_id": int, "version": 3}` | on the Pickup Date no Mover has chosen it (Buyer: choose a refund or Buyer Pickup), and again when the Buyer switches to Buyer Pickup | no |
+| `delivery.unchosen` | Buyer and Farmer | `{"order_id": int, "version": 3}` | on the Pickup Date no Mover has chosen it (Buyer: choose a refund or Buyer Pickup), and again when the Buyer switches to Buyer Pickup | no |
 | `refund.sent` | Buyer | `{"order_id": int, "version": 3}` | a refund succeeded | yes |
 | `payout.needs_number` | Farmer or Mover Manager | `{"order_id": int}` | a Payout is waiting because they have no Payout number (once per Payout) | yes |
 | `payout.sent` | Farmer or Mover Manager | `{"order_id": int}` | a Payout succeeded (body shows the masked number) | no |
@@ -2306,7 +2306,7 @@ Mark every unread notification as read.
 | `trip.completed` | same | same | trip status changes to 3. The reservations become `delivered` | no |
 | `message.received` | the other conversation participant | `{"conversation_id": int}` | a message is sent. **At most one unread notification per conversation:** no new one is created while an unread one for that conversation exists. Title: `New message from <name>` | no |
 
-The buyer does not get a notification for v1/v2 orders they place or cancel themselves. A buyer can get the `account.*` kinds, the v3 `order.*` kinds except `order.proposed`, `order.withdrawn` and `order.problem`, the `delivery.claimed` / `released` / `unclaimed` kinds, `refund.sent`, `trip.*` and `message.received`. Account notifications sent before verification are in the inbox once the user can log in. Email goes to the user's non-deleted email addresses, or, for Mover Managers with none, to the Mover's contact email.
+The buyer does not get a notification for v1/v2 orders they place or cancel themselves. A buyer can get the `account.*` kinds, the v3 `order.*` kinds except `order.proposed`, `order.withdrawn` and `order.problem`, the `delivery.chosen` / `released` / `unchosen` kinds, `refund.sent`, `trip.*` and `message.received`. Account notifications sent before verification are in the inbox once the user can log in. Email goes to the user's non-deleted email addresses, or, for Mover Managers with none, to the Mover's contact email.
 
 ---
 
@@ -2328,7 +2328,7 @@ These routes are not part of the JSON API. Portal pages are static shells: the M
 | `/users/frontend_access/farmers/map/lookup/` | POST | Region III point lookup (JSON, see below) | None; throttle `map_lookup_ip` (300/h per IP, `THROTTLE_MAP_LOOKUP_IP`) → `429 {"detail": "Too many requests. Please try again later."}` |
 | `/users/frontend_access/businesses/` | GET | Bulk-buyer registration page | None |
 | `/users/frontend_access/businesses/login/` | GET | Bulk-buyer login page | None |
-| `/users/frontend_access/businesses/dashboard/` | GET | Bulk-buyer dashboard page: Marketplace (v3 Listings and Preorders; propose with a live quote, delivery or Buyer Pickup), Orders (v3: pay with GCash, withdraw, arrival photo, confirm, report a problem, unclaimed choice; earlier v1/v2 reservations below), messages, notifications, Profile. The GCash return (`?payment=success|failed&order=<id>`) shows a message and opens Orders | None (page shell) |
+| `/users/frontend_access/businesses/dashboard/` | GET | Bulk-buyer dashboard page: Marketplace (v3 Listings and Preorders; propose with a live quote, delivery or Buyer Pickup), Orders (v3: pay with GCash, withdraw, arrival photo, confirm, report a problem, unchosen choice; earlier v1/v2 reservations below), messages, notifications, Profile. The GCash return (`?payment=success|failed&order=<id>`) shows a message and opens Orders | None (page shell) |
 | `/users/frontend_access/movers/` | GET | Mover registration page (renders body types and the 7 document types) | None |
 | `/users/frontend_access/movers/login/` | GET | Mover sign-in page | None |
 | `/users/frontend_access/movers/dashboard/` | GET | Mover dashboard page via the API: Open deliveries (the default view), My deliveries (v3 Trips, Picked up, Arrived with photo, Give back), v1 deliveries and trips, vehicles, Drivers, messages, notifications, Profile with Payouts, the Payout number and Strikes | None (page shell) |
@@ -2358,9 +2358,9 @@ These routes are not part of the JSON API. Portal pages are static shells: the M
 | `/dashboard/rate-card/` | GET/POST | **Rate Card**: edit, add and delete the Delivery Fee weight bands (max weight, base fee, per-km rate). Each change is audited as `RATE_CARD_BAND_UPDATED` / `_CREATED` / `_DELETED` with old and new values. Rejects negative fees, non-numbers, duplicate weights, weights of 1,000,000 kg or more, and an empty card; two weights can be swapped in one save. Changes apply to new quotes and to Orders not yet accepted | Staff + `businesses.manage_rate_card` |
 | `/dashboard/payout-numbers/` | GET/POST | **Payout Numbers**: changes waiting for review and the last 50 decisions. POST `change_id` + `action` (`approve`, or `reject` with a required `reason`). Audited as `PAYOUT_NUMBER_APPROVED` / `_REJECTED`; the Account is notified | Staff + `api.review_payout_number_changes` |
 | `/dashboard/payouts/` | GET/POST | **Payouts**: failed Payouts and Payouts with no number (needs attention), Payments to refund, Preorder Payouts waiting for the harvest, Payouts being sent, the 50 latest paid out. POST `payout_id` retries a failed Payout with a new reference (audited `PAYOUT_RETRIED`) | Staff + `payments.manage_payouts` |
-| `/dashboard/marketplace-orders/` | GET/POST | **Marketplace Orders** (v3): reported problems (Complete order, audited `ORDER_COMPLETED_BY_STAFF`), Cancel an Order (`ORDER_CANCELLED_BY_STAFF`), refunds (retry failed, audited `REFUND_RETRIED`; refund late Payments in full), amounts owed, Open Deliveries unclaimed for 48 hours, Mover Strikes and Record a no-show (`MOVER_NO_SHOW_STRIKE`). POST `action` = `complete`, `cancel` (`order_id`, `requested_by` = `farmer`/`buyer`, `note` required), `no_show`, `retry_refund` (`refund_id`) or `refund_payment` (`payment_id`) | Staff + `businesses.manage_orders` |
+| `/dashboard/marketplace-orders/` | GET/POST | **Marketplace Orders** (v3): reported problems (Complete order, audited `ORDER_COMPLETED_BY_STAFF`), Cancel an Order (`ORDER_CANCELLED_BY_STAFF`), refunds (retry failed, audited `REFUND_RETRIED`; refund late Payments in full), amounts owed, Open Deliveries no Mover has chosen for 48 hours, Mover Strikes and Record a no-show (`MOVER_NO_SHOW_STRIKE`). POST `action` = `complete`, `cancel` (`order_id`, `requested_by` = `farmer`/`buyer`, `note` required), `no_show`, `retry_refund` (`refund_id`) or `refund_payment` (`payment_id`) | Staff + `businesses.manage_orders` |
 | `/dashboard/marketplace-orders/all/` | GET | **All Marketplace Orders**: every v3 Order, newest first, 50 a page. Filters: `q` (Order #, or part of the Buyer's or Farmer's username), `status` (`all`, `active`, `ended` or one status), `fulfilment`, `problem=1` | Staff + `businesses.manage_orders` |
-| `/dashboard/marketplace-orders/<order_id>/` | GET/POST | **One Order**: terms, history, Mover claims, Strikes, Payments, Payouts, Refunds, amounts owed and the arrival photo. POST takes the same actions as Marketplace Orders and returns to this page; only the actions open for the Order's status are shown. `404` for an unknown Order | Staff + `businesses.manage_orders` |
+| `/dashboard/marketplace-orders/<order_id>/` | GET/POST | **One Order**: terms, history, the Mover that chose it, Strikes, Payments, Payouts, Refunds, amounts owed and the arrival photo. POST takes the same actions as Marketplace Orders and returns to this page; only the actions open for the Order's status are shown. `404` for an unknown Order | Staff + `businesses.manage_orders` |
 | `/dashboard/local-test/<section>/` | GET | Simulator page (`farmers`/`businesses`/`movers`) | Simulator gate (below), else 404 |
 | `/dashboard/local-test/<section>/register/` | POST | Simulator registration | Simulator gate |
 | `/dashboard/local-test-farmers/` | GET | Simulator farmer list | Simulator gate |
@@ -2414,7 +2414,7 @@ or that may be worth changing. Fixed items are removed from this list.
 - **v3 responses without `payment`:** `POST v3/orders/` and `withdraw/` return
   the v3 order object without the Buyer's `payment` field; the other Buyer v3
   endpoints include it.
-- **Switching to Buyer Pickup** (`unclaimed-choice/`) sets `delivery_fee` to 0,
+- **Switching to Buyer Pickup** (`unchosen-choice/`) sets `delivery_fee` to 0,
   but `ORDERS.total_payment` keeps the old total. Read `total` from the v3
   order object.
 - **Day boundaries use UTC** (`TIME_ZONE`): "Pickup Date not in the past",

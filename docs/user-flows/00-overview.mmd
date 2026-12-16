@@ -56,7 +56,7 @@ flowchart LR
     B_DONE -->|"Completed"| PO_D
     B_DONE -->|"Problem"| S_ORD
     S_ORD --> RF
-    CRON -.->|"lapse, auto-complete,<br/>unclaimed alerts, resend money"| S_ORD
+    CRON -.->|"lapse, auto-complete,<br/>unchosen alerts, resend money"| S_ORD
     S_MONEY -.-> PO_F & PO_D
     NOTE -.->|"every step notifies"| FARMER & BUYER & MOVER
     MSG -.-> FARMER & BUYER & MOVER

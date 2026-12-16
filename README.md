@@ -36,7 +36,7 @@ On Render:
 - schedule `python manage.py run_daily_maintenance` as a daily cron job;
 - schedule `python manage.py process_order_deadlines` **every 15 minutes**.
   It lapses v3 Orders not paid within 24 hours of acceptance, completes
-  Arrived Orders after 24 hours, flags unclaimed Open Deliveries and offers
+  Arrived Orders after 24 hours, flags unchosen Open Deliveries and offers
   their Buyers a choice, and sends (or resends) refunds and Payouts. Without
   it none of these happen;
 - set `SECRET_KEY`, `ALLOWED_HOSTS` and `CSRF_TRUSTED_ORIGINS`;

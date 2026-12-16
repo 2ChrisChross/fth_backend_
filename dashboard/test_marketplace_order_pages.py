@@ -30,7 +30,7 @@ class PortalPagesTests(TestCase):
         self.assertContains(page, 'name="agreed_price_per_kg"')
         self.assertContains(page, 'value="buyer_pickup"')
         self.assertContains(page, 'id="report-dialog"')
-        self.assertContains(page, 'id="unclaimed-dialog"')
+        self.assertContains(page, 'id="unchosen-dialog"')
 
     def test_farmer_portal_has_orders_and_payouts(self):
         page = self.client.get(reverse("farmer_web_dashboard"))

@@ -17,12 +17,12 @@ from django.shortcuts import redirect, render
 from django.views.decorators.cache import never_cache
 
 from businesses.cancellation import Requester, cancel
-from businesses.completion import carrier_of, staff_complete
+from businesses.completion import staff_complete, who_carried
 from businesses.models import OrderTerms
 from businesses.order_flow import OrderFlowError, crop_label
 from farmers import r2
 from movers.models import Mover, Strike
-from movers.releases import long_unclaimed, record_no_show
+from movers.releases import long_unchosen, record_no_show
 from payments.models import OwedAmount, Payment, Refund
 from payments.refunds import request_refund, retry_refund
 
@@ -44,7 +44,7 @@ def problem_rows():
         {
             "terms": item,
             "crop": crop_label(item),
-            "carrier": carrier_of(item),
+            "carried_by": who_carried(item),
             "photo_url": r2.safe_view_url(item.arrival_photo_key)
             if item.arrival_photo_key
             else None,
@@ -67,7 +67,7 @@ def handle_post(request):
     try:
         if action == "complete" and order_id:
             staff_complete(order_id, request.user, note, request=request)
-            return f"Order #{order_id} is completed; the carrier is being paid."
+            return f"Order #{order_id} is completed; whoever carried it is being paid."
         if action == "cancel" and order_id:
             requested_by = request.POST.get("requested_by")
             if requested_by not in REQUESTERS:
@@ -126,9 +126,9 @@ def marketplace_orders(request):
         .select_related("user")
         .order_by("owed_id")
     )
-    unclaimed = [
+    unchosen = [
         {"terms": terms, "crop": crop_label(terms)}
-        for terms in long_unclaimed().select_related("order__buyer", "farmer")
+        for terms in long_unchosen().select_related("order__buyer", "farmer")
     ]
     return render(
         request,
@@ -136,7 +136,7 @@ def marketplace_orders(request):
         {
             "problems": problem_rows(),
             "requesters": Requester.CHOICES,
-            "unclaimed": unclaimed,
+            "unchosen": unchosen,
             "refunds_attention": refunds.filter(status=Refund.Status.FAILED),
             "refunds_recent": refunds.exclude(status=Refund.Status.FAILED)[:50],
             "late_payments": Payment.objects.filter(needs_refund=True)

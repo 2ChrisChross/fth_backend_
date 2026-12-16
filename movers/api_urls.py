@@ -15,8 +15,8 @@ from shared.payout_numbers import PayoutNumberView
 
 from . import registration_v2
 from .open_deliveries import (
+    ChooseDeliveryView,
     ChosenDeliveriesView,
-    ClaimDeliveryView,
     OpenDeliveriesView,
 )
 from .operations import (
@@ -91,7 +91,7 @@ urlpatterns = [
     path("open-deliveries/", OpenDeliveriesView.as_view(), name="open_deliveries"),
     path(
         "open-deliveries/<int:order_id>/choose/",
-        ClaimDeliveryView.as_view(),
+        ChooseDeliveryView.as_view(),
         name="choose_delivery",
     ),
     path("v3/deliveries/", ChosenDeliveriesView.as_view(), name="chosen_deliveries"),
