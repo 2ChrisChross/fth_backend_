@@ -11,7 +11,7 @@ from businesses.arrival_photos import (
     photo_slot_response,
     photo_url_response,
 )
-from businesses.completion import complete_buyer_pickup
+from businesses.completion import collect_buyer_pickup
 from businesses.models import OrderStatusChange, OrderTerms
 from businesses.order_flow import (
     TERMS_RELATED,
@@ -103,7 +103,8 @@ def carried_terms(user, order_id):
 
 class FarmerOrderV3PickedUpView(FarmerView):
     """Picked Up: the Farmer set off with a Farmer-delivered Order, or the
-    Buyer collected a Buyer Pickup Order, which completes it (ticket 22)."""
+    Buyer collected a Buyer Pickup Order, which requests its Payment
+    (ticket 39)."""
 
     def post(self, request, order_id):
         terms = get_object_or_404(
@@ -113,7 +114,7 @@ class FarmerOrderV3PickedUpView(FarmerView):
         )
         try:
             if terms.fulfilment == BUYER_PICKUP:
-                complete_buyer_pickup(request.user, order_id)
+                collect_buyer_pickup(request.user, order_id)
                 return Response(
                     terms_data(farmer_terms(request.user).get(order_id=order_id))
                 )

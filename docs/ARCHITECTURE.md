@@ -303,7 +303,7 @@ Root URLconf ([fth_backend/urls.py](../fth_backend/urls.py)), in order:
 | Crops | `crop-types/`, `crops/`, `v2/crops/<id>/photo/`, `v2/crops/<id>/stage-photos/[<photo_id>/]` |
 | Uploads | `v2/uploads/` (image slot) |
 | Listings | `listings/` (GET/POST), `listings/<id>/` (PATCH), `listings/<id>/calendar/` (dates and `crop_stage`), `listings/<id>/expenses/[<expense_id>/]`, `listings/<id>/pricing/` |
-| Orders | `orders/` (v1/v2, read-only), `v3/orders/`, `v3/orders/<id>/`, `v3/orders/<id>/accept/`, `v3/orders/<id>/decline/`, and for Orders the Farmer carries `v3/orders/<id>/picked-up/` (also completes a Buyer Pickup), `photo-slot/`, `arrived/`, `photo/` |
+| Orders | `orders/` (v1/v2, read-only), `v3/orders/`, `v3/orders/<id>/`, `v3/orders/<id>/accept/`, `v3/orders/<id>/decline/`, and for Orders the Farmer carries `v3/orders/<id>/picked-up/` (also marks a Buyer Pickup collected, which requests its Payment), `photo-slot/`, `arrived/`, `photo/` |
 | Payouts | `payout-number/` (GET/PUT), `payouts/` (GET: own Payouts, totals and amounts owed; `payments/my_payouts.py`) |
 | Mock buyers (flag) | `mock-buyers/`, `mock-buyers/<id>/`, `mock-buyers/<id>/replies/<message_id>/` |
 | Staff (session auth) | `admin/code-requests/…` (list, detail, review, issue-code, mark-mailed), `admin/farmers/<id>/document-requests/`, `admin/document-requests/<id>/revoke/`, `admin/farmers/<id>/verify/` |
@@ -623,7 +623,8 @@ keeps its terms in **`ORDER_TERMS`** (`OrderTerms`, one-to-one with the
 Order): Listing, Crop, Farmer, quantity, Agreed Price, Order Status, Pickup
 Date, `stock_held`, `is_preorder`, `preorder_taken_kg`, `fulfilment`, `distance_km`,
 `delivery_fee`, `decline_reason`, the progress timestamps (`picked_up_at`,
-`arrived_at`, `completed_at`), `arrival_photo_key`, `problem_reported_at` /
+`arrived_at`, `completed_at`), `payment_requested_at` (when the Buyer was
+asked to pay on receipt; ticket 39), `arrival_photo_key`, `problem_reported_at` /
 `problem_note`, and `unchosen_alerted_at` / `unchosen_offered_at`. Every
 status change is written to **`ORDER_STATUS_CHANGES`** with who made it
 (`buyer`, `farmer`, `mover`, `staff` or `system`) and an optional note.
@@ -641,11 +642,12 @@ stateDiagram-v2
     proposed --> declined: Farmer declines (reason)
     proposed --> withdrawn: Buyer withdraws
     accepted --> withdrawn: Buyer withdraws (stock released)
-    accepted --> lapsed: unpaid 24 h after acceptance (stock released)
-    accepted --> paid: gateway confirms the Payment (Farmer Payout sent)
+    accepted --> lapsed: a Delivery unpaid 24 h after acceptance (stock released)
+    accepted --> paid: gateway confirms a Delivery's Payment (Farmer Payout sent)
+    accepted --> picked_up: Buyer Pickup collected (Payment requested)
     paid --> picked_up: Mover or Farmer collects at the Farm
     picked_up --> arrived: delivered, with a photo
-    picked_up --> completed: Buyer Pickup collected (same request)
+    picked_up --> completed: Buyer Pickup's Payment clears (Farmer Payout sent), or a Paid one collected (same request)
     arrived --> completed: Buyer confirms, 24 h without a report, or Staff
     paid --> cancelled: Staff, or Buyer refund when unchosen
     picked_up --> cancelled: Staff
@@ -680,15 +682,29 @@ field).
 - **Accept:** Pickup Date not in the past; Proposed only; holds the stock
   (409 if it is gone), or for a Preorder checks the 80% cap and the harvesting
   window under a lock on the Crop; re-prices the Delivery Fee from the current
-  Rate Card with the stored distance and fixes it; notifies the Buyer to pay
-  within 24 hours (`order.accepted`).
+  Rate Card with the stored distance and fixes it; notifies the Buyer
+  (`order.accepted`): to pay within 24 hours for a Delivery, or that a Buyer
+  Pickup is paid once collected.
 - **Decline / withdraw:** Decline is Proposed only. Withdraw is Proposed or
   Accepted and releases held stock. Each notifies the other party.
-- **Lapse:** `lapse_due_orders()` lapses every Accepted Order not paid within
+- **Buyer Pickup, paid at pickup** (ticket 39, the first slice of ADR 0005):
+  nothing is owed on acceptance. `completion.collect_buyer_pickup()` (the
+  Farmer's `picked-up/`) moves an Accepted Buyer Pickup to Picked Up, sets
+  `picked_up_at` and `payment_requested_at`, and notifies the Buyer
+  (`order.payment_requested`, produce only: `payment_total()` never adds a
+  Delivery Fee to a Buyer Pickup). `check_payable()` lets the Buyer pay a
+  Buyer Pickup only while it is Picked Up. When the Payment clears,
+  `mark_paid()` completes it through `completion.complete()` (recorded by
+  `system`, `order.completed`), and the Farmer's Payout is scheduled in the
+  same transaction. A Buyer Pickup already Paid (a Delivery the Buyer
+  switched to collecting, ticket 23) still goes Paid → Picked Up → Completed
+  in the one `picked-up/` call. Delivered Orders pay first until ticket 40.
+- **Lapse:** `lapse_due_orders()` lapses every Accepted Delivery not paid within
   `PAYMENT_WINDOW` (24 hours) of acceptance, releases its stock and notifies
   both sides (`order.lapsed`, recorded as `system`). Each Order is handled in
   its own transaction and locked with `SKIP LOCKED` and re-checked, so two runs
-  at once never release stock twice. `python manage.py process_order_deadlines`
+  at once never release stock twice. A Buyer Pickup owes nothing before it is
+  collected, so it never lapses unpaid. `python manage.py process_order_deadlines`
   runs it and must be scheduled **every 15 minutes**.
 
 **Preorders.** `is_preorder_listing()` is true when the Crop has no stock but
@@ -783,8 +799,8 @@ plus the Delivery Fee) and splits it into **Payouts**. The
   whether GCash allows partial refunds, in the sandbox before go-live.
 
 **Starting a Payment** (`payments/service.start_payment`, `pay/`): in one
-transaction, lock the Order, refuse it unless it is Accepted and inside its 24
-hours (`check_payable`), return a still-pending Payment as is (no second
+transaction, lock the Order, refuse it unless it is an Accepted Delivery inside
+its 24 hours or a Picked Up Buyer Pickup (`check_payable`), return a still-pending Payment as is (no second
 charge), retire a pending one that never reached the gateway, and create a
 `PAYMENTS` row with reference `fth-order-<id>-<random>`. The gateway is called
 **after** the transaction, so no row stays locked on the network. A gateway
@@ -805,9 +821,11 @@ that applies it**: a repeat is a no-op, and if applying it fails nothing is
 remembered and the retry is processed.
 
 - **Charge succeeded:** lock the Order, then the Payment; check the Xendit
-  charge id, amount and currency; `order_flow.mark_paid` makes the Order
-  **Paid exactly once** (recorded by `system`, `order.paid` to Buyer and
-  Farmer) and schedules the Farmer's Payout in the same transaction. Money for
+  charge id, amount and currency; `order_flow.mark_paid` makes an Accepted
+  Delivery **Paid exactly once** (recorded by `system`, `order.paid` to Buyer
+  and Farmer), or a Picked Up Buyer Pickup **Completed exactly once**
+  (`order.completed`), and the Farmer's Payout is scheduled in the same
+  transaction. Money for
   an Order that already lapsed or was withdrawn leaves the Order alone and
   flags the Payment `needs_refund` for Staff. Lapsing only touches Accepted
   Orders, so it never undoes a Payment.
@@ -833,9 +851,11 @@ pending -> sending -> sent -> succeeded ("Paid out")
 cancelled (the Order was cancelled before it went out)
 ```
 
-- **`farmer`** (quantity × Agreed Price) is created when the Order becomes
-  Paid; a Preorder's waits until the Farmer reports the Crop Ready for
-  Delivery.
+- **`farmer`** (quantity × Agreed Price) is created when the Buyer's Payment
+  clears: the Order becomes Paid, or a Buyer Pickup paid at pickup becomes
+  Completed. A paid-first Preorder's waits until the Farmer reports the Crop
+  Ready for Delivery; a Buyer Pickup Preorder's does not, since the Buyer
+  already has the produce.
 - **`delivery_fee`** is created when the Order becomes Completed and goes to
   whoever carried it: the Mover Manager's Account, or the Farmer for
   Farmer-delivered Orders. A zero fee (Buyer Pickup) pays nothing.
@@ -1594,7 +1614,8 @@ changelog) when it is fixed.
 14. **Day boundaries are UTC.** `TIME_ZONE` is UTC, so the Pickup Date checks,
     the late-release Strike cut-off and the Pickup Date offer start each day
     at 08:00 Philippine time.
-15. **v3 still pays first; the design now pays on receipt (ADR 0005).** The
+15. **v3 Deliveries still pay first; the design now pays on receipt (ADR
+    0005).** Buyer Pickups are paid at pickup (ticket 39). For Deliveries the
     code takes the Payment on acceptance and refunds failures before arrival.
     So when the Buyer takes a full refund because no Mover came, the Farmer's
     already-sent produce Payout becomes an amount owed. ADR 0005 replaces this:

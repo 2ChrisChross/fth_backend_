@@ -11,7 +11,9 @@
     const declineDialog = document.getElementById("decline-dialog");
     const declineForm = document.getElementById("decline-form");
     const needsYou = (order) => order.status === "proposed"
-        || (order.status === "paid" && ["farmer_delivers", "buyer_pickup"].includes(order.fulfilment))
+        || (order.status === "paid" && order.fulfilment === "farmer_delivers")
+        // A Buyer Pickup is marked collected whether or not it was paid first (ticket 39).
+        || (["accepted", "paid"].includes(order.status) && order.fulfilment === "buyer_pickup")
         || (order.status === "picked_up" && order.fulfilment === "farmer_delivers");
     const FILTERS = {
         todo: needsYou,
@@ -112,7 +114,7 @@
                 await post(`${base}/picked-up/`); await refresh();
             }},
             collected: {label: "Buyer collected it", kind: "primary", run: async () => {
-                if (!window.confirm(`Did the Buyer collect Order #${order.order_id}? This completes the Order.`)) return;
+                if (!window.confirm(`Did the Buyer collect Order #${order.order_id}? ${order.status === "paid" ? "This completes the Order." : "The Buyer is then asked to pay, and the Order completes when they do."}`)) return;
                 await post(`${base}/picked-up/`); await refresh();
             }},
             arrived: {label: "Arrived (take photo)", kind: "primary", run: () => arrived(order)},

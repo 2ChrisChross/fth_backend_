@@ -58,7 +58,7 @@ class OpenDeliveryTests(OrderFlowTestBase):
     def test_only_paid_orders_needing_a_mover_are_open(self):
         open_one = self.order()
         unpaid = self.order(paid=False)
-        pickup = self.order(delivery_choice="buyer_pickup")
+        pickup = self.order(paid=False, delivery_choice="buyer_pickup")
         MarketplaceListing.objects.filter(pk=self.listing.pk).update(
             farmer_delivers=True
         )
@@ -127,7 +127,7 @@ class OpenDeliveryTests(OrderFlowTestBase):
     def test_only_open_deliveries_can_be_chosen(self):
         unpaid = self.order(paid=False)
         self.assertEqual(self.choose(self.haul_api, unpaid).status_code, 404)
-        pickup = self.order(delivery_choice="buyer_pickup")
+        pickup = self.order(paid=False, delivery_choice="buyer_pickup")
         self.assertEqual(self.choose(self.haul_api, pickup).status_code, 404)
         self.assertEqual(self.choose(self.haul_api, 999999).status_code, 404)
         # Buyers and Farmers can't use the Mover routes.

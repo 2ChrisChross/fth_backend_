@@ -36,6 +36,7 @@ class Kind:
     ORDER_WITHDRAWN = "order.withdrawn"
     ORDER_LAPSED = "order.lapsed"
     ORDER_PAID = "order.paid"
+    ORDER_PAYMENT_REQUESTED = "order.payment_requested"
     ORDER_PICKED_UP = "order.picked_up"
     ORDER_ARRIVED = "order.arrived"
     ORDER_PROBLEM = "order.problem"

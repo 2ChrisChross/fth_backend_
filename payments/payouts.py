@@ -39,10 +39,18 @@ STALE_SENDING = timedelta(minutes=10)
 
 
 def schedule_farmer_payout(order_id):
-    """Create the Farmer's Payout for a newly Paid Order. Call inside the
-    transaction that made the Order Paid; sending happens after commit."""
+    """Create the Farmer's Payout once the Buyer's Payment clears. Call inside
+    the transaction that made the Order Paid (or, for a Buyer Pickup paid at
+    pickup, Completed); sending happens after commit.
+
+    A Preorder paid first waits for the Crop to be Ready for Delivery; one
+    paid on receipt does not, as the Buyer already has the produce."""
     terms = OrderTerms.objects.select_related("crop").get(order_id=order_id)
-    waiting = terms.is_preorder and not crop_is_ready(terms.crop_id)
+    waiting = (
+        terms.is_preorder
+        and terms.status == OrderTerms.Status.PAID
+        and not crop_is_ready(terms.crop_id)
+    )
     payout, created = Payout.objects.get_or_create(
         order_id=order_id,
         kind=Payout.Kind.FARMER,

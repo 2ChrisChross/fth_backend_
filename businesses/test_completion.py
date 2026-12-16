@@ -213,8 +213,14 @@ class CompletionTests(TripsV3TestBase):
         self.assertEqual(payout.recipient_id, self.farmer.pk)
         self.assertEqual(self.sent[0][2], "+639170000002")
 
-    def test_buyer_pickup_completes_when_the_farmer_marks_it_picked_up(self):
-        order_id = self.paid_order(delivery_choice="buyer_pickup")
+    def test_a_paid_buyer_pickup_completes_when_the_farmer_marks_it_picked_up(self):
+        # A Buyer Pickup is paid at pickup (ticket 39, payments/
+        # test_pay_at_pickup.py). One is already Paid only when it was a
+        # Delivery the Buyer switched to collecting (ticket 23).
+        order_id = self.paid_order()
+        OrderTerms.objects.filter(order_id=order_id).update(
+            fulfilment="buyer_pickup", delivery_fee=0, distance_km=None
+        )
         with self.captureOnCommitCallbacks(execute=True):
             response = self.farmer_api.post(
                 f"/api/farmers/v3/orders/{order_id}/picked-up/"

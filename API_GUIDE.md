@@ -859,11 +859,11 @@ under [`/api/movers/v3/deliveries/`](#v3-deliveries-picked-up-arrived-release).
 
 #### POST /api/farmers/v3/orders/{order_id}/picked-up/
 - **Farmer delivers:** Paid → **Picked Up** (the Farmer set off with the produce). The Buyer gets `order.picked_up`.
-- **Buyer Pickup:** the Buyer collected the produce at the Farm. The Order goes Paid → Picked Up → **Completed** in one call (Buyer Pickups have no Arrived step). Buyer and Farmer get `order.completed`. No Delivery Fee Payout is made.
+- **Buyer Pickup** (paid at pickup, ticket 39): the Buyer collected the produce at the Farm. An **Accepted** Order becomes **Picked Up** with no Payment needed; this **requests the Payment** (produce only, no Delivery Fee): `payment_requested_at` is set and the Buyer gets `order.payment_requested`. The Order becomes **Completed** when the Buyer's Payment clears (Buyer Pickups have no Arrived step). A Buyer Pickup already **Paid** (a Delivery the Buyer switched to collecting, ticket 23) goes Paid → Picked Up → **Completed** in this one call. Either way no Delivery Fee Payout is made.
 - **Auth:** Farmer JWT (Bearer)
 - **Request:** no body.
 - **Response:** `200` v3 order object.
-- **Errors:** `401`; `404` (not your Order, or a Mover carries it); `409` `{"detail": "Only a Paid Order can be marked Picked Up."}`.
+- **Errors:** `401`; `404` (not your Order, or a Mover carries it); `409` `{"detail": "Only a Paid Order can be marked Picked Up."}` (Farmer delivers); `409` `{"detail": "Only an Accepted Buyer Pickup can be marked Picked Up."}` (Buyer Pickup, for example marked twice).
 
 #### POST /api/farmers/v3/orders/{order_id}/photo-slot/
 An upload slot for the arrival photo ([File uploads](#file-uploads-cloudflare-r2), image kind). The slot is bound to this Order, this user and the exact size.
@@ -1347,10 +1347,14 @@ Cancel the buyer's own order and give the stock back to the crop. Works for V1 a
 
 In v3 a Buyer **proposes** an Order at an **Agreed Price** (which may differ
 from the Listing price). Nothing is held until the Farmer **accepts** it and
-sets the **Pickup Date**; the Buyer then has 24 hours to **pay** through GCash.
-A Paid Order is carried by the Farmer, by a Mover that chose it as an **Open
-Delivery**, or collected by the Buyer (Buyer Pickup). After it **arrives**, the
-Buyer has 24 hours to confirm it or report a problem. The Farmer's side is
+sets the **Pickup Date**. A Delivery is then paid first: the Buyer has 24
+hours to **pay** through GCash, and the Paid Order is carried by the Farmer or
+by a Mover that chose it as an **Open Delivery**. After it **arrives**, the
+Buyer has 24 hours to confirm it or report a problem. A **Buyer Pickup** is
+paid on receipt (ADR 0005, ticket 39): nothing is owed on acceptance; when the
+Farmer marks it Picked Up the Buyer is asked to pay, and the Order completes
+when that Payment clears. Delivered Orders move to paying on arrival in
+ticket 40. The Farmer's side is
 under [`/api/farmers/v3/orders/`](#get-apifarmersv3orders) and the Mover's
 under [`/api/movers/open-deliveries/`](#open-deliveries). Code:
 `businesses/orders_v3.py`, `farmers/orders_v3.py`, `businesses/completion.py`,
@@ -1359,7 +1363,8 @@ under [`/api/movers/open-deliveries/`](#open-deliveries). Code:
 through which every status change goes.
 
 All three web portals have v3 screens. The Buyer portal proposes Orders
-(with a live quote), pays, withdraws, confirms, reports problems and answers
+(with a live quote), pays (a Delivery once accepted, a Buyer Pickup once
+collected), withdraws, confirms, reports problems and answers
 the unchosen-Delivery choice. The Farmer portal accepts, declines and marks
 Orders picked up or arrived. The Mover portal has Open Deliveries and My
 deliveries. Staff browse every Order at `/dashboard/marketplace-orders/all/`.
@@ -1369,14 +1374,14 @@ deliveries. Staff browse every Order at `/dashboard/marketplace-orders/all/`.
 | Status | Set by | Meaning |
 |---|---|---|
 | `proposed` | Buyer (`POST v3/orders/`) | Waiting for the Farmer. No stock held. |
-| `accepted` | Farmer (`accept/`) | Pickup Date set, stock held (not for a Preorder), Delivery Fee fixed. Must be paid within 24 hours. |
+| `accepted` | Farmer (`accept/`) | Pickup Date set, stock held (not for a Preorder), Delivery Fee fixed. A Delivery must be paid within 24 hours; a Buyer Pickup owes nothing yet. |
 | `declined` | Farmer (`decline/`) | Ends the Order. |
 | `withdrawn` | Buyer (`withdraw/`), from `proposed` or `accepted` | Ends the Order; held stock is released. |
-| `lapsed` | System, 24 hours after acceptance without payment | Ends the Order; held stock is released. |
-| `paid` | System, when the gateway confirms the Payment | The Farmer's Payout is sent. A Mover-carried Order becomes an Open Delivery. |
-| `picked_up` | Mover or Farmer (`picked-up/`) | The produce left the Farm. A Buyer Pickup goes straight on to `completed`. |
+| `lapsed` | System, 24 hours after acceptance without payment (Deliveries only) | Ends the Order; held stock is released. |
+| `paid` | System, when the gateway confirms the Payment of an Accepted Delivery | The Farmer's Payout is sent. A Mover-carried Order becomes an Open Delivery. |
+| `picked_up` | Mover or Farmer (`picked-up/`) | The produce left the Farm. For a Buyer Pickup, the Buyer collected it and is asked to pay (`payment_requested_at`); a Paid one goes straight on to `completed`. |
 | `arrived` | Mover or Farmer (`arrived/`, with a photo) | The produce reached the Business. The Buyer has 24 hours to confirm or report a problem (`confirm_by`). |
-| `completed` | Buyer (`confirm/`), System (24 hours after arrival with no report), Staff (a reported problem), or Farmer (Buyer Pickup collected) | The Delivery Fee Payout goes to whoever carried it. |
+| `completed` | Buyer (`confirm/`), System (24 hours after arrival with no report, or a Buyer Pickup's Payment clearing), Staff (a reported problem), or Farmer (a Paid Buyer Pickup collected) | The Delivery Fee Payout goes to whoever carried it. A Buyer Pickup paid at pickup sends the Farmer's Payout now. |
 | `cancelled` | Staff (Paid, Picked Up or Arrived Orders), or the Buyer choosing a refund for an unchosen Delivery | Refunded under the cancellation rules (see [Marketplace Orders](#web-pages-dashboard-and-health-check)). |
 
 **Who carries it** (`fulfilment`, fixed when the Order is proposed):
@@ -1440,11 +1445,12 @@ returned by every v3 order endpoint for both the Buyer and the Farmer:
  "history": [{"status": "proposed", "by": "buyer", "at": "2026-12-15T02:00:00Z", "note": null},
              {"status": "accepted", "by": "farmer", "at": "2026-12-15T03:10:00Z", "note": null}]}
 ```
-- `produce_total` = `quantity_kg × agreed_price_per_kg`; `total` = `produce_total + delivery_fee` (the Payment due). `ORDERS.total_payment` holds the same total.
+- `produce_total` = `quantity_kg × agreed_price_per_kg`; `total` = `produce_total + delivery_fee` (the Payment due; for a Buyer Pickup, `produce_total` only). `ORDERS.total_payment` holds the same total.
+- `payment_requested_at` is when the Buyer was asked to pay once the produce reached them: a Buyer Pickup's Picked Up time. `null` until then, and for Orders that pay first.
 - `distance_km` and `route_attribution` are `null` and `delivery_fee` is `0` for a Buyer Pickup.
 - `confirm_by` is `arrived_at` + 24 hours while the Order is Arrived with no reported problem, else `null`. `problem_reported_at` / `problem_note` are set by `report-problem/`. The arrival photo's storage key is never returned; use the photo endpoints.
 - `mover` is `{"name": "<Mover name>", "user_id": <Mover Manager's user id>}` while a Mover holds the Order's Delivery (`fulfilment: "mover"`, chosen and not released), so the Buyer and Farmer can message them; otherwise `null`.
-- `history` lists every status change, oldest first. `by` is `buyer`, `farmer`, `mover`, `staff` or `system`. `note` holds, for example, the decline reason, `"Not paid within 24 hours"` (lapse), `"Payment fth-order-…"` (paid), `"Confirmed by the Buyer"`, `"No problem reported within 24 hours"`, `"Collected by the Buyer"` or a cancellation reason.
+- `history` lists every status change, oldest first. `by` is `buyer`, `farmer`, `mover`, `staff` or `system`. `note` holds, for example, the decline reason, `"Not paid within 24 hours"` (lapse), `"Payment fth-order-…"` (paid), `"Paid: Payment fth-order-…"` (a Buyer Pickup completed by its Payment), `"Confirmed by the Buyer"`, `"No problem reported within 24 hours"`, `"Collected by the Buyer"` or a cancellation reason.
 - **Buyer views only** (`GET v3/orders/`, `GET v3/orders/{id}/`, `confirm/`, `report-problem/`, `unchosen-choice/`) add `payment`: the Order's current Payment (pending or succeeded), or `null`:
 ```json
 {"payment_id": 9, "status": "pending", "amount": 4915.0, "currency": "PHP", "method": "gcash",
@@ -1527,12 +1533,12 @@ Withdraw a Proposed or Accepted (unpaid) Order. Held stock goes back to the Crop
 - **Errors:** 401. 404 `{"detail": "Order not found."}`. 409 `{"detail": "Only an unpaid Order can be withdrawn."}` (already declined, withdrawn, lapsed, or further on).
 
 #### POST /api/businesses/v3/orders/{order_id}/pay/
-Start **one GCash Payment** for an Accepted Order: the full `total` (produce at the Agreed Price plus the Delivery Fee). Send the Buyer to `checkout_url`; the Order becomes Paid only when the gateway confirms it through the [webhook](#payments-webhook-apipayments).
+Start **one GCash Payment** for an Accepted Delivery, or for a **Picked Up Buyer Pickup** (and only then; ticket 39): the full `total` (produce at the Agreed Price plus the Delivery Fee; produce only for a Buyer Pickup). Send the Buyer to `checkout_url`; the Order becomes Paid (a Delivery) or **Completed** (a Buyer Pickup, which also sends the Farmer's Payout) only when the gateway confirms it through the [webhook](#payments-webhook-apipayments).
 - **Auth:** Buyer JWT (Bearer)
 - **Request:** no body.
 - **Response:** **201** payment object (above) with `status: "pending"` and `checkout_url`. Calling again while that Payment is still pending returns **the same Payment with 200**; no second charge is made. After a failed Payment, calling again starts a new one.
 - **Return address:** after paying, the gateway sends the Buyer to the Buyer web dashboard with `?payment=success&order=<id>` or `?payment=failed&order=<id>`. The server's `PAYMENT_RETURN_URL` setting replaces the dashboard address (for example with a mobile deep link); the same two parameters are appended.
-- **Errors:** 401. 404 `{"detail": "Order not found."}` (not yours). 409 `{"detail": "This Order is already paid."}`; 409 `{"detail": "Only an Accepted Order can be paid."}`; 409 `{"detail": "The 24 hours to pay this Order have passed, so it has lapsed."}` (even if the lapse job hasn't run yet). 502 `{"detail": "The payment gateway refused the request."}` / `"The payment gateway is unavailable."` / `"The payment gateway gave no checkout page."` (the Payment is marked failed; try again). 503 `{"detail": "Payments are not configured."}`, or `"Live payments are switched off. …"` when a live Xendit key is set without `PAYMENTS_LIVE_MODE`. The 503 checks run before the Order is looked up.
+- **Errors:** 401. 404 `{"detail": "Order not found."}` (not yours). 409 `{"detail": "This Order is already paid."}`; 409 `{"detail": "Only an Accepted Order can be paid."}`; 409 `{"detail": "A Buyer Pickup is paid once you have collected it and the Farmer has marked it Picked Up."}`; 409 `{"detail": "The 24 hours to pay this Order have passed, so it has lapsed."}` (even if the lapse job hasn't run yet). 502 `{"detail": "The payment gateway refused the request."}` / `"The payment gateway is unavailable."` / `"The payment gateway gave no checkout page."` (the Payment is marked failed; try again). 503 `{"detail": "Payments are not configured."}`, or `"Live payments are switched off. …"` when a live Xendit key is set without `PAYMENTS_LIVE_MODE`. The 503 checks run before the Order is looked up.
 
 #### GET /api/businesses/v3/orders/{order_id}/arrival-photo/
 A short-lived (5 minute) link to the photo taken when the Order arrived.
@@ -2087,8 +2093,8 @@ Give back a chosen Delivery that is still **Paid** (not picked up). It becomes a
 Buyers pay for v3 Orders with `POST /api/businesses/v3/orders/{id}/pay/`
 ([above](#post-apibusinessesv3ordersorder_idpay)). Farm to Home collects each
 Payment and sends **Payouts** out of it: the Farmer's share (quantity ×
-Agreed Price) as soon as the Payment clears (a Preorder's once the Crop is
-Ready for Delivery), and the Delivery Fee to whoever carried the Order once it
+Agreed Price) as soon as the Payment clears (a paid-first Preorder's once the
+Crop is Ready for Delivery), and the Delivery Fee to whoever carried the Order once it
 is Completed. Payouts and refunds go to and from GCash through the same
 gateway. Code: `payments/` (`views.py`, `service.py`, `payouts.py`,
 `refunds.py`); only `payments/xendit.py` knows Xendit's formats.
@@ -2116,7 +2122,7 @@ e-wallet, Payout and refund callbacks.
 
 | Kind | Outcome | Meaning |
 |---|---|---|
-| Charge | `paid` | The Payment succeeded and the Order became **Paid** (exactly once, recorded by `system`). Buyer and Farmer get `order.paid`; the Farmer's Payout is scheduled. |
+| Charge | `paid` | The Payment succeeded. An Accepted Delivery became **Paid** (exactly once, recorded by `system`; Buyer and Farmer get `order.paid`); a Picked Up Buyer Pickup became **Completed** (exactly once, recorded by `system`; Buyer and Farmer get `order.completed`). Either way the Farmer's Payout is scheduled, once. |
 | Charge | `refund` | Money arrived for an Order that had already lapsed or been withdrawn. The Order is unchanged and the Payment is flagged `needs_refund` for Staff. |
 | Charge | `failed` | The Payment failed; the Order stays Accepted, so the Buyer can pay again or it lapses. |
 | Charge | `already` | The Payment had already succeeded. |
@@ -2294,16 +2300,17 @@ Mark every unread notification as read.
 | `delivery.assigned` | Mover Manager of the chosen Mover | `{"order_id": int}` | an order is placed with `delivery_company_id` | no |
 | `order.cancelled` | farmer, plus the Mover Manager when a Mover was assigned (v1/v2); Buyer, Farmer and any Mover holding the Delivery (v3) | `{"order_id": int}` (v3 adds `"version": 3`) | the buyer cancels a v1/v2 order; Staff cancel a v3 Order, or the Buyer takes a refund for an unchosen Delivery. The Buyer's body says what will be refunded | no |
 | `order.proposed` | Farmer who owns the Listing | `{"order_id": int, "version": 3}` | a Buyer proposes a v3 Order. Title: `New order proposal: <qty> kg of <crop>` | no |
-| `order.accepted` | Buyer | `{"order_id": int, "version": 3}` | the Farmer accepts. Body gives the Pickup Date and the total to pay within 24 hours | no |
+| `order.accepted` | Buyer | `{"order_id": int, "version": 3}` | the Farmer accepts. Body gives the Pickup Date and the total, to pay within 24 hours for a Delivery or once collected for a Buyer Pickup | no |
 | `order.declined` | Buyer | `{"order_id": int, "version": 3}` | the Farmer declines. Body includes the reason, if any | no |
 | `order.withdrawn` | Farmer | `{"order_id": int, "version": 3}` | the Buyer withdraws a Proposed or Accepted Order | no |
-| `order.lapsed` | Buyer and Farmer | `{"order_id": int, "version": 3}` | an Accepted Order is not paid within 24 hours (`process_order_deadlines`) | no |
+| `order.lapsed` | Buyer and Farmer | `{"order_id": int, "version": 3}` | an Accepted Delivery is not paid within 24 hours (`process_order_deadlines`) | no |
+| `order.payment_requested` | Buyer | `{"order_id": int, "version": 3}` | the Farmer marks a Buyer Pickup Picked Up; the body gives the amount to pay (produce only) | no |
 | `preorder.short` | Farmer | `{"crop_id": int, "order_ids": [int, ...]}` (the short Preorders) | the stock entered for a Crop does not cover its accepted Preorders; stock is set to 0 and Staff are emailed. Body lists each short Order and by how many kg | no |
 | `order.paid` | Buyer and Farmer | `{"order_id": int, "version": 3}` | the gateway confirms the Payment | no |
 | `order.picked_up` | Buyer | `{"order_id": int, "version": 3}` | the Mover or Farmer marks it Picked Up | no |
 | `order.arrived` | Buyer | `{"order_id": int, "version": 3}` | marked Arrived with a photo; confirm or report a problem within 24 hours | no |
 | `order.problem` | Farmer, and the Mover if one carried it | `{"order_id": int, "version": 3}` | the Buyer reports a problem | no |
-| `order.completed` | Buyer, Farmer, and the Mover if one carried it | `{"order_id": int, "version": 3}` | the Buyer confirms, 24 hours pass with no report, Staff complete a reported problem, or a Buyer Pickup is collected | no |
+| `order.completed` | Buyer, Farmer, and the Mover if one carried it | `{"order_id": int, "version": 3}` | the Buyer confirms, 24 hours pass with no report, Staff complete a reported problem, a Paid Buyer Pickup is collected, or a Buyer Pickup's Payment clears | no |
 | `delivery.chosen` | Buyer and Farmer | `{"order_id": int, "version": 3}` | a Mover chooses the Open Delivery (title names the Mover) | no |
 | `delivery.released` | Buyer and Farmer | `{"order_id": int, "version": 3}` | the Mover releases the Delivery, or Staff record a no-show; it is open again | no |
 | `delivery.unchosen` | Buyer and Farmer | `{"order_id": int, "version": 3}` | on the Pickup Date no Mover has chosen it (Buyer: choose a refund or Buyer Pickup), and again when the Buyer switches to Buyer Pickup | no |

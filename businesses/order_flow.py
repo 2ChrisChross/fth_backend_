@@ -1,8 +1,11 @@
 """The v3 Order flow: every change of Order Status goes through this module.
 
-Proposed -> Accepted -> Paid -> Picked Up -> Arrived -> Completed, or it ends
-Declined (Farmer), Withdrawn (Buyer, before paying), Lapsed (unpaid 24 hours
-after acceptance) or Cancelled (Staff, after Payment). See GLOSSARY.md.
+Proposed -> Accepted -> Paid -> Picked Up -> Arrived -> Completed for a
+Delivery, which still pays first. A Buyer Pickup pays on receipt (ticket 39,
+ADR 0005): Proposed -> Accepted -> Picked Up (Payment requested) -> Completed
+when the Payment clears. An Order may instead end Declined (Farmer),
+Withdrawn (Buyer, before pickup), Lapsed (a Delivery unpaid 24 hours after
+acceptance) or Cancelled (Staff). See GLOSSARY.md.
 
 Stock is held only from acceptance. A Preorder has no stock to hold until
 the Farmer enters the harvest; then it takes its quantity first (ticket 26).
@@ -492,13 +495,20 @@ def accept(farmer, order_id, pickup_date):
             "delivery_fee",
         ]
     )
+    if terms.fulfilment == OrderTerms.Fulfilment.BUYER_PICKUP:
+        # Paid on receipt (ticket 39): nothing is owed until it is collected.
+        to_pay = (
+            f"Collect it at the Farm; you pay ₱{payment_total(terms)} once you "
+            "have collected it."
+        )
+    else:
+        to_pay = f"Pay ₱{payment_total(terms)} within 24 hours to keep it."
     _notify(
         terms.order.buyer,
         Kind.ORDER_ACCEPTED,
         f"Order #{terms.order_id} accepted",
         f"The Farmer accepted your order of {terms.quantity_kg} kg of "
-        f"{crop_label(terms)}; pickup on {pickup_date:%Y-%m-%d}. "
-        f"Pay ₱{payment_total(terms)} within 24 hours to keep it.",
+        f"{crop_label(terms)}; pickup on {pickup_date:%Y-%m-%d}. {to_pay}",
         terms,
     )
     return terms
@@ -558,6 +568,14 @@ def check_payable(terms, now=None):
     now = now or timezone.now()
     if terms.status == Status.PAID:
         raise OrderFlowError("This Order is already paid.")
+    if terms.fulfilment == OrderTerms.Fulfilment.BUYER_PICKUP:
+        # Paid on receipt (ticket 39): only once the Buyer has collected it.
+        if terms.status != Status.PICKED_UP:
+            raise OrderFlowError(
+                "A Buyer Pickup is paid once you have collected it and the "
+                "Farmer has marked it Picked Up."
+            )
+        return
     if terms.status != Status.ACCEPTED:
         raise OrderFlowError("Only an Accepted Order can be paid.")
     if payment_due_by(terms) <= now:
@@ -568,15 +586,25 @@ def check_payable(terms, now=None):
 
 @transaction.atomic
 def mark_paid(order_id, payment_reference):
-    """The gateway confirmed the Payment: Accepted becomes Paid, exactly once.
+    """The gateway confirmed the Payment, exactly once per Order.
 
-    Returns True if the Order became Paid, False if it already was. Raises
+    A Picked Up Buyer Pickup is paid on receipt (ticket 39): it becomes
+    Completed. A Delivery still pays first: Accepted becomes Paid.
+
+    Returns True if the Order changed, False if it was already Paid. Raises
     OrderFlowError if the Order can no longer be paid (it lapsed or was
     withdrawn first); the caller flags the money for a refund.
     """
     terms = locked_terms(order_id)
     if terms.status == Status.PAID:
         return False
+    if terms.fulfilment == OrderTerms.Fulfilment.BUYER_PICKUP:
+        if terms.status != Status.PICKED_UP:
+            raise OrderFlowError(f"Order is {terms.get_status_display()}, not payable.")
+        from .completion import complete  # completion builds on this module
+
+        complete(terms, None, Role.SYSTEM, f"Paid: Payment {payment_reference}")
+        return True
     if terms.status != Status.ACCEPTED:
         raise OrderFlowError(f"Order is {terms.get_status_display()}, not payable.")
     record(terms, Status.PAID, None, Role.SYSTEM, f"Payment {payment_reference}")
@@ -644,7 +672,10 @@ def mark_arrived(order_id, by, role, photo_key, **filters):
 
 
 def payment_total(terms):
-    """What the Buyer pays: produce at the Agreed Price plus the Delivery Fee."""
+    """What the Buyer pays: produce at the Agreed Price plus the Delivery Fee.
+    A Buyer Pickup has no Delivery Fee, so it pays for the produce only."""
+    if terms.fulfilment == OrderTerms.Fulfilment.BUYER_PICKUP:
+        return produce_total(terms)
     return produce_total(terms) + terms.delivery_fee
 
 
@@ -666,25 +697,24 @@ def fix_delivery_fee(terms):
 def lapse_due_orders(now=None):
     """Lapse every Accepted Order still unpaid PAYMENT_WINDOW after acceptance.
 
-    Each Order is handled in its own transaction and locked with SKIP LOCKED,
-    so two runs at once never lapse (or release stock for) the same Order
-    twice. Returns the number of Orders lapsed.
+    A Buyer Pickup owes nothing until it is collected (ticket 39), so it never
+    lapses unpaid. Each Order is handled in its own transaction and locked
+    with SKIP LOCKED, so two runs at once never lapse (or release stock for)
+    the same Order twice. Returns the number of Orders lapsed.
     """
     now = now or timezone.now()
-    due = OrderTerms.objects.filter(
-        status=Status.ACCEPTED, accepted_at__lte=now - PAYMENT_WINDOW
-    ).values_list("order_id", flat=True)
+    due_filter = {"status": Status.ACCEPTED, "accepted_at__lte": now - PAYMENT_WINDOW}
+    pays_first = OrderTerms.objects.exclude(
+        fulfilment=OrderTerms.Fulfilment.BUYER_PICKUP
+    )
+    due = pays_first.filter(**due_filter).values_list("order_id", flat=True)
     lapsed = 0
     for order_id in list(due):
         with transaction.atomic():
             terms = (
-                OrderTerms.objects.select_for_update(of=("self",), skip_locked=True)
+                pays_first.select_for_update(of=("self",), skip_locked=True)
                 .select_related("crop__crop_type", "listing", "order__buyer", "farmer")
-                .filter(
-                    order_id=order_id,
-                    status=Status.ACCEPTED,
-                    accepted_at__lte=now - PAYMENT_WINDOW,
-                )
+                .filter(order_id=order_id, **due_filter)
                 .first()
             )
             if terms is None:
@@ -750,6 +780,7 @@ def terms_data(terms):
         "picked_up_at": terms.picked_up_at,
         "arrived_at": terms.arrived_at,
         "has_arrival_photo": bool(terms.arrival_photo_key),
+        "payment_requested_at": terms.payment_requested_at,
         "confirm_by": (
             terms.arrived_at + CONFIRM_WINDOW
             if terms.status == Status.ARRIVED and not terms.problem_reported_at
