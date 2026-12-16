@@ -1,8 +1,8 @@
 """The photo taken when a v3 Order arrives at the Business (ticket 21).
 
-The carrier (Mover or Farmer) asks for an upload slot, uploads the image
+Whoever carries the Order (Mover or Farmer) asks for an upload slot, uploads the image
 straight to private storage, then sends the slot's token with "Arrived". The
-Buyer, Farmer and carrier can view it through short-lived links.
+Buyer, the Farmer and whoever carried it can view it through short-lived links.
 """
 
 import logging

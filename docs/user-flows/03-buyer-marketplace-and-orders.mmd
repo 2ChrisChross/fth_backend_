@@ -36,7 +36,7 @@ flowchart TD
 
     FARMER_CARRIES & MOVER_TRIP --> ARRIVED["Order ARRIVED<br/>view the arrival photo"]
     ARRIVED --> CHECK{"Within 24 hours"}
-    CHECK -->|"Confirm it arrived well"| COMPLETED(["COMPLETED: carrier is paid"])
+    CHECK -->|"Confirm it arrived well"| COMPLETED(["COMPLETED: whoever carried it is paid"])
     CHECK -->|"Do nothing"| AUTO["Completes by itself after 24 hours"] --> COMPLETED
     CHECK -->|"Report a problem with a note"| PROBLEM["Waits for Staff"]
     PROBLEM -->|"Staff complete it"| COMPLETED

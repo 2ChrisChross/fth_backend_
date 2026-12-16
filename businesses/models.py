@@ -156,11 +156,11 @@ class OrderTerms(models.Model):
     completed_at = models.DateTimeField(null=True, blank=True)
     problem_reported_at = models.DateTimeField(null=True, blank=True)
     problem_note = models.CharField(max_length=1000, blank=True)
-    # Unclaimed Open Deliveries (ticket 23): when Staff were last alerted
+    # Open Deliveries no Mover chose (ticket 23): when Staff were last alerted
     # that nobody chose it for 48 hours, and when the Buyer was offered a
     # refund or Buyer Pickup on the Pickup Date.
-    unclaimed_alerted_at = models.DateTimeField(null=True, blank=True)
-    unclaimed_offered_at = models.DateTimeField(null=True, blank=True)
+    unchosen_alerted_at = models.DateTimeField(null=True, blank=True)
+    unchosen_offered_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         db_table = "ORDER_TERMS"

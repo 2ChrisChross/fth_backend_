@@ -42,7 +42,7 @@
             if (!deadline || now < deadline.getTime()) actions.push("pay");
             actions.push("withdraw");
         }
-        if (order.status === "paid" && order.unclaimed_choice_open) actions.push("unclaimed");
+        if (order.status === "paid" && order.unchosen_choice_open) actions.push("unchosen");
         if (order.status === "arrived" && order.confirm_by && !order.problem_reported_at && now < time(order.confirm_by)) {
             actions.push("confirm", "report");
         }
@@ -92,7 +92,7 @@
         case "paid":
             if (order.fulfilment === "buyer_pickup") return buyer ? `Collect the produce at the Farm on ${order.pickup_date}.` : `The Buyer collects on ${order.pickup_date}. Mark it collected when they come.`;
             if (order.fulfilment === "farmer_delivers") return buyer ? `The Farmer delivers on ${order.pickup_date}.` : `Deliver on ${order.pickup_date}. Mark it picked up when you set off.`;
-            if (order.unclaimed_choice_open) return "No Mover chose this delivery. Choose a full refund, or collect it yourself and get the Delivery Fee back.";
+            if (order.unchosen_choice_open) return "No Mover chose this delivery. Choose a full refund, or collect it yourself and get the Delivery Fee back.";
             return order.mover ? `${order.mover.name} will carry it on ${order.pickup_date}.` : `Waiting for a Mover to choose this delivery (Pickup Date ${order.pickup_date}).`;
         case "picked_up":
             return order.fulfilment === "farmer_delivers" && !buyer ? "Mark it arrived with a photo at the business." : "On the way.";

@@ -207,11 +207,12 @@ described below and bring you back to the Order.
 
 After an Order arrives, the Buyer has 24 hours to confirm it or report a
 problem; Orders with no report complete by themselves. Orders with a reported
-problem wait here, with the Buyer, Farmer, carrier, times, the Buyer's note
+problem wait here, with the Buyer, the Farmer, whoever carried the Order,
+times, the Buyer's note
 and a link to the arrival photo. Talk with the parties, then either:
 
 - press **Complete order** (with an optional note): the Order is Completed and
-  the carrier is paid its Delivery Fee. Audited as
+  whoever carried it is paid the Delivery Fee. Audited as
   `ORDER_COMPLETED_BY_STAFF`; or
 - cancel it (next section).
 
@@ -254,13 +255,13 @@ What Farmers must give back for Orders cancelled after their Payout went out,
 with the outstanding total. Nothing needs doing: each amount is deducted from
 the Farmer's next Payouts, oldest first, until settled.
 
-### Open Deliveries unclaimed for 48 hours
+### Open Deliveries no Mover has chosen for 48 hours
 
 Paid Deliveries no Mover has chosen for 48 hours (counted from payment, or
 from the last time a Mover released one). `process_order_deadlines` also
 emails the addresses in `STAFF_ALERT_EMAILS` once per Delivery (again only
-if it is released and unclaimed for another 48 hours). Try to find a Mover.
-If it is still unclaimed on its Pickup Date, the Buyer is asked to choose a
+if it is released and unchosen for another 48 hours). Try to find a Mover.
+If it is still unchosen on its Pickup Date, the Buyer is asked to choose a
 full refund or to collect it themselves with the Delivery Fee refunded; no
 Staff action is needed for that.
 
@@ -300,7 +301,7 @@ picked up).
 - Set `XENDIT_SECRET_KEY` (a test key) and `XENDIT_CALLBACK_TOKEN`, register
   the webhook `https://<host>/api/payments/xendit/webhook/` in Xendit, and
   leave `PAYMENTS_LIVE_MODE` off until real payments are allowed. Optionally
-  set `STAFF_ALERT_EMAILS` for unclaimed-Delivery alerts.
+  set `STAFF_ALERT_EMAILS` for unchosen-Delivery alerts.
 - Grant the Payout Numbers, Payouts and Marketplace Orders permissions to the
   staff who need them.
 - Run the test suite and lint before deployment:

@@ -28,7 +28,7 @@ from .orders_v3 import (
     OrderV3ConfirmView,
     OrderV3DetailView,
     OrderV3ReportProblemView,
-    OrderV3UnclaimedChoiceView,
+    OrderV3UnchosenChoiceView,
     OrderV3WithdrawView,
 )
 from .views import register, verify_code
@@ -108,9 +108,9 @@ urlpatterns = [
         name="v3_order_report_problem",
     ),
     path(
-        "v3/orders/<int:order_id>/unclaimed-choice/",
-        OrderV3UnclaimedChoiceView.as_view(),
-        name="v3_order_unclaimed_choice",
+        "v3/orders/<int:order_id>/unchosen-choice/",
+        OrderV3UnchosenChoiceView.as_view(),
+        name="v3_order_unchosen_choice",
     ),
 ]
 

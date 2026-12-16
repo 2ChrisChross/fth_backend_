@@ -1,11 +1,11 @@
-"""Releases, Strikes and unclaimed Deliveries (ticket 23).
+"""Releases, Strikes and unchosen Deliveries (ticket 23).
 
 - A Mover may release a Delivery they chose while it is still Paid (not yet
   picked up). It becomes an Open Delivery again. Releasing it less than 24
   hours before the Pickup Date gives the Mover a Strike.
 - Staff record a no-show Strike, which also reopens the Delivery.
 - An Open Delivery nobody has chosen for 48 hours is flagged to Staff.
-- On its Pickup Date, the Buyer of a still-unclaimed Delivery is offered a full
+- On its Pickup Date, the Buyer of a still-unchosen Delivery is offered a full
   refund, or switching to Buyer Pickup with the Delivery Fee refunded.
 """
 
@@ -42,7 +42,7 @@ Status = OrderTerms.Status
 # Releasing closer than this to the Pickup Date earns a Strike.
 LATE_RELEASE = timedelta(hours=24)
 # Staff hear about an Open Delivery nobody has chosen for this long.
-UNCLAIMED_ALERT = timedelta(hours=48)
+UNCHOSEN_ALERT = timedelta(hours=48)
 REFUND, BUYER_PICKUP = "refund", "buyer_pickup"
 
 
@@ -79,7 +79,7 @@ def _release(terms, delivery, reason=None, note="", staff_user=None):
     return strike
 
 
-def is_claimed(order_id):
+def is_chosen(order_id):
     return Delivery.objects.filter(order_id=order_id, released_at__isnull=True).exists()
 
 
@@ -150,30 +150,30 @@ def with_open_since(queryset):
     ).annotate(open_since=Greatest("paid_at", Coalesce("last_released_at", "paid_at")))
 
 
-def long_unclaimed(now=None):
+def long_unchosen(now=None):
     """Open Deliveries nobody has chosen for 48 hours, oldest first."""
     now = now or timezone.now()
     return (
         with_open_since(open_deliveries())
-        .filter(open_since__lte=now - UNCLAIMED_ALERT)
+        .filter(open_since__lte=now - UNCHOSEN_ALERT)
         .order_by("open_since")
     )
 
 
-def alert_unclaimed(now=None):
+def alert_unchosen(now=None):
     """Email Staff once about each Open Delivery that became 48 hours old
     (again, if a Mover released it since the last alert)."""
     now = now or timezone.now()
     due = [
         terms
-        for terms in long_unclaimed(now)
-        if terms.unclaimed_alerted_at is None
-        or terms.unclaimed_alerted_at < terms.open_since
+        for terms in long_unchosen(now)
+        if terms.unchosen_alerted_at is None
+        or terms.unchosen_alerted_at < terms.open_since
     ]
     if not due:
         return 0
     OrderTerms.objects.filter(order_id__in=[t.order_id for t in due]).update(
-        unclaimed_alerted_at=now
+        unchosen_alerted_at=now
     )
     recipients = getattr(settings, "STAFF_ALERT_EMAILS", [])
     if recipients:
@@ -184,7 +184,7 @@ def alert_unclaimed(now=None):
         ]
         try:
             send_mail(
-                f"{len(due)} Open Deliveries unclaimed for 48 hours",
+                f"{len(due)} Open Deliveries no Mover has chosen for 48 hours",
                 "No Mover has chosen these Paid Deliveries:\n\n"
                 + "\n".join(lines)
                 + "\n\nSee Marketplace Orders on the Staff dashboard.",
@@ -192,32 +192,32 @@ def alert_unclaimed(now=None):
                 recipients,
             )
         except Exception:
-            logger.exception("Could not email Staff about unclaimed Deliveries")
+            logger.exception("Could not email Staff about unchosen Deliveries")
     return len(due)
 
 
-def offer_unclaimed_choice(now=None):
-    """On the Pickup Date, offer the Buyer of each unclaimed Delivery a full
+def offer_unchosen_choice(now=None):
+    """On the Pickup Date, offer the Buyer of each unchosen Delivery a full
     refund or Buyer Pickup. Each Order is offered once."""
     now = now or timezone.now()
     due = open_deliveries().filter(
-        pickup_date__lte=timezone.localdate(now), unclaimed_offered_at__isnull=True
+        pickup_date__lte=timezone.localdate(now), unchosen_offered_at__isnull=True
     )
     offered = 0
     for order_id in list(due.values_list("order_id", flat=True)):
         with transaction.atomic():
             try:
-                terms = locked_terms(order_id, unclaimed_offered_at__isnull=True)
+                terms = locked_terms(order_id, unchosen_offered_at__isnull=True)
             except OrderFlowError:
                 continue
-            if terms.status != Status.PAID or is_claimed(order_id):
+            if terms.status != Status.PAID or is_chosen(order_id):
                 continue
-            terms.unclaimed_offered_at = now
-            terms.save(update_fields=["unclaimed_offered_at"])
+            terms.unchosen_offered_at = now
+            terms.save(update_fields=["unchosen_offered_at"])
             title = f"No Mover for Order #{terms.order_id}"
             _notify(
                 terms.order.buyer,
-                Kind.DELIVERY_UNCLAIMED,
+                Kind.DELIVERY_UNCHOSEN,
                 title,
                 f"No Mover has chosen the delivery of {terms.quantity_kg} kg of "
                 f"{crop_label(terms)}. Choose a full refund, or collect it from "
@@ -227,7 +227,7 @@ def offer_unclaimed_choice(now=None):
             )
             _notify(
                 terms.farmer,
-                Kind.DELIVERY_UNCLAIMED,
+                Kind.DELIVERY_UNCHOSEN,
                 title,
                 "No Mover has chosen this delivery. The Buyer will choose a "
                 "refund or collect it from the Farm.",
@@ -238,21 +238,21 @@ def offer_unclaimed_choice(now=None):
 
 
 @transaction.atomic
-def choose_after_unclaimed(buyer, order_id, choice):
+def choose_after_unchosen(buyer, order_id, choice):
     """The Buyer's answer to the Pickup Date offer."""
     terms = locked_terms(order_id, order__buyer=buyer)
     if (
         terms.status != Status.PAID
         or terms.fulfilment != OrderTerms.Fulfilment.MOVER
-        or terms.unclaimed_offered_at is None
+        or terms.unchosen_offered_at is None
     ):
         raise OrderFlowError("This Order has no refund or Buyer Pickup choice.")
-    if is_claimed(order_id):
+    if is_chosen(order_id):
         raise OrderFlowError("A Mover has since chosen this Delivery.")
     if choice == REFUND:
         cancel(
             order_id,
-            Requester.UNCLAIMED,
+            Requester.UNCHOSEN,
             "No Mover chose the Delivery; the Buyer chose a full refund",
             by=buyer,
             role=OrderStatusChange.Role.BUYER,
@@ -271,7 +271,7 @@ def choose_after_unclaimed(buyer, order_id, choice):
     title = f"Order #{order_id} is now a Buyer Pickup"
     _notify(
         terms.farmer,
-        Kind.DELIVERY_UNCLAIMED,
+        Kind.DELIVERY_UNCHOSEN,
         title,
         f"The Buyer will collect the {terms.quantity_kg} kg of {crop_label(terms)} "
         "from the Farm. Mark it Picked Up when they do.",
@@ -279,7 +279,7 @@ def choose_after_unclaimed(buyer, order_id, choice):
     )
     _notify(
         buyer,
-        Kind.DELIVERY_UNCLAIMED,
+        Kind.DELIVERY_UNCHOSEN,
         title,
         f"Collect it from the Farm. The ₱{fee} Delivery Fee will be refunded.",
         terms,

@@ -99,7 +99,7 @@ class DataQualityDatabaseTests(TestCase):
         BulkBuyer.objects.create(user=cls.buyer, address=address, business_name="B")
         cls.company = Mover.objects.create(
             user=cls.manager,
-            mover_name="Carrier",
+            mover_name="Haulers",
             contact_phone="1",
             contact_email="c@example.com",
         )

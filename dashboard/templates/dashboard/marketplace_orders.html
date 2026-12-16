@@ -6,7 +6,7 @@
 <p><a href="{% url 'dashboard_marketplace_order_list' %}">Browse all Marketplace Orders &rarr;</a> Search every Order, open one for its full history and money, and act on it there.</p>
 
 <h2>Reported problems</h2>
-<p>When an Order arrives, the Buyer has 24 hours to confirm it or report a problem. Arrived Orders with no report complete by themselves. Orders with a reported problem wait here: review the Buyer's note and the arrival photo, talk with the parties, then complete the Order (the carrier is paid its Delivery Fee) or cancel it below.</p>
+<p>When an Order arrives, the Buyer has 24 hours to confirm it or report a problem. Arrived Orders with no report complete by themselves. Orders with a reported problem wait here: review the Buyer's note and the arrival photo, talk with the parties, then complete the Order (whoever carried it is paid the Delivery Fee) or cancel it below.</p>
 <table>
     <thead><tr><th>Order</th><th>Produce</th><th>Buyer</th><th>Farmer</th><th>Carried by</th><th>Arrived</th><th>Reported</th><th>Buyer's note</th><th>Photo</th><th>Action</th></tr></thead>
     <tbody>
@@ -16,7 +16,7 @@
             <td>{{ row.terms.quantity_kg }} kg of {{ row.crop }}</td>
             <td>{{ row.terms.order.buyer.username }}</td>
             <td>{{ row.terms.farmer.username }}</td>
-            <td>{{ row.carrier.username|default:"-" }} ({{ row.terms.get_fulfilment_display }})</td>
+            <td>{{ row.carried_by.username|default:"-" }} ({{ row.terms.get_fulfilment_display }})</td>
             <td>{{ row.terms.arrived_at|date:"Y-m-d H:i" }}</td>
             <td>{{ row.terms.problem_reported_at|date:"Y-m-d H:i" }}</td>
             <td>{{ row.terms.problem_note }}</td>
@@ -94,13 +94,13 @@
     </tbody>
 </table>
 
-<h2>Open Deliveries unclaimed for 48 hours</h2>
-<p>Paid Deliveries no Mover has chosen for 48 hours (since payment, or since a Mover released them). If one is still unclaimed on its Pickup Date, the Buyer is asked to choose a full refund or to collect it themselves with the Delivery Fee refunded.</p>
+<h2>Open Deliveries no Mover has chosen for 48 hours</h2>
+<p>Paid Deliveries no Mover has chosen for 48 hours (since payment, or since a Mover released them). If one is still unchosen on its Pickup Date, the Buyer is asked to choose a full refund or to collect it themselves with the Delivery Fee refunded.</p>
 <table>
     <thead><tr><th>Order</th><th>Produce</th><th>Buyer</th><th>Farmer</th><th>Pickup Date</th><th>Open since</th><th>Buyer asked</th></tr></thead>
     <tbody>
-    {% for row in unclaimed %}
-        <tr><td><a href="{% url 'dashboard_marketplace_order_detail' row.terms.order_id %}">#{{ row.terms.order_id }}</a></td><td>{{ row.terms.quantity_kg }} kg of {{ row.crop }}</td><td>{{ row.terms.order.buyer.username }}</td><td>{{ row.terms.farmer.username }}</td><td>{{ row.terms.pickup_date }}</td><td>{{ row.terms.open_since|date:"Y-m-d H:i" }}</td><td>{{ row.terms.unclaimed_offered_at|date:"Y-m-d H:i"|default:"Not yet" }}</td></tr>
+    {% for row in unchosen %}
+        <tr><td><a href="{% url 'dashboard_marketplace_order_detail' row.terms.order_id %}">#{{ row.terms.order_id }}</a></td><td>{{ row.terms.quantity_kg }} kg of {{ row.crop }}</td><td>{{ row.terms.order.buyer.username }}</td><td>{{ row.terms.farmer.username }}</td><td>{{ row.terms.pickup_date }}</td><td>{{ row.terms.open_since|date:"Y-m-d H:i" }}</td><td>{{ row.terms.unchosen_offered_at|date:"Y-m-d H:i"|default:"Not yet" }}</td></tr>
     {% empty %}
         <tr><td colspan="7">None.</td></tr>
     {% endfor %}

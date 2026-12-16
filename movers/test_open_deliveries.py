@@ -92,6 +92,8 @@ class OpenDeliveryTests(OrderFlowTestBase):
         won = self.choose(self.haul_api, order_id)
         self.assertEqual(won.status_code, 201, won.data)
         self.assertEqual(won.data["status"], "paid")
+        self.assertIsNotNone(won.data["chosen_at"])
+        self.assertNotIn("claimed_at", won.data)
         self.assertEqual(won.data["pickup_address"]["street_address"], "Farm road")
         self.assertEqual(won.data["dropoff_address"]["street_address"], "Market")
         lost = self.choose(self.rival_api, order_id)
@@ -109,7 +111,7 @@ class OpenDeliveryTests(OrderFlowTestBase):
         order_id = self.order()
         self.choose(self.haul_api, order_id)
         for user in (self.buyer, self.farmer):
-            note = Notification.objects.get(user=user, kind="delivery.claimed")
+            note = Notification.objects.get(user=user, kind="delivery.chosen")
             self.assertIn("Haul Co", note.title)
             self.assertEqual(note.data["order_id"], order_id)
 
@@ -124,7 +126,7 @@ class OpenDeliveryTests(OrderFlowTestBase):
             self.buyer_api.get("/api/movers/open-deliveries/").status_code, 401
         )
 
-    def test_the_database_allows_one_active_claim_per_order(self):
+    def test_the_database_allows_one_active_delivery_per_order(self):
         order_id = self.order()
         Delivery.objects.create(order_id=order_id, mover=self.haul)
         with self.assertRaises(IntegrityError), transaction.atomic():

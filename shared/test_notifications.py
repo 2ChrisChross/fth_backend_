@@ -68,9 +68,9 @@ class NotificationTests(TestCase):
         )
         cls.company = Mover.objects.create(
             user=cls.manager,
-            mover_name="Carrier",
+            mover_name="Haulers",
             contact_phone="123",
-            contact_email="carrier@example.com",
+            contact_email="haulers@example.com",
         )
         farm = Farm.objects.create(user=cls.farmer, address=pickup)
         cls.crop = Crop.objects.create(farm=farm, available_stock_kg=Decimal("100"))
@@ -152,7 +152,7 @@ class NotificationTests(TestCase):
         ):
             notify(self.manager, Kind.ACCOUNT_APPROVED, "Approved", email=True)
         # Mover Managers fall back to the company contact email.
-        self.assertEqual(mail.outbox[0].to, ["carrier@example.com"])
+        self.assertEqual(mail.outbox[0].to, ["haulers@example.com"])
 
     # API
 
@@ -279,6 +279,33 @@ class NotificationTests(TestCase):
         self.assertEqual(notification.kind, Kind.ACCOUNT_REJECTED)
         self.assertIn("Blurry permit", notification.body)
         self.assertEqual(mail.outbox[0].to, ["app@example.com"])
+
+    def test_stored_delivery_kinds_take_the_glossary_words(self):
+        """Ticket 32: notifications stored under the old kinds still show up,
+        under the new ones, after the migration (and go back on reversal)."""
+        from importlib import import_module
+
+        from django.apps import apps
+
+        migration = import_module("shared.migrations.0024_delivery_chosen_kinds")
+        stored = ["delivery.claimed", "delivery.unclaimed", "delivery.released"]
+        for kind in stored:
+            Notification.objects.create(user=self.buyer, kind=kind, title=kind)
+
+        def kinds():
+            return {n.title: n.kind for n in Notification.objects.all()}
+
+        migration.forwards(apps, None)
+        self.assertEqual(
+            kinds(),
+            {
+                "delivery.claimed": "delivery.chosen",
+                "delivery.unclaimed": "delivery.unchosen",
+                "delivery.released": "delivery.released",
+            },
+        )
+        migration.backwards(apps, None)
+        self.assertEqual(kinds(), {kind: kind for kind in stored})
 
 
 class NotificationWidgetTests(SimpleTestCase):
