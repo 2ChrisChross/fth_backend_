@@ -22,6 +22,7 @@ from django.db.models.functions import Coalesce, Greatest
 from django.utils import timezone
 
 from businesses.models import OrderStatusChange, OrderTerms
+from businesses.order_audit import BY_BUYER, audit_order_ended
 from businesses.order_flow import (
     CANCEL,
     OrderFlowError,
@@ -231,10 +232,11 @@ def offer_unchosen_choice(now=None):
 
 
 @transaction.atomic
-def choose_after_unchosen(buyer, order_id, choice):
+def choose_after_unchosen(buyer, order_id, choice, request=None):
     """The Buyer's answer to the Pickup Date offer (ticket 45). Nothing has
     been paid (ADR 0005), so neither choice moves any money, and cancelling
-    gives no Strike: it isn't the Buyer's fault that no Mover came."""
+    gives no Strike: it isn't the Buyer's fault that no Mover came. Either
+    choice is audited as the Buyer's doing (ticket 37)."""
     terms = locked_terms(order_id, order__buyer=buyer)
     if (
         terms.status != Status.ACCEPTED
@@ -245,12 +247,13 @@ def choose_after_unchosen(buyer, order_id, choice):
     if is_chosen(order_id):
         raise OrderFlowError("A Mover has since chosen this Delivery.")
     if choice == CANCEL:
-        _cancel_unchosen(terms, buyer)
+        _cancel_unchosen(terms, buyer, request)
     else:
-        _switch_to_buyer_pickup(terms, buyer)
+        _switch_to_buyer_pickup(terms, buyer, request)
 
 
-def _cancel_unchosen(terms, buyer):
+def _cancel_unchosen(terms, buyer, request=None):
+    before = terms.status
     release_stock(terms)
     record(
         terms,
@@ -260,6 +263,14 @@ def _cancel_unchosen(terms, buyer):
         "No Mover chose the Delivery; the Buyer cancelled it",
     )
     terms.save(update_fields=["status", "stock_held"])
+    audit_order_ended(
+        terms,
+        "ORDER_CANCELLED_BY_BUYER",
+        before,
+        BY_BUYER,
+        request=request,
+        reason="No Mover chose the Delivery",
+    )
     title = f"Order #{terms.order_id} cancelled"
     body = (
         f"The order of {terms.quantity_kg} kg of {crop_label(terms)} was "
@@ -275,12 +286,27 @@ def _cancel_unchosen(terms, buyer):
     notify_order(terms.farmer, Kind.ORDER_CANCELLED, title, body, terms)
 
 
-def _switch_to_buyer_pickup(terms, buyer):
-    fee = terms.delivery_fee
+def _switch_to_buyer_pickup(terms, buyer, request=None):
+    fee, fulfilment = terms.delivery_fee, terms.fulfilment
     terms.fulfilment = OrderTerms.Fulfilment.BUYER_PICKUP
     terms.delivery_fee = 0
     terms.distance_km = None
     terms.save(update_fields=["fulfilment", "delivery_fee", "distance_km"])
+    log_staff_audit_change(
+        staff_user=None,
+        user=buyer,
+        action_type="ORDER_SWITCHED_TO_BUYER_PICKUP",
+        target_table="ORDER_TERMS",
+        target_id=terms.order_id,
+        old_values={"fulfilment": fulfilment, "delivery_fee": str(fee)},
+        new_values={
+            "fulfilment": terms.fulfilment,
+            "delivery_fee": "0.00",
+            "caused_by": BY_BUYER,
+            "reason": "No Mover chose the Delivery",
+        },
+        request=request,
+    )
     Order.objects.filter(pk=terms.order_id).update(total_payment=payment_total(terms))
     title = f"Order #{terms.order_id} is now a Buyer Pickup"
     notify_order(

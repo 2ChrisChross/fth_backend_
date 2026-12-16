@@ -702,7 +702,8 @@ field).
   Accepted and releases held stock and any Delivery a Mover chose (leaving its
   Trip). Each notifies the other party, and the Mover if there was one.
   Withdrawing an Accepted Order less than 24 hours before the start of its
-  Pickup Date gives the Buyer a Strike (ticket 42, below).
+  Pickup Date gives the Buyer a Strike (ticket 42, below). A withdrawal is
+  audited `ORDER_WITHDRAWN_BY_BUYER` (ticket 37, §16).
 - **Buyer Pickup, paid at pickup** (ticket 39, the first slice of ADR 0005):
   nothing is owed on acceptance. `completion.collect_buyer_pickup()` (the
   Farmer's `picked-up/`) moves an Accepted Buyer Pickup to Picked Up, sets
@@ -765,7 +766,8 @@ field).
   the Buyer and Farmer `order.lapsed`. Each Order is locked and re-checked in
   its own transaction, so it lapses, and gives its Strike, once. A Delivery
   the Buyer switched to Buyer Pickup (§11) lapses the same way. Nothing was
-  paid, so no money moves.
+  paid, so no money moves. Each lapse is audited `ORDER_LAPSED`, caused by
+  `system` (ticket 37, §16).
 
 **Preorders.** `is_preorder_listing()` is true when the Crop has no stock but
 the calendar has `expected_quantity_kg` > 0 and both harvesting dates.
@@ -995,14 +997,19 @@ Order's page (`payments.service.mark_sorted`, locked, audited
     `order.cancelled` (the Buyer's says "Nothing was paid, so nothing is
     owed", and whether Staff recorded a Strike; a Mover who already picked it
     up is told no Delivery Fee is paid). Staff cancellations are audited as
-    `ORDER_CANCELLED_BY_STAFF` (who asked, `strike`, reason).
+    `ORDER_CANCELLED_BY_STAFF` (the Staff member, who asked, `strike`,
+    reason), every time, whoever calls `cancel()` (ticket 37).
 
 ### Lock order
 
 To avoid deadlocks, code that changes an Order locks rows in one order:
-**the `ORDER_TERMS` row first**, then the `PAYMENTS` row, the `DELIVERIES` row,
-and the `DELIVERY_TRIPS` row (`advance_trip`). Starting a Payment and the
-charge webhook both lock the Order, then the Payment. Creating a Trip locks
+**the `ORDER_TERMS` row first**, then the `PAYMENTS` row, the `CROPS` row
+(stock), the `DELIVERIES` row, and the `DELIVERY_TRIPS` row (`advance_trip`).
+Starting a Payment and the charge webhook both lock the Order, then the
+Payment. Cancelling (`cancellation.cancel()`) follows the whole order: the
+Order, its cleared Payments (flagged), its Crop, its Delivery, then the Trip
+it leaves; `businesses/test_order_endings_audited.py` checks it (ticket 37).
+Withdrawing takes the same order without Payments. Creating a Trip locks
 the Driver, then the Vehicle, then the Deliveries, and does not lock Orders.
 The scheduled Pickup Date offer (`offer_unchosen_choice`) and the lapse of
 uncollected Buyer Pickups (`lapse_uncollected_pickups`) lock one Order per
@@ -1142,7 +1149,9 @@ migrations keep the words `claim` and `unclaimed`.
   Deliveries; `cancel` makes it Cancelled (role `buyer`) and returns its
   stock, free and with no Strike since it isn't the Buyer's fault. It does
   not go through `cancellation.cancel()`. Nothing was paid, so neither moves
-  any money. Either is refused once a Mover has chosen it. If the Buyer never
+  any money. Both are audited as the Buyer's doing (ticket 37):
+  `ORDER_CANCELLED_BY_BUYER` and `ORDER_SWITCHED_TO_BUYER_PICKUP` (old and
+  new fulfilment and Delivery Fee). Either is refused once a Mover has chosen it. If the Buyer never
   answers, the Order stays Accepted and listed for Staff.
 - `VEHICLE_STATUS_HISTORY` exists in the schema but nothing writes to it.
   Routing and partial delivery are not implemented.
@@ -1438,6 +1447,21 @@ checks every action again.
   `ORDER_CLOSED_UNPAID_BY_STAFF`, `PAYMENT_SORTED_BY_STAFF` and
   `MOVER_NO_SHOW_STRIKE` (older rows may say `REFUND_RETRIED`, from before
   ticket 47).
+- **Every early end of an Order is audited** (ticket 37,
+  [businesses/order_audit.py](../businesses/order_audit.py)
+  `audit_order_ended`): target `ORDER_TERMS` and the Order's id, `user` the
+  Buyer, old and new status, and `caused_by` naming who or what caused it
+  (`staff`, with `staff_user` set; `buyer`; or `system`):
+  `ORDER_CANCELLED_BY_STAFF`, `ORDER_CLOSED_UNPAID_BY_STAFF` (Staff),
+  `ORDER_WITHDRAWN_BY_BUYER` (with `strike`), `ORDER_CANCELLED_BY_BUYER`
+  (an unchosen Delivery), `ORDER_LAPSED` (`system`, with the reason and
+  `strike`). A Buyer switching an unchosen Delivery to Buyer Pickup is
+  audited `ORDER_SWITCHED_TO_BUYER_PICKUP`, and Staff sorting out a flagged
+  Payment `PAYMENT_SORTED_BY_STAFF` (target `PAYMENTS`, with `caused_by`
+  and the `order_id`). The entry is written in the same transaction as the
+  change. v3 has no refunds (ticket 47), so none is audited. A Farmer's
+  Decline is a refusal of a proposal, not an early end, and is recorded only
+  in the Order's history.
 
 ## 17. Data model
 

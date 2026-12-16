@@ -1,4 +1,4 @@
-"""Cancelling a v3 Order before it is Completed (tickets 23, 24, 46 and 47).
+"""Cancelling a v3 Order before it is Completed (tickets 23, 24, 37, 46, 47).
 
 Staff cancel an Order at the Buyer's or the Farmer's request. (The Buyer of
 an Open Delivery nobody chose by its Pickup Date cancels it themselves in
@@ -15,6 +15,7 @@ Payouts, and whoever already carried the Order earns nothing for it.
 - Stock held for the Order is returned when it is cancelled before pickup. A
   Mover's Delivery is released, and any Trip it was on moves on without it.
 - The Buyer, the Farmer and any Mover are told.
+- Every cancellation is audited, naming the Staff member (ticket 37).
 """
 
 from django.db import transaction
@@ -22,10 +23,10 @@ from django.db import transaction
 from movers.releases import active_delivery
 from movers.trip_progress import mark_released
 from payments.models import Payment
-from shared.audit import log_staff_audit_change
 from shared.notifications import Kind
 
 from .models import BuyerStrike, OrderStatusChange, OrderTerms
+from .order_audit import BY_STAFF, audit_order_ended
 from .order_flow import (
     OrderFlowError,
     crop_label,
@@ -99,6 +100,8 @@ def cancel(
     """Cancel an Order that is not yet Completed. Moves no money. With
     ``strike``, the Buyer gets a Strike recorded by ``staff_user``. Returns
     (terms, the Buyer's Strike or None)."""
+    # Locks in the documented order (docs/ARCHITECTURE.md "Lock order"): the
+    # Order's terms, its Payments, its Crop, its Delivery, then the Trip.
     terms = locked_terms(order_id, **filters)
     if terms.status not in CANCELLABLE:
         raise OrderFlowError("Only an Order not yet Completed can be cancelled.")
@@ -115,22 +118,17 @@ def cancel(
         buyer_strike = strike_buyer(
             terms, BuyerStrike.Reason.STAFF_CANCELLATION, note, staff_user=staff_user
         )
-    if staff_user is not None:
-        log_staff_audit_change(
-            staff_user=staff_user,
-            user=terms.order.buyer,
-            action_type="ORDER_CANCELLED_BY_STAFF",
-            target_table="ORDER_TERMS",
-            target_id=order_id,
-            old_values={"status": before},
-            new_values={
-                "status": Status.CANCELLED,
-                "requested_by": requested_by,
-                "strike": buyer_strike is not None,
-                "note": note,
-            },
-            request=request,
-        )
+    audit_order_ended(
+        terms,
+        "ORDER_CANCELLED_BY_STAFF",
+        before,
+        BY_STAFF,
+        staff_user=staff_user,
+        request=request,
+        requested_by=requested_by,
+        strike=buyer_strike is not None,
+        note=note,
+    )
     title = f"Order #{order_id} cancelled"
     body = f"The order of {terms.quantity_kg} kg of {crop_label(terms)} was cancelled."
     buyer_body = body + " Nothing was paid, so nothing is owed."

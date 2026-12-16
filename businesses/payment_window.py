@@ -21,11 +21,11 @@ from django.db import transaction
 from django.utils import timezone
 
 from payments.models import Payment
-from shared.audit import log_staff_audit_change
 from shared.notifications import Kind
 
 from .completion import who_carried
 from .models import BuyerStrike, OrderStatusChange, OrderTerms
+from .order_audit import BY_STAFF, audit_order_ended
 from .order_flow import (
     PAYMENT_WINDOW,
     TERMS_RELATED,
@@ -193,15 +193,14 @@ def close_unpaid(order_id, staff_user, note="", request=None):
     note = (note or "").strip()[:255]
     record(terms, Status.UNPAID, None, Role.STAFF, note or "Closed as Unpaid")
     terms.save(update_fields=["status"])
-    log_staff_audit_change(
+    audit_order_ended(
+        terms,
+        "ORDER_CLOSED_UNPAID_BY_STAFF",
+        before,
+        BY_STAFF,
         staff_user=staff_user,
-        user=terms.order.buyer,
-        action_type="ORDER_CLOSED_UNPAID_BY_STAFF",
-        target_table="ORDER_TERMS",
-        target_id=order_id,
-        old_values={"status": before},
-        new_values={"status": Status.UNPAID, "note": note},
         request=request,
+        note=note,
     )
     title = f"Order #{order_id} closed as Unpaid"
     body = (

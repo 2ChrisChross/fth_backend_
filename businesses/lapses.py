@@ -8,6 +8,7 @@ command makes it Lapsed: its stock goes back to the Crop, the Buyer gets an
 
 Safe to run twice at once: each Order is locked and re-checked before it
 changes, so it lapses, returns its stock and gives its Strike exactly once.
+Each lapse is audited as the system's doing (ticket 37).
 """
 
 from datetime import timedelta
@@ -18,6 +19,7 @@ from django.utils import timezone
 from shared.notifications import Kind
 
 from .models import BuyerStrike, OrderStatusChange, OrderTerms
+from .order_audit import BY_SYSTEM, audit_order_ended
 from .order_flow import (
     OrderFlowError,
     crop_label,
@@ -31,6 +33,7 @@ from .strikes import strike_buyer
 Status = OrderTerms.Status
 # Days after the Pickup Date the Buyer still has to collect a Buyer Pickup.
 COLLECT_WITHIN = timedelta(days=3)
+NOT_COLLECTED = "Not collected within 3 days after the Pickup Date"
 
 
 def uncollected(now=None):
@@ -63,16 +66,19 @@ def lapse_uncollected_pickups(now=None):
 
 
 def _lapse(terms):
+    before = terms.status
     release_stock(terms)
-    record(
-        terms,
-        Status.LAPSED,
-        None,
-        OrderStatusChange.Role.SYSTEM,
-        "Not collected within 3 days after the Pickup Date",
-    )
+    record(terms, Status.LAPSED, None, OrderStatusChange.Role.SYSTEM, NOT_COLLECTED)
     terms.save(update_fields=["status", "stock_held"])
-    strike_buyer(terms, BuyerStrike.Reason.UNCOLLECTED_PICKUP)
+    strike = strike_buyer(terms, BuyerStrike.Reason.UNCOLLECTED_PICKUP)
+    audit_order_ended(
+        terms,
+        "ORDER_LAPSED",
+        before,
+        BY_SYSTEM,
+        reason=NOT_COLLECTED,
+        strike=strike is not None,
+    )
     title = f"Order #{terms.order_id} lapsed"
     what = f"{terms.quantity_kg} kg of {crop_label(terms)}"
     notify_order(

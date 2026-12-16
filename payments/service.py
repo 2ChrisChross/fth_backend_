@@ -7,6 +7,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from businesses.models import OrderTerms
+from businesses.order_audit import BY_STAFF
 from businesses.order_flow import (
     OrderFlowError,
     check_payable,
@@ -143,7 +144,8 @@ def apply_charge_event(event, gateway_name, payload):
 @transaction.atomic
 def mark_sorted(payment_id, staff_user, note, request=None):
     """Staff have sorted out a flagged Payment by hand (ticket 47): clear its
-    flag, with a note of what they did, audited. Changes nothing else.
+    flag, with a note of what they did, audited with the Staff member and
+    the Order (ticket 37). Changes nothing else.
     Returns the Payment, or None if it isn't flagged."""
     payment = (
         Payment.objects.select_for_update()
@@ -160,7 +162,12 @@ def mark_sorted(payment_id, staff_user, note, request=None):
         target_table="PAYMENTS",
         target_id=payment.pk,
         old_values={"needs_attention": True},
-        new_values={"needs_attention": False, "note": note},
+        new_values={
+            "needs_attention": False,
+            "caused_by": BY_STAFF,
+            "order_id": payment.order_id,
+            "note": note,
+        },
         request=request,
     )
     payment.needs_attention = False

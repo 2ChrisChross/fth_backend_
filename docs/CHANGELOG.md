@@ -27,6 +27,38 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-17 — Every early end of an Order is audited; cancelling locks in order (ticket 37)
+**What:**
+- Every way a v3 Order ends early now writes one `AUDIT_LOGS` entry (target
+  `ORDER_TERMS`, the Order's id, `user` the Buyer) naming who or what caused
+  it in `caused_by` (`staff`, `buyer` or `system`), through
+  `businesses/order_audit.py` `audit_order_ended`:
+  - new: `ORDER_WITHDRAWN_BY_BUYER` (with `strike`),
+    `ORDER_CANCELLED_BY_BUYER` (the unchosen-Delivery cancel, with the
+    reason) and `ORDER_LAPSED` (an uncollected Buyer Pickup; `system`, with
+    the reason and `strike`);
+  - `ORDER_CANCELLED_BY_STAFF` and `ORDER_CLOSED_UNPAID_BY_STAFF` add
+    `caused_by: "staff"`. A Staff cancellation is audited even when
+    `cancel()` is called without a Staff member (it skipped the entry
+    before).
+- New `ORDER_SWITCHED_TO_BUYER_PICKUP` when a Buyer switches an unchosen
+  Delivery to Buyer Pickup (old and new fulfilment and Delivery Fee).
+- `PAYMENT_SORTED_BY_STAFF` adds `caused_by` and the `order_id`.
+- `withdraw()` and `choose_after_unchosen()` take an optional `request`, so
+  the entry records the Buyer's IP.
+- Cancelling already took its locks in the documented order after ticket 46
+  (the Order, its Payments, its Crop, its Delivery, its Trip); a test now
+  checks it, and docs/ARCHITECTURE.md "Lock order" names the Crop's place.
+- v3 has no refunds (ticket 47), so there is no refund to audit.
+**Why:** a review found that only Staff cancellations were audited, and that
+cancelling locked Deliveries and Trips before Payments.
+**Migrations:** none.
+**API impact:** none (response bodies unchanged).
+**Config/ops:** none.
+**Files:** `businesses/order_audit.py` (new), `businesses/order_flow.py`,
+`businesses/orders_v3.py`, `businesses/cancellation.py`,
+`businesses/payment_window.py`, `businesses/lapses.py`, `movers/releases.py`,
+`payments/service.py`, `businesses/test_order_endings_audited.py` (new).
 ### 2026-12-17 — Tidy duplicated code (ticket 38)
 **What:** Refactor only; behaviour unchanged.
 - One "Arrived" handler for Movers and Farmers:

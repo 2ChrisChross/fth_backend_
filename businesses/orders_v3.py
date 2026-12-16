@@ -207,7 +207,7 @@ class OrderV3DetailView(BuyerView):
 class OrderV3WithdrawView(BuyerView):
     def post(self, request, order_id):
         try:
-            strike = withdraw(request.user, order_id)
+            strike = withdraw(request.user, order_id, request=request)
         except OrderFlowError as error:
             return flow_error_response(error)
         terms = buyer_terms(request.user).get(order_id=order_id)
@@ -257,7 +257,10 @@ class OrderV3UnchosenChoiceView(BuyerView):
         serializer.is_valid(raise_exception=True)
         try:
             choose_after_unchosen(
-                request.user, order_id, serializer.validated_data["choice"]
+                request.user,
+                order_id,
+                serializer.validated_data["choice"],
+                request=request,
             )
         except OrderFlowError as error:
             return flow_error_response(error)

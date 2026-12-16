@@ -93,6 +93,13 @@ status. Clear resets the page's filters.
   and existing address values, and match case-insensitively and exactly.
   Crop choices come from the database and match a specific crop-type ID.
   Audit action and target searches are partial and case-insensitive.
+- Every Marketplace Order that ends early has one audit entry, on target
+  table `ORDER_TERMS` with the Order number as its target. Its new values
+  say what caused it (`caused_by`: `staff`, `buyer` or `system`):
+  `ORDER_CANCELLED_BY_STAFF`, `ORDER_CLOSED_UNPAID_BY_STAFF`,
+  `ORDER_WITHDRAWN_BY_BUYER`, `ORDER_CANCELLED_BY_BUYER` (no Mover chose the
+  Delivery) and `ORDER_LAPSED` (a Buyer Pickup not collected). A switch to
+  Buyer Pickup is `ORDER_SWITCHED_TO_BUYER_PICKUP`.
 - Date bounds are inclusive and use the dashboard's configured time zone.
   Farmer and vehicle creation dates come from their earliest creation audit
   event; bulk buyers use their creation timestamp or, if absent, that audit
