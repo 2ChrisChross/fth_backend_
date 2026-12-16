@@ -116,6 +116,24 @@ test("withdrawing gives the Buyer a Strike only from 24 hours before the Pickup 
     assert.equal(orders.withdrawGivesStrike(order({status: "accepted", withdraw_free_until: at(-5)}), NOW), true);
 });
 
+test("the Buyer sees when to pay by, an overdue Payment, and Unpaid (ticket 43)", () => {
+    const arrived = order({status: "arrived", arrived_at: at(-2), payment_requested_at: at(-2), pay_by: at(22), total: "579.00"});
+    assert.match(orders.nextStep(arrived, "buyer", NOW), /^It arrived\. Pay ₱579\.00 by .+ to complete the Order, or report a problem\.$/);
+    const overdue = {...arrived, arrived_at: at(-26), payment_requested_at: at(-26), pay_by: at(-2), payment_overdue_at: at(-1)};
+    assert.equal(orders.nextStep(overdue, "buyer", NOW), "Your Payment of ₱579.00 is overdue. Pay now; until you do, you can't propose new Orders.");
+    assert.deepEqual(plain(orders.buyerActions(overdue, NOW)), ["pay"]);
+    assert.equal(orders.nextStep(overdue, "farmer", NOW), "The Buyer's Payment is overdue; Farm to Home Staff are chasing it.");
+    const collected = order({status: "picked_up", fulfilment: "buyer_pickup", payment_requested_at: at(-26), payment_overdue_at: at(-1), total: "350.00"});
+    assert.match(orders.nextStep(collected, "buyer", NOW), /is overdue/);
+    const unpaid = order({status: "unpaid", history: [{status: "proposed"}, {status: "accepted"}, {status: "picked_up"}, {status: "arrived"}, {status: "unpaid"}]});
+    assert.ok(orders.ENDED.includes("unpaid"));
+    assert.equal(orders.STATUS.unpaid, "Unpaid");
+    assert.deepEqual(plain(orders.buyerActions(unpaid, NOW)), []);
+    assert.equal(orders.nextStep(unpaid, "buyer", NOW), "Closed as Unpaid: the Buyer never paid, so nobody was paid.");
+    const states = plain(orders.steps(unpaid)).map((step) => `${step.status}:${step.state}`);
+    assert.deepEqual(states, ["proposed:done", "accepted:done", "picked_up:done", "arrived:done", "unpaid:ended"]);
+});
+
 test("the Buyer's record reads as Completed Orders and Strikes (ticket 48)", () => {
     assert.equal(orders.buyerRecord({strikes: 2, completed_orders: 3}), "3 Completed Orders · 2 Strikes");
     assert.equal(orders.buyerRecord({strikes: 1, completed_orders: 1}), "1 Completed Order · 1 Strike");

@@ -6,8 +6,9 @@ requested, ticket 40) -> Completed when the Payment clears. A Buyer Pickup
 goes Proposed -> Accepted -> Picked Up (Payment requested, ticket 39) ->
 Completed. Paying is the Buyer's only confirmation of receipt (ticket 41
 removed the Paid step and the separate confirm). An Order may instead end
-Declined (Farmer), Withdrawn (Buyer, before pickup) or Cancelled (Staff). See
-GLOSSARY.md.
+Declined (Farmer), Withdrawn (Buyer, before pickup), Cancelled (Staff) or
+Unpaid (Staff, once the Buyer's 24 hours to pay ran out; ticket 43,
+``payment_window.py``). See GLOSSARY.md.
 
 Stock is held only from acceptance. A Preorder has no stock to hold until
 the Farmer enters the harvest; then it takes its quantity first (ticket 26).
@@ -49,12 +50,16 @@ REPORT_WINDOW = timedelta(hours=24)
 # Accepted Preorders on one Crop may take at most this share of the Farmer's
 # expected harvest (ticket 11), to absorb normal estimation error.
 PREORDER_CAP = Decimal("0.80")
-# Statuses in which an Order's quantity is committed to the Buyer.
+# The Buyer has this long from the Payment request to pay (ticket 43).
+PAYMENT_WINDOW = timedelta(hours=24)
+# Statuses in which an Order's quantity is committed to the Buyer. An Unpaid
+# Order was delivered, so its quantity stays taken.
 COMMITTED_STATUSES = (
     Status.ACCEPTED,
     Status.PICKED_UP,
     Status.ARRIVED,
     Status.COMPLETED,
+    Status.UNPAID,
 )
 
 
@@ -381,6 +386,11 @@ def propose(
                 "This request key was already used for a different order."
             )
         return previous.order.terms, False
+    if has_overdue_payment(buyer):
+        raise OrderFlowError(
+            "Your Payment for an earlier Order is overdue. Pay for it before "
+            "proposing a new Order."
+        )
 
     listing = (
         orderable_listings()
@@ -579,6 +589,10 @@ def withdraw(buyer, order_id):
 
 def check_payable(terms):
     """Raise OrderFlowError unless the Buyer can pay this Order now."""
+    if terms.status == Status.UNPAID:
+        raise OrderFlowError(
+            "Staff closed this Order as Unpaid; it can no longer be paid."
+        )
     if terms.fulfilment == OrderTerms.Fulfilment.BUYER_PICKUP:
         # Paid on receipt (ticket 39): only once the Buyer has collected it.
         if terms.status != Status.PICKED_UP:
@@ -611,12 +625,7 @@ def mark_paid(order_id, payment_reference):
     same Payment never gets here (apply_charge_event returns "already").
     """
     terms = locked_terms(order_id)
-    awaiting = (
-        Status.PICKED_UP
-        if terms.fulfilment == OrderTerms.Fulfilment.BUYER_PICKUP
-        else Status.ARRIVED
-    )
-    if terms.status != awaiting or not terms.payment_requested_at:
+    if terms.status != awaiting_status(terms) or not terms.payment_requested_at:
         raise OrderFlowError(f"Order is {terms.get_status_display()}, not payable.")
     from .completion import complete  # completion builds on this module
 
@@ -677,6 +686,49 @@ def mark_arrived(order_id, by, role, photo_key, **filters):
         terms,
     )
     return terms
+
+
+def awaiting_status(terms):
+    """The status in which the Buyer pays: Picked Up for a Buyer Pickup,
+    Arrived for a delivered Order (ADR 0005)."""
+    if terms.fulfilment == OrderTerms.Fulfilment.BUYER_PICKUP:
+        return Status.PICKED_UP
+    return Status.ARRIVED
+
+
+def awaiting_payment():
+    """Orders whose Payment is requested and not yet made, with no problem
+    reported (a reported problem pauses the window). Overdue ones included."""
+    pickup = OrderTerms.Fulfilment.BUYER_PICKUP
+    return OrderTerms.objects.filter(
+        Q(fulfilment=pickup, status=Status.PICKED_UP)
+        | (~Q(fulfilment=pickup) & Q(status=Status.ARRIVED)),
+        payment_requested_at__isnull=False,
+        problem_reported_at__isnull=True,
+    )
+
+
+def has_overdue_payment(buyer):
+    """True while the Buyer has an Order whose 24 hours to pay ran out and
+    which is still unpaid (ticket 43). Paying it, or Staff closing it, ends
+    this."""
+    return (
+        awaiting_payment()
+        .filter(order__buyer=buyer, payment_overdue_at__isnull=False)
+        .exists()
+    )
+
+
+def pay_by(terms):
+    """When the Buyer's 24 hours to pay run out, or None unless they are
+    being asked to pay."""
+    if (
+        terms.status != awaiting_status(terms)
+        or not terms.payment_requested_at
+        or terms.problem_reported_at
+    ):
+        return None
+    return terms.payment_requested_at + PAYMENT_WINDOW
 
 
 def payment_total(terms):
@@ -750,6 +802,8 @@ def terms_data(terms):
         "arrived_at": terms.arrived_at,
         "has_arrival_photo": bool(terms.arrival_photo_key),
         "payment_requested_at": terms.payment_requested_at,
+        "pay_by": pay_by(terms),
+        "payment_overdue_at": terms.payment_overdue_at,
         "problem_reported_at": terms.problem_reported_at,
         "problem_note": terms.problem_note or None,
         "completed_at": terms.completed_at,

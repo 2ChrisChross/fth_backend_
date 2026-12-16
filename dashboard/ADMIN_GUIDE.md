@@ -198,9 +198,9 @@ problem. Click an Order number (here or in the tables below) to open it. The
 Order page shows its terms, every status change and who made it, the Mover
 that chose it (and any that gave it back), Strikes, Payments, Payouts and the
 arrival photo. It offers only the actions open for the Order right now:
-**Complete order** (problem reported), **Record Mover no-show** (Accepted with
-a Mover holding it), **Cancel order** (before Completed) and **Mark sorted
-out** on a flagged Payment. They work as
+**Complete order** (problem reported), **Close as Unpaid** (Payment overdue),
+**Record Mover no-show** (Accepted with a Mover holding it), **Cancel order**
+(before Completed) and **Mark sorted out** on a flagged Payment. They work as
 described below and bring you back to the Order.
 
 ### Reported problems
@@ -216,6 +216,25 @@ and a link to the arrival photo. Talk with the parties, then either:
   The Buyer paid nothing, so no Payouts go out. Audited as
   `ORDER_COMPLETED_BY_STAFF`; or
 - cancel it (next section).
+
+### Overdue Payments
+
+The Buyer has 24 hours from the Payment request (when the Order arrived, or
+when the Farmer marked a Buyer Pickup collected) to pay, and is reminded 4
+hours before they run out. When they run out, `process_order_deadlines`
+records a Strike against the Buyer, tells them they can't propose new Orders
+until they pay, and emails the addresses in `STAFF_ALERT_EMAILS` once per
+Order. The Order is listed here with what the Buyer owes. Chase the Buyer: a
+late Payment still completes the Order and pays the Farmer and whoever
+carried it.
+
+If they never pay, press **Close as Unpaid** (with an optional note). The
+Order ends **Unpaid**: it can no longer be paid and nobody is paid. The
+Buyer, the Farmer and whoever carried it are notified, and it is audited as
+`ORDER_CLOSED_UNPAID_BY_STAFF`. It is refused while a Payment the Buyer
+started in the last hour is still pending; wait for it to clear or fail. The
+Buyer's Strike stays: use it, with their other Strikes, to decide whether to
+suspend the Account.
 
 ### Cancel an Order
 
@@ -240,8 +259,8 @@ Farmer and any Mover are notified, and the cancellation is audited as
 ### Payments for Staff to sort out
 
 v3 makes no refunds and records nothing a Farmer owes (ADR 0005). A Payment
-that clears when its Order can no longer be paid (it was withdrawn, cancelled
-or lapsed meanwhile), or one found cleared when Staff cancel an Order, is
+that clears when its Order can no longer be paid (it was withdrawn, cancelled,
+lapsed or closed as Unpaid meanwhile), or one found cleared when Staff cancel an Order, is
 listed here. Nothing else happens: the Order stays closed and no Payout goes
 out. Talk with the Buyer and sort it out by hand (for example a refund from the
 Xendit dashboard), then enter **What was done** and press **Mark sorted out**.

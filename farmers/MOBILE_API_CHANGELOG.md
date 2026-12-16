@@ -20,6 +20,19 @@ gone.
 **App change:** stop reading `owed_total`, `owed` and `deducted` (treat them
 as absent). Remove any "you owe" note.
 
+## Overdue Payments and the Unpaid status (2026-12-17, ticket 43)
+
+The Buyer has 24 hours from the Payment request to pay. Every v3 Order object
+adds `pay_by` (when those 24 hours run out, while the Buyer is asked to pay;
+otherwise `null`) and `payment_overdue_at` (when they ran out unpaid, else
+`null`). An overdue Order stays `arrived` (or `picked_up` for a Buyer Pickup)
+and still completes, with your Payouts, if the Buyer pays late: show "The
+Buyer's Payment is overdue; Farm to Home Staff are chasing it." If they never
+pay, Staff close it with the new final status **`unpaid`**: show it as
+ended ("Unpaid"); no Payout is made for it. You get the new notification kind
+`order.unpaid` (`{"order_id", "version": 3}`), as does the Mover who carried
+it. No request changes.
+
 ## Uncollected Buyer Pickups lapse; the unchosen choice is `cancel` (2026-12-17, ticket 45)
 
 A Buyer Pickup the Buyer hasn't collected within 3 days after its Pickup Date

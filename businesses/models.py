@@ -102,6 +102,8 @@ class OrderTerms(models.Model):
         WITHDRAWN = "withdrawn", "Withdrawn"
         LAPSED = "lapsed", "Lapsed"
         CANCELLED = "cancelled", "Cancelled"
+        # Closed by Staff when the Buyer never paid (ticket 43).
+        UNPAID = "unpaid", "Unpaid"
 
     order = models.OneToOneField(
         "api.Order", on_delete=models.CASCADE, related_name="terms"
@@ -160,6 +162,10 @@ class OrderTerms(models.Model):
     # 0005): a Buyer Pickup at Picked Up (ticket 39), any other at Arrived
     # (ticket 40).
     payment_requested_at = models.DateTimeField(null=True, blank=True)
+    # The 24-hour payment window (ticket 43): when the Buyer was reminded
+    # before it ran out, and when it ran out (Strike given, Staff alerted).
+    payment_reminded_at = models.DateTimeField(null=True, blank=True)
+    payment_overdue_at = models.DateTimeField(null=True, blank=True)
     # Completion (ticket 22): the Buyer's Payment completes the Order; instead
     # of paying they may report a problem within 24 hours of arrival.
     completed_at = models.DateTimeField(null=True, blank=True)
@@ -205,6 +211,7 @@ class OrderTerms(models.Model):
                         "withdrawn",
                         "lapsed",
                         "cancelled",
+                        "unpaid",
                     ]
                 ),
                 name="order_terms_status_valid",
@@ -293,6 +300,10 @@ class BuyerStrike(models.Model):
         LATE_WITHDRAWAL = (
             "late_withdrawal",
             "Withdrew within 24 hours of the Pickup Date",
+        )
+        LATE_PAYMENT = (
+            "late_payment",
+            "Did not pay within 24 hours of the Payment request",
         )
         # Ticket 46: Staff cancelled the Order and chose to give a Strike.
         STAFF_CANCELLATION = "staff_cancellation", "Cancelled by Staff with a Strike"

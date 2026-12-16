@@ -1389,6 +1389,31 @@ Six tests for rules that had none. All pass on the existing code; no app code ch
 - `dashboard/test_marketplace_order_pages.py`: the Buyer portal's unchosen dialog sends `value="cancel"`.
 - `shared/test_orders_v3.js`: new test for `collectBy` (across a year end), the Farmer's unchanged pickup text and the Lapsed next step; the Accepted Buyer Pickup text names the last day to collect.
 
+## Ticket 43: The payment window, overdue Orders and Unpaid
+
+**Behaviour:**
+- **The window:** the Buyer has 24 hours (`order_flow.PAYMENT_WINDOW`) from `payment_requested_at` (ticket 39/40) to pay. `order_flow.awaiting_payment()` is every Order asked to pay and not yet paid: Arrived, or a Picked Up Buyer Pickup, with no reported problem (a problem pauses the window; ticket 44 restarts it).
+- **Reminder:** `process_order_deadlines` runs `payment_window.remind_due_payments()`: once 20 hours have passed (4 hours left, `REMINDER_BEFORE`), the Buyer gets `order.payment_reminder` with the amount and the deadline, once (`payment_reminded_at`). Not sent once the window has already run out.
+- **Overdue:** `flag_overdue_payments()`: once 24 hours have passed, it sets `payment_overdue_at`, records a `late_payment` Buyer Strike (`strike_buyer`), sends the Buyer `order.payment_overdue`, and emails `STAFF_ALERT_EMAILS` one line per newly overdue Order. Each Order is locked with SKIP LOCKED in its own transaction and re-checked; the stamp (plus the Strike's unique (Order, reason)) makes a second run do nothing.
+- **Late Payment:** the Order stays Arrived / Picked Up; `pay/` still works and the cleared Payment completes it and sends the Payouts as before. The Strike stays.
+- **No new Orders:** `propose()` (after the idempotent replay check) answers 409 `"Your Payment for an earlier Order is overdue. Pay for it before proposing a new Order."` while `has_overdue_payment(buyer)`: an overdue Order still awaiting payment. Paying it, or Staff closing it as Unpaid, lifts this (the Strike remains for Staff to judge the Account).
+- **Unpaid:** new final `OrderTerms.Status.UNPAID`. `payment_window.close_unpaid(order_id, staff_user, note, request)`: only an overdue Order still awaiting payment, no reported problem; refused while a Payment started in the last hour (`PAYMENT_IN_PROGRESS`) is pending. Records `unpaid` by `staff`, audits `ORDER_CLOSED_UNPAID_BY_STAFF`, notifies Buyer, Farmer and whoever carried it (`order.unpaid`). `check_payable()` refuses it (409 `"Staff closed this Order as Unpaid; it can no longer be paid."`) and `mark_paid()` raises, so money that clears later is flagged `needs_refund`; no Payouts. `UNPAID` counts in `COMMITTED_STATUSES` (the produce was delivered).
+- **API:** `terms_data` adds `pay_by` (window end while asked to pay, else null) and `payment_overdue_at`, for Buyer and Farmer.
+- **Dashboard:** Marketplace Orders has **Overdue Payments** (Order, produce, Buyer, Farmer, owes, asked, overdue since, **Close as Unpaid**). The Order page shows "Payment overdue since" and **Close as Unpaid** (`can_close_unpaid`); `unpaid` is in the "Ended" group. Buyer Strikes copy mentions late Payments.
+- **Portals** (`shared/orders_v3.js`): `unpaid` status label and ended; next step "Pay ₱X by <pay_by> …", the overdue warning for Buyer and Farmer, and "Closed as Unpaid: the Buyer never paid, so nobody was paid."
+
+**Migrations:** `businesses/migrations/0024_payment_window_and_unpaid.py` (after tickets 41, 45 and 46's `0021`-`0023`): `ORDER_TERMS.payment_reminded_at`, `payment_overdue_at` (nullable), the `unpaid` status (choices and `order_terms_status_valid`), the `late_payment` Strike reason.
+
+**Files:**
+- New: `businesses/payment_window.py`, `payments/test_payment_window.py`.
+- Changed: `businesses/models.py`, `businesses/order_flow.py` (`PAYMENT_WINDOW`, `awaiting_status`, `awaiting_payment`, `has_overdue_payment`, `pay_by`, `propose`, `check_payable`, `mark_paid`, `terms_data`, `COMMITTED_STATUSES`), `businesses/strikes.py` (docstring), `businesses/management/commands/process_order_deadlines.py`, `shared/notifications.py`, `dashboard/marketplace_orders.py`, `dashboard/marketplace_order_views.py`, both Marketplace Orders templates, `shared/static/shared/orders_v3.js`, `shared/test_orders_v3.js`.
+- Docs: API_GUIDE.md, docs/ARCHITECTURE.md, docs/CHANGELOG.md, farmers/MOBILE_API_CHANGELOG.md, dashboard/ADMIN_GUIDE.md, docs/user-flows 03, 07, 10.
+
+**Tests:**
+- New `payments/test_payment_window.py` (7): `pay_by` is 24 hours after the request and one reminder goes out at 21 hours even if the command runs twice; when the window runs out the Buyer gets one `late_payment` Strike, one `order.payment_overdue`, Staff one email, and the Order stays Arrived and payable; an overdue Buyer can't propose (another Buyer can) until they pay; a late Payment completes the Order and sends ₱350 + ₱229 Payouts; Staff see Overdue Payments, can't close an Order that isn't overdue, close one as Unpaid (history, audit, notifications), after which `pay/` is 409, no Payouts, and the Buyer can propose again; closing waits for a Payment started in the last hour, and money clearing after the close is flagged for refund with no Payouts; a collected Buyer Pickup has the same window.
+- `shared/test_orders_v3.js`: pay-by text, overdue next steps for Buyer and Farmer, Unpaid label, steps and next step.
+- `businesses/test_orders_v3.py`: the glossary status list (ticket 41's test) now ends with Unpaid.
+
 ## Ticket 47: Remove refunds and amounts owed
 
 **Behaviour:**
@@ -1413,3 +1438,4 @@ Six tests for rules that had none. All pass on the existing code; no app code ch
 - `payments/tests.py`: the closed-Order test expects `flagged` and `needs_attention`, no Payout, and `already` on a repeat; new `test_refunds_and_amounts_owed_are_gone_from_the_database` (no `REFUNDS`, `OWED_AMOUNTS`, `PAYOUTS.deducted`, `PAYMENTS.needs_refund`); the exact-amount test sends a large Payout instead of a refund; a refund payload is not parsed as a charge.
 - `payments/test_my_payouts.py`: the Payout list has only `paid_out_total`, `upcoming_total` and `payouts`, no `deducted`, from a Payout paid on arrival.
 - `dashboard/test_marketplace_order_pages.py`, `movers/test_releases.py`: Refund/OwedAmount assertions removed; the permission test tries `payment_sorted`.
+- `payments/test_payment_window.py` (ticket 43, after the merge): money clearing after Close as Unpaid expects outcome `flagged`.
