@@ -1039,4 +1039,4 @@ Six tests for rules that had none. All pass on the existing code; no app code ch
 - for both Movers and Farmers, `photo-slot/` and `arrived/` share one per-Account counter and give `429` past it, and another carrier is not limited;
 - each role view, mounted with no route arguments, lets in its own role's token (200) and refuses another role's token or none (401).
 
-**Result:** 454 Python tests pass; ruff check and format are clean; `manage.py check` and `makemigrations --check` report nothing.
+**Result (merged with ticket 27):** 458 Python tests pass; ruff check and format are clean; `manage.py check` and `makemigrations --check` report nothing.
