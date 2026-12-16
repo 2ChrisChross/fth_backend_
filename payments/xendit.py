@@ -11,6 +11,7 @@ import json
 import logging
 import urllib.error
 import urllib.request
+import uuid
 from decimal import Decimal, InvalidOperation
 
 from django.conf import settings
@@ -31,6 +32,34 @@ TIMEOUT_SECONDS = 20
 STATUS = {"SUCCEEDED": "succeeded", "FAILED": "failed", "VOIDED": "failed"}
 
 
+def exact_amount(amount):
+    """The amount to send, exactly as stored: a Decimal, never a float."""
+    if isinstance(amount, (float, bool)) or not isinstance(amount, (Decimal, int)):
+        raise TypeError("Amounts sent to Xendit must be Decimal, never float.")
+    amount = Decimal(amount)
+    if not amount.is_finite():
+        raise ValueError("Amounts sent to Xendit must be finite.")
+    return amount
+
+
+def json_body(body):
+    """JSON bytes in which Decimal amounts are written as exact numbers
+    ("629.00"), not passed through float as json.dumps would need."""
+    numbers = {}
+
+    def placeholder(value):
+        if isinstance(value, Decimal):
+            token = f"decimal-{uuid.uuid4().hex}"
+            numbers[token] = format(value, "f")
+            return token
+        raise TypeError(f"{type(value).__name__} is not JSON serializable")
+
+    text = json.dumps(body, default=placeholder)
+    for token, number in numbers.items():
+        text = text.replace(f'"{token}"', number)
+    return text.encode()
+
+
 class XenditGateway:
     name = NAME
 
@@ -48,7 +77,7 @@ class XenditGateway:
             headers["Idempotency-key"] = idempotency_key
         request = urllib.request.Request(
             f"{self.base_url}{path}",
-            data=json.dumps(body).encode(),
+            data=json_body(body),
             headers=headers,
             method="POST",
         )
@@ -69,7 +98,7 @@ class XenditGateway:
             {
                 "reference_id": reference_id,
                 "currency": "PHP",
-                "amount": float(amount),
+                "amount": exact_amount(amount),
                 "checkout_method": "ONE_TIME_PAYMENT",
                 "channel_code": "PH_GCASH",
                 "channel_properties": {
@@ -102,7 +131,7 @@ class XenditGateway:
                     "account_number": number,
                     "account_holder_name": holder_name,
                 },
-                "amount": float(amount),
+                "amount": exact_amount(amount),
                 "currency": "PHP",
                 "description": note[:100],
             },
@@ -120,7 +149,7 @@ class XenditGateway:
         in the Xendit sandbox before go-live."""
         data = self._post(
             f"/ewallets/charges/{charge_id}/refunds",
-            {"amount": float(amount), "reason": "REQUESTED_BY_CUSTOMER"},
+            {"amount": exact_amount(amount), "reason": "REQUESTED_BY_CUSTOMER"},
             idempotency_key=reference_id,
         )
         if not data.get("id"):
