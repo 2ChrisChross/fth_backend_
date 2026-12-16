@@ -1,7 +1,8 @@
 """Cancelling a v3 Order before it is Completed (tickets 23, 24 and 46).
 
-Staff cancel an Order at the Buyer's or the Farmer's request; the Buyer of an
-Open Delivery nobody chose by its Pickup Date may also cancel it (ticket 23).
+Staff cancel an Order at the Buyer's or the Farmer's request. (The Buyer of
+an Open Delivery nobody chose by its Pickup Date cancels it themselves in
+``movers.releases``, ticket 45.)
 Buyers pay on receipt (ADR 0005), and paying completes the Order, so nothing
 has been paid for an Order that can still be cancelled: cancelling moves no
 money. No refund is made, nothing is recorded against the Farmer's future
@@ -40,7 +41,6 @@ BEFORE_PICKUP = (Status.PROPOSED, Status.ACCEPTED)
 class Requester:
     FARMER = "farmer"
     BUYER = "buyer"
-    UNCHOSEN = "unchosen"  # No Mover chose the Delivery (ticket 23).
     CHOICES = (
         (FARMER, "The Farmer asked"),
         (BUYER, "The Buyer asked"),

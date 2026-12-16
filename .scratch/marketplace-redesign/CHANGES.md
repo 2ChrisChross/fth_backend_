@@ -1365,3 +1365,26 @@ Six tests for rules that had none. All pass on the existing code; no app code ch
 - `businesses/test_cancellation.py`: new `test_staff_choose_whether_the_buyer_gets_a_strike` (Strike with reason, note and Staff, Buyer told, audited; none when not chosen) and `test_cancelling_waits_while_the_payment_is_at_the_gateway` (refused while pending, allowed once failed, no Payout or refund, Mover told no Delivery Fee); `test_after_pickup_no_stock_comes_back_and_the_carrier_earns_nothing`; `test_a_cleared_payment_from_paying_first_is_flagged_not_refunded`; `test_what_can_be_cancelled` now cancels a Proposed Order and refuses a Completed one. The refund and amount-owed tests moved to `RefundsAndAmountsOwedTests`, starting from a late-Payment refund or an `OwedAmount` recorded directly, until ticket 47 deletes them.
 - `payments/tests.py`: `test_money_arriving_for_a_closed_order_is_flagged` (cancel refused while pending; a clearing Payment on a closed Order is still flagged).
 - `payments/test_my_payouts.py`: records the amount owed directly instead of cancelling.
+
+## Ticket 45: Orders that never get going
+
+**Behaviour:**
+- **Unchosen Delivery** (ticket 23's offer, kept): on the Pickup Date the Buyer of an Open Delivery no Mover chose gets `delivery.unchosen` and answers `POST /api/businesses/v3/orders/<id>/unchosen-choice/`. Neither choice moves any money.
+  - **`cancel`** (was `"refund"`; `"refund"` is now 400): **Cancelled** (role `buyer`, note "No Mover chose the Delivery; the Buyer cancelled it"), stock returned, `order.cancelled` to Buyer and Farmer. Free: **no Strike**. It no longer goes through `cancellation.cancel()`, so there is no Payment lookup, refund or amount owed; `Requester.UNCHOSEN` is removed.
+  - **`buyer_pickup`:** unchanged: a Buyer Pickup with `delivery_fee` 0, out of the Open Deliveries. The dead refund of the fee (`paid_payment`/`request_refund`) is removed.
+- **Uncollected Buyer Pickup:** `process_order_deadlines` runs the new `lapse_uncollected_pickups()` (`businesses/lapses.py`). An **Accepted** Buyer Pickup whose Pickup Date is 4 or more local days ago (the Buyer has the Pickup Date and the 3 days after it) becomes **Lapsed** (role `system`, note "Not collected within 3 days after the Pickup Date"): stock returned (`release_stock`, Preorder-aware), one `uncollected_pickup` Buyer Strike (`strike_buyer`), `order.lapsed` to Buyer and Farmer. Each Order is locked and re-checked in its own transaction, so it lapses once. A Delivery switched to Buyer Pickup lapses the same way. The command prints "Uncollected Buyer Pickups: N lapsed."
+- **Portals** (`shared/orders_v3.js`): new `collectBy(pickupDate)`; the Buyer's next step on an Accepted Buyer Pickup adds "If it isn't collected by <Pickup Date + 3>, it lapses and you get a Strike."; Lapsed reads "Lapsed: not collected within 3 days after the Pickup Date." (was "Not paid within 24 hours."). The Buyer dashboard's unchosen dialog sends `cancel` and says it is free with no Strike.
+- **Not done:** an unchosen Delivery whose Buyer never answers stays Accepted (and listed for Staff); the ticket doesn't say what should happen.
+
+**Migrations:** `businesses/migrations/0023_uncollected_pickup_strikes.py` (choices only: `BuyerStrike.Reason.UNCOLLECTED_PICKUP`; renumbered after ticket 46's `0022_staff_cancellation_strike`).
+
+**Files:**
+- New: `businesses/lapses.py`, `businesses/test_lapsed_pickups.py`.
+- Changed: `businesses/models.py`, `businesses/management/commands/process_order_deadlines.py`, `businesses/orders_v3.py` (serializer choices, docstring), `businesses/cancellation.py` (`Requester.UNCHOSEN` removed, docstring), `movers/releases.py` (`CANCEL`, `choose_after_unchosen` split into `_cancel_unchosen` / `_switch_to_buyer_pickup`), `shared/static/shared/orders_v3.js`, `businesses/templates/businesses/dashboard.html`.
+- Docs: API_GUIDE.md, docs/ARCHITECTURE.md (§10 lapse, §11 unchosen, notifications, §16 command, migration table, gaps 5, 14, 15), docs/CHANGELOG.md, farmers/MOBILE_API_CHANGELOG.md, dashboard/ADMIN_GUIDE.md, docs/WALKTHROUGH.md (dropped the "unchosen refund" decision), CODEBASE_GUIDE.md, README.md, docs/user-flows 03, 06, 10.
+
+**Tests:**
+- New `businesses/test_lapsed_pickups.py` (2): an uncollected Buyer Pickup stays Accepted 3 days after its Pickup Date, lapses on the 4th through the command, exactly once (second run lapses 0), returns its stock, records one `uncollected_pickup` Strike (no Staff), history `system`, one `order.lapsed` each to Buyer and Farmer; a Picked Up Buyer Pickup and a Delivery with old Pickup Dates don't lapse.
+- `movers/test_releases.py`: `test_buyer_cancels_free_and_no_money_moves` sends `cancel`, checks no Buyer Strike and that `"refund"` is 400; the choice-needs-an-offer test uses `cancel`.
+- `dashboard/test_marketplace_order_pages.py`: the Buyer portal's unchosen dialog sends `value="cancel"`.
+- `shared/test_orders_v3.js`: new test for `collectBy` (across a year end), the Farmer's unchanged pickup text and the Lapsed next step; the Accepted Buyer Pickup text names the last day to collect.

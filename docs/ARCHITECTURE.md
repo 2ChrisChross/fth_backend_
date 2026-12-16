@@ -197,8 +197,8 @@ Required on Render:
   the rate-limit cache table.
 - A daily cron job running `python manage.py run_daily_maintenance`.
 - A cron job **every 15 minutes** running
-  `python manage.py process_order_deadlines` (unchosen Deliveries, refunds
-  and Payouts, §16; the daily job is not frequent enough).
+  `python manage.py process_order_deadlines` (unchosen Deliveries,
+  uncollected Buyer Pickups, refunds and Payouts, §16; the daily job is not frequent enough).
 - `OPENROUTESERVICE_API_KEY` for Delivery Fees.
 - `XENDIT_SECRET_KEY` (test key) and `XENDIT_CALLBACK_TOKEN` for Payments, and
   the webhook URL `https://<host>/api/payments/xendit/webhook/` registered in
@@ -649,16 +649,17 @@ stateDiagram-v2
     picked_up --> arrived: delivered, with a photo (Payment requested)
     picked_up --> completed: a Buyer Pickup's Payment clears (Farmer Payout sent)
     arrived --> completed: the Payment clears (both Payouts sent), or Staff settle a reported problem
-    accepted --> cancelled: Staff, or the Buyer when no Mover chose it
+    accepted --> cancelled: Staff, or the Buyer when no Mover chose it (free, no Strike)
+    accepted --> lapsed: a Buyer Pickup not collected within 3 days after its Pickup Date (Buyer Strike)
     picked_up --> cancelled: Staff
     arrived --> cancelled: Staff (e.g. a reported problem)
 ```
 
 Declined, Withdrawn, Lapsed, Completed and Cancelled are final. There is no
 Paid status (ticket 41; migration `businesses/0021` moved any Paid Order back
-to Accepted, keeping its history and Payment), and nothing lapses unpaid:
-nothing sets Lapsed until ticket 45 gives it its new meaning (a Buyer Pickup
-never collected). `ORDER_TERMS.status` has a check constraint on these values.
+to Accepted, keeping its history and Payment), and nothing lapses unpaid.
+Lapsed means a Buyer Pickup never collected (ticket 45; older Orders may
+carry ticket 10's unpaid lapse). `ORDER_TERMS.status` has a check constraint on these values.
 
 **One module changes status.** Every transition goes through
 [businesses/order_flow.py](../businesses/order_flow.py): `propose`, `accept`,
@@ -666,7 +667,8 @@ never collected). `ORDER_TERMS.status` has a check constraint on these values.
 `mark_arrived` and `record()`, which
 [businesses/completion.py](../businesses/completion.py) and
 [businesses/cancellation.py](../businesses/cancellation.py) use for Completed
-and Cancelled. Each runs in a transaction that locks the `ORDER_TERMS` row
+and Cancelled, [businesses/lapses.py](../businesses/lapses.py) for Lapsed,
+and `movers/releases.py` for the Buyer's answer to an unchosen Delivery. Each runs in a transaction that locks the `ORDER_TERMS` row
 (`locked_terms`, `SELECT … FOR UPDATE`), and the Crop row when stock changes,
 so concurrent requests cannot hold or release the same stock twice. Every
 function records the change in `ORDER_STATUS_CHANGES` and notifies the other
@@ -720,10 +722,22 @@ field).
   money is flagged `needs_refund`. A reported problem pauses the Payment;
   Staff completing it on the dashboard send no Payouts, as nothing was paid
   (ticket 44 adds settling).
-- **No lapse, no automatic completion** (ticket 41): ticket 10's lapse of
-  Orders unpaid 24 hours after acceptance and ticket 22's completion 24 hours
-  after arrival are gone. `python manage.py process_order_deadlines` runs the
-  remaining deadlines (§16) and must be scheduled **every 15 minutes**.
+- **No unpaid lapse, no automatic completion** (ticket 41): ticket 10's lapse
+  of Orders unpaid 24 hours after acceptance and ticket 22's completion 24
+  hours after arrival are gone. `python manage.py process_order_deadlines`
+  runs the remaining deadlines (§16) and must be scheduled **every 15
+  minutes**.
+- **Uncollected Buyer Pickups lapse** (ticket 45,
+  [businesses/lapses.py](../businesses/lapses.py)): the Buyer has the Pickup
+  Date and the 3 days after it (`COLLECT_WITHIN`, local dates). From the
+  following day, `lapse_uncollected_pickups()` (run by
+  `process_order_deadlines`) makes each Accepted Buyer Pickup **Lapsed**
+  (role `system`, note "Not collected within 3 days after the Pickup Date"),
+  returns its stock, records an `uncollected_pickup` Buyer Strike and sends
+  the Buyer and Farmer `order.lapsed`. Each Order is locked and re-checked in
+  its own transaction, so it lapses, and gives its Strike, once. A Delivery
+  the Buyer switched to Buyer Pickup (§11) lapses the same way. Nothing was
+  paid, so no money moves.
 
 **Preorders.** `is_preorder_listing()` is true when the Crop has no stock but
 the calendar has `expected_quantity_kg` > 0 and both harvesting dates.
@@ -936,8 +950,8 @@ they never received it.
 - **Cancellation** ([businesses/cancellation.py](../businesses/cancellation.py),
   ticket 46): any Order before it is Completed (Proposed, Accepted, Picked Up
   or Arrived), by Staff on Marketplace Orders at the Buyer's or the Farmer's
-  request, or by the Buyer cancelling an unchosen Delivery (§11). **It moves
-  no money:** paying completes an Order, so nothing has been paid. No refund,
+  request. (The Buyer cancelling an unchosen Delivery is separate, in
+  `movers/releases.py`, §11, ticket 45.) **It moves no money:** paying completes an Order, so nothing has been paid. No refund,
   no amount owed against the Farmer's future Payouts, and whoever already
   carried the Order earns nothing (no Payouts are scheduled).
   - It is refused while the Order has a `pending` Payment ("in progress at
@@ -963,8 +977,9 @@ To avoid deadlocks, code that changes an Order locks rows in one order:
 and the `DELIVERY_TRIPS` row (`advance_trip`). Starting a Payment and the
 charge webhook both lock the Order, then the Payment. Creating a Trip locks
 the Driver, then the Vehicle, then the Deliveries, and does not lock Orders.
-The scheduled Pickup Date offer (`offer_unchosen_choice`) locks one Order per
-transaction and re-checks it.
+The scheduled Pickup Date offer (`offer_unchosen_choice`) and the lapse of
+uncollected Buyer Pickups (`lapse_uncollected_pickups`) lock one Order per
+transaction and re-check it.
 
 ## 11. Mover domain
 
@@ -1063,13 +1078,14 @@ migrations keep the words `claim` and `unclaimed`.
   adds a `BuyerStrike.Reason` and calls `strike_buyer(terms, reason, note,
   staff_user)` inside the Order's locked transaction. A unique constraint on
   (Order, reason) and `get_or_create` make each rule record at most one
-  Strike per Order, so a scheduled command that runs twice is safe. The one
-  rule today is `late_withdrawal`: `withdraw()` on an Accepted Order once
+  Strike per Order, so a scheduled command that runs twice is safe. The first
+  rule is `late_withdrawal`: `withdraw()` on an Accepted Order once
   `is_late()` (the same 24-hours-before-the-Pickup-Date cut-off as a Mover's
-  late release, shared from `businesses/strikes.py`), and
+  late release, shared from `businesses/strikes.py`);
   `staff_cancellation`: Staff cancelling an Order and choosing to give one
-  (ticket 46). Not paying in time (ticket 43) and an uncollected Buyer Pickup
-  (ticket 45) are to add their reasons the same way. The Buyer's
+  (ticket 46); and `uncollected_pickup` (ticket 45), recorded when a Buyer
+  Pickup lapses (§10). Not paying in time (ticket 43) is to add its reason
+  the same way. The Buyer's
   order object carries the cut-off as `withdraw_free_until`, and the Buyer
   portal warns before a withdrawal that records a Strike.
 - **Buyer's record** ([businesses/buyer_record.py](../businesses/buyer_record.py),
@@ -1088,11 +1104,14 @@ migrations keep the words `claim` and `unclaimed`.
   Marketplace Orders and `alert_unchosen` emails `STAFF_ALERT_EMAILS` once
   (again only after a later release). On the **Pickup Date**,
   `offer_unchosen_choice` sends the Buyer `delivery.unchosen` once; the
-  Buyer answers `unchosen-choice/`: `buyer_pickup` turns the Order into a
-  Buyer Pickup with the Delivery Fee set to 0 (paid at pickup, ticket 39),
-  `refund` cancels it. Nothing was paid, so neither refunds anything (the
-  choice keeps its old name until ticket 45). Either is refused once a Mover
-  has chosen it.
+  Buyer answers `unchosen-choice/` (`choose_after_unchosen`, ticket 45):
+  `buyer_pickup` turns the Order into a Buyer Pickup with the Delivery Fee
+  set to 0 (paid at pickup, ticket 39), which takes it out of the Open
+  Deliveries; `cancel` makes it Cancelled (role `buyer`) and returns its
+  stock, free and with no Strike since it isn't the Buyer's fault. It does
+  not go through `cancellation.cancel()`. Nothing was paid, so neither moves
+  any money. Either is refused once a Mover has chosen it. If the Buyer never
+  answers, the Order stays Accepted and listed for Staff.
 - `VEHICLE_STATUS_HISTORY` exists in the schema but nothing writes to it.
   Routing and partial delivery are not implemented.
 
@@ -1171,7 +1190,7 @@ sequenceDiagram
 | `order.accepted` | Buyer | Farmer accepts (says what they pay once they have the produce) | no |
 | `order.declined` | Buyer | Farmer declines, with the reason | no |
 | `order.withdrawn` | Farmer, and any Mover who chose it | Buyer withdraws | no |
-| `order.lapsed` | Buyer and Farmer | Not sent since ticket 40 (nothing lapses unpaid); kept for ticket 45's lapse of uncollected Buyer Pickups | no |
+| `order.lapsed` | Buyer and Farmer | A Buyer Pickup was not collected within 3 days after its Pickup Date (ticket 45) | no |
 | `preorder.short` | Farmer (Staff are emailed) | Stock entered for a Crop does not cover its accepted Preorders | no |
 | `order.payment_requested` | Buyer | A delivered Order Arrived, or a Buyer Pickup was collected: pay now (tickets 39-40) | no |
 | `order.picked_up` | Buyer | A delivered Order was Picked Up | no |
@@ -1358,7 +1377,9 @@ checks every action again.
   1. emails Staff about Open Deliveries no Mover has chosen for 48 hours
      (`alert_unchosen`) and, on the Pickup Date, offers the Buyer of a
      still-unchosen Delivery cancelling or Buyer Pickup
-     (`offer_unchosen_choice`);
+     (`offer_unchosen_choice`), and lapses Buyer Pickups not collected within
+     3 days after their Pickup Date, with a Buyer Strike
+     (`lapse_uncollected_pickups`, ticket 45);
   2. sends pending refunds and resends interrupted ones (`process_refunds`);
   3. releases Payouts whose recipient now has a number, sends pending Payouts, and resends attempts stuck in
      `sending` for 10 minutes with the same reference (`process_payouts`).
@@ -1547,7 +1568,7 @@ Latest migration per app:
 |---|---|
 | shared/api | `0024_delivery_chosen_kinds` |
 | farmers | `0015_who_carries_the_order` |
-| businesses | `0021_remove_paid_status` |
+| businesses | `0023_uncollected_pickup_strikes` |
 | logistics (package `movers/`) | `0013_trip_soft_delete` |
 | payments | `0004_remove_waiting_payouts` |
 
@@ -1648,7 +1669,7 @@ changelog) when it is fixed.
    `python manage.py run_daily_maintenance` (daily) and
    `python manage.py process_order_deadlines` (every 15 minutes). Without the
    second, unchosen Deliveries are never flagged or offered to the Buyer,
-   and interrupted Payouts and refunds are never resent.
+   uncollected Buyer Pickups never lapse, and interrupted Payouts and refunds are never resent.
 6. **Status columns that no flow keeps up to date:** `ORDERS.order_status`
    (v1/v2 use the reservation status, v3 uses `ORDER_TERMS.status`).
 7. **Not built:** SMS/push notification providers (the
@@ -1675,15 +1696,17 @@ changelog) when it is fixed.
     volume. Revisit (give each Crop a volume per kg) if Movers report full
     vehicles below their weight cap.
 14. **Day boundaries are UTC.** `TIME_ZONE` is UTC, so the Pickup Date checks,
-    the late-release and late-withdrawal Strike cut-offs and the Pickup Date offer start each day
+    the late-release and late-withdrawal Strike cut-offs, the Pickup Date offer and the uncollected Buyer Pickup lapse start each day
     at 08:00 Philippine time.
 15. **v3 pays on receipt (ADR 0005), but refunds and amounts owed remain.**
     Buyer Pickups are paid at pickup (ticket 39) and delivered Orders on
     arrival (ticket 40), and ticket 41 deleted the Paid status, the lapse of
     unpaid Orders, the Buyer's confirm step, the 24-hour completion and the
-    Preorder Payout wait. Still to come: refunds and amounts owed are dead
-    but not yet deleted (ticket 47; Staff cancellations no longer create them
-    since ticket 46), the payment window and Unpaid (ticket 43), settling a
-    problem at arrival (ticket 44). Buyer Strikes exist for late withdrawals
-    (ticket 42) and Staff cancellations (ticket 46); the other reasons come
-    with tickets 43 and 45. Remove this gap when ticket 47 lands.
+    Preorder Payout wait. Ticket 45 made the unchosen choice and the lapse
+    of uncollected Buyer Pickups move no money, and since ticket 46 Staff
+    cancellations move none either. Still to come: refunds and amounts owed
+    are dead but not yet deleted (ticket 47), the payment window and Unpaid
+    (ticket 43), settling a problem at arrival (ticket 44). Buyer Strikes
+    exist for late withdrawals (ticket 42), Staff cancellations (ticket 46)
+    and uncollected Buyer Pickups (ticket 45); the last reason comes with
+    ticket 43. Remove this gap when ticket 47 lands.

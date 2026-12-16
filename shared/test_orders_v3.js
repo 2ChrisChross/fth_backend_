@@ -89,7 +89,7 @@ test("a Buyer Pickup is paid once it is picked up, not on acceptance (ticket 39)
     assert.deepEqual(plain(orders.buyerActions(pickup({status: "picked_up", payment: {status: "succeeded"}}), NOW)), []);
     assert.deepEqual(plain(orders.farmerActions(pickup({status: "accepted"}))), ["collected"]);
     assert.deepEqual(plain(orders.farmerActions(pickup({status: "picked_up"}))), []);
-    assert.match(orders.nextStep(pickup({status: "accepted", pickup_date: "2026-12-20", total: "350.00"}), "buyer", NOW), /^Collect the produce at the Farm on 2026-12-20\. You pay ₱350\.00 once you have collected it\.$/);
+    assert.match(orders.nextStep(pickup({status: "accepted", pickup_date: "2026-12-20", total: "350.00"}), "buyer", NOW), /^Collect the produce at the Farm on 2026-12-20\. You pay ₱350\.00 once you have collected it\. If it isn't collected by 2026-12-23, it lapses and you get a Strike\.$/);
     assert.equal(orders.nextStep(pickup({status: "picked_up", total: "350.00"}), "buyer", NOW), "You collected it. Pay ₱350.00 to complete the Order.");
     assert.equal(orders.nextStep(pickup({status: "picked_up"}), "farmer", NOW), "The Buyer collected it. Waiting for their Payment; your Payout follows.");
     const states = (fields) => plain(orders.steps(pickup(fields))).map((step) => `${step.status}:${step.state}`);
@@ -98,6 +98,15 @@ test("a Buyer Pickup is paid once it is picked up, not on acceptance (ticket 39)
     // (ticket 41); its history still names it.
     const history = [{status: "proposed"}, {status: "accepted"}, {status: "paid"}];
     assert.deepEqual(states({status: "accepted", history}), ["proposed:done", "accepted:current", "picked_up:todo", "completed:todo"]);
+});
+
+test("a Buyer Pickup not collected within 3 days after its Pickup Date lapses (ticket 45)", () => {
+    const pickup = (fields) => order({fulfilment: "buyer_pickup", ...fields});
+    assert.equal(orders.collectBy("2026-12-30"), "2027-01-02");
+    assert.equal(orders.nextStep(pickup({status: "accepted", pickup_date: "2026-12-30", total: "350.00"}), "farmer", NOW), "The Buyer collects on 2026-12-30. Mark it collected when they come.");
+    const lapsed = pickup({status: "lapsed"});
+    assert.equal(orders.nextStep(lapsed, "buyer"), "Lapsed: not collected within 3 days after the Pickup Date.");
+    assert.equal(orders.nextStep(lapsed, "farmer"), "Lapsed: not collected within 3 days after the Pickup Date.");
 });
 
 test("withdrawing gives the Buyer a Strike only from 24 hours before the Pickup Date (ticket 42)", () => {

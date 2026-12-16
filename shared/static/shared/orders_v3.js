@@ -43,6 +43,10 @@
 
     // Withdrawing an Accepted Order from 24 hours before its Pickup Date
     // gives the Buyer a Strike (ticket 42); the server says from when.
+    // A Buyer Pickup lapses if not collected within 3 days after its Pickup
+    // Date (ticket 45): the last day to collect it, as YYYY-MM-DD.
+    const COLLECT_WITHIN_DAYS = 3;
+    const collectBy = (pickupDate) => new Date(Date.parse(`${pickupDate}T00:00:00Z`) + COLLECT_WITHIN_DAYS * 86400000).toISOString().slice(0, 10);
     const withdrawGivesStrike = (order, now = Date.now()) => Boolean(order.withdraw_free_until) && now >= time(order.withdraw_free_until);
 
     // The Buyer's record (ticket 48): the Farmer and the Mover are paid only
@@ -99,7 +103,7 @@
         case "proposed":
             return buyer ? "Waiting for the Farmer to accept and set a Pickup Date." : "Accept with a Pickup Date, or decline.";
         case "accepted": {
-            if (pickup(order)) return buyer ? `Collect the produce at the Farm on ${order.pickup_date}. You pay ${peso(order.total)} once you have collected it.` : `The Buyer collects on ${order.pickup_date}. Mark it collected when they come.`;
+            if (pickup(order)) return buyer ? `Collect the produce at the Farm on ${order.pickup_date}. You pay ${peso(order.total)} once you have collected it. If it isn't collected by ${collectBy(order.pickup_date)}, it lapses and you get a Strike.` : `The Buyer collects on ${order.pickup_date}. Mark it collected when they come.`;
             const toPay = buyer ? ` You pay ${peso(order.total)} once it has arrived.` : "";
             if (order.fulfilment === "farmer_delivers") return buyer ? `The Farmer delivers on ${order.pickup_date}.${toPay}` : `Deliver on ${order.pickup_date}. Mark it picked up when you set off.`;
             if (order.unchosen_choice_open) return "No Mover chose this delivery. Cancel it, or collect it yourself with no Delivery Fee.";
@@ -122,7 +126,7 @@
         case "withdrawn":
             return "Withdrawn by the Buyer.";
         case "lapsed":
-            return "Not paid within 24 hours.";
+            return "Lapsed: not collected within 3 days after the Pickup Date.";
         case "cancelled": {
             const last = (order.history || []).filter((item) => item.status === "cancelled").pop();
             return last && last.note ? `Cancelled: ${last.note}` : "Cancelled.";
@@ -215,5 +219,5 @@
         return slot.upload_token;
     }
 
-    window.ordersV3 = {STATUS, FULFILMENT, ENDED, ACTIVE, peso, kg, when, roadDistance, buyerRecord, buyerActions, withdrawGivesStrike, farmerActions, steps, nextStep, card, pickImage, uploadArrivalPhoto};
+    window.ordersV3 = {STATUS, FULFILMENT, ENDED, ACTIVE, peso, kg, when, roadDistance, buyerRecord, buyerActions, withdrawGivesStrike, collectBy, farmerActions, steps, nextStep, card, pickImage, uploadArrivalPhoto};
 })();

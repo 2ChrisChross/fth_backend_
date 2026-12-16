@@ -30,7 +30,7 @@ flowchart TD
     end
 
     subgraph REFUNDS["Money back to the Buyer"]
-        CANCEL(["Staff cancel, or Buyer cancels<br/>an unchosen Delivery"]) --> NOMONEY["No refund, nothing owed:<br/>nothing was paid (ticket 46)"]
+        CANCEL(["Staff cancel, or Buyer cancels<br/>an unchosen Delivery"]) --> NOMONEY["No refund, nothing owed:<br/>nothing was paid (tickets 45-46)"]
         LATE(["Payment that came too late"]) --> RSEND["Refund sent through Xendit"]
         RSEND -->|"Confirmed"| RDONE["refund.sent, emailed to the Buyer"]
         RSEND -->|"Failed"| RFAIL["Staff retry"] --> RSEND

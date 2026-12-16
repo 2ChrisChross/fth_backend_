@@ -35,9 +35,8 @@ On Render:
 
 - schedule `python manage.py run_daily_maintenance` as a daily cron job;
 - schedule `python manage.py process_order_deadlines` **every 15 minutes**.
-  It lapses v3 Orders not paid within 24 hours of acceptance, completes
-  Arrived Orders after 24 hours, flags unchosen Open Deliveries and offers
-  their Buyers a choice, and sends (or resends) refunds and Payouts. Without
+  It flags unchosen Open Deliveries and offers their Buyers a choice, lapses
+  Buyer Pickups not collected within 3 days after their Pickup Date, and sends (or resends) refunds and Payouts. Without
   it none of these happen;
 - set `SECRET_KEY`, `ALLOWED_HOSTS` and `CSRF_TRUSTED_ORIGINS`;
 - set `OPENROUTESERVICE_API_KEY` (free at openrouteservice.org) so Delivery

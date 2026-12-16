@@ -296,6 +296,11 @@ class BuyerStrike(models.Model):
         )
         # Ticket 46: Staff cancelled the Order and chose to give a Strike.
         STAFF_CANCELLATION = "staff_cancellation", "Cancelled by Staff with a Strike"
+        # Ticket 45: a Buyer Pickup not collected 3 days after its Pickup Date.
+        UNCOLLECTED_PICKUP = (
+            "uncollected_pickup",
+            "Did not collect a Buyer Pickup",
+        )
 
     strike_id = models.AutoField(primary_key=True)
     buyer = models.ForeignKey(

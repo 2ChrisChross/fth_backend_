@@ -261,7 +261,12 @@ emails the addresses in `STAFF_ALERT_EMAILS` once per Delivery (again only
 if it is released and unchosen for another 48 hours). Try to find a Mover.
 If it is still unchosen on its Pickup Date, the Buyer is asked to cancel it
 or to collect it themselves with no Delivery Fee; nothing has been paid, so
-neither moves money, and no Staff action is needed.
+neither moves money, and no Staff action is needed. Cancelling this way is
+free: the Buyer gets no Strike, because no Mover came. A Buyer Pickup
+(including one switched this way) that the Buyer hasn't collected within 3
+days after its Pickup Date lapses automatically: its stock goes back to the
+Crop and the Buyer gets an "uncollected Buyer Pickup" Strike, listed under
+Buyer Strikes.
 
 ### Mover Strikes and no-shows
 
