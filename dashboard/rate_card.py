@@ -6,7 +6,7 @@ quotes and to Orders the Farmer has not accepted yet; accepted Orders keep the
 fee fixed at acceptance.
 """
 
-from decimal import Decimal, InvalidOperation
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from django.contrib import messages
 from django.db import transaction
@@ -20,6 +20,7 @@ from .permissions import dashboard_navigation, dashboard_permission_required
 
 FIELDS = ("max_weight_kg", "base_fee", "per_km_rate")
 PERMISSION = "businesses.manage_rate_card"
+CENT = Decimal("0.01")
 MAX_BAND_WEIGHT = 1_000_000
 # Bands whose weight changes are parked here during a save, above any real
 # weight, so swapping two weights never trips the unique constraint.
@@ -49,15 +50,16 @@ def parse_band(post, prefix):
         return None, "Fees cannot be negative."
     if any(abs(value) >= Decimal("100000000") for value in values.values()):
         return None, "A value is too large."
-    return {k: v.quantize(Decimal("0.01")) for k, v in values.items()}, None
+    return {
+        k: v.quantize(CENT, rounding=ROUND_HALF_UP) for k, v in values.items()
+    }, None
 
 
 @never_cache
 @dashboard_permission_required(PERMISSION)
 def rate_card(request):
-    bands = list(RateCardBand.objects.order_by("max_weight_kg"))
     if request.method == "POST":
-        error = save_rate_card(request, bands)
+        error = save_rate_card(request)
         if error:
             messages.error(request, error)
         else:
@@ -67,14 +69,22 @@ def rate_card(request):
         request,
         "dashboard/rate_card.html",
         {
-            "bands": bands,
+            "bands": RateCardBand.objects.order_by("max_weight_kg"),
             "sections": dashboard_navigation(request.user),
             "section": "rate_card",
         },
     )
 
 
-def save_rate_card(request, bands):
+@transaction.atomic
+def save_rate_card(request):
+    """Validate and save the whole Rate Card, or nothing (returns the error).
+
+    The bands are read with a row lock inside the transaction, so two Staff
+    saving at once take turns, and each audit entry's "before" values are
+    the ones this save actually replaced (ticket 27).
+    """
+    bands = list(RateCardBand.objects.select_for_update().order_by("max_weight_kg"))
     post = request.POST
     updates, deletions = [], []
     for band in bands:
@@ -98,52 +108,51 @@ def save_rate_card(request, bands):
     if not weights:
         return "The Rate Card needs at least one band."
 
-    with transaction.atomic():
-        for band in deletions:
-            log_staff_audit_change(
-                staff_user=request.user,
-                user=None,
-                action_type="RATE_CARD_BAND_DELETED",
-                target_table="RATE_CARD_BANDS",
-                target_id=band.pk,
-                old_values=snapshot(band),
-                request=request,
+    for band in deletions:
+        log_staff_audit_change(
+            staff_user=request.user,
+            user=None,
+            action_type="RATE_CARD_BAND_DELETED",
+            target_table="RATE_CARD_BANDS",
+            target_id=band.pk,
+            old_values=snapshot(band),
+            request=request,
+        )
+        band.delete()
+    changed = [
+        (band, values)
+        for band, values in updates
+        if any(getattr(band, f) != values[f] for f in FIELDS)
+    ]
+    for band, values in changed:
+        if band.max_weight_kg != values["max_weight_kg"]:
+            RateCardBand.objects.filter(pk=band.pk).update(
+                max_weight_kg=PARKING_WEIGHT + band.pk
             )
-            band.delete()
-        changed = [
-            (band, values)
-            for band, values in updates
-            if any(getattr(band, f) != values[f] for f in FIELDS)
-        ]
-        for band, values in changed:
-            if band.max_weight_kg != values["max_weight_kg"]:
-                RateCardBand.objects.filter(pk=band.pk).update(
-                    max_weight_kg=PARKING_WEIGHT + band.pk
-                )
-        for band, values in changed:
-            before = snapshot(band)
-            for field, value in values.items():
-                setattr(band, field, value)
-            band.save()
-            log_staff_audit_change(
-                staff_user=request.user,
-                user=None,
-                action_type="RATE_CARD_BAND_UPDATED",
-                target_table="RATE_CARD_BANDS",
-                target_id=band.pk,
-                old_values=before,
-                new_values=snapshot(band),
-                request=request,
-            )
-        if new_values:
-            band = RateCardBand.objects.create(**new_values)
-            log_staff_audit_change(
-                staff_user=request.user,
-                user=None,
-                action_type="RATE_CARD_BAND_CREATED",
-                target_table="RATE_CARD_BANDS",
-                target_id=band.pk,
-                new_values=snapshot(band),
-                request=request,
-            )
+    for band, values in changed:
+        before = snapshot(band)
+        for field, value in values.items():
+            setattr(band, field, value)
+        band.save()
+        log_staff_audit_change(
+            staff_user=request.user,
+            user=None,
+            action_type="RATE_CARD_BAND_UPDATED",
+            target_table="RATE_CARD_BANDS",
+            target_id=band.pk,
+            old_values=before,
+            new_values=snapshot(band),
+            request=request,
+        )
+    if new_values:
+        band = RateCardBand.objects.create(**new_values)
+        log_staff_audit_change(
+            staff_user=request.user,
+            user=None,
+            action_type="RATE_CARD_BAND_CREATED",
+            target_table="RATE_CARD_BANDS",
+            target_id=band.pk,
+            new_values=snapshot(band),
+            request=request,
+        )
     return None

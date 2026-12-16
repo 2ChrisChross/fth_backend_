@@ -10,10 +10,12 @@
 
 **Status:** ready-for-agent
 
-- [ ] Payout lists return amounts, deductions and totals in the same Decimal form as every other money field.
-- [ ] The amount sent to the gateway equals the stored amount exactly and is never built from a float.
-- [ ] Rate Card values round half-up to 0.01; a test saves 49.125 and gets 49.13.
-- [ ] A Rate Card save locks the bands inside its transaction, and the audit entry records the values it actually replaced.
-- [ ] The Payout amount type change is noted in `API_GUIDE.md` and the mobile API changelog.
+- [x] Payout lists return amounts, deductions and totals in the same Decimal form as every other money field.
+- [x] The amount sent to the gateway equals the stored amount exactly and is never built from a float.
+- [x] Rate Card values round half-up to 0.01; a test saves 49.125 and gets 49.13.
+- [x] A Rate Card save locks the bands inside its transaction, and the audit entry records the values it actually replaced.
+- [x] The Payout amount type change is noted in `API_GUIDE.md` and the mobile API changelog.
 
 ## Comments
+
+- 2026-12-17 (implementer, branch `ticket-27`): Done. Payout lists return Decimals rounded half-up (`payments/my_payouts.py`); because DRF writes Decimals as JSON numbers, the wire format is unchanged and the API guide and mobile changelog say so. Xendit amounts go out exactly as stored via `exact_amount()` and `json_body()` in `payments/xendit.py`, and a float amount is refused. The Rate Card rounds half-up and a save locks its bands inside one transaction (`dashboard/rate_card.py`). No migrations. See CHANGES.md "Ticket 27".

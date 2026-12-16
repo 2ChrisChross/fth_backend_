@@ -984,3 +984,22 @@ Six tests for rules that had none. All pass on the existing code; no app code ch
 | A Farmer's recovery code: refused until mailed, wrong code refused, the right one signs in (tokens open `me/`), works once, request ends Completed | `shared/test_account_rules.py` `test_a_farmers_recovery_code_restores_access` |
 
 **Result:** 451 Python tests and 17 JS tests pass; ruff is clean.
+
+## Ticket 27: Money stays Decimal and rounds half-up
+
+**Behaviour:**
+- **Payout lists** (`GET /api/farmers/payouts/`, `/api/movers/payouts/`): `amount`, `deducted`, `settled`, `remaining` and the three totals are Decimals rounded half-up to 0.01, like the v3 Order's money fields. Before, they were floats. DRF's JSON encoder writes Decimals as numbers, so the JSON is unchanged.
+- **Amounts sent to Xendit** (charges, Payouts, refunds): `exact_amount()` takes the stored Decimal and refuses a float (`TypeError`). `json_body()` writes it into the request as an exact JSON number (`629.00`) without converting it to float.
+- **Rate Card** values round half-up to 0.01 (`49.125` → `49.13`; it was half-even, giving `49.12`).
+- **A Rate Card save** is one transaction that first reads the bands with `select_for_update()`. Two Staff saving at once take turns, and each audit entry's "before" values are the ones the save actually replaced. The page render no longer passes its unlocked bands to the save.
+
+**Migrations:** none.
+
+**Files:** `payments/my_payouts.py`, `payments/xendit.py`, `dashboard/rate_card.py`; API_GUIDE.md, farmers/MOBILE_API_CHANGELOG.md, docs/ARCHITECTURE.md, docs/CHANGELOG.md.
+
+**Tests:**
+- `payments/test_my_payouts.py` `test_the_farmer_sees_their_payout_and_what_they_owe`: now checks every amount and total is a Decimal equal to the stored value.
+- `payments/tests.py` `XenditClientTests`: the charge body carries `"amount": 629.00` exactly; `test_payouts_and_refunds_send_the_exact_stored_amount`; `test_an_amount_given_as_a_float_is_refused`.
+- `businesses/test_orders_v3.py` `RateCardDashboardTests`: `test_values_round_half_up_to_the_centavo` (49.125 → 49.13, 7.005 → 7.01); `test_a_save_locks_the_bands_and_audits_what_it_replaced` (the bands are read `FOR UPDATE` inside the save, and the audit "before" shows a change another Staff made after the page was opened).
+
+**Result:** 455 Python tests pass; ruff, `check` and `makemigrations --check` are clean.
