@@ -41,6 +41,7 @@ class Kind:
     ORDER_UNPAID = "order.unpaid"
     ORDER_PICKED_UP = "order.picked_up"
     ORDER_PROBLEM = "order.problem"
+    ORDER_PROBLEM_SETTLED = "order.problem_settled"
     ORDER_COMPLETED = "order.completed"
     DELIVERY_ASSIGNED = "delivery.assigned"
     DELIVERY_CHOSEN = "delivery.chosen"

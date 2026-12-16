@@ -35,8 +35,9 @@ flowchart TD
     PAY & PAY_PICKUP --> GCASH["Xendit checkout page"]
     GCASH -->|"Failed"| PAY
     GCASH -->|"Success"| COMPLETED(["COMPLETED once GCash confirms:<br/>Farmer and whoever carried it are paid"])
-    CHECK -->|"No: report a problem within 24 hours"| PROBLEM["Payment paused, waits for Staff"]
-    PROBLEM -->|"Staff complete it"| COMPLETED_UNPAID(["COMPLETED, no Payouts"])
+    CHECK -->|"No: report short, damaged or wrong produce<br/>within the 24 hours to pay"| PROBLEM["The 24 hours stop; waits for Staff"]
+    PROBLEM -->|"Staff settle what you pay"| SETTLED["Pay the settled amount<br/>within a fresh 24 hours"] --> GCASH
+    PROBLEM -->|"Staff settle at nothing"| COMPLETED_UNPAID(["COMPLETED, nothing to pay, no Payouts"])
     PROBLEM -->|"Staff cancel it"| CANCELLED
     ARRIVED -->|"Not paid within 24 hours (reminded 4 hours before)"| OVERDUE["Overdue: a Strike,<br/>no new Orders until you pay"]
     OVERDUE -->|"Pay late"| COMPLETED

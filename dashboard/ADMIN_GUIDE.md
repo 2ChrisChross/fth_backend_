@@ -205,23 +205,33 @@ problem. Click an Order number (here or in the tables below) to open it. The
 Order page shows its terms, every status change and who made it, the Mover
 that chose it (and any that gave it back), Strikes, Payments, Payouts and the
 arrival photo. It offers only the actions open for the Order right now:
-**Complete order** (problem reported), **Close as Unpaid** (Payment overdue),
+**Settle** (problem reported), **Close as Unpaid** (Payment overdue),
 **Record Mover no-show** (Accepted with a Mover holding it), **Cancel order**
 (before Completed) and **Mark sorted out** on a flagged Payment. They work as
 described below and bring you back to the Order.
 
 ### Reported problems
 
-After an Order arrives, the Buyer is asked to pay; paying confirms they
-received it and completes the Order. Instead of paying, they can report a
-problem within 24 hours of arrival. Nothing completes by itself. Orders with a
-reported problem wait here, with the Buyer, the Farmer, whoever carried the Order,
-times, the Buyer's note
-and a link to the arrival photo. Talk with the parties, then either:
+After an Order arrives (or a Buyer Pickup is collected), the Buyer is asked
+to pay; paying confirms they received it and completes the Order. Instead of
+paying, they can report short, damaged or wrong produce within their 24
+hours to pay, which stops the clock. Nothing completes by itself. Orders with
+a reported problem wait here, with the Buyer, the Farmer, whoever carried the
+Order, times, what kind of problem, the Buyer's note and a link to the
+arrival photo. Talk with the parties, then either:
 
-- press **Complete order** (with an optional note): the Order is Completed.
-  The Buyer paid nothing, so no Payouts go out. Audited as
-  `ORDER_COMPLETED_BY_STAFF`; or
+- **Settle** it: enter what the Buyer owes (from the full amount down to
+  nothing) and how much of the shortfall the Farmer's Payout bears; the
+  Delivery Fee Payout of whoever carried the Order bears the rest (at most the
+  Delivery Fee). Put short or wrong produce on the Farmer, damage in transit
+  on the Delivery Fee, or split it. Amounts that don't add up are refused.
+  The Buyer is told the new amount and has a fresh 24 hours to pay it (the
+  reminder, overdue Strike and Close as Unpaid then work as for any Order);
+  the Farmer and whoever carried it are told their Payouts. When the Buyer
+  pays, each Payout goes out less its share. Settling at nothing completes
+  the Order at once with no Payment and no Payouts. Audited as
+  `ORDER_PROBLEM_SETTLED_BY_STAFF` with the amounts. A problem is settled
+  once; or
 - cancel it (next section).
 
 ### Overdue Payments

@@ -50,12 +50,11 @@ DELIVERY_CHOICES = (DELIVERY, BUYER_PICKUP)
 # (ticket 45): cancel it, or collect it as a Buyer Pickup.
 CANCEL = "cancel"
 UNCHOSEN_CHOICES = (CANCEL, BUYER_PICKUP)
-# How long the Buyer has after arrival to report a problem instead of paying.
-REPORT_WINDOW = timedelta(hours=24)
 # Accepted Preorders on one Crop may take at most this share of the Farmer's
 # expected harvest (ticket 11), to absorb normal estimation error.
 PREORDER_CAP = Decimal("0.80")
-# The Buyer has this long from the Payment request to pay (ticket 43).
+# The Buyer has this long from the Payment request to pay (ticket 43), and
+# to report a problem instead (ticket 44).
 PAYMENT_WINDOW = timedelta(hours=24)
 # Statuses in which an Order's quantity is committed to the Buyer. An Unpaid
 # Order was delivered, so its quantity stays taken.
@@ -608,6 +607,12 @@ def withdraw(buyer, order_id, request=None):
     return strike
 
 
+def problem_open(terms):
+    """True while a problem the Buyer reported waits for Staff to settle it
+    (ticket 44); the Payment request is paused until then."""
+    return bool(terms.problem_reported_at) and not terms.problem_settled_at
+
+
 def check_payable(terms):
     """Raise OrderFlowError unless the Buyer can pay this Order now."""
     if terms.status == Status.UNPAID:
@@ -621,11 +626,10 @@ def check_payable(terms):
                 "A Buyer Pickup is paid once you have collected it and the "
                 "Farmer has marked it Picked Up."
             )
-        return
     # A delivered Order is paid on arrival (ticket 40).
-    if terms.status != Status.ARRIVED:
+    elif terms.status != Status.ARRIVED:
         raise OrderFlowError("A delivered Order is paid once it has arrived.")
-    if terms.problem_reported_at:
+    if problem_open(terms):
         raise OrderFlowError(
             "You reported a problem with this Order; Staff will settle it before "
             "you pay."
@@ -719,13 +723,14 @@ def awaiting_status(terms):
 
 def awaiting_payment():
     """Orders whose Payment is requested and not yet made, with no problem
-    reported (a reported problem pauses the window). Overdue ones included."""
+    waiting for Staff (a reported problem pauses the window until Staff
+    settle it, ticket 44). Overdue ones included."""
     pickup = OrderTerms.Fulfilment.BUYER_PICKUP
     return OrderTerms.objects.filter(
         Q(fulfilment=pickup, status=Status.PICKED_UP)
         | (~Q(fulfilment=pickup) & Q(status=Status.ARRIVED)),
+        Q(problem_reported_at__isnull=True) | Q(problem_settled_at__isnull=False),
         payment_requested_at__isnull=False,
-        problem_reported_at__isnull=True,
     )
 
 
@@ -746,18 +751,26 @@ def pay_by(terms):
     if (
         terms.status != awaiting_status(terms)
         or not terms.payment_requested_at
-        or terms.problem_reported_at
+        or problem_open(terms)
     ):
         return None
     return terms.payment_requested_at + PAYMENT_WINDOW
 
 
-def payment_total(terms):
-    """What the Buyer pays: produce at the Agreed Price plus the Delivery Fee.
-    A Buyer Pickup has no Delivery Fee, so it pays for the produce only."""
+def full_total(terms):
+    """Produce at the Agreed Price plus the Delivery Fee. A Buyer Pickup has
+    no Delivery Fee, so it is the produce only."""
     if terms.fulfilment == OrderTerms.Fulfilment.BUYER_PICKUP:
         return produce_total(terms)
     return produce_total(terms) + terms.delivery_fee
+
+
+def payment_total(terms):
+    """What the Buyer pays: the full total, or what Staff settled a reported
+    problem at (ticket 44)."""
+    if terms.settled_amount is not None:
+        return terms.settled_amount
+    return full_total(terms)
 
 
 def fix_delivery_fee(terms):
@@ -826,8 +839,16 @@ def terms_data(terms):
         "payment_requested_at": terms.payment_requested_at,
         "pay_by": pay_by(terms),
         "payment_overdue_at": terms.payment_overdue_at,
+        "problem_kind": terms.problem_kind or None,
         "problem_reported_at": terms.problem_reported_at,
         "problem_note": terms.problem_note or None,
+        "problem_settled_at": terms.problem_settled_at,
+        "farmer_shortfall": terms.farmer_shortfall
+        if terms.problem_settled_at
+        else None,
+        "delivery_fee_shortfall": terms.delivery_fee_shortfall
+        if terms.problem_settled_at
+        else None,
         "completed_at": terms.completed_at,
         "mover": mover_data(terms),
         "history": [

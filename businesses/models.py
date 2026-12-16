@@ -167,10 +167,30 @@ class OrderTerms(models.Model):
     payment_reminded_at = models.DateTimeField(null=True, blank=True)
     payment_overdue_at = models.DateTimeField(null=True, blank=True)
     # Completion (ticket 22): the Buyer's Payment completes the Order; instead
-    # of paying they may report a problem within 24 hours of arrival.
+    # of paying they may report a problem while asked to pay (ticket 44).
     completed_at = models.DateTimeField(null=True, blank=True)
+
+    class Problem(models.TextChoices):
+        SHORT = "short", "Short"
+        DAMAGED = "damaged", "Damaged"
+        WRONG = "wrong", "Wrong produce"
+
+    problem_kind = models.CharField(max_length=16, choices=Problem.choices, blank=True)
     problem_reported_at = models.DateTimeField(null=True, blank=True)
     problem_note = models.CharField(max_length=1000, blank=True)
+    # Staff settle a reported problem (ticket 44): what the Buyer owes now,
+    # and how much less the Farmer's Payout and the Delivery Fee Payout are.
+    # The two shortfalls add up to the full amount less what the Buyer owes.
+    problem_settled_at = models.DateTimeField(null=True, blank=True)
+    settled_amount = models.DecimalField(
+        max_digits=12, decimal_places=2, null=True, blank=True
+    )
+    farmer_shortfall = models.DecimalField(
+        max_digits=12, decimal_places=2, default=0, db_default=0
+    )
+    delivery_fee_shortfall = models.DecimalField(
+        max_digits=12, decimal_places=2, default=0, db_default=0
+    )
     # Open Deliveries no Mover chose (ticket 23): when Staff were last alerted
     # that nobody chose it for 48 hours, and when the Buyer was offered a
     # cancelling or Buyer Pickup on the Pickup Date.
@@ -220,6 +240,16 @@ class OrderTerms(models.Model):
                 condition=models.Q(accepted_at__isnull=True)
                 | models.Q(pickup_date__isnull=False),
                 name="order_terms_accepted_has_pickup_date",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(farmer_shortfall__gte=0)
+                & models.Q(delivery_fee_shortfall__gte=0)
+                & models.Q(delivery_fee_shortfall__lte=models.F("delivery_fee"))
+                & (
+                    models.Q(settled_amount__isnull=True)
+                    | models.Q(settled_amount__gte=0)
+                ),
+                name="order_terms_problem_settled_within_amounts",
             ),
         ]
         indexes = [

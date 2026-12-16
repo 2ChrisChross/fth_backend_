@@ -126,14 +126,17 @@ class CompletionTests(TripsV3TestBase):
     def test_only_the_buyer_of_an_arrived_order_can_report_a_problem(self):
         order_id = self.chosen_order()
         self.assertEqual(
-            self.buyer_step(order_id, "report-problem", note="x").status_code, 409
+            self.buyer_step(
+                order_id, "report-problem", kind="short", note="x"
+            ).status_code,
+            409,
         )
         order_id = self.arrived_order()
         other = self.login("businesses", self.other_buyer)
         self.assertEqual(
             other.post(
                 f"/api/businesses/v3/orders/{order_id}/report-problem/",
-                {"note": "x"},
+                {"kind": "short", "note": "x"},
                 format="json",
             ).status_code,
             404,
@@ -151,7 +154,9 @@ class CompletionTests(TripsV3TestBase):
 
     def test_a_reported_problem_waits_for_staff(self):
         order_id = self.arrived_order()
-        response = self.buyer_step(order_id, "report-problem", note="Half spoiled")
+        response = self.buyer_step(
+            order_id, "report-problem", kind="damaged", note="Half spoiled"
+        )
         self.assertEqual(response.status_code, 200, response.data)
         self.assertEqual(response.data["status"], "arrived")
         self.assertEqual(response.data["problem_note"], "Half spoiled")
@@ -161,7 +166,10 @@ class CompletionTests(TripsV3TestBase):
                 Notification.objects.filter(user=user, kind="order.problem").exists()
             )
         self.assertEqual(
-            self.buyer_step(order_id, "report-problem", note="again").status_code, 409
+            self.buyer_step(
+                order_id, "report-problem", kind="damaged", note="again"
+            ).status_code,
+            409,
         )
         # The Payment waits for Staff to settle the problem (ADR 0005).
         self.assertEqual(self.buyer_step(order_id, "pay").status_code, 409)
@@ -187,7 +195,9 @@ class CompletionTests(TripsV3TestBase):
                 "/dashboard/marketplace-orders/",
                 {
                     "order_id": order_id,
-                    "action": "complete",
+                    "action": "settle",
+                    "amount": "0",
+                    "farmer_shortfall": "350.00",
                     "note": "Refunded off-app",
                 },
             )
@@ -195,7 +205,7 @@ class CompletionTests(TripsV3TestBase):
         self.assertEqual(self.status(order_id), "completed")
         # The Buyer paid nothing, so nobody is paid out.
         self.assertFalse(Payout.objects.filter(order_id=order_id).exists())
-        audit = AuditLog.objects.get(action_type="ORDER_COMPLETED_BY_STAFF")
+        audit = AuditLog.objects.get(action_type="ORDER_PROBLEM_SETTLED_BY_STAFF")
         self.assertEqual(audit.target_id, order_id)
         self.assertNotContains(
             page.get("/dashboard/marketplace-orders/"), "Half spoiled"
@@ -204,9 +214,11 @@ class CompletionTests(TripsV3TestBase):
     def test_problems_must_be_reported_within_24_hours(self):
         order_id = self.arrived_order()
         OrderTerms.objects.filter(order_id=order_id).update(
-            arrived_at=timezone.now() - timedelta(hours=25)
+            payment_requested_at=timezone.now() - timedelta(hours=25)
         )
-        response = self.buyer_step(order_id, "report-problem", note="Late report")
+        response = self.buyer_step(
+            order_id, "report-problem", kind="short", note="Late report"
+        )
         self.assertEqual(response.status_code, 409)
         self.assertEqual(self.buyer_step(order_id, "report-problem").status_code, 400)
 

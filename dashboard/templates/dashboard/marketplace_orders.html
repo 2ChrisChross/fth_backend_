@@ -6,9 +6,10 @@
 <p><a href="{% url 'dashboard_marketplace_order_list' %}">Browse all Marketplace Orders &rarr;</a> Search every Order, open one for its full history and money, and act on it there.</p>
 
 <h2>Reported problems</h2>
-<p>When an Order arrives, the Buyer is asked to pay; paying confirms they received it and completes the Order. Instead of paying, they can report a problem within 24 hours, which pauses their Payment. Orders with a reported problem wait here: review the Buyer's note and the arrival photo, talk with the parties, then complete the Order or cancel it below. Completing an Order the Buyer has not paid for sends no Payouts: Farm to Home pays out only what the Buyer paid.</p>
+<p>When an Order arrives (or a Buyer Pickup is collected), the Buyer is asked to pay; paying confirms they received it and completes the Order. Instead of paying, they can report short, damaged or wrong produce within their 24 hours to pay, which stops the clock. Orders with a reported problem wait here: review the Buyer's note and the arrival photo, talk with the parties, then settle it.</p>
+<p>Settling sets what the Buyer owes, from the full amount to nothing, and how much of the shortfall the Farmer's Payout bears; the Delivery Fee Payout of whoever carried the Order bears the rest. Put short or wrong produce on the Farmer, damage in transit on the Delivery Fee. The Buyer is then asked to pay the settled amount within a fresh 24 hours, and each Payout goes out less its share. Settling at nothing completes the Order with no Payment and no Payouts. Every settlement is audited.</p>
 <table>
-    <thead><tr><th>Order</th><th>Produce</th><th>Buyer</th><th>Farmer</th><th>Carried by</th><th>Arrived</th><th>Reported</th><th>Buyer's note</th><th>Photo</th><th>Action</th></tr></thead>
+    <thead><tr><th>Order</th><th>Produce</th><th>Buyer</th><th>Farmer</th><th>Carried by</th><th>Arrived</th><th>Reported</th><th>Problem</th><th>Photo</th><th>Settle</th></tr></thead>
     <tbody>
     {% for row in problems %}
         <tr>
@@ -17,11 +18,11 @@
             <td>{{ row.terms.order.buyer.username }}</td>
             <td>{{ row.terms.farmer.username }}</td>
             <td>{{ row.carried_by.username|default:"-" }} ({{ row.terms.get_fulfilment_display }})</td>
-            <td>{{ row.terms.arrived_at|date:"Y-m-d H:i" }}</td>
+            <td>{{ row.terms.arrived_at|default:row.terms.picked_up_at|date:"Y-m-d H:i" }}</td>
             <td>{{ row.terms.problem_reported_at|date:"Y-m-d H:i" }}</td>
-            <td>{{ row.terms.problem_note }}</td>
+            <td>{{ row.terms.get_problem_kind_display|default:"-" }}: {{ row.terms.problem_note }}</td>
             <td>{% if row.photo_url %}<a href="{{ row.photo_url }}" target="_blank" rel="noopener">View</a>{% else %}-{% endif %}</td>
-            <td><form method="post">{% csrf_token %}<input type="hidden" name="order_id" value="{{ row.terms.order_id }}"><input type="hidden" name="action" value="complete"><label>Note <input name="note" maxlength="255"></label> <button type="submit">Complete order</button></form></td>
+            <td>{% include "dashboard/settle_problem_form.html" with terms=row.terms full_total=row.full_total produce_total=row.produce_total %}</td>
         </tr>
     {% empty %}
         <tr><td colspan="10">No reported problems.</td></tr>

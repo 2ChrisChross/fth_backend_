@@ -1,8 +1,8 @@
 """Staff browse every v3 marketplace Order and open one to see everything
 about it: its history, Payments, Payouts, the Mover that chose it and the
 arrival photo. The actions on the detail page are the ones on the Marketplace
-Orders page (complete, close as Unpaid, cancel, no-show, a flagged Payment
-sorted out), applied to this Order."""
+Orders page (settle a reported problem, close as Unpaid, cancel, no-show, a
+flagged Payment sorted out), applied to this Order."""
 
 from django.contrib import messages
 from django.core.paginator import Paginator
@@ -17,13 +17,16 @@ from businesses.order_flow import (
     OrderFlowError,
     awaiting_status,
     crop_label,
+    full_total,
     payment_total,
+    problem_open,
+    produce_total,
 )
 from farmers import r2
 from movers.models import Delivery, Strike
 from payments.models import Payment, Payout
 
-from .marketplace_orders import PERMISSION, handle_post
+from .marketplace_orders import PERMISSION, handle_post, open_problems
 from .permissions import dashboard_navigation, dashboard_permission_required
 
 PAGE_SIZE = 50
@@ -46,9 +49,7 @@ def filtered_terms(params):
     if fulfilment in OrderTerms.Fulfilment.values:
         terms = terms.filter(fulfilment=fulfilment)
     if params.get("problem") == "1":
-        terms = terms.filter(
-            status=OrderTerms.Status.ARRIVED, problem_reported_at__isnull=False
-        )
+        terms = terms.filter(order_id__in=open_problems().values("order_id"))
     query = params.get("q", "").strip().lstrip("#")
     if query:
         match = Q(order__buyer__username__icontains=query) | Q(
@@ -119,6 +120,8 @@ def marketplace_order_detail(request, order_id):
             "terms": terms,
             "crop": crop_label(terms),
             "total": payment_total(terms),
+            "full_total": full_total(terms),
+            "produce_total": produce_total(terms),
             "carried_by": who_carried(terms),
             "history": terms.order.status_changes.select_related("changed_by"),
             "payments": Payment.objects.filter(order_id=order_id).order_by(
@@ -137,13 +140,14 @@ def marketplace_order_detail(request, order_id):
             "photo_url": r2.safe_view_url(terms.arrival_photo_key)
             if terms.arrival_photo_key
             else None,
-            "can_complete": terms.status == OrderTerms.Status.ARRIVED
-            and terms.problem_reported_at is not None,
+            # Ticket 44: a reported problem waiting for Staff.
+            "can_settle": terms.status == awaiting_status(terms)
+            and problem_open(terms),
             "can_cancel": terms.status in CANCELLABLE,
             # Ticket 43: an Order unpaid 24 hours after the Payment request.
             "can_close_unpaid": terms.status == awaiting_status(terms)
             and terms.payment_overdue_at is not None
-            and terms.problem_reported_at is None,
+            and not problem_open(terms),
             "can_no_show": terms.status == OrderTerms.Status.ACCEPTED
             and active_delivery is not None,
             "requesters": Requester.CHOICES,

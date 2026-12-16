@@ -31,8 +31,9 @@ flowchart TD
 
     POUT --> ATTN["Failed Payouts: Retry.<br/>Payouts with no number,<br/>sending, latest paid"]
 
-    MORD --> PROB["Reported problems: Buyer's note and photo"]
-    PROB -->|"Complete order"| PAYCARRIED["Completed; the Buyer paid nothing,<br/>so no Payouts"]
+    MORD --> PROB["Reported problems: kind, Buyer's note and photo"]
+    PROB -->|"Settle: amount owed and<br/>the Farmer's share of the shortfall"| SETTLE["Buyer asked to pay it within a fresh 24 hours;<br/>Payouts less their share; audited"]
+    PROB -->|"Settle at nothing"| PAYCARRIED["Completed; the Buyer pays nothing,<br/>so no Payouts"]
     MORD --> OVERDUE["Overdue Payments: unpaid 24 hours after the request"]
     OVERDUE -->|"Close as Unpaid"| UNPAID["UNPAID: can't be paid, nobody is paid,<br/>everyone notified, audited"]
     MORD --> CANCEL["Cancel an Order before Completed:<br/>who asked, why, Strike or not"]

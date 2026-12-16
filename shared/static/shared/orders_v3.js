@@ -19,6 +19,7 @@
         cancelled: "Cancelled",
         unpaid: "Unpaid",
     };
+    const PROBLEM = {short: "Short", damaged: "Damaged", wrong: "Wrong produce"};
     const FULFILMENT = {buyer_pickup: "Buyer Pickup", farmer_delivers: "The Farmer delivers", mover: "A Mover delivers"};
     const BY = {buyer: "Buyer", farmer: "Farmer", mover: "Mover", staff: "Staff", system: "Automatic"};
     const ENDED = ["declined", "withdrawn", "lapsed", "cancelled", "unpaid"];
@@ -37,15 +38,27 @@
     // collected (ticket 39), a delivered Order once it has arrived (ticket 40).
     const pickup = (order) => order.fulfilment === "buyer_pickup";
     const paid = (order) => Boolean(order.payment && order.payment.status === "succeeded");
-    // Asked to pay, with no problem reported and the Payment not yet cleared.
-    const owes = (order) => Boolean(order.payment_requested_at) && !order.problem_reported_at && !paid(order);
+    // A reported problem pauses the Payment until Staff settle it (ticket 44).
+    const problemOpen = (order) => Boolean(order.problem_reported_at) && !order.problem_settled_at;
+    // Asked to pay, with no problem waiting for Staff and the Payment not yet cleared.
+    const owes = (order) => Boolean(order.payment_requested_at) && !problemOpen(order) && !paid(order);
     // The Buyer has 24 hours to pay (ticket 43); past them the Payment is
     // overdue until it is made, and the Buyer can't propose new Orders.
     const overdue = (order) => Boolean(order.payment_overdue_at) && owes(order);
     const payBy = (order) => (order.pay_by ? ` by ${when(order.pay_by)}` : "");
     const overdueText = (order, buyer) => (buyer ? `Your Payment of ${peso(order.total)} is overdue. Pay now; until you do, you can't propose new Orders.` : "The Buyer's Payment is overdue; Farm to Home Staff are chasing it.");
-    // A problem can be reported for 24 hours after arrival.
-    const canReport = (order, now) => !order.problem_reported_at && now < time(order.arrived_at) + 24 * HOUR;
+    // Instead of paying, a problem can be reported once, within the 24 hours
+    // to pay (ticket 44).
+    const canReport = (order, now) => owes(order) && !order.problem_reported_at && now < time(order.payment_requested_at) + 24 * HOUR;
+    const problemText = (order) => (order.problem_reported_at ? `Problem reported${PROBLEM[order.problem_kind] ? ` (${PROBLEM[order.problem_kind]})` : ""}: ${order.problem_note || ""}` : null);
+    // What Staff settled a problem at, and which Payout bears the shortfall.
+    function settledText(order) {
+        if (!order.problem_settled_at) return null;
+        const full = Number(order.produce_total || 0) + (pickup(order) ? 0 : Number(order.delivery_fee || 0));
+        const fee = Number(order.delivery_fee_shortfall || 0);
+        return `Settled at ${peso(order.total)} of ${peso(full)}: the Farmer's Payout is ${peso(order.farmer_shortfall)} less${fee ? `, the Delivery Fee ${peso(fee)} less` : ""}.`;
+    }
+    const settledPay = (order) => `Staff settled the problem you reported. Pay ${peso(order.total)}${payBy(order)} to complete the Order.`;
 
     // Withdrawing an Accepted Order from 24 hours before its Pickup Date
     // gives the Buyer a Strike (ticket 42); the server says from when.
@@ -65,11 +78,9 @@
         const actions = [];
         if (["proposed", "accepted"].includes(order.status)) actions.push("withdraw");
         if (order.status === "accepted" && order.unchosen_choice_open) actions.push("unchosen");
-        if (order.status === "picked_up" && pickup(order) && !paid(order)) actions.push("pay");
-        if (order.status === "arrived" && order.payment_requested_at) {
-            if (owes(order)) actions.push("pay");
-            if (!paid(order) && canReport(order, now)) actions.push("report");
-        }
+        if (order.status === "picked_up" && pickup(order) && !paid(order) && !problemOpen(order)) actions.push("pay");
+        if (order.status === "arrived" && owes(order)) actions.push("pay");
+        if (["picked_up", "arrived"].includes(order.status) && canReport(order, now)) actions.push("report");
         if (order.has_arrival_photo) actions.push("photo");
         return actions;
     }
@@ -116,14 +127,17 @@
             return order.mover ? `${order.mover.name} will carry it on ${order.pickup_date}.${toPay}` : `Waiting for a Mover to choose this delivery (Pickup Date ${order.pickup_date}).${toPay}`;
         }
         case "picked_up":
+            if (pickup(order) && problemOpen(order)) return "A problem was reported. Staff will settle it.";
             if (pickup(order) && overdue(order)) return overdueText(order, buyer);
-            if (pickup(order)) return buyer ? `You collected it. Pay ${peso(order.total)}${payBy(order)} to complete the Order.` : "The Buyer collected it. Waiting for their Payment; your Payout follows.";
+            if (pickup(order) && order.problem_settled_at) return buyer ? settledPay(order) : "Staff settled the problem. Waiting for the Buyer's Payment; your Payout follows.";
+            if (pickup(order)) return buyer ? `You collected it. Pay ${peso(order.total)}${payBy(order)} to complete the Order, or report a problem.` : "The Buyer collected it. Waiting for their Payment; your Payout follows.";
             return order.fulfilment === "farmer_delivers" && !buyer ? "Mark it arrived with a photo at the business." : "On the way.";
         case "arrived":
-            if (order.problem_reported_at) return "A problem was reported. Staff will settle it.";
+            if (problemOpen(order)) return "A problem was reported. Staff will settle it.";
             if (order.payment_requested_at) {
                 if (paid(order)) return "Payment received.";
                 if (overdue(order)) return overdueText(order, buyer);
+                if (order.problem_settled_at) return buyer ? settledPay(order) : "Staff settled the problem. Waiting for the Buyer's Payment; Payouts follow.";
                 return buyer ? `It arrived. Pay ${peso(order.total)}${payBy(order)} to complete the Order, or report a problem.` : "Arrived. Waiting for the Buyer's Payment; Payouts follow.";
             }
             return "Arrived.";
@@ -181,7 +195,8 @@
         if (order.route_attribution) article.append(node("p", `Road distance ${order.route_attribution}`, "muted order-attribution"));
         const next = nextStep(order, role);
         if (next) article.append(node("p", next, `order-next${ACTIVE.includes(order.status) ? " is-active" : ""}`));
-        if (order.problem_note) article.append(node("p", `Problem reported: ${order.problem_note}`, "order-problem"));
+        if (order.problem_reported_at) article.append(node("p", problemText(order), "order-problem"));
+        if (order.problem_settled_at) article.append(node("p", settledText(order), "order-problem"));
         if (actions.length) {
             const row = node("div", undefined, "buyer-actions");
             actions.forEach((action) => {
@@ -229,5 +244,5 @@
         return slot.upload_token;
     }
 
-    window.ordersV3 = {STATUS, FULFILMENT, ENDED, ACTIVE, peso, kg, when, roadDistance, buyerRecord, buyerActions, withdrawGivesStrike, collectBy, farmerActions, steps, nextStep, card, pickImage, uploadArrivalPhoto};
+    window.ordersV3 = {STATUS, PROBLEM, problemText, settledText, FULFILMENT, ENDED, ACTIVE, peso, kg, when, roadDistance, buyerRecord, buyerActions, withdrawGivesStrike, collectBy, farmerActions, steps, nextStep, card, pickImage, uploadArrivalPhoto};
 })();

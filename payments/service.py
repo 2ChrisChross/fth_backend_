@@ -10,6 +10,7 @@ from businesses.models import OrderTerms
 from businesses.order_audit import BY_STAFF
 from businesses.order_flow import (
     OrderFlowError,
+    awaiting_status,
     check_payable,
     locked_terms,
     mark_paid,
@@ -39,7 +40,8 @@ def start_payment(buyer, order_id, success_url, failure_url):
     """Return (payment, created) for a GCash Payment of the Buyer's Order.
 
     A Payment already waiting at the gateway is returned again rather than
-    charging twice. Raises OrderFlowError or GatewayError.
+    charging twice, unless the amount to pay changed since (Staff settled a
+    reported problem, ticket 44). Raises OrderFlowError or GatewayError.
     """
     gateway = get_gateway()  # PaymentsUnavailable before touching anything
     with transaction.atomic():
@@ -48,17 +50,24 @@ def start_payment(buyer, order_id, success_url, failure_url):
         if existing and existing.status == Payment.Status.SUCCEEDED:
             raise OrderFlowError("This Order is already paid.")
         check_payable(terms)
-        if existing and existing.checkout_url:
+        amount = payment_total(terms)
+        if existing and existing.checkout_url and existing.amount == amount:
             return existing, False
         if existing:
-            # A start that never reached the gateway (it crashed); retire it.
+            # A start that never reached the gateway (it crashed), or one for
+            # an amount the Buyer no longer owes; retire it. If it clears
+            # anyway, apply_charge_event flags it and completes nothing.
             existing.status = Payment.Status.FAILED
-            existing.failure_reason = "Abandoned before reaching the gateway."
+            existing.failure_reason = (
+                "Abandoned before reaching the gateway."
+                if not existing.checkout_url
+                else "The amount to pay changed."
+            )
             existing.save(update_fields=["status", "failure_reason", "updated_at"])
         payment = Payment.objects.create(
             order_id=order_id,
             payer=buyer,
-            amount=payment_total(terms),
+            amount=amount,
             gateway=gateway.name,
             reference_id=f"fth-order-{order_id}-{uuid.uuid4().hex[:12]}",
         )
@@ -95,7 +104,7 @@ def apply_charge_event(event, gateway_name, payload):
         if not first_time(gateway_name, event.event_id, event.event_type, payload):
             return "duplicate"
         # Same lock order as start_payment: the Order first, then the Payment.
-        locked_terms(found.order_id)
+        terms = locked_terms(found.order_id)
         payment = Payment.objects.select_for_update().get(pk=found.pk)
         if payment.gateway_reference and (
             payment.gateway_reference != event.gateway_reference
@@ -122,9 +131,22 @@ def apply_charge_event(event, gateway_name, payload):
             return "mismatch"
         if payment.status == Payment.Status.SUCCEEDED:
             return "already"
-        payment.status = Payment.Status.SUCCEEDED
         payment.paid_at = timezone.now()
         payment.gateway_reference = event.gateway_reference
+        if terms.status == awaiting_status(terms) and payment.amount != (
+            payment_total(terms)
+        ):
+            # Started before Staff settled a reported problem (ticket 44), it
+            # cleared for an amount the Buyer no longer owes: flag it for
+            # Staff and change nothing else, so the Buyer can still pay the
+            # settled amount.
+            payment.status = Payment.Status.FAILED
+            payment.needs_attention = True
+            payment.failure_reason = "Cleared for an amount the Buyer no longer owes."
+            payment.save()
+            logger.error("Payment %s cleared for an outdated amount", payment.pk)
+            return "flagged"
+        payment.status = Payment.Status.SUCCEEDED
         try:
             with transaction.atomic():
                 mark_paid(payment.order_id, payment.reference_id)

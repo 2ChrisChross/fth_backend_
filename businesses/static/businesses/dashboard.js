@@ -200,8 +200,8 @@
     reportForm.addEventListener("submit", async (event) => {
         event.preventDefault(); if (!reportForm.reportValidity() || !currentOrder) return;
         try {
-            await post(`${V3}/orders/${currentOrder.order_id}/report-problem/`, {note: reportForm.elements.note.value.trim()});
-            reportDialog.close(); showInfo(`Problem reported for Order #${currentOrder.order_id}. Staff will be in touch.`); await loadOrders();
+            await post(`${V3}/orders/${currentOrder.order_id}/report-problem/`, {kind: reportForm.elements.kind.value, note: reportForm.elements.note.value.trim()});
+            reportDialog.close(); showInfo(`Problem reported for Order #${currentOrder.order_id}. Your 24 hours to pay are paused; Staff will be in touch.`); await loadOrders();
         } catch (error) { reportForm.querySelector("[data-result]").textContent = error.message; }
     });
     unchosenForm.addEventListener("submit", async (event) => {
