@@ -3,7 +3,7 @@
 {% block page_title %}Payouts{% endblock %}
 {% block content %}
 {% for message in messages %}<div class="messages {{ message.tags }}">{{ message }}</div>{% endfor %}
-<p>When a Buyer's Payment clears, the Farmer's Payout (quantity × Agreed Price) is sent to their GCash Payout number. A Preorder's Payout waits until the Farmer reports the Crop Ready for Delivery. Payouts are sent automatically; this page shows the ones that need you.</p>
+<p>When a Buyer's Payment clears, the Farmer's Payout (quantity × Agreed Price) is sent to their GCash Payout number. Payouts are sent automatically; this page shows the ones that need you.</p>
 
 <h2>Needs attention</h2>
 <table>
@@ -34,18 +34,6 @@
         <tr><td>#{{ payment.pk }}</td><td>#{{ payment.order_id }}</td><td>{{ payment.payer.username }}</td><td>₱{{ payment.amount }}</td><td>{{ payment.paid_at|date:"Y-m-d H:i" }}</td></tr>
     {% empty %}
         <tr><td colspan="5">None.</td></tr>
-    {% endfor %}
-    </tbody>
-</table>
-
-<h2>Waiting for the harvest (Preorders)</h2>
-<table>
-    <thead><tr><th>Payout</th><th>Order</th><th>Farmer</th><th>Amount</th></tr></thead>
-    <tbody>
-    {% for payout in waiting %}
-        <tr><td>#{{ payout.pk }}</td><td>#{{ payout.order_id }}</td><td>{{ payout.recipient.username }}</td><td>₱{{ payout.amount }}</td></tr>
-    {% empty %}
-        <tr><td colspan="4">None.</td></tr>
     {% endfor %}
     </tbody>
 </table>

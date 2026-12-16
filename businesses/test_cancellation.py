@@ -212,22 +212,19 @@ class CancellationTests(MoneyTestBase):
         self.assertFalse(Refund.objects.exists())
         self.assertFalse(OwedAmount.objects.exists())
 
-    def test_a_paid_order_cannot_be_withdrawn_or_cancelled(self):
+    def test_a_cleared_payment_from_paying_first_is_flagged_not_refunded(self):
+        # Only the old pay-first state has one (ticket 41 left it Accepted).
         order_id = self.paid_first_order()
-        response = self.buyer_api.post(
-            f"/api/businesses/v3/orders/{order_id}/withdraw/"
-        )
-        self.assertEqual(response.status_code, 409)
-        self.assertEqual(
-            response.data["detail"],
-            "Only a Proposed or Accepted Order can be withdrawn.",
-        )
-        # Cancelling it would have to move the money back: refused.
+        payment = Payment.objects.get(order_id=order_id)
         self.cancel(order_id, "farmer")
-        self.assertEqual(self.terms(order_id).status, "paid")
-        self.assertEqual(self.stock(), Decimal("90"))
-        self.assertFalse(Refund.objects.filter(order_id=order_id).exists())
+        self.assertEqual(self.terms(order_id).status, "cancelled")
+        payment.refresh_from_db()
+        self.assertTrue(payment.needs_refund)
+        self.assertFalse(Refund.objects.exists())
         self.assertFalse(OwedAmount.objects.exists())
+        self.assertEqual(
+            Payout.objects.get(order_id=order_id, kind="farmer").status, "sent"
+        )
 
     def test_what_can_be_cancelled(self):
         order_id = self.chosen_order()

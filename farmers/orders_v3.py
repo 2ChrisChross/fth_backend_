@@ -1,5 +1,6 @@
 """Farmer side of the v3 Order flow: list, accept, decline (ticket 09), and
-carry Farmer-delivered Orders: Picked Up, Arrived with a photo (ticket 21)."""
+carry Farmer-delivered Orders: Picked Up, Arrived with a photo (ticket 21).
+Each Order carries the Buyer's record (ticket 48)."""
 
 from django.shortcuts import get_object_or_404
 from rest_framework import serializers
@@ -11,6 +12,7 @@ from businesses.arrival_photos import (
     photo_slot_response,
     photo_url_response,
 )
+from businesses.buyer_record import buyer_record_data, with_buyer_record
 from businesses.completion import collect_buyer_pickup
 from businesses.models import OrderStatusChange, OrderTerms
 from businesses.order_flow import (
@@ -41,11 +43,17 @@ class DeclineOrderSerializer(serializers.Serializer):
 
 
 def farmer_terms(user):
-    return (
+    return with_buyer_record(
         OrderTerms.objects.filter(farmer=user, order__deleted_at__isnull=True)
         .select_related(*TERMS_RELATED)
         .prefetch_related("order__status_changes")
     )
+
+
+def farmer_order_data(terms):
+    """The v3 Order as the Farmer sees it: with the Buyer's record, so they
+    know whom they're dealing with before accepting (ticket 48)."""
+    return terms_data(terms) | {"buyer_record": buyer_record_data(terms)}
 
 
 class FarmerOrdersV3View(FarmerView):
@@ -57,14 +65,14 @@ class FarmerOrdersV3View(FarmerView):
         return paginated_response(
             request,
             terms.order_by("-order_id"),
-            lambda page: [terms_data(item) for item in page],
+            lambda page: [farmer_order_data(item) for item in page],
         )
 
 
 class FarmerOrderV3DetailView(FarmerView):
     def get(self, request, order_id):
         terms = get_object_or_404(farmer_terms(request.user), order_id=order_id)
-        return Response(terms_data(terms))
+        return Response(farmer_order_data(terms))
 
 
 class FarmerOrderV3AcceptView(FarmerView):
@@ -75,7 +83,9 @@ class FarmerOrderV3AcceptView(FarmerView):
             accept(request.user, order_id, serializer.validated_data["pickup_date"])
         except OrderFlowError as error:
             return flow_error_response(error)
-        return Response(terms_data(farmer_terms(request.user).get(order_id=order_id)))
+        return Response(
+            farmer_order_data(farmer_terms(request.user).get(order_id=order_id))
+        )
 
 
 class FarmerOrderV3DeclineView(FarmerView):
@@ -86,7 +96,9 @@ class FarmerOrderV3DeclineView(FarmerView):
             decline(request.user, order_id, serializer.validated_data["reason"])
         except OrderFlowError as error:
             return flow_error_response(error)
-        return Response(terms_data(farmer_terms(request.user).get(order_id=order_id)))
+        return Response(
+            farmer_order_data(farmer_terms(request.user).get(order_id=order_id))
+        )
 
 
 FARMER = OrderStatusChange.Role.FARMER
@@ -116,7 +128,7 @@ class FarmerOrderV3PickedUpView(FarmerView):
             if terms.fulfilment == BUYER_PICKUP:
                 collect_buyer_pickup(request.user, order_id)
                 return Response(
-                    terms_data(farmer_terms(request.user).get(order_id=order_id))
+                    farmer_order_data(farmer_terms(request.user).get(order_id=order_id))
                 )
             mark_picked_up(
                 order_id,
@@ -127,7 +139,7 @@ class FarmerOrderV3PickedUpView(FarmerView):
             )
         except OrderFlowError as error:
             return flow_error_response(error)
-        return Response(terms_data(carried_terms(request.user, order_id)))
+        return Response(farmer_order_data(carried_terms(request.user, order_id)))
 
 
 class FarmerOrderV3PhotoSlotView(FarmerView):
@@ -170,7 +182,7 @@ class FarmerOrderV3ArrivedView(FarmerView):
             return Response({"detail": "Photo storage is unavailable."}, status=503)
         except OrderFlowError as error:
             return flow_error_response(error)
-        return Response(terms_data(carried_terms(request.user, order_id)))
+        return Response(farmer_order_data(carried_terms(request.user, order_id)))
 
 
 class FarmerOrderV3PhotoView(FarmerView):

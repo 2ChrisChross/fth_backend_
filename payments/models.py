@@ -82,7 +82,6 @@ class Payout(models.Model):
         DELIVERY_FEE = "delivery_fee", "Delivery Fee Payout"
 
     class Status(models.TextChoices):
-        WAITING = "waiting", "Waiting for the harvest"  # Preorder, not yet ready
         NO_NUMBER = "no_number", "No Payout number"
         PENDING = "pending", "Ready to send"
         SENDING = "sending", "Sending"

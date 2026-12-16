@@ -160,8 +160,8 @@ waiting for review and the last 50 decisions.
 ## Payouts
 
 When a Buyer's Payment clears, the Farmer's Payout (quantity × Agreed Price)
-is sent automatically to their Payout number. A Preorder's Payout waits until
-the Farmer reports the Crop Ready for Delivery. When an Order is Completed,
+is sent automatically to their Payout number, for a Preorder too. When an
+Order is Completed,
 the Delivery Fee Payout goes to whoever carried it (the Mover, or the Farmer).
 The **Payouts** page (`/dashboard/payouts/`) shows the ones that need you:
 
@@ -174,7 +174,6 @@ The **Payouts** page (`/dashboard/payouts/`) shows the ones that need you:
     soon as they add one.
 - **Payments to refund:** money that arrived after the Order had lapsed or
   been withdrawn. Refund it from Marketplace Orders (below).
-- **Waiting for the harvest:** Preorder Payouts.
 - **Being sent**, and the 50 most recent **paid out**.
 
 Payouts are sent and confirmed without Staff. An attempt interrupted for 10
@@ -199,20 +198,21 @@ Order page shows its terms, every status change and who made it, the Mover
 that chose it (and any that gave it back), Strikes, Payments, Payouts, Refunds,
 what the Farmer owes for it, and the arrival photo. It offers only the actions
 open for the Order right now: **Complete order** (problem reported),
-**Record Mover no-show** (Paid with a Mover holding it), **Cancel order**
-(Paid, Picked Up or Arrived) and **Retry** for a failed refund. They work as
+**Record Mover no-show** (Accepted with a Mover holding it), **Cancel order**
+(Accepted, Picked Up or Arrived) and **Retry** for a failed refund. They work as
 described below and bring you back to the Order.
 
 ### Reported problems
 
-After an Order arrives, the Buyer has 24 hours to confirm it or report a
-problem; Orders with no report complete by themselves. Orders with a reported
-problem wait here, with the Buyer, the Farmer, whoever carried the Order,
+After an Order arrives, the Buyer is asked to pay; paying confirms they
+received it and completes the Order. Instead of paying, they can report a
+problem within 24 hours of arrival. Nothing completes by itself. Orders with a
+reported problem wait here, with the Buyer, the Farmer, whoever carried the Order,
 times, the Buyer's note
 and a link to the arrival photo. Talk with the parties, then either:
 
-- press **Complete order** (with an optional note): the Order is Completed and
-  whoever carried it is paid the Delivery Fee. Audited as
+- press **Complete order** (with an optional note): the Order is Completed.
+  The Buyer paid nothing, so no Payouts go out. Audited as
   `ORDER_COMPLETED_BY_STAFF`; or
 - cancel it (next section).
 
@@ -255,13 +255,13 @@ the Farmer's next Payouts, oldest first, until settled.
 
 ### Open Deliveries no Mover has chosen for 48 hours
 
-Paid Deliveries no Mover has chosen for 48 hours (counted from payment, or
-from the last time a Mover released one). `process_order_deadlines` also
+Open Deliveries no Mover has chosen for 48 hours (counted from acceptance,
+or from the last time a Mover released one). `process_order_deadlines` also
 emails the addresses in `STAFF_ALERT_EMAILS` once per Delivery (again only
 if it is released and unchosen for another 48 hours). Try to find a Mover.
-If it is still unchosen on its Pickup Date, the Buyer is asked to choose a
-full refund or to collect it themselves with the Delivery Fee refunded; no
-Staff action is needed for that.
+If it is still unchosen on its Pickup Date, the Buyer is asked to cancel it
+or to collect it themselves with no Delivery Fee; nothing has been paid, so
+neither moves money, and no Staff action is needed.
 
 ### Mover Strikes and no-shows
 
@@ -294,8 +294,8 @@ picked up).
   review audit events regularly.
 - Set `OPENROUTESERVICE_API_KEY` so Delivery Fees can be quoted, and schedule
   `python manage.py process_order_deadlines` every 15 minutes alongside the
-  daily `run_daily_maintenance` job. Without it Orders don't lapse or
-  complete, and Payouts and refunds are not resent.
+  daily `run_daily_maintenance` job. Without it unchosen Deliveries are not
+  flagged, and Payouts and refunds are not resent.
 - Set `XENDIT_SECRET_KEY` (a test key) and `XENDIT_CALLBACK_TOKEN`, register
   the webhook `https://<host>/api/payments/xendit/webhook/` in Xendit, and
   leave `PAYMENTS_LIVE_MODE` off until real payments are allowed. Optionally

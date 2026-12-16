@@ -111,6 +111,8 @@
             card.append(node("h2", `Order #${item.order_id} · ${item.crop_name} · ${item.weight_kg} kg`));
             card.append(node("p", `From: ${area(item.pickup_area)}`), node("p", `To: ${area(item.dropoff_area)}`));
             card.append(node("p", `Pickup date: ${item.pickup_date || "Not set"} · ${roadDistance(item)} · Delivery Fee ₱${item.delivery_fee ?? "?"}`));
+            // The Buyer pays on arrival, so the Mover sees their record first (ticket 48).
+            if (item.buyer_record) card.append(node("p", `Buyer's record: ${window.ordersV3.buyerRecord(item.buyer_record)}`));
             const actions = node("div", undefined, "buyer-actions");
             actions.append(button("Choose this delivery", async () => {
                 if (!confirm(`Choose Order #${item.order_id}? You commit to delivering it on its pickup date.`)) return;

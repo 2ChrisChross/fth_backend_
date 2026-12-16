@@ -32,15 +32,9 @@ from .strikes import strike_buyer
 
 Status = OrderTerms.Status
 Role = OrderStatusChange.Role
-CANCELLABLE = (
-    Status.PROPOSED,
-    Status.ACCEPTED,
-    Status.PAID,
-    Status.PICKED_UP,
-    Status.ARRIVED,
-)
+CANCELLABLE = (Status.PROPOSED, Status.ACCEPTED, Status.PICKED_UP, Status.ARRIVED)
 # Before pickup the stock is still the Farmer's to sell again.
-BEFORE_PICKUP = (Status.PROPOSED, Status.ACCEPTED, Status.PAID)
+BEFORE_PICKUP = (Status.PROPOSED, Status.ACCEPTED)
 
 
 class Requester:
@@ -53,23 +47,26 @@ class Requester:
     )
 
 
-def check_no_payment(order_id):
+def check_no_payment_in_progress(order_id):
     """Refuse while the Buyer's Payment is at the gateway: it may still clear,
-    and cancelling must move no money. A cleared Payment means the Order was
-    paid for (Completed, or Paid in the old pay-first flow)."""
-    statuses = set(
-        Payment.objects.filter(
-            order_id=order_id,
-            status__in=(Payment.Status.PENDING, Payment.Status.SUCCEEDED),
-        ).values_list("status", flat=True)
-    )
-    if Payment.Status.PENDING in statuses:
+    which completes the Order, and cancelling must move no money."""
+    if Payment.objects.filter(
+        order_id=order_id, status=Payment.Status.PENDING
+    ).exists():
         raise OrderFlowError(
             "The Buyer's Payment is in progress at the gateway. Cancel once it "
             "has failed; if it clears, the Order is Completed."
         )
-    if statuses:
-        raise OrderFlowError("This Order is paid for, so it can't be cancelled.")
+
+
+def flag_cleared_payments(order_id):
+    """A cleared Payment on a cancellable Order exists only from the old
+    pay-first flow (ticket 41 left such Orders Accepted). Cancelling still
+    moves no money: the Payment is flagged for Staff to sort out by hand, like
+    one that clears on a closed Order (ADR 0005)."""
+    Payment.objects.filter(
+        order_id=order_id, status=Payment.Status.SUCCEEDED, needs_refund=False
+    ).update(needs_refund=True)
 
 
 def release_delivery(terms):
@@ -106,7 +103,8 @@ def cancel(
     terms = locked_terms(order_id, **filters)
     if terms.status not in CANCELLABLE:
         raise OrderFlowError("Only an Order not yet Completed can be cancelled.")
-    check_no_payment(order_id)
+    check_no_payment_in_progress(order_id)
+    flag_cleared_payments(order_id)
     before = terms.status
     if before in BEFORE_PICKUP:
         return_stock(terms)

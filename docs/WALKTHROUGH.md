@@ -85,7 +85,7 @@ serializer → atomic block with locks → audit/notify → JSON**.
 The newer v3 Orders (`/api/businesses/v3/orders/`) keep that shape but move
 the middle into one module: the views in `orders_v3.py` validate input and
 call `businesses/order_flow.py` (`propose`, `accept`, `decline`, `withdraw`,
-`lapse_due_orders`, `mark_paid`, `mark_picked_up`, `mark_arrived`), which
+`mark_paid`, `mark_picked_up`, `mark_arrived`), which
 locks rows, changes the Order Status, writes `ORDER_STATUS_CHANGES` and
 notifies. `completion.py` and `cancellation.py` build on it. Change Order
 rules there, nowhere else.
@@ -266,9 +266,9 @@ The rules that matter most:
 | 429 | Rate limit; see API_GUIDE.md "Rate limits" and the `THROTTLE_*` settings |
 | 503 on uploads | R2 environment variables missing; run `check_r2` |
 | 503 "Road distance is not configured" on v3 quotes | `OPENROUTESERVICE_API_KEY` not set |
-| Accepted v3 Orders never lapse, Arrived ones never complete, Payouts stay "Sending" | The `process_order_deadlines` cron job is not running |
+| Unchosen Deliveries are never flagged or offered to the Buyer, Payouts stay "Sending" | The `process_order_deadlines` cron job is not running |
 | 503 on `pay/`, Payouts and refunds stay pending | `XENDIT_SECRET_KEY` missing, or a live key without `PAYMENTS_LIVE_MODE` |
-| Orders stay Accepted after the Buyer paid | The Xendit webhook is not registered, or `XENDIT_CALLBACK_TOKEN` does not match (the webhook answers 401) |
+| Orders stay Arrived (or Picked Up) after the Buyer paid | The Xendit webhook is not registered, or `XENDIT_CALLBACK_TOKEN` does not match (the webhook answers 401) |
 | `Deprecation: true` header on responses | The client still calls `/api/logistics/`; move it to `/api/movers/` |
 | App won't start: "SECRET_KEY must be set" | `DEBUG` is off and `SECRET_KEY` is unset; add `DEBUG=true` to `.env` locally |
 | Tests fail with missing legacy tables | Run `python manage.py prepare_test_database`, then use `--keepdb` |

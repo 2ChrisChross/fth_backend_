@@ -39,7 +39,9 @@ it moves no money.
 - Refused while the Order's Payment is in progress at the gateway
   (`pending`): "The Buyer's Payment is in progress at the gateway. Cancel
   once it has failed; if it clears, the Order is Completed." An Order with a
-  cleared Payment (only the old pay-first state) is refused too.
+  cleared Payment (only the old pay-first state, left Accepted by ticket 41)
+  is cancelled without a refund; the Payment is flagged `needs_refund` for
+  Staff.
 - Staff decide whether the Buyer gets a Strike: a **Give the Buyer a Strike**
   checkbox on Marketplace Orders and on an Order's page records a
   `staff_cancellation` Buyer Strike with the reason and the Staff member.
@@ -52,7 +54,7 @@ it moves no money.
   notifications to Buyer, Farmer and Mover work as before.
 **Why:** ticket 46 / ADR 0005: Buyers pay on receipt and paying completes the
 Order, so a cancellable Order has nothing paid to give back.
-**Migrations:** `businesses.0021_staff_cancellation_strike` (choices only).
+**Migrations:** `businesses.0022_staff_cancellation_strike` (choices only).
 **API impact:** none on the mobile APIs. Dashboard `cancel` POST takes an
 optional `strike`.
 **Config/ops:** none.
@@ -61,6 +63,31 @@ optional `strike`.
 `businesses/test_cancellation.py`, `payments/tests.py`, docs
 (ARCHITECTURE.md, API_GUIDE.md, dashboard/ADMIN_GUIDE.md, user-flow
 diagrams 03, 04, 06 and 07).
+
+### 2026-12-17 — A Buyer's record for Farmers and Movers (ticket 48)
+**What:** Farmers and Movers see a Buyer's record before committing: the
+Buyer's **Strike** count and number of **Completed Orders** (v3 Orders in
+`completed`, deleted ones not counted).
+- Every Farmer v3 Order (`/api/farmers/v3/orders/…`) and each Open Delivery
+  (`GET /api/movers/open-deliveries/`) adds `buyer_record`:
+  `{"strikes": n, "completed_orders": n}`. Nothing else about the Buyer is
+  exposed.
+- New `businesses/buyer_record.py`: `with_buyer_record` annotates the
+  counts as subqueries (no extra query per row); `buyer_record_data` reads
+  them.
+- Farmer portal: each Order card shows "Buyer's record". Mover portal: each
+  Open Delivery shows it under the Delivery Fee.
+**Why:** ticket 48 / ADR 0005: with pay on receipt, the Farmer and the Mover
+carry the risk of a Buyer not paying.
+**Migrations:** none.
+**API impact:** Farmer v3 order objects and Mover Open Delivery objects add
+`buyer_record` (additive; see `farmers/MOBILE_API_CHANGELOG.md`). Buyer API
+and v1/v2 unchanged.
+**Config/ops:** none.
+**Files:** `businesses/buyer_record.py` (new), `farmers/orders_v3.py`,
+`movers/open_deliveries.py`, `shared/static/shared/orders_v3.js`,
+`movers/static/movers/dashboard.js`; tests `businesses/test_buyer_record.py`,
+`shared/test_orders_v3.js`.
 
 ### 2026-12-17 — Buyer Strikes, starting with withdrawals (ticket 42)
 **What:** a **Strike** can now be recorded against a Buyer as well as a
@@ -95,6 +122,58 @@ APIs unchanged; v1/v2 unchanged.
 `dashboard/marketplace_order_views.py` and their templates,
 `shared/static/shared/orders_v3.js`, `businesses/static/businesses/dashboard.js`;
 tests `businesses/test_buyer_strikes.py`, `shared/test_orders_v3.js`.
+
+### 2026-12-17 — Paying first is removed from v3 (ticket 41)
+**What:** the cleanup after tickets 39 and 40. Nothing in v3 pays before
+receipt, so what only served that flow is deleted.
+- **No Paid status.** Order Statuses are Proposed, Accepted, Picked Up,
+  Arrived, Completed, or ending Declined, Withdrawn, Lapsed or Cancelled (the
+  `ORDER_TERMS` check constraint now allows only these). An Order left Paid
+  by the old flow goes back to Accepted, keeping its Payment and history.
+  `mark_picked_up()` takes only Accepted; a Buyer Pickup is never completed
+  by `picked-up/` (the Paid path of `collect_buyer_pickup` is gone).
+  `mark_paid()` always completes or raises: a second Payment clearing on a
+  Completed Order is flagged `needs_refund`.
+- **No confirm step, no automatic completion, no unpaid lapse.**
+  `POST /api/businesses/v3/orders/<id>/confirm/` is removed (404), `confirm_by`
+  is gone from the v3 Order object, and `process_order_deadlines` no longer
+  lapses Orders (`lapse_due_orders`) or completes Arrived ones
+  (`complete_due_arrivals`). Paying is the only way a Buyer completes an
+  Order. Staff completing a reported problem never pays anyone out.
+- **No Preorder Payout wait.** A Preorder's Farmer Payout goes out when the
+  Payment clears; the `waiting` Payout status, `release_ready_preorders`, the
+  release on reporting Ready for Delivery and the dashboard's "Waiting for
+  the harvest" table are gone. Any waiting Payout becomes pending.
+- `order.paid` and `order.arrived` notification kinds removed (not sent since
+  ticket 40). `order.lapsed` stays for ticket 45. `CONFIRM_WINDOW` is now
+  `REPORT_WINDOW` (24 hours to report a problem).
+- Portals: no Confirm button, no Paid step or `paid` status handling; the
+  Farmer's "Buyer collected it" always asks the Buyer to pay. Staff dashboard
+  and ADMIN_GUIDE copy describe paying on receipt (no Paid Orders, no
+  auto-completion, unchosen Deliveries counted from acceptance).
+- Refunds, amounts owed and the `pay_first()` test helper stay (tickets
+  45-47); `pay_first()` now leaves the Order Accepted.
+**Why:** ADR 0005; ticket 41.
+**Migrations:** `businesses.0021_remove_paid_status` (Paid → Accepted, status
+choices and check constraint), `payments.0004_remove_waiting_payouts`
+(waiting → pending, status choices).
+**API impact:** removed: Buyer `v3/orders/<id>/confirm/`, the `confirm_by`
+field, the `paid` Order status (and `?status=paid` matches nothing), the
+`waiting` Payout status, `order.paid` / `order.arrived` kinds. Mobile apps:
+see `farmers/MOBILE_API_CHANGELOG.md`. v1/v2 unchanged.
+**Config/ops:** run `migrate`; any waiting Payout is sent by the next
+`process_order_deadlines` run.
+**Files:** `businesses/models.py`, `businesses/order_flow.py`,
+`businesses/completion.py`, `businesses/cancellation.py`,
+`businesses/orders_v3.py`, `businesses/api_urls.py`,
+`businesses/management/commands/process_order_deadlines.py`,
+`payments/payouts.py`, `payments/models.py`, `payments/service.py`,
+`payments/my_payouts.py`, `farmers/marketplace.py`, `farmers/crop_stages.py`,
+`shared/notifications.py`, `dashboard/payouts.py`,
+`dashboard/marketplace_orders.py`, `dashboard/marketplace_order_views.py`,
+dashboard templates, `shared/static/shared/orders_v3.js`,
+`businesses/static/businesses/dashboard.js`,
+`farmers/static/farmers/orders_web.js`, tests.
 
 ### 2026-12-17 — Delivered Orders are paid for on arrival (ticket 40)
 **What:** the rest of paying on receipt (ADR 0005), for Orders a Mover or the

@@ -25,7 +25,6 @@ from .orders_v3 import (
     ListingsV3View,
     OrdersV3View,
     OrderV3ArrivalPhotoView,
-    OrderV3ConfirmView,
     OrderV3DetailView,
     OrderV3ReportProblemView,
     OrderV3UnchosenChoiceView,
@@ -94,11 +93,6 @@ urlpatterns = [
         "v3/orders/<int:order_id>/arrival-photo/",
         OrderV3ArrivalPhotoView.as_view(),
         name="v3_order_arrival_photo",
-    ),
-    path(
-        "v3/orders/<int:order_id>/confirm/",
-        OrderV3ConfirmView.as_view(),
-        name="v3_order_confirm",
     ),
     path(
         "v3/orders/<int:order_id>/report-problem/",

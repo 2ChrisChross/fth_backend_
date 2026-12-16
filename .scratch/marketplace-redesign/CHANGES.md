@@ -1274,6 +1274,32 @@ Six tests for rules that had none. All pass on the existing code; no app code ch
 - Reworked for the new flow: `movers/test_trips_v3.py` (`accepted_order`, `order.payment_requested`), `movers/test_open_deliveries.py`, `movers/test_releases.py` (unchosen: cancel or pickup, no refund), `businesses/test_completion.py` (Payment completes; no auto-completion; Staff completion pays no one), `businesses/test_cancellation.py` (new test: cancelling an Accepted Delivery moves no money; refund tests use `paid_first_order`), `businesses/test_orders_v3.py` (nothing lapses), `businesses/test_preorder_stock.py`, `payments/tests.py` (Arrived Orders), `payments/test_payouts.py` (Buyer Pickups paid at pickup), `payments/test_my_payouts.py`, `dashboard/test_marketplace_order_pages.py`; `payments/test_pay_at_pickup.py` drops "Delivered Orders still pay first".
 - `shared/test_orders_v3.js`: new test for Pay/Report on Arrived, no Pay on Accepted, steps without Paid and the next steps; the Farmer's and unchosen tests use Accepted.
 
+## Ticket 41: Remove paying first from v3
+
+**Behaviour:** the cleanup after tickets 39-40 (ADR 0005). Nothing pays before receipt, so what only served that flow is gone. v1/v2 untouched.
+- **No Paid status.** `OrderTerms.Status` is Proposed, Accepted, Picked Up, Arrived, Completed, Declined, Withdrawn, Lapsed, Cancelled (Unpaid comes in ticket 43); the `order_terms_status_valid` constraint matches. `COMMITTED_STATUSES`, `CANCELLABLE`, `mark_picked_up` (Accepted only), `check_payable` and the dashboard "In progress" filter drop Paid. `collect_buyer_pickup` lost its Paid → Picked Up → Completed path. `mark_paid` always completes or raises, so a second Payment on a Completed Order is flagged `needs_refund`; `apply_charge_event` schedules the Farmer's Payout unconditionally after it.
+- **No confirm step, no automatic completion, no unpaid lapse.** `POST /api/businesses/v3/orders/<id>/confirm/` (view, URL, `completion.confirm`) removed: 404. `confirm_by` removed from `terms_data`. `lapse_due_orders` and `complete_due_arrivals` deleted, and `process_order_deadlines` no longer runs or prints them. `CONFIRM_WINDOW` → `REPORT_WINDOW` (24 hours to report a problem). `staff_complete` always passes `paid=False` (the Buyer reported a problem instead of paying).
+- **No Preorder Payout wait.** `schedule_farmer_payout` always creates a pending Payout; `Payout.Status.WAITING`, `release_ready_preorders`, `crop_is_ready`/`READY_STAGES`, the release on a Crop Stage change (`farmers/marketplace.py`), the "Waiting for the harvest" dashboard table and `waiting` in `upcoming_total` are gone. `process_payouts`' `released` counts only newly numbered recipients.
+- `Kind.ORDER_PAID` and `Kind.ORDER_ARRIVED` removed; `ORDER_LAPSED` kept for ticket 45.
+- **Portals:** `shared/orders_v3.js` has no confirm action, no Paid step (the label stays for old histories), no `paid` in `ACTIVE` or the actions; Buyer dashboard drops the Confirm button; Farmer "Buyer collected it" always says the Buyer is then asked to pay. Staff dashboard: "Complete order (unpaid: no Payouts)" and its message, unchosen-Deliveries copy (counted from acceptance, cancel or collect, no money moves).
+- **Kept (tickets 45-47):** refunds, amounts owed and `pay_first()`. `pay_first()` now leaves the Order **Accepted** with a cleared Payment and the Farmer's Payout; `refund_amount` refunds the Delivery Fee for a Buyer who changed their mind while the Order is Accepted (was Paid). Withdraw is unchanged (ticket 42 owns it).
+
+**Migrations:** `businesses/migrations/0021_remove_paid_status.py` (any Paid Order → Accepted, keeping its Payment and history; status choices on `ORDER_TERMS` and `ORDER_STATUS_CHANGES`; constraint re-created without `paid`). `payments/migrations/0004_remove_waiting_payouts.py` (waiting Payouts → pending; status choices).
+
+**Files:**
+- `businesses/models.py`, `businesses/order_flow.py`, `businesses/completion.py`, `businesses/cancellation.py`, `businesses/orders_v3.py`, `businesses/api_urls.py`, `businesses/management/commands/process_order_deadlines.py`.
+- `payments/payouts.py`, `payments/models.py`, `payments/service.py`, `payments/my_payouts.py`, `farmers/marketplace.py`, `farmers/crop_stages.py`, `shared/notifications.py`.
+- `dashboard/payouts.py`, `dashboard/marketplace_orders.py`, `dashboard/marketplace_order_views.py`, templates `payouts.html`, `marketplace_orders.html`, `marketplace_order_detail.html`.
+- Portals: `shared/static/shared/orders_v3.js`, `businesses/static/businesses/dashboard.js`, `farmers/static/farmers/orders_web.js`.
+- Docs: API_GUIDE.md, docs/ARCHITECTURE.md (gap 15 narrowed to refunds and tickets 42-47), docs/CHANGELOG.md, docs/WALKTHROUGH.md, dashboard/ADMIN_GUIDE.md, farmers/MOBILE_API_CHANGELOG.md, docs/user-flows (00, 02-07, 10 redrawn for pay on receipt; not run through a Mermaid parser).
+
+**Tests:**
+- `businesses/test_orders_v3.py`: new `test_order_statuses_are_the_glossarys` (labels, and the database refuses `paid`); the no-lapse test checks the command output has no unpaid step; `pay_first()` reworked.
+- `businesses/test_completion.py`: new `test_paying_is_the_only_confirmation_there_is_no_confirm_step` (404) and `test_only_the_buyer_of_an_arrived_order_can_report_a_problem`; a second Payment can't complete an Order again; `confirm_by` absent; the deadlines command leaves a reported problem Arrived; the Paid Buyer Pickup test deleted.
+- `payments/test_pay_on_arrival.py` and `payments/test_pay_at_pickup.py`: run the deadlines command instead of the deleted functions; `confirm/` is 404; a Buyer Pickup has no Arrived step (moved from the deleted completion test).
+- Deleted: `payments/test_payouts.py` "a Preorder paid first waits for Ready for Delivery", `businesses/test_cancellation.py` "a paid Order cannot be withdrawn" (no Paid state).
+- `shared/test_orders_v3.js`: no confirm step (even with a stale `confirm_by`), no Paid step even with `paid` in the history, `paid` not active; Farmer `paid` case removed.
+
 ## Ticket 42: Buyer Strikes, starting with withdrawals
 
 **Behaviour:**
@@ -1297,24 +1323,45 @@ Six tests for rules that had none. All pass on the existing code; no app code ch
 - New `businesses/test_buyer_strikes.py` (6): withdrawing within 24 hours of the Pickup Date gives one Strike, returns the stock, frees the Delivery and notifies the Farmer and Mover; withdrawing earlier or while Proposed is free; a Picked Up Order can't be withdrawn; Staff see Buyer Strikes on Marketplace Orders and the Order page; the Buyer's order shows `withdraw_free_until`; `strike_buyer` run twice records one Strike.
 - `shared/test_orders_v3.js`: `withdrawGivesStrike` before and after the cut-off.
 
+## Ticket 48: A Buyer's record for Farmers and Movers
+
+**Behaviour:**
+- **Buyer's record:** the Buyer's Strike count (`BUYER_STRIKES`, every reason) and number of Completed Orders (v3 Orders in `completed`, soft-deleted Orders not counted), as `"buyer_record": {"strikes": n, "completed_orders": n}`.
+  - **Farmer:** on every `/api/farmers/v3/orders/…` response (list, detail, accept, decline, picked-up, arrived), via `farmer_order_data` in `farmers/orders_v3.py`. The Buyer's own order object does not carry it.
+  - **Mover:** on each Open Delivery from `GET /api/movers/open-deliveries/`. Not on `choose/` or chosen Deliveries (`v3/deliveries/`): the record is for deciding, and the chosen-Delivery queries stay unannotated.
+- `businesses/buyer_record.py`: `with_buyer_record(terms_queryset)` annotates `buyer_strike_count` and `buyer_completed_count` as correlated subqueries (one query for a whole list); `buyer_record_data(terms)` reads them. Later tickets that add Strike reasons need no change here.
+- Nothing else about the Buyer is exposed: the Farmer's Order keeps only `buyer_id` (as before), the Open Delivery only the drop-off area (as before).
+- **Portals:** `ordersV3.buyerRecord(record)` gives "3 Completed Orders · 2 Strikes" ("No Completed Orders yet · No Strikes" for a new Buyer). The shared Order card shows it as a "Buyer's record" fact when present (so on the Farmer portal only); the Mover portal shows "Buyer's record: …" on each Open Delivery.
+
+**Migrations:** none.
+
+**Files:**
+- New: `businesses/buyer_record.py`, `businesses/test_buyer_record.py`.
+- Changed: `farmers/orders_v3.py`, `movers/open_deliveries.py`, `shared/static/shared/orders_v3.js`, `movers/static/movers/dashboard.js`, `shared/test_orders_v3.js`.
+- Docs: API_GUIDE.md (v3 order object, Open Delivery object), docs/ARCHITECTURE.md, docs/CHANGELOG.md, farmers/MOBILE_API_CHANGELOG.md.
+
+**Tests:**
+- New `businesses/test_buyer_record.py` (3): the Farmer sees the Buyer's record on a proposal in the list and detail (another Buyer's history and deleted Orders not counted); a Mover sees it on an Open Delivery; nothing else about the Buyer (username, Business name, street, phone number) appears in either.
+- `shared/test_orders_v3.js`: `buyerRecord` wording, singular and plural, a new Buyer, and no record.
+
 ## Ticket 46: Staff cancellations move no money
 
 **Behaviour:**
-- **Staff can cancel any Order before it is Completed:** Proposed, Accepted, Picked Up or Arrived (and the dead Paid status until ticket 41), at the Buyer's or the Farmer's request. "Who asked" now reads "The Farmer asked" / "The Buyer asked" (values `farmer` / `buyer` unchanged).
+- **Staff can cancel any Order before it is Completed:** Proposed, Accepted, Picked Up or Arrived, at the Buyer's or the Farmer's request. "Who asked" now reads "The Farmer asked" / "The Buyer asked" (values `farmer` / `buyer` unchanged).
 - **No money moves.** `cancel()` makes no refund and records no amount owed; whoever already carried the Order earns nothing (no Payout is scheduled). `refund_amount` and `settle_farmer_payout` are gone from `businesses/cancellation.py`; `payments/refunds.py`, `OwedAmount`, the Payout deductions and the dashboard refund actions stay, unused by cancellation, until ticket 47.
-- **Refused while the Payment is at the gateway:** a `pending` Payment blocks cancelling ("The Buyer's Payment is in progress at the gateway. Cancel once it has failed; if it clears, the Order is Completed."). Checked under the Order's lock, which `start_payment` also takes. A cleared Payment (only the old pay-first state) is refused too ("This Order is paid for, so it can't be cancelled.").
+- **Refused while the Payment is at the gateway:** a `pending` Payment blocks cancelling ("The Buyer's Payment is in progress at the gateway. Cancel once it has failed; if it clears, the Order is Completed."). Checked under the Order's lock, which `start_payment` also takes. An Order with a cleared Payment (only the old pay-first state, which ticket 41 left Accepted) is cancelled without a refund and its Payment flagged `needs_refund` for Staff (`flag_cleared_payments`).
 - **Staff's Strike choice:** a "Give the Buyer a Strike" checkbox (POST `strike`) on Marketplace Orders and the Order page calls `strike_buyer(terms, "staff_cancellation", note, staff_user)`. `cancel()` takes `strike=False` and returns `(terms, BuyerStrike or None)` instead of `(terms, refund)`.
 - Stock (before pickup), the freed Delivery and its Trip, and `order.cancelled` to Buyer, Farmer and any Mover as before. The Buyer's text says "Nothing was paid, so nothing is owed." plus whether Staff recorded a Strike; a Mover who already picked it up is told no Delivery Fee is paid. Audit `ORDER_CANCELLED_BY_STAFF` records `strike` instead of `refund`.
 - The unchosen-Delivery cancel (`movers/releases.py`) uses the same `cancel()`, with no Strike; ticket 45 reworks it.
 
-**Migrations:** `businesses/migrations/0021_staff_cancellation_strike.py` (adds the `staff_cancellation` choice to `BuyerStrike.reason`).
+**Migrations:** `businesses/migrations/0022_staff_cancellation_strike.py` (adds the `staff_cancellation` choice to `BuyerStrike.reason`; renumbered after ticket 41's `0021_remove_paid_status`).
 
 **Files:**
-- `businesses/cancellation.py` (rewritten: `CANCELLABLE`, `BEFORE_PICKUP`, `check_no_payment`, `cancel(strike=...)`), `businesses/models.py` (`BuyerStrike.Reason.STAFF_CANCELLATION`).
+- `businesses/cancellation.py` (rewritten: `CANCELLABLE`, `BEFORE_PICKUP`, `check_no_payment_in_progress`, `flag_cleared_payments`, `cancel(strike=...)`), `businesses/models.py` (`BuyerStrike.Reason.STAFF_CANCELLATION`).
 - `dashboard/marketplace_orders.py`, `dashboard/templates/dashboard/marketplace_orders.html`, `dashboard/templates/dashboard/marketplace_order_detail.html`.
 - Docs: API_GUIDE.md, docs/ARCHITECTURE.md (cancellation, Buyer Strikes, gap 15), docs/CHANGELOG.md, dashboard/ADMIN_GUIDE.md, user-flow diagrams 03, 04, 06, 07. No Farmer API change, so no mobile changelog entry.
 
 **Tests:**
-- `businesses/test_cancellation.py`: new `test_staff_choose_whether_the_buyer_gets_a_strike` (Strike with reason, note and Staff, Buyer told, audited; none when not chosen) and `test_cancelling_waits_while_the_payment_is_at_the_gateway` (refused while pending, allowed once failed, no Payout or refund, Mover told no Delivery Fee); `test_after_pickup_no_stock_comes_back_and_the_carrier_earns_nothing`; `test_a_paid_order_cannot_be_withdrawn_or_cancelled`; `test_what_can_be_cancelled` now cancels a Proposed Order and refuses a Completed one. The refund and amount-owed tests moved to `RefundsAndAmountsOwedTests`, starting from a late-Payment refund or an `OwedAmount` recorded directly, until ticket 47 deletes them.
+- `businesses/test_cancellation.py`: new `test_staff_choose_whether_the_buyer_gets_a_strike` (Strike with reason, note and Staff, Buyer told, audited; none when not chosen) and `test_cancelling_waits_while_the_payment_is_at_the_gateway` (refused while pending, allowed once failed, no Payout or refund, Mover told no Delivery Fee); `test_after_pickup_no_stock_comes_back_and_the_carrier_earns_nothing`; `test_a_cleared_payment_from_paying_first_is_flagged_not_refunded`; `test_what_can_be_cancelled` now cancels a Proposed Order and refuses a Completed one. The refund and amount-owed tests moved to `RefundsAndAmountsOwedTests`, starting from a late-Payment refund or an `OwedAmount` recorded directly, until ticket 47 deletes them.
 - `payments/tests.py`: `test_money_arriving_for_a_closed_order_is_flagged` (cancel refused while pending; a clearing Payment on a closed Order is still flagged).
 - `payments/test_my_payouts.py`: records the amount owed directly instead of cancelling.

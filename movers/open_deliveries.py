@@ -3,14 +3,17 @@
 An Accepted v3 Order that neither the Buyer (Buyer Pickup) nor the Farmer
 carries is an Open Delivery at once: the Buyer pays only once it has arrived
 (ticket 40, ADR 0005). Movers see where and when, without full addresses, and
-choose one; it then belongs to that Mover alone. The v1/v2 flow, where the
-Buyer picks a delivery company, is unchanged.
+choose one; it then belongs to that Mover alone. Each Open Delivery carries
+the Buyer's record (ticket 48), since the Mover is paid only if the Buyer
+pays. The v1/v2 flow, where the Buyer picks a delivery company, is
+unchanged.
 """
 
 from django.db import IntegrityError, transaction
 from django.db.models import Exists, OuterRef
 from rest_framework.response import Response
 
+from businesses.buyer_record import buyer_record_data, with_buyer_record
 from businesses.delivery_fees import business_address, pickup_address
 from businesses.models import OrderTerms
 from businesses.order_flow import OrderFlowError, crop_label, locked_terms
@@ -146,8 +149,11 @@ class OpenDeliveriesView(MoverView):
         company_for(request.user)
         return paginated_response(
             request,
-            open_deliveries().order_by("pickup_date", "order_id"),
-            lambda page: [open_delivery_data(terms) for terms in page],
+            with_buyer_record(open_deliveries()).order_by("pickup_date", "order_id"),
+            lambda page: [
+                open_delivery_data(terms) | {"buyer_record": buyer_record_data(terms)}
+                for terms in page
+            ],
         )
 
 

@@ -34,11 +34,12 @@ test("a delivered Order is paid once it has arrived, not on acceptance (ticket 4
     assert.deepEqual(states({status: "completed"}), ["proposed:done", "accepted:done", "picked_up:done", "arrived:done", "completed:done"]);
 });
 
-test("the Buyer of an Order paid first confirms or reports only before confirm_by, and once", () => {
-    const arrived = order({status: "arrived", confirm_by: at(5), has_arrival_photo: true});
-    assert.deepEqual(plain(orders.buyerActions(arrived, NOW)), ["confirm", "report", "photo"]);
-    assert.deepEqual(plain(orders.buyerActions({...arrived, confirm_by: at(-1)}, NOW)), ["photo"]);
-    assert.deepEqual(plain(orders.buyerActions({...arrived, confirm_by: null, problem_reported_at: at(-1)}, NOW)), ["photo"]);
+test("paying is the Buyer's only confirmation: there is no confirm step (ticket 41)", () => {
+    const arrived = order({status: "arrived", arrived_at: at(-1), payment_requested_at: at(-1), has_arrival_photo: true});
+    assert.deepEqual(plain(orders.buyerActions(arrived, NOW)), ["pay", "report", "photo"]);
+    // Even an Order paid first under the old flow, with no Payment request.
+    assert.deepEqual(plain(orders.buyerActions({...arrived, payment_requested_at: null, confirm_by: at(5)}, NOW)), ["photo"]);
+    assert.ok(!orders.ACTIVE.includes("paid"));
 });
 
 test("the unchosen choice shows only when the server says it is open", () => {
@@ -51,7 +52,6 @@ test("the Farmer marks only the Orders they carry", () => {
     assert.deepEqual(plain(orders.farmerActions(order({status: "proposed"}))), ["accept", "decline"]);
     assert.deepEqual(plain(orders.farmerActions(order({status: "accepted"}))), []);
     assert.deepEqual(plain(orders.farmerActions(order({status: "accepted", fulfilment: "farmer_delivers"}))), ["picked_up"]);
-    assert.deepEqual(plain(orders.farmerActions(order({status: "paid", fulfilment: "buyer_pickup"}))), ["collected"]);
     assert.deepEqual(plain(orders.farmerActions(order({status: "picked_up", fulfilment: "farmer_delivers"}))), ["arrived"]);
     assert.deepEqual(plain(orders.farmerActions(order({status: "picked_up"}))), []);
 });
@@ -65,7 +65,7 @@ test("steps follow the Order, without Arrived for a Buyer Pickup", () => {
 });
 
 test("the next step names the deadline and the reasons", () => {
-    assert.match(orders.nextStep(order({status: "arrived", confirm_by: at(5)}), "buyer", NOW), /^Confirm it, or report a problem, by /);
+    assert.equal(orders.nextStep(order({status: "arrived", problem_reported_at: at(-1)}), "buyer", NOW), "A problem was reported. Staff will settle it.");
     assert.equal(orders.nextStep(order({status: "declined", decline_reason: "Sold out"}), "buyer"), "Declined: Sold out");
     const cancelled = order({status: "cancelled", history: [{status: "cancelled", note: "Hail"}]});
     assert.equal(orders.nextStep(cancelled, "farmer"), "Cancelled: Hail");
@@ -94,8 +94,10 @@ test("a Buyer Pickup is paid once it is picked up, not on acceptance (ticket 39)
     assert.equal(orders.nextStep(pickup({status: "picked_up"}), "farmer", NOW), "The Buyer collected it. Waiting for their Payment; your Payout follows.");
     const states = (fields) => plain(orders.steps(pickup(fields))).map((step) => `${step.status}:${step.state}`);
     assert.deepEqual(states({status: "picked_up"}), ["proposed:done", "accepted:done", "picked_up:current", "completed:todo"]);
-    // A Delivery switched to Buyer Pickup after paying first still shows Paid.
-    assert.deepEqual(states({status: "paid"}), ["proposed:done", "accepted:done", "paid:current", "picked_up:todo", "completed:todo"]);
+    // There is no Paid step, even for an Order paid first under the old flow
+    // (ticket 41); its history still names it.
+    const history = [{status: "proposed"}, {status: "accepted"}, {status: "paid"}];
+    assert.deepEqual(states({status: "accepted", history}), ["proposed:done", "accepted:current", "picked_up:todo", "completed:todo"]);
 });
 
 test("withdrawing gives the Buyer a Strike only from 24 hours before the Pickup Date (ticket 42)", () => {
@@ -103,4 +105,12 @@ test("withdrawing gives the Buyer a Strike only from 24 hours before the Pickup 
     assert.equal(orders.withdrawGivesStrike(order({status: "accepted", withdraw_free_until: at(1)}), NOW), false);
     assert.equal(orders.withdrawGivesStrike(order({status: "accepted", withdraw_free_until: at(0)}), NOW), true);
     assert.equal(orders.withdrawGivesStrike(order({status: "accepted", withdraw_free_until: at(-5)}), NOW), true);
+});
+
+test("the Buyer's record reads as Completed Orders and Strikes (ticket 48)", () => {
+    assert.equal(orders.buyerRecord({strikes: 2, completed_orders: 3}), "3 Completed Orders · 2 Strikes");
+    assert.equal(orders.buyerRecord({strikes: 1, completed_orders: 1}), "1 Completed Order · 1 Strike");
+    assert.equal(orders.buyerRecord({strikes: 0, completed_orders: 0}), "No Completed Orders yet · No Strikes");
+    // The Buyer's own view has no record.
+    assert.equal(orders.buyerRecord(undefined), null);
 });

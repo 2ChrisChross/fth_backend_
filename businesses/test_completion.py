@@ -1,6 +1,6 @@
 """Ticket 22: Completion and Delivery Fee Payouts. Since ticket 40 an
-Arrived Order completes when the Buyer's Payment clears; the confirm step and
-the completion 24 hours after arrival are left only for Orders paid first."""
+Arrived Order completes when the Buyer's Payment clears; ticket 41 removed the
+Buyer's confirm step and the completion 24 hours after arrival."""
 
 import os
 from datetime import timedelta
@@ -12,9 +12,8 @@ from django.core.management import call_command
 from django.test import Client, override_settings
 from django.utils import timezone
 
-from businesses.completion import complete_due_arrivals
 from businesses.models import OrderTerms
-from businesses.order_flow import mark_paid
+from businesses.order_flow import OrderFlowError, mark_paid
 from farmers.models import MarketplaceListing
 from movers.models import DeliveryTrip
 from movers.test_trips_v3 import TripsV3TestBase
@@ -73,9 +72,7 @@ class CompletionTests(TripsV3TestBase):
     def test_the_buyers_payment_completes_it_and_pays_the_mover_its_fee(self):
         order_id = self.arrived_order()
         detail = self.buyer_api.get(f"/api/businesses/v3/orders/{order_id}/").data
-        self.assertIsNone(detail["confirm_by"])
-        # Paying is the Buyer's confirmation; there is no separate one.
-        self.assertEqual(self.buyer_step(order_id, "confirm").status_code, 409)
+        self.assertNotIn("confirm_by", detail)
         terms = self.paid(order_id)
         self.assertEqual(terms.status, "completed")
         self.assertIsNotNone(terms.completed_at)
@@ -92,8 +89,9 @@ class CompletionTests(TripsV3TestBase):
             self.assertTrue(
                 Notification.objects.filter(user=user, kind="order.completed").exists()
             )
-        # Once only.
-        self.assertEqual(self.buyer_step(order_id, "confirm").status_code, 409)
+        # Once only: a second Payment can't complete it again.
+        with self.assertRaises(OrderFlowError):
+            mark_paid(order_id, "another-payment")
         self.assertEqual(self.fee_payouts(order_id).count(), 1)
         self.assertEqual(len(self.sent), 1)
         # The Trip stays Completed.
@@ -120,15 +118,24 @@ class CompletionTests(TripsV3TestBase):
             self.sent, [(payout.reference_id, payout.amount, "+639175550101")]
         )
 
-    def test_only_the_buyer_of_an_arrived_order_can_confirm(self):
+    def test_paying_is_the_only_confirmation_there_is_no_confirm_step(self):
+        order_id = self.arrived_order()
+        self.assertEqual(self.buyer_step(order_id, "confirm").status_code, 404)
+        self.assertEqual(self.status(order_id), "arrived")
+
+    def test_only_the_buyer_of_an_arrived_order_can_report_a_problem(self):
         order_id = self.chosen_order()
-        self.assertEqual(self.buyer_step(order_id, "confirm").status_code, 409)
         self.assertEqual(
             self.buyer_step(order_id, "report-problem", note="x").status_code, 409
         )
+        order_id = self.arrived_order()
         other = self.login("businesses", self.other_buyer)
         self.assertEqual(
-            other.post(f"/api/businesses/v3/orders/{order_id}/confirm/").status_code,
+            other.post(
+                f"/api/businesses/v3/orders/{order_id}/report-problem/",
+                {"note": "x"},
+                format="json",
+            ).status_code,
             404,
         )
 
@@ -140,7 +147,6 @@ class CompletionTests(TripsV3TestBase):
         with self.captureOnCommitCallbacks(execute=True):
             call_command("process_order_deadlines", stdout=open(os.devnull, "w"))
         self.assertEqual(self.status(old), "arrived")
-        self.assertEqual(complete_due_arrivals(), 0)
         self.assertFalse(Payout.objects.filter(order_id=old).exists())
 
     def test_a_reported_problem_waits_for_staff(self):
@@ -149,7 +155,7 @@ class CompletionTests(TripsV3TestBase):
         self.assertEqual(response.status_code, 200, response.data)
         self.assertEqual(response.data["status"], "arrived")
         self.assertEqual(response.data["problem_note"], "Half spoiled")
-        self.assertIsNone(response.data["confirm_by"])
+        self.assertNotIn("confirm_by", response.data)
         for user in (self.farmer, self.haul.user):
             self.assertTrue(
                 Notification.objects.filter(user=user, kind="order.problem").exists()
@@ -157,14 +163,15 @@ class CompletionTests(TripsV3TestBase):
         self.assertEqual(
             self.buyer_step(order_id, "report-problem", note="again").status_code, 409
         )
-        self.assertEqual(self.buyer_step(order_id, "confirm").status_code, 409)
         # The Payment waits for Staff to settle the problem (ADR 0005).
         self.assertEqual(self.buyer_step(order_id, "pay").status_code, 409)
         # It never completes by itself.
         OrderTerms.objects.filter(order_id=order_id).update(
             arrived_at=timezone.now() - timedelta(hours=48)
         )
-        self.assertEqual(complete_due_arrivals(), 0)
+        with self.captureOnCommitCallbacks(execute=True):
+            call_command("process_order_deadlines", stdout=open(os.devnull, "w"))
+        self.assertEqual(self.status(order_id), "arrived")
         self.assertFalse(self.fee_payouts(order_id).exists())
 
         staff = get_user_model().objects.create_superuser(
@@ -218,30 +225,3 @@ class CompletionTests(TripsV3TestBase):
         payout = self.fee_payouts(order_id).get()
         self.assertEqual(payout.recipient_id, self.farmer.pk)
         self.assertEqual(self.sent[0][2], "+639170000002")
-
-    def test_a_paid_buyer_pickup_completes_when_the_farmer_marks_it_picked_up(self):
-        # A Buyer Pickup is paid at pickup (ticket 39, payments/
-        # test_pay_at_pickup.py). One is already Paid only when it was a
-        # Delivery the Buyer switched to collecting under the old pay-first
-        # flow (ticket 23); ticket 41 removes this path.
-        order_id = self.pay_first(self.accepted_order())
-        OrderTerms.objects.filter(order_id=order_id).update(
-            fulfilment="buyer_pickup", delivery_fee=0, distance_km=None
-        )
-        with self.captureOnCommitCallbacks(execute=True):
-            response = self.farmer_api.post(
-                f"/api/farmers/v3/orders/{order_id}/picked-up/"
-            )
-        self.assertEqual(response.status_code, 200, response.data)
-        self.assertEqual(response.data["status"], "completed")
-        statuses = [item["status"] for item in response.data["history"]]
-        self.assertEqual(statuses[-2:], ["picked_up", "completed"])
-        # No Delivery Fee for a Buyer Pickup.
-        self.assertFalse(self.fee_payouts(order_id).exists())
-        # Buyer Pickups have no "Arrived" step.
-        self.assertEqual(
-            self.farmer_api.post(
-                f"/api/farmers/v3/orders/{order_id}/arrived/", {"photo": "x"}
-            ).status_code,
-            404,
-        )
