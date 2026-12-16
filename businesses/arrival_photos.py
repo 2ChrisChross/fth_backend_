@@ -13,6 +13,8 @@ from rest_framework.response import Response
 
 from farmers import r2
 
+from .models import OrderTerms
+
 logger = logging.getLogger(__name__)
 
 
@@ -77,6 +79,28 @@ def arrive_with_photo(user, order_id, token, mark_arrived):
         raise
     _discard(item["key"], "Could not remove a pending arrival photo")
     return result
+
+
+def arrived_refusal(user, order_id, status, data, mark_arrived):
+    """Handle an "Arrived" request from whoever carries the Order: check the
+    photo token and that the Order (in ``status``) is Picked Up, then
+    arrive_with_photo. Returns a refusal Response, or None once it arrived.
+    An OrderFlowError from mark_arrived is raised for the caller to answer."""
+    serializer = ArrivedInput(data=data)
+    serializer.is_valid(raise_exception=True)
+    if status != OrderTerms.Status.PICKED_UP:
+        return Response(
+            {"detail": "Only a Picked Up Order can be marked Arrived."}, status=409
+        )
+    try:
+        arrive_with_photo(
+            user, order_id, serializer.validated_data["photo"], mark_arrived
+        )
+    except r2.UploadError as error:
+        return Response({"photo": [str(error)]}, status=400)
+    except r2.R2NotConfigured:
+        return Response({"detail": "Photo storage is unavailable."}, status=503)
+    return None
 
 
 def _discard(key, message):

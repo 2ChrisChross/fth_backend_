@@ -7,8 +7,7 @@ from rest_framework import serializers
 from rest_framework.response import Response
 
 from businesses.arrival_photos import (
-    ArrivedInput,
-    arrive_with_photo,
+    arrived_refusal,
     photo_slot_response,
     photo_url_response,
 )
@@ -28,7 +27,6 @@ from businesses.orders_v3 import flow_error_response
 from shared.pagination import paginated_response
 from shared.throttles import ArrivalPhotoThrottle
 
-from . import r2
 from .marketplace import FarmerView
 
 
@@ -155,12 +153,6 @@ class FarmerOrderV3ArrivedView(FarmerView):
 
     def post(self, request, order_id):
         terms = carried_terms(request.user, order_id)
-        serializer = ArrivedInput(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        if terms.status != OrderTerms.Status.PICKED_UP:
-            return Response(
-                {"detail": "Only a Picked Up Order can be marked Arrived."}, status=409
-            )
 
         def arrive(key):
             return mark_arrived(
@@ -173,15 +165,13 @@ class FarmerOrderV3ArrivedView(FarmerView):
             )
 
         try:
-            arrive_with_photo(
-                request.user, order_id, serializer.validated_data["photo"], arrive
+            refusal = arrived_refusal(
+                request.user, order_id, terms.status, request.data, arrive
             )
-        except r2.UploadError as error:
-            return Response({"photo": [str(error)]}, status=400)
-        except r2.R2NotConfigured:
-            return Response({"detail": "Photo storage is unavailable."}, status=503)
         except OrderFlowError as error:
             return flow_error_response(error)
+        if refusal is not None:
+            return refusal
         return Response(farmer_order_data(carried_terms(request.user, order_id)))
 
 
