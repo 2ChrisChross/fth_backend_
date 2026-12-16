@@ -984,3 +984,33 @@ Six tests for rules that had none. All pass on the existing code; no app code ch
 | A Farmer's recovery code: refused until mailed, wrong code refused, the right one signs in (tokens open `me/`), works once, request ends Completed | `shared/test_account_rules.py` `test_a_farmers_recovery_code_restores_access` |
 
 **Result:** 451 Python tests and 17 JS tests pass; ruff is clean.
+
+## Ticket 26: Preorders take their stock at harvest
+
+**Behaviour:**
+- **Entering or editing a Crop's stock takes its accepted Preorders first.** The Farmer's `PATCH /api/farmers/listings/{id}/` with `available_stock_kg` now goes through `enter_stock()`:
+  - it locks the Crop's accepted Preorders not yet fully taken (oldest acceptance first), then the Crop;
+  - it sets the entered stock and, if it is above zero, takes each Preorder's remaining quantity from it;
+  - the response shows what is left for ordinary Orders. 100 kg expected, 80 kg preordered, 100 kg entered: **20 kg left**, so ordinary Orders can no longer buy 100 kg.
+- **Taken exactly once.** What each Preorder took is kept in `ORDER_TERMS.preorder_taken_kg`; a database check keeps it between 0 and the quantity.
+  - Editing the stock again only sets what is left; nothing is taken twice.
+  - Two edits at once: the second waits on the Preorder locks and then finds nothing left to take.
+- **A short harvest** (smaller than the accepted Preorders):
+  - stock goes to **zero**, never below; Preorders are filled oldest first, and the one that runs out keeps a partial take;
+  - the Farmer gets `preorder.short` (body lists each short Order and by how many kg) and `STAFF_ALERT_EMAILS` get an email, to settle the shortfall by hand;
+  - a later stock entry finishes the short Preorders before anything is left for ordinary Orders.
+- **A Preorder proposed before the harvest and accepted after it** takes its stock at acceptance, like an ordinary Order (409 if there is not enough).
+- **Returning stock:** a Preorder withdrawn, lapsed or cancelled before pickup returns exactly what it took (`release_stock()`), so a short Preorder returns only its partial take. A Preorder declined while Proposed never took anything.
+- Entering 0, or editing other fields, takes nothing and alerts nobody.
+- v1/v2 endpoints are unchanged.
+
+**Not covered:** after a short or exactly-matching harvest leaves stock at 0, the Listing counts as a Preorder Listing again (no stock, expected quantity, harvest window), with whatever room is left under the 80% cap. Any Preorder accepted then takes its stock at the next stock entry.
+
+**Migration:** `businesses/migrations/0017_preorder_taken_kg.py` (column with default 0, plus check `order_terms_preorder_taken_within_quantity`).
+
+**Files:**
+- New: `businesses/test_preorder_stock.py`.
+- Changed: `businesses/order_flow.py` (`enter_stock`, `waiting_preorders`, `alert_preorder_shortfall`, `is_harvested`; `hold_stock`, `release_stock` and `accept` handle Preorders), `businesses/models.py`, `farmers/marketplace.py` (`FarmerListingDetailView.patch`), `shared/notifications.py` (`PREORDER_SHORT`).
+- Docs: `docs/ARCHITECTURE.md` (§10 Preorders, §12 notification kinds, §17 checks, §20 "Not built"), `docs/CHANGELOG.md`, `API_GUIDE.md`, `farmers/MOBILE_API_CHANGELOG.md`.
+
+**Tests:** `PreorderStockTests` (11): the 100/80/100 case can't oversell; editing again takes nothing twice; editing other fields takes nothing; withdrawn and Staff-cancelled Preorders return their stock; a declined Preorder takes nothing; a short harvest goes to zero and alerts the Farmer and Staff; a short Preorder returns only its partial take; more stock later finishes the shortfall once; accepting after the harvest takes stock, or is refused if too little. `ConcurrentStockEntryTests` (1): two stock entries committed from two connections at once take each Preorder once (it fails if the Preorder lock is removed). It is a `TransactionTestCase` that deletes only its own rows, so the prepared test database keeps its seeded rows.
