@@ -181,7 +181,7 @@ class PaymentWebhookThrottleTests(SimpleTestCase):
 
 @skipUnless(RUN_DATABASE_TESTS, "Requires a preinitialized PostgreSQL test database")
 class ArrivalPhotoThrottleTests(ThrottleTestCase):
-    """photo-slot/ and arrived/ share one limit per Account of whoever carries the Order."""
+    """photo-slot/ and arrived/ share one limit per Account (Mover or Farmer)."""
 
     def account(self, username, role):
         user = User.objects.create(
