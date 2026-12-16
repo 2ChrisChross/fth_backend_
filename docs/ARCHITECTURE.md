@@ -156,7 +156,7 @@ presigned URL. Django then verifies the object and copies it to a permanent key
 | `PAYMENTS_GATEWAY` | settings | Default `xendit`, the only one built |
 | `PAYMENTS_LIVE_MODE` | settings | Default off (`1`/`true`/`yes` turn it on). While off, any key that is not a test key is refused, so no real money moves. Turn it on only after the legal opinion (ticket 16). |
 | `PAYMENT_RETURN_URL` | settings, [payments/views.py](../payments/views.py) | Where the gateway sends the Buyer after paying; default the Buyer web dashboard. `?payment=success&order=<id>` (or `payment=failed`) is appended. |
-| `STAFF_ALERT_EMAILS` | settings, [movers/releases.py](../movers/releases.py) | Comma-separated Staff addresses emailed about Open Deliveries unclaimed for 48 hours. Empty (default): dashboard only. |
+| `STAFF_ALERT_EMAILS` | settings, [movers/releases.py](../movers/releases.py) | Comma-separated Staff addresses emailed about Open Deliveries unclaimed for 48 hours and about harvests short of their Preorders ([businesses/order_flow.py](../businesses/order_flow.py)). Empty (default): dashboard only. |
 
 For local development, settings read a git-ignored `.env` file in the repo
 root. Real environment variables always take precedence over it.
@@ -199,7 +199,7 @@ Required on Render:
 - `XENDIT_SECRET_KEY` (test key) and `XENDIT_CALLBACK_TOKEN` for Payments, and
   the webhook URL `https://<host>/api/payments/xendit/webhook/` registered in
   the Xendit dashboard for e-wallet, Payout and refund callbacks.
-- `STAFF_ALERT_EMAILS` for unclaimed-Delivery alerts (optional).
+- `STAFF_ALERT_EMAILS` for unclaimed-Delivery and Preorder-shortfall alerts (optional).
 
 ## 4. Code layout
 
@@ -594,7 +594,7 @@ v1/v2 are untouched, and v3 Orders never appear in their lists. A v3 Order
 reuses one `ORDERS` row and one `ORDER_ITEMS` row (at the Agreed Price), and
 keeps its terms in **`ORDER_TERMS`** (`OrderTerms`, one-to-one with the
 Order): Listing, Crop, Farmer, quantity, Agreed Price, Order Status, Pickup
-Date, `stock_held`, `is_preorder`, `fulfilment`, `distance_km`,
+Date, `stock_held`, `is_preorder`, `preorder_taken_kg`, `fulfilment`, `distance_km`,
 `delivery_fee`, `decline_reason`, the progress timestamps (`picked_up_at`,
 `arrived_at`, `completed_at`), `arrival_photo_key`, `problem_reported_at` /
 `problem_note`, and `unclaimed_alerted_at` / `unclaimed_offered_at`. Every
@@ -669,9 +669,25 @@ the calendar has `expected_quantity_kg` > 0 and both harvesting dates.
 `orderable_listings()` (the v3 feed) includes these; the v1 feed does not.
 Accepted Preorders on one Crop may take at most 80% (`PREORDER_CAP`) of the
 expected quantity, checked at proposal and again at acceptance. The Pickup
-Date must fall within the harvesting window. No stock is taken for a Preorder.
-When the harvest comes in, the Farmer enters the stock left after Preorders;
-nothing subtracts Preorders automatically yet.
+Date must fall within the harvesting window. Until the harvest is entered
+no stock is taken for a Preorder.
+
+**Preorders take their stock at harvest** (ticket 26). Every stock entry or
+edit from the Farmer (`PATCH /api/farmers/listings/{id}/` with
+`available_stock_kg`) goes through `enter_stock()`. It locks the Crop's
+accepted Preorders not yet fully taken (`waiting_preorders()`, oldest
+acceptance first), then the Crop, sets the entered stock and, if it is above
+zero, takes each Preorder's remaining quantity from it. What was taken is kept
+in `ORDER_TERMS.preorder_taken_kg` (a check keeps it between 0 and
+`quantity_kg`), so editing the stock again, or two edits at once, never takes
+a Preorder twice; the next edit simply sets what is left for ordinary Orders.
+If the harvest is smaller than the Preorders, stock goes to zero, the short
+Preorders keep their partial take, the Farmer gets `preorder.short` and Staff
+are emailed (`STAFF_ALERT_EMAILS`) to settle the shortfall by hand; a later
+stock entry finishes a short Preorder first. A Preorder proposed before the
+harvest but accepted after it holds its stock at acceptance like an ordinary
+Order (409 if there is not enough). Withdrawing, lapsing or cancelling it
+before pickup returns exactly `preorder_taken_kg` through `release_stock()`.
 
 **Who carries the Order** (`fulfilment`, fixed at proposal): `buyer_pickup`
 when the Buyer chooses Buyer Pickup; `farmer_delivers` when the Listing's
@@ -1009,6 +1025,7 @@ sequenceDiagram
 | `order.declined` | Buyer | Farmer declines, with the reason | no |
 | `order.withdrawn` | Farmer | Buyer withdraws | no |
 | `order.lapsed` | Buyer and Farmer | Accepted Order unpaid for 24 hours | no |
+| `preorder.short` | Farmer (Staff are emailed) | Stock entered for a Crop does not cover its accepted Preorders | no |
 | `order.paid` | Buyer and Farmer | The gateway confirms the Payment | no |
 | `order.picked_up` / `order.arrived` | Buyer | Marked Picked Up / Arrived (confirm or report within 24 hours) | no |
 | `order.problem` | Farmer and the Mover who carried it | Buyer reports a problem | no |
@@ -1315,6 +1332,7 @@ These are the constraints enforced in the database itself:
   | `order_terms_quantity_positive`, `order_terms_price_nonnegative` | `ORDER_TERMS` quantity > 0, Agreed Price ≥ 0 |
   | `order_terms_status_valid` | one of the ten Order Statuses |
   | `order_terms_accepted_has_pickup_date` | an accepted Order has a Pickup Date |
+  | `order_terms_preorder_taken_within_quantity` | 0 ≤ `preorder_taken_kg` ≤ `quantity_kg` |
   | `rate_band_weight_positive`, `rate_band_fees_nonnegative` | `RATE_CARD_BANDS` weight > 0, fees ≥ 0 |
   | `vehicle_weight_capacity_positive`, `vehicle_volume_capacity_positive` | `VEHICLES` capacities > 0 |
   | `driver_name_present` | `DRIVERS.full_name` not empty |
@@ -1485,7 +1503,7 @@ changelog) when it is fixed.
    flagged, and interrupted Payouts and refunds are never resent.
 6. **Status columns that no flow keeps up to date:** `ORDERS.order_status`
    (v1/v2 use the reservation status, v3 uses `ORDER_TERMS.status`).
-7. **Not built:** subtracting Preorders from stock at harvest, SMS/push notification providers (the
+7. **Not built:** SMS/push notification providers (the
    channel hook exists), and the older `CROP_OPERATING_EXPENSES` has no API.
 8. **Delivery Fees need `OPENROUTESERVICE_API_KEY`.** Without it, Delivery
    quotes and proposals return 503. ADR 0003 asks for about 20 real routes to

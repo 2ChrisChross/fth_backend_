@@ -630,14 +630,18 @@ class FarmerListingDetailView(FarmerView):
             owned_listings(request.user).select_for_update(of=("self",)),
             pk=listing_id,
         )
-        crop = Crop.objects.select_for_update().get(pk=listing.crop_id)
         serializer = CropListingUpdate(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
+        if "available_stock_kg" in data:
+            # Accepted Preorders take their share of the stock first (ticket 26).
+            from businesses.order_flow import enter_stock
+
+            crop = enter_stock(listing.crop_id, data["available_stock_kg"])
+        else:
+            crop = Crop.objects.select_for_update().get(pk=listing.crop_id)
         if "batch_number" in data:
             crop.batch_number = data["batch_number"]
-        if "available_stock_kg" in data:
-            crop.available_stock_kg = data["available_stock_kg"]
         if "price_per_kg" in data:
             crop.price_per_kg = data["price_per_kg"]
             listing.listing_price_per_kg = data["price_per_kg"]
