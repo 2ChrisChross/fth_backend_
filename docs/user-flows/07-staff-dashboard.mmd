@@ -33,8 +33,8 @@ flowchart TD
 
     MORD --> PROB["Reported problems: Buyer's note and photo"]
     PROB -->|"Complete order"| PAYCARRIED["Completed; the Buyer paid nothing,<br/>so no Payouts"]
-    MORD --> CANCEL["Cancel an Order: who asked and why"]
-    CANCEL --> REFUND["Nothing paid: no money moves.<br/>Paid before pickup (old flow): refund under<br/>the rules, Farmer may owe. Everyone notified"]
+    MORD --> CANCEL["Cancel an Order before Completed:<br/>who asked, why, Strike or not"]
+    CANCEL --> REFUND["No money moves; refused while a Payment<br/>is at the gateway; everyone notified"]
     MORD --> REFUNDS["Refunds: retry failed ones,<br/>refund payments that came too late"]
     MORD --> OWED["Amounts Farmers owe"]
     MORD --> UNCL["Open Deliveries no Mover has chosen for 48 hours"]

@@ -218,27 +218,23 @@ and a link to the arrival photo. Talk with the parties, then either:
 
 ### Cancel an Order
 
-Once accepted, only Staff can cancel an Order, at the Buyer's or the Farmer's
-request. Accepted, Picked Up and Arrived Orders can be cancelled, including ones
-with a reported problem; Completed ones cannot. Enter the **Order #**, choose
-**Who asked**, give a **Reason** (required), then confirm. The Buyer pays
-on receipt, so an Order cancelled before it is paid moves no money. An Order
-the Buyer paid for before pickup (the old flow, before ticket 41) is refunded
-under these rules:
+Staff can cancel any Order before it is Completed (Proposed, Accepted,
+Picked Up or Arrived, including ones with a reported problem), at the Buyer's
+or the Farmer's request. Enter the **Order #**, choose **Who asked**, give a
+**Reason** (required), tick **Give the Buyer a Strike** if the cancellation
+should count against them, then confirm.
 
-- **The Farmer can't supply:** the Buyer gets a **full refund**. If the
-  Farmer's Payout already went out (or is being sent), the Farmer now **owes**
-  it, and it is taken out of their next Payouts. If it had not gone out yet,
-  it is cancelled.
-- **The Buyer changed their mind:** only the **Delivery Fee** is refunded,
-  and only while the Order is still Accepted (nobody has picked it up). After
-  pickup nothing is refunded. The Farmer keeps their Payout.
+Cancelling **moves no money**. Buyers pay on receipt and paying completes the
+Order, so nothing has been paid: nothing is refunded, nothing is taken from
+the Farmer's future Payouts, and whoever already carried the Order is paid
+nothing. While the Buyer's Payment is in progress at the gateway the Order
+can't be cancelled; wait until it fails (if it clears, the Order is
+Completed).
 
-Either way, stock held for the Order goes back to the Crop if it was
-cancelled before pickup, a Mover's Delivery is released and taken off its
-Trip, the Buyer, Farmer and any Mover are notified (the Buyer is told what
-will be refunded), and the cancellation is audited as
-`ORDER_CANCELLED_BY_STAFF` (who asked, refund amount, reason).
+Stock held for the Order goes back to the Crop if it was cancelled before
+pickup, a Mover's Delivery is released and taken off its Trip, the Buyer,
+Farmer and any Mover are notified, and the cancellation is audited as
+`ORDER_CANCELLED_BY_STAFF` (who asked, whether a Strike was given, reason).
 
 ### Refunds
 

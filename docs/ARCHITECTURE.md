@@ -643,6 +643,7 @@ stateDiagram-v2
     proposed --> accepted: Farmer accepts, sets Pickup Date (stock held, fee fixed)
     proposed --> declined: Farmer declines (reason)
     proposed --> withdrawn: Buyer withdraws
+    proposed --> cancelled: Staff
     accepted --> withdrawn: Buyer withdraws (stock and any chosen Delivery released; a Strike if late)
     accepted --> picked_up: Mover or Farmer collects at the Farm, or the Buyer collects a Buyer Pickup (Payment requested)
     picked_up --> arrived: delivered, with a photo (Payment requested)
@@ -898,7 +899,9 @@ webhook (`ewallet.refund…` or an `ewr_` id) is matched by Xendit's refund id;
 success sends `refund.sent` (also by email).
 
 **Amounts owed** (`OWED_AMOUNTS`): what a Farmer must give back for an Order
-cancelled after their Payout went out. They come out of the Farmer's next
+cancelled after their Payout went out. Since ticket 46 cancelling creates
+neither refunds nor amounts owed; both stay only until ticket 47 deletes
+them. They come out of the Farmer's next
 Payouts. If a Farmer Payout that was in flight when its Order was cancelled
 then fails, it is marked cancelled and taken off what the Farmer owes, since
 they never received it.
@@ -930,22 +933,28 @@ they never received it.
   Delivery Fee Payout to them (`complete(..., paid=...)`). Paying is the only
   way a Buyer completes an Order: ticket 41 removed the `confirm/` endpoint
   and the completion 24 hours after arrival.
-- **Cancellation** ([businesses/cancellation.py](../businesses/cancellation.py)):
-  only Accepted, Picked Up or Arrived Orders, by Staff on Marketplace Orders,
-  or by the Buyer cancelling an unchosen Delivery (§11). Nothing is paid
-  before arrival, so cancelling an unpaid Order refunds nothing and records no
-  amount owed (the Buyer is told "Nothing was paid"). For an Order with a
-  cleared Payment (paid first under the old flow, before ticket 41; such an
-  Order is Accepted) the rules are:
-  - **The Farmer can't supply** (and "no Mover came"): full refund. A Farmer
-    Payout already `sending`, `sent` or `succeeded` becomes an amount owed
-    (plus anything it had deducted); one not yet sent is cancelled.
-  - **The Buyer changed their mind:** only the Delivery Fee is refunded, and
-    only while the Order is still Accepted. The Farmer keeps their Payout.
-  - Either way: stock held is returned if cancelled before pickup; a Mover's
-    Delivery is released and leaves its Trip; Buyer, Farmer and Mover get
-    `order.cancelled`; Staff cancellations are audited as
-    `ORDER_CANCELLED_BY_STAFF` (who asked, refund amount, reason).
+- **Cancellation** ([businesses/cancellation.py](../businesses/cancellation.py),
+  ticket 46): any Order before it is Completed (Proposed, Accepted, Picked Up
+  or Arrived), by Staff on Marketplace Orders at the Buyer's or the Farmer's
+  request, or by the Buyer cancelling an unchosen Delivery (§11). **It moves
+  no money:** paying completes an Order, so nothing has been paid. No refund,
+  no amount owed against the Farmer's future Payouts, and whoever already
+  carried the Order earns nothing (no Payouts are scheduled).
+  - It is refused while the Order has a `pending` Payment ("in progress at
+    the gateway"): it may still clear, which completes the Order. Once it
+    fails, Staff can cancel. The check runs under the Order's lock, the same
+    lock `start_payment` takes, so a Payment can't start mid-cancel. An Order
+    with a cleared Payment (only the old pay-first state, left Accepted by
+    ticket 41) is cancelled without a refund: the Payment is flagged
+    `needs_refund` for Staff to sort out by hand.
+  - **Staff decide whether the Buyer gets a Strike** (a checkbox):
+    `strike_buyer(terms, "staff_cancellation", note, staff_user)`.
+  - Stock held is returned if cancelled before pickup; a Mover's Delivery is
+    released and leaves its Trip; Buyer, Farmer and Mover get
+    `order.cancelled` (the Buyer's says "Nothing was paid, so nothing is
+    owed", and whether Staff recorded a Strike; a Mover who already picked it
+    up is told no Delivery Fee is paid). Staff cancellations are audited as
+    `ORDER_CANCELLED_BY_STAFF` (who asked, `strike`, reason).
 
 ### Lock order
 
@@ -1057,9 +1066,10 @@ migrations keep the words `claim` and `unclaimed`.
   Strike per Order, so a scheduled command that runs twice is safe. The one
   rule today is `late_withdrawal`: `withdraw()` on an Accepted Order once
   `is_late()` (the same 24-hours-before-the-Pickup-Date cut-off as a Mover's
-  late release, shared from `businesses/strikes.py`). Not paying in time
-  (ticket 43), an uncollected Buyer Pickup (ticket 45) and Staff's choice on
-  cancelling (ticket 46) are to add their reasons the same way. The Buyer's
+  late release, shared from `businesses/strikes.py`), and
+  `staff_cancellation`: Staff cancelling an Order and choosing to give one
+  (ticket 46). Not paying in time (ticket 43) and an uncollected Buyer Pickup
+  (ticket 45) are to add their reasons the same way. The Buyer's
   order object carries the cut-off as `withdraw_free_until`, and the Buyer
   portal warns before a withdrawal that records a Strike.
 - **Buyer's record** ([businesses/buyer_record.py](../businesses/buyer_record.py),
@@ -1156,7 +1166,7 @@ sequenceDiagram
 | `documents.requested` | Farmer | Staff request more documents | yes |
 | `order.placed` | Farmer | Buyer reserves stock (V1 and V2) | no |
 | `delivery.assigned` | Mover Manager | A v1/v2 order names their Mover | no |
-| `order.cancelled` | Farmer and the assigned Mover's Manager (v1/v2); Buyer, Farmer and any Mover holding the Delivery (v3) | Buyer cancels a v1/v2 order; Staff cancel a v3 Order, or the Buyer takes a refund for an unchosen Delivery | no |
+| `order.cancelled` | Farmer and the assigned Mover's Manager (v1/v2); Buyer, Farmer and any Mover holding the Delivery (v3) | Buyer cancels a v1/v2 order; Staff cancel a v3 Order (moves no money), or the Buyer cancels an unchosen Delivery | no |
 | `order.proposed` | Farmer | Buyer proposes a v3 Order | no |
 | `order.accepted` | Buyer | Farmer accepts (says what they pay once they have the produce) | no |
 | `order.declined` | Buyer | Farmer declines, with the reason | no |
@@ -1262,7 +1272,8 @@ no group includes, declared on the models they guard:
 - **Marketplace Orders** (`/dashboard/marketplace-orders/`,
   [dashboard/marketplace_orders.py](../dashboard/marketplace_orders.py)):
   reported problems with the Buyer's note and arrival photo (**Complete
-  order**); **Cancel an Order** (Order #, who asked, reason); refunds (failed
+  order**); **Cancel an Order** (Order #, who asked, reason, whether the
+  Buyer gets a Strike; moves no money); refunds (failed
   ones with **Retry**, audited `REFUND_RETRIED`; late Payments with **Refund in
   full**; the 50 latest); amounts owed and their total; Open Deliveries no
   Mover has chosen for 48 hours; Mover Strikes (per-Mover count, the 50 latest) and
@@ -1671,7 +1682,8 @@ changelog) when it is fixed.
     arrival (ticket 40), and ticket 41 deleted the Paid status, the lapse of
     unpaid Orders, the Buyer's confirm step, the 24-hour completion and the
     Preorder Payout wait. Still to come: refunds and amounts owed are dead
-    but not yet deleted (tickets 45-47), the payment window and Unpaid
-    (ticket 43), settling a problem at arrival (ticket 44). Buyer Strikes
-    exist (ticket 42) but only for late withdrawals so far; the other reasons
-    come with tickets 43, 45 and 46. Remove this gap when ticket 47 lands.
+    but not yet deleted (ticket 47; Staff cancellations no longer create them
+    since ticket 46), the payment window and Unpaid (ticket 43), settling a
+    problem at arrival (ticket 44). Buyer Strikes exist for late withdrawals
+    (ticket 42) and Staff cancellations (ticket 46); the other reasons come
+    with tickets 43 and 45. Remove this gap when ticket 47 lands.
