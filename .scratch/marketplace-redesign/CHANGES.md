@@ -1003,3 +1003,19 @@ Six tests for rules that had none. All pass on the existing code; no app code ch
 - `businesses/test_orders_v3.py` `RateCardDashboardTests`: `test_values_round_half_up_to_the_centavo` (49.125 → 49.13, 7.005 → 7.01); `test_a_save_locks_the_bands_and_audits_what_it_replaced` (the bands are read `FOR UPDATE` inside the save, and the audit "before" shows a change another Staff made after the page was opened).
 
 **Result:** 455 Python tests pass; ruff, `check` and `makemigrations --check` are clean.
+
+## Ticket 29: Arrival photos aren't left behind when Arrived fails
+
+**Behaviour:**
+- **Arrived** (`POST /api/movers/v3/deliveries/<id>/arrived/`, `/api/farmers/v3/orders/<id>/arrived/`) now goes through `businesses.arrival_photos.arrive_with_photo(user, order_id, token, mark_arrived)`. It checks the token and the upload, copies the photo to `deliveries/<order_id>/<uuid>.<ext>`, then calls the carrier's Arrived step with the new key (Mover: `mark_arrived` and `advance_trip` in one transaction; Farmer: `mark_arrived`).
+- If that step fails for any reason (for example a `409` because another request marked the Order first), the copy is deleted and the error is raised again, so the response is unchanged. The pending upload is kept, so the same token can be sent again while valid.
+- On success the Order points at the copy and only the pending upload is deleted. Before, the pending upload was deleted right after the copy, before the Order was updated.
+- `store_photo()` is removed; nothing else used it.
+
+**Migrations:** none.
+
+**Files:** `businesses/arrival_photos.py`, `movers/trips_v3.py`, `farmers/orders_v3.py`; API_GUIDE.md, farmers/MOBILE_API_CHANGELOG.md, docs/ARCHITECTURE.md, docs/CHANGELOG.md.
+
+**Tests** (`movers/test_trips_v3.py`; `FakeStorage` now records deletions and can run a hook after a copy):
+- `test_a_failed_arrived_deletes_the_copied_photo` and `test_a_failed_farmer_arrived_deletes_the_copied_photo`: another request marks the Order Arrived while the photo is copied; the response is 409, the copy is deleted, the pending upload is not, and the Order has no photo key.
+- `test_a_successful_arrived_keeps_the_photo` and `test_a_successful_farmer_arrived_keeps_the_photo`: the Order points at the one copy, which is not deleted; only the pending upload is.

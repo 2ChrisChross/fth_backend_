@@ -7,9 +7,9 @@ from rest_framework.response import Response
 
 from businesses.arrival_photos import (
     ArrivedInput,
+    arrive_with_photo,
     photo_slot_response,
     photo_url_response,
-    store_photo,
 )
 from businesses.completion import complete_buyer_pickup
 from businesses.models import OrderStatusChange, OrderTerms
@@ -143,16 +143,9 @@ class FarmerOrderV3ArrivedView(FarmerView):
             return Response(
                 {"detail": "Only a Picked Up Order can be marked Arrived."}, status=409
             )
-        try:
-            key = store_photo(
-                request.user, order_id, serializer.validated_data["photo"]
-            )
-        except r2.UploadError as error:
-            return Response({"photo": [str(error)]}, status=400)
-        except r2.R2NotConfigured:
-            return Response({"detail": "Photo storage is unavailable."}, status=503)
-        try:
-            mark_arrived(
+
+        def arrive(key):
+            return mark_arrived(
                 order_id,
                 request.user,
                 FARMER,
@@ -160,6 +153,15 @@ class FarmerOrderV3ArrivedView(FarmerView):
                 farmer=request.user,
                 fulfilment=FARMER_DELIVERS,
             )
+
+        try:
+            arrive_with_photo(
+                request.user, order_id, serializer.validated_data["photo"], arrive
+            )
+        except r2.UploadError as error:
+            return Response({"photo": [str(error)]}, status=400)
+        except r2.R2NotConfigured:
+            return Response({"detail": "Photo storage is unavailable."}, status=503)
         except OrderFlowError as error:
             return flow_error_response(error)
         return Response(terms_data(carried_terms(request.user, order_id)))

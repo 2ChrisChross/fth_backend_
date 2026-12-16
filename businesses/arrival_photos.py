@@ -48,10 +48,15 @@ def photo_slot_response(user, order_id, data):
     return Response(slot)
 
 
-def store_photo(user, order_id, token):
-    """Check the uploaded photo and move it into place. Returns its key.
+def arrive_with_photo(user, order_id, token, mark_arrived):
+    """Copy the uploaded photo to its Delivery key, then call mark_arrived(key).
 
-    Raises r2.UploadError (bad or foreign upload) or r2.R2NotConfigured.
+    If mark_arrived fails, the copy is deleted (nothing points to it) and the
+    error is raised again; the pending upload stays so it can be sent again.
+    On success, the pending upload is deleted. Returns what mark_arrived returns.
+
+    Raises r2.UploadError (bad or foreign upload) or r2.R2NotConfigured before
+    anything is copied.
     """
     item = r2.read_upload_token(token)
     if (
@@ -66,10 +71,19 @@ def store_photo(user, order_id, token):
         item["key"], key, expected_etag=etag, content_type=item["content_type"]
     )
     try:
-        r2.delete_object(item["key"])
+        result = mark_arrived(key)
+    except BaseException:
+        _discard(key, "Could not remove an unused arrival photo")
+        raise
+    _discard(item["key"], "Could not remove a pending arrival photo")
+    return result
+
+
+def _discard(key, message):
+    try:
+        r2.delete_object(key)
     except Exception:
-        logger.exception("Could not remove a pending arrival photo")
-    return key
+        logger.exception(message)
 
 
 def photo_url_response(terms):

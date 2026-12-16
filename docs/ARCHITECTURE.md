@@ -822,6 +822,11 @@ they never received it.
   the Farmer's `picked-up/` call. **Arrived needs a photo**
   ([businesses/arrival_photos.py](../businesses/arrival_photos.py), §8),
   viewable by the Buyer, the Farmer and the carrier through short-lived links.
+  `arrive_with_photo()` copies the photo to its Delivery key, then runs the
+  carrier's Arrived step (Mover: `mark_arrived` and the Trip update in one
+  transaction; Farmer: `mark_arrived`). If that step fails, the copy is
+  deleted and the pending upload kept, so the token can be sent again; on
+  success the pending upload is deleted.
 - **Completion** ([businesses/completion.py](../businesses/completion.py)):
   the Buyer confirms an Arrived Order within 24 hours (`CONFIRM_WINDOW`) or
   reports a problem with a note. A report keeps the Order Arrived, stops the

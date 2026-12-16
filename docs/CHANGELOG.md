@@ -27,6 +27,14 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-17 — Arrival photos aren't left behind when Arrived fails (ticket 29)
+**What:** `POST /api/movers/v3/deliveries/<id>/arrived/` and `/api/farmers/v3/orders/<id>/arrived/` copy the photo to its Delivery key and then mark the Order Arrived through `businesses.arrival_photos.arrive_with_photo()`. If marking Arrived fails after the copy (for example another request marked it first), the copy is deleted and the pending upload is kept; on success the pending upload is deleted, as before. `store_photo()` is gone.
+**Why:** the 2026-12-16 review found the copy stayed in storage with nothing pointing to it when Arrived failed (fth-r2-upload: on any failure, delete the copies made).
+**Migrations:** none.
+**API impact:** after a failed `arrived/`, the same `photo` token can be sent again while valid (1 hour); before, the uploaded file was already gone. Responses are unchanged. No mobile action needed.
+**Config/ops:** none.
+**Files:** `businesses/arrival_photos.py`, `movers/trips_v3.py`, `farmers/orders_v3.py`, tests in `movers/test_trips_v3.py`.
+
 ### 2026-12-17 — Money stays Decimal and rounds half-up (ticket 27)
 **What:**
 - `GET /api/farmers/payouts/` and `/api/movers/payouts/` return amounts, deductions and totals as Decimals rounded half-up to 0.01 instead of floats.
