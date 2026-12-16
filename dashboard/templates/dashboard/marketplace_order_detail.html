@@ -85,7 +85,7 @@
     <thead><tr><th>Payment</th><th>Amount</th><th>Status</th><th>Reference</th><th>Paid</th><th>Note</th></tr></thead>
     <tbody>
     {% for payment in payments %}
-        <tr><td>#{{ payment.pk }}</td><td>₱{{ payment.amount }}</td><td>{{ payment.get_status_display }}</td><td>{{ payment.reference_id }}</td><td>{{ payment.paid_at|date:"Y-m-d H:i"|default:"-" }}</td><td>{% if payment.needs_refund %}Arrived too late; refund it from Marketplace Orders.{% else %}{{ payment.failure_reason|default:"-" }}{% endif %}</td></tr>
+        <tr><td>#{{ payment.pk }}</td><td>₱{{ payment.amount }}</td><td>{{ payment.get_status_display }}</td><td>{{ payment.reference_id }}</td><td>{{ payment.paid_at|date:"Y-m-d H:i"|default:"-" }}</td><td>{% if payment.needs_attention %}Flagged: it cleared when the Order could no longer be paid. Nothing is refunded; sort it out by hand, then mark it sorted out. <form method="post">{% csrf_token %}<input type="hidden" name="action" value="payment_sorted"><input type="hidden" name="payment_id" value="{{ payment.pk }}"><label>What was done <input name="note" maxlength="255" required></label> <button type="submit">Mark sorted out</button></form>{% else %}{{ payment.failure_reason|default:"-" }}{% endif %}</td></tr>
     {% empty %}
         <tr><td colspan="6">No Payments.</td></tr>
     {% endfor %}
@@ -93,29 +93,13 @@
 </table>
 <h3>Payouts</h3>
 <table>
-    <thead><tr><th>Payout</th><th>Kind</th><th>Recipient</th><th>Amount</th><th>Owed taken out</th><th>Status</th></tr></thead>
+    <thead><tr><th>Payout</th><th>Kind</th><th>Recipient</th><th>Amount</th><th>Status</th></tr></thead>
     <tbody>
     {% for payout in payouts %}
-        <tr><td>#{{ payout.pk }}</td><td>{{ payout.get_kind_display }}</td><td>{{ payout.recipient.username }}</td><td>₱{{ payout.amount }}</td><td>₱{{ payout.deducted }}</td><td>{{ payout.get_status_display }}{% if payout.failure_reason %} · {{ payout.failure_reason }}{% endif %}</td></tr>
+        <tr><td>#{{ payout.pk }}</td><td>{{ payout.get_kind_display }}</td><td>{{ payout.recipient.username }}</td><td>₱{{ payout.amount }}</td><td>{{ payout.get_status_display }}{% if payout.failure_reason %} · {{ payout.failure_reason }}{% endif %}</td></tr>
     {% empty %}
-        <tr><td colspan="6">No Payouts.</td></tr>
+        <tr><td colspan="5">No Payouts.</td></tr>
     {% endfor %}
     </tbody>
 </table>
-<h3>Refunds</h3>
-<table>
-    <thead><tr><th>Refund</th><th>Amount</th><th>Reason</th><th>Status</th><th>Action</th></tr></thead>
-    <tbody>
-    {% for refund in refunds %}
-        <tr><td>#{{ refund.pk }}</td><td>₱{{ refund.amount }}</td><td>{{ refund.reason }}</td><td>{{ refund.get_status_display }}{% if refund.failure_reason %} · {{ refund.failure_reason }}{% endif %}</td>
-        <td>{% if refund.status == 'failed' %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="retry_refund"><input type="hidden" name="refund_id" value="{{ refund.pk }}"><button type="submit">Retry</button></form>{% else %}-{% endif %}</td></tr>
-    {% empty %}
-        <tr><td colspan="5">No Refunds.</td></tr>
-    {% endfor %}
-    </tbody>
-</table>
-{% if owed %}
-<h3>Owed by the Farmer</h3>
-<ul>{% for item in owed %}<li>{{ item.user.username }}: ₱{{ item.amount }}, ₱{{ item.settled }} settled</li>{% endfor %}</ul>
-{% endif %}
 {% endblock %}

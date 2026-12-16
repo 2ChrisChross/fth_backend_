@@ -13,7 +13,7 @@ from businesses.models import BuyerStrike, OrderStatusChange
 from businesses.test_cancellation import PAGE, MoneyTestBase
 from movers.models import Delivery, DeliveryTrip, Strike
 from movers.releases import alert_unchosen, offer_unchosen_choice
-from payments.models import OwedAmount, Payment, Refund
+from payments.models import Payment
 from shared.models import AuditLog, Notification
 
 RUN_DATABASE_TESTS = os.environ.get("FTH_DATABASE_TESTS") == "1"
@@ -160,7 +160,6 @@ class UnchosenTests(MoneyTestBase):
         self.assertEqual(response.data["fulfilment"], "buyer_pickup")
         self.assertEqual(response.data["delivery_fee"], 0)
         self.assertEqual(response.data["total"], response.data["produce_total"])
-        self.assertFalse(Refund.objects.exists())
         terms = self.terms(order_id)
         self.assertEqual(
             terms.order.total_payment, terms.quantity_kg * terms.agreed_price_per_kg
@@ -185,8 +184,6 @@ class UnchosenTests(MoneyTestBase):
         self.assertEqual(response.data["status"], "cancelled")
         self.assertEqual(self.stock(), stock + self.terms(order_id).quantity_kg)
         self.assertFalse(Payment.objects.filter(order_id=order_id).exists())
-        self.assertFalse(Refund.objects.exists())
-        self.assertFalse(OwedAmount.objects.exists())
         change = self.terms(order_id).order.status_changes.last()
         self.assertEqual(
             (change.status, change.changed_by_role), ("cancelled", "buyer")

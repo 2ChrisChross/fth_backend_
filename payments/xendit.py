@@ -16,15 +16,7 @@ from decimal import Decimal, InvalidOperation
 
 from django.conf import settings
 
-from .gateway import (
-    Charge,
-    ChargeEvent,
-    GatewayError,
-    PayoutEvent,
-    PayoutResult,
-    RefundEvent,
-    RefundResult,
-)
+from .gateway import Charge, ChargeEvent, GatewayError, PayoutEvent, PayoutResult
 
 logger = logging.getLogger(__name__)
 NAME = "xendit"
@@ -143,48 +135,16 @@ class XenditGateway:
             raise GatewayError(data.get("failure_code") or "The Payout failed.")
         return PayoutResult(gateway_reference=data["id"])
 
-    def refund_gcash_charge(self, charge_id, reference_id, amount, reason):
-        """Refund all or part of a GCash charge (POST
-        /ewallets/charges/{id}/refunds). ⚠ Check the body and response fields
-        in the Xendit sandbox before go-live."""
-        data = self._post(
-            f"/ewallets/charges/{charge_id}/refunds",
-            {"amount": exact_amount(amount), "reason": "REQUESTED_BY_CUSTOMER"},
-            idempotency_key=reference_id,
-        )
-        if not data.get("id"):
-            raise GatewayError("The payment gateway did not accept the refund.")
-        status = REFUND_STATUS.get(str(data.get("status", "")).upper(), "pending")
-        if status == "failed":
-            raise GatewayError(data.get("failure_code") or "The refund failed.")
-        return RefundResult(gateway_reference=data["id"], status=status)
-
-
-REFUND_STATUS = {"SUCCEEDED": "succeeded", "FAILED": "failed"}
-
 
 def is_refund_payload(payload):
-    """E-wallet refund webhooks share the "ewallet." prefix with charges."""
+    """E-wallet refund webhooks share the "ewallet." prefix with charges. v3
+    makes no refunds (ADR 0005), but one Staff make by hand in Xendit still
+    sends a webhook; it must never be read as a charge."""
     if not isinstance(payload, dict):
         return False
     data = payload.get("data") or {}
     event = str(payload.get("event", ""))
     return "refund" in event or str(data.get("id", "")).startswith("ewr_")
-
-
-def parse_refund_event(headers, payload):
-    """A RefundEvent from a refund webhook, or None if it isn't one."""
-    if not is_refund_payload(payload):
-        return None
-    data = payload.get("data") or {}
-    if not data.get("id"):
-        return None
-    return RefundEvent(
-        event_id=headers.get("webhook-id") or f"{data['id']}:{data.get('status')}",
-        gateway_reference=data["id"],
-        status=REFUND_STATUS.get(str(data.get("status", "")).upper(), "pending"),
-        failure_reason=str(data.get("failure_code") or "")[:255],
-    )
 
 
 def verify_callback(headers):

@@ -27,6 +27,56 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-17 — Remove refunds and amounts owed (ticket 47)
+**What:**
+- v3 has no refunds and records nothing a Farmer owes (ADR 0005). Deleted:
+  `payments/refunds.py` (`Refund`, request, send, retry, the refund webhook
+  handler and `process_refunds`), `OwedAmount`, the deductions from later
+  Payouts (`deduct_owed`, `Payout.deducted`, the "less PHP … owed"
+  description), the cancelled-in-flight Payout rule, the Xendit refund call
+  and refund event, `RefundResult`/`RefundEvent`, the `refund.sent`
+  notification kind, and the test helper `pay_first()`. Payouts are never
+  reduced.
+- **One flag for Staff:** `Payment.needs_refund` is now
+  `Payment.needs_attention`. It is set when a Payment clears on an Order that
+  can't be paid any more (webhook outcome `flagged`, was `refund`) and when
+  Staff cancel an Order with a cleared Payment. Nothing else happens: no
+  refund, no Payout. Staff sort it out by hand and press **Mark sorted out**
+  with a note (`payment_sorted`, `payments.service.mark_sorted`, audited
+  `PAYMENT_SORTED_BY_STAFF`) on Marketplace Orders or the Order's page.
+- **Dashboard:** Marketplace Orders loses Refunds (Retry, Refund in full,
+  Recent) and Amounts owed, and gains Payments for Staff to sort out. The
+  Order page loses Refunds, amounts owed and "Owed taken out". The Payouts
+  page lists "Payments for Staff to sort out".
+- `process_order_deadlines` sends no refunds and no longer prints a Refunds
+  line.
+- A refund webhook (from a refund made by hand in Xendit) is still never read
+  as a charge; it is answered `ignored`.
+- Farmer portal: no "you owe" note, no "owed taken out" on Payouts. Buyer
+  portal: the unchosen "cancel" confirmation shows the right message (it
+  still checked for the old `refund` value).
+- `Payout.Status.CANCELLED` stays, for old rows only; nothing sets it.
+**Why:** buyers pay on receipt, so nothing in v3 is refunded or owed; tickets
+40-46 had already removed every caller.
+**Migrations:** `payments.0005_remove_refunds_and_owed` (drops `REFUNDS`,
+`OWED_AMOUNTS` and `PAYOUTS.deducted`; renames `PAYMENTS.needs_refund` to
+`needs_attention`, keeping flagged rows flagged).
+**API impact:** `GET /api/farmers/payouts/` and `GET /api/movers/payouts/`
+drop `owed_total`, `owed` and each Payout's `deducted` (mobile changelog
+entry). The webhook's charge outcome `refund` is now `flagged`; refund
+webhooks are `ignored`. Dashboard POST actions `retry_refund` and
+`refund_payment` are gone; `payment_sorted` is new.
+**Config/ops:** none. Register only e-wallet and Payout callbacks in Xendit.
+**Files:** `payments/models.py`, `payments/payouts.py`, `payments/service.py`,
+`payments/views.py`, `payments/xendit.py`, `payments/gateway.py`,
+`payments/my_payouts.py`, `payments/refunds.py` (deleted),
+`businesses/cancellation.py`, `process_order_deadlines`,
+`shared/notifications.py`, `dashboard/marketplace_orders.py`,
+`dashboard/marketplace_order_views.py`, `dashboard/payouts.py` and their
+templates, `farmers/static/farmers/orders_web.js`, the Farmer and Buyer
+dashboard templates, `businesses/static/businesses/dashboard.js`; docs.
+ARCHITECTURE.md §20 gap 15 removed: nothing pay-first remains.
+
 ### 2026-12-17 — Orders that never get going (ticket 45)
 **What:**
 - **Unchosen Delivery:** on its Pickup Date the Buyer still chooses between

@@ -16,7 +16,6 @@ import logging
 from datetime import timedelta
 
 from django.db import transaction
-from django.db.models import F
 from django.utils import timezone
 
 from businesses.models import OrderTerms
@@ -28,7 +27,7 @@ from shared.payout_numbers import masked
 
 from .events import first_time
 from .gateway import GatewayError, PaymentsUnavailable, get_gateway
-from .models import OwedAmount, Payout
+from .models import Payout
 
 logger = logging.getLogger(__name__)
 Status = Payout.Status
@@ -92,26 +91,7 @@ def holder_name(user):
 
 def describe(payout):
     what = "Delivery Fee" if payout.kind == Payout.Kind.DELIVERY_FEE else "Produce"
-    text = f"Farm to Home Order #{payout.order_id} {what}"
-    if payout.deducted:
-        text += f" less PHP {payout.deducted} owed"
-    return text
-
-
-def deduct_owed(payout):
-    """Take what the recipient owes (oldest first) out of a locked Payout
-    before its first attempt (ticket 24)."""
-    owed = OwedAmount.objects.select_for_update().filter(
-        user_id=payout.recipient_id, settled__lt=F("amount")
-    )
-    for item in owed.order_by("owed_id"):
-        if payout.amount <= 0:
-            break
-        take = min(item.remaining, payout.amount)
-        item.settled += take
-        item.save(update_fields=["settled"])
-        payout.amount -= take
-        payout.deducted += take
+    return f"Farm to Home Order #{payout.order_id} {what}"
 
 
 def send_payout(payout_id, resend=False):
@@ -149,14 +129,6 @@ def send_payout(payout_id, resend=False):
         except PaymentsUnavailable as error:
             logger.warning("Payout %s not sent: %s", payout.pk, error)
             return payout.status
-        if not resend and payout.attempts == 0:
-            deduct_owed(payout)
-            if payout.amount == 0:
-                # Everything went to what the recipient owed; nothing to send.
-                payout.status = Status.SUCCEEDED
-                payout.completed_at = timezone.now()
-                payout.save()
-                return payout.status
         if not resend:
             payout.attempts += 1
             payout.reference_id = f"fth-payout-{payout.pk}-{payout.attempts}"
@@ -221,36 +193,10 @@ def apply_payout_event(event, gateway_name, payload):
             return "succeeded"
         if event.status == "failed":
             payout.failure_reason = event.failure_reason or "The Payout failed."
-            if cancelled_in_flight(payout):
-                payout.status = Status.CANCELLED
-                payout.save()
-                return "cancelled"
             payout.status = Status.FAILED
             payout.save()
             return "failed"
     return "ignored"
-
-
-def cancelled_in_flight(payout):
-    """The Order was cancelled while this Farmer Payout was being sent, so the
-    Farmer was recorded as owing it (ticket 24). It failed, so they never got
-    the money: take it off what they owe instead of retrying."""
-    if payout.kind != Payout.Kind.FARMER:
-        return False
-    owed = (
-        OwedAmount.objects.select_for_update()
-        .filter(order_id=payout.order_id, user_id=payout.recipient_id)
-        .first()
-    )
-    if owed is None:
-        return False
-    owed.amount -= payout.amount
-    if owed.amount <= 0:
-        owed.delete()
-    else:
-        owed.settled = min(owed.settled, owed.amount)
-        owed.save(update_fields=["amount", "settled"])
-    return True
 
 
 def release(payouts):

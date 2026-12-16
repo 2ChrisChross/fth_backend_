@@ -7,14 +7,13 @@
 - Ticket 42: Buyers' Strikes.
 - Ticket 46: cancelling any Order before it is Completed, at the Buyer's or
   Farmer's request, with or without a Buyer Strike. It moves no money.
-- Ticket 24: Refunds (retry failed ones, refund money that arrived too late)
-  and amounts Farmers owe, until ticket 47 removes them.
+- Ticket 47: v3 has no refunds and no amounts owed. A Payment that cleared
+  on a closed Order is flagged here; Staff sort it out by hand and clear the
+  flag with a note.
 """
 
-from decimal import Decimal
-
 from django.contrib import messages
-from django.db.models import Count, F, Max, OuterRef, Subquery
+from django.db.models import Count, Max, OuterRef, Subquery
 from django.shortcuts import redirect, render
 from django.views.decorators.cache import never_cache
 
@@ -25,8 +24,8 @@ from businesses.order_flow import OrderFlowError, crop_label
 from farmers import r2
 from movers.models import Mover, Strike
 from movers.releases import long_unchosen, record_no_show
-from payments.models import OwedAmount, Payment, Refund
-from payments.refunds import request_refund, retry_refund
+from payments.models import Payment
+from payments.service import mark_sorted
 
 from .permissions import dashboard_navigation, dashboard_permission_required
 
@@ -112,26 +111,14 @@ def handle_post(request):
         if action == "no_show" and order_id:
             record_no_show(order_id, request.user, note, request=request)
             return f"No-show Strike recorded; Order #{order_id} is open again."
-        if action == "retry_refund":
-            refund = retry_refund(int(request.POST.get("refund_id", 0)), request.user)
-            if refund is None:
-                raise OrderFlowError("Only a failed Refund can be retried.")
-            return f"Refund #{refund.pk} is being sent again."
-        if action == "refund_payment":
-            payment = Payment.objects.filter(
-                pk=int(request.POST.get("payment_id", 0)), needs_refund=True
-            ).first()
+        if action == "payment_sorted":
+            if not note:
+                raise OrderFlowError("Say how the Payment was sorted out.")
+            payment_id = int(request.POST.get("payment_id", 0))
+            payment = mark_sorted(payment_id, request.user, note, request=request)
             if payment is None:
-                raise OrderFlowError("That Payment has nothing to refund.")
-            refund = request_refund(
-                payment,
-                payment.amount,
-                f"Order #{payment.order_id}: paid after it could no longer be paid",
-                staff_user=request.user,
-            )
-            if refund is None:
-                raise OrderFlowError("That Payment was already refunded.")
-            return f"₱{refund.amount} is being refunded for Order #{payment.order_id}."
+                raise OrderFlowError("That Payment has nothing to sort out.")
+            return f"Payment #{payment.pk} for Order #{payment.order_id} is sorted out."
     except (OrderFlowError, ValueError) as error:
         raise OrderFlowError(getattr(error, "message", "Invalid request.")) from error
     raise OrderFlowError("Choose an Order and an action.")
@@ -146,12 +133,6 @@ def marketplace_orders(request):
         except OrderFlowError as error:
             messages.error(request, error.message)
         return redirect("dashboard_marketplace_orders")
-    refunds = Refund.objects.select_related("payment__payer").order_by("-refund_id")
-    owed = (
-        OwedAmount.objects.filter(settled__lt=F("amount"))
-        .select_related("user")
-        .order_by("owed_id")
-    )
     unchosen = [
         {"terms": terms, "crop": crop_label(terms)}
         for terms in long_unchosen().select_related("order__buyer", "farmer")
@@ -163,13 +144,9 @@ def marketplace_orders(request):
             "problems": problem_rows(),
             "requesters": Requester.CHOICES,
             "unchosen": unchosen,
-            "refunds_attention": refunds.filter(status=Refund.Status.FAILED),
-            "refunds_recent": refunds.exclude(status=Refund.Status.FAILED)[:50],
-            "late_payments": Payment.objects.filter(needs_refund=True)
+            "flagged_payments": Payment.objects.filter(needs_attention=True)
             .select_related("payer")
             .order_by("payment_id"),
-            "owed": owed,
-            "owed_total": sum((item.remaining for item in owed), Decimal("0")),
             "movers": Mover.objects.annotate(
                 strike_count=Count("strikes"), last_strike=Max("strikes__created_at")
             )

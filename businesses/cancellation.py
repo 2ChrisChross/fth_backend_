@@ -1,4 +1,4 @@
-"""Cancelling a v3 Order before it is Completed (tickets 23, 24 and 46).
+"""Cancelling a v3 Order before it is Completed (tickets 23, 24, 46 and 47).
 
 Staff cancel an Order at the Buyer's or the Farmer's request. (The Buyer of
 an Open Delivery nobody chose by its Pickup Date cancels it themselves in
@@ -60,13 +60,14 @@ def check_no_payment_in_progress(order_id):
 
 
 def flag_cleared_payments(order_id):
-    """A cleared Payment on a cancellable Order exists only from the old
-    pay-first flow (ticket 41 left such Orders Accepted). Cancelling still
-    moves no money: the Payment is flagged for Staff to sort out by hand, like
-    one that clears on a closed Order (ADR 0005)."""
+    """Paying completes the Order, so an Order that can still be cancelled
+    should have no cleared Payment; only one paid before ticket 41's migration
+    can. Should one turn up, cancelling still moves no money: the Payment is
+    flagged for Staff to sort out by hand, like one that clears on a closed
+    Order (ADR 0005)."""
     Payment.objects.filter(
-        order_id=order_id, status=Payment.Status.SUCCEEDED, needs_refund=False
-    ).update(needs_refund=True)
+        order_id=order_id, status=Payment.Status.SUCCEEDED, needs_attention=False
+    ).update(needs_attention=True)
 
 
 def release_delivery(terms):

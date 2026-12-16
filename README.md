@@ -36,7 +36,7 @@ On Render:
 - schedule `python manage.py run_daily_maintenance` as a daily cron job;
 - schedule `python manage.py process_order_deadlines` **every 15 minutes**.
   It flags unchosen Open Deliveries and offers their Buyers a choice, lapses
-  Buyer Pickups not collected within 3 days after their Pickup Date, and sends (or resends) refunds and Payouts. Without
+  Buyer Pickups not collected within 3 days after their Pickup Date, and sends (or resends) Payouts. Without
   it none of these happen;
 - set `SECRET_KEY`, `ALLOWED_HOSTS` and `CSRF_TRUSTED_ORIGINS`;
 - set `OPENROUTESERVICE_API_KEY` (free at openrouteservice.org) so Delivery
@@ -46,7 +46,7 @@ Payments (Xendit, GCash) are configured with these environment variables:
 
 | Variable | Default | What it does |
 |---|---|---|
-| `XENDIT_SECRET_KEY` | empty | Xendit secret key. Use a **test** key (`xnd_development_…`). Without it, paying returns 503 and Payouts and refunds wait. |
+| `XENDIT_SECRET_KEY` | empty | Xendit secret key. Use a **test** key (`xnd_development_…`). Without it, paying returns 503 and Payouts wait. |
 | `XENDIT_CALLBACK_TOKEN` | empty | The "Verification token" from Xendit Dashboard → Settings → Webhooks. Without it every webhook is refused. |
 | `XENDIT_API_URL` | `https://api.xendit.co` | Xendit API base URL |
 | `PAYMENTS_GATEWAY` | `xendit` | The only gateway built |
@@ -55,10 +55,9 @@ Payments (Xendit, GCash) are configured with these environment variables:
 | `STAFF_ALERT_EMAILS` | empty | Comma-separated Staff addresses emailed about Open Deliveries no Mover has chosen for 48 hours. Empty: dashboard only. |
 
 In the Xendit dashboard, register the webhook URL
-`https://<your host>/api/payments/xendit/webhook/` for e-wallet, Payout and
-refund callbacks. ⚠ The Xendit field names have not been checked against
-Xendit yet: try a charge, a Payout and a refund in the sandbox before
-go-live.
+`https://<your host>/api/payments/xendit/webhook/` for e-wallet and Payout
+callbacks. ⚠ The Xendit field names have not been checked against Xendit
+yet: try a charge and a Payout in the sandbox before go-live.
 
 # API documentation
 

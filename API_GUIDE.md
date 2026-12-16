@@ -922,17 +922,17 @@ Set the first number, or ask Staff to change it.
 - **Errors:** `400` `{"gcash_number": ["Enter a GCash mobile number, such as 0917 123 4567."]}`; `401`.
 
 #### GET /api/farmers/payouts/
-The caller's own Payouts (newest 200, by `payout_id` descending), their totals, and what they owe. Read-only. `payments/my_payouts.py` has one view per role, each naming its own authentication: `FarmerPayoutsView` here and `MoverPayoutsView` at `/api/movers/payouts/` for Mover Managers (Delivery Fee Payouts).
+The caller's own Payouts (newest 200, by `payout_id` descending) and their totals. Read-only. `payments/my_payouts.py` has one view per role, each naming its own authentication: `FarmerPayoutsView` here and `MoverPayoutsView` at `/api/movers/payouts/` for Mover Managers (Delivery Fee Payouts).
 - **Auth:** Farmer JWT (Bearer)
 - **Response:** `200` (decimals are **numbers**: since ticket 27 every amount and total is a Decimal rounded half-up to 0.01, built the same way as the v3 Order's money fields and never from a float; DRF's JSON encoder writes it as a number, so the JSON looks the same as before)
 ```json
-{"paid_out_total": 4200.0, "upcoming_total": 715.0, "owed_total": 0.0, "owed": [],
+{"paid_out_total": 4200.0, "upcoming_total": 715.0,
  "payouts": [{"payout_id": 3, "order_id": 140, "kind": "farmer", "kind_label": "Farmer Payout",
-              "amount": 4200.0, "deducted": 0.0, "currency": "PHP", "status": "succeeded",
+              "amount": 4200.0, "currency": "PHP", "status": "succeeded",
               "status_label": "Paid out", "created_at": "…", "completed_at": "…"}]}
 ```
-- `paid_out_total` sums `succeeded` Payouts; `upcoming_total` sums those still on their way (`no_number`, `pending`, `sending`, `sent`, `failed`); cancelled Payouts count in neither. `kind` is `farmer` or `delivery_fee`. `deducted` is the amount owed that was taken out of the Payout.
-- `owed` lists unsettled amounts owed (Orders cancelled after the Farmer was paid): `{"order_id", "amount", "settled", "remaining", "created_at"}`; `owed_total` sums `remaining`.
+- `paid_out_total` sums `succeeded` Payouts; `upcoming_total` sums those still on their way (`no_number`, `pending`, `sending`, `sent`, `failed`); cancelled Payouts (old rows only) count in neither. `kind` is `farmer` or `delivery_fee`. `amount` is the whole share earned: Payouts are never reduced.
+- Since ticket 47 there is no `owed`, `owed_total` or `deducted`: v3 records nothing a Farmer owes.
 - **Errors:** `401`.
 
 ---
@@ -2092,43 +2092,40 @@ Buyers pay for v3 Orders with `POST /api/businesses/v3/orders/{id}/pay/`
 Payment and sends **Payouts** out of it: the Farmer's share (quantity ×
 Agreed Price) as soon as the Payment clears (a Preorder's too: since ticket 41
 nothing waits for the Crop Stage), and the Delivery Fee to whoever carried the Order once it
-is Completed. Payouts and refunds go to and from GCash through the same
-gateway. Code: `payments/` (`views.py`, `service.py`, `payouts.py`,
-`refunds.py`); only `payments/xendit.py` knows Xendit's formats.
+is Completed. Payouts go to GCash through the same gateway. v3 makes no
+refunds (ADR 0005, ticket 47). Code: `payments/` (`views.py`, `service.py`,
+`payouts.py`); only `payments/xendit.py` knows Xendit's formats.
 
 ⚠ **Check every Xendit field name in the Xendit sandbox before go-live**
-(e-wallet charges, Payouts API v2, e-wallet refunds and their webhooks). They
+(e-wallet charges, Payouts API v2 and their webhooks). They
 follow Xendit's documentation but have not been called against Xendit.
 
 #### POST /api/payments/xendit/webhook/
-Xendit calls this when a charge, Payout or refund changes. Register
+Xendit calls this when a charge or Payout changes. Register
 `https://<your host>/api/payments/xendit/webhook/` in the Xendit dashboard for
-e-wallet, Payout and refund callbacks.
+e-wallet and Payout callbacks.
 - **Auth:** the `x-callback-token` header must equal the server's `XENDIT_CALLBACK_TOKEN` (compared in constant time). No JWT, no CSRF. If the token is wrong, or the server has none, the answer is `401 {"detail": "Invalid callback token."}` and nothing is read.
 - **Throttle:** `payment_webhook_ip` (600/**minute** per IP, `THROTTLE_PAYMENT_WEBHOOK_IP`). Requests with a wrong token count too. Xendit sends every callback and retry from a few addresses, so the rate is set well above their volume; a `429` is retried by Xendit like any other non-2xx answer.
 - **Request:** Xendit's JSON event `{"event": "...", "data": {...}}`. Which kind it is:
-  1. **Refund:** `event` contains `refund`, or `data.id` starts with `ewr_`. Matched to our refund by `data.id`.
-  2. **Charge:** `event` starts with `ewallet.` (for example `ewallet.capture`). Matched by `data.reference_id` (our `fth-order-<id>-…`); the amount is `data.capture_amount` or `data.charge_amount`.
+  1. **Refund:** `event` contains `refund`, or `data.id` starts with `ewr_` (a refund Staff made by hand in Xendit). Never read as a charge: `{"outcome": "ignored"}`.
+  2. **Charge:** any other `event` starting with `ewallet.` (for example `ewallet.capture`). Matched by `data.reference_id` (our `fth-order-<id>-…`); the amount is `data.capture_amount` or `data.charge_amount`.
   3. **Payout:** `event` starts with `payout.`. Matched by `data.reference_id` (our `fth-payout-<id>-<attempt>`).
   4. Anything else: `{"outcome": "ignored"}`.
 
   `data.status` `SUCCEEDED` means succeeded; `FAILED` (and `VOIDED` for charges, `CANCELLED` for Payouts) means failed; anything else is treated as pending.
 - **Repeats:** every event is stored once in `PAYMENT_GATEWAY_EVENTS`, keyed by Xendit's `webhook-id` header (or `<data.id>:<status>` without it), in the same transaction that applies it. A repeat returns `{"outcome": "duplicate"}` and changes nothing; an event whose processing failed is not remembered, so its retry is applied.
-- **Unknown target:** an event for a Payment, Payout or refund we can't find returns **`409 {"outcome": "unknown"}`** and is not remembered, so Xendit retries it (a refund confirmation can arrive before we have saved Xendit's refund id).
+- **Unknown target:** an event for a Payment or Payout we can't find returns **`409 {"outcome": "unknown"}`** and is not remembered, so Xendit retries it (a confirmation can arrive before we have saved our own record).
 - **Response:** otherwise `200 {"outcome": "<word>"}` once the token is good:
 
 | Kind | Outcome | Meaning |
 |---|---|---|
 | Charge | `paid` | The Payment succeeded. An Arrived delivered Order or a Picked Up Buyer Pickup became **Completed** (exactly once, recorded by `system`; the Buyer, the Farmer and any Mover who carried it get `order.completed`). The Farmer's Payout and the Delivery Fee Payout (to whoever carried it; none for a Buyer Pickup) are scheduled, once each. |
-| Charge | `refund` | Money arrived for an Order that can't be paid any more (for example cancelled meanwhile). The Order is unchanged and the Payment is flagged `needs_refund` for Staff. |
+| Charge | `flagged` | Money arrived for an Order that can't be paid any more (for example withdrawn or cancelled meanwhile). The Order is unchanged, no Payout is scheduled, and the Payment is flagged `needs_attention` for Staff, who sort it out by hand (nothing is refunded). Was `refund` before ticket 47. |
 | Charge | `failed` | The Payment failed; the Order stays Arrived (or Picked Up), so the Buyer can pay again. |
 | Charge | `already` | The Payment had already succeeded. |
 | Charge | `mismatch` | The amount, currency or Xendit charge id does not match the Payment; ignored and logged. |
 | Payout | `succeeded` | Paid out; the recipient gets `payout.sent` with the masked number. |
 | Payout | `failed` | Failed; Staff see it on the Payouts page and can retry. |
-| Payout | `cancelled` | A Farmer Payout that was in flight when its Order was cancelled failed; it is cancelled and taken off what the Farmer owes. |
-| Refund | `succeeded` | Refunded; the Buyer gets `refund.sent` (also by email). |
-| Refund | `failed` | Failed; Staff see it on Marketplace Orders and can retry. |
 | Any | `already` / `ignored` / `duplicate` | Already settled / pending or unrecognised / repeat. |
 | Any | `unknown` (status `409`) | No matching record yet (logged); not remembered, so the gateway retries. |
 
@@ -2309,7 +2306,6 @@ Mark every unread notification as read.
 | `delivery.chosen` | Buyer and Farmer | `{"order_id": int, "version": 3}` | a Mover chooses the Open Delivery (title names the Mover) | no |
 | `delivery.released` | Buyer and Farmer | `{"order_id": int, "version": 3}` | the Mover releases the Delivery, or Staff record a no-show; it is open again | no |
 | `delivery.unchosen` | Buyer and Farmer | `{"order_id": int, "version": 3}` | on the Pickup Date no Mover has chosen it (Buyer: cancel or switch to Buyer Pickup), and again when the Buyer switches to Buyer Pickup | no |
-| `refund.sent` | Buyer | `{"order_id": int, "version": 3}` | a refund succeeded | yes |
 | `payout.needs_number` | Farmer or Mover Manager | `{"order_id": int}` | a Payout is waiting because they have no Payout number (once per Payout) | yes |
 | `payout.sent` | Farmer or Mover Manager | `{"order_id": int}` | a Payout succeeded (body shows the masked number) | no |
 | `payout_number.requested` / `.approved` / `.rejected` | Farmer or Mover Manager | `{}` | a Payout number change is requested, approved or rejected by Staff (with the reason) | yes |
@@ -2318,7 +2314,7 @@ Mark every unread notification as read.
 | `trip.completed` | same | same | trip status changes to 3. The reservations become `delivered` | no |
 | `message.received` | the other conversation participant | `{"conversation_id": int}` | a message is sent. **At most one unread notification per conversation:** no new one is created while an unread one for that conversation exists. Title: `New message from <name>` | no |
 
-The buyer does not get a notification for v1/v2 orders they place or cancel themselves. A buyer can get the `account.*` kinds, the v3 `order.*` kinds except `order.proposed`, `order.withdrawn` and `order.problem`, the `delivery.chosen` / `released` / `unchosen` kinds, `refund.sent`, `trip.*` and `message.received`. Account notifications sent before verification are in the inbox once the user can log in. Email goes to the user's non-deleted email addresses, or, for Mover Managers with none, to the Mover's contact email.
+The buyer does not get a notification for v1/v2 orders they place or cancel themselves. A buyer can get the `account.*` kinds, the v3 `order.*` kinds except `order.proposed`, `order.withdrawn` and `order.problem`, the `delivery.chosen` / `released` / `unchosen` kinds, `trip.*` and `message.received`. Account notifications sent before verification are in the inbox once the user can log in. Email goes to the user's non-deleted email addresses, or, for Mover Managers with none, to the Mover's contact email.
 
 ---
 
@@ -2369,10 +2365,10 @@ These routes are not part of the JSON API. Portal pages are static shells: the M
 | `/dashboard/message-reports/<report_id>/images/<image_id>/` | GET | Image attached to a reported conversation | Staff + `view_dashboard_reports` |
 | `/dashboard/rate-card/` | GET/POST | **Rate Card**: edit, add and delete the Delivery Fee weight bands (max weight, base fee, per-km rate). Each change is audited as `RATE_CARD_BAND_UPDATED` / `_CREATED` / `_DELETED` with old and new values. Rejects negative fees, non-numbers, duplicate weights, weights of 1,000,000 kg or more, and an empty card; two weights can be swapped in one save. Changes apply to new quotes and to Orders not yet accepted | Staff + `businesses.manage_rate_card` |
 | `/dashboard/payout-numbers/` | GET/POST | **Payout Numbers**: changes waiting for review and the last 50 decisions. POST `change_id` + `action` (`approve`, or `reject` with a required `reason`). Audited as `PAYOUT_NUMBER_APPROVED` / `_REJECTED`; the Account is notified | Staff + `api.review_payout_number_changes` |
-| `/dashboard/payouts/` | GET/POST | **Payouts**: failed Payouts and Payouts with no number (needs attention), Payments to refund, Payouts being sent, the 50 latest paid out. POST `payout_id` retries a failed Payout with a new reference (audited `PAYOUT_RETRIED`) | Staff + `payments.manage_payouts` |
-| `/dashboard/marketplace-orders/` | GET/POST | **Marketplace Orders** (v3): reported problems (Complete order, audited `ORDER_COMPLETED_BY_STAFF`), Cancel an Order (any Order before Completed, moves no money, optional Buyer Strike; audited `ORDER_CANCELLED_BY_STAFF`), refunds (retry failed, audited `REFUND_RETRIED`; refund late Payments in full), amounts owed, Open Deliveries no Mover has chosen for 48 hours, Mover Strikes and Record a no-show (`MOVER_NO_SHOW_STRIKE`), Buyer Strikes (per-Buyer count with their Business, and the 50 latest). POST `action` = `complete`, `cancel` (`order_id`, `requested_by` = `farmer`/`buyer`, `note` required, `strike` checked to give the Buyer a `staff_cancellation` Strike), `no_show`, `retry_refund` (`refund_id`) or `refund_payment` (`payment_id`) | Staff + `businesses.manage_orders` |
+| `/dashboard/payouts/` | GET/POST | **Payouts**: failed Payouts and Payouts with no number (needs attention), Payments for Staff to sort out (flagged `needs_attention`; cleared on Marketplace Orders), Payouts being sent, the 50 latest paid out. POST `payout_id` retries a failed Payout with a new reference (audited `PAYOUT_RETRIED`) | Staff + `payments.manage_payouts` |
+| `/dashboard/marketplace-orders/` | GET/POST | **Marketplace Orders** (v3): reported problems (Complete order, audited `ORDER_COMPLETED_BY_STAFF`), Cancel an Order (any Order before Completed, moves no money, optional Buyer Strike; audited `ORDER_CANCELLED_BY_STAFF`), Payments for Staff to sort out (a Payment that cleared on a closed Order; nothing is refunded, Staff sort it out by hand and mark it sorted out, audited `PAYMENT_SORTED_BY_STAFF`), Open Deliveries no Mover has chosen for 48 hours, Mover Strikes and Record a no-show (`MOVER_NO_SHOW_STRIKE`), Buyer Strikes (per-Buyer count with their Business, and the 50 latest). POST `action` = `complete`, `cancel` (`order_id`, `requested_by` = `farmer`/`buyer`, `note` required, `strike` checked to give the Buyer a `staff_cancellation` Strike), `no_show` or `payment_sorted` (`payment_id`, `note` required: what Staff did) | Staff + `businesses.manage_orders` |
 | `/dashboard/marketplace-orders/all/` | GET | **All Marketplace Orders**: every v3 Order, newest first, 50 a page. Filters: `q` (Order #, or part of the Buyer's or Farmer's username), `status` (`all`, `active`, `ended` or one status), `fulfilment`, `problem=1` | Staff + `businesses.manage_orders` |
-| `/dashboard/marketplace-orders/<order_id>/` | GET/POST | **One Order**: terms, history, the Mover that chose it, Mover and Buyer Strikes, Payments, Payouts, Refunds, amounts owed and the arrival photo. POST takes the same actions as Marketplace Orders and returns to this page; only the actions open for the Order's status are shown. `404` for an unknown Order | Staff + `businesses.manage_orders` |
+| `/dashboard/marketplace-orders/<order_id>/` | GET/POST | **One Order**: terms, history, the Mover that chose it, Mover and Buyer Strikes, Payments (a flagged one with Mark sorted out), Payouts and the arrival photo. POST takes the same actions as Marketplace Orders and returns to this page; only the actions open for the Order's status are shown. `404` for an unknown Order | Staff + `businesses.manage_orders` |
 | `/dashboard/local-test/<section>/` | GET | Simulator page (`farmers`/`businesses`/`movers`) | Simulator gate (below), else 404 |
 | `/dashboard/local-test/<section>/register/` | POST | Simulator registration | Simulator gate |
 | `/dashboard/local-test-farmers/` | GET | Simulator farmer list | Simulator gate |
@@ -2430,10 +2426,8 @@ or that may be worth changing. Fixed items are removed from this list.
 - **Day boundaries use UTC** (`TIME_ZONE`): "Pickup Date not in the past",
   the late-release and late-withdrawal Strike cut-offs, the Pickup Date offer to the Buyer and the lapse of an uncollected Buyer Pickup all
   start their days at 08:00 Philippine time.
-- **Xendit field names** for charges, Payouts (v2) and e-wallet refunds, and
-  their webhooks, follow the documentation but are unverified against the
-  sandbox. GCash may not allow the partial refund used when the Buyer changed
-  their mind.
+- **Xendit field names** for charges and Payouts (v2), and their webhooks,
+  follow the documentation but are unverified against the sandbox.
 - **No v3 screens in the Farmer and Buyer web portals:** v3 Orders, payment
   and confirmation are API-only for them. The Mover portal has them.
 - **Staff session endpoints** return 403 (not 401) when not signed in, and

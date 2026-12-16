@@ -1,4 +1,3 @@
-from django.conf import settings
 from django.db import models
 
 
@@ -33,9 +32,11 @@ class Payment(models.Model):
         max_length=10, choices=Status.choices, default=Status.PENDING
     )
     failure_reason = models.CharField(max_length=255, blank=True)
-    # Money arrived for an Order that could no longer be paid (it lapsed or
-    # was withdrawn first). Staff refund it (ticket 24).
-    needs_refund = models.BooleanField(default=False)
+    # Staff must look at this Payment by hand (ticket 47, ADR 0005): it
+    # cleared on an Order that was already closed, or the Order was cancelled
+    # with it cleared. Nothing is refunded automatically; Staff clear the flag
+    # once they have sorted it out.
+    needs_attention = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     paid_at = models.DateTimeField(null=True, blank=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -88,7 +89,8 @@ class Payout(models.Model):
         SENT = "sent", "Sent, awaiting confirmation"
         SUCCEEDED = "succeeded", "Paid out"
         FAILED = "failed", "Failed"
-        # The Order was cancelled before this Payout went out (ticket 24).
+        # Old rows only: ticket 24 cancelled a Payout when its Order was
+        # cancelled. Nothing sets it since tickets 46-47.
         CANCELLED = "cancelled", "Cancelled"
 
     payout_id = models.AutoField(primary_key=True)
@@ -99,10 +101,8 @@ class Payout(models.Model):
     recipient = models.ForeignKey(
         "api.User", on_delete=models.PROTECT, related_name="payouts"
     )
-    # What is sent: the share earned, less any amount owed (ticket 24).
+    # What is sent: the share earned, never reduced (ticket 47).
     amount = models.DecimalField(max_digits=14, decimal_places=2)
-    # The amount owed that was taken out of this Payout.
-    deducted = models.DecimalField(max_digits=14, decimal_places=2, default=0)
     currency = models.CharField(max_length=3, default="PHP")
     status = models.CharField(max_length=10, choices=Status.choices)
     # The number used for the latest attempt (Payout numbers can change).
@@ -129,88 +129,3 @@ class Payout(models.Model):
             ),
         ]
         permissions = [("manage_payouts", "Can see and retry Payouts")]
-
-
-class Refund(models.Model):
-    """Money sent back to a Buyer through the payment layer (tickets 23-24).
-
-    Life: pending -> sending -> sent -> succeeded, or failed (Staff retry).
-    Like Payouts, each attempt has its own reference, also its idempotency
-    key at the gateway, and the gateway is called only after commit.
-    """
-
-    class Status(models.TextChoices):
-        PENDING = "pending", "Ready to send"
-        SENDING = "sending", "Sending"
-        SENT = "sent", "Sent, awaiting confirmation"
-        SUCCEEDED = "succeeded", "Refunded"
-        FAILED = "failed", "Failed"
-
-    refund_id = models.AutoField(primary_key=True)
-    payment = models.ForeignKey(
-        Payment, on_delete=models.PROTECT, related_name="refunds"
-    )
-    order = models.ForeignKey(
-        "api.Order", on_delete=models.PROTECT, related_name="refunds"
-    )
-    amount = models.DecimalField(max_digits=14, decimal_places=2)
-    reason = models.CharField(max_length=255)
-    status = models.CharField(
-        max_length=10, choices=Status.choices, default=Status.PENDING
-    )
-    reference_id = models.CharField(max_length=64, unique=True, null=True, blank=True)
-    gateway_reference = models.CharField(max_length=100, blank=True)
-    attempts = models.PositiveSmallIntegerField(default=0)
-    failure_reason = models.CharField(max_length=255, blank=True)
-    requested_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL,
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-        related_name="requested_refunds",
-    )
-    created_at = models.DateTimeField(auto_now_add=True)
-    sending_at = models.DateTimeField(null=True, blank=True)
-    completed_at = models.DateTimeField(null=True, blank=True)
-    updated_at = models.DateTimeField(auto_now=True)
-
-    class Meta:
-        db_table = "REFUNDS"
-        constraints = [
-            models.CheckConstraint(
-                condition=models.Q(amount__gt=0), name="refund_amount_positive"
-            ),
-        ]
-
-
-class OwedAmount(models.Model):
-    """Money a Farmer must give back, for an Order cancelled after their
-    Payout went out (ticket 24). It is taken out of their next Payouts until
-    settled."""
-
-    owed_id = models.AutoField(primary_key=True)
-    user = models.ForeignKey(
-        "api.User", on_delete=models.PROTECT, related_name="owed_amounts"
-    )
-    order = models.ForeignKey(
-        "api.Order", on_delete=models.PROTECT, related_name="owed_amounts"
-    )
-    amount = models.DecimalField(max_digits=14, decimal_places=2)
-    settled = models.DecimalField(max_digits=14, decimal_places=2, default=0)
-    created_at = models.DateTimeField(auto_now_add=True)
-
-    class Meta:
-        db_table = "OWED_AMOUNTS"
-        constraints = [
-            models.CheckConstraint(
-                condition=models.Q(amount__gt=0), name="owed_amount_positive"
-            ),
-            models.CheckConstraint(
-                condition=models.Q(settled__gte=0, settled__lte=models.F("amount")),
-                name="owed_settled_within_amount",
-            ),
-        ]
-
-    @property
-    def remaining(self):
-        return self.amount - self.settled
