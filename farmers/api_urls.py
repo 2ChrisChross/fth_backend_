@@ -1,9 +1,9 @@
 from django.urls import path
 
-from payments.my_payouts import MyPayoutsView
+from payments.my_payouts import FarmerPayoutsView
 from shared.conversation_urls import conversation_patterns
 from shared.notification_api import notification_patterns
-from shared.payout_numbers import PayoutNumberView
+from shared.payout_numbers import FarmerPayoutNumberView
 
 from .authentication import FarmerJWTAuthentication
 from .marketplace import (
@@ -187,12 +187,12 @@ urlpatterns = [
     ),
     path(
         "payout-number/",
-        PayoutNumberView.as_view(authentication_classes=[FarmerJWTAuthentication]),
+        FarmerPayoutNumberView.as_view(),
         name="payout_number",
     ),
     path(
         "payouts/",
-        MyPayoutsView.as_view(authentication_classes=[FarmerJWTAuthentication]),
+        FarmerPayoutsView.as_view(),
         name="payouts",
     ),
     path("code-requests/", request_farmer_code, name="code_request"),

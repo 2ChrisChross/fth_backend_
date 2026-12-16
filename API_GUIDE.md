@@ -119,6 +119,8 @@ client IP and, where a username or phone is in the body, per account. Defaults
 | `register_ip` | 20 | V1 `register/` |
 | `buyer_register_v2` / `movers_register_v2`, `buyer_upload_v2` / `movers_upload_v2` | 20 / 60 | V2 registration, reapply and upload slots |
 | `map_lookup_ip` | 300 | web map lookup |
+| `arrival_photo` | 120 per user | v3 `photo-slot/` and `arrived/` for Movers and Farmers (one shared counter per Account) |
+| `payment_webhook_ip` | 600 **per minute** | `POST /api/payments/xendit/webhook/` (`THROTTLE_PAYMENT_WEBHOOK_IP`) |
 
 On `429`, show "too many attempts, try again later" and do not retry
 automatically.
@@ -866,17 +868,19 @@ under [`/api/movers/v3/deliveries/`](#v3-deliveries-picked-up-arrived-release).
 #### POST /api/farmers/v3/orders/{order_id}/photo-slot/
 An upload slot for the arrival photo ([File uploads](#file-uploads-cloudflare-r2), image kind). The slot is bound to this Order, this user and the exact size.
 - **Auth:** Farmer JWT (Bearer)
+- **Throttle:** `arrival_photo` (120/hour per user, shared with `arrived/`)
 - **Request:** `content_type` (`image/jpeg`, `image/png` or `image/webp`), `size` (bytes, integer ≥ 1, at most 5 MB).
 - **Response:** `200` `{"purpose": "arrival:<order_id>", "upload_url", "upload_headers", "upload_token", "expires_in", "max_bytes"}`.
-- **Errors:** `400` validation, `{"detail": "Only JPG, PNG or WebP images are allowed."}` or a size message; `401`; `404` (not an Order you deliver); `503` `{"detail": "Photo storage is unavailable."}`.
+- **Errors:** `400` validation, `{"detail": "Only JPG, PNG or WebP images are allowed."}` or a size message; `401`; `404` (not an Order you deliver); `429`; `503` `{"detail": "Photo storage is unavailable."}`.
 
 #### POST /api/farmers/v3/orders/{order_id}/arrived/
 Picked Up → **Arrived**. **A photo is required.**
 - **Auth:** Farmer JWT (Bearer)
+- **Throttle:** `arrival_photo` (120/hour per user, shared with `photo-slot/`)
 - **Request:** `photo` (string, required): the `upload_token` from `photo-slot/`, after the file was `PUT` to R2.
 - **Effect:** the server checks the token was issued for this Order and this user and is an image, verifies the object, and moves it to private storage at `deliveries/<order_id>/<uuid>.<ext>`. If marking the Order Arrived then fails (for example a `409` because it was already marked), that copy is deleted and the uploaded file is kept, so the same `photo` token can be sent again while it is valid (1 hour). The Buyer gets `order.arrived` ("confirm or report a problem within 24 hours"), and `confirm_by` is set.
 - **Response:** `200` v3 order object (`status: "arrived"`, `has_arrival_photo: true`).
-- **Errors:** `400` `{"photo": ["This field is required."]}`; `400` `{"photo": ["Upload token is invalid or expired."]}` / `["This photo upload is not for this Order."]` / an object-check message; `401`; `404`; `409` `{"detail": "Only a Picked Up Order can be marked Arrived."}`; `503` photo storage unavailable.
+- **Errors:** `400` `{"photo": ["This field is required."]}`; `400` `{"photo": ["Upload token is invalid or expired."]}` / `["This photo upload is not for this Order."]` / an object-check message; `401`; `404`; `409` `{"detail": "Only a Picked Up Order can be marked Arrived."}`; `429`; `503` photo storage unavailable.
 
 #### GET /api/farmers/v3/orders/{order_id}/photo/
 A short-lived (5 minute) link to the arrival photo of any v3 Order on the Farmer's Listings, whoever carried it.
@@ -890,8 +894,9 @@ A short-lived (5 minute) link to the arrival photo of any v3 Order on the Farmer
 
 Farmers and Mover Managers each have **one GCash Payout number**; every
 [Payout](#payments-webhook-apipayments) goes to it. Buyers have none (no route
-under `/api/businesses/`). The same view (`shared/payout_numbers.py`) is
-mounted at `/api/farmers/payout-number/` (Farmer JWT) and
+under `/api/businesses/`). `shared/payout_numbers.py` has one view per role,
+each naming its own authentication: `FarmerPayoutNumberView` at
+`/api/farmers/payout-number/` (Farmer JWT) and `MoverPayoutNumberView` at
 `/api/movers/payout-number/` (Mover JWT); a token of the other role gets `401`.
 
 **Payout number object:**
@@ -917,7 +922,7 @@ Set the first number, or ask Staff to change it.
 - **Errors:** `400` `{"gcash_number": ["Enter a GCash mobile number, such as 0917 123 4567."]}`; `401`.
 
 #### GET /api/farmers/payouts/
-The caller's own Payouts (newest 200, by `payout_id` descending), their totals, and what they owe. Read-only. The same view (`payments/my_payouts.py`) is mounted at `/api/movers/payouts/` for Mover Managers (Delivery Fee Payouts).
+The caller's own Payouts (newest 200, by `payout_id` descending), their totals, and what they owe. Read-only. `payments/my_payouts.py` has one view per role, each naming its own authentication: `FarmerPayoutsView` here and `MoverPayoutsView` at `/api/movers/payouts/` for Mover Managers (Delivery Fee Payouts).
 - **Auth:** Farmer JWT (Bearer)
 - **Response:** `200` (decimals are **numbers**: since ticket 27 every amount and total is a Decimal rounded half-up to 0.01, built the same way as the v3 Order's money fields and never from a float; DRF's JSON encoder writes it as a number, so the JSON looks the same as before)
 ```json
@@ -2045,12 +2050,14 @@ Paid → Picked Up. The Buyer gets `order.picked_up`, and the Trip becomes In tr
 #### POST /api/movers/v3/deliveries/{order_id}/photo-slot/
 Upload slot for the arrival photo. Same request, response and errors as the [Farmer's `photo-slot/`](#post-apifarmersv3ordersorder_idphoto-slot).
 - **Auth:** Mover JWT (Bearer)
+- **Throttle:** `arrival_photo` (120/hour per user, shared with `arrived/`)
 
 #### POST /api/movers/v3/deliveries/{order_id}/arrived/
 Picked Up → Arrived. **A photo is required:** `{"photo": "<upload_token>"}`. The token must have been issued by `photo-slot/` for this Order and this user. The photo is moved to private storage at `deliveries/<order_id>/<uuid>.<ext>`. The Buyer gets `order.arrived`; the Trip is Completed when every Delivery on it has arrived.
 - **Auth:** Mover JWT (Bearer)
+- **Throttle:** `arrival_photo` (120/hour per user, shared with `photo-slot/`)
 - **Response:** `200` chosen delivery object (`status: "arrived"`).
-- **Errors:** as the [Farmer's `arrived/`](#post-apifarmersv3ordersorder_idarrived): `400 {"photo": [...]}`, `401`, `404`, `409 {"detail": "Only a Picked Up Order can be marked Arrived."}`, `503`.
+- **Errors:** as the [Farmer's `arrived/`](#post-apifarmersv3ordersorder_idarrived): `400 {"photo": [...]}`, `401`, `404`, `409 {"detail": "Only a Picked Up Order can be marked Arrived."}`, `429`, `503`.
 
 #### GET /api/movers/v3/deliveries/{order_id}/photo/
 A short-lived (5 minute) link to the arrival photo of a Delivery the caller's Mover holds (any status, including Completed).
@@ -2093,6 +2100,7 @@ Xendit calls this when a charge, Payout or refund changes. Register
 `https://<your host>/api/payments/xendit/webhook/` in the Xendit dashboard for
 e-wallet, Payout and refund callbacks.
 - **Auth:** the `x-callback-token` header must equal the server's `XENDIT_CALLBACK_TOKEN` (compared in constant time). No JWT, no CSRF. If the token is wrong, or the server has none, the answer is `401 {"detail": "Invalid callback token."}` and nothing is read.
+- **Throttle:** `payment_webhook_ip` (600/**minute** per IP, `THROTTLE_PAYMENT_WEBHOOK_IP`). Requests with a wrong token count too. Xendit sends every callback and retry from a few addresses, so the rate is set well above their volume; a `429` is retried by Xendit like any other non-2xx answer.
 - **Request:** Xendit's JSON event `{"event": "...", "data": {...}}`. Which kind it is:
   1. **Refund:** `event` contains `refund`, or `data.id` starts with `ewr_`. Matched to our refund by `data.id`.
   2. **Charge:** `event` starts with `ewallet.` (for example `ewallet.capture`). Matched by `data.reference_id` (our `fth-order-<id>-…`); the amount is `data.capture_amount` or `data.charge_amount`.

@@ -1,17 +1,17 @@
 from django.urls import path
 
-from payments.my_payouts import MyPayoutsView
+from payments.my_payouts import MoverPayoutsView
 from shared.account_api import (
     CodeRequestView,
     LoginView,
     LogoutView,
     MoverAuthentication,
-    ProfileView,
+    MoverProfileView,
     RefreshView,
 )
 from shared.conversation_urls import conversation_patterns
 from shared.notification_api import notification_patterns
-from shared.payout_numbers import PayoutNumberView
+from shared.payout_numbers import MoverPayoutNumberView
 
 from . import registration_v2
 from .open_deliveries import (
@@ -65,9 +65,7 @@ urlpatterns = [
     ),
     path(
         "me/",
-        ProfileView.as_view(
-            authentication_classes=[MoverAuthentication], role="Mover_Manager"
-        ),
+        MoverProfileView.as_view(),
         name="me",
     ),
     path("vehicles/", VehiclesView.as_view(), name="vehicles"),
@@ -76,12 +74,12 @@ urlpatterns = [
     ),
     path(
         "payout-number/",
-        PayoutNumberView.as_view(authentication_classes=[MoverAuthentication]),
+        MoverPayoutNumberView.as_view(),
         name="payout_number",
     ),
     path(
         "payouts/",
-        MyPayoutsView.as_view(authentication_classes=[MoverAuthentication]),
+        MoverPayoutsView.as_view(),
         name="payouts",
     ),
     path("strikes/", StrikesView.as_view(), name="strikes"),

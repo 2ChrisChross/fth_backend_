@@ -12,6 +12,7 @@ from rest_framework.views import APIView
 from businesses.commerce import BuyerView
 from businesses.order_flow import OrderFlowError
 from businesses.orders_v3 import flow_error_response
+from shared.throttles import PaymentWebhookIPThrottle
 
 from . import xendit
 from .gateway import GatewayError, PaymentsUnavailable
@@ -58,6 +59,8 @@ class XenditWebhookView(APIView):
 
     authentication_classes = []
     permission_classes = [AllowAny]
+    # Requests with a wrong token count too, so guessing the token is slow.
+    throttle_classes = [PaymentWebhookIPThrottle]
 
     def post(self, request):
         if not xendit.verify_callback(request.headers):

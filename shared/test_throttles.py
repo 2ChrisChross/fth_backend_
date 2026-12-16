@@ -4,9 +4,11 @@ import sys
 from datetime import timedelta
 from io import StringIO
 from pathlib import Path
+from unittest import skipUnless
 from unittest.mock import patch
 
 from django.conf import settings
+from django.contrib.auth.hashers import make_password
 from django.core.cache import cache
 from django.core.management import call_command
 from django.http import JsonResponse
@@ -18,7 +20,15 @@ from rest_framework.views import APIView
 from businesses import views as buyer_views
 from farmers import views as farmer_views
 from farmers.models import FarmerRevokedRefreshToken
+from farmers.tokens import fresh_tokens
 from movers import views as movers_views
+from payments.my_payouts import FarmerPayoutsView, MoverPayoutsView
+from shared.account_api import BuyerProfileView, MoverProfileView
+from shared.models import User
+from shared.payout_numbers import FarmerPayoutNumberView, MoverPayoutNumberView
+from shared.registration import resolve_enum_order_id
+
+RUN_DATABASE_TESTS = os.environ.get("FTH_DATABASE_TESTS") == "1"
 
 
 def rates(**overrides):
@@ -145,6 +155,99 @@ class MapLookupThrottleTests(SimpleTestCase):
         codes = [self.client.post(url).status_code for _ in range(3)]
         self.assertEqual(codes, [200, 200, 429])
         self.assertEqual(lookup.call_count, 2)
+
+
+class PaymentWebhookThrottleTests(SimpleTestCase):
+    url = "/api/payments/xendit/webhook/"
+
+    def setUp(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
+
+    @rates(payment_webhook_ip="2/minute")
+    @override_settings(XENDIT_CALLBACK_TOKEN="callback-secret")
+    def test_webhook_is_limited_per_ip_and_still_checks_the_token(self):
+        codes = [
+            self.client.post(
+                self.url,
+                "{}",
+                content_type="application/json",
+                headers={"x-callback-token": "wrong"},
+            ).status_code
+            for _ in range(3)
+        ]
+        self.assertEqual(codes, [401, 401, 429])
+
+
+@skipUnless(RUN_DATABASE_TESTS, "Requires a preinitialized PostgreSQL test database")
+class ArrivalPhotoThrottleTests(ThrottleTestCase):
+    """photo-slot/ and arrived/ share one limit per Account of whoever carries the Order."""
+
+    def account(self, username, role):
+        user = User.objects.create(
+            username=username,
+            password_hash=make_password("x"),
+            role=resolve_enum_order_id("role", role),
+            is_verified=1,
+        )
+        client = APIClient()
+        client.credentials(HTTP_AUTHORIZATION=f"Bearer {fresh_tokens(user)['access']}")
+        return client
+
+    @rates(arrival_photo="2/hour")
+    def test_slot_and_arrived_are_limited_per_account(self):
+        for role, base in (
+            ("Mover_Manager", "/api/movers/v3/deliveries/999999"),
+            ("Farmer", "/api/farmers/v3/orders/999999"),
+        ):
+            with self.subTest(role=role):
+                cache.clear()
+                first = self.account(f"throttle_{role}_1", role)
+                second = self.account(f"throttle_{role}_2", role)
+                codes = [
+                    first.post(f"{base}/{step}/", {}, format="json").status_code
+                    for step in ("photo-slot", "arrived", "photo-slot", "arrived")
+                ]
+                self.assertNotIn(429, codes[:2])
+                self.assertEqual(codes[2:], [429, 429])
+                # Another Account has its own limit.
+                other = second.post(f"{base}/photo-slot/", {}, format="json")
+                self.assertNotEqual(other.status_code, 429)
+
+
+@skipUnless(RUN_DATABASE_TESTS, "Requires a preinitialized PostgreSQL test database")
+class RoleViewsAuthenticateThemselvesTests(TestCase):
+    """Views shared by several roles don't rely on their route for
+    authentication: mounted bare, each still lets in only its own role."""
+
+    def token(self, role):
+        user = User.objects.create(
+            username=f"bare_{role}",
+            password_hash=make_password("x"),
+            role=resolve_enum_order_id("role", role),
+            is_verified=1,
+        )
+        return f"Bearer {fresh_tokens(user)['access']}"
+
+    def test_each_role_view_accepts_only_its_own_role(self):
+        tokens = {
+            role: self.token(role) for role in ("Farmer", "Mover_Manager", "Bulk_Buyer")
+        }
+        for view, role, other in (
+            (FarmerPayoutNumberView, "Farmer", "Mover_Manager"),
+            (MoverPayoutNumberView, "Mover_Manager", "Farmer"),
+            (FarmerPayoutsView, "Farmer", "Mover_Manager"),
+            (MoverPayoutsView, "Mover_Manager", "Farmer"),
+            (MoverProfileView, "Mover_Manager", "Bulk_Buyer"),
+            (BuyerProfileView, "Bulk_Buyer", "Mover_Manager"),
+        ):
+            with self.subTest(view=view.__name__):
+                bare = view.as_view()
+                own = APIRequestFactory().get("/", HTTP_AUTHORIZATION=tokens[role])
+                self.assertEqual(bare(own).status_code, 200)
+                wrong = APIRequestFactory().get("/", HTTP_AUTHORIZATION=tokens[other])
+                self.assertEqual(bare(wrong).status_code, 401)
+                self.assertEqual(bare(APIRequestFactory().get("/")).status_code, 401)
 
 
 class SecureDefaultsTests(SimpleTestCase):

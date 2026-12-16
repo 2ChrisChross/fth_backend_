@@ -24,6 +24,14 @@ deletes its own copy and keeps your uploaded file. You can send the same
 `photo` token again while it is valid (1 hour) instead of uploading again.
 Responses are unchanged; no app change is needed.
 
+## Arrival photo rate limit (v3)
+
+`POST v3/orders/<id>/photo-slot/` and `POST v3/orders/<id>/arrived/` share a
+limit of 120 requests per hour per Account (`arrival_photo`). Past it they
+answer `429`; show "too many attempts, try again later" and do not retry
+automatically. Mover Managers have the same limit on
+`/api/movers/v3/deliveries/<id>/photo-slot/` and `.../arrived/`.
+
 ## Payout amounts are Decimals (farmers and movers `payouts/`)
 
 `GET /api/farmers/payouts/` and `GET /api/movers/payouts/` used to build

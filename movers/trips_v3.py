@@ -24,6 +24,7 @@ from businesses.models import OrderStatusChange, OrderTerms
 from businesses.order_flow import OrderFlowError, mark_arrived, mark_picked_up
 from businesses.orders_v3 import flow_error_response
 from farmers import r2
+from shared.throttles import ArrivalPhotoThrottle
 
 from .models import Delivery, DeliveryTrip, TripManifest
 from .open_deliveries import chosen_delivery_data, deliveries_chosen_by
@@ -152,12 +153,16 @@ class DeliveryPickedUpView(MoverView):
 
 
 class DeliveryPhotoSlotView(MoverView):
+    throttle_classes = [ArrivalPhotoThrottle]
+
     def post(self, request, order_id):
         my_delivery(company_for(request.user), order_id)
         return photo_slot_response(request.user, order_id, request.data)
 
 
 class DeliveryArrivedView(MoverView):
+    throttle_classes = [ArrivalPhotoThrottle]
+
     def post(self, request, order_id):
         company = company_for(request.user)
         delivery = my_delivery(company, order_id)
