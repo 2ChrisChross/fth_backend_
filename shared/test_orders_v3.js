@@ -21,8 +21,8 @@ test("a delivered Order is paid once it has arrived, not on acceptance (ticket 4
     const arrived = order({status: "arrived", arrived_at: at(-1), payment_requested_at: at(-1), has_arrival_photo: true});
     assert.deepEqual(plain(orders.buyerActions(arrived, NOW)), ["pay", "report", "photo"]);
     assert.deepEqual(plain(orders.buyerActions({...arrived, payment: {status: "pending"}}, NOW)), ["pay", "report", "photo"]);
-    // A problem can be reported for 24 hours after arrival; paying stays open.
-    assert.deepEqual(plain(orders.buyerActions({...arrived, arrived_at: at(-25)}, NOW)), ["pay", "photo"]);
+    // A problem can be reported within the 24 hours to pay (ticket 44); paying stays open.
+    assert.deepEqual(plain(orders.buyerActions({...arrived, arrived_at: at(-25), payment_requested_at: at(-25)}, NOW)), ["pay", "photo"]);
     // A reported problem pauses the Payment until Staff settle it.
     assert.deepEqual(plain(orders.buyerActions({...arrived, problem_reported_at: at(-1)}, NOW)), ["photo"]);
     assert.deepEqual(plain(orders.buyerActions({...arrived, payment: {status: "succeeded"}}, NOW)), ["photo"]);
@@ -84,13 +84,13 @@ test("a road distance always credits OpenStreetMap", () => {
 test("a Buyer Pickup is paid once it is picked up, not on acceptance (ticket 39)", () => {
     const pickup = (fields) => order({fulfilment: "buyer_pickup", ...fields});
     assert.deepEqual(plain(orders.buyerActions(pickup({status: "accepted", accepted_at: at(-1)}), NOW)), ["withdraw"]);
-    assert.deepEqual(plain(orders.buyerActions(pickup({status: "picked_up", payment_requested_at: at(-1)}), NOW)), ["pay"]);
+    assert.deepEqual(plain(orders.buyerActions(pickup({status: "picked_up", payment_requested_at: at(-1)}), NOW)), ["pay", "report"]);
     assert.deepEqual(plain(orders.buyerActions(pickup({status: "picked_up", payment: {status: "pending"}}), NOW)), ["pay"]);
     assert.deepEqual(plain(orders.buyerActions(pickup({status: "picked_up", payment: {status: "succeeded"}}), NOW)), []);
     assert.deepEqual(plain(orders.farmerActions(pickup({status: "accepted"}))), ["collected"]);
     assert.deepEqual(plain(orders.farmerActions(pickup({status: "picked_up"}))), []);
     assert.match(orders.nextStep(pickup({status: "accepted", pickup_date: "2026-12-20", total: "350.00"}), "buyer", NOW), /^Collect the produce at the Farm on 2026-12-20\. You pay ₱350\.00 once you have collected it\. If it isn't collected by 2026-12-23, it lapses and you get a Strike\.$/);
-    assert.equal(orders.nextStep(pickup({status: "picked_up", total: "350.00"}), "buyer", NOW), "You collected it. Pay ₱350.00 to complete the Order.");
+    assert.equal(orders.nextStep(pickup({status: "picked_up", total: "350.00"}), "buyer", NOW), "You collected it. Pay ₱350.00 to complete the Order, or report a problem.");
     assert.equal(orders.nextStep(pickup({status: "picked_up"}), "farmer", NOW), "The Buyer collected it. Waiting for their Payment; your Payout follows.");
     const states = (fields) => plain(orders.steps(pickup(fields))).map((step) => `${step.status}:${step.state}`);
     assert.deepEqual(states({status: "picked_up"}), ["proposed:done", "accepted:done", "picked_up:current", "completed:todo"]);
@@ -140,4 +140,24 @@ test("the Buyer's record reads as Completed Orders and Strikes (ticket 48)", () 
     assert.equal(orders.buyerRecord({strikes: 0, completed_orders: 0}), "No Completed Orders yet · No Strikes");
     // The Buyer's own view has no record.
     assert.equal(orders.buyerRecord(undefined), null);
+});
+
+test("a reported problem waits for Staff, who settle what the Buyer pays (ticket 44)", () => {
+    const arrived = order({status: "arrived", arrived_at: at(-2), payment_requested_at: at(-2), pay_by: at(22), total: "579.00", produce_total: "350.00", delivery_fee: "229.00"});
+    const reported = {...arrived, pay_by: null, problem_kind: "damaged", problem_reported_at: at(-1), problem_note: "Crushed"};
+    assert.deepEqual(plain(orders.buyerActions(reported, NOW)), []);
+    assert.equal(orders.nextStep(reported, "buyer", NOW), "A problem was reported. Staff will settle it.");
+    assert.equal(orders.problemText(reported), "Problem reported (Damaged): Crushed");
+    // Settled: the Buyer pays the settled amount in a fresh 24 hours, and can't report again.
+    const settled = {...reported, problem_settled_at: at(0), payment_requested_at: at(0), pay_by: at(24), total: "479.00", farmer_shortfall: "60.00", delivery_fee_shortfall: "40.00"};
+    assert.deepEqual(plain(orders.buyerActions(settled, NOW)), ["pay"]);
+    assert.match(orders.nextStep(settled, "buyer", NOW), /^Staff settled the problem you reported\. Pay ₱479\.00 by .+ to complete the Order\.$/);
+    assert.equal(orders.nextStep(settled, "farmer", NOW), "Staff settled the problem. Waiting for the Buyer's Payment; Payouts follow.");
+    assert.equal(orders.settledText(settled), "Settled at ₱479.00 of ₱579.00: the Farmer's Payout is ₱60.00 less, the Delivery Fee ₱40.00 less.");
+    assert.equal(orders.settledText(arrived), null);
+    // A collected Buyer Pickup can be reported too.
+    const collected = order({status: "picked_up", fulfilment: "buyer_pickup", payment_requested_at: at(-2), total: "350.00"});
+    assert.deepEqual(plain(orders.buyerActions({...collected, problem_reported_at: at(-1)}, NOW)), []);
+    assert.equal(orders.nextStep({...collected, problem_reported_at: at(-1)}, "farmer", NOW), "A problem was reported. Staff will settle it.");
+    assert.equal(orders.settledText({...collected, produce_total: "350.00", delivery_fee: "0.00", total: "0.00", problem_settled_at: at(0), farmer_shortfall: "350.00", delivery_fee_shortfall: "0.00"}), "Settled at ₱0.00 of ₱350.00: the Farmer's Payout is ₱350.00 less.");
 });

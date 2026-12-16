@@ -627,8 +627,11 @@ Date, `stock_held`, `is_preorder`, `preorder_taken_kg`, `fulfilment`, `distance_
 `delivery_fee`, `decline_reason`, the progress timestamps (`picked_up_at`,
 `arrived_at`, `completed_at`), `payment_requested_at` (when the Buyer was
 asked to pay on receipt; ticket 39), `payment_reminded_at` /
-`payment_overdue_at` (the payment window; ticket 43), `arrival_photo_key`, `problem_reported_at` /
-`problem_note`, and `unchosen_alerted_at` / `unchosen_offered_at`. Every
+`payment_overdue_at` (the payment window; ticket 43), `arrival_photo_key`,
+`problem_kind` / `problem_reported_at` / `problem_note` (the Buyer's report)
+and `problem_settled_at` / `settled_amount` / `farmer_shortfall` /
+`delivery_fee_shortfall` (how Staff settled it; ticket 44), and
+`unchosen_alerted_at` / `unchosen_offered_at`. Every
 status change is written to **`ORDER_STATUS_CHANGES`** with who made it
 (`buyer`, `farmer`, `mover`, `staff` or `system`) and an optional note.
 
@@ -636,7 +639,10 @@ The Order data both sides see (`terms_data` in `order_flow.py`) includes
 `mover` (name and Manager user id while a Mover holds the Delivery, so the
 portals can offer "Message Mover"; one extra query per Mover-carried Order),
 `pay_by` (when the 24 hours to pay run out, while the Buyer is asked to pay)
-and `payment_overdue_at` (ticket 43).
+and `payment_overdue_at` (ticket 43), and `problem_kind`, `problem_settled_at`,
+`farmer_shortfall` and `delivery_fee_shortfall` (null until settled; ticket
+44). `total` is what the Buyer pays: the settled amount once Staff settled a
+problem.
 The Buyer's adds `payment`, `withdraw_free_until` (ticket 42) and `unchosen_choice_open` (the Pickup Date
 choice of ticket 23 is open). The Farmer's (`farmer_order_data` in
 `farmers/orders_v3.py`) adds `buyer_record`, the **Buyer's record** (ticket 48).
@@ -651,8 +657,8 @@ stateDiagram-v2
     accepted --> withdrawn: Buyer withdraws (stock and any chosen Delivery released; a Strike if late)
     accepted --> picked_up: Mover or Farmer collects at the Farm, or the Buyer collects a Buyer Pickup (Payment requested)
     picked_up --> arrived: delivered, with a photo (Payment requested)
-    picked_up --> completed: a Buyer Pickup's Payment clears (Farmer Payout sent)
-    arrived --> completed: the Payment clears (both Payouts sent), or Staff settle a reported problem
+    picked_up --> completed: a Buyer Pickup's Payment clears (Farmer Payout sent), or Staff settle a reported problem at nothing
+    arrived --> completed: the Payment clears (both Payouts sent), or Staff settle a reported problem at nothing
     accepted --> cancelled: Staff, or the Buyer when no Mover chose it (free, no Strike)
     accepted --> lapsed: a Buyer Pickup not collected within 3 days after its Pickup Date (Buyer Strike)
     picked_up --> cancelled: Staff
@@ -727,15 +733,14 @@ field).
   no `confirm_by`, and nothing completes by itself (ticket 41). A Payment
   that clears when the Order can't be paid any more (withdrawn, cancelled, or
   already completed by another Payment) makes `mark_paid()` raise, and the
-  money is flagged `needs_refund`. A reported problem pauses the Payment;
-  Staff completing it on the dashboard send no Payouts, as nothing was paid
-  (ticket 44 adds settling).
+  money is flagged `needs_refund`. A reported problem pauses the Payment
+  until Staff settle it (ticket 44, below).
 - **The payment window** (ticket 43,
   [businesses/payment_window.py](../businesses/payment_window.py)): the Buyer
   has 24 hours (`PAYMENT_WINDOW`) from `payment_requested_at` to pay.
   `awaiting_payment()` is every Order asked to pay and not yet paid (Arrived,
-  or a Picked Up Buyer Pickup, with no reported problem: a problem pauses
-  the window). `process_order_deadlines` runs two sweeps, each locking one
+  or a Picked Up Buyer Pickup, with no problem waiting for Staff: a reported
+  problem pauses the window, and settling it starts a fresh one). `process_order_deadlines` runs two sweeps, each locking one
   Order at a time with `SKIP LOCKED` and stamping it, so a second run does
   nothing: `remind_due_payments()` sends `order.payment_reminder` once, 4
   hours before the end (`payment_reminded_at`); `flag_overdue_payments()`,
@@ -860,9 +865,11 @@ plus the Delivery Fee) and splits it into **Payouts**. The
 
 **Starting a Payment** (`payments/service.start_payment`, `pay/`): in one
 transaction, lock the Order, refuse it unless it is an Arrived delivered Order
-with no reported problem or a Picked Up Buyer Pickup (`check_payable`), return
-a still-pending Payment as is (no second
-charge), retire a pending one that never reached the gateway, and create a
+or a Picked Up Buyer Pickup with no problem waiting for Staff
+(`check_payable`), return a still-pending Payment for the amount owed as is
+(no second charge), retire a pending one that never reached the gateway or
+is for an amount the Buyer no longer owes (Staff settled a problem since,
+ticket 44), and create a
 `PAYMENTS` row with reference `fth-order-<id>-<random>`. The gateway is called
 **after** the transaction, so no row stays locked on the network. A gateway
 error marks the Payment failed (502); the Buyer can try again. The database
@@ -919,7 +926,13 @@ cancelled (the Order was cancelled before it went out)
 - **`delivery_fee`** is created when the Buyer's Payment completes the Order
   and goes to whoever carried it: the Mover Manager's Account, or the Farmer
   for Farmer-delivered Orders. A zero fee (Buyer Pickup) pays nothing. An
-  Order Staff complete without a Payment (a reported problem) pays no one.
+  Order Staff settle at nothing (a reported problem) pays no one.
+- **A settled problem** (ticket 44): the Farmer's Payout is the produce less
+  `farmer_shortfall`, and the Delivery Fee Payout the fee less
+  `delivery_fee_shortfall`; a Payout that comes to nothing is not created.
+  A Payment that clears for another amount than the Buyer now owes (one
+  started before the settlement) is flagged `needs_refund`, left failed so
+  it isn't live, and completes nothing; the Buyer can still pay.
 - References are `fth-payout-<id>-<attempt>`. The recipient's current Payout
   number is copied onto each attempt. A `payout.*` webhook moves `sending` or
   `sent` to `succeeded` (`payout.sent` to the recipient) or `failed`.
@@ -964,17 +977,33 @@ they never received it.
   deleted and the pending upload kept, so the token can be sent again; on
   success the pending upload is deleted.
 - **Completion** ([businesses/completion.py](../businesses/completion.py)):
-  the Buyer's cleared Payment completes an Arrived Order (ticket 40). Instead
-  of paying, the Buyer can report a problem with a note within 24 hours of
-  arrival (`REPORT_WINDOW`). A report keeps the Order Arrived, pauses the
-  Payment (`pay/` answers 409) and sends it to Staff, who complete it
-  (audited `ORDER_COMPLETED_BY_STAFF`, recorded with role `staff` and no
-  user, since Staff are not marketplace users; no Payouts, as nothing was
-  paid) or cancel it. Completion notifies the Buyer, the Farmer and whoever
+  the Buyer's cleared Payment completes an Arrived Order (ticket 40).
+  Completion notifies the Buyer, the Farmer and whoever
   carried the Order (`who_carried`) and, when the Buyer paid, schedules the
   Delivery Fee Payout to them (`complete(..., paid=...)`). Paying is the only
   way a Buyer completes an Order: ticket 41 removed the `confirm/` endpoint
   and the completion 24 hours after arrival.
+- **A problem at arrival** ([businesses/problems.py](../businesses/problems.py),
+  ticket 44, reworking ticket 22's report): instead of paying, the Buyer of
+  an Order asked to pay (Arrived, or a Picked Up Buyer Pickup) reports
+  short, damaged or wrong produce (`problem_kind`) with a note, within the
+  24 hours to pay, once per Order, and not while a Payment they started in
+  the last hour is pending. The Order keeps its status, the payment window
+  stops (`pay/` answers 409, no reminder, no overdue Strike) and the Farmer
+  and whoever carried it get `order.problem`. Staff settle it on Marketplace
+  Orders or the Order page (`settle_problem()`, audited
+  `ORDER_PROBLEM_SETTLED_BY_STAFF` with the amounts): what the Buyer owes,
+  from the full amount to nothing, and how much of the shortfall the
+  Farmer's Payout bears; the Delivery Fee Payout bears the rest (at most the
+  fee; all of it falls on the Farmer for a Buyer Pickup). Amounts round
+  half-up to centavos and must add up exactly. Settling sets
+  `settled_amount` (which `payment_total()` then returns, and which is
+  written to `ORDERS.total_payment`), requests the Payment again with a fresh
+  24 hours (`payment_requested_at` reset, reminder and overdue cleared) and
+  sends `order.problem_settled` to the Buyer, the Farmer and whoever carried
+  it. Settling at nothing completes the Order at once (role `staff`, no
+  Payment, no Payouts). A settled problem can't be reported or settled
+  again; Staff can still cancel an Order with a problem waiting.
 - **Cancellation** ([businesses/cancellation.py](../businesses/cancellation.py),
   ticket 46): any Order before it is Completed (Proposed, Accepted, Picked Up
   or Arrived), by Staff on Marketplace Orders at the Buyer's or the Farmer's
@@ -1226,6 +1255,7 @@ sequenceDiagram
 | `order.unpaid` | Buyer, Farmer and whoever carried it | Staff closed an overdue Order as Unpaid; nobody is paid (ticket 43) | no |
 | `order.picked_up` | Buyer | A delivered Order was Picked Up | no |
 | `order.problem` | Farmer and the Mover who carried it | Buyer reports a problem | no |
+| `order.problem_settled` | Buyer, Farmer and whoever carried it | Staff settled a reported problem: what the Buyer pays, and each Payout (ticket 44) | no |
 | `order.completed` | Buyer, Farmer and the Mover who carried it | Order Completed | no |
 | `delivery.chosen` / `delivery.released` | Buyer and Farmer | A Mover chooses / releases an Open Delivery (or Staff record a no-show) | no |
 | `delivery.unchosen` | Buyer and Farmer | No Mover by the Pickup Date; and when the Buyer switches to Buyer Pickup | no |
@@ -1321,8 +1351,9 @@ no group includes, declared on the models they guard:
   sent, the 50 latest paid out.
 - **Marketplace Orders** (`/dashboard/marketplace-orders/`,
   [dashboard/marketplace_orders.py](../dashboard/marketplace_orders.py)):
-  reported problems with the Buyer's note and arrival photo (**Complete
-  order**); **Overdue Payments** (Orders unpaid 24 hours after the Payment
+  reported problems with the kind, the Buyer's note and arrival photo
+  (**Settle**: what the Buyer owes and what the Farmer's Payout bears,
+  ticket 44); **Overdue Payments** (Orders unpaid 24 hours after the Payment
   request, with what the Buyer owes and **Close as Unpaid**, ticket 43);
   **Cancel an Order** (Order #, who asked, reason, whether the
   Buyer gets a Strike; moves no money); refunds (failed
@@ -1338,7 +1369,7 @@ no group includes, declared on the models they guard:
   (status or status group, who carries it, problem reported), 50 a page. The
   Order page shows the terms, history (with who), the Mover that chose it, Mover and Buyer Strikes,
   Payments, Payouts, Refunds, amounts owed and the arrival photo, and offers
-  only the Staff actions open for its status (complete, close as Unpaid,
+  only the Staff actions open for its status (settle a problem, close as Unpaid,
   no-show, cancel, retry a failed refund) through the Marketplace Orders handler. Same permission.
 - Delete user: **hard-deletes** the `USERS` row after writing an audit snapshot.
 
@@ -1430,7 +1461,8 @@ checks every action again.
   `LOGISTICS_DOCUMENT_REPLACED`; history is not rewritten),
   `RATE_CARD_BAND_UPDATED` / `_CREATED` / `_DELETED`,
   `PAYOUT_NUMBER_APPROVED` / `_REJECTED`, `PAYOUT_RETRIED`,
-  `ORDER_COMPLETED_BY_STAFF`, `ORDER_CANCELLED_BY_STAFF`,
+  `ORDER_COMPLETED_BY_STAFF` (older rows; since ticket 44
+  `ORDER_PROBLEM_SETTLED_BY_STAFF`), `ORDER_CANCELLED_BY_STAFF`,
   `ORDER_CLOSED_UNPAID_BY_STAFF`, `REFUND_RETRIED` and
   `MOVER_NO_SHOW_STRIKE`.
 
@@ -1605,7 +1637,7 @@ Latest migration per app:
 |---|---|
 | shared/api | `0024_delivery_chosen_kinds` |
 | farmers | `0015_who_carries_the_order` |
-| businesses | `0024_payment_window_and_unpaid` |
+| businesses | `0025_problem_settlement` |
 | logistics (package `movers/`) | `0013_trip_soft_delete` |
 | payments | `0004_remove_waiting_payouts` |
 
@@ -1742,7 +1774,7 @@ changelog) when it is fixed.
     Preorder Payout wait. Ticket 45 made the unchosen choice and the lapse
     of uncollected Buyer Pickups move no money, and since ticket 46 Staff
     cancellations move none either. Still to come: refunds and amounts owed
-    are dead but not yet deleted (ticket 47), settling a problem at arrival
-    (ticket 44). Buyer Strikes exist for late withdrawals (ticket 42), Staff
+    are dead but not yet deleted (ticket 47). Staff settle a problem at
+    arrival (ticket 44). Buyer Strikes exist for late withdrawals (ticket 42), Staff
     cancellations (ticket 46), uncollected Buyer Pickups (ticket 45) and late
     Payments (ticket 43). Remove this gap when ticket 47 lands.

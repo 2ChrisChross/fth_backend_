@@ -1,7 +1,8 @@
 """Staff view of v3 marketplace Orders.
 
-- Ticket 22: Orders whose Buyer reported a problem after arrival, instead of
-  paying, wait here until Staff settle them: complete or cancel.
+- Tickets 22 and 44: Orders whose Buyer reported a problem instead of paying
+  wait here until Staff settle them (what the Buyer owes, and which Payout
+  bears the shortfall) or cancel them.
 - Ticket 23: Open Deliveries nobody chose for 48 hours; Movers' Strikes, and
   recording a no-show.
 - Ticket 42: Buyers' Strikes.
@@ -13,7 +14,7 @@
   and amounts Farmers owe, until ticket 47 removes them.
 """
 
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
 from django.contrib import messages
 from django.db.models import Count, F, Max, OuterRef, Subquery
@@ -21,10 +22,17 @@ from django.shortcuts import redirect, render
 from django.views.decorators.cache import never_cache
 
 from businesses.cancellation import Requester, cancel
-from businesses.completion import staff_complete, who_carried
+from businesses.completion import who_carried
 from businesses.models import BulkBuyer, BuyerStrike, OrderTerms
-from businesses.order_flow import OrderFlowError, crop_label, payment_total
+from businesses.order_flow import (
+    OrderFlowError,
+    crop_label,
+    full_total,
+    payment_total,
+    produce_total,
+)
 from businesses.payment_window import close_unpaid, overdue_orders
+from businesses.problems import settle_problem
 from farmers import r2
 from movers.models import Mover, Strike
 from movers.releases import long_unchosen, record_no_show
@@ -57,25 +65,42 @@ def buyer_strike_rows():
     )
 
 
+def open_problems():
+    """Orders whose Buyer reported a problem that Staff haven't settled yet."""
+    return OrderTerms.objects.filter(
+        status__in=(OrderTerms.Status.ARRIVED, OrderTerms.Status.PICKED_UP),
+        problem_reported_at__isnull=False,
+        problem_settled_at__isnull=True,
+    )
+
+
 def problem_rows():
-    terms = (
-        OrderTerms.objects.filter(
-            status=OrderTerms.Status.ARRIVED, problem_reported_at__isnull=False
-        )
-        .select_related("order__buyer", "farmer", "crop__crop_type")
-        .order_by("problem_reported_at")
+    terms = open_problems().select_related(
+        "order__buyer", "farmer", "crop__crop_type", "listing"
     )
     return [
         {
             "terms": item,
             "crop": crop_label(item),
             "carried_by": who_carried(item),
+            "full_total": full_total(item),
+            "produce_total": produce_total(item),
             "photo_url": r2.safe_view_url(item.arrival_photo_key)
             if item.arrival_photo_key
             else None,
         }
-        for item in terms
+        for item in terms.order_by("problem_reported_at")
     ]
+
+
+def pesos(request, field):
+    try:
+        value = Decimal(request.POST.get(field, "").strip().replace(",", ""))
+    except InvalidOperation:
+        value = None
+    if value is None or not value.is_finite():
+        raise OrderFlowError("Enter the amounts in pesos, such as 479.50.")
+    return value
 
 
 def order_id_from(request):
@@ -90,11 +115,23 @@ def handle_post(request):
     note = request.POST.get("note", "").strip()[:255]
     order_id = order_id_from(request)
     try:
-        if action == "complete" and order_id:
-            staff_complete(order_id, request.user, note, request=request)
+        if action == "settle" and order_id:
+            terms = settle_problem(
+                order_id,
+                pesos(request, "amount"),
+                pesos(request, "farmer_shortfall"),
+                request.user,
+                note,
+                request=request,
+            )
+            if terms.settled_amount == 0:
+                return (
+                    f"Order #{order_id} is settled at nothing and completed. No "
+                    "Payouts go out."
+                )
             return (
-                f"Order #{order_id} is completed. The Buyer paid nothing, so no "
-                "Payouts go out."
+                f"Order #{order_id} is settled: the Buyer is asked to pay "
+                f"₱{terms.settled_amount} within 24 hours."
             )
         if action == "cancel" and order_id:
             requested_by = request.POST.get("requested_by")

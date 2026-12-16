@@ -27,6 +27,55 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-17 — A problem at arrival is settled by Staff (ticket 44)
+**What:** reworks ticket 22's problem report.
+- `POST /api/businesses/v3/orders/<id>/report-problem/` takes `kind`
+  (`short`, `damaged` or `wrong`, required) and `note`. It works on any Order
+  the Buyer is asked to pay for (Arrived, or a collected Buyer Pickup), within
+  the 24 hours to pay, once, and not while a Payment started in the last hour
+  is pending. The payment window stops: no reminder, no overdue Strike, `pay/`
+  409, `pay_by` null.
+- Staff **Settle** it on Marketplace Orders or the Order page: what the
+  Buyer owes (full amount to nothing) and how much of the shortfall the
+  Farmer's Payout bears; the Delivery Fee Payout of whoever carried it bears
+  the rest. Amounts round half-up and must add up exactly. Audited
+  `ORDER_PROBLEM_SETTLED_BY_STAFF`. Replaces **Complete order**
+  (`staff_complete`, `ORDER_COMPLETED_BY_STAFF`, POST `action=complete`).
+- Settling requests the Payment for the settled amount with a fresh 24
+  hours (`payment_requested_at` reset, reminder and overdue cleared) and sends
+  `order.problem_settled` to the Buyer, the Farmer and whoever carried it.
+  When the Buyer pays, the Farmer's Payout is the produce less
+  `farmer_shortfall` and the Delivery Fee Payout the fee less
+  `delivery_fee_shortfall`. Settling at nothing completes the Order at once,
+  with no Payment and no Payouts.
+- A Payment started before the settlement isn't reused for the new amount;
+  if it clears anyway it is flagged `needs_refund`, kept non-live, and
+  completes nothing.
+- v3 order objects add `problem_kind`, `problem_settled_at`,
+  `farmer_shortfall`, `delivery_fee_shortfall`; `total` is the settled
+  amount once settled. Portals: the Buyer's Report dialog asks what is
+  wrong; Report shows on a collected Buyer Pickup too; Orders show the kind
+  and the settlement.
+**Why:** ticket 44 / ADR 0005: the Buyer pays on receipt, so a problem at
+arrival is settled before the Payment, and Payouts come only from what the
+Buyer pays.
+**Migrations:** `businesses.0025_problem_settlement` (five columns and a
+check constraint on `ORDER_TERMS`).
+**API impact:** Buyer `report-problem/` requires `kind` (400 without it) and
+has new 409 messages; v3 order objects (Buyer and Farmer) add four fields;
+new notification kind `order.problem_settled`; Staff dashboard POST
+`action=settle` replaces `complete`. v1/v2 unchanged.
+**Config/ops:** none.
+**Files:** `businesses/problems.py` (new), `businesses/models.py`,
+`businesses/order_flow.py`, `businesses/completion.py`,
+`businesses/payment_window.py`, `businesses/orders_v3.py`,
+`payments/payouts.py`, `payments/service.py`, `shared/notifications.py`,
+`dashboard/marketplace_orders.py`, `dashboard/marketplace_order_views.py`
+and their templates (new `settle_problem_form.html`),
+`shared/static/shared/orders_v3.js`, `businesses/static/businesses/dashboard.js`,
+`businesses/templates/businesses/dashboard.html`; tests
+`businesses/test_problem_settlement.py`, `shared/test_orders_v3.js`.
+
 ### 2026-12-17 — The payment window, overdue Orders and Unpaid (ticket 43)
 **What:** the Buyer has 24 hours from the Payment request (Arrived, or a
 Buyer Pickup's Picked Up) to pay.

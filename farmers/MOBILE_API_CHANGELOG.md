@@ -7,6 +7,25 @@ Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`
 unless an entry names another. Mover apps use `/api/movers/` (see
 "The Mover API is `/api/movers/`" below).
 
+## A reported problem is settled by Staff (2026-12-17, ticket 44)
+
+When the Buyer reports a problem instead of paying, every v3 Order object now
+says what kind (`problem_kind`: `short`, `damaged` or `wrong`, else `null`),
+and the Order's `pay_by` is `null` while it waits for Staff. Staff then settle
+it: `problem_settled_at` is set, `total` becomes what the Buyer now owes, and
+`farmer_shortfall` / `delivery_fee_shortfall` say how much less your Payout
+for the produce and the Delivery Fee Payout will be (`null` until settled).
+The Buyer gets a fresh 24 hours (`pay_by` again). Settled at nothing, the
+Order is `completed` with no Payout. You get the new notification kind
+`order.problem_settled` (`{"order_id", "version": 3}`), as does the Mover who
+carried it. A collected Buyer Pickup (`picked_up`) can now have a reported
+problem too. Show the kind with the Buyer's note, and the shortfall once
+settled. No request changes.
+
+**Buyer apps** (`/api/businesses/`): `report-problem/` now requires `kind`
+(`short`, `damaged` or `wrong`) as well as `note`, accepts a collected Buyer
+Pickup, and is open for the 24 hours to pay (from `payment_requested_at`).
+
 ## Overdue Payments and the Unpaid status (2026-12-17, ticket 43)
 
 The Buyer has 24 hours from the Payment request to pay. Every v3 Order object

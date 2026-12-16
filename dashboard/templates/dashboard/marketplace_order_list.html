@@ -29,7 +29,7 @@
         {% for row in rows %}
             <tr>
                 <td><a href="{% url 'dashboard_marketplace_order_detail' row.terms.order_id %}">#{{ row.terms.order_id }}</a>{% if row.terms.is_preorder %} · Preorder{% endif %}</td>
-                <td>{{ row.terms.get_status_display }}{% if row.terms.problem_reported_at and row.terms.status == 'arrived' %} · <strong>problem</strong>{% endif %}</td>
+                <td>{{ row.terms.get_status_display }}{% if row.terms.problem_reported_at and not row.terms.problem_settled_at and row.terms.status in 'arrived picked_up' %} · <strong>problem</strong>{% endif %}</td>
                 <td>{{ row.terms.quantity_kg }} kg of {{ row.crop }}</td>
                 <td>{{ row.terms.order.buyer.username }}</td>
                 <td>{{ row.terms.farmer.username }}</td>

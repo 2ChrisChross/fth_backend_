@@ -15,7 +15,6 @@ from shared.registration import resolve_enum_order_id
 
 from .arrival_photos import photo_url_response
 from .commerce import BuyerView, listing_data
-from .completion import report_problem
 from .delivery_fees import ATTRIBUTION, DeliveryFeeError, quote
 from .models import OrderTerms
 from .order_flow import (
@@ -32,6 +31,7 @@ from .order_flow import (
     terms_data,
     withdraw,
 )
+from .problems import report_problem
 from .strikes import strike_free_until
 
 
@@ -222,17 +222,24 @@ class OrderV3ArrivalPhotoView(BuyerView):
 
 
 class ReportProblemSerializer(serializers.Serializer):
+    kind = serializers.ChoiceField(choices=OrderTerms.Problem.choices)
     note = serializers.CharField(max_length=1000)
 
 
 class OrderV3ReportProblemView(BuyerView):
-    """POST {note}: report a problem within 24 hours of arrival."""
+    """POST {kind, note}: report short, damaged or wrong produce instead of
+    paying, within the 24 hours to pay (ticket 44)."""
 
     def post(self, request, order_id):
         serializer = ReportProblemSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
-            report_problem(request.user, order_id, serializer.validated_data["note"])
+            report_problem(
+                request.user,
+                order_id,
+                serializer.validated_data["kind"],
+                serializer.validated_data["note"],
+            )
         except OrderFlowError as error:
             return flow_error_response(error)
         terms = buyer_terms(request.user).get(order_id=order_id)

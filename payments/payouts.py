@@ -42,14 +42,18 @@ def schedule_farmer_payout(order_id):
     sending happens after commit.
 
     A Preorder's Payout goes out at once too: the Buyer pays on receipt, so
-    there is nothing to wait for (ticket 41)."""
+    there is nothing to wait for (ticket 41). A problem Staff settled takes
+    the Farmer's share of the shortfall off it (ticket 44)."""
     terms = OrderTerms.objects.get(order_id=order_id)
+    amount = produce_total(terms) - terms.farmer_shortfall
+    if amount <= 0:
+        return None
     payout, created = Payout.objects.get_or_create(
         order_id=order_id,
         kind=Payout.Kind.FARMER,
         defaults={
             "recipient_id": terms.farmer_id,
-            "amount": produce_total(terms),
+            "amount": amount,
             "status": Status.PENDING,
         },
     )
@@ -62,15 +66,17 @@ def schedule_delivery_fee_payout(terms, carried_by):
     """Create the Delivery Fee Payout, to whoever carried the Order, for a
     newly Completed Order (ticket 22). Call inside the transaction that
     completed it; sending happens after commit. Nothing to pay for a Buyer
-    Pickup or a zero fee."""
-    if carried_by is None or terms.delivery_fee <= 0:
+    Pickup or a zero fee. A problem Staff settled takes the Delivery Fee's
+    share of the shortfall off it (ticket 44)."""
+    amount = terms.delivery_fee - terms.delivery_fee_shortfall
+    if carried_by is None or amount <= 0:
         return None
     payout, created = Payout.objects.get_or_create(
         order_id=terms.order_id,
         kind=Payout.Kind.DELIVERY_FEE,
         defaults={
             "recipient": carried_by,
-            "amount": terms.delivery_fee,
+            "amount": amount,
             "status": Status.PENDING,
         },
     )

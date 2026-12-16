@@ -8,27 +8,27 @@
 <h2>Order</h2>
 <table>
     <tbody>
-        <tr><th>Status</th><td>{{ terms.get_status_display }}{% if terms.problem_reported_at %} · problem reported {{ terms.problem_reported_at|date:"Y-m-d H:i" }}{% endif %}{% if terms.payment_overdue_at %} · Payment overdue since {{ terms.payment_overdue_at|date:"Y-m-d H:i" }}{% endif %}</td></tr>
+        <tr><th>Status</th><td>{{ terms.get_status_display }}{% if terms.problem_reported_at %} · problem reported {{ terms.problem_reported_at|date:"Y-m-d H:i" }}{% if terms.problem_settled_at %}, settled {{ terms.problem_settled_at|date:"Y-m-d H:i" }}{% endif %}{% endif %}{% if terms.payment_overdue_at %} · Payment overdue since {{ terms.payment_overdue_at|date:"Y-m-d H:i" }}{% endif %}</td></tr>
         <tr><th>Produce</th><td>{{ terms.quantity_kg }} kg of {{ crop }}{% if terms.is_preorder %} (Preorder){% endif %} · Listing #{{ terms.listing_id }} "{{ terms.listing.listing_title }}"</td></tr>
         <tr><th>Buyer</th><td>{{ terms.order.buyer.username }} (#{{ terms.order.buyer_id }})</td></tr>
         <tr><th>Farmer</th><td>{{ terms.farmer.username }} (#{{ terms.farmer_id }})</td></tr>
         <tr><th>Carried by</th><td>{{ terms.get_fulfilment_display }}{% if carried_by %} · {{ carried_by.username }}{% endif %}</td></tr>
         <tr><th>Agreed price</th><td>₱{{ terms.agreed_price_per_kg }}/kg (listed at ₱{{ terms.listing.listing_price_per_kg }})</td></tr>
         <tr><th>Delivery Fee</th><td>₱{{ terms.delivery_fee }}{% if terms.distance_km is not None %} · {{ terms.distance_km }} km{% endif %}</td></tr>
-        <tr><th>Total</th><td>₱{{ total }}</td></tr>
+        <tr><th>Total</th><td>₱{{ total }}{% if terms.problem_settled_at %} (settled; full amount ₱{{ full_total }}){% endif %}</td></tr>
         <tr><th>Pickup Date</th><td>{{ terms.pickup_date|default:"Not set" }}</td></tr>
         {% if terms.decline_reason %}<tr><th>Decline reason</th><td>{{ terms.decline_reason }}</td></tr>{% endif %}
-        {% if terms.problem_note %}<tr><th>Buyer's problem</th><td>{{ terms.problem_note }}</td></tr>{% endif %}
+        {% if terms.problem_note %}<tr><th>Buyer's problem</th><td>{{ terms.get_problem_kind_display|default:"-" }}: {{ terms.problem_note }}</td></tr>{% endif %}
+        {% if terms.problem_settled_at %}<tr><th>Settled</th><td>The Buyer owes ₱{{ terms.settled_amount }}; the Farmer's Payout bears ₱{{ terms.farmer_shortfall }} and the Delivery Fee Payout ₱{{ terms.delivery_fee_shortfall }} of the shortfall.</td></tr>{% endif %}
         <tr><th>Arrival photo</th><td>{% if photo_url %}<a href="{{ photo_url }}" target="_blank" rel="noopener">View</a>{% else %}-{% endif %}</td></tr>
     </tbody>
 </table>
 
 <h2>Actions</h2>
-{% if can_complete %}
-<form method="post">{% csrf_token %}<input type="hidden" name="order_id" value="{{ terms.order_id }}"><input type="hidden" name="action" value="complete">
-    <label>Note <input name="note" maxlength="255"></label>
-    <button type="submit">Complete order (unpaid: no Payouts)</button>
-</form>
+{% if can_settle %}
+<h3>Settle the reported problem</h3>
+{% include "dashboard/settle_problem_form.html" %}
+<p>Put short or wrong produce on the Farmer's Payout, damage in transit on the Delivery Fee of whoever carried the Order. The Buyer is asked to pay the settled amount within a fresh 24 hours; settling at nothing completes the Order with no Payouts.</p>
 {% endif %}
 {% if can_close_unpaid %}
 <form method="post">{% csrf_token %}<input type="hidden" name="order_id" value="{{ terms.order_id }}"><input type="hidden" name="action" value="close_unpaid">
@@ -52,7 +52,7 @@
 </form>
 <p>Cancelling moves no money: nothing is refunded or owed, and whoever already carried the Order is paid nothing. It is refused while the Buyer's Payment is in progress at the gateway.</p>
 {% endif %}
-{% if not can_complete and not can_close_unpaid and not can_no_show and not can_cancel %}<p>No Staff action is open for an Order in this status.</p>{% endif %}
+{% if not can_settle and not can_close_unpaid and not can_no_show and not can_cancel %}<p>No Staff action is open for an Order in this status.</p>{% endif %}
 
 <h2>History</h2>
 <table>

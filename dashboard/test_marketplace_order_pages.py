@@ -65,7 +65,7 @@ class MarketplaceOrderPagesTests(MoneyTestBase):
         self.assertContains(page, "No Payouts.")
         self.assertContains(page, "Record Mover no-show")
         self.assertContains(page, "Cancel order")
-        self.assertNotContains(page, "Complete order")
+        self.assertNotContains(page, "Settle the reported problem")
         self.assertEqual(self.page.get(detail(999999)).status_code, 404)
 
     def test_actions_on_the_detail_page_come_back_to_it(self):

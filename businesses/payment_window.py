@@ -36,6 +36,7 @@ from .order_flow import (
     crop_label,
     locked_terms,
     payment_total,
+    problem_open,
     record,
 )
 from .strikes import strike_buyer
@@ -48,6 +49,16 @@ REMINDER_BEFORE = timedelta(hours=4)
 # A Payment the Buyer started this recently may still clear, so Staff can't
 # close the Order as Unpaid yet; an older pending one was abandoned.
 PAYMENT_IN_PROGRESS = timedelta(hours=1)
+
+
+def payment_in_progress(order_id):
+    """True while a Payment the Buyer started in the last hour is pending at
+    the gateway and may still clear."""
+    return Payment.objects.filter(
+        order_id=order_id,
+        status=Payment.Status.PENDING,
+        created_at__gt=timezone.now() - PAYMENT_IN_PROGRESS,
+    ).exists()
 
 
 def _lock(order_id, **filters):
@@ -178,13 +189,9 @@ def close_unpaid(order_id, staff_user, note="", request=None):
     terms = locked_terms(order_id)
     if terms.status != awaiting_status(terms) or terms.payment_overdue_at is None:
         raise OrderFlowError("Only an Order whose Payment is overdue can be closed.")
-    if terms.problem_reported_at:
+    if problem_open(terms):
         raise OrderFlowError("A reported problem is settled first.")
-    if Payment.objects.filter(
-        order_id=order_id,
-        status=Payment.Status.PENDING,
-        created_at__gt=timezone.now() - PAYMENT_IN_PROGRESS,
-    ).exists():
+    if payment_in_progress(order_id):
         raise OrderFlowError(
             "The Buyer started a Payment for this Order; wait for it to clear or "
             "fail before closing the Order."

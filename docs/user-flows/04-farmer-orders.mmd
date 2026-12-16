@@ -19,7 +19,8 @@ flowchart TD
     SETOFF --> ARRIVE["At the business: Arrived (take photo)"]
     ARRIVE --> BUYER_CHECK{"Buyer pays or reports a problem"}
     BUYER_CHECK -->|"Pays"| BUYER_PAYS["COMPLETED when the Buyer's Payment clears"]
-    BUYER_CHECK -->|"Problem"| STAFF["Staff settle it: complete or cancel"]
+    BUYER_CHECK -->|"Problem"| STAFF["Staff settle what the Buyer pays<br/>(your Payout may bear a shortfall), or cancel"]
+    STAFF -->|"Buyer pays the settled amount"| BUYER_PAYS
 
     BUYER_PAYS --> PAYOUT{"Payout number set?"}
     PAYOUT -->|"No"| NEEDNUM["Payout held: set your GCash number<br/>on Profile"] --> SENT

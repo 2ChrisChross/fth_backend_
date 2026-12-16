@@ -233,7 +233,8 @@ class CancellationTests(MoneyTestBase):
         self.arrive(order_id)
         # An Arrived Order with a reported problem can be cancelled.
         self.buyer_api.post(
-            f"/api/businesses/v3/orders/{order_id}/report-problem/", {"note": "Rotten"}
+            f"/api/businesses/v3/orders/{order_id}/report-problem/",
+            {"kind": "damaged", "note": "Rotten"},
         )
         self.cancel(order_id, "farmer")
         self.assertEqual(self.terms(order_id).status, "cancelled")
