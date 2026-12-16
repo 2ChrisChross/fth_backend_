@@ -27,6 +27,44 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-17 — Own Payout lists and user-flow diagrams kept (ticket 35)
+**What:** decision recorded, no code change. The Farmer and Mover Manager
+own-Payout lists (`GET /api/farmers/payouts/`, `GET /api/movers/payouts/`)
+and the diagrams in `docs/user-flows/` stay, and the marketplace spec now
+records them. Late-Payment refunds are not kept; ticket 47 removes them.
+**Why:** the 2026-12-16 review found them built with no ticket asking for
+them.
+**Migrations:** none
+**API impact:** none
+**Config/ops:** none
+**Files:** docs/ARCHITECTURE.md, `.scratch/marketplace-redesign/spec.md`
+
+### 2026-12-17 — Three "logistics" names kept on purpose (ticket 34)
+**What:** decision recorded, no code change. The Mover app's Django label
+`logistics`, the legacy role value `Logistics_Manager` (still accepted by
+Mover registration) and the `logistics/` R2 folder for Mover documents stay.
+ARCHITECTURE.md §4 lists them as deliberate exceptions to the Mover rename.
+**Why:** each protects existing data (migration history, content types and
+permissions; older mobile apps; stored files and upload tokens), and none is
+visible to users.
+**Migrations:** none
+**API impact:** none
+**Config/ops:** none
+**Files:** docs/ARCHITECTURE.md
+
+### 2026-12-17 — Trips check the Vehicle's weight cap only (ticket 33)
+**What:** decision recorded, no code change. A Trip is held to the Vehicle's
+weight cap only; `max_volume_capacity_m3` is information only, because Orders
+carry no volume. Ticket 21 no longer asks for a volume check.
+**Why:** the 2026-12-16 review found ticket 21 asked for both caps while only
+weight was built. Revisit if Movers report full vehicles below their weight
+cap.
+**Migrations:** none
+**API impact:** none; the Vehicle field tables in API_GUIDE.md now say the
+volume cap is not enforced.
+**Config/ops:** none
+**Files:** docs/ARCHITECTURE.md, API_GUIDE.md, GLOSSARY.md
+
 ### 2026-12-17 — Preorders take their stock at harvest (ticket 26)
 **What:** when the Farmer enters or edits a Crop's stock, its accepted
 Preorders are taken from that stock first, so ordinary Orders can only buy

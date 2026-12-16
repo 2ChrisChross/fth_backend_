@@ -122,7 +122,7 @@ A mark against a **Mover** or a **Buyer** for letting an **Order** down. A **Mov
 _Avoid_: Penalty, demerit
 
 **Vehicle**:
-A vehicle a **Mover** owns, with a cap on the weight and volume it can carry.
+A vehicle a **Mover** owns, with a cap on the weight and volume it can carry. A **Trip** is held to the weight cap only; the volume cap is information for the **Mover Manager**, because produce carries no volume.
 _Avoid_: Truck, unit
 
 **Carrier**:
