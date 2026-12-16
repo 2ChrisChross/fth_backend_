@@ -3,10 +3,10 @@ from django.urls import path
 from payments.views import OrderPayView
 from shared.account_api import (
     BuyerAuthentication,
+    BuyerProfileView,
     CodeRequestView,
     LoginView,
     LogoutView,
-    ProfileView,
     RefreshView,
 )
 from shared.conversation_urls import conversation_patterns
@@ -57,9 +57,7 @@ urlpatterns = [
     ),
     path(
         "me/",
-        ProfileView.as_view(
-            authentication_classes=[BuyerAuthentication], role="Bulk_Buyer"
-        ),
+        BuyerProfileView.as_view(),
         name="me",
     ),
     path("listings/", ListingsView.as_view(), name="listings"),

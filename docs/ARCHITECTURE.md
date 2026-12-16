@@ -356,6 +356,11 @@ All three roles share one token class, `FarmerRefreshToken`
   - `BuyerAuthentication` and `MoverAuthentication` ([shared/account_api.py](../shared/account_api.py))
 
   So a buyer token is rejected on farmer endpoints, and the reverse.
+- Views shared by several roles name their authentication in a subclass per
+  role instead of relying on the route: `FarmerPayoutNumberView` /
+  `MoverPayoutNumberView`, `FarmerPayoutsView` / `MoverPayoutsView`, and
+  `BuyerProfileView` / `MoverProfileView`. Their bases set
+  `authentication_classes = []`, so a bare mount refuses every request.
 - Revocation: refresh-token `jti`s go into `FARMER_REVOKED_REFRESH_TOKENS` on
   rotation and logout. Expired rows are pruned only when a new token is revoked.
 
@@ -743,7 +748,8 @@ allows at most one pending-or-succeeded Payment per Order
 
 **The webhook** (`POST /api/payments/xendit/webhook/`, `payments/views.py`)
 believes only requests whose `x-callback-token` equals
-`XENDIT_CALLBACK_TOKEN` (constant-time compare). It is dispatched as a refund,
+`XENDIT_CALLBACK_TOKEN` (constant-time compare), and is throttled per IP
+(`payment_webhook_ip`, §18). It is dispatched as a refund,
 charge or Payout event. Each handler first finds what the event is about; an
 event about something unknown is answered `409` and **not remembered**, so
 Xendit's retry is applied (a refund confirmation can beat our own save of the
@@ -1409,7 +1415,9 @@ with `THROTTLE_*` environment variables. A limited request gets 429.
 | Farmer V2 document-request upload and submit | 60/h per IP + `login_account` |
 | Farmer password and phone change | 10/h per user |
 | Farmer photo endpoints | 120/h per user |
-| Authenticated domain endpoints (orders, v3 quotes, listings, messaging, trips) | None |
+| v3 `photo-slot/` and `arrived/` (Movers and Farmers) | `arrival_photo` (120/h per user, one counter for both) |
+| Payment gateway webhook | `payment_webhook_ip` (600/minute; Xendit sends from a few addresses, so the rate sits well above its callback and retry volume; wrong-token requests count) |
+| Other authenticated domain endpoints (orders, v3 quotes, listings, messaging, trips) | None |
 
 - **Shared counters:** they live in the database cache, so limits hold across
   all gunicorn workers.

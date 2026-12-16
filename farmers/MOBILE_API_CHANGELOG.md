@@ -4,6 +4,14 @@ Changes made while building the web farmer portal. Most V1 endpoints continue
 to work; the legacy one-way messaging endpoints have been removed as noted below.
 Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`.
 
+## Arrival photo rate limit (v3)
+
+`POST v3/orders/<id>/photo-slot/` and `POST v3/orders/<id>/arrived/` share a
+limit of 120 requests per hour per Account (`arrival_photo`). Past it they
+answer `429`; show "too many attempts, try again later" and do not retry
+automatically. Mover Managers have the same limit on
+`/api/movers/v3/deliveries/<id>/photo-slot/` and `.../arrived/`.
+
 ## Password change returns new tokens (buyer, logistics)
 
 `PATCH /api/businesses/me/` and `PATCH /api/logistics/me/` with

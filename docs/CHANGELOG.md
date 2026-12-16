@@ -27,6 +27,15 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-17 — Throttles and explicit authentication on the new endpoints (ticket 28)
+**What:**
+- The Xendit webhook has its own throttle, `payment_webhook_ip` (600/minute per IP, `THROTTLE_PAYMENT_WEBHOOK_IP`). Wrong-token requests count, and are still answered `401`.
+- v3 `photo-slot/` and `arrived/` for Movers and Farmers share the `arrival_photo` throttle (120/hour per user, `THROTTLE_ARRIVAL_PHOTO`).
+- The Payout-number, own-Payouts and Buyer/Mover profile views now name their authentication and permission classes themselves, in one subclass per role (`FarmerPayoutNumberView`, `MoverPayoutNumberView`, `FarmerPayoutsView`, `MoverPayoutsView`, `BuyerProfileView`, `MoverProfileView`). The shared bases authenticate nobody, and routes no longer pass `authentication_classes`.
+
+**Why:** the 2026-12-16 review found these public or upload endpoints unthrottled, and these views relying on their route for authentication.
+**Migrations:** none. **API impact:** new `429` answers past the rates above; no other change.
+
 ### 2026-12-17 — Buyers pay on receipt (design only, docs only)
 **What:** A design interview on ticket 25 changed when the Buyer pays in v3.
 - The Payment is now requested at Arrived (Picked Up for a Buyer Pickup), and paying confirms receipt. A reported problem is settled by Staff first.
