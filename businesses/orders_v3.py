@@ -66,16 +66,16 @@ def buyer_terms(user):
 
 def buyer_order_data(terms):
     """terms_data plus the Buyer's current Payment (ticket 17) and whether
-    the unclaimed-Delivery choice is open."""
+    the unchosen-Delivery choice is open."""
     from payments.service import live_payment, payment_data
 
     data = terms_data(terms)
     # On the Pickup Date of a Delivery no Mover chose, the Buyer may choose a
     # refund or Buyer Pickup (ticket 23); this says the choice is open.
-    data["unclaimed_choice_open"] = bool(
+    data["unchosen_choice_open"] = bool(
         terms.status == OrderTerms.Status.PAID
         and terms.fulfilment == OrderTerms.Fulfilment.MOVER
-        and terms.unclaimed_offered_at
+        and terms.unchosen_offered_at
         and data["mover"] is None
     )
     return data | {"payment": payment_data(live_payment(terms.order_id))}
@@ -246,21 +246,21 @@ class OrderV3ReportProblemView(BuyerView):
         return Response(buyer_order_data(terms))
 
 
-class UnclaimedChoiceSerializer(serializers.Serializer):
+class UnchosenChoiceSerializer(serializers.Serializer):
     choice = serializers.ChoiceField(choices=("refund", "buyer_pickup"))
 
 
-class OrderV3UnclaimedChoiceView(BuyerView):
+class OrderV3UnchosenChoiceView(BuyerView):
     """POST {choice}: no Mover chose the Delivery by its Pickup Date, so the
     Buyer takes a full refund or collects it with the Delivery Fee refunded."""
 
     def post(self, request, order_id):
-        from movers.releases import choose_after_unclaimed
+        from movers.releases import choose_after_unchosen
 
-        serializer = UnclaimedChoiceSerializer(data=request.data)
+        serializer = UnchosenChoiceSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
-            choose_after_unclaimed(
+            choose_after_unchosen(
                 request.user, order_id, serializer.validated_data["choice"]
             )
         except OrderFlowError as error:

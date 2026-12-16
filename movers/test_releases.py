@@ -1,4 +1,4 @@
-"""Ticket 23: releases, Strikes and unclaimed Deliveries."""
+"""Ticket 23: releases, Strikes and unchosen Deliveries."""
 
 import os
 from datetime import timedelta
@@ -11,7 +11,7 @@ from django.utils import timezone
 from businesses.models import OrderStatusChange
 from businesses.test_cancellation import PAGE, MoneyTestBase
 from movers.models import Delivery, DeliveryTrip, Strike
-from movers.releases import alert_unclaimed, offer_unclaimed_choice
+from movers.releases import alert_unchosen, offer_unchosen_choice
 from payments.models import OwedAmount, Payment, Refund
 from shared.models import AuditLog, Notification
 
@@ -102,7 +102,7 @@ class ReleaseTests(MoneyTestBase):
 
 
 @skipUnless(RUN_DATABASE_TESTS, "Requires a preinitialized PostgreSQL test database")
-class UnclaimedTests(MoneyTestBase):
+class UnchosenTests(MoneyTestBase):
     def age(self, order_id, hours):
         OrderStatusChange.objects.filter(order_id=order_id, status="paid").update(
             changed_at=timezone.now() - timedelta(hours=hours)
@@ -112,31 +112,31 @@ class UnclaimedTests(MoneyTestBase):
     def test_staff_are_alerted_once_after_48_hours(self):
         old, fresh = self.paid_order(), self.paid_order()
         self.age(old, 49)
-        self.assertEqual(alert_unclaimed(), 1)
+        self.assertEqual(alert_unchosen(), 1)
         self.assertEqual(len(mail.outbox), 1)
         self.assertIn(f"Order #{old}", mail.outbox[0].body)
         self.assertNotIn(f"Order #{fresh}", mail.outbox[0].body)
-        self.assertEqual(alert_unclaimed(), 0)
+        self.assertEqual(alert_unchosen(), 0)
         page = self.page.get(PAGE)
         self.assertContains(page, f"#{old}")
         # Chosen, then released: the 48 hours start again.
         self.haul_api.post(f"/api/movers/open-deliveries/{old}/choose/")
-        self.assertEqual(alert_unclaimed(), 0)
+        self.assertEqual(alert_unchosen(), 0)
         self.haul_api.post(f"/api/movers/v3/deliveries/{old}/release/")
-        self.assertEqual(alert_unclaimed(), 0)
+        self.assertEqual(alert_unchosen(), 0)
 
     def offered(self):
         order_id = self.paid_order(days=1)
         tomorrow = timezone.now() + timedelta(days=1)
-        self.assertEqual(offer_unclaimed_choice(now=timezone.now()), 0)
-        self.assertEqual(offer_unclaimed_choice(now=tomorrow), 1)
-        self.assertEqual(offer_unclaimed_choice(now=tomorrow), 0)
+        self.assertEqual(offer_unchosen_choice(now=timezone.now()), 0)
+        self.assertEqual(offer_unchosen_choice(now=tomorrow), 1)
+        self.assertEqual(offer_unchosen_choice(now=tomorrow), 0)
         return order_id
 
     def choose(self, order_id, choice):
         with self.captureOnCommitCallbacks(execute=True):
             return self.buyer_api.post(
-                f"/api/businesses/v3/orders/{order_id}/unclaimed-choice/",
+                f"/api/businesses/v3/orders/{order_id}/unchosen-choice/",
                 {"choice": choice},
                 format="json",
             )
@@ -145,7 +145,7 @@ class UnclaimedTests(MoneyTestBase):
         order_id = self.offered()
         self.assertTrue(
             Notification.objects.filter(
-                user=self.buyer, kind="delivery.unclaimed"
+                user=self.buyer, kind="delivery.unchosen"
             ).exists()
         )
         fee = self.terms(order_id).delivery_fee
@@ -187,7 +187,7 @@ class UnclaimedTests(MoneyTestBase):
     def test_the_choice_needs_an_offer_and_no_mover(self):
         def choice_open(order_id):
             url = f"/api/businesses/v3/orders/{order_id}/"
-            return self.buyer_api.get(url).data["unclaimed_choice_open"]
+            return self.buyer_api.get(url).data["unchosen_choice_open"]
 
         not_offered = self.paid_order()
         self.assertFalse(choice_open(not_offered))

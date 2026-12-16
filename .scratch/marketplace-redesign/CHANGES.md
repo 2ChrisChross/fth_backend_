@@ -1050,6 +1050,42 @@ Six tests for rules that had none. All pass on the existing code; no app code ch
 - `test_a_failed_arrived_deletes_the_copied_photo` and `test_a_failed_farmer_arrived_deletes_the_copied_photo`: another request marks the Order Arrived while the photo is copied; the response is 409, the copy is deleted, the pending upload is not, and the Order has no photo key.
 - `test_a_successful_arrived_keeps_the_photo` and `test_a_successful_farmer_arrived_keeps_the_photo`: the Order points at the one copy, which is not deleted; only the pending upload is.
 
+---
+
+## Ticket 32: Code uses the glossary's words for Carrier and choosing
+
+**Behaviour:** none changed. This is a rename, so the code, API and stored data use the words in GLOSSARY.md.
+- **Carrier** only means a Driver with a Vehicle (`lock_carrier`, `CarrierBusy`, as before). The party paid the Delivery Fee (the Mover, or the Farmer) is **whoever carried the Order**. No new glossary term was needed: the Payout entry already uses that wording.
+  - `carrier_of(terms)` is now `who_carried(terms)`. `schedule_delivery_fee_payout(terms, carried_by)`. The Staff page context key `carrier` is now `carried_by`.
+  - Page text says "whoever carried it" instead of "the carrier": Staff Marketplace Orders and the Order page, the Buyer's Confirm prompt and Report dialog.
+- **Choosing** an Open Delivery:
+  - `claim()` is now `choose()`, `ClaimDeliveryView` is now `ChooseDeliveryView`, and `active_claims()` is now `active_deliveries()`.
+  - The `chosen_by(mover)` query helper is now `deliveries_chosen_by(mover)`, so its name doesn't clash with the field.
+  - `Delivery.claimed_by` / `claimed_at` (reverse `claimed_deliveries`) are now `chosen_by` / `chosen_at` (`chosen_deliveries`).
+  - API: the Mover's chosen Delivery object has `chosen_at` instead of `claimed_at`.
+  - Notification `delivery.claimed` is now `delivery.chosen` (`Kind.DELIVERY_CHOSEN`).
+- **Unchosen** (no Mover chose it):
+  - `OrderTerms.unclaimed_alerted_at` / `unclaimed_offered_at` are now `unchosen_*`.
+  - `delivery.unclaimed` is now `delivery.unchosen`, and `Requester.UNCLAIMED` is now `UNCHOSEN`. That value is never stored: the cancellation is recorded with role `buyer`, and no audit row is written for it.
+  - The Buyer API endpoint `POST v3/orders/<id>/unclaimed-choice/` is now `unchosen-choice/` (URL name `v3_order_unchosen_choice`), and the field `unclaimed_choice_open` is now `unchosen_choice_open`.
+  - The helpers are now `alert_unchosen`, `offer_unchosen_choice`, `choose_after_unchosen`, `long_unchosen`, `is_chosen` and `UNCHOSEN_ALERT`.
+  - Portal JS action `unchosen`; dialog ids `unchosen-dialog` / `unchosen-form`. The Staff heading is now "Open Deliveries no Mover has chosen for 48 hours", and the Staff alert email subject reads the same.
+- Other uses of "carrier" are gone: test Movers named "Carrier" are now "Haulers", and the throttle notes say "mobile networks".
+- Kept on purpose: the words `claim` / `unclaimed` in the old migrations (`logistics.0010`, `businesses.0016`), and "claim" in its unrelated senses (JWT claims, upload-token claims). ADR 0004 and earlier CHANGELOG entries are history, so they keep their wording.
+
+**Migrations:**
+- `movers/migrations/0012_delivery_chosen_by.py` (label `logistics`): RenameField ×2 and AlterField for the related name. The data is kept.
+- `businesses/migrations/0018_unchosen_deliveries.py`: RenameField ×2. The data is kept.
+- `shared/migrations/0024_delivery_chosen_kinds.py` (label `api`): RunPython rewrites stored `NOTIFICATIONS.kind` from `delivery.claimed` to `delivery.chosen` and from `delivery.unclaimed` to `delivery.unchosen`. Reversible.
+
+**Files:**
+- Code: `businesses/{completion,cancellation,models,orders_v3,api_urls,order_flow,arrival_photos}.py`, `process_order_deadlines`, `businesses/static/businesses/dashboard.js`, `businesses/templates/businesses/dashboard.html`; `movers/{models,open_deliveries,releases,trips_v3,api_urls}.py`; `payments/payouts.py`; `shared/{notifications,throttles}.py`, `shared/static/shared/orders_v3.js`; `dashboard/{marketplace_orders,marketplace_order_views}.py` and their templates.
+- Docs: `API_GUIDE.md`, `docs/ARCHITECTURE.md` (new naming note in §11, migration table), `docs/CHANGELOG.md`, `farmers/MOBILE_API_CHANGELOG.md`, `dashboard/ADMIN_GUIDE.md`, `CODEBASE_GUIDE.md`, `docs/WALKTHROUGH.md`, `README.md`, `docs/user-flows/*.mmd`.
+
+**Tests:**
+- Updated to the new names: `movers/test_open_deliveries.py` (the choose response has `chosen_at` and no `claimed_at`; notification `delivery.chosen`), `movers/test_releases.py` (`unchosen-choice/`, `unchosen_choice_open`, `delivery.unchosen`), `shared/test_orders_v3.js`, `dashboard/test_marketplace_order_pages.py`, and the Mover fixtures in `businesses/test_workflows.py`, `shared/test_data_quality.py` and `shared/test_notifications.py`.
+- New: `shared/test_notifications.py` `test_stored_delivery_kinds_take_the_glossary_words`. Notifications stored under the old kinds are rewritten, others are left alone, and the reversal restores them.
+
 ## Ticket 33: Trips and the Vehicle's volume cap
 
 **Behaviour:** none changed. Decided (b): Trips (v1 and v3) check the Vehicle's weight cap only, as they already did. A Vehicle's `max_volume_capacity_m3` is still required and validated on registration and `vehicles/`, but it is information only; Orders carry no volume. Ticket 21 now asks for the weight cap only.

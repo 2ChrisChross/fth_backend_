@@ -602,7 +602,8 @@ def mark_paid(order_id, payment_reference):
 
 @transaction.atomic
 def mark_picked_up(order_id, by, role, **filters):
-    """The carrier collected the produce at the Farm: Paid -> Picked Up."""
+    """Whoever carries the Order collected the produce at the Farm:
+    Paid -> Picked Up."""
     terms = locked_terms(order_id, **filters)
     if terms.status != Status.PAID:
         raise OrderFlowError("Only a Paid Order can be marked Picked Up.")

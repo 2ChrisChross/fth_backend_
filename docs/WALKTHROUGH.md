@@ -227,7 +227,7 @@ The rules that matter most:
 |---|---|
 | Deploy | Push to the branch Render deploys; Render builds; run `python manage.py migrate` |
 | Daily housekeeping | Render cron: `python manage.py run_daily_maintenance` (document retention, expired tokens) |
-| Order deadlines | Render cron **every 15 minutes**: `python manage.py process_order_deadlines` (lapses unpaid v3 Orders, completes arrived ones, flags unclaimed Deliveries, sends and resends refunds and Payouts) |
+| Order deadlines | Render cron **every 15 minutes**: `python manage.py process_order_deadlines` (lapses unpaid v3 Orders, completes arrived ones, flags unchosen Deliveries, sends and resends refunds and Payouts) |
 | Change Delivery Fee rates | Dashboard → Rate Card (needs `businesses.manage_rate_card`) |
 | Approve a Payout number change | Dashboard → Payout Numbers (needs `api.review_payout_number_changes`) |
 | Retry a failed Payout | Dashboard → Payouts (needs `payments.manage_payouts`) |
@@ -288,7 +288,7 @@ These need your call; nothing has been changed for them yet.
   password, trips that ignore volume).
 - **Payments go-live:** turning on `PAYMENTS_LIVE_MODE` waits for the legal
   opinion (ticket 16) and a sandbox check of the Xendit field names.
-- **Unclaimed Delivery refunds:** when no Mover comes and the Buyer takes a
+- **Unchosen Delivery refunds:** when no Mover comes and the Buyer takes a
   full refund, the Farmer's already-sent Payout is recorded as owed. Decide
   whether Farm to Home should absorb it instead.
 - **Day boundaries:** `TIME_ZONE` is UTC, so Pickup Date rules start each day

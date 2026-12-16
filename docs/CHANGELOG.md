@@ -100,6 +100,25 @@ response shape changed.
 **Config/ops:** none.
 **Files:** `businesses/arrival_photos.py`, `movers/trips_v3.py`, `farmers/orders_v3.py`, tests in `movers/test_trips_v3.py`.
 
+### 2026-12-17 — Code uses the glossary's words for Carrier and choosing (ticket 32)
+**What:** a rename only; behaviour is unchanged.
+- **Carrier** now only means a Driver with a Vehicle. The party paid the Delivery Fee (the Mover, or the Farmer) is "whoever carried the Order": `carrier_of` is now `who_carried` (`businesses/completion.py`), and `schedule_delivery_fee_payout` takes `carried_by`. Staff pages and the Buyer portal say "whoever carried it" instead of "the carrier".
+- A Mover **chooses** an Open Delivery:
+  - `claim()` is now `choose()`, and `ClaimDeliveryView` is now `ChooseDeliveryView`.
+  - `Delivery.claimed_by` / `claimed_at` are now `chosen_by` / `chosen_at` (reverse name `chosen_deliveries`).
+  - The notification kind `delivery.claimed` is now `delivery.chosen`.
+- A Delivery no Mover chose is **unchosen**:
+  - `OrderTerms.unclaimed_alerted_at` / `unclaimed_offered_at` are now `unchosen_*`.
+  - The notification kind `delivery.unclaimed` is now `delivery.unchosen`.
+  - `POST v3/orders/<id>/unclaimed-choice/` is now `unchosen-choice/`, and the Buyer's `unclaimed_choice_open` is now `unchosen_choice_open`.
+  - The Python helpers are now `alert_unchosen`, `offer_unchosen_choice`, `choose_after_unchosen` and `long_unchosen`.
+- Test Movers are no longer named "Carrier", and the throttle notes say "mobile networks".
+
+**Why:** the 2026-12-16 review found that the code used "carrier" for the payee and "claim" for choosing, which clashes with GLOSSARY.md. v3 isn't released yet, so renaming now costs little.
+**Migrations:** logistics.0012_delivery_chosen_by and businesses.0018_unchosen_deliveries (RenameField, so the data is kept); api.0024_delivery_chosen_kinds (rewrites stored notification kinds; reversible).
+**API impact:** v3 only, which is unreleased: the Mover's chosen Delivery field `claimed_at` is now `chosen_at`; the Buyer's endpoint and field are renamed as above; the notification kinds are now `delivery.chosen` and `delivery.unchosen`. v1/v2 are unchanged.
+**Files:** businesses/completion.py, cancellation.py, models.py, orders_v3.py, api_urls.py, order_flow.py, arrival_photos.py, process_order_deadlines, Buyer portal JS/HTML; movers/models.py, open_deliveries.py, releases.py, trips_v3.py, api_urls.py; payments/payouts.py; shared/notifications.py, throttles.py, static/shared/orders_v3.js; dashboard Marketplace Orders views and templates; the tests; API_GUIDE.md, ARCHITECTURE.md, ADMIN_GUIDE.md, CODEBASE_GUIDE.md, WALKTHROUGH.md, README.md and the user-flow diagrams.
+
 ### 2026-12-17 — Money stays Decimal and rounds half-up (ticket 27)
 **What:**
 - `GET /api/farmers/payouts/` and `/api/movers/payouts/` return amounts, deductions and totals as Decimals rounded half-up to 0.01 instead of floats.

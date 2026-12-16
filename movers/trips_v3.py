@@ -26,7 +26,7 @@ from businesses.orders_v3 import flow_error_response
 from farmers import r2
 
 from .models import Delivery, DeliveryTrip, TripManifest
-from .open_deliveries import chosen_by, chosen_delivery_data
+from .open_deliveries import chosen_delivery_data, deliveries_chosen_by
 from .operations import (
     PLANNED,
     CarrierBusy,
@@ -131,7 +131,7 @@ def trip_under_lock(company, order_id):
 
 
 def my_delivery(company, order_id):
-    return get_object_or_404(chosen_by(company), order_id=order_id)
+    return get_object_or_404(deliveries_chosen_by(company), order_id=order_id)
 
 
 class DeliveryPickedUpView(MoverView):

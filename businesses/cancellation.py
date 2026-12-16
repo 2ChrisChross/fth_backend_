@@ -38,7 +38,7 @@ CANCELLABLE = (Status.PAID, Status.PICKED_UP, Status.ARRIVED)
 class Requester:
     FARMER = "farmer"  # The Farmer can't supply.
     BUYER = "buyer"  # The Buyer changed their mind.
-    UNCLAIMED = "unclaimed"  # No Mover chose the Delivery (ticket 23).
+    UNCHOSEN = "unchosen"  # No Mover chose the Delivery (ticket 23).
     CHOICES = (
         (FARMER, "The Farmer can't supply"),
         (BUYER, "The Buyer changed their mind"),

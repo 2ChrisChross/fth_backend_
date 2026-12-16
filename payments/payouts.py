@@ -1,5 +1,5 @@
 """Payouts (ticket 19): Farm to Home sends Farmers (and, from ticket 22,
-carriers) their share of a Payment, to their Payout number.
+whoever carried the Order) their share of a Payment, to their Payout number.
 
 Life of a Payout:
 
@@ -57,17 +57,18 @@ def schedule_farmer_payout(order_id):
     return payout
 
 
-def schedule_delivery_fee_payout(terms, carrier):
-    """Create the carrier's Delivery Fee Payout for a newly Completed Order
-    (ticket 22). Call inside the transaction that completed it; sending
-    happens after commit. Nothing to pay for a Buyer Pickup or a zero fee."""
-    if carrier is None or terms.delivery_fee <= 0:
+def schedule_delivery_fee_payout(terms, carried_by):
+    """Create the Delivery Fee Payout, to whoever carried the Order, for a
+    newly Completed Order (ticket 22). Call inside the transaction that
+    completed it; sending happens after commit. Nothing to pay for a Buyer
+    Pickup or a zero fee."""
+    if carried_by is None or terms.delivery_fee <= 0:
         return None
     payout, created = Payout.objects.get_or_create(
         order_id=terms.order_id,
         kind=Payout.Kind.DELIVERY_FEE,
         defaults={
-            "recipient": carrier,
+            "recipient": carried_by,
             "amount": terms.delivery_fee,
             "status": Status.PENDING,
         },

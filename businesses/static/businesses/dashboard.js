@@ -13,8 +13,8 @@
     const quoteBox = document.getElementById("order-quote");
     const reportDialog = document.getElementById("report-dialog");
     const reportForm = document.getElementById("report-form");
-    const unclaimedDialog = document.getElementById("unclaimed-dialog");
-    const unclaimedForm = document.getElementById("unclaimed-form");
+    const unchosenDialog = document.getElementById("unchosen-dialog");
+    const unchosenForm = document.getElementById("unchosen-form");
     const profileForm = document.getElementById("profile-form");
     const FILTERS = {
         active: (order) => orders.ACTIVE.includes(order.status),
@@ -181,11 +181,11 @@
                 await post(`${base}/withdraw/`); await reload();
             }},
             confirm: {label: "Confirm it arrived well", kind: "primary", run: async () => {
-                if (!confirm(`Confirm Order #${order.order_id} arrived as agreed? This completes it and pays the carrier.`)) return;
+                if (!confirm(`Confirm Order #${order.order_id} arrived as agreed? This completes it and pays whoever carried it.`)) return;
                 await post(`${base}/confirm/`); await reload();
             }},
             report: {label: "Report a problem", kind: "danger", run: () => openDialog(reportDialog, reportForm, order)},
-            unclaimed: {label: "Choose refund or pickup", kind: "primary", run: () => openDialog(unclaimedDialog, unclaimedForm, order)},
+            unchosen: {label: "Choose refund or pickup", kind: "primary", run: () => openDialog(unchosenDialog, unchosenForm, order)},
             photo: {label: "Arrival photo", run: async () => {
                 const photo = await api(`${base}/arrival-photo/`);
                 window.open(photo.url, "_blank", "noopener");
@@ -206,15 +206,15 @@
             reportDialog.close(); showInfo(`Problem reported for Order #${currentOrder.order_id}. Staff will be in touch.`); await loadOrders();
         } catch (error) { reportForm.querySelector("[data-result]").textContent = error.message; }
     });
-    unclaimedForm.addEventListener("submit", async (event) => {
-        event.preventDefault(); if (!unclaimedForm.reportValidity() || !currentOrder) return;
+    unchosenForm.addEventListener("submit", async (event) => {
+        event.preventDefault(); if (!unchosenForm.reportValidity() || !currentOrder) return;
         try {
-            const choice = unclaimedForm.elements.choice.value;
-            await post(`${V3}/orders/${currentOrder.order_id}/unclaimed-choice/`, {choice});
-            unclaimedDialog.close();
+            const choice = unchosenForm.elements.choice.value;
+            await post(`${V3}/orders/${currentOrder.order_id}/unchosen-choice/`, {choice});
+            unchosenDialog.close();
             showInfo(choice === "refund" ? `Order #${currentOrder.order_id} is cancelled; your full refund is on its way.` : `Order #${currentOrder.order_id} is now a Buyer Pickup; the Delivery Fee is being refunded.`);
             await loadOrders();
-        } catch (error) { unclaimedForm.querySelector("[data-result]").textContent = error.message; }
+        } catch (error) { unchosenForm.querySelector("[data-result]").textContent = error.message; }
     });
     document.querySelectorAll("[data-close]").forEach((element) => element.addEventListener("click", () => element.closest("dialog").close()));
     document.querySelectorAll("#order-filters [data-filter]").forEach((element) => element.addEventListener("click", () => {

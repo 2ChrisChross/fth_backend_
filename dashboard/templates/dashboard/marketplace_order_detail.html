@@ -12,7 +12,7 @@
         <tr><th>Produce</th><td>{{ terms.quantity_kg }} kg of {{ crop }}{% if terms.is_preorder %} (Preorder){% endif %} · Listing #{{ terms.listing_id }} "{{ terms.listing.listing_title }}"</td></tr>
         <tr><th>Buyer</th><td>{{ terms.order.buyer.username }} (#{{ terms.order.buyer_id }})</td></tr>
         <tr><th>Farmer</th><td>{{ terms.farmer.username }} (#{{ terms.farmer_id }})</td></tr>
-        <tr><th>Carried by</th><td>{{ terms.get_fulfilment_display }}{% if carrier %} · {{ carrier.username }}{% endif %}</td></tr>
+        <tr><th>Carried by</th><td>{{ terms.get_fulfilment_display }}{% if carried_by %} · {{ carried_by.username }}{% endif %}</td></tr>
         <tr><th>Agreed price</th><td>₱{{ terms.agreed_price_per_kg }}/kg (listed at ₱{{ terms.listing.listing_price_per_kg }})</td></tr>
         <tr><th>Delivery Fee</th><td>₱{{ terms.delivery_fee }}{% if terms.distance_km is not None %} · {{ terms.distance_km }} km{% endif %}</td></tr>
         <tr><th>Total</th><td>₱{{ total }}</td></tr>
@@ -27,7 +27,7 @@
 {% if can_complete %}
 <form method="post">{% csrf_token %}<input type="hidden" name="order_id" value="{{ terms.order_id }}"><input type="hidden" name="action" value="complete">
     <label>Note <input name="note" maxlength="255"></label>
-    <button type="submit">Complete order (the carrier is paid)</button>
+    <button type="submit">Complete order (whoever carried it is paid)</button>
 </form>
 {% endif %}
 {% if can_no_show %}
@@ -63,7 +63,7 @@
     <thead><tr><th>Mover</th><th>Chosen</th><th>Released</th><th>Trip</th></tr></thead>
     <tbody>
     {% for delivery in deliveries %}
-        <tr><td>{{ delivery.mover.mover_name }}</td><td>{{ delivery.claimed_at|date:"Y-m-d H:i" }}{% if delivery.claimed_by %} by {{ delivery.claimed_by.username }}{% endif %}</td><td>{{ delivery.released_at|date:"Y-m-d H:i"|default:"-" }}</td><td>{% if delivery.trip_id %}#{{ delivery.trip_id }}{% else %}-{% endif %}</td></tr>
+        <tr><td>{{ delivery.mover.mover_name }}</td><td>{{ delivery.chosen_at|date:"Y-m-d H:i" }}{% if delivery.chosen_by %} by {{ delivery.chosen_by.username }}{% endif %}</td><td>{{ delivery.released_at|date:"Y-m-d H:i"|default:"-" }}</td><td>{% if delivery.trip_id %}#{{ delivery.trip_id }}{% else %}-{% endif %}</td></tr>
     {% empty %}
         <tr><td colspan="4">No Mover has chosen this Order.</td></tr>
     {% endfor %}

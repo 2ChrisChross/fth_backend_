@@ -1,5 +1,5 @@
 """Staff browse every v3 marketplace Order and open one to see everything
-about it: its history, Payments, Payouts, Refunds, the Mover's claim and the
+about it: its history, Payments, Payouts, Refunds, the Mover that chose it and the
 arrival photo. The actions on the detail page are the ones on the Marketplace
 Orders page (complete, cancel, no-show), applied to this Order."""
 
@@ -10,7 +10,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.cache import never_cache
 
 from businesses.cancellation import CANCELLABLE, Requester
-from businesses.completion import carrier_of
+from businesses.completion import who_carried
 from businesses.models import OrderTerms
 from businesses.order_flow import OrderFlowError, crop_label, payment_total
 from farmers import r2
@@ -103,7 +103,7 @@ def marketplace_order_detail(request, order_id):
         order_id=order_id,
     )
     deliveries = Delivery.objects.filter(order_id=order_id).select_related(
-        "mover", "trip", "claimed_by"
+        "mover", "trip", "chosen_by"
     )
     active_delivery = next((d for d in deliveries if d.released_at is None), None)
     return render(
@@ -113,7 +113,7 @@ def marketplace_order_detail(request, order_id):
             "terms": terms,
             "crop": crop_label(terms),
             "total": payment_total(terms),
-            "carrier": carrier_of(terms),
+            "carried_by": who_carried(terms),
             "history": terms.order.status_changes.select_related("changed_by"),
             "payments": Payment.objects.filter(order_id=order_id).order_by(
                 "payment_id"

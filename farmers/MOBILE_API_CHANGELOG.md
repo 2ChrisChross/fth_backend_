@@ -56,6 +56,18 @@ Kinds: `account.approved`, `account.rejected`, `account.verified`,
 `message.received`. Use the prefix before the dot to choose the screen to
 open. There is no push yet.
 
+## v3 Delivery notification kinds use the glossary's words (ticket 32)
+
+v3 isn't released yet. If you have started on v3 Orders, a Farmer's inbox
+now uses these kinds:
+
+- `delivery.chosen` (was `delivery.claimed`): a Mover chose the Delivery.
+- `delivery.unchosen` (was `delivery.unclaimed`): no Mover chose it by the
+  Pickup Date, or the Buyer switched it to Buyer Pickup.
+
+Notifications already stored are rewritten by migration
+`api 0024_delivery_chosen_kinds`. The v1/v2 kinds are unchanged.
+
 ## Logistics V2 registration (new)
 
 `/api/logistics/` now has the same private-document flow as buyers:

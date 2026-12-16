@@ -2,8 +2,8 @@
 
 Two kinds of limit work together:
 
-* per client IP (``*IPThrottle``): generous, because mobile carriers put many
-  people behind one address (carrier-grade NAT);
+* per client IP (``*IPThrottle``): generous, because mobile networks put many
+  people behind one shared address (large-scale NAT);
 * per account identifier (``*AccountThrottle``): strict, keyed on the username
   or phone number in the request body, so guessing against one account is slow
   even from many addresses.
