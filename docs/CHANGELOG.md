@@ -27,6 +27,39 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-17 — A Buyer Pickup is paid for at pickup (ticket 39)
+**What:** the first slice of paying on receipt (ADR 0005), for Buyer Pickup
+Orders only. Delivered Orders still pay first until ticket 40.
+- Accepting a Buyer Pickup asks for no Payment, and it never lapses unpaid.
+- The Farmer's `picked-up/` moves an **Accepted** Buyer Pickup to Picked Up
+  with no Payment, sets the new `payment_requested_at`, and notifies the
+  Buyer (`order.payment_requested`) to pay the produce total (no Delivery
+  Fee).
+- The Buyer can `pay/` a Buyer Pickup only while it is Picked Up. When the
+  Payment clears, the Order becomes **Completed** exactly once (recorded by
+  `system`) and the Farmer's Payout is scheduled once; a Preorder's goes out
+  at once, without waiting for Ready for Delivery.
+- A Buyer Pickup already Paid (a Delivery switched to Buyer Pickup, ticket 23)
+  still completes in the one `picked-up/` call.
+- Buyer portal: a Pay button on a Picked Up Buyer Pickup, none on an Accepted
+  one. Farmer portal: "Buyer collected it" on an Accepted Buyer Pickup.
+**Why:** ADR 0005 / ticket 25: the Buyer pays once the produce reaches them.
+**Migrations:** `businesses/0019_payment_requested` (nullable column).
+**API impact:** Buyer and Farmer v3 Order objects add `payment_requested_at`.
+`POST /api/farmers/v3/orders/{id}/picked-up/` on a Buyer Pickup now takes an
+Accepted Order (no longer a Paid one) and answers `picked_up`, not
+`completed`. `POST /api/businesses/v3/orders/{id}/pay/` refuses an Accepted
+Buyer Pickup (409) and accepts a Picked Up one. New notification kind
+`order.payment_requested`. v1/v2 unchanged.
+**Config/ops:** none.
+**Files:** `businesses/order_flow.py` (`check_payable`, `mark_paid`,
+`payment_total`, `accept`, `lapse_due_orders`, `terms_data`),
+`businesses/completion.py` (`collect_buyer_pickup`), `businesses/models.py`,
+`farmers/orders_v3.py`, `payments/payouts.py` (`schedule_farmer_payout`),
+`shared/notifications.py`, `shared/static/shared/orders_v3.js`,
+`businesses/static/businesses/dashboard.js`,
+`farmers/static/farmers/orders_web.js`, `payments/test_pay_at_pickup.py`.
+
 ### 2026-12-17 — Preorders take their stock at harvest (ticket 26)
 **What:** when the Farmer enters or edits a Crop's stock, its accepted
 Preorders are taken from that stock first, so ordinary Orders can only buy

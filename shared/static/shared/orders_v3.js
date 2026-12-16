@@ -31,8 +31,13 @@
     // wherever one is shown (ticket 13).
     const roadDistance = (item) => (item.distance_km === null || item.distance_km === undefined ? null : `${Number(item.distance_km).toLocaleString("en-US", {maximumFractionDigits: 2})} km by road (${item.route_attribution})`);
 
-    // An Accepted Order must be paid within 24 hours of acceptance.
+    // A Buyer Pickup is paid once the Buyer has collected it (ticket 39).
+    const pickup = (order) => order.fulfilment === "buyer_pickup";
+    const paid = (order) => Boolean(order.payment && order.payment.status === "succeeded");
+
+    // An Accepted Delivery must be paid within 24 hours of acceptance.
     function payBy(order) {
+        if (pickup(order)) return null;
         const accepted = time(order.accepted_at);
         return Number.isNaN(accepted) ? null : new Date(accepted + 24 * HOUR);
     }
@@ -42,9 +47,10 @@
         if (order.status === "proposed") actions.push("withdraw");
         if (order.status === "accepted") {
             const deadline = payBy(order);
-            if (!deadline || now < deadline.getTime()) actions.push("pay");
+            if (!pickup(order) && (!deadline || now < deadline.getTime())) actions.push("pay");
             actions.push("withdraw");
         }
+        if (order.status === "picked_up" && pickup(order) && !paid(order)) actions.push("pay");
         if (order.status === "paid" && order.unchosen_choice_open) actions.push("unchosen");
         if (order.status === "arrived" && order.confirm_by && !order.problem_reported_at && now < time(order.confirm_by)) {
             actions.push("confirm", "report");
@@ -57,16 +63,19 @@
         const actions = [];
         if (order.status === "proposed") actions.push("accept", "decline");
         if (order.status === "paid" && order.fulfilment === "farmer_delivers") actions.push("picked_up");
-        if (order.status === "paid" && order.fulfilment === "buyer_pickup") actions.push("collected");
+        if (["accepted", "paid"].includes(order.status) && pickup(order)) actions.push("collected");
         if (order.status === "picked_up" && order.fulfilment === "farmer_delivers") actions.push("arrived");
         if (order.has_arrival_photo) actions.push("photo");
         return actions;
     }
 
-    // The path an Order takes; a Buyer Pickup has no Arrived step.
+    // The path an Order takes. A Buyer Pickup has no Arrived step, and is
+    // paid at pickup rather than before, unless it was a Delivery the Buyer
+    // switched to collecting after paying (ticket 23).
     function steps(order) {
+        const paidFirst = order.status === "paid" || (order.history || []).some((item) => item.status === "paid");
         const path = ["proposed", "accepted", "paid", "picked_up", "arrived", "completed"]
-            .filter((status) => status !== "arrived" || order.fulfilment !== "buyer_pickup");
+            .filter((status) => !pickup(order) || (status !== "arrived" && (status !== "paid" || paidFirst)));
         if (ENDED.includes(order.status)) {
             const reached = new Set((order.history || []).map((item) => item.status));
             return path.filter((status) => reached.has(status)).map((status) => ({status, label: STATUS[status], state: "done"}))
@@ -87,6 +96,7 @@
         case "proposed":
             return buyer ? "Waiting for the Farmer to accept and set a Pickup Date." : "Accept with a Pickup Date, or decline.";
         case "accepted": {
+            if (pickup(order)) return buyer ? `Collect the produce at the Farm on ${order.pickup_date}. You pay ${peso(order.total)} once you have collected it.` : `The Buyer collects on ${order.pickup_date}. Mark it collected when they come.`;
             const deadline = payBy(order);
             if (deadline && now >= deadline.getTime()) return "The 24 hours to pay have passed; this Order is lapsing.";
             const by = deadline ? ` by ${deadline.toLocaleString()}` : " within 24 hours";
@@ -98,6 +108,7 @@
             if (order.unchosen_choice_open) return "No Mover chose this delivery. Choose a full refund, or collect it yourself and get the Delivery Fee back.";
             return order.mover ? `${order.mover.name} will carry it on ${order.pickup_date}.` : `Waiting for a Mover to choose this delivery (Pickup Date ${order.pickup_date}).`;
         case "picked_up":
+            if (pickup(order)) return buyer ? `You collected it. Pay ${peso(order.total)} to complete the Order.` : "The Buyer collected it. Waiting for their Payment; your Payout follows.";
             return order.fulfilment === "farmer_delivers" && !buyer ? "Mark it arrived with a photo at the business." : "On the way.";
         case "arrived":
             if (order.problem_reported_at) return "A problem was reported. Staff will settle it.";

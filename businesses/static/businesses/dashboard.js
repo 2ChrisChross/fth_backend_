@@ -118,7 +118,7 @@
         const quote = response.data;
         const lines = [`Produce: ${orders.kg(quote.quantity_kg)} × ${orders.peso(quote.agreed_price_per_kg)} = ${orders.peso(quote.produce_total)}`];
         if (quote.fulfilment !== "buyer_pickup") lines.push(`Delivery Fee: ${orders.peso(quote.delivery_fee)} (${quote.distance_km} km by road, ${quote.route_attribution})`);
-        lines.push(`Total to pay once accepted: ${orders.peso(quote.total)}`);
+        lines.push(`Total to pay ${quote.fulfilment === "buyer_pickup" ? "once you have collected it" : "once accepted"}: ${orders.peso(quote.total)}`);
         quoteBox.replaceChildren(...lines.flatMap((line, index) => (index ? [document.createElement("br"), line] : [line])));
     }
     orderForm.addEventListener("input", () => { clearTimeout(quoteTimer); quoteTimer = setTimeout(() => refreshQuote().catch(showError), 400); });
@@ -253,7 +253,7 @@
         const result = params.get("payment"); const orderId = params.get("order");
         if (!result || !orderId) return;
         history.replaceState(null, "", `${location.pathname}#orders`);
-        if (result === "success") showInfo(`Thank you. Order #${orderId} shows as Paid as soon as GCash confirms the payment.`);
+        if (result === "success") showInfo(`Thank you. Order #${orderId} is updated as soon as GCash confirms the payment.`);
         else showError(new Error(`The payment for Order #${orderId} did not go through. You can try again from the Order.`));
     }
 

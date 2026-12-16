@@ -1159,3 +1159,31 @@ Six tests for rules that had none. All pass on the existing code; no app code ch
 - `movers/test_trips_v3.py` `test_chosen_deliveries_from_different_orders_share_a_trip`: a v3 Trip carries the credit.
 - `movers/test_web.py` `test_dashboard_loads_the_road_distance_credit_before_its_script`.
 - `shared/test_orders_v3.js` "a road distance always credits OpenStreetMap": the text, and `null` with no distance.
+
+---
+
+## Ticket 39: A Buyer Pickup is paid for at pickup
+
+**Behaviour:** the first slice of paying on receipt (ADR 0005), for **Buyer Pickup** Orders only. Delivered Orders (Mover or Farmer) still pay first until ticket 40.
+- **Accepting** a Buyer Pickup asks for nothing. The Buyer's `order.accepted` says they pay once they have collected it, and the 24-hour unpaid lapse skips Buyer Pickups.
+- **`POST /api/farmers/v3/orders/<id>/picked-up/`** on an **Accepted** Buyer Pickup: → **Picked Up** with no Payment. It sets `picked_up_at` and the new `payment_requested_at`, and notifies the Buyer (`order.payment_requested`) of the amount: the produce total, never a Delivery Fee (`payment_total()` leaves it out for any Buyer Pickup). Marking it again: 409.
+- **`POST /api/businesses/v3/orders/<id>/pay/`**: a Buyer Pickup can be paid only while Picked Up (409 before). The same one-pending-Payment rule as ticket 17.
+- **The Payment clears** (webhook): `mark_paid()` makes a Picked Up Buyer Pickup **Completed** exactly once (role `system`, note `Paid: Payment fth-order-…`, `order.completed` to Buyer and Farmer), and the Farmer's Payout is scheduled once, in the same transaction. A repeat confirmation is `duplicate` / `already`. Money for a Buyer Pickup that isn't Picked Up is flagged `needs_refund`, as before.
+- **Preorder Buyer Pickups** pay the Farmer at once: `schedule_farmer_payout()` holds a Preorder's Payout for Ready for Delivery only when the Order was paid first (status Paid).
+- **Already-Paid Buyer Pickups** (a Delivery switched to Buyer Pickup, ticket 23) still go Paid → Picked Up → Completed in the one `picked-up/` call.
+- **Portals** (`shared/orders_v3.js`): the Buyer sees **Pay** on a Picked Up Buyer Pickup until the Payment succeeds, and none on an Accepted one; the Farmer sees "Buyer collected it" on an Accepted Buyer Pickup (it counts as "needs you"). The steps leave out Paid for a Buyer Pickup unless it was paid first, and the next-step text says when to pay. The Buyer's quote says "Total to pay once you have collected it" for Buyer Pickup.
+
+**Migrations:** `businesses/migrations/0019_payment_requested.py` adds `ORDER_TERMS.payment_requested_at` (nullable). Ticket 40 sets it at Arrived and ticket 43 can time the payment window from it.
+
+**Files:**
+- `businesses/order_flow.py`: `accept` (notification text), `check_payable`, `mark_paid`, `payment_total`, `lapse_due_orders`, `terms_data` (`payment_requested_at`), module docstring.
+- `businesses/completion.py`: `complete_buyer_pickup` became `collect_buyer_pickup` (Accepted → Picked Up and request the Payment, or the old Paid path).
+- `businesses/models.py`, `farmers/orders_v3.py`, `payments/payouts.py`, `shared/notifications.py` (`ORDER_PAYMENT_REQUESTED`).
+- Portals: `shared/static/shared/orders_v3.js`, `businesses/static/businesses/dashboard.js`, `farmers/static/farmers/orders_web.js`.
+- Docs: API_GUIDE.md, docs/ARCHITECTURE.md (gap 15 narrowed to Deliveries), docs/CHANGELOG.md, farmers/MOBILE_API_CHANGELOG.md.
+
+**Tests:**
+- New `payments/test_pay_at_pickup.py` (6): Picked Up with no Payment requests it (₱350, no fee) and notifies the Buyer, and a second mark is 409; the Buyer pays produce only, and only once Picked Up; a cleared Payment completes the Order and pays the Farmer exactly once, repeats change nothing; an Accepted Buyer Pickup doesn't lapse unpaid; Delivered Orders still pay first (₱579 with the fee, Paid on confirmation); a Preorder Buyer Pickup's Payout goes out without waiting for the Crop stage.
+- `businesses/test_completion.py`: the Buyer Pickup test now covers a Paid Buyer Pickup (switched from a Delivery) completing on `picked-up/`.
+- `movers/test_open_deliveries.py`: the Buyer Pickup in two tests is no longer paid first (it can't be).
+- `shared/test_orders_v3.js`: new test for the Buyer Pickup buttons, steps and next steps; the completed Buyer Pickup steps no longer show Paid.

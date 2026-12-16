@@ -4,6 +4,21 @@ Changes made while building the web farmer portal. Most V1 endpoints continue
 to work; the legacy one-way messaging endpoints have been removed as noted below.
 Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`.
 
+## A Buyer Pickup is paid at pickup (2026-12-17, ticket 39)
+
+`POST v3/orders/<id>/picked-up/` on a Buyer Pickup (`fulfilment:
+"buyer_pickup"`) now takes an **Accepted** Order: the Buyer no longer pays
+before collecting. It answers `200` with `status: "picked_up"` (not
+`completed`) and sets the new `payment_requested_at`; the Buyer is asked to
+pay. The Order turns `completed` by itself once the Buyer's Payment clears,
+and your Payout follows. Show "Buyer collected it" on Accepted Buyer Pickups,
+and "Waiting for the Buyer's Payment" on Picked Up ones. A Buyer Pickup
+already `paid` (a Delivery switched to Buyer Pickup) still completes in this
+call, as before. Marking it twice answers `409` `"Only an Accepted Buyer
+Pickup can be marked Picked Up."`. Every v3 Order object adds
+`payment_requested_at` (`null` until the Payment is requested). Delivered
+Orders are unchanged for now.
+
 ## Entering stock takes accepted Preorders first (2026-12-17)
 
 `PATCH listings/<id>/` with `available_stock_kg` on a Crop with accepted

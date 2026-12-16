@@ -44,7 +44,7 @@ test("the Farmer marks only the Orders they carry", () => {
 test("steps follow the Order, without Arrived for a Buyer Pickup", () => {
     const states = (fields) => plain(orders.steps(order(fields))).map((step) => `${step.status}:${step.state}`);
     assert.deepEqual(states({status: "paid"}), ["proposed:done", "accepted:done", "paid:current", "picked_up:todo", "arrived:todo", "completed:todo"]);
-    assert.deepEqual(states({status: "completed", fulfilment: "buyer_pickup"}), ["proposed:done", "accepted:done", "paid:done", "picked_up:done", "completed:done"]);
+    assert.deepEqual(states({status: "completed", fulfilment: "buyer_pickup"}), ["proposed:done", "accepted:done", "picked_up:done", "completed:done"]);
     const history = [{status: "proposed"}, {status: "accepted"}, {status: "lapsed"}];
     assert.deepEqual(states({status: "lapsed", history}), ["proposed:done", "accepted:done", "lapsed:ended"]);
 });
@@ -63,4 +63,21 @@ test("a road distance always credits OpenStreetMap", () => {
     assert.equal(orders.roadDistance({distance_km: "12.40", route_attribution: credit}), "12.4 km by road (© OpenStreetMap contributors)");
     assert.equal(orders.roadDistance({distance_km: null, route_attribution: null}), null);
     assert.equal(orders.roadDistance({route_attribution: credit}), null);
+});
+
+test("a Buyer Pickup is paid once it is picked up, not on acceptance (ticket 39)", () => {
+    const pickup = (fields) => order({fulfilment: "buyer_pickup", ...fields});
+    assert.deepEqual(plain(orders.buyerActions(pickup({status: "accepted", accepted_at: at(-1)}), NOW)), ["withdraw"]);
+    assert.deepEqual(plain(orders.buyerActions(pickup({status: "picked_up", payment_requested_at: at(-1)}), NOW)), ["pay"]);
+    assert.deepEqual(plain(orders.buyerActions(pickup({status: "picked_up", payment: {status: "pending"}}), NOW)), ["pay"]);
+    assert.deepEqual(plain(orders.buyerActions(pickup({status: "picked_up", payment: {status: "succeeded"}}), NOW)), []);
+    assert.deepEqual(plain(orders.farmerActions(pickup({status: "accepted"}))), ["collected"]);
+    assert.deepEqual(plain(orders.farmerActions(pickup({status: "picked_up"}))), []);
+    assert.match(orders.nextStep(pickup({status: "accepted", pickup_date: "2026-12-20", total: "350.00"}), "buyer", NOW), /^Collect the produce at the Farm on 2026-12-20\. You pay ₱350\.00 once you have collected it\.$/);
+    assert.equal(orders.nextStep(pickup({status: "picked_up", total: "350.00"}), "buyer", NOW), "You collected it. Pay ₱350.00 to complete the Order.");
+    assert.equal(orders.nextStep(pickup({status: "picked_up"}), "farmer", NOW), "The Buyer collected it. Waiting for their Payment; your Payout follows.");
+    const states = (fields) => plain(orders.steps(pickup(fields))).map((step) => `${step.status}:${step.state}`);
+    assert.deepEqual(states({status: "picked_up"}), ["proposed:done", "accepted:done", "picked_up:current", "completed:todo"]);
+    // A Delivery switched to Buyer Pickup after paying first still shows Paid.
+    assert.deepEqual(states({status: "paid"}), ["proposed:done", "accepted:done", "paid:current", "picked_up:todo", "completed:todo"]);
 });

@@ -156,6 +156,9 @@ class OrderTerms(models.Model):
     picked_up_at = models.DateTimeField(null=True, blank=True)
     arrived_at = models.DateTimeField(null=True, blank=True)
     arrival_photo_key = models.CharField(max_length=255, blank=True)
+    # When the Buyer was asked to pay, once the produce reached them (ADR
+    # 0005): a Buyer Pickup at Picked Up (ticket 39).
+    payment_requested_at = models.DateTimeField(null=True, blank=True)
     # Completion (ticket 22): the Buyer confirms, reports a problem, or says
     # nothing for 24 hours after arrival.
     completed_at = models.DateTimeField(null=True, blank=True)

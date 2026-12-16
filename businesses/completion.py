@@ -3,9 +3,9 @@
 An Arrived Order becomes Completed when the Buyer confirms it, or by itself 24
 hours after arrival if the Buyer reported no problem. A reported problem stops
 the clock: the Order waits on the Staff dashboard until Staff complete it (or,
-from ticket 24, cancel it). A Buyer Pickup completes when the Farmer marks it
-Picked Up. On Completed, the Delivery Fee Payout goes to whoever carried the
-Order: the Mover, or the Farmer.
+from ticket 24, cancel it). A Buyer Pickup completes when its Payment clears
+after the Farmer marks it Picked Up (ticket 39). On Completed, the Delivery
+Fee Payout goes to whoever carried the Order: the Mover, or the Farmer.
 """
 
 from django.db import transaction
@@ -24,6 +24,7 @@ from .order_flow import (
     crop_label,
     locked_terms,
     mark_picked_up,
+    payment_total,
     record,
 )
 
@@ -106,16 +107,38 @@ def report_problem(buyer, order_id, note):
 
 
 @transaction.atomic
-def complete_buyer_pickup(farmer, order_id):
-    """The Buyer collected a Buyer Pickup Order: Paid -> Picked Up -> Completed."""
-    terms = mark_picked_up(
-        order_id,
-        farmer,
-        Role.FARMER,
-        farmer=farmer,
-        fulfilment=Fulfilment.BUYER_PICKUP,
+def collect_buyer_pickup(farmer, order_id):
+    """The Buyer collected a Buyer Pickup Order, as the Farmer marks it.
+
+    Paid on receipt (ticket 39, ADR 0005): an Accepted Order becomes Picked
+    Up and its Payment is requested; it completes when the Payment clears.
+    An Order already Paid (a Delivery the Buyer switched to collecting,
+    ticket 23) goes Paid -> Picked Up -> Completed at once.
+    """
+    terms = locked_terms(order_id, farmer=farmer, fulfilment=Fulfilment.BUYER_PICKUP)
+    if terms.status == Status.PAID:
+        terms = mark_picked_up(
+            order_id,
+            farmer,
+            Role.FARMER,
+            farmer=farmer,
+            fulfilment=Fulfilment.BUYER_PICKUP,
+        )
+        return complete(terms, farmer, Role.FARMER, "Collected by the Buyer")
+    if terms.status != Status.ACCEPTED:
+        raise OrderFlowError("Only an Accepted Buyer Pickup can be marked Picked Up.")
+    record(terms, Status.PICKED_UP, farmer, Role.FARMER, "Collected by the Buyer")
+    terms.picked_up_at = terms.payment_requested_at = timezone.now()
+    terms.save(update_fields=["status", "picked_up_at", "payment_requested_at"])
+    _notify(
+        terms.order.buyer,
+        Kind.ORDER_PAYMENT_REQUESTED,
+        f"Pay for Order #{terms.order_id}",
+        f"You collected {terms.quantity_kg} kg of {crop_label(terms)}. "
+        f"Pay ₱{payment_total(terms)} with GCash from your Orders.",
+        terms,
     )
-    return complete(terms, farmer, Role.FARMER, "Collected by the Buyer")
+    return terms
 
 
 @transaction.atomic
