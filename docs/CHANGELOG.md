@@ -27,6 +27,22 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-17 — Tickets 37 and 44 together
+**What:** after merging ticket 44 onto ticket 37:
+- `ORDER_PROBLEM_SETTLED_BY_STAFF` adds `caused_by: "staff"`, like ticket
+  37's Order and Payment entries.
+- The `_notify` alias ticket 38 kept in `businesses/order_flow.py` is gone;
+  `completion.py` and `problems.py` call `notify_order`.
+- `completion.who_carried` finds the Mover through `Delivery.objects.active()`
+  (same rows as before).
+**Why:** one audit shape for Staff actions on an Order; finish ticket 38's
+tidy-up.
+**Migrations:** none.
+**API impact:** none.
+**Config/ops:** none.
+**Files:** `businesses/problems.py`, `businesses/completion.py`,
+`businesses/order_flow.py`, `businesses/test_problem_settlement.py`.
+
 ### 2026-12-17 — A problem at arrival is settled by Staff (ticket 44)
 **What:** reworks ticket 22's problem report.
 - `POST /api/businesses/v3/orders/<id>/report-problem/` takes `kind`

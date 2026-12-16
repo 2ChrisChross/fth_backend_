@@ -24,14 +24,15 @@ from shared.notifications import Kind
 
 from .completion import complete, who_carried
 from .models import OrderStatusChange, OrderTerms
+from .order_audit import BY_STAFF
 from .order_flow import (
     OrderFlowError,
-    _notify,
     awaiting_status,
     crop_label,
     full_total,
     locked_terms,
     money,
+    notify_order,
     pay_by,
     problem_open,
     produce_total,
@@ -84,7 +85,7 @@ def report_problem(buyer, order_id, kind, note):
     if carried_by is not None and carried_by.pk != terms.farmer_id:
         recipients.append(carried_by)
     for user in recipients:
-        _notify(user, Kind.ORDER_PROBLEM, title, body, terms)
+        notify_order(user, Kind.ORDER_PROBLEM, title, body, terms)
     return terms
 
 
@@ -145,6 +146,7 @@ def settle_problem(
             "amount": str(amount),
             "farmer_shortfall": str(farmer_shortfall),
             "delivery_fee_shortfall": str(fee_shortfall),
+            "caused_by": BY_STAFF,
             "note": note,
         },
         request=request,
@@ -195,7 +197,7 @@ def _tell_settled(terms, full):
             f"Farm to Home settled the problem you reported with your {produce}: "
             "you pay nothing, and the Order is completed."
         )
-    _notify(terms.order.buyer, Kind.ORDER_PROBLEM_SETTLED, title, to_buyer, terms)
+    notify_order(terms.order.buyer, Kind.ORDER_PROBLEM_SETTLED, title, to_buyer, terms)
     lines = {}
     farmer_payout = produce_total(terms) - terms.farmer_shortfall
     lines[terms.farmer] = [
@@ -223,4 +225,4 @@ def _tell_settled(terms, full):
                 "Farm to Home settled the problem the Buyer reported: the Buyer "
                 "pays nothing, so no Payout is made for this Order."
             )
-        _notify(user, Kind.ORDER_PROBLEM_SETTLED, title, body, terms)
+        notify_order(user, Kind.ORDER_PROBLEM_SETTLED, title, body, terms)

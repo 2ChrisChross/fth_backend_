@@ -21,9 +21,9 @@ from shared.notifications import Kind
 from .models import OrderStatusChange, OrderTerms
 from .order_flow import (
     OrderFlowError,
-    _notify,
     crop_label,
     locked_terms,
+    notify_order,
     payment_total,
     record,
 )
@@ -39,8 +39,9 @@ def who_carried(terms):
         return terms.farmer
     if terms.fulfilment == Fulfilment.MOVER:
         delivery = (
-            Delivery.objects.select_related("mover__user")
-            .filter(order_id=terms.order_id, released_at__isnull=True)
+            Delivery.objects.active()
+            .select_related("mover__user")
+            .filter(order_id=terms.order_id)
             .first()
         )
         return delivery.mover.user if delivery else None
@@ -63,7 +64,7 @@ def complete(terms, by, role, note="", paid=True):
     if carried_by is not None and carried_by.pk != terms.farmer_id:
         recipients.append(carried_by)
     for user in recipients:
-        _notify(user, Kind.ORDER_COMPLETED, title, body, terms)
+        notify_order(user, Kind.ORDER_COMPLETED, title, body, terms)
     return terms
 
 
@@ -80,7 +81,7 @@ def collect_buyer_pickup(farmer, order_id):
     record(terms, Status.PICKED_UP, farmer, Role.FARMER, "Collected by the Buyer")
     terms.picked_up_at = terms.payment_requested_at = timezone.now()
     terms.save(update_fields=["status", "picked_up_at", "payment_requested_at"])
-    _notify(
+    notify_order(
         terms.order.buyer,
         Kind.ORDER_PAYMENT_REQUESTED,
         f"Pay for Order #{terms.order_id}",

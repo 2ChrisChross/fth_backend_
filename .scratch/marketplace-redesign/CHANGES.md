@@ -1513,3 +1513,10 @@ Six tests for rules that had none. All pass on the existing code; no app code ch
 - New `businesses/test_problem_settlement.py` (9): reporting stops the window (no reminder, Strike or overdue at 30 hours; `pay/` 409; one report); what can be reported and when (not before the Payment request, bad kind or empty note 400, another Buyer 404, not after 24 hours, a collected Buyer Pickup can); Staff settle ₱479 of ₱579 with ₱60 on the Farmer (audit with amounts, Buyer/Farmer/Mover told, `total` 479, Payment 479, Payouts ₱290 + ₱189); settling restarts the 24 hours (fresh `pay_by`, a second reminder, then overdue with the settled amount); settling at nothing completes with no Payment or Payouts; splits must add up and settle once (six refusals, none audited); a Buyer Pickup's shortfall falls on the Farmer; a Payment started before the report: report refused while it is in progress, a new Payment for the settled amount, the old one clearing is flagged and completes nothing; an old Payment clearing before the Buyer pays again is flagged and the Buyer can still pay.
 - `businesses/test_completion.py`: reports send `kind`; Staff settle at nothing instead of Complete order (audit `ORDER_PROBLEM_SETTLED_BY_STAFF`); the 24 hours count from the Payment request. `businesses/test_cancellation.py`: report sends `kind`. `dashboard/test_marketplace_order_pages.py`: no Settle form on an Order without a problem.
 - `shared/test_orders_v3.js`: new test for a reported and settled problem (actions, next steps, `problemText`, `settledText`, a Buyer Pickup); Report from the Payment request; a collected Buyer Pickup can report.
+
+## Tickets 37 and 44 together (after merging 44)
+
+- `settle_problem`'s `ORDER_PROBLEM_SETTLED_BY_STAFF` entry adds `caused_by: "staff"` (`order_audit.BY_STAFF`), like ticket 37's entries.
+- `businesses/order_flow.py`'s `_notify` alias (kept by ticket 38 for 37 and 44) removed; `completion.py` and `problems.py` call `notify_order`.
+- `completion.who_carried` uses `Delivery.objects.active()`.
+- **Migrations:** none. **Tests:** `businesses/test_problem_settlement.py` expects `caused_by` in the settlement entry.

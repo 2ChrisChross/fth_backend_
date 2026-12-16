@@ -169,11 +169,6 @@ def notify_order(user, kind, title, body, terms):
     notify(user, kind, title, body, {"order_id": terms.order_id, "version": 3})
 
 
-# The old private name, for code written before ticket 38 (completion.py, and
-# tickets 37 and 44 in flight). Use notify_order.
-_notify = notify_order
-
-
 def fingerprint(listing_id, quantity_kg, agreed_price_per_kg, delivery_choice):
     payload = {
         "listing_id": listing_id,

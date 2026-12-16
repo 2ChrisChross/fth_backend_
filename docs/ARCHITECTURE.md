@@ -993,7 +993,8 @@ Order's page (`payments.service.mark_sorted`, locked, audited
   stops (`pay/` answers 409, no reminder, no overdue Strike) and the Farmer
   and whoever carried it get `order.problem`. Staff settle it on Marketplace
   Orders or the Order page (`settle_problem()`, audited
-  `ORDER_PROBLEM_SETTLED_BY_STAFF` with the amounts): what the Buyer owes,
+  `ORDER_PROBLEM_SETTLED_BY_STAFF` with the amounts and
+  `caused_by: "staff"`, as ticket 37's entries): what the Buyer owes,
   from the full amount to nothing, and how much of the shortfall the
   Farmer's Payout bears; the Delivery Fee Payout bears the rest (at most the
   fee; all of it falls on the Farmer for a Buyer Pickup). Amounts round
@@ -1057,7 +1058,8 @@ the Mover Manager's `Mover` (table `MOVERS`).
 "Carrier" only ever means a Driver with a Vehicle (`lock_carrier`,
 `CarrierBusy`). The party paid the Delivery Fee (the Mover, or the Farmer) is
 "whoever carried the Order": `who_carried(terms)` in
-[businesses/completion.py](../businesses/completion.py), and the `carried_by`
+[businesses/completion.py](../businesses/completion.py) (the Mover of the
+Order's active Delivery, `Delivery.objects.active()`), and the `carried_by`
 argument of `schedule_delivery_fee_payout`. A Mover **chooses** an Open
 Delivery: `choose()`, `Delivery.chosen_by` / `chosen_at`, `delivery.chosen`;
 one no Mover has chosen is **unchosen** (`unchosen_alerted_at`,

@@ -219,6 +219,7 @@ class ProblemSettlementTests(TripsV3TestBase):
                 "amount": "479.00",
                 "farmer_shortfall": "60.00",
                 "delivery_fee_shortfall": "40.00",
+                "caused_by": "staff",
                 "note": "Crushed in transit",
             },
         )
