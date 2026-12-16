@@ -20,6 +20,23 @@ ended ("Unpaid"); no Payout is made for it. You get the new notification kind
 `order.unpaid` (`{"order_id", "version": 3}`), as does the Mover who carried
 it. No request changes.
 
+## Uncollected Buyer Pickups lapse; the unchosen choice is `cancel` (2026-12-17, ticket 45)
+
+A Buyer Pickup the Buyer hasn't collected within 3 days after its Pickup Date
+now becomes `lapsed` (history `by: "system"`, note `"Not collected within 3
+days after the Pickup Date"`). Its stock goes back to your Crop, and you and
+the Buyer get `order.lapsed` (sent again for the first time since ticket 40).
+Show "Lapsed: not collected" on such Orders; after it lapses `picked-up/`
+returns 409. Nothing was paid, so no Payout is affected.
+
+**Buyer apps** (`/api/businesses/`): `POST v3/orders/<id>/unchosen-choice/`
+takes `{"choice": "cancel"}` instead of `"refund"` (`"refund"` is now `400`).
+Cancelling is free, with no Strike. A lapsed Buyer Pickup gives the Buyer a
+Strike; tell Buyers on an Accepted Buyer Pickup to collect it by 3 days after
+the Pickup Date.
+
+**App change:** Buyer apps send `"cancel"`. Nothing changes shape.
+
 ## A Buyer's record on Orders and Open Deliveries (2026-12-17, ticket 48)
 
 Every v3 Order you get from `v3/orders/…` adds `buyer_record`:

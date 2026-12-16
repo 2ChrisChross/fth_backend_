@@ -1,84 +1,72 @@
-"""Cancelling an Accepted v3 Order, or one on its way (tickets 23-24).
+"""Cancelling a v3 Order before it is Completed (tickets 23, 24 and 46).
 
-Once accepted, only Staff cancel an Order (at the Buyer's or Farmer's
-request), except that the Buyer of an Open Delivery nobody chose by its
-Pickup Date may cancel it. Since ticket 40 nothing is paid before arrival, so
-most cancellations have nothing to refund (ticket 46 reworks this); for an
-Order with a Payment, the refund follows the agreed rules:
+Staff cancel an Order at the Buyer's or the Farmer's request. (The Buyer of
+an Open Delivery nobody chose by its Pickup Date cancels it themselves in
+``movers.releases``, ticket 45.)
+Buyers pay on receipt (ADR 0005), and paying completes the Order, so nothing
+has been paid for an Order that can still be cancelled: cancelling moves no
+money. No refund is made, nothing is recorded against the Farmer's future
+Payouts, and whoever already carried the Order earns nothing for it.
 
-- The Farmer can't supply (or no Mover came): the Buyer gets everything back.
-  What the Farmer was already paid becomes an amount owed, taken out of their
-  next Payouts; a Payout not yet sent is simply cancelled.
-- The Buyer changed their mind: only the Delivery Fee comes back, and only if
-  nobody has picked the produce up yet. The Farmer keeps their Payout.
-
-Stock held for the Order is returned when it is cancelled before pickup. A
-Mover's Delivery is released, and any Trip it was on moves on without it.
+- Staff decide whether the cancellation gives the Buyer a Strike.
+- Cancelling is refused while the Buyer's Payment is in progress at the
+  gateway; it waits until the Payment clears (which completes the Order) or
+  fails.
+- Stock held for the Order is returned when it is cancelled before pickup. A
+  Mover's Delivery is released, and any Trip it was on moves on without it.
+- The Buyer, the Farmer and any Mover are told.
 """
-
-from decimal import Decimal
 
 from django.db import transaction
 from django.utils import timezone
 
 from movers.models import Delivery
 from movers.trip_progress import leave_trip
-from payments.models import OwedAmount, Payout
-from payments.refunds import paid_payment, request_refund
+from payments.models import Payment
 from shared.audit import log_staff_audit_change
 from shared.notifications import Kind
 
-from .models import OrderStatusChange, OrderTerms
+from .models import BuyerStrike, OrderStatusChange, OrderTerms
 from .order_flow import OrderFlowError, _notify, crop_label, locked_terms, record
 from .order_flow import release_stock as return_stock
+from .strikes import strike_buyer
 
 Status = OrderTerms.Status
 Role = OrderStatusChange.Role
-CANCELLABLE = (Status.ACCEPTED, Status.PICKED_UP, Status.ARRIVED)
+CANCELLABLE = (Status.PROPOSED, Status.ACCEPTED, Status.PICKED_UP, Status.ARRIVED)
+# Before pickup the stock is still the Farmer's to sell again.
+BEFORE_PICKUP = (Status.PROPOSED, Status.ACCEPTED)
 
 
 class Requester:
-    FARMER = "farmer"  # The Farmer can't supply.
-    BUYER = "buyer"  # The Buyer changed their mind.
-    UNCHOSEN = "unchosen"  # No Mover chose the Delivery (ticket 23).
+    FARMER = "farmer"
+    BUYER = "buyer"
     CHOICES = (
-        (FARMER, "The Farmer can't supply"),
-        (BUYER, "The Buyer changed their mind"),
+        (FARMER, "The Farmer asked"),
+        (BUYER, "The Buyer asked"),
     )
 
 
-def refund_amount(terms, requested_by, payment):
-    if requested_by == Requester.BUYER:
-        # Before pickup (only an Order paid first under the old flow has a
-        # Payment then; tickets 46-47 remove refunds).
-        if terms.status == Status.ACCEPTED:
-            return terms.delivery_fee
-        return Decimal("0")
-    return payment.amount if payment else Decimal("0")
-
-
-def settle_farmer_payout(terms):
-    """The Farmer gives their share back: cancel it if unsent, else owe it."""
-    payout = (
-        Payout.objects.select_for_update()
-        .filter(order_id=terms.order_id, kind=Payout.Kind.FARMER)
-        .first()
-    )
-    if payout is None:
-        return
-    out = (Payout.Status.SENDING, Payout.Status.SENT, Payout.Status.SUCCEEDED)
-    if payout.status in out:
-        owed = payout.amount + payout.deducted
-    else:
-        # Not paid out: cancel it. Any amount owed it already settled (a
-        # failed attempt) was never really collected, so it is owed again.
-        owed = payout.deducted
-        payout.status = Payout.Status.CANCELLED
-        payout.save(update_fields=["status", "updated_at"])
-    if owed > 0:
-        OwedAmount.objects.create(
-            user_id=payout.recipient_id, order_id=terms.order_id, amount=owed
+def check_no_payment_in_progress(order_id):
+    """Refuse while the Buyer's Payment is at the gateway: it may still clear,
+    which completes the Order, and cancelling must move no money."""
+    if Payment.objects.filter(
+        order_id=order_id, status=Payment.Status.PENDING
+    ).exists():
+        raise OrderFlowError(
+            "The Buyer's Payment is in progress at the gateway. Cancel once it "
+            "has failed; if it clears, the Order is Completed."
         )
+
+
+def flag_cleared_payments(order_id):
+    """A cleared Payment on a cancellable Order exists only from the old
+    pay-first flow (ticket 41 left such Orders Accepted). Cancelling still
+    moves no money: the Payment is flagged for Staff to sort out by hand, like
+    one that clears on a closed Order (ADR 0005)."""
+    Payment.objects.filter(
+        order_id=order_id, status=Payment.Status.SUCCEEDED, needs_refund=False
+    ).update(needs_refund=True)
 
 
 def release_delivery(terms):
@@ -106,32 +94,27 @@ def cancel(
     role=Role.STAFF,
     staff_user=None,
     request=None,
+    strike=False,
     **filters,
 ):
-    """Cancel an Accepted, Picked Up or Arrived Order and refund per the
-    rules. Returns (terms, refund or None)."""
+    """Cancel an Order that is not yet Completed. Moves no money. With
+    ``strike``, the Buyer gets a Strike recorded by ``staff_user``. Returns
+    (terms, the Buyer's Strike or None)."""
     terms = locked_terms(order_id, **filters)
     if terms.status not in CANCELLABLE:
-        raise OrderFlowError(
-            "Only an Accepted, Picked Up or Arrived Order can be cancelled."
-        )
-    payment = paid_payment(order_id)
-    amount = refund_amount(terms, requested_by, payment)
+        raise OrderFlowError("Only an Order not yet Completed can be cancelled.")
+    check_no_payment_in_progress(order_id)
+    flag_cleared_payments(order_id)
     before = terms.status
-    if before == Status.ACCEPTED:
+    if before in BEFORE_PICKUP:
         return_stock(terms)
-    if requested_by != Requester.BUYER:
-        settle_farmer_payout(terms)
     mover_user = release_delivery(terms)
     record(terms, Status.CANCELLED, by, role, note)
     terms.save(update_fields=["status", "stock_held"])
-    refund = None
-    if payment and amount > 0:
-        refund = request_refund(
-            payment,
-            amount,
-            f"Order #{order_id} cancelled: {note}",
-            staff_user=staff_user,
+    buyer_strike = None
+    if strike:
+        buyer_strike = strike_buyer(
+            terms, BuyerStrike.Reason.STAFF_CANCELLATION, note, staff_user=staff_user
         )
     if staff_user is not None:
         log_staff_audit_change(
@@ -144,32 +127,21 @@ def cancel(
             new_values={
                 "status": Status.CANCELLED,
                 "requested_by": requested_by,
-                "refund": str(amount),
+                "strike": buyer_strike is not None,
                 "note": note,
             },
             request=request,
         )
     title = f"Order #{order_id} cancelled"
     body = f"The order of {terms.quantity_kg} kg of {crop_label(terms)} was cancelled."
-    if refund:
-        buyer_body = body + f" ₱{amount} will be refunded to your GCash."
-    elif payment:
-        buyer_body = body + " No refund is due under the cancellation rules."
-    else:
-        buyer_body = body + " Nothing was paid, so nothing is owed."
+    buyer_body = body + " Nothing was paid, so nothing is owed."
+    if buyer_strike is not None:
+        buyer_body += " Staff recorded a Strike against you for this cancellation."
     _notify(terms.order.buyer, Kind.ORDER_CANCELLED, title, buyer_body, terms)
-    farmer_body = body
-    if requested_by != Requester.BUYER and payment:
-        farmer_body += (
-            " Any Payout you received for it will be taken out of your next Payouts."
-        )
-    _notify(terms.farmer, Kind.ORDER_CANCELLED, title, farmer_body, terms)
+    _notify(terms.farmer, Kind.ORDER_CANCELLED, title, body, terms)
     if mover_user is not None:
-        _notify(
-            mover_user,
-            Kind.ORDER_CANCELLED,
-            title,
-            body + " You no longer carry it.",
-            terms,
-        )
-    return terms, refund
+        mover_body = body + " You no longer carry it."
+        if before not in BEFORE_PICKUP:
+            mover_body = body + " You no longer carry it, and no Delivery Fee is paid."
+        _notify(mover_user, Kind.ORDER_CANCELLED, title, mover_body, terms)
+    return terms, buyer_strike

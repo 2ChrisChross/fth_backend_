@@ -25,7 +25,8 @@ flowchart TD
     OPEN -->|"A Mover chooses it"| MOVER_CARRIES["Mover named on the Order:<br/>Message Mover"] --> MOVER_TRIP["Mover picks up, then arrives with a photo"]
     OPEN -->|"Nobody by the Pickup Date"| CHOICE{"Cancel or collect it"}
     CHOICE -->|"I'll collect it"| SWITCH["Becomes Buyer Pickup,<br/>no Delivery Fee"] --> COLLECT
-    CHOICE -->|"Cancel"| CANCELLED(["CANCELLED, nothing was paid"])
+    CHOICE -->|"Cancel"| CANCELLED(["CANCELLED, nothing was paid,<br/>no Strike"])
+    COLLECT -->|"Not collected within 3 days<br/>after the Pickup Date"| LAPSED(["LAPSED: stock returned,<br/>one Buyer Strike"])
 
     FARMER_CARRIES & MOVER_TRIP --> ARRIVED["Order ARRIVED: you are asked to pay<br/>view the arrival photo"]
     ARRIVED --> CHECK{"Received as agreed?"}
@@ -41,4 +42,4 @@ flowchart TD
     OVERDUE -->|"Pay late"| COMPLETED
     OVERDUE -->|"Staff give up"| UNPAID(["UNPAID: nobody is paid"])
 
-    ACCEPTED & ARRIVED -.->|"Staff cancel at your or the Farmer's request"| CANCELLED
+    ACCEPTED & ARRIVED -.->|"Staff cancel at your or the Farmer's request<br/>(no money moves; maybe a Strike)"| CANCELLED

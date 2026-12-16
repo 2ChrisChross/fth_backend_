@@ -30,10 +30,8 @@ flowchart TD
     end
 
     subgraph REFUNDS["Money back to the Buyer"]
-        CANCEL(["Staff cancel an Order paid before pickup<br/>(old flow only; nothing else has been paid)"]) --> RULE{"Why?"}
-        RULE -->|"Farmer can't supply / unchosen"| FULL["Full refund; Farmer Payout cancelled<br/>if unsent, else owed"]
-        RULE -->|"Buyer changed their mind"| PART["Delivery Fee only, and only before pickup"]
-        FULL & PART --> RSEND["Refund sent through Xendit"]
+        CANCEL(["Staff cancel, or Buyer cancels<br/>an unchosen Delivery"]) --> NOMONEY["No refund, nothing owed:<br/>nothing was paid (tickets 45-46)"]
+        LATE(["Payment that came too late"]) --> RSEND["Refund sent through Xendit"]
         RSEND -->|"Confirmed"| RDONE["refund.sent, emailed to the Buyer"]
         RSEND -->|"Failed"| RFAIL["Staff retry"] --> RSEND
     end

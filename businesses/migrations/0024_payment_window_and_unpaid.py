@@ -8,7 +8,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
     dependencies = [
         ("api", "0024_delivery_chosen_kinds"),
-        ("businesses", "0021_remove_paid_status"),
+        ("businesses", "0023_uncollected_pickup_strikes"),
         ("farmers", "0015_who_carries_the_order"),
     ]
 
@@ -37,6 +37,8 @@ class Migration(migrations.Migration):
                         "late_payment",
                         "Did not pay within 24 hours of the Payment request",
                     ),
+                    ("staff_cancellation", "Cancelled by Staff with a Strike"),
+                    ("uncollected_pickup", "Did not collect a Buyer Pickup"),
                 ],
                 max_length=32,
             ),

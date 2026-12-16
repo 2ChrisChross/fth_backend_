@@ -6,8 +6,9 @@
 - Staff record a no-show Strike, which also reopens the Delivery.
 - An Open Delivery nobody has chosen for 48 hours is flagged to Staff.
 - On its Pickup Date, the Buyer of a still-unchosen Delivery is offered
-  cancelling, or switching to Buyer Pickup with no Delivery Fee. Nothing has
-  been paid (ticket 40), so neither refunds anything; ticket 45 reworks this.
+  cancelling (free, no Strike), or switching to Buyer Pickup with no Delivery
+  Fee. Nothing has been paid (ADR 0005), so neither moves any money
+  (ticket 45).
 """
 
 import logging
@@ -20,7 +21,6 @@ from django.db.models import Max, OuterRef, Subquery
 from django.db.models.functions import Coalesce, Greatest
 from django.utils import timezone
 
-from businesses.cancellation import Requester, cancel
 from businesses.models import OrderStatusChange, OrderTerms
 from businesses.order_flow import (
     OrderFlowError,
@@ -28,9 +28,10 @@ from businesses.order_flow import (
     crop_label,
     locked_terms,
     payment_total,
+    record,
+    release_stock,
 )
 from businesses.strikes import is_late
-from payments.refunds import paid_payment, request_refund
 from shared.audit import log_staff_audit_change
 from shared.models import Order
 from shared.notifications import Kind
@@ -43,7 +44,8 @@ logger = logging.getLogger(__name__)
 Status = OrderTerms.Status
 # Staff hear about an Open Delivery nobody has chosen for this long.
 UNCHOSEN_ALERT = timedelta(hours=48)
-REFUND, BUYER_PICKUP = "refund", "buyer_pickup"
+# The Buyer's answers to the Pickup Date offer (unchosen-choice/).
+CANCEL, BUYER_PICKUP = "cancel", "buyer_pickup"
 
 
 def _release(terms, delivery, reason=None, note="", staff_user=None):
@@ -231,7 +233,9 @@ def offer_unchosen_choice(now=None):
 
 @transaction.atomic
 def choose_after_unchosen(buyer, order_id, choice):
-    """The Buyer's answer to the Pickup Date offer."""
+    """The Buyer's answer to the Pickup Date offer (ticket 45). Nothing has
+    been paid (ADR 0005), so neither choice moves any money, and cancelling
+    gives no Strike: it isn't the Buyer's fault that no Mover came."""
     terms = locked_terms(order_id, order__buyer=buyer)
     if (
         terms.status != Status.ACCEPTED
@@ -241,26 +245,45 @@ def choose_after_unchosen(buyer, order_id, choice):
         raise OrderFlowError("This Order has no cancel or Buyer Pickup choice.")
     if is_chosen(order_id):
         raise OrderFlowError("A Mover has since chosen this Delivery.")
-    if choice == REFUND:
-        cancel(
-            order_id,
-            Requester.UNCHOSEN,
-            "No Mover chose the Delivery; the Buyer cancelled it",
-            by=buyer,
-            role=OrderStatusChange.Role.BUYER,
-            order__buyer=buyer,
-        )
-        return
+    if choice == CANCEL:
+        _cancel_unchosen(terms, buyer)
+    else:
+        _switch_to_buyer_pickup(terms, buyer)
+
+
+def _cancel_unchosen(terms, buyer):
+    release_stock(terms)
+    record(
+        terms,
+        Status.CANCELLED,
+        buyer,
+        OrderStatusChange.Role.BUYER,
+        "No Mover chose the Delivery; the Buyer cancelled it",
+    )
+    terms.save(update_fields=["status", "stock_held"])
+    title = f"Order #{terms.order_id} cancelled"
+    body = (
+        f"The order of {terms.quantity_kg} kg of {crop_label(terms)} was "
+        "cancelled because no Mover chose its delivery."
+    )
+    _notify(
+        buyer,
+        Kind.ORDER_CANCELLED,
+        title,
+        body + " Nothing was paid, so nothing is owed.",
+        terms,
+    )
+    _notify(terms.farmer, Kind.ORDER_CANCELLED, title, body, terms)
+
+
+def _switch_to_buyer_pickup(terms, buyer):
     fee = terms.delivery_fee
     terms.fulfilment = OrderTerms.Fulfilment.BUYER_PICKUP
     terms.delivery_fee = 0
     terms.distance_km = None
     terms.save(update_fields=["fulfilment", "delivery_fee", "distance_km"])
-    Order.objects.filter(pk=order_id).update(total_payment=payment_total(terms))
-    payment = paid_payment(order_id)
-    if payment and fee > 0:
-        request_refund(payment, fee, f"Order #{order_id} switched to Buyer Pickup")
-    title = f"Order #{order_id} is now a Buyer Pickup"
+    Order.objects.filter(pk=terms.order_id).update(total_payment=payment_total(terms))
+    title = f"Order #{terms.order_id} is now a Buyer Pickup"
     _notify(
         terms.farmer,
         Kind.DELIVERY_UNCHOSEN,

@@ -111,9 +111,10 @@ V1 has no idempotency key; V2 and v3 take one.
 
 [businesses/order_flow.py](businesses/order_flow.py) holds the v3 Order flow:
 the Buyer proposes at an Agreed Price, the Farmer accepts (holding stock and
-setting the Pickup Date) or declines, the Buyer may withdraw, and unpaid
-Accepted Orders lapse after 24 hours (`process_order_deadlines`, every 15
-minutes). The Buyer pays (Paid), whoever carries it marks Picked Up and Arrived (with
+setting the Pickup Date) or declines, the Buyer may withdraw, and a Buyer
+Pickup not collected within 3 days after its Pickup Date lapses
+([businesses/lapses.py](businesses/lapses.py), run by
+`process_order_deadlines` every 15 minutes). The Buyer pays (Paid), whoever carries it marks Picked Up and Arrived (with
 a photo), and the Buyer confirms or reports a problem; silence completes it
 after 24 hours ([businesses/completion.py](businesses/completion.py)). Staff
 cancel Paid Orders with the refund rules in

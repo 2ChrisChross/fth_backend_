@@ -13,6 +13,7 @@ from django.test import SimpleTestCase, override_settings
 
 from businesses.cancellation import Requester, cancel
 from businesses.models import OrderStatusChange, OrderTerms
+from businesses.order_flow import OrderFlowError
 from movers.test_trips_v3 import TripsV3TestBase
 from payments.gateway import Charge, GatewayError, PaymentsUnavailable, get_gateway
 from payments.models import Payment
@@ -292,11 +293,16 @@ class PaymentFlowTests(TripsV3TestBase):
         # The Buyer can try again with a new charge.
         self.assertEqual(self.pay(order_id).status_code, 201)
 
-    def test_money_arriving_after_a_cancellation_is_flagged_for_refund(self):
+    def test_money_arriving_for_a_closed_order_is_flagged(self):
         order_id = self.arrived_order()
         self.pay(order_id)
         payment = Payment.objects.get(order_id=order_id)
-        cancel(order_id, Requester.FARMER, "Cancelled while the Buyer paid")
+        # Staff can't cancel while the Payment is at the gateway (ticket 46).
+        with self.assertRaisesMessage(OrderFlowError, "in progress at the gateway"):
+            cancel(order_id, Requester.FARMER, "Cancelled while the Buyer paid")
+        self.assertEqual(self.status(order_id), "arrived")
+        # Should the Order be closed some other way, the money is flagged.
+        OrderTerms.objects.filter(order_id=order_id).update(status="cancelled")
         self.assertEqual(self.confirm(payment).data["outcome"], "refund")
         payment.refresh_from_db()
         self.assertTrue(payment.needs_refund)

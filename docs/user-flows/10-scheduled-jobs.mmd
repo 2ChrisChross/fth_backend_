@@ -6,7 +6,8 @@ flowchart TD
     REMIND --> OVERDUE["2. Unpaid 24 hours after the Payment request:<br/>Buyer Strike, no new Orders until paid,<br/>Staff alerted once per Order"]
     OVERDUE --> ALERT["3. Open Deliveries no Mover has chosen for 48 hours:<br/>Staff alerted once (STAFF_ALERT_EMAILS)"]
     ALERT --> OFFER["4. Still not chosen on the Pickup Date:<br/>Buyer offered cancelling or Buyer Pickup"]
-    OFFER --> REF["5. Refunds stuck or interrupted: sent again"]
-    REF --> PAY["6. Payouts ready or interrupted: sent again"]
+    OFFER --> LAPSE["5. Buyer Pickups not collected 3 days after the Pickup Date:<br/>Lapsed, stock returned, one Buyer Strike"]
+    LAPSE --> REF["6. Refunds stuck or interrupted: sent again"]
+    REF --> PAY["7. Payouts ready or interrupted: sent again"]
     PAY --> TICK
     NOTE["Nothing lapses unpaid and nothing completes by itself:<br/>only the Buyer's Payment completes an Order"] -.-> TICK

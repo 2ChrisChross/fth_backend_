@@ -47,9 +47,10 @@
 <form method="post">{% csrf_token %}<input type="hidden" name="order_id" value="{{ terms.order_id }}"><input type="hidden" name="action" value="cancel">
     <label>Who asked <select name="requested_by" required>{% for value, label in requesters %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></label>
     <label>Reason <input name="note" maxlength="255" required></label>
-    <button type="submit" onclick="return confirm('Cancel this Order and refund it under the cancellation rules?')">Cancel order</button>
+    <label><input type="checkbox" name="strike"> Give the Buyer a Strike</label>
+    <button type="submit" onclick="return confirm('Cancel this Order? No money moves.')">Cancel order</button>
 </form>
-<p>Nothing is paid before arrival, so cancelling an unpaid Order moves no money. For an Order paid before pickup (the old flow): the Farmer can't supply means a full refund, and what the Farmer was paid becomes owed; the Buyer changing their mind refunds only the Delivery Fee, and only before pickup.</p>
+<p>Cancelling moves no money: nothing is refunded or owed, and whoever already carried the Order is paid nothing. It is refused while the Buyer's Payment is in progress at the gateway.</p>
 {% endif %}
 {% if not can_complete and not can_close_unpaid and not can_no_show and not can_cancel %}<p>No Staff action is open for an Order in this status.</p>{% endif %}
 

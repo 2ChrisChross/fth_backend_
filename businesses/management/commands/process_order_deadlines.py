@@ -9,6 +9,8 @@ completes by itself: an Order completes only when its Payment clears
    alert Staff, once per Order.
 2. Open Deliveries (ticket 23): alert Staff about those nobody chose for 48
    hours, and on the Pickup Date offer the Buyer cancelling or Buyer Pickup.
+   Uncollected Buyer Pickups (ticket 45): lapse those not Picked Up within 3
+   days after their Pickup Date, with a Strike for the Buyer.
 3. Refunds (tickets 23-24): send pending ones, resend interrupted ones.
 4. Payouts (ticket 19): release Payouts whose recipient has since added a
    Payout number, send anything pending, and resend attempts that were
@@ -20,6 +22,7 @@ re-checked before it changes, and a resent Payout reuses its idempotency key.
 
 from django.core.management.base import BaseCommand
 
+from businesses.lapses import lapse_uncollected_pickups
 from businesses.payment_window import flag_overdue_payments, remind_due_payments
 from movers.releases import alert_unchosen, offer_unchosen_choice
 from payments.payouts import process_payouts
@@ -28,8 +31,9 @@ from payments.refunds import process_refunds
 
 class Command(BaseCommand):
     help = (
-        "Remind and flag unpaid Orders, flag unchosen Open Deliveries, send due "
-        "Payouts and refunds, and run the other v3 Order deadlines."
+        "Remind and flag unpaid Orders, flag unchosen Open Deliveries, lapse "
+        "uncollected Buyer Pickups, send due Payouts and refunds, and run the "
+        "other v3 Order deadlines."
     )
 
     def handle(self, *args, **options):
@@ -45,6 +49,8 @@ class Command(BaseCommand):
             f"Open Deliveries: {alerted} flagged to Staff, {offered} Buyers asked "
             "to cancel or switch to Buyer Pickup."
         )
+        lapsed = lapse_uncollected_pickups()
+        self.stdout.write(f"Uncollected Buyer Pickups: {lapsed} lapsed.")
         refunds = process_refunds()
         self.stdout.write("Refunds: {sent} sent, {resent} resent.".format(**refunds))
         payouts = process_payouts()

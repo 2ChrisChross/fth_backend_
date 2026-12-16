@@ -8,9 +8,11 @@ Reworks ticket 24.
 
 **Status:** ready-for-agent
 
-- [ ] Staff can cancel any Order before Completed, choosing who asked and whether the Buyer gets a Strike.
-- [ ] Cancelling returns held stock (before Picked Up) and frees any Delivery, and notifies the Buyer, the Farmer and any Mover.
-- [ ] No refund and no amount owed is created.
-- [ ] Cancelling is refused while the Order's Payment is in progress at the gateway.
+- [x] Staff can cancel any Order before Completed, choosing who asked and whether the Buyer gets a Strike.
+- [x] Cancelling returns held stock (before Picked Up) and frees any Delivery, and notifies the Buyer, the Farmer and any Mover.
+- [x] No refund and no amount owed is created.
+- [x] Cancelling is refused while the Order's Payment is in progress at the gateway.
 
 ## Comments
+
+- 2026-12-17 (implementer, branch `ticket-46`): done. `cancel()` takes any Order before Completed, moves no money (no refund, no amount owed, no Payout), and is refused while a Payment is `pending`. A cleared Payment (only the old pay-first state) is flagged `needs_refund` for Staff rather than refunded. Staff tick "Give the Buyer a Strike" to record a `staff_cancellation` Strike (migration `businesses.0022`). Refund and amount-owed code is left for ticket 47; its tests now start from a late-Payment refund or a directly recorded amount owed. Proposed Orders are included, reading "any Order before Completed" literally.

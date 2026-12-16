@@ -53,7 +53,7 @@ Buyer Pickup's Picked Up) to pay.
 **Why:** ticket 43 / ADR 0005: with pay on receipt, a Buyer who never pays
 leaves the Farmer and Mover unpaid, so not paying must have consequences and
 Staff need a way to close the Order.
-**Migrations:** `businesses.0022_payment_window_and_unpaid` (two nullable
+**Migrations:** `businesses.0024_payment_window_and_unpaid` (two nullable
 columns, the `unpaid` status and the `late_payment` Strike reason).
 **API impact:** Buyer and Farmer v3 order objects add `pay_by` and
 `payment_overdue_at`; status may be `unpaid`; new notification kinds
@@ -67,6 +67,79 @@ existing `process_order_deadlines` schedule (every 15 minutes).
 `dashboard/marketplace_order_views.py` and their templates,
 `shared/static/shared/orders_v3.js`; tests `payments/test_payment_window.py`,
 `shared/test_orders_v3.js`.
+
+### 2026-12-17 — Orders that never get going (ticket 45)
+**What:**
+- **Unchosen Delivery:** on its Pickup Date the Buyer still chooses between
+  cancelling and Buyer Pickup (ticket 23), and neither moves any money. The
+  cancel choice is now called `cancel` (was `refund`). Cancelling is free and
+  gives no Strike: it isn't the Buyer's fault. It no longer goes through
+  `cancellation.cancel()` (no Payment lookup, no refund, nothing owed);
+  `Requester.UNCHOSEN` is gone. Switching makes it a Buyer Pickup with no
+  Delivery Fee, out of the Open Deliveries, as before.
+- **Uncollected Buyer Pickup:** an Accepted Buyer Pickup not Picked Up within
+  3 days after its Pickup Date becomes **Lapsed** (`process_order_deadlines`,
+  new `businesses/lapses.py`). Its stock goes back to the Crop, the Buyer
+  gets one `uncollected_pickup` Strike, and the Buyer and Farmer get
+  `order.lapsed`. Each Order lapses once, however often the command runs.
+- Portals: the Buyer's next step on an Accepted Buyer Pickup gives the last
+  day to collect it; a Lapsed Order reads "Lapsed: not collected within 3
+  days after the Pickup Date."; the unchosen dialog sends `cancel` and says
+  cancelling gives no Strike.
+**Why:** ticket 45 reworks tickets 10 (Lapsed now means a Buyer Pickup never
+collected) and 23 (no refunds) for pay on receipt (ADR 0005).
+**Migrations:** businesses.0023_uncollected_pickup_strikes (choices only;
+renumbered after ticket 46's `0022_staff_cancellation_strike`).
+**API impact:** `POST /api/businesses/v3/orders/<id>/unchosen-choice/` takes
+`"cancel"` instead of `"refund"` (`"refund"` is 400). v3 Orders can be
+`lapsed` again, with `order.lapsed` sent to Buyer and Farmer. Mobile apps:
+see farmers/MOBILE_API_CHANGELOG.md.
+**Config/ops:** none new; `process_order_deadlines` must still run every 15
+minutes, and now prints "Uncollected Buyer Pickups: N lapsed."
+**Files:** `businesses/lapses.py` (new), `businesses/models.py`,
+`businesses/management/commands/process_order_deadlines.py`,
+`businesses/orders_v3.py`, `businesses/cancellation.py`, `movers/releases.py`,
+`shared/static/shared/orders_v3.js`,
+`businesses/templates/businesses/dashboard.html`; tests
+`businesses/test_lapsed_pickups.py` (new), `movers/test_releases.py`,
+`shared/test_orders_v3.js`, `dashboard/test_marketplace_order_pages.py`.
+
+### 2026-12-17 — Staff cancellations move no money (ticket 46)
+**What:** Staff can cancel any v3 Order before it is Completed (Proposed,
+Accepted, Picked Up or Arrived), at the Buyer's or the Farmer's request, and
+it moves no money.
+- No refund and no amount owed against the Farmer's future Payouts; whoever
+  already carried the Order earns nothing. `cancel()` no longer calls the
+  refund or amount-owed code (`refund_amount` and `settle_farmer_payout` are
+  gone from `businesses/cancellation.py`); the code itself stays until
+  ticket 47.
+- Refused while the Order's Payment is in progress at the gateway
+  (`pending`): "The Buyer's Payment is in progress at the gateway. Cancel
+  once it has failed; if it clears, the Order is Completed." An Order with a
+  cleared Payment (only the old pay-first state, left Accepted by ticket 41)
+  is cancelled without a refund; the Payment is flagged `needs_refund` for
+  Staff.
+- Staff decide whether the Buyer gets a Strike: a **Give the Buyer a Strike**
+  checkbox on Marketplace Orders and on an Order's page records a
+  `staff_cancellation` Buyer Strike with the reason and the Staff member.
+- "Who asked" reads "The Farmer asked" / "The Buyer asked" (values
+  unchanged). The audit `ORDER_CANCELLED_BY_STAFF` records `strike` instead
+  of a refund amount. The Buyer's `order.cancelled` says nothing was paid and
+  whether a Strike was recorded; a Mover who already picked it up is told no
+  Delivery Fee is paid.
+- Stock (before pickup), the freed Delivery and its Trip, and the
+  notifications to Buyer, Farmer and Mover work as before.
+**Why:** ticket 46 / ADR 0005: Buyers pay on receipt and paying completes the
+Order, so a cancellable Order has nothing paid to give back.
+**Migrations:** `businesses.0022_staff_cancellation_strike` (choices only).
+**API impact:** none on the mobile APIs. Dashboard `cancel` POST takes an
+optional `strike`.
+**Config/ops:** none.
+**Files:** `businesses/cancellation.py`, `businesses/models.py`,
+`dashboard/marketplace_orders.py`, both Marketplace Orders templates,
+`businesses/test_cancellation.py`, `payments/tests.py`, docs
+(ARCHITECTURE.md, API_GUIDE.md, dashboard/ADMIN_GUIDE.md, user-flow
+diagrams 03, 04, 06 and 07).
 
 ### 2026-12-17 — A Buyer's record for Farmers and Movers (ticket 48)
 **What:** Farmers and Movers see a Buyer's record before committing: the
