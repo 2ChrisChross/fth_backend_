@@ -1159,3 +1159,21 @@ Six tests for rules that had none. All pass on the existing code; no app code ch
 - `movers/test_trips_v3.py` `test_chosen_deliveries_from_different_orders_share_a_trip`: a v3 Trip carries the credit.
 - `movers/test_web.py` `test_dashboard_loads_the_road_distance_credit_before_its_script`.
 - `shared/test_orders_v3.js` "a road distance always credits OpenStreetMap": the text, and `null` with no distance.
+
+---
+
+## Ticket 36: The mobile API changelog catches up
+
+**Behaviour:** docs only; no code changed. `farmers/MOBILE_API_CHANGELOG.md` now has a dated entry, with what the mobile app must change, for each item the 2026-12-16 review found missing:
+- **Phone number in use (2026-12-15, ticket 03):** V1 `register/` (and `v2/register/`) answer `400 {"phonenumber": ["This phone number is already used by another account."]}`. The same entry notes the lowercase Verification Codes from ticket 01.
+- **Crop Stage (2026-12-15, ticket 07):** `crop_stage` (string or `null`, seven keys) on `listings/<id>/calendar/`, and a schedule edit no longer resets `calendar_status`.
+- **`farmer_delivers` (2026-12-15, ticket 12):** boolean on the listing object, `POST listings/` and `PATCH listings/<id>/`.
+- **New endpoints:** `payout-number/` (2026-12-15, ticket 18), `payouts/` (2026-12-16; Decimal amounts written as JSON numbers, per ticket 27) and the Farmer's v3 Orders (2026-12-15), with a field-by-field type table of the v3 Order object as `terms_data` builds it after ticket 32 (`mover`, `delivery.chosen`, `delivery.unchosen`), and the notification kinds a Farmer now receives.
+- **`/api/movers/` (2026-12-15, ticket 04):** a Mover-app entry says to move to `/api/movers/` and repeats the `driver_id` breaking change on `POST trips/`. The older entries (password change, notifications, Mover V2 registration, pagination, messaging) now name `/api/movers/` or "Mover", so `/api/logistics/` appears only in the deprecation entry's heading and as the `logistics` migration app label.
+- Tidying: the intro now covers every mobile-visible change, the undated 2026-12-17 headings (tickets 27–29, 32) have their date, and the ticket 32 entry moved up to sit with them.
+
+**Migrations:** none.
+
+**Files:** `farmers/MOBILE_API_CHANGELOG.md`; `docs/ARCHITECTURE.md` (what the mobile changelog holds), `docs/CHANGELOG.md`.
+
+**Tests:** none (docs only). The full suite still passes; names and types were checked against `businesses/order_flow.py` (`terms_data`), `payments/my_payouts.py`, `payments/models.py` (`Payout.Status`), `farmers/marketplace.py`, `farmers/crop_stages.py`, `farmers/serializers.py` and `shared/payout_numbers.py`.

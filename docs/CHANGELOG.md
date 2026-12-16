@@ -27,6 +27,27 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-17 — The mobile API changelog catches up (ticket 36, docs only)
+**What:** `farmers/MOBILE_API_CHANGELOG.md` now records the redesign's
+mobile-visible changes, each dated and saying what the app must change:
+- V1 and V2 `register/` answer `400` on `phonenumber` for a number another
+  active Account holds (2026-12-15); Verification Codes may be lowercase.
+- Editing a calendar keeps the reported stage (`calendar_status`); new
+  `crop_stage` on `listings/<id>/calendar/` (2026-12-15).
+- New `farmer_delivers` (boolean) on listings (2026-12-15).
+- New `payout-number/` (2026-12-15), `payouts/` (2026-12-16) and the Farmer's
+  v3 Orders, with the v3 Order object's field names and types after tickets
+  27 and 32.
+- The Mover API is `/api/movers/`; `/api/logistics/` is deprecated. The
+  older entries (password change, notifications, Mover V2 registration,
+  pagination, messaging) now point to `/api/movers/`, so nothing sends clients
+  to the old prefix. Undated 2026-12-17 headings got their date, and the
+  ticket 32 entry moved up with them.
+**Why:** the 2026-12-16 review found the redesign had not updated the mobile
+changelog, which the project rules require for every Farmer API change.
+**Migrations:** none. **API impact:** none (docs only).
+**Files:** `farmers/MOBILE_API_CHANGELOG.md`, `docs/ARCHITECTURE.md`.
+
 ### 2026-12-17 — Preorders take their stock at harvest (ticket 26)
 **What:** when the Farmer enters or edits a Crop's stock, its accepted
 Preorders are taken from that stock first, so ordinary Orders can only buy

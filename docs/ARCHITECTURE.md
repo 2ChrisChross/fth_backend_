@@ -10,7 +10,9 @@
 Related references (more detail, not repeated here):
 [WALKTHROUGH.md](WALKTHROUGH.md) (guided tour and change recipes),
 [API_GUIDE.md](../API_GUIDE.md) (every endpoint: auth, request, response, errors),
-[farmers/MOBILE_API_CHANGELOG.md](../farmers/MOBILE_API_CHANGELOG.md),
+[farmers/MOBILE_API_CHANGELOG.md](../farmers/MOBILE_API_CHANGELOG.md)
+(every API change the mobile apps must know about, dated, with the app change
+needed),
 [dashboard/ADMIN_GUIDE.md](../dashboard/ADMIN_GUIDE.md) (staff operations),
 [CODEBASE_GUIDE.md](../CODEBASE_GUIDE.md) (database review and backlog),
 [GLOSSARY.md](../GLOSSARY.md) (domain terms), [adr/](adr/) (design decisions) and
