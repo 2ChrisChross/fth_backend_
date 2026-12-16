@@ -9,20 +9,18 @@ Money is Decimal, rounded half-up to 0.01, like every other money field
 (ticket 27); DRF's JSON encoder writes it as a number.
 """
 
-from decimal import ROUND_HALF_UP, Decimal
-
 from django.db.models import Sum
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from businesses.order_flow import money
 from farmers.authentication import FarmerJWTAuthentication
 from shared.account_api import MoverAuthentication
 
 from .models import Payout
 
 LIMIT = 200
-CENT = Decimal("0.01")
 # Payouts still on their way to the recipient's GCash number.
 UPCOMING = (
     Payout.Status.NO_NUMBER,
@@ -31,10 +29,6 @@ UPCOMING = (
     Payout.Status.SENT,
     Payout.Status.FAILED,
 )
-
-
-def money(value):
-    return Decimal(value).quantize(CENT, rounding=ROUND_HALF_UP)
 
 
 def payout_data(payout):

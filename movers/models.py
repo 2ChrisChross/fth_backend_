@@ -112,7 +112,9 @@ class Driver(models.Model):
         ]
 
 
-TRIP_IN_PROGRESS = (1, 2)  # Planned, In transit
+# A Trip's trip_status.
+TRIP_PLANNED, TRIP_IN_TRANSIT, TRIP_COMPLETED = 1, 2, 3
+TRIP_IN_PROGRESS = (TRIP_PLANNED, TRIP_IN_TRANSIT)
 
 
 class TripQuerySet(models.QuerySet):
@@ -262,6 +264,12 @@ class MoverDocumentUpload(models.Model):
     )
 
 
+class DeliveryQuerySet(models.QuerySet):
+    def active(self):
+        """Not released: the Mover who chose it still carries it."""
+        return self.filter(released_at__isnull=True)
+
+
 class Delivery(models.Model):
     """An Open Delivery a Mover chose (ticket 20): an Accepted v3 Order
     (ticket 40) that neither the Buyer nor the Farmer carries. One active
@@ -291,6 +299,8 @@ class Delivery(models.Model):
         blank=True,
         related_name="deliveries",
     )
+
+    objects = DeliveryQuerySet.as_manager()
 
     class Meta:
         db_table = "DELIVERIES"

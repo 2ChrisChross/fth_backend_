@@ -22,6 +22,7 @@ from .order_flow import (
     DELIVERY,
     DELIVERY_CHOICES,
     TERMS_RELATED,
+    UNCHOSEN_CHOICES,
     OrderFlowError,
     fulfilment_for,
     is_preorder_listing,
@@ -240,7 +241,7 @@ class OrderV3ReportProblemView(BuyerView):
 
 
 class UnchosenChoiceSerializer(serializers.Serializer):
-    choice = serializers.ChoiceField(choices=("cancel", "buyer_pickup"))
+    choice = serializers.ChoiceField(choices=UNCHOSEN_CHOICES)
 
 
 class OrderV3UnchosenChoiceView(BuyerView):

@@ -18,6 +18,9 @@ from shared.pagination import paginated_response
 from shared.phones import normalize_phone
 from shared.routing import ATTRIBUTION
 
+from .models import TRIP_COMPLETED as COMPLETED
+from .models import TRIP_IN_TRANSIT as IN_TRANSIT
+from .models import TRIP_PLANNED as PLANNED
 from .models import (
     DeliveryAssignment,
     DeliveryTrip,
@@ -26,10 +29,6 @@ from .models import (
     TripManifest,
     Vehicle,
 )
-
-PLANNED = 1
-IN_TRANSIT = 2
-COMPLETED = 3
 
 
 class DriverSerializer(serializers.ModelSerializer):
