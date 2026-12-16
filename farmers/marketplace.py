@@ -541,12 +541,6 @@ class ListingCalendarView(FarmerView):
             serializer.instance = copy_calendar(calendar)
         # A schedule edit keeps the Farmer's reported Crop Stage (ticket 07).
         saved = serializer.save()
-        if "calendar_status" in serializer.validated_data:
-            # Ready for Delivery releases this Crop's Preorder Payouts (ticket 19).
-            from payments.payouts import release_ready_preorders
-
-            crop_id = listing.crop_id
-            transaction.on_commit(lambda: release_ready_preorders(crop_id))
         if listing.calendar_id != saved.pk:
             listing.calendar = saved
             listing.save(update_fields=["calendar"])

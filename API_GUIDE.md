@@ -823,7 +823,7 @@ Lists non-deleted v1/v2 orders whose reservation is for one of the farmer's crop
 #### GET /api/farmers/v3/orders/
 Lists v3 Orders proposed on the Farmer's own Listings, newest first (`-order_id`). See the [v3 Order flow](#orders-v3) for statuses and the Order object.
 - **Auth:** Farmer JWT (Bearer)
-- **Query:** `status` (optional): `proposed`, `accepted`, `paid`, `picked_up`, `arrived`, `completed`, `declined`, `withdrawn`, `lapsed`, `cancelled`. An unknown value returns an empty list. Paginated (opt-in).
+- **Query:** `status` (optional): `proposed`, `accepted`, `picked_up`, `arrived`, `completed`, `declined`, `withdrawn`, `lapsed`, `cancelled`. An unknown value returns an empty list. Paginated (opt-in).
 - **Response:** `200` `[v3 order, ...]` or a paginated envelope.
 - **Errors:** `400` bad pagination; `401`.
 
@@ -859,7 +859,7 @@ under [`/api/movers/v3/deliveries/`](#v3-deliveries-picked-up-arrived-release).
 
 #### POST /api/farmers/v3/orders/{order_id}/picked-up/
 - **Farmer delivers:** Accepted → **Picked Up** (the Farmer set off with the produce), with no Payment needed (ticket 40). The Buyer gets `order.picked_up`.
-- **Buyer Pickup** (paid at pickup, ticket 39): the Buyer collected the produce at the Farm. An **Accepted** Order becomes **Picked Up** with no Payment needed; this **requests the Payment** (produce only, no Delivery Fee): `payment_requested_at` is set and the Buyer gets `order.payment_requested`. The Order becomes **Completed** when the Buyer's Payment clears (Buyer Pickups have no Arrived step). A Buyer Pickup already **Paid** (a Delivery the Buyer switched to collecting, ticket 23) goes Paid → Picked Up → **Completed** in this one call. Either way no Delivery Fee Payout is made.
+- **Buyer Pickup** (paid at pickup, ticket 39): the Buyer collected the produce at the Farm. An **Accepted** Order becomes **Picked Up** with no Payment needed; this **requests the Payment** (produce only, no Delivery Fee): `payment_requested_at` is set and the Buyer gets `order.payment_requested`. The Order becomes **Completed** when the Buyer's Payment clears (Buyer Pickups have no Arrived step). No Delivery Fee Payout is made for a Buyer Pickup.
 - **Auth:** Farmer JWT (Bearer)
 - **Request:** no body.
 - **Response:** `200` v3 order object.
@@ -931,7 +931,7 @@ The caller's own Payouts (newest 200, by `payout_id` descending), their totals, 
               "amount": 4200.0, "deducted": 0.0, "currency": "PHP", "status": "succeeded",
               "status_label": "Paid out", "created_at": "…", "completed_at": "…"}]}
 ```
-- `paid_out_total` sums `succeeded` Payouts; `upcoming_total` sums those still on their way (`waiting`, `no_number`, `pending`, `sending`, `sent`, `failed`); cancelled Payouts count in neither. `kind` is `farmer` or `delivery_fee`. `deducted` is the amount owed that was taken out of the Payout.
+- `paid_out_total` sums `succeeded` Payouts; `upcoming_total` sums those still on their way (`no_number`, `pending`, `sending`, `sent`, `failed`); cancelled Payouts count in neither. `kind` is `farmer` or `delivery_fee`. `deducted` is the amount owed that was taken out of the Payout.
 - `owed` lists unsettled amounts owed (Orders cancelled after the Farmer was paid): `{"order_id", "amount", "settled", "remaining", "created_at"}`; `owed_total` sums `remaining`.
 - **Errors:** `401`.
 
@@ -1352,7 +1352,8 @@ is owed on acceptance. A delivered Order is carried by the Farmer or by a
 Mover that chose it as an **Open Delivery** (open from acceptance); when it
 **arrives** the Buyer is asked to pay through GCash (ticket 40). A **Buyer
 Pickup** is paid once the Farmer marks it Picked Up (ticket 39). Paying is the
-Buyer's confirmation of receipt and completes the Order; instead of paying,
+Buyer's only confirmation of receipt and completes the Order (there is no
+separate confirm step, and nothing completes by itself); instead of paying,
 the Buyer can report a problem within 24 hours of arrival. The Farmer's side is
 under [`/api/farmers/v3/orders/`](#get-apifarmersv3orders) and the Mover's
 under [`/api/movers/open-deliveries/`](#open-deliveries). Code:
@@ -1362,8 +1363,8 @@ under [`/api/movers/open-deliveries/`](#open-deliveries). Code:
 through which every status change goes.
 
 All three web portals have v3 screens. The Buyer portal proposes Orders
-(with a live quote), pays (a Delivery once accepted, a Buyer Pickup once
-collected), withdraws, confirms, reports problems and answers
+(with a live quote), pays (a Delivery once it has arrived, a Buyer Pickup
+once collected), withdraws, reports problems and answers
 the unchosen-Delivery choice. The Farmer portal accepts, declines and marks
 Orders picked up or arrived. The Mover portal has Open Deliveries and My
 deliveries. Staff browse every Order at `/dashboard/marketplace-orders/all/`.
@@ -1377,7 +1378,6 @@ deliveries. Staff browse every Order at `/dashboard/marketplace-orders/all/`.
 | `declined` | Farmer (`decline/`) | Ends the Order. |
 | `withdrawn` | Buyer (`withdraw/`), from `proposed` or `accepted` | Ends the Order; held stock and any Delivery a Mover chose are released. |
 | `lapsed` | Not set since ticket 40 (nothing lapses unpaid); ticket 45 gives it a new meaning | Ends the Order; held stock is released. |
-| `paid` | Not set since ticket 40 (paying completes the Order); ticket 41 removes it | |
 | `picked_up` | Mover or Farmer (`picked-up/`) | The produce left the Farm. For a Buyer Pickup, the Buyer collected it and is asked to pay (`payment_requested_at`). |
 | `arrived` | Mover or Farmer (`arrived/`, with a photo) | The produce reached the Business, and the Buyer is asked to pay (`payment_requested_at`). They pay, or report a problem within 24 hours. |
 | `completed` | System, when the Buyer's Payment clears (an Arrived Order, or a Picked Up Buyer Pickup); Staff (a reported problem) | The Farmer's Payout and the Delivery Fee Payout (to whoever carried it) are sent. Staff completing an unpaid Order send no Payouts. |
@@ -1439,7 +1439,7 @@ returned by every v3 order endpoint for both the Buyer and the Farmer:
  "pickup_date": "2026-12-20", "proposed_at": "2026-12-15T02:00:00Z",
  "accepted_at": "2026-12-15T03:10:00Z", "decline_reason": null,
  "picked_up_at": null, "arrived_at": null, "has_arrival_photo": false,
- "confirm_by": null, "problem_reported_at": null, "problem_note": null,
+ "payment_requested_at": null, "problem_reported_at": null, "problem_note": null,
  "completed_at": null, "mover": null,
  "history": [{"status": "proposed", "by": "buyer", "at": "2026-12-15T02:00:00Z", "note": null},
              {"status": "accepted", "by": "farmer", "at": "2026-12-15T03:10:00Z", "note": null}]}
@@ -1447,10 +1447,10 @@ returned by every v3 order endpoint for both the Buyer and the Farmer:
 - `produce_total` = `quantity_kg × agreed_price_per_kg`; `total` = `produce_total + delivery_fee` (the Payment due; for a Buyer Pickup, `produce_total` only). `ORDERS.total_payment` holds the same total.
 - `payment_requested_at` is when the Buyer was asked to pay once the produce reached them: the Arrived time of a delivered Order (ticket 40), or a Buyer Pickup's Picked Up time (ticket 39). `null` until then.
 - `distance_km` and `route_attribution` are `null` and `delivery_fee` is `0` for a Buyer Pickup.
-- `confirm_by` is `null` for every Order paid on receipt (paying is the confirmation). It is `arrived_at` + 24 hours only for an Arrived Order paid first under the old flow, which no Order reaches any more (ticket 41 removes the field). `problem_reported_at` / `problem_note` are set by `report-problem/`. The arrival photo's storage key is never returned; use the photo endpoints.
+- There is no `confirm_by` (removed in ticket 41): paying is the confirmation. `problem_reported_at` / `problem_note` are set by `report-problem/`. The arrival photo's storage key is never returned; use the photo endpoints.
 - `mover` is `{"name": "<Mover name>", "user_id": <Mover Manager's user id>}` while a Mover holds the Order's Delivery (`fulfilment: "mover"`, chosen and not released), so the Buyer and Farmer can message them; otherwise `null`.
-- `history` lists every status change, oldest first. `by` is `buyer`, `farmer`, `mover`, `staff` or `system`. `note` holds, for example, the decline reason, `"Paid: Payment fth-order-…"` (completed by the Buyer's Payment), older notes such as `"Not paid within 24 hours"` (lapse) and `"Payment fth-order-…"` (paid first), `"Confirmed by the Buyer"`, `"No problem reported within 24 hours"`, `"Collected by the Buyer"` or a cancellation reason.
-- **Buyer views only** (`GET v3/orders/`, `GET v3/orders/{id}/`, `confirm/`, `report-problem/`, `unchosen-choice/`) add `payment`: the Order's current Payment (pending or succeeded), or `null`:
+- `history` lists every status change, oldest first. `by` is `buyer`, `farmer`, `mover`, `staff` or `system`. `note` holds, for example, the decline reason, `"Paid: Payment fth-order-…"` (completed by the Buyer's Payment), `"Collected by the Buyer"` or a cancellation reason. Orders from before ticket 41 may also show a `paid` step (note `"Payment fth-order-…"`, the old pay-first flow) and notes such as `"Not paid within 24 hours"` (lapse), `"Confirmed by the Buyer"` and `"No problem reported within 24 hours"`.
+- **Buyer views only** (`GET v3/orders/`, `GET v3/orders/{id}/`, `report-problem/`, `unchosen-choice/`) add `payment`: the Order's current Payment (pending or succeeded), or `null`:
 ```json
 {"payment_id": 9, "status": "pending", "amount": 4915.0, "currency": "PHP", "method": "gcash",
  "checkout_url": "https://checkout.xendit.co/…", "paid_at": null}
@@ -1548,19 +1548,11 @@ A short-lived (5 minute) link to the photo taken when the Order arrived.
 - **Response:** 200 `{"url": "https://…"}`.
 - **Errors:** 401. 404 (not yours) or 404 `{"detail": "No arrival photo yet."}`. 503 `{"detail": "Photo storage is unavailable."}`.
 
-#### POST /api/businesses/v3/orders/{order_id}/confirm/
-**Only for an Order paid first** (the old flow; ticket 41 removes this endpoint). An Order paid on receipt is confirmed by paying: confirming one answers `409 {"detail": "Paying for this Order confirms you received it."}`. Confirm an Arrived Order paid first: it becomes **Completed**. Buyer, Farmer and Mover get `order.completed`, and the Delivery Fee Payout goes to whoever carried it (the Mover, or the Farmer).
-- **Auth:** Buyer JWT (Bearer)
-- **Request:** no body.
-- **Response:** 200 v3 order object with `payment` (`status: "completed"`).
-- **Errors:** 401. 404 `{"detail": "Order not found."}`. 409 `{"detail": "Only an Arrived Order can be confirmed."}`. 409 `{"detail": "You reported a problem with this Order; Staff will resolve it."}`.
-- An Order paid first that the Buyer neither confirms nor reports within 24 hours of arrival completes by itself (`process_order_deadlines`). An Order paid on receipt never completes by itself: only its Payment completes it.
-
 #### POST /api/businesses/v3/orders/{order_id}/report-problem/
 Report a problem within 24 hours of arrival, instead of paying. The Order **stays Arrived**, its Payment is paused (`pay/` answers 409) and it waits for Staff, who complete it (with no Payment, so no Payouts) or cancel it. The Farmer and the Mover get `order.problem`.
 - **Auth:** Buyer JWT (Bearer)
 - **Request:** `note` (string, required, 1–1000 characters).
-- **Response:** 200 v3 order object with `payment` (`problem_reported_at` and `problem_note` set, `confirm_by: null`).
+- **Response:** 200 v3 order object with `payment` (`problem_reported_at` and `problem_note` set).
 - **Errors:** 400 `{"note": [...]}`. 401. 404. 409 `{"detail": "You can only report a problem with an Arrived Order."}`. 409 `{"detail": "A problem was already reported for this Order."}`. 409 `{"detail": "The 24 hours to report a problem have passed."}`.
 
 #### POST /api/businesses/v3/orders/{order_id}/unchosen-choice/
@@ -2064,7 +2056,7 @@ Upload slot for the arrival photo. Same request, response and errors as the [Far
 - **Throttle:** `arrival_photo` (120/hour per user, shared with `arrived/`)
 
 #### POST /api/movers/v3/deliveries/{order_id}/arrived/
-Picked Up → Arrived. **A photo is required:** `{"photo": "<upload_token>"}`. The token must have been issued by `photo-slot/` for this Order and this user. The photo is moved to private storage at `deliveries/<order_id>/<uuid>.<ext>`. The Buyer gets `order.arrived`; the Trip is Completed when every Delivery on it has arrived.
+Picked Up → Arrived. **A photo is required:** `{"photo": "<upload_token>"}`. The token must have been issued by `photo-slot/` for this Order and this user. The photo is moved to private storage at `deliveries/<order_id>/<uuid>.<ext>`. The Buyer gets `order.payment_requested` (pay produce plus Delivery Fee, or report a problem); the Trip is Completed when every Delivery on it has arrived.
 - **Auth:** Mover JWT (Bearer)
 - **Throttle:** `arrival_photo` (120/hour per user, shared with `photo-slot/`)
 - **Response:** `200` chosen delivery object (`status: "arrived"`).
@@ -2096,8 +2088,8 @@ Give back a chosen Delivery that is still **Accepted** (not picked up). It becom
 Buyers pay for v3 Orders with `POST /api/businesses/v3/orders/{id}/pay/`
 ([above](#post-apibusinessesv3ordersorder_idpay)). Farm to Home collects each
 Payment and sends **Payouts** out of it: the Farmer's share (quantity ×
-Agreed Price) as soon as the Payment clears (a paid-first Preorder's once the
-Crop is Ready for Delivery), and the Delivery Fee to whoever carried the Order once it
+Agreed Price) as soon as the Payment clears (a Preorder's too: since ticket 41
+nothing waits for the Crop Stage), and the Delivery Fee to whoever carried the Order once it
 is Completed. Payouts and refunds go to and from GCash through the same
 gateway. Code: `payments/` (`views.py`, `service.py`, `payouts.py`,
 `refunds.py`); only `payments/xendit.py` knows Xendit's formats.
@@ -2309,9 +2301,7 @@ Mark every unread notification as read.
 | `order.lapsed` | Buyer and Farmer | `{"order_id": int, "version": 3}` | not sent since ticket 40: nothing lapses unpaid | no |
 | `order.payment_requested` | Buyer | `{"order_id": int, "version": 3}` | a delivered Order is marked Arrived (produce plus Delivery Fee; ticket 40), or the Farmer marks a Buyer Pickup Picked Up (produce only; ticket 39). The body gives the amount to pay | no |
 | `preorder.short` | Farmer | `{"crop_id": int, "order_ids": [int, ...]}` (the short Preorders) | the stock entered for a Crop does not cover its accepted Preorders; stock is set to 0 and Staff are emailed. Body lists each short Order and by how many kg | no |
-| `order.paid` | Buyer and Farmer | `{"order_id": int, "version": 3}` | not sent since ticket 40: the Payment completes the Order (`order.completed`) | no |
 | `order.picked_up` | Buyer | `{"order_id": int, "version": 3}` | the Mover or Farmer marks it Picked Up | no |
-| `order.arrived` | Buyer | `{"order_id": int, "version": 3}` | not sent since ticket 40: Arrived sends `order.payment_requested` instead | no |
 | `order.problem` | Farmer, and the Mover if one carried it | `{"order_id": int, "version": 3}` | the Buyer reports a problem | no |
 | `order.completed` | Buyer, Farmer, and the Mover if one carried it | `{"order_id": int, "version": 3}` | the Buyer's Payment clears (an Arrived Order or a Picked Up Buyer Pickup), or Staff complete a reported problem | no |
 | `delivery.chosen` | Buyer and Farmer | `{"order_id": int, "version": 3}` | a Mover chooses the Open Delivery (title names the Mover) | no |
@@ -2348,7 +2338,7 @@ These routes are not part of the JSON API. Portal pages are static shells: the M
 | `/users/frontend_access/farmers/map/lookup/` | POST | Region III point lookup (JSON, see below) | None; throttle `map_lookup_ip` (300/h per IP, `THROTTLE_MAP_LOOKUP_IP`) → `429 {"detail": "Too many requests. Please try again later."}` |
 | `/users/frontend_access/businesses/` | GET | Bulk-buyer registration page | None |
 | `/users/frontend_access/businesses/login/` | GET | Bulk-buyer login page | None |
-| `/users/frontend_access/businesses/dashboard/` | GET | Bulk-buyer dashboard page: Marketplace (v3 Listings and Preorders; propose with a live quote, delivery or Buyer Pickup), Orders (v3: pay with GCash, withdraw, arrival photo, confirm, report a problem, unchosen choice; earlier v1/v2 reservations below), messages, notifications, Profile. The GCash return (`?payment=success|failed&order=<id>`) shows a message and opens Orders | None (page shell) |
+| `/users/frontend_access/businesses/dashboard/` | GET | Bulk-buyer dashboard page: Marketplace (v3 Listings and Preorders; propose with a live quote, delivery or Buyer Pickup), Orders (v3: pay with GCash, withdraw, arrival photo, report a problem, unchosen choice; earlier v1/v2 reservations below), messages, notifications, Profile. The GCash return (`?payment=success|failed&order=<id>`) shows a message and opens Orders | None (page shell) |
 | `/users/frontend_access/movers/` | GET | Mover registration page (renders body types and the 7 document types) | None |
 | `/users/frontend_access/movers/login/` | GET | Mover sign-in page | None |
 | `/users/frontend_access/movers/dashboard/` | GET | Mover dashboard page via the API: Open deliveries (the default view), My deliveries (v3 Trips, Picked up, Arrived with photo, Give back), v1 deliveries and trips, vehicles, Drivers, messages, notifications, Profile with Payouts, the Payout number and Strikes | None (page shell) |
@@ -2377,7 +2367,7 @@ These routes are not part of the JSON API. Portal pages are static shells: the M
 | `/dashboard/message-reports/<report_id>/images/<image_id>/` | GET | Image attached to a reported conversation | Staff + `view_dashboard_reports` |
 | `/dashboard/rate-card/` | GET/POST | **Rate Card**: edit, add and delete the Delivery Fee weight bands (max weight, base fee, per-km rate). Each change is audited as `RATE_CARD_BAND_UPDATED` / `_CREATED` / `_DELETED` with old and new values. Rejects negative fees, non-numbers, duplicate weights, weights of 1,000,000 kg or more, and an empty card; two weights can be swapped in one save. Changes apply to new quotes and to Orders not yet accepted | Staff + `businesses.manage_rate_card` |
 | `/dashboard/payout-numbers/` | GET/POST | **Payout Numbers**: changes waiting for review and the last 50 decisions. POST `change_id` + `action` (`approve`, or `reject` with a required `reason`). Audited as `PAYOUT_NUMBER_APPROVED` / `_REJECTED`; the Account is notified | Staff + `api.review_payout_number_changes` |
-| `/dashboard/payouts/` | GET/POST | **Payouts**: failed Payouts and Payouts with no number (needs attention), Payments to refund, Preorder Payouts waiting for the harvest, Payouts being sent, the 50 latest paid out. POST `payout_id` retries a failed Payout with a new reference (audited `PAYOUT_RETRIED`) | Staff + `payments.manage_payouts` |
+| `/dashboard/payouts/` | GET/POST | **Payouts**: failed Payouts and Payouts with no number (needs attention), Payments to refund, Payouts being sent, the 50 latest paid out. POST `payout_id` retries a failed Payout with a new reference (audited `PAYOUT_RETRIED`) | Staff + `payments.manage_payouts` |
 | `/dashboard/marketplace-orders/` | GET/POST | **Marketplace Orders** (v3): reported problems (Complete order, audited `ORDER_COMPLETED_BY_STAFF`), Cancel an Order (`ORDER_CANCELLED_BY_STAFF`), refunds (retry failed, audited `REFUND_RETRIED`; refund late Payments in full), amounts owed, Open Deliveries no Mover has chosen for 48 hours, Mover Strikes and Record a no-show (`MOVER_NO_SHOW_STRIKE`), Buyer Strikes (per-Buyer count with their Business, and the 50 latest). POST `action` = `complete`, `cancel` (`order_id`, `requested_by` = `farmer`/`buyer`, `note` required), `no_show`, `retry_refund` (`refund_id`) or `refund_payment` (`payment_id`) | Staff + `businesses.manage_orders` |
 | `/dashboard/marketplace-orders/all/` | GET | **All Marketplace Orders**: every v3 Order, newest first, 50 a page. Filters: `q` (Order #, or part of the Buyer's or Farmer's username), `status` (`all`, `active`, `ended` or one status), `fulfilment`, `problem=1` | Staff + `businesses.manage_orders` |
 | `/dashboard/marketplace-orders/<order_id>/` | GET/POST | **One Order**: terms, history, the Mover that chose it, Mover and Buyer Strikes, Payments, Payouts, Refunds, amounts owed and the arrival photo. POST takes the same actions as Marketplace Orders and returns to this page; only the actions open for the Order's status are shown. `404` for an unknown Order | Staff + `businesses.manage_orders` |

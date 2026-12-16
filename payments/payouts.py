@@ -3,7 +3,6 @@ whoever carried the Order) their share of a Payment, to their Payout number.
 
 Life of a Payout:
 
-    waiting   (Preorder: until the Crop is Ready for Delivery)
     no_number (the recipient has no Payout number yet; Staff can see it)
     pending -> sending -> sent -> succeeded
                        \\-> failed (Staff can retry)
@@ -22,7 +21,6 @@ from django.utils import timezone
 
 from businesses.models import OrderTerms
 from businesses.order_flow import crop_label, produce_total
-from farmers.crop_stages import crop_is_ready
 from shared.audit import log_staff_audit_change
 from shared.models import PayoutAccount
 from shared.notifications import Kind, notify
@@ -43,24 +41,19 @@ def schedule_farmer_payout(order_id):
     the transaction that completed the Order on that Payment (tickets 39-40);
     sending happens after commit.
 
-    A Preorder paid first waits for the Crop to be Ready for Delivery; one
-    paid on receipt does not, as the Buyer already has the produce."""
-    terms = OrderTerms.objects.select_related("crop").get(order_id=order_id)
-    waiting = (
-        terms.is_preorder
-        and terms.status == OrderTerms.Status.PAID
-        and not crop_is_ready(terms.crop_id)
-    )
+    A Preorder's Payout goes out at once too: the Buyer pays on receipt, so
+    there is nothing to wait for (ticket 41)."""
+    terms = OrderTerms.objects.get(order_id=order_id)
     payout, created = Payout.objects.get_or_create(
         order_id=order_id,
         kind=Payout.Kind.FARMER,
         defaults={
             "recipient_id": terms.farmer_id,
             "amount": produce_total(terms),
-            "status": Status.WAITING if waiting else Status.PENDING,
+            "status": Status.PENDING,
         },
     )
-    if created and payout.status == Status.PENDING:
+    if created:
         send_after_commit(payout.pk)
     return payout
 
@@ -272,22 +265,6 @@ def release(payouts):
 
 
 @transaction.atomic
-def release_ready_preorders(crop_id=None):
-    """Send Preorder Payouts whose Crop is now Ready for Delivery."""
-    waiting = Payout.objects.select_for_update(of=("self",)).filter(
-        status=Status.WAITING
-    )
-    if crop_id is not None:
-        waiting = waiting.filter(order__terms__crop_id=crop_id)
-    ready = [
-        payout.pk
-        for payout in waiting.select_related("order__terms")
-        if crop_is_ready(payout.order.terms.crop_id)
-    ]
-    return release(Payout.objects.filter(pk__in=ready))
-
-
-@transaction.atomic
 def release_numbered(user=None):
     """Send Payouts that were blocked only for want of a Payout number."""
     blocked = Payout.objects.select_for_update(of=("self",)).filter(
@@ -322,10 +299,10 @@ def retry_payout(payout_id, staff_user, request=None):
 
 
 def process_payouts(now=None):
-    """The scheduled sweep: release ready Preorders and newly numbered
-    recipients, send anything pending, resend interrupted attempts."""
+    """The scheduled sweep: release Payouts of newly numbered recipients,
+    send anything pending, resend interrupted attempts."""
     now = now or timezone.now()
-    released = release_ready_preorders() + release_numbered()
+    released = release_numbered()
     pending = list(
         Payout.objects.filter(status=Status.PENDING).values_list("pk", flat=True)
     )

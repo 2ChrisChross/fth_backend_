@@ -4,10 +4,10 @@ The Buyer pays on receipt (ADR 0005). A delivered Order (a Mover's or the
 Farmer's) goes Proposed -> Accepted -> Picked Up -> Arrived (Payment
 requested, ticket 40) -> Completed when the Payment clears. A Buyer Pickup
 goes Proposed -> Accepted -> Picked Up (Payment requested, ticket 39) ->
-Completed. An Order may instead end Declined (Farmer), Withdrawn (Buyer,
-before pickup) or Cancelled (Staff). See GLOSSARY.md. What is left of paying
-first (the Paid status, Lapsed for an unpaid Order) is dead until ticket 41
-removes it.
+Completed. Paying is the Buyer's only confirmation of receipt (ticket 41
+removed the Paid step and the separate confirm). An Order may instead end
+Declined (Farmer), Withdrawn (Buyer, before pickup) or Cancelled (Staff). See
+GLOSSARY.md.
 
 Stock is held only from acceptance. A Preorder has no stock to hold until
 the Farmer enters the harvest; then it takes its quantity first (ticket 26).
@@ -44,15 +44,14 @@ CENT = Decimal("0.01")
 DELIVERY = "delivery"
 BUYER_PICKUP = "buyer_pickup"
 DELIVERY_CHOICES = (DELIVERY, BUYER_PICKUP)
-# How long the Buyer has after arrival to confirm or report a problem.
-CONFIRM_WINDOW = timedelta(hours=24)
+# How long the Buyer has after arrival to report a problem instead of paying.
+REPORT_WINDOW = timedelta(hours=24)
 # Accepted Preorders on one Crop may take at most this share of the Farmer's
 # expected harvest (ticket 11), to absorb normal estimation error.
 PREORDER_CAP = Decimal("0.80")
 # Statuses in which an Order's quantity is committed to the Buyer.
 COMMITTED_STATUSES = (
     Status.ACCEPTED,
-    Status.PAID,
     Status.PICKED_UP,
     Status.ARRIVED,
     Status.COMPLETED,
@@ -580,8 +579,6 @@ def withdraw(buyer, order_id):
 
 def check_payable(terms):
     """Raise OrderFlowError unless the Buyer can pay this Order now."""
-    if terms.status == Status.PAID:
-        raise OrderFlowError("This Order is already paid.")
     if terms.fulfilment == OrderTerms.Fulfilment.BUYER_PICKUP:
         # Paid on receipt (ticket 39): only once the Buyer has collected it.
         if terms.status != Status.PICKED_UP:
@@ -608,13 +605,12 @@ def mark_paid(order_id, payment_reference):
     Buyer Pickup, or an Arrived Delivery, becomes Completed, which pays
     whoever carried it. The caller then schedules the Farmer's Payout.
 
-    Returns True if the Order changed, False if it was already Paid. Raises
-    OrderFlowError if the Order can't be paid (any more); the caller flags
-    the money for a refund.
+    Returns True once the Order is Completed. Raises OrderFlowError if the
+    Order can't be paid (any more), as when another Payment already completed
+    it; the caller flags the money for a refund. A repeat confirmation of the
+    same Payment never gets here (apply_charge_event returns "already").
     """
     terms = locked_terms(order_id)
-    if terms.status == Status.PAID:
-        return False
     awaiting = (
         Status.PICKED_UP
         if terms.fulfilment == OrderTerms.Fulfilment.BUYER_PICKUP
@@ -631,10 +627,9 @@ def mark_paid(order_id, payment_reference):
 @transaction.atomic
 def mark_picked_up(order_id, by, role, **filters):
     """Whoever carries the Order collected the produce at the Farm:
-    Accepted -> Picked Up, with nothing paid yet (ticket 40). Paid -> Picked
-    Up is left only for an Order paid first (ticket 41 removes it)."""
+    Accepted -> Picked Up, with nothing paid yet (ticket 40)."""
     terms = locked_terms(order_id, **filters)
-    if terms.status not in (Status.ACCEPTED, Status.PAID):
+    if terms.status != Status.ACCEPTED:
         raise OrderFlowError("Only an Accepted Order can be marked Picked Up.")
     record(terms, Status.PICKED_UP, by, role)
     terms.picked_up_at = timezone.now()
@@ -707,14 +702,6 @@ def fix_delivery_fee(terms):
     Order.objects.filter(pk=terms.order_id).update(total_payment=payment_total(terms))
 
 
-def lapse_due_orders(now=None):
-    """Nothing lapses unpaid any more: every v3 Order is paid on receipt
-    (tickets 39-40, ADR 0005), so an Accepted Order owes nothing yet. Kept
-    for the scheduled command until ticket 41 removes it; ticket 45 gives
-    Lapsed its new meaning. Returns the number of Orders lapsed (0)."""
-    return 0
-
-
 def mover_data(terms):
     """The Mover carrying a Mover Delivery, so the Buyer and Farmer can message
     its Manager; None until a Mover chooses it, and for other Orders."""
@@ -763,15 +750,6 @@ def terms_data(terms):
         "arrived_at": terms.arrived_at,
         "has_arrival_photo": bool(terms.arrival_photo_key),
         "payment_requested_at": terms.payment_requested_at,
-        "confirm_by": (
-            terms.arrived_at + CONFIRM_WINDOW
-            # Only an Order paid first is confirmed; one paid on arrival
-            # (ticket 40) is completed by its Payment.
-            if terms.status == Status.ARRIVED
-            and not terms.problem_reported_at
-            and not terms.payment_requested_at
-            else None
-        ),
         "problem_reported_at": terms.problem_reported_at,
         "problem_note": terms.problem_note or None,
         "completed_at": terms.completed_at,

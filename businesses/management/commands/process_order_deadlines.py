@@ -1,16 +1,15 @@
 """Act on v3 Order deadlines. Schedule it often (every 15 minutes).
 
-1. Lapse unpaid Accepted Orders (ticket 10). Since the Buyer pays on receipt
-   (tickets 39-40) nothing lapses; ticket 41 removes this step.
-2. Complete Arrived Orders paid first whose Buyer neither confirmed nor
-   reported a problem within 24 hours (ticket 22). An Order paid on arrival
-   completes only when its Payment clears, so this skips it.
-3. Open Deliveries (ticket 23): alert Staff about those nobody chose for 48
+The Buyer pays on receipt (ADR 0005), so nothing lapses unpaid and nothing
+completes by itself: an Order completes only when its Payment clears
+(ticket 41 removed tickets 10 and 22's sweeps).
+
+1. Open Deliveries (ticket 23): alert Staff about those nobody chose for 48
    hours, and on the Pickup Date offer the Buyer cancelling or Buyer Pickup.
-4. Refunds (tickets 23-24): send pending ones, resend interrupted ones.
-5. Payouts (ticket 19): release Preorder Payouts whose Crop is Ready for
-   Delivery and Payouts whose recipient has since added a Payout number, send
-   anything pending, and resend attempts that were interrupted.
+2. Refunds (tickets 23-24): send pending ones, resend interrupted ones.
+3. Payouts (ticket 19): release Payouts whose recipient has since added a
+   Payout number, send anything pending, and resend attempts that were
+   interrupted.
 
 Safe to run concurrently or repeatedly: each Order and Payout is locked and
 re-checked before it changes, and a resent Payout reuses its idempotency key.
@@ -18,8 +17,6 @@ re-checked before it changes, and a resent Payout reuses its idempotency key.
 
 from django.core.management.base import BaseCommand
 
-from businesses.completion import complete_due_arrivals
-from businesses.order_flow import lapse_due_orders
 from movers.releases import alert_unchosen, offer_unchosen_choice
 from payments.payouts import process_payouts
 from payments.refunds import process_refunds
@@ -27,15 +24,11 @@ from payments.refunds import process_refunds
 
 class Command(BaseCommand):
     help = (
-        "Lapse unpaid v3 Orders, complete arrived ones, send due Payouts and run "
-        "the other deadlines."
+        "Flag unchosen Open Deliveries, send due Payouts and refunds, and run "
+        "the other v3 Order deadlines."
     )
 
     def handle(self, *args, **options):
-        lapsed = lapse_due_orders()
-        self.stdout.write(f"Lapsed {lapsed} unpaid order(s).")
-        completed = complete_due_arrivals()
-        self.stdout.write(f"Completed {completed} arrived order(s).")
         alerted = alert_unchosen()
         offered = offer_unchosen_choice()
         self.stdout.write(

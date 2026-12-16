@@ -7,6 +7,27 @@ Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`
 unless an entry names another. Mover apps use `/api/movers/` (see
 "The Mover API is `/api/movers/`" below).
 
+## No more paying first: `paid`, `confirm_by` and `waiting` are gone (2026-12-17, ticket 41)
+
+The cleanup after tickets 39 and 40. v3 Order `status` is never `paid` any
+more: the values are `proposed`, `accepted`, `picked_up`, `arrived`,
+`completed`, `declined`, `withdrawn`, `lapsed` and `cancelled` (`?status=paid`
+returns an empty list). Older Orders' `history` may still contain a `paid`
+step; show it as "Paid". The v3 Order object no longer has `confirm_by`
+(it was always `null` since ticket 40). A Preorder's Payout no longer waits
+for the Crop to be Ready for Delivery, so a Payout's `status` is never
+`waiting`, and reporting a Crop Stage releases nothing. `POST
+v3/orders/<id>/picked-up/` on a Buyer Pickup only ever takes an Accepted
+Order. The notification kinds `order.paid` and `order.arrived` are gone (not
+sent since ticket 40).
+
+**Buyer apps** (`/api/businesses/`): `POST v3/orders/<id>/confirm/` is
+removed (`404`). Paying is the only way a Buyer completes an Order; remove
+any "Confirm it arrived" button.
+
+**App change:** drop `paid`, `waiting` and `confirm_by` handling. Nothing else
+changes shape.
+
 ## Delivered Orders are paid on arrival (2026-12-17, ticket 40)
 
 The Buyer no longer pays before pickup. For an Order you deliver yourself
@@ -112,8 +133,8 @@ and what they owe. Mover Managers have the same endpoint at
   half-up to 0.01 since 2026-12-17; see above). `payout_id` and `order_id`
   are integers; `created_at` and `completed_at` are ISO 8601 (`completed_at`
   may be `null`).
-- `kind` is `farmer` or `delivery_fee`. `status` is `waiting` (a Preorder
-  waiting for the harvest), `no_number`, `pending`, `sending`, `sent`,
+- `kind` is `farmer` or `delivery_fee`. `status` is `no_number`, `pending`,
+  `sending`, `sent`,
   `succeeded`, `failed` or `cancelled`. Show `kind_label` and `status_label`
   as they come.
 - `owed` items are `{order_id, amount, settled, remaining, created_at}`:
@@ -159,15 +180,16 @@ appear in it. The full flow, statuses and errors are under "Orders (v3)" in
 |---|---|---|
 | `GET v3/orders/` | `?status=` (optional), paginated (opt-in) | Orders on your Listings, newest first |
 | `GET v3/orders/<id>/` | | One Order, with its history |
-| `POST v3/orders/<id>/accept/` | `{"pickup_date": "YYYY-MM-DD"}` | Proposed → Accepted; stock is held (not for a Preorder before the harvest); the Buyer has 24 hours to pay |
+| `POST v3/orders/<id>/accept/` | `{"pickup_date": "YYYY-MM-DD"}` | Proposed → Accepted; stock is held (not for a Preorder before the harvest); the Buyer pays on receipt (ticket 40) |
 | `POST v3/orders/<id>/decline/` | `{"reason": "…"}` (optional, max 255) | Proposed → Declined |
-| `POST v3/orders/<id>/picked-up/` | none | Farmer delivers: Paid → Picked Up. Buyer Pickup: collected, straight to Completed |
+| `POST v3/orders/<id>/picked-up/` | none | Accepted → Picked Up. For a Buyer Pickup the Buyer collected it and is asked to pay; it completes when they do (ticket 39) |
 | `POST v3/orders/<id>/photo-slot/` | `{"content_type", "size"}` | Upload slot for the arrival photo (JPEG, PNG or WebP, 5 MB) |
 | `POST v3/orders/<id>/arrived/` | `{"photo": "<upload_token>"}` (required) | Farmer delivers: Picked Up → Arrived |
 | `GET v3/orders/<id>/photo/` | | `{"url"}`, valid 5 minutes |
 
-`status` values: `proposed`, `accepted`, `paid`, `picked_up`, `arrived`,
-`completed`, `declined`, `withdrawn`, `lapsed`, `cancelled`. The last four
+`status` values: `proposed`, `accepted`, `picked_up`, `arrived`,
+`completed`, `declined`, `withdrawn`, `lapsed`, `cancelled` (`paid` was
+removed in ticket 41). The last four
 endpoints are only for Orders the Farmer carries (`picked-up/` also for Buyer
 Pickups); Orders a Mover carries give `404` there.
 
@@ -185,14 +207,14 @@ Pickups); Orders a Mover carries give `404` there.
 | `distance_km` | number, or `null` for a Buyer Pickup |
 | `route_attribution` | `"© OpenStreetMap contributors"` whenever `distance_km` is set, else `null`; show it next to the distance |
 | `pickup_date` | `YYYY-MM-DD`, `null` until accepted |
-| `proposed_at`, `accepted_at`, `picked_up_at`, `arrived_at`, `confirm_by`, `problem_reported_at`, `completed_at` | ISO 8601 datetime or `null` |
+| `proposed_at`, `accepted_at`, `picked_up_at`, `arrived_at`, `payment_requested_at`, `problem_reported_at`, `completed_at` | ISO 8601 datetime or `null` |
 | `decline_reason`, `problem_note` | string or `null` |
 | `mover` | `{"name": string, "user_id": integer}` while a Mover holds the Delivery, else `null` (added 2026-12-16) |
 | `history` | `[{"status", "by", "at", "note"}]`, oldest first; `by` is `buyer`, `farmer`, `mover`, `staff` or `system` |
 
 New notification kinds a Farmer receives (`data` is
 `{"order_id": int, "version": 3}`): `order.proposed`, `order.withdrawn`,
-`order.lapsed`, `order.paid`, `order.problem`, `order.completed`,
+`order.lapsed`, `order.problem`, `order.completed`,
 `delivery.chosen`, `delivery.released`, `delivery.unchosen`; `order.cancelled`
 now also comes for v3 Orders (with `"version": 3`). Use `version` to open the
 v3 Order screen.

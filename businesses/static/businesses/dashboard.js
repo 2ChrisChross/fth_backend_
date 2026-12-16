@@ -182,10 +182,6 @@
                 const result = await post(`${base}/withdraw/`); await reload();
                 if (result.strike) showInfo(`Order #${order.order_id} was withdrawn and a Strike was recorded.`);
             }},
-            confirm: {label: "Confirm it arrived well", kind: "primary", run: async () => {
-                if (!confirm(`Confirm Order #${order.order_id} arrived as agreed? This completes it and pays whoever carried it.`)) return;
-                await post(`${base}/confirm/`); await reload();
-            }},
             report: {label: "Report a problem", kind: "danger", run: () => openDialog(reportDialog, reportForm, order)},
             unchosen: {label: "Cancel or collect it", kind: "primary", run: () => openDialog(unchosenDialog, unchosenForm, order)},
             photo: {label: "Arrival photo", run: async () => {
