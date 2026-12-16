@@ -14,10 +14,10 @@ flowchart TD
     end
 
     subgraph NOTIFICATIONS["Notifications"]
-        EVENT(["Something happens: review decision, Order step,<br/>delivery chosen or released, Payout, refund"]) --> SAVE["Saved in the same transaction as the event"]
+        EVENT(["Something happens: review decision, Order step,<br/>delivery chosen or released, Payout"]) --> SAVE["Saved in the same transaction as the event"]
         SAVE --> INBOX["In-app inbox with unread badge<br/>(refreshes every minute)"]
         SAVE --> EMAIL{"Important event?"}
-        EMAIL -->|"Yes"| MAIL["Email after commit<br/>(review decisions, document requests,<br/>Payout numbers, held Payouts, refunds)"]
+        EMAIL -->|"Yes"| MAIL["Email after commit<br/>(review decisions, document requests,<br/>Payout numbers, held Payouts)"]
         EMAIL -->|"No"| INAPP["In-app only"]
         INBOX --> CLICK["Click: marked read and opens<br/>the matching page (Orders, My deliveries, Profile...)"]
         INBOX --> ALL["Mark all read"]

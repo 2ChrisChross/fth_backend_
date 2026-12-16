@@ -48,7 +48,6 @@
                 <div class="panel-head"><h2>Payouts</h2><a href="#profile" class="secondary small">Payout number</a></div>
                 <p class="muted">When a Buyer pays (once they have the produce), the Order completes and your share of the produce is sent to your GCash Payout number. For Orders you deliver yourself, the Delivery Fee is sent too.</p>
                 <div class="money-grid" id="payout-totals"></div>
-                <p class="order-problem" id="owed-note" hidden></p>
                 <div id="payout-list"></div>
             </article>
             <article class="panel">
@@ -75,7 +74,7 @@
 
         <section id="view-notifications" data-panel="notifications" hidden>
             <header><h1>Notifications</h1><p class="muted">Orders, deliveries, messages and account updates.</p></header>
-            {% include "shared/notifications.html" with notification_api="/api/farmers" routes='{"message":"messages","order":"orders","delivery":"orders","trip":"home","payout_number":"profile","payout":"home","refund":"orders"}' %}
+            {% include "shared/notifications.html" with notification_api="/api/farmers" routes='{"message":"messages","order":"orders","delivery":"orders","trip":"home","payout_number":"profile","payout":"home"}' %}
         </section>
 
         <section id="view-messages" data-panel="messages" hidden>

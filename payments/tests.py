@@ -16,7 +16,7 @@ from businesses.models import OrderStatusChange, OrderTerms
 from businesses.order_flow import OrderFlowError
 from movers.test_trips_v3 import TripsV3TestBase
 from payments.gateway import Charge, GatewayError, PaymentsUnavailable, get_gateway
-from payments.models import Payment
+from payments.models import Payment, Payout
 from payments.xendit import XenditGateway, parse_charge_event, verify_callback
 from shared.models import Notification
 
@@ -91,7 +91,7 @@ class XenditClientTests(SimpleTestCase):
         self.assertEqual(sent["headers"]["Idempotency-key"], "fth-order-1-a")
         self.assertTrue(sent["headers"]["Authorization"].startswith("Basic "))
 
-    def test_payouts_and_refunds_send_the_exact_stored_amount(self):
+    def test_payouts_send_the_exact_stored_amount(self):
         gateway = XenditGateway("xnd_development_k", "https://api.x")
         sent = {}
         with fake_xendit(sent, {"id": "disb_1", "status": "ACCEPTED"}):
@@ -101,9 +101,9 @@ class XenditClientTests(SimpleTestCase):
         self.assertEqual(sent["body"]["amount"], Decimal("4200.10"))
         self.assertIn('"amount": 4200.10,', sent["raw"])
 
-        with fake_xendit(sent, {"id": "ewr_1", "status": "SUCCEEDED"}):
-            gateway.refund_gcash_charge(
-                "ewc_1", "fth-refund-1", Decimal("123456789012.35"), "Cancelled"
+        with fake_xendit(sent, {"id": "disb_2", "status": "ACCEPTED"}):
+            gateway.send_gcash_payout(
+                "fth-payout-2-a", Decimal("123456789012.35"), "09171234567", "Ana", "2"
             )
         self.assertEqual(sent["body"]["amount"], Decimal("123456789012.35"))
         self.assertIn('"amount": 123456789012.35,', sent["raw"])
@@ -155,6 +155,16 @@ class XenditClientTests(SimpleTestCase):
         self.assertEqual(event.amount, Decimal("629"))
         self.assertEqual(event.event_id, "wh_1")
         self.assertIsNone(parse_charge_event({}, {"event": "payout.done"}))
+        # A refund someone makes by hand in Xendit is never read as a charge.
+        refund = {
+            "event": "ewallet.refund",
+            "data": {
+                "id": "ewr_1",
+                "reference_id": "fth-order-1-a",
+                "status": "SUCCEEDED",
+            },
+        }
+        self.assertIsNone(parse_charge_event({}, refund))
 
 
 @skipUnless(RUN_DATABASE_TESTS, "Requires a preinitialized PostgreSQL test database")
@@ -301,13 +311,38 @@ class PaymentFlowTests(TripsV3TestBase):
         with self.assertRaisesMessage(OrderFlowError, "in progress at the gateway"):
             cancel(order_id, Requester.FARMER, "Cancelled while the Buyer paid")
         self.assertEqual(self.status(order_id), "arrived")
-        # Should the Order be closed some other way, the money is flagged.
+        # Should the Order be closed some other way, the money is flagged to
+        # Staff, who sort it out by hand (ADR 0005). Nothing else changes: no
+        # refund, no Payout, and the Order stays closed.
         OrderTerms.objects.filter(order_id=order_id).update(status="cancelled")
-        self.assertEqual(self.confirm(payment).data["outcome"], "refund")
+        self.assertEqual(self.confirm(payment).data["outcome"], "flagged")
         payment.refresh_from_db()
-        self.assertTrue(payment.needs_refund)
+        self.assertTrue(payment.needs_attention)
         self.assertEqual(payment.status, "succeeded")
         self.assertEqual(self.status(order_id), "cancelled")
+        self.assertFalse(Payout.objects.filter(order_id=order_id).exists())
+        # A repeat confirmation changes nothing.
+        self.assertEqual(
+            self.confirm(payment, webhook_id="wh_2").data["outcome"], "already"
+        )
+
+    def test_refunds_and_amounts_owed_are_gone_from_the_database(self):
+        from django.db import connection
+
+        tables = connection.introspection.table_names()
+        self.assertNotIn("REFUNDS", tables)
+        self.assertNotIn("OWED_AMOUNTS", tables)
+
+        def columns(table):
+            with connection.cursor() as cursor:
+                description = connection.introspection.get_table_description(
+                    cursor, table
+                )
+            return {column.name for column in description}
+
+        self.assertNotIn("deducted", columns("PAYOUTS"))
+        self.assertIn("needs_attention", columns("PAYMENTS"))
+        self.assertNotIn("needs_refund", columns("PAYMENTS"))
 
     def test_gateway_errors_answer_502_and_can_be_retried(self):
         order_id = self.arrived_order()

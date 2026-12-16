@@ -21,11 +21,11 @@ flowchart LR
         M_TRIP["05 Trip: picked up, arrived with photo"]
     end
 
-    subgraph MONEY["06 Payments, Payouts and refunds"]
+    subgraph MONEY["06 Payments and Payouts"]
         GW["GCash via Xendit"]
         PO_F["Farmer Payout"]
         PO_D["Delivery Fee Payout"]
-        RF["Refunds"]
+        RF["Payments flagged for Staff"]
     end
 
     subgraph STAFF["07 Staff dashboard"]

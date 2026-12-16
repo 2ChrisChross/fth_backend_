@@ -14,6 +14,7 @@ from businesses.order_flow import (
     mark_paid,
     payment_total,
 )
+from shared.audit import log_staff_audit_change
 
 from .events import first_time
 from .gateway import GatewayError, get_gateway
@@ -132,10 +133,39 @@ def apply_charge_event(event, gateway_name, payload):
         except OrderFlowError:
             # Paid at the gateway for an Order that can't be paid any more
             # (withdrawn, cancelled, or already completed by another Payment).
-            payment.needs_refund = True
+            # Nothing is refunded: Staff sort it out by hand (ADR 0005).
+            payment.needs_attention = True
             logger.error("Payment %s arrived for an unpayable Order", payment.pk)
         payment.save()
-        return "refund" if payment.needs_refund else "paid"
+        return "flagged" if payment.needs_attention else "paid"
+
+
+@transaction.atomic
+def mark_sorted(payment_id, staff_user, note, request=None):
+    """Staff have sorted out a flagged Payment by hand (ticket 47): clear its
+    flag, with a note of what they did, audited. Changes nothing else.
+    Returns the Payment, or None if it isn't flagged."""
+    payment = (
+        Payment.objects.select_for_update()
+        .select_related("payer")
+        .filter(pk=payment_id, needs_attention=True)
+        .first()
+    )
+    if payment is None:
+        return None
+    log_staff_audit_change(
+        staff_user=staff_user,
+        user=payment.payer,
+        action_type="PAYMENT_SORTED_BY_STAFF",
+        target_table="PAYMENTS",
+        target_id=payment.pk,
+        old_values={"needs_attention": True},
+        new_values={"needs_attention": False, "note": note},
+        request=request,
+    )
+    payment.needs_attention = False
+    payment.save(update_fields=["needs_attention", "updated_at"])
+    return payment
 
 
 def payment_data(payment):

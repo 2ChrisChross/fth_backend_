@@ -17,7 +17,6 @@ from shared.throttles import PaymentWebhookIPThrottle
 from . import xendit
 from .gateway import GatewayError, PaymentsUnavailable
 from .payouts import apply_payout_event
-from .refunds import apply_refund_event
 from .service import apply_charge_event, payment_data, start_payment
 
 logger = logging.getLogger(__name__)
@@ -70,9 +69,6 @@ class XenditWebhookView(APIView):
             payload = json.loads(request.body or b"{}")
         except ValueError:
             return Response({"detail": "Invalid JSON."}, status=400)
-        refund_event = xendit.parse_refund_event(request.headers, payload)
-        if refund_event is not None:
-            return outcome(apply_refund_event(refund_event, xendit.NAME, payload))
         event = xendit.parse_charge_event(request.headers, payload)
         if event is not None:
             return outcome(apply_charge_event(event, xendit.NAME, payload))

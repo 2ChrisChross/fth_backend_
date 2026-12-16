@@ -1,26 +1,27 @@
-"""Staff cancellations (tickets 24 and 46), Refunds and amounts owed. No test
-calls the real gateway.
+"""Staff cancellations (tickets 24 and 46) and Payments flagged to Staff
+(ticket 47). No test calls the real gateway.
 
 Buyers pay on receipt (ADR 0005), so a Staff cancellation moves no money:
-no refund, no amount owed, no Payout. Refunds and amounts owed are tested on
-their own, on Orders put in the old pay-first state (``paid_first_order``),
-until ticket 47 removes them."""
+no refund, no amount owed, no Payout. v3 has no refunds at all: a Payment
+that clears on a closed Order is flagged for Staff to sort out by hand."""
 
 import json
 import os
 from decimal import Decimal
+from io import StringIO
 from unittest import skipUnless
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
+from django.core.management import call_command
 from django.test import Client, override_settings
 
 from businesses.models import BuyerStrike, OrderTerms
 from farmers.models import Crop
 from movers.models import Delivery, DeliveryTrip
 from movers.test_trips_v3 import TripsV3TestBase
-from payments.gateway import Charge, GatewayError, PayoutResult, RefundResult
-from payments.models import OwedAmount, Payment, Payout, Refund
+from payments.gateway import Charge, PayoutResult
+from payments.models import Payment, Payout
 from payments.xendit import XenditGateway
 from shared.models import AuditLog, Notification, PayoutAccount
 
@@ -37,13 +38,11 @@ PAGE = "/dashboard/marketplace-orders/"
 @skipUnless(RUN_DATABASE_TESTS, "Requires a preinitialized PostgreSQL test database")
 @override_settings(**SANDBOX)
 class MoneyTestBase(TripsV3TestBase):
-    """Real Payments through a faked Xendit: charges, Payouts and Refunds."""
+    """Real Payments through a faked Xendit: charges and Payouts."""
 
     def setUp(self):
         super().setUp()
         self.payouts_sent = []
-        self.refunds_sent = []
-        self.refund_error = None
 
         def fake_charge(gateway, reference_id, amount, success_url, failure_url):
             return Charge(f"ewc_{reference_id}", "https://checkout.example/gcash")
@@ -52,16 +51,9 @@ class MoneyTestBase(TripsV3TestBase):
             self.payouts_sent.append((reference_id, amount, number))
             return PayoutResult(f"disb_{reference_id}")
 
-        def fake_refund(gateway, charge_id, reference_id, amount, reason):
-            if self.refund_error:
-                raise GatewayError(self.refund_error)
-            self.refunds_sent.append((charge_id, reference_id, amount))
-            return RefundResult(f"ewr_{reference_id}", "pending")
-
         for name, fake in (
             ("create_gcash_charge", fake_charge),
             ("send_gcash_payout", fake_payout),
-            ("refund_gcash_charge", fake_refund),
         ):
             patcher = patch.object(XenditGateway, name, fake)
             patcher.start()
@@ -85,9 +77,36 @@ class MoneyTestBase(TripsV3TestBase):
                 },
             )
 
-    def paid_first_order(self, quantity="10.00", days=3, **propose):
-        """An Order in the old pay-first state: Paid, Farmer paid out."""
-        return self.pay_first(self.accepted_order(quantity, days, **propose))
+    def arrived_and_paying(self):
+        """A Mover's Delivery that has Arrived, with the Buyer's Payment
+        started at the gateway (pending)."""
+        order_id = self.chosen_order()
+        self.plan([order_id])
+        self.mover_step(order_id, "picked-up")
+        self.arrive(order_id)
+        paying = self.buyer_api.post(f"/api/businesses/v3/orders/{order_id}/pay/")
+        self.assertEqual(paying.status_code, 201, paying.data)
+        return order_id, Payment.objects.get(order_id=order_id)
+
+    def clear(self, payment, webhook_id="wh_clear"):
+        """The gateway confirms the Payment cleared."""
+        body = {
+            "event": "ewallet.capture",
+            "data": {
+                "id": payment.gateway_reference,
+                "reference_id": payment.reference_id,
+                "status": "SUCCEEDED",
+                "charge_amount": float(payment.amount),
+                "currency": "PHP",
+            },
+        }
+        return self.webhook(body, webhook_id)
+
+    def paid_order(self):
+        """An Order paid on arrival: Completed, its Payouts sent."""
+        order_id, payment = self.arrived_and_paying()
+        self.assertEqual(self.clear(payment).data["outcome"], "paid")
+        return order_id
 
     def staff_post(self, **data):
         with self.captureOnCommitCallbacks(execute=True):
@@ -161,7 +180,6 @@ class CancellationTests(MoneyTestBase):
         self.cancel(order_id, "farmer")
         self.assertEqual(self.terms(order_id).status, "cancelled")
         self.assertFalse(Payout.objects.filter(order_id=order_id).exists())
-        self.assertFalse(Refund.objects.exists())
         mover_note = Notification.objects.get(
             user=self.haul.user, kind="order.cancelled", data__order_id=order_id
         )
@@ -178,8 +196,6 @@ class CancellationTests(MoneyTestBase):
         self.assertEqual(terms.status, "cancelled")
         self.assertFalse(terms.stock_held)
         self.assertEqual(self.stock(), stock_before_order)
-        self.assertFalse(Refund.objects.filter(order_id=order_id).exists())
-        self.assertFalse(OwedAmount.objects.exists())
         self.assertFalse(Payout.objects.filter(order_id=order_id).exists())
         # The Mover's Delivery is released and its emptied Planned Trip is
         # removed: kept on record, but out of the Mover's Trip list.
@@ -209,22 +225,25 @@ class CancellationTests(MoneyTestBase):
         # Picked-up produce is gone: no stock comes back.
         self.assertEqual(self.stock(), stock)
         self.assertFalse(Payout.objects.filter(order_id=order_id).exists())
-        self.assertFalse(Refund.objects.exists())
-        self.assertFalse(OwedAmount.objects.exists())
 
-    def test_a_cleared_payment_from_paying_first_is_flagged_not_refunded(self):
-        # Only the old pay-first state has one (ticket 41 left it Accepted).
-        order_id = self.paid_first_order()
-        payment = Payment.objects.get(order_id=order_id)
+    def test_a_cleared_payment_on_a_cancelled_order_is_flagged_to_staff(self):
+        # Only an Order paid before ticket 41's migration can still be
+        # cancelled with a cleared Payment; its row is written directly.
+        order_id = self.accepted_order()
+        payment = Payment.objects.create(
+            order_id=order_id,
+            payer=self.buyer,
+            amount="579.00",
+            gateway="xendit",
+            reference_id=f"fth-order-{order_id}-old",
+            status=Payment.Status.SUCCEEDED,
+        )
         self.cancel(order_id, "farmer")
         self.assertEqual(self.terms(order_id).status, "cancelled")
         payment.refresh_from_db()
-        self.assertTrue(payment.needs_refund)
-        self.assertFalse(Refund.objects.exists())
-        self.assertFalse(OwedAmount.objects.exists())
-        self.assertEqual(
-            Payout.objects.get(order_id=order_id, kind="farmer").status, "sent"
-        )
+        self.assertTrue(payment.needs_attention)
+        self.assertEqual(payment.status, "succeeded")
+        self.assertFalse(Payout.objects.filter(order_id=order_id).exists())
 
     def test_what_can_be_cancelled(self):
         order_id = self.chosen_order()
@@ -254,114 +273,100 @@ class CancellationTests(MoneyTestBase):
         self.assertEqual(
             AuditLog.objects.filter(action_type="ORDER_CANCELLED_BY_STAFF").count(), 2
         )
-        # Nothing was paid, so nothing is refunded.
-        self.assertFalse(Refund.objects.exists())
 
 
 @skipUnless(RUN_DATABASE_TESTS, "Requires a preinitialized PostgreSQL test database")
-class RefundsAndAmountsOwedTests(MoneyTestBase):
-    """Refunds and amounts owed outlive cancellation (ticket 46) only until
-    ticket 47 removes them. Cancelling no longer creates either, so these
-    start from a late Payment refunded from the dashboard, or an amount owed
-    recorded directly."""
+class FlaggedPaymentTests(MoneyTestBase):
+    """v3 has no refunds (ticket 47, ADR 0005): a Payment that clears on a
+    closed Order is flagged, and Staff sort it out by hand."""
 
-    def late_payment_refund(self):
-        order_id = self.paid_first_order()
-        payment = Payment.objects.get(order_id=order_id)
-        Payment.objects.filter(pk=payment.pk).update(needs_refund=True)
+    def flagged_payment(self):
+        order_id, payment = self.arrived_and_paying()
+        # Closed some other way while the Buyer was paying.
+        OrderTerms.objects.filter(order_id=order_id).update(status="withdrawn")
+        self.assertEqual(self.clear(payment).data["outcome"], "flagged")
+        return payment
+
+    def test_staff_sort_out_a_flagged_payment_by_hand(self):
+        payment = self.flagged_payment()
+        sort_form = f'name="payment_id" value="{payment.pk}"'
+        page = self.page.get(PAGE)
+        self.assertContains(page, "Payments for Staff to sort out")
+        self.assertContains(page, sort_form)
+        # No refund actions and no amounts owed anywhere.
+        for text in ("Refund in full", "retry_refund", "Amounts owed"):
+            self.assertNotContains(page, text)
+        detail = self.page.get(f"/dashboard/marketplace-orders/{payment.order_id}/")
+        self.assertContains(detail, "sort it out by hand")
+        self.assertNotContains(detail, "Refunds")
+        payouts_page = self.page.get("/dashboard/payouts/")
+        self.assertContains(payouts_page, "Payments for Staff to sort out")
+        self.assertContains(payouts_page, f"<td>#{payment.pk}</td>")
+
+        # The old refund action does nothing.
         self.staff_post(action="refund_payment", payment_id=payment.pk)
-        return payment, Refund.objects.get(payment=payment)
-
-    def owe(self, order_id, amount):
-        return OwedAmount.objects.create(
-            user=self.farmer, order_id=order_id, amount=Decimal(amount)
-        )
-
-    def test_late_payments_are_refunded_from_the_dashboard(self):
-        payment, refund = self.late_payment_refund()
         payment.refresh_from_db()
-        self.assertFalse(payment.needs_refund)
-        self.assertEqual(refund.amount, payment.amount)
-        self.assertEqual(refund.status, "sent")
+        self.assertTrue(payment.needs_attention)
+        # Clearing the flag needs a note of what Staff did.
+        self.staff_post(action="payment_sorted", payment_id=payment.pk, note="")
+        payment.refresh_from_db()
+        self.assertTrue(payment.needs_attention)
+
+        self.staff_post(
+            action="payment_sorted",
+            payment_id=payment.pk,
+            note="Refunded in Xendit by hand",
+        )
+        payment.refresh_from_db()
+        self.assertFalse(payment.needs_attention)
+        self.assertEqual(payment.status, "succeeded")
+        audit = AuditLog.objects.get(action_type="PAYMENT_SORTED_BY_STAFF")
+        self.assertEqual(audit.target_id, payment.pk)
+        self.assertEqual(audit.staff_user, self.staff)
+        self.assertIn("Refunded in Xendit by hand", audit.new_values)
+        self.assertNotContains(self.page.get(PAGE), sort_form)
+        # Changes nothing else: no Payout, the Order stays closed.
+        self.assertFalse(Payout.objects.filter(order_id=payment.order_id).exists())
+        self.assertEqual(self.terms(payment.order_id).status, "withdrawn")
+        # A second time there is nothing to sort out.
+        response = self.staff_post(
+            action="payment_sorted", payment_id=payment.pk, note="Again"
+        )
+        self.assertContains(self.page.get(response.url), "nothing to sort out")
         self.assertEqual(
-            self.refunds_sent,
-            [(payment.gateway_reference, refund.reference_id, refund.amount)],
+            AuditLog.objects.filter(action_type="PAYMENT_SORTED_BY_STAFF").count(), 1
         )
 
-        # The refund confirmation arrives once.
+    def test_payouts_are_never_reduced_and_the_deadlines_send_no_refunds(self):
+        order_id = self.paid_order()
+        terms = self.terms(order_id)
+        # 10 kg at the Agreed Price of ₱35, in full.
+        farmer = Payout.objects.get(order_id=order_id, kind="farmer")
+        self.assertEqual(farmer.amount, Decimal("350.00"))
+        self.assertIn(
+            (farmer.reference_id, Decimal("350.00"), "+639170000002"),
+            self.payouts_sent,
+        )
+        fee = Payout.objects.get(order_id=order_id, kind="delivery_fee")
+        self.assertEqual(fee.amount, terms.delivery_fee)
+        output = StringIO()
+        call_command("process_order_deadlines", stdout=output)
+        self.assertNotIn("Refund", output.getvalue())
+
+    def test_a_refund_made_by_hand_in_xendit_is_ignored(self):
+        payment = self.flagged_payment()
         body = {
             "event": "ewallet.refund",
-            "data": {"id": f"ewr_{refund.reference_id}", "status": "SUCCEEDED"},
-        }
-        self.assertEqual(self.webhook(body, "rf_1").data["outcome"], "succeeded")
-        self.assertEqual(self.webhook(body, "rf_1").data["outcome"], "duplicate")
-        refund.refresh_from_db()
-        self.assertEqual(refund.status, "succeeded")
-        self.assertTrue(
-            Notification.objects.filter(user=self.buyer, kind="refund.sent").exists()
-        )
-
-    def test_failed_refunds_are_retried_by_staff(self):
-        self.refund_error = "The payment gateway refused the request."
-        _, refund = self.late_payment_refund()
-        self.assertEqual(refund.status, "failed")
-        self.assertContains(self.page.get(PAGE), "refused the request")
-        self.refund_error = None
-        self.staff_post(action="retry_refund", refund_id=refund.pk)
-        refund.refresh_from_db()
-        self.assertEqual(refund.status, "sent")
-        self.assertEqual(refund.reference_id, f"fth-refund-{refund.pk}-2")
-        self.assertTrue(AuditLog.objects.filter(action_type="REFUND_RETRIED").exists())
-
-    def test_a_refund_confirmation_that_beats_our_record_is_retried(self):
-        _, refund = self.late_payment_refund()
-        saved = refund.gateway_reference
-        # As if the webhook arrived before the refund call returned.
-        Refund.objects.filter(pk=refund.pk).update(gateway_reference="")
-        body = {"event": "ewallet.refund", "data": {"id": saved, "status": "SUCCEEDED"}}
-        early = self.webhook(body, "rf_early")
-        self.assertEqual(early.status_code, 409)
-        self.assertEqual(early.data["outcome"], "unknown")
-        Refund.objects.filter(pk=refund.pk).update(gateway_reference=saved)
-        # The gateway's retry (same event id) is applied, not dropped.
-        retry = self.webhook(body, "rf_early")
-        self.assertEqual(retry.status_code, 200)
-        self.assertEqual(retry.data["outcome"], "succeeded")
-
-    def test_owed_amounts_come_out_of_the_next_payouts(self):
-        owed = self.owe(self.accepted_order(), "350.00")
-        self.assertContains(self.page.get(PAGE), "₱350.00")
-        # A smaller Order is swallowed whole by the debt; nothing is sent.
-        small = self.paid_first_order(quantity="4.00")
-        payout = Payout.objects.get(order_id=small, kind="farmer")
-        self.assertEqual(payout.status, "succeeded")
-        self.assertEqual(
-            (payout.amount, payout.deducted), (Decimal("0.00"), Decimal("140.00"))
-        )
-        # The next one pays the rest of the debt and sends the remainder.
-        sent_before = len(self.payouts_sent)
-        big = self.paid_first_order(quantity="10.00")
-        payout = Payout.objects.get(order_id=big, kind="farmer")
-        self.assertEqual(
-            (payout.amount, payout.deducted), (Decimal("140.00"), Decimal("210.00"))
-        )
-        self.assertEqual(self.payouts_sent[sent_before][1], Decimal("140.00"))
-        owed.refresh_from_db()
-        self.assertEqual(owed.remaining, 0)
-
-    def test_a_payout_failing_while_owed_is_not_owed(self):
-        order_id = self.paid_first_order()
-        payout = Payout.objects.get(order_id=order_id, kind="farmer")
-        self.owe(order_id, payout.amount)
-        body = {
-            "event": "payout.failed",
             "data": {
-                "id": payout.gateway_reference,
-                "reference_id": payout.reference_id,
-                "status": "FAILED",
+                "id": "ewr_by_hand",
+                "reference_id": payment.reference_id,
+                "status": "SUCCEEDED",
+                "charge_amount": float(payment.amount),
+                "currency": "PHP",
             },
         }
-        self.assertEqual(self.webhook(body, "po_fail").data["outcome"], "cancelled")
-        payout.refresh_from_db()
-        self.assertEqual(payout.status, "cancelled")
-        self.assertFalse(OwedAmount.objects.filter(order_id=order_id).exists())
+        response = self.webhook(body, "rf_1")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["outcome"], "ignored")
+        payment.refresh_from_db()
+        self.assertTrue(payment.needs_attention)

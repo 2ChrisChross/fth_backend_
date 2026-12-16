@@ -23,8 +23,8 @@ flowchart TD
 
     BUYER_PAYS --> PAYOUT{"Payout number set?"}
     PAYOUT -->|"No"| NEEDNUM["Payout held: set your GCash number<br/>on Profile"] --> SENT
-    PAYOUT -->|"Yes"| SENT["Produce money sent to GCash<br/>(Preorders too; less anything you owe),<br/>and your Delivery Fee if you carried it"]
+    PAYOUT -->|"Yes"| SENT["Produce money sent to GCash<br/>(Preorders too, in full),<br/>and your Delivery Fee if you carried it"]
 
     ACCEPTED -.->|"You can't supply: ask Staff to cancel"| CANCEL["CANCELLED: stock goes back;<br/>nothing was paid, so nothing is owed"]
 
-    HOME(["Home page"]) --> STATS["Earnings paid out, active sales,<br/>Payouts on the way, amount owed"]
+    HOME(["Home page"]) --> STATS["Earnings paid out, active sales,<br/>Payouts on the way"]

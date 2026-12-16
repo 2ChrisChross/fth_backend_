@@ -263,7 +263,7 @@ class PaymentWindowTests(TripsV3TestBase):
 
         outcome = self.clear(payment).data["outcome"]
 
-        self.assertEqual(outcome, "refund")
+        self.assertEqual(outcome, "flagged")
         self.assertEqual(self.status(order_id), "unpaid")
         self.assertFalse(Payout.objects.filter(order_id=order_id).exists())
 

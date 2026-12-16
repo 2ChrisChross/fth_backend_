@@ -55,22 +55,6 @@ class PayoutEvent:
     failure_reason: str = ""
 
 
-@dataclass(frozen=True)
-class RefundResult:
-    gateway_reference: str
-    status: str  # "succeeded", "failed" or "pending"
-
-
-@dataclass(frozen=True)
-class RefundEvent:
-    """A verified confirmation about one Refund."""
-
-    event_id: str
-    gateway_reference: str
-    status: str  # "succeeded", "failed" or "pending"
-    failure_reason: str = ""
-
-
 def get_gateway():
     """The configured gateway, or PaymentsUnavailable."""
     name = getattr(settings, "PAYMENTS_GATEWAY", "xendit")

@@ -1,29 +1,30 @@
 """Read-only views behind the portal screens: a Farmer's or Mover's own
-Payouts and amounts owed, and a Mover's own Strikes."""
+Payouts, and a Mover's own Strikes."""
 
 import os
 from decimal import Decimal
 from unittest import skipUnless
 
 from businesses.test_cancellation import MoneyTestBase
-from payments.models import OwedAmount, Payout
+from payments.models import Payout
 
 RUN_DATABASE_TESTS = os.environ.get("FTH_DATABASE_TESTS") == "1"
 
 
 @skipUnless(RUN_DATABASE_TESTS, "Requires a preinitialized PostgreSQL test database")
 class MyPayoutsTests(MoneyTestBase):
-    def test_the_farmer_sees_their_payout_and_what_they_owe(self):
+    def test_the_farmer_sees_their_payouts_and_totals(self):
         empty = self.farmer_api.get("/api/farmers/payouts/")
         self.assertEqual(empty.status_code, 200)
         self.assertEqual(empty.data["payouts"], [])
-        self.assertEqual(empty.data["owed_total"], Decimal("0.00"))
         self.assertIsInstance(empty.data["paid_out_total"], Decimal)
+        # Nothing is owed in v3 (ticket 47): the list has no owed part.
+        self.assertEqual(
+            set(empty.data), {"paid_out_total", "upcoming_total", "payouts"}
+        )
 
-        # Paid first, so it has a Farmer Payout. Cancelling no longer records
-        # amounts owed (ticket 46), so one is recorded directly until ticket
-        # 47 removes them.
-        order_id = self.paid_first_order()
+        # Paid on arrival, so the Farmer's Payout has gone out.
+        order_id = self.paid_order()
         payout = Payout.objects.get(order_id=order_id, kind="farmer")
         data = self.farmer_api.get("/api/farmers/payouts/").data
         self.assertEqual(len(data["payouts"]), 1)
@@ -34,29 +35,21 @@ class MyPayoutsTests(MoneyTestBase):
         # Money is Decimal, like every other money field (never float).
         self.assertIsInstance(row["amount"], Decimal)
         self.assertEqual(row["amount"], payout.amount)
-        self.assertEqual(row["deducted"], Decimal("0.00"))
+        self.assertNotIn("deducted", row)
         self.assertIsInstance(data["upcoming_total"], Decimal)
         self.assertEqual(data["upcoming_total"], payout.amount)
         self.assertEqual(data["paid_out_total"], Decimal("0.00"))
 
         Payout.objects.filter(pk=payout.pk).update(status="succeeded")
-        OwedAmount.objects.create(
-            user=self.farmer, order_id=order_id, amount=payout.amount
-        )
         data = self.farmer_api.get("/api/farmers/payouts/").data
         self.assertEqual(data["paid_out_total"], payout.amount)
-        self.assertIsInstance(data["owed_total"], Decimal)
-        self.assertEqual(data["owed_total"], payout.amount)
-        owed = data["owed"][0]
-        self.assertEqual(owed["order_id"], order_id)
-        for field in ("amount", "settled", "remaining"):
-            self.assertIsInstance(owed[field], Decimal)
-        self.assertEqual(owed["remaining"], payout.amount)
+        self.assertEqual(data["upcoming_total"], Decimal("0.00"))
 
-        # Another role's token, or the Mover's own list, shows none of it.
+        # Another role's token gets nothing; the Mover's list has only its
+        # own Delivery Fee Payout.
         self.assertEqual(self.buyer_api.get("/api/farmers/payouts/").status_code, 401)
         mover = self.haul_api.get("/api/movers/payouts/").data
-        self.assertEqual(mover["payouts"], [])
+        self.assertEqual([row["kind"] for row in mover["payouts"]], ["delivery_fee"])
 
     def test_buyer_and_farmer_see_who_carries_the_order(self):
         order_id = self.accepted_order()

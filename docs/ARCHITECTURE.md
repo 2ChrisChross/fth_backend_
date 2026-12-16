@@ -107,7 +107,7 @@ notification yet, and Staff mail verification codes by hand.
 | App server | gunicorn (Render) |
 | Maps | MapLibre GL 5.11 (npm) and OpenStreetMap Shortbread MBTiles served locally |
 | Road distance | Hosted OpenRouteService directions API (driving-car), called with `urllib` ([shared/routing.py](../shared/routing.py), ADR 0003) |
-| Payments | Xendit (GCash e-wallet charges, Payouts API v2, e-wallet refunds), called with `urllib` from [payments/xendit.py](../payments/xendit.py) only (ADR 0002) |
+| Payments | Xendit (GCash e-wallet charges, Payouts API v2), called with `urllib` from [payments/xendit.py](../payments/xendit.py) only (ADR 0002) |
 | Lint | Ruff ([pyproject.toml](../pyproject.toml)) |
 
 ## 3. Runtime topology and configuration
@@ -118,7 +118,7 @@ flowchart LR
     Render --> PG[(PostgreSQL)]
     Render -->|presign, HEAD, copy, delete| R2[(Cloudflare R2 bucket)]
     Render -->|road distance, cached 7 days| ORS[OpenRouteService]
-    Render -->|charges, Payouts, refunds| X[Xendit]
+    Render -->|charges, Payouts| X[Xendit]
     X -->|webhook /api/payments/xendit/webhook/| Render
     Client -->|GCash checkout page| X
     Client -->|presigned PUT / GET| R2
@@ -154,7 +154,7 @@ presigned URL. Django then verifies the object and copies it to a permanent key
 | `NOTIFICATION_CHANNELS` | settings | Comma-separated channel classes (§12). Default `shared.notifications.EmailChannel`. |
 | `OPENROUTESERVICE_API_KEY` | settings, [shared/routing.py](../shared/routing.py) | **Required for Delivery Fees.** Without it, Delivery quotes and proposals return 503 "Road distance is not configured."; Buyer Pickup still works. Free key at openrouteservice.org. |
 | `OPENROUTESERVICE_URL` | settings | Optional. Default `https://api.openrouteservice.org/v2/directions/driving-car`. |
-| `XENDIT_SECRET_KEY` | settings, [payments/gateway.py](../payments/gateway.py) | **Required for Payments, Payouts and refunds.** Without it `pay/` returns 503 and Payouts and refunds stay pending. Use a test key (`xnd_development_…`). |
+| `XENDIT_SECRET_KEY` | settings, [payments/gateway.py](../payments/gateway.py) | **Required for Payments and Payouts.** Without it `pay/` returns 503 and Payouts stay pending. Use a test key (`xnd_development_…`). |
 | `XENDIT_CALLBACK_TOKEN` | settings, [payments/xendit.py](../payments/xendit.py) | The "Verification token" from Xendit Dashboard → Settings → Webhooks. Without it every webhook is refused (401). |
 | `XENDIT_API_URL` | settings | Default `https://api.xendit.co` |
 | `PAYMENTS_GATEWAY` | settings | Default `xendit`, the only one built |
@@ -198,12 +198,12 @@ Required on Render:
 - A daily cron job running `python manage.py run_daily_maintenance`.
 - A cron job **every 15 minutes** running
   `python manage.py process_order_deadlines` (payment reminders and overdue
-  Payments, unchosen Deliveries, uncollected Buyer Pickups, refunds and
-  Payouts, §16; the daily job is not frequent enough).
+  Payments, unchosen Deliveries, uncollected Buyer Pickups and Payouts, §16;
+  the daily job is not frequent enough).
 - `OPENROUTESERVICE_API_KEY` for Delivery Fees.
 - `XENDIT_SECRET_KEY` (test key) and `XENDIT_CALLBACK_TOKEN` for Payments, and
   the webhook URL `https://<host>/api/payments/xendit/webhook/` registered in
-  the Xendit dashboard for e-wallet, Payout and refund callbacks.
+  the Xendit dashboard for e-wallet and Payout callbacks.
 - `STAFF_ALERT_EMAILS` for unchosen-Delivery and Preorder-shortfall alerts (optional).
 
 ## 4. Code layout
@@ -215,7 +215,7 @@ Required on Render:
 | [farmers/](../farmers/) | Farmer models (farms, crops, calendars, listings, expenses, stage photos, code and document requests, token revocation, admin audit events), JWT tokens and auth, V1/V2 registration, R2 helper, marketplace views, Crop Stages (`crop_stages.py`), the Farmer side of v3 Orders (`orders_v3.py`: accept, decline, and carrying Farmer-delivered Orders and Buyer Pickups), workflows, mock buyers, farmer web portal. **Also declares the original dashboard permission codenames.** |
 | [businesses/](../businesses/) | Businesses (`BULK_BUYERS`), v1/v2 order reservations, idempotent order requests, the v3 Order flow (`order_flow.py`, Buyer views in `orders_v3.py`), completion (`completion.py`), cancellation (`cancellation.py`), arrival photos (`arrival_photos.py`), Delivery Fees (`delivery_fees.py`) and the Rate Card model, the `process_order_deadlines` command, buyer V2 registration and uploads, buyer web portal |
 | [movers/](../movers/) | **App label `logistics`** (see below). Movers, vehicles, Drivers, trips, manifests, delivery assignments, operations API (`operations.py`), Open Deliveries (`open_deliveries.py`), v3 Trips and Delivery progress (`trips_v3.py`, `trip_progress.py`), releases, Strikes and unchosen Deliveries (`releases.py`), Mover V2 registration, Mover web portal |
-| [payments/](../payments/) | Payments, Payouts, refunds and amounts owed (ADR 0002). `gateway.py` (what the rest of the code sees: `get_gateway()`, the live-mode guard), `xendit.py` (**the only module that knows Xendit**), `service.py` (start a Payment, apply charge events), `payouts.py`, `refunds.py`, `views.py` (`pay/` and the webhook) |
+| [payments/](../payments/) | Payments and Payouts (ADR 0002; no refunds, ADR 0005). `gateway.py` (what the rest of the code sees: `get_gateway()`, the live-mode guard), `xendit.py` (**the only module that knows Xendit**), `service.py` (start a Payment, apply charge events, clear a flagged Payment), `payouts.py`, `views.py` (`pay/` and the webhook) |
 | [dashboard/](../dashboard/) | Staff UI, permissions, verification queue, reports, message reports, filters, the Rate Card (`rate_card.py`), Payout Numbers (`payout_numbers.py`), Payouts (`payouts.py`) and Marketplace Orders (`marketplace_orders.py`) pages, Region III validation, map data serving, simulators |
 | [database_migrations/](../database_migrations/) | Historical raw SQL schema and local seeds. **Not** general upgrade scripts. |
 
@@ -306,7 +306,7 @@ Root URLconf ([fth_backend/urls.py](../fth_backend/urls.py)), in order:
 | Uploads | `v2/uploads/` (image slot) |
 | Listings | `listings/` (GET/POST), `listings/<id>/` (PATCH), `listings/<id>/calendar/` (dates and `crop_stage`), `listings/<id>/expenses/[<expense_id>/]`, `listings/<id>/pricing/` |
 | Orders | `orders/` (v1/v2, read-only), `v3/orders/`, `v3/orders/<id>/`, `v3/orders/<id>/accept/`, `v3/orders/<id>/decline/`, and for Orders the Farmer carries `v3/orders/<id>/picked-up/` (also marks a Buyer Pickup collected, which requests its Payment), `photo-slot/`, `arrived/`, `photo/` |
-| Payouts | `payout-number/` (GET/PUT), `payouts/` (GET: own Payouts, totals and amounts owed; `payments/my_payouts.py`) |
+| Payouts | `payout-number/` (GET/PUT), `payouts/` (GET: own Payouts and totals; `payments/my_payouts.py`) |
 | Mock buyers (flag) | `mock-buyers/`, `mock-buyers/<id>/`, `mock-buyers/<id>/replies/<message_id>/` |
 | Staff (session auth) | `admin/code-requests/…` (list, detail, review, issue-code, mark-mailed), `admin/farmers/<id>/document-requests/`, `admin/document-requests/<id>/revoke/`, `admin/farmers/<id>/verify/` |
 | Messaging and notifications | `conversations/…`, `notifications/…` (see §12) |
@@ -727,7 +727,7 @@ field).
   no `confirm_by`, and nothing completes by itself (ticket 41). A Payment
   that clears when the Order can't be paid any more (withdrawn, cancelled, or
   already completed by another Payment) makes `mark_paid()` raise, and the
-  money is flagged `needs_refund`. A reported problem pauses the Payment;
+  Payment is flagged `needs_attention` for Staff (ticket 47). A reported problem pauses the Payment;
   Staff completing it on the dashboard send no Payouts, as nothing was paid
   (ticket 44 adds settling).
 - **The payment window** (ticket 43,
@@ -746,7 +746,7 @@ field).
   Buyer has such an Order (`has_overdue_payment()`), `propose` answers 409.
   Staff may then `close_unpaid()` it (dashboard, audited
   `ORDER_CLOSED_UNPAID_BY_STAFF`): it becomes **Unpaid**, `check_payable()`
-  refuses it, money that clears later is flagged `needs_refund`, and nobody
+  refuses it, money that clears later is flagged `needs_attention`, and nobody
   is paid. Closing is refused while a Payment the Buyer started in the last
   hour (`PAYMENT_IN_PROGRESS`) is pending. A closed Order no longer blocks
   proposing; the Strike stays for Staff to judge the Account.
@@ -845,18 +845,18 @@ plus the Delivery Fee) and splits it into **Payouts**. The
   `payments.gateway.get_gateway()` and the payments services. Changing gateway
   means replacing that one module.
 - **Live-mode gate:** `get_gateway()` raises `PaymentsUnavailable` (503 on
-  `pay/`; Payouts and refunds just stay pending) when `XENDIT_SECRET_KEY` is
+  `pay/`; Payouts just stay pending) when `XENDIT_SECRET_KEY` is
   unset, or when it is not a test key (`xnd_development_…`) and
   `PAYMENTS_LIVE_MODE` is off. Real money waits for the legal opinion
   (ticket 16).
 - **Charges:** `POST /ewallets/charges` (`channel_code: PH_GCASH`,
   `ONE_TIME_PAYMENT`, Basic auth with the secret key, our reference as the
-  `Idempotency-key`). Payouts use the **Payouts API v2** (`POST /v2/payouts`)
-  and refunds `POST /ewallets/charges/{id}/refunds`. Amounts go out exactly
+  `Idempotency-key`). Payouts use the **Payouts API v2** (`POST /v2/payouts`).
+  v3 makes no refunds (ticket 47). Amounts go out exactly
   as stored: `exact_amount()` refuses a float, and `json_body()` writes the
   Decimal as a JSON number (`629.00`) without converting it to float. ⚠ None of these has been
-  called against Xendit: check the field names, the webhook events, and
-  whether GCash allows partial refunds, in the sandbox before go-live.
+  called against Xendit: check the field names and the webhook events in the
+  sandbox before go-live.
 
 **Starting a Payment** (`payments/service.start_payment`, `pay/`): in one
 transaction, lock the Order, refuse it unless it is an Arrived delivered Order
@@ -872,11 +872,12 @@ allows at most one pending-or-succeeded Payment per Order
 **The webhook** (`POST /api/payments/xendit/webhook/`, `payments/views.py`)
 believes only requests whose `x-callback-token` equals
 `XENDIT_CALLBACK_TOKEN` (constant-time compare), and is throttled per IP
-(`payment_webhook_ip`, §18). It is dispatched as a refund,
-charge or Payout event. Each handler first finds what the event is about; an
-event about something unknown is answered `409` and **not remembered**, so
-Xendit's retry is applied (a refund confirmation can beat our own save of the
-refund id). Otherwise the event is stored in `PAYMENT_GATEWAY_EVENTS` (unique
+(`payment_webhook_ip`, §18). It is dispatched as a charge or Payout event; a
+refund webhook (`ewallet.refund…` or an `ewr_` id, from a refund Staff made by
+hand in Xendit) is never read as a charge and is answered `ignored`. Each
+handler first finds what the event is about; an event about something unknown
+is answered `409` and **not remembered**, so Xendit's retry is applied (a
+confirmation can beat our own save of the gateway's id). Otherwise the event is stored in `PAYMENT_GATEWAY_EVENTS` (unique
 per gateway and `webhook-id`, `payments/events.py`) **in the same transaction
 that applies it**: a repeat is a no-op, and if applying it fails nothing is
 remembered and the retry is processed.
@@ -887,14 +888,16 @@ remembered and the retry is processed.
   (recorded by `system`, `order.completed`). The Delivery Fee Payout
   (`complete()`) and the Farmer's Payout are scheduled in the same
   transaction. Money for an Order that can't be paid any more (withdrawn or
-  cancelled meanwhile, or already Completed) leaves the Order alone and flags the Payment `needs_refund` for
-  Staff.
+  cancelled meanwhile, or already Completed) leaves the Order alone, schedules
+  no Payout, and flags the Payment `needs_attention` (outcome `flagged`).
+  Nothing is refunded: Staff sort it out by hand and mark it sorted out on
+  Marketplace Orders (ADR 0005, ticket 47).
 - **Charge failed:** the Payment fails and the Order stays as it was
   (Arrived or Picked Up), so the Buyer can pay again.
 
-### Payouts, refunds and amounts owed
+### Payouts
 
-Three pipelines share one pattern: a row is written inside the business
+Payouts follow one pattern: a row is written inside the business
 transaction, and the gateway is called only **after commit**
 (`transaction.on_commit`). Each attempt gets its own reference, which is also
 the gateway's idempotency key, so resending an interrupted attempt can never
@@ -908,7 +911,7 @@ per Order and kind, enforced by the database):
 no_number (recipient has no Payout number; notified once, by email too)
 pending -> sending -> sent -> succeeded ("Paid out")
                    \-> failed (Staff retry: a new attempt, a new reference)
-cancelled (the Order was cancelled before it went out)
+cancelled (old rows only: ticket 24 cancelled Payouts; nothing sets it now)
 ```
 
 - **`farmer`** (quantity × Agreed Price) is created when the Buyer's Payment
@@ -926,27 +929,20 @@ cancelled (the Order was cancelled before it went out)
 - **Own Payout lists** ([payments/my_payouts.py](../payments/my_payouts.py),
   kept by ticket 35 though no ticket asked for them): `GET
   /api/farmers/payouts/` and `GET /api/movers/payouts/` show the caller their
-  own newest 200 Payouts, the paid-out and upcoming totals, and what they
-  owe. Read-only.
-- **Deductions:** before a Payout's first attempt, the recipient's outstanding
-  `OWED_AMOUNTS` (oldest first) are taken out of it; `deducted` records how
-  much and the description says so. A Payout used up entirely is marked Paid
-  out without calling the gateway.
+  own newest 200 Payouts and the paid-out and upcoming totals. Read-only.
+- **Never reduced:** a Payout sends the whole share earned. Ticket 47 deleted
+  refunds (`REFUNDS`), amounts owed (`OWED_AMOUNTS`) and the deductions they
+  made from later Payouts (`PAYOUTS.deducted`), in migration
+  `payments/0005_remove_refunds_and_owed`.
 
-**Refunds** ([payments/refunds.py](../payments/refunds.py), `REFUNDS`):
-`pending → sending → sent → succeeded`, or `failed` (Staff retry). References
-are `fth-refund-<id>-<attempt>`. `request_refund` locks the Payment and never
-refunds more than is left of it after earlier (non-failed) refunds. A refund
-webhook (`ewallet.refund…` or an `ewr_` id) is matched by Xendit's refund id;
-success sends `refund.sent` (also by email).
-
-**Amounts owed** (`OWED_AMOUNTS`): what a Farmer must give back for an Order
-cancelled after their Payout went out. Since ticket 46 cancelling creates
-neither refunds nor amounts owed; both stay only until ticket 47 deletes
-them. They come out of the Farmer's next
-Payouts. If a Farmer Payout that was in flight when its Order was cancelled
-then fails, it is marked cancelled and taken off what the Farmer owes, since
-they never received it.
+**Payments for Staff to sort out** (`PAYMENTS.needs_attention`, ticket 47):
+the one flag that a Payment needs Staff to look at by hand. It is set when a
+Payment clears on an Order that can't be paid any more, and when Staff cancel
+an Order that has a cleared Payment (only an Order paid before ticket 41's
+migration can). Nothing else happens: no refund, no Payout. Staff sort it out
+outside the app, then clear the flag with a note on Marketplace Orders or the
+Order's page (`payments.service.mark_sorted`, locked, audited
+`PAYMENT_SORTED_BY_STAFF`).
 
 ### Delivery, completion and cancellation
 
@@ -986,9 +982,9 @@ they never received it.
     the gateway"): it may still clear, which completes the Order. Once it
     fails, Staff can cancel. The check runs under the Order's lock, the same
     lock `start_payment` takes, so a Payment can't start mid-cancel. An Order
-    with a cleared Payment (only the old pay-first state, left Accepted by
-    ticket 41) is cancelled without a refund: the Payment is flagged
-    `needs_refund` for Staff to sort out by hand.
+    with a cleared Payment (only one paid before ticket 41's migration) is
+    cancelled without a refund: the Payment is flagged `needs_attention` for
+    Staff to sort out by hand.
   - **Staff decide whether the Buyer gets a Strike** (a checkbox):
     `strike_buyer(terms, "staff_cancellation", note, staff_user)`.
   - Stock held is returned if cancelled before pickup; a Mover's Delivery is
@@ -1201,7 +1197,7 @@ sequenceDiagram
   `shared.notifications.EmailChannel`).
 - **Email** is sent only for events marked `email=True` (review decisions,
   farmer document requests, Payout number requests and decisions, a Payout
-  waiting for a number, and refunds), to the user's active `EMAIL_ADDRESSES`
+  waiting for a number), to the user's active `EMAIL_ADDRESSES`
   rows, or for Mover Managers without one, the Mover's `contact_email`.
 - **SMS / push:** write a class with `send(notification, email)` (copy
   `LogChannel`) and add it to `NOTIFICATION_CHANNELS`. Nothing else changes.
@@ -1229,7 +1225,6 @@ sequenceDiagram
 | `order.completed` | Buyer, Farmer and the Mover who carried it | Order Completed | no |
 | `delivery.chosen` / `delivery.released` | Buyer and Farmer | A Mover chooses / releases an Open Delivery (or Staff record a no-show) | no |
 | `delivery.unchosen` | Buyer and Farmer | No Mover by the Pickup Date; and when the Buyer switches to Buyer Pickup | no |
-| `refund.sent` | Buyer | A refund succeeded | yes |
 | `payout.needs_number` | Payout recipient | A Payout waits for a Payout number | yes |
 | `payout.sent` | Payout recipient | A Payout succeeded | no |
 | `payout_number.requested` / `.approved` / `.rejected` | Farmer or Mover Manager | Payout number change requested or reviewed | yes |
@@ -1252,7 +1247,7 @@ The three web dashboards include the shared widget
 a Notifications view, an unread badge that refreshes every minute, and
 click-through to the related view (`data-routes`; a full kind such as
 `delivery.assigned` wins over its prefix `delivery`). The v3 `order.*`,
-`delivery.chosen/released/unchosen` and `refund.sent` kinds carry
+`delivery.chosen/released/unchosen` kinds carry
 `{"order_id": n, "version": 3}` in `data`. Order and Delivery notifications open
 Orders (Buyer and Farmer) or My deliveries (Mover; v1 `delivery.assigned` and
 `order.placed` open Deliveries). `payout_number.*` notifications open Profile;
@@ -1317,7 +1312,7 @@ no group includes, declared on the models they guard:
   the Account is notified.
 - **Payouts** (`/dashboard/payouts/`, [dashboard/payouts.py](../dashboard/payouts.py)):
   failed Payouts (with **Retry**, audited `PAYOUT_RETRIED`) and Payouts with no
-  number, Payments to refund (linking to Marketplace Orders), Payouts being
+  number, Payments for Staff to sort out (linking to Marketplace Orders), Payouts being
   sent, the 50 latest paid out.
 - **Marketplace Orders** (`/dashboard/marketplace-orders/`,
   [dashboard/marketplace_orders.py](../dashboard/marketplace_orders.py)):
@@ -1325,9 +1320,9 @@ no group includes, declared on the models they guard:
   order**); **Overdue Payments** (Orders unpaid 24 hours after the Payment
   request, with what the Buyer owes and **Close as Unpaid**, ticket 43);
   **Cancel an Order** (Order #, who asked, reason, whether the
-  Buyer gets a Strike; moves no money); refunds (failed
-  ones with **Retry**, audited `REFUND_RETRIED`; late Payments with **Refund in
-  full**; the 50 latest); amounts owed and their total; Open Deliveries no
+  Buyer gets a Strike; moves no money); **Payments for Staff to sort out**
+  (flagged `needs_attention`; **Mark sorted out** with a note, audited
+  `PAYMENT_SORTED_BY_STAFF`); Open Deliveries no
   Mover has chosen for 48 hours; Mover Strikes (per-Mover count, the 50 latest) and
   **Record a no-show**; Buyer Strikes (per-Buyer count with their Business,
   the 50 latest).
@@ -1337,9 +1332,10 @@ no group includes, declared on the models they guard:
   every v3 Order with search (Order #, Buyer or Farmer username) and filters
   (status or status group, who carries it, problem reported), 50 a page. The
   Order page shows the terms, history (with who), the Mover that chose it, Mover and Buyer Strikes,
-  Payments, Payouts, Refunds, amounts owed and the arrival photo, and offers
-  only the Staff actions open for its status (complete, close as Unpaid,
-  no-show, cancel, retry a failed refund) through the Marketplace Orders handler. Same permission.
+  Payments (a flagged one with **Mark sorted out**), Payouts and the arrival
+  photo, and offers only the Staff actions open for its status (complete,
+  close as Unpaid, no-show, cancel) through the Marketplace Orders handler.
+  Same permission.
 - Delete user: **hard-deletes** the `USERS` row after writing an audit snapshot.
 
 ## 14. Web portals
@@ -1416,14 +1412,14 @@ checks every action again.
      (`offer_unchosen_choice`), and lapses Buyer Pickups not collected within
      3 days after their Pickup Date, with a Buyer Strike
      (`lapse_uncollected_pickups`, ticket 45);
-  3. sends pending refunds and resends interrupted ones (`process_refunds`);
-  4. releases Payouts whose recipient now has a number, sends pending Payouts, and resends attempts stuck in
+  3. releases Payouts whose recipient now has a number, sends pending Payouts, and resends attempts stuck in
      `sending` for 10 minutes with the same reference (`process_payouts`).
-     With payments unconfigured, Payouts and refunds simply stay pending.
+     With payments unconfigured, Payouts simply stay pending. It sends no
+     refunds: v3 has none (ticket 47).
 
   It no longer lapses unpaid Orders or completes Arrived ones (ticket 41):
   only the Buyer's Payment completes an Order. It is safe to run twice at
-  once: each Order is locked and re-checked, and each Payout or refund is locked before it
+  once: each Order is locked and re-checked, and each Payout is locked before it
   changes.
 - Approved users' documents are kept indefinitely.
 - Audit action names to know: `MOVER_DOCUMENT_REPLACED` (older rows say
@@ -1431,8 +1427,9 @@ checks every action again.
   `RATE_CARD_BAND_UPDATED` / `_CREATED` / `_DELETED`,
   `PAYOUT_NUMBER_APPROVED` / `_REJECTED`, `PAYOUT_RETRIED`,
   `ORDER_COMPLETED_BY_STAFF`, `ORDER_CANCELLED_BY_STAFF`,
-  `ORDER_CLOSED_UNPAID_BY_STAFF`, `REFUND_RETRIED` and
-  `MOVER_NO_SHOW_STRIKE`.
+  `ORDER_CLOSED_UNPAID_BY_STAFF`, `PAYMENT_SORTED_BY_STAFF` and
+  `MOVER_NO_SHOW_STRIKE` (older rows may say `REFUND_RETRIED`, from before
+  ticket 47).
 
 ## 17. Data model
 
@@ -1466,10 +1463,8 @@ erDiagram
     ORDER_TERMS }o--|| CROPS : of
     ORDERS ||--o{ ORDER_STATUS_CHANGES : history
     ORDERS ||--o{ PAYMENTS : paid_by
-    PAYMENTS ||--o{ REFUNDS : refunded_by
     ORDERS ||--o{ PAYOUTS : pays_out
     PAYOUTS }o--|| USERS : to
-    USERS ||--o{ OWED_AMOUNTS : owes
     USERS ||--o| PAYOUT_ACCOUNTS : payout_number
     USERS ||--o{ PAYOUT_NUMBER_CHANGES : requests
     USERS ||--o| MOVERS : manages
@@ -1497,7 +1492,7 @@ erDiagram
 ```
 
 `RATE_CARD_BANDS` and `PAYMENT_GATEWAY_EVENTS` stand alone (no foreign keys).
-`STRIKES.recorded_by`, `BUYER_STRIKES.recorded_by` and `REFUNDS.requested_by` point to the Staff member
+`STRIKES.recorded_by` and `BUYER_STRIKES.recorded_by` point to the Staff member
 (`auth_user`).
 
 ### Tables by owner app
@@ -1508,7 +1503,7 @@ erDiagram
 | farmers | FARMS, CROP_TYPES, CROPS, CROP_CALENDARS, CROP_STAGE_PHOTOS, CROP_OPERATING_EXPENSES, MARKETPLACE_LISTINGS, LISTING_OPERATING_EXPENSES, FARMER_CODE_REQUESTS, FARMER_DOCUMENT_REQUESTS, FARMER_REVOKED_REFRESH_TOKENS, FARMER_ADMIN_AUDIT_EVENTS |
 | businesses | BULK_BUYERS, businesses_orderreservation, businesses_orderrequest, businesses_buyerdocumentupload, ORDER_TERMS, ORDER_STATUS_CHANGES, RATE_CARD_BANDS, BUYER_STRIKES |
 | movers (app label `logistics`) | MOVERS (was LOGISTICS_COMPANIES), VEHICLES, DRIVERS, DELIVERY_TRIPS, TRIP_MANIFESTS, VEHICLE_STATUS_HISTORY, DELIVERIES, STRIKES, logistics_deliveryassignment, logistics_moverdocumentupload |
-| payments | PAYMENTS, PAYMENT_GATEWAY_EVENTS, PAYOUTS, REFUNDS, OWED_AMOUNTS |
+| payments | PAYMENTS, PAYMENT_GATEWAY_EVENTS, PAYOUTS |
 
 Mover names in the schema (renamed by `logistics.0008`, reversible): primary
 key `mover_id`, `mover_name` (the word Business is reserved for Buyers),
@@ -1541,9 +1536,8 @@ These are the constraints enforced in the database itself:
   | `rate_band_weight_positive`, `rate_band_fees_nonnegative` | `RATE_CARD_BANDS` weight > 0, fees ≥ 0 |
   | `vehicle_weight_capacity_positive`, `vehicle_volume_capacity_positive` | `VEHICLES` capacities > 0 |
   | `driver_name_present` | `DRIVERS.full_name` not empty |
-  | `payment_amount_positive`, `refund_amount_positive`, `owed_amount_positive` | `PAYMENTS`, `REFUNDS`, `OWED_AMOUNTS` amount > 0 |
-  | `payout_amount_not_negative` | `PAYOUTS.amount` ≥ 0 (0 when owed amounts used it all) |
-  | `owed_settled_within_amount` | `OWED_AMOUNTS` 0 ≤ settled ≤ amount |
+  | `payment_amount_positive` | `PAYMENTS.amount` > 0 |
+  | `payout_amount_not_negative` | `PAYOUTS.amount` ≥ 0 |
 
   NULL passes every check, because the legacy columns are nullable.
 
@@ -1573,7 +1567,7 @@ These are the constraints enforced in the database itself:
   | `uq_one_pending_payout_number_change` | one pending Payout number change per Account |
 
 - unique `PAYMENTS.reference_id` and `gateway_reference`,
-  `PAYOUTS.reference_id`, `REFUNDS.reference_id`; one `PAYOUT_ACCOUNTS` row per
+  `PAYOUTS.reference_id`; one `PAYOUT_ACCOUNTS` row per
   Account
 - unique `BuyerDocumentUpload.upload_key`
 - unique `MessageImage.storage_key` and `upload_key`
@@ -1607,7 +1601,7 @@ Latest migration per app:
 | farmers | `0015_who_carries_the_order` |
 | businesses | `0024_payment_window_and_unpaid` |
 | logistics (package `movers/`) | `0013_trip_soft_delete` |
-| payments | `0004_remove_waiting_payouts` |
+| payments | `0005_remove_refunds_and_owed` |
 
 The original tables come from
 [database_migrations/20260930_local_dev_schema.sql](../database_migrations/20260930_local_dev_schema.sql).
@@ -1706,7 +1700,7 @@ changelog) when it is fixed.
    `python manage.py run_daily_maintenance` (daily) and
    `python manage.py process_order_deadlines` (every 15 minutes). Without the
    second, unchosen Deliveries are never flagged or offered to the Buyer,
-   uncollected Buyer Pickups never lapse, and interrupted Payouts and refunds are never resent.
+   uncollected Buyer Pickups never lapse, and interrupted Payouts are never resent.
 6. **Status columns that no flow keeps up to date:** `ORDERS.order_status`
    (v1/v2 use the reservation status, v3 uses `ORDER_TERMS.status`).
 7. **Not built:** SMS/push notification providers (the
@@ -1717,11 +1711,9 @@ changelog) when it is fixed.
 9. **Buyer map pin:** the Buyer API treats a Business's `gps_coordinates` as
    optional, but Delivery quotes need it (a clear 400 otherwise).
 10. **Payments are sandbox-only and unverified against Xendit.** The field
-    names of e-wallet charges, Payouts (v2; Xendit also has a newer v3 Payouts
-    API) and e-wallet refunds, and of their webhooks, follow Xendit's
-    documentation but have never been called. Check them, whether GCash allows
-    the partial (Delivery-Fee-only) refund, and the same-day void rules, in
-    the sandbox. `PAYMENTS_LIVE_MODE` stays off until the legal opinion
+    names of e-wallet charges and Payouts (v2; Xendit also has a newer v3
+    Payouts API), and of their webhooks, follow Xendit's documentation but
+    have never been called. Check them in the sandbox. `PAYMENTS_LIVE_MODE` stays off until the legal opinion
     (ticket 16).
 11. **Phone uniqueness** is checked at registration only, with no database
     rule until `audit_data_integrity` reports no shared numbers.
@@ -1735,14 +1727,3 @@ changelog) when it is fixed.
 14. **Day boundaries are UTC.** `TIME_ZONE` is UTC, so the Pickup Date checks,
     the late-release and late-withdrawal Strike cut-offs, the Pickup Date offer and the uncollected Buyer Pickup lapse start each day
     at 08:00 Philippine time.
-15. **v3 pays on receipt (ADR 0005), but refunds and amounts owed remain.**
-    Buyer Pickups are paid at pickup (ticket 39) and delivered Orders on
-    arrival (ticket 40), and ticket 41 deleted the Paid status, the lapse of
-    unpaid Orders, the Buyer's confirm step, the 24-hour completion and the
-    Preorder Payout wait. Ticket 45 made the unchosen choice and the lapse
-    of uncollected Buyer Pickups move no money, and since ticket 46 Staff
-    cancellations move none either. Still to come: refunds and amounts owed
-    are dead but not yet deleted (ticket 47), settling a problem at arrival
-    (ticket 44). Buyer Strikes exist for late withdrawals (ticket 42), Staff
-    cancellations (ticket 46), uncollected Buyer Pickups (ticket 45) and late
-    Payments (ticket 43). Remove this gap when ticket 47 lands.

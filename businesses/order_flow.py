@@ -621,7 +621,7 @@ def mark_paid(order_id, payment_reference):
 
     Returns True once the Order is Completed. Raises OrderFlowError if the
     Order can't be paid (any more), as when another Payment already completed
-    it; the caller flags the money for a refund. A repeat confirmation of the
+    it; the caller flags the money for Staff. A repeat confirmation of the
     same Payment never gets here (apply_charge_event returns "already").
     """
     terms = locked_terms(order_id)

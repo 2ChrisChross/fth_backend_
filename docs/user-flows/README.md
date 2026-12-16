@@ -11,7 +11,7 @@ Mermaid viewer. Every file was checked with the Mermaid 11 parser.
 | [03-buyer-marketplace-and-orders.mmd](03-buyer-marketplace-and-orders.mmd) | Marketplace, proposing with a quote, delivery, paying on receipt or reporting a problem, unchosen choice |
 | [04-farmer-orders.mmd](04-farmer-orders.mmd) | Accept or decline, carrying an Order yourself, Buyer Pickup, Farmer Payouts |
 | [05-mover-deliveries-and-trips.mmd](05-mover-deliveries-and-trips.mmd) | Vehicles and Drivers, Open Deliveries, Trips, give back and Strikes, older v1 trips |
-| [06-payments-payouts-refunds.mmd](06-payments-payouts-refunds.mmd) | GCash payments, Payouts, refunds, Payout numbers |
+| [06-payments-payouts-refunds.mmd](06-payments-payouts-refunds.mmd) | GCash payments, Payouts, Payout numbers; no refunds (a Payment on a closed Order is flagged for Staff) |
 | [07-staff-dashboard.mmd](07-staff-dashboard.mmd) | Every Staff dashboard page and its actions |
 | [08-messages-and-notifications.mmd](08-messages-and-notifications.mmd) | Conversations, notifications and email, mock buyers |
 | [09-legacy-v1-v2-reservations.mmd](09-legacy-v1-v2-reservations.mmd) | Older reservations still used by the mobile apps |
