@@ -1,5 +1,6 @@
 """Staff view of Payouts (ticket 19): failed ones can be retried; Payouts
-blocked for want of a Payout number and Payments to refund are listed."""
+blocked for want of a Payout number, and Payments flagged for Staff to sort
+out by hand (ticket 47), are listed."""
 
 from django.contrib import messages
 from django.shortcuts import redirect, render
@@ -38,7 +39,7 @@ def payouts(request):
                 status__in=(Status.PENDING, Status.SENDING, Status.SENT)
             ),
             "recent": rows.filter(status=Status.SUCCEEDED)[:50],
-            "refunds": Payment.objects.filter(needs_refund=True)
+            "flagged_payments": Payment.objects.filter(needs_attention=True)
             .select_related("payer")
             .order_by("-payment_id"),
             "sections": dashboard_navigation(request.user),

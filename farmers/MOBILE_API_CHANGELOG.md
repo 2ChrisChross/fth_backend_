@@ -26,6 +26,19 @@ settled. No request changes.
 (`short`, `damaged` or `wrong`) as well as `note`, accepts a collected Buyer
 Pickup, and is open for the 24 hours to pay (from `payment_requested_at`).
 
+## `payouts/` drops amounts owed (2026-12-17, ticket 47)
+
+v3 records nothing a Farmer owes, and a Payout is never reduced. `GET
+payouts/` (and `GET /api/movers/payouts/`) no longer returns `owed_total` or
+`owed`, and the Payout items no longer carry `deducted`. `amount` is the whole
+share earned. Status `cancelled` can still appear on old Payouts only.
+
+There are no refunds either: the Buyer's `refund.sent` notification kind is
+gone.
+
+**App change:** stop reading `owed_total`, `owed` and `deducted` (treat them
+as absent). Remove any "you owe" note.
+
 ## Overdue Payments and the Unpaid status (2026-12-17, ticket 43)
 
 The Buyer has 24 hours from the Payment request to pay. Every v3 Order object

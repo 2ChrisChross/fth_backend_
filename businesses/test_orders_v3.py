@@ -119,34 +119,6 @@ class OrderFlowTestBase(TestCase):
         self.crop.refresh_from_db()
         return self.crop.available_stock_kg
 
-    def pay_first(self, order_id):
-        """Give an Accepted Order what the old pay-first flow gave it: a
-        cleared Payment and the Farmer's Payout scheduled. It stays Accepted,
-        as there is no Paid status (ticket 41). Since tickets 39-40 nothing
-        reaches this through the API; tests of refunds and amounts owed use
-        it until tickets 46-47 remove those."""
-        from django.db import transaction
-
-        from businesses.order_flow import locked_terms, payment_total
-        from payments.models import Payment
-        from payments.payouts import schedule_farmer_payout
-        from payments.xendit import NAME
-
-        with self.captureOnCommitCallbacks(execute=True), transaction.atomic():
-            terms = locked_terms(order_id, status=OrderTerms.Status.ACCEPTED)
-            Payment.objects.create(
-                order_id=order_id,
-                payer_id=terms.order.buyer_id,
-                amount=payment_total(terms),
-                gateway=NAME,
-                reference_id=f"fth-order-{order_id}-paidfirst",
-                gateway_reference=f"ewc_paidfirst_{order_id}",
-                status=Payment.Status.SUCCEEDED,
-                paid_at=timezone.now(),
-            )
-            schedule_farmer_payout(order_id)
-        return order_id
-
 
 @skipUnless(RUN_DATABASE_TESTS, "Requires a preinitialized PostgreSQL test database")
 class ProposedOrderTests(OrderFlowTestBase):
@@ -555,9 +527,9 @@ class RateCardAndDeliveryFeeTests(OrderFlowTestBase):
         )
 
     def test_routing_failures_are_reported_not_guessed(self):
-        from shared.routing import RoutingError
+        from shared.routing import RoutingError, RoutingUnavailable
 
-        self.road_distance.side_effect = RoutingError(
+        self.road_distance.side_effect = RoutingUnavailable(
             "Road distance is unavailable right now."
         )
         self.assertEqual(self.quote(quantity_kg="10").status_code, 503)

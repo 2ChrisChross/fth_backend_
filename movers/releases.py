@@ -23,10 +23,11 @@ from django.utils import timezone
 
 from businesses.models import OrderStatusChange, OrderTerms
 from businesses.order_flow import (
+    CANCEL,
     OrderFlowError,
-    _notify,
     crop_label,
     locked_terms,
+    notify_order,
     payment_total,
     record,
     release_stock,
@@ -38,20 +39,16 @@ from shared.notifications import Kind
 
 from .models import Delivery, Strike
 from .open_deliveries import open_deliveries
-from .trip_progress import leave_trip
+from .trip_progress import mark_released
 
 logger = logging.getLogger(__name__)
 Status = OrderTerms.Status
 # Staff hear about an Open Delivery nobody has chosen for this long.
 UNCHOSEN_ALERT = timedelta(hours=48)
-# The Buyer's answers to the Pickup Date offer (unchosen-choice/).
-CANCEL, BUYER_PICKUP = "cancel", "buyer_pickup"
 
 
 def _release(terms, delivery, reason=None, note="", staff_user=None):
-    leave_trip(delivery)
-    delivery.released_at = timezone.now()
-    delivery.save(update_fields=["released_at"])
+    mark_released(delivery)
     strike = None
     if reason:
         strike = Strike.objects.create(
@@ -67,20 +64,22 @@ def _release(terms, delivery, reason=None, note="", staff_user=None):
         f"{name} can no longer carry the {terms.quantity_kg} kg of "
         f"{crop_label(terms)}. It is open for other Movers to choose."
     )
-    _notify(terms.order.buyer, Kind.DELIVERY_RELEASED, title, body, terms)
-    _notify(terms.farmer, Kind.DELIVERY_RELEASED, title, body, terms)
+    notify_order(terms.order.buyer, Kind.DELIVERY_RELEASED, title, body, terms)
+    notify_order(terms.farmer, Kind.DELIVERY_RELEASED, title, body, terms)
     return strike
 
 
 def is_chosen(order_id):
-    return Delivery.objects.filter(order_id=order_id, released_at__isnull=True).exists()
+    return Delivery.objects.active().filter(order_id=order_id).exists()
 
 
 def active_delivery(order_id, **filters):
+    """The Order's active Delivery, locked, or None. Lock the Order first."""
     return (
-        Delivery.objects.select_for_update(of=("self",))
-        .select_related("mover")
-        .filter(order_id=order_id, released_at__isnull=True, **filters)
+        Delivery.objects.active()
+        .select_for_update(of=("self",))
+        .select_related("mover__user")
+        .filter(order_id=order_id, **filters)
         .first()
     )
 
@@ -210,7 +209,7 @@ def offer_unchosen_choice(now=None):
             terms.unchosen_offered_at = now
             terms.save(update_fields=["unchosen_offered_at"])
             title = f"No Mover for Order #{terms.order_id}"
-            _notify(
+            notify_order(
                 terms.order.buyer,
                 Kind.DELIVERY_UNCHOSEN,
                 title,
@@ -219,7 +218,7 @@ def offer_unchosen_choice(now=None):
                 f"yourself and skip the ₱{terms.delivery_fee} Delivery Fee.",
                 terms,
             )
-            _notify(
+            notify_order(
                 terms.farmer,
                 Kind.DELIVERY_UNCHOSEN,
                 title,
@@ -266,14 +265,14 @@ def _cancel_unchosen(terms, buyer):
         f"The order of {terms.quantity_kg} kg of {crop_label(terms)} was "
         "cancelled because no Mover chose its delivery."
     )
-    _notify(
+    notify_order(
         buyer,
         Kind.ORDER_CANCELLED,
         title,
         body + " Nothing was paid, so nothing is owed.",
         terms,
     )
-    _notify(terms.farmer, Kind.ORDER_CANCELLED, title, body, terms)
+    notify_order(terms.farmer, Kind.ORDER_CANCELLED, title, body, terms)
 
 
 def _switch_to_buyer_pickup(terms, buyer):
@@ -284,7 +283,7 @@ def _switch_to_buyer_pickup(terms, buyer):
     terms.save(update_fields=["fulfilment", "delivery_fee", "distance_km"])
     Order.objects.filter(pk=terms.order_id).update(total_payment=payment_total(terms))
     title = f"Order #{terms.order_id} is now a Buyer Pickup"
-    _notify(
+    notify_order(
         terms.farmer,
         Kind.DELIVERY_UNCHOSEN,
         title,
@@ -292,7 +291,7 @@ def _switch_to_buyer_pickup(terms, buyer):
         "from the Farm. Mark it Picked Up when they do.",
         terms,
     )
-    _notify(
+    notify_order(
         buyer,
         Kind.DELIVERY_UNCHOSEN,
         title,

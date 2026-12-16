@@ -10,7 +10,7 @@ from django.test import Client, TestCase
 from django.urls import reverse
 
 from businesses.test_cancellation import PAGE, MoneyTestBase
-from payments.models import Refund
+from shared.models import AuditLog
 
 RUN_DATABASE_TESTS = os.environ.get("FTH_DATABASE_TESTS") == "1"
 LIST = "/dashboard/marketplace-orders/all/"
@@ -84,7 +84,6 @@ class MarketplaceOrderPagesTests(MoneyTestBase):
         self.assertEqual(self.terms(order_id).status, "cancelled")
         page = self.page.get(detail(order_id))
         self.assertContains(page, "Changed plans")
-        self.assertFalse(Refund.objects.filter(order_id=order_id).exists())
         self.assertContains(page, "No Staff action is open")
 
     def test_the_pages_need_the_manage_orders_permission(self):
@@ -102,7 +101,7 @@ class MarketplaceOrderPagesTests(MoneyTestBase):
         actions = (
             {"action": "cancel", "requested_by": "buyer", "note": "By phone"},
             {"action": "no_show", "note": "Never came"},
-            {"action": "refund_payment"},
+            {"action": "payment_sorted", "payment_id": 1, "note": "Sorted"},
         )
         for page in (PAGE, detail(order_id)):
             for data in actions:
@@ -110,5 +109,6 @@ class MarketplaceOrderPagesTests(MoneyTestBase):
                     with self.captureOnCommitCallbacks(execute=True):
                         client.post(page, {"order_id": order_id, **data})
         self.assertEqual(self.terms(order_id).status, "accepted")
-        self.assertFalse(Refund.objects.filter(order_id=order_id).exists())
-        self.assertEqual(self.refunds_sent, [])
+        self.assertFalse(
+            AuditLog.objects.filter(action_type="PAYMENT_SORTED_BY_STAFF").exists()
+        )

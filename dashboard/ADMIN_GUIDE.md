@@ -44,7 +44,7 @@ who should do that work:
 | Rate Card | `businesses.manage_rate_card` | Staff who set Delivery Fees |
 | Payout Numbers | `api.review_payout_number_changes` | Staff who approve GCash number changes |
 | Payouts | `payments.manage_payouts` | Staff who watch and retry Payouts |
-| Marketplace Orders | `businesses.manage_orders` | Staff who settle problems, cancel Orders, refund and record no-shows |
+| Marketplace Orders | `businesses.manage_orders` | Staff who settle problems, cancel Orders, sort out flagged Payments and record no-shows |
 
 Per the configured policy, an `is_staff` user with no groups also has full
 dashboard access, including these four pages; assign a role group to restrict
@@ -172,8 +172,9 @@ The **Payouts** page (`/dashboard/payouts/`) shows the ones that need you:
   - **No Payout number:** the recipient has not given a number. They were
     notified once (in the app and by email); the Payout goes out by itself as
     soon as they add one.
-- **Payments to refund:** money that arrived after the Order had lapsed or
-  been withdrawn. Refund it from Marketplace Orders (below).
+- **Payments for Staff to sort out:** money that cleared after the Order was
+  already closed. Nothing is refunded automatically; sort it out and mark it
+  on Marketplace Orders (below).
 - **Being sent**, and the 50 most recent **paid out**.
 
 Payouts are sent and confirmed without Staff. An attempt interrupted for 10
@@ -195,12 +196,11 @@ number or by part of the Buyer's or Farmer's username, and filter by status
 (or "In progress" / "Ended"), by who carries it, or to Orders with a reported
 problem. Click an Order number (here or in the tables below) to open it. The
 Order page shows its terms, every status change and who made it, the Mover
-that chose it (and any that gave it back), Strikes, Payments, Payouts, Refunds,
-what the Farmer owes for it, and the arrival photo. It offers only the actions
-open for the Order right now: **Settle** (problem reported),
-**Close as Unpaid** (Payment overdue),
+that chose it (and any that gave it back), Strikes, Payments, Payouts and the
+arrival photo. It offers only the actions open for the Order right now:
+**Settle** (problem reported), **Close as Unpaid** (Payment overdue),
 **Record Mover no-show** (Accepted with a Mover holding it), **Cancel order**
-(Accepted, Picked Up or Arrived) and **Retry** for a failed refund. They work as
+(before Completed) and **Mark sorted out** on a flagged Payment. They work as
 described below and bring you back to the Order.
 
 ### Reported problems
@@ -266,22 +266,15 @@ pickup, a Mover's Delivery is released and taken off its Trip, the Buyer,
 Farmer and any Mover are notified, and the cancellation is audited as
 `ORDER_CANCELLED_BY_STAFF` (who asked, whether a Strike was given, reason).
 
-### Refunds
+### Payments for Staff to sort out
 
-Refunds go back to the Buyer's GCash automatically.
-
-- **Failed** refunds show with the error. Press **Retry** to send a new
-  attempt (audited as `REFUND_RETRIED`).
-- **Payments that arrived too late** (after the Order lapsed or was
-  withdrawn): press **Refund in full**.
-- **Recent** lists the 50 latest refunds. A refund can never exceed what is
-  left of the Payment.
-
-### Amounts owed
-
-What Farmers must give back for Orders cancelled after their Payout went out,
-with the outstanding total. Nothing needs doing: each amount is deducted from
-the Farmer's next Payouts, oldest first, until settled.
+v3 makes no refunds and records nothing a Farmer owes (ADR 0005). A Payment
+that clears when its Order can no longer be paid (it was withdrawn, cancelled,
+lapsed or closed as Unpaid meanwhile), or one found cleared when Staff cancel an Order, is
+listed here. Nothing else happens: the Order stays closed and no Payout goes
+out. Talk with the Buyer and sort it out by hand (for example a refund from the
+Xendit dashboard), then enter **What was done** and press **Mark sorted out**.
+It leaves the list and is audited as `PAYMENT_SORTED_BY_STAFF` with your note.
 
 ### Open Deliveries no Mover has chosen for 48 hours
 
@@ -330,7 +323,7 @@ picked up).
 - Set `OPENROUTESERVICE_API_KEY` so Delivery Fees can be quoted, and schedule
   `python manage.py process_order_deadlines` every 15 minutes alongside the
   daily `run_daily_maintenance` job. Without it unchosen Deliveries are not
-  flagged, and Payouts and refunds are not resent.
+  flagged, and Payouts are not resent.
 - Set `XENDIT_SECRET_KEY` (a test key) and `XENDIT_CALLBACK_TOKEN`, register
   the webhook `https://<host>/api/payments/xendit/webhook/` in Xendit, and
   leave `PAYMENTS_LIVE_MODE` off until real payments are allowed. Optionally

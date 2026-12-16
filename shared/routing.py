@@ -27,6 +27,11 @@ class RoutingError(Exception):
     """No distance could be worked out; the message is safe to show users."""
 
 
+class RoutingUnavailable(RoutingError):
+    """The routing service is not configured or not answering: try again later,
+    unlike a bad map pin or a place no road reaches."""
+
+
 def parse_gps(value):
     """(latitude, longitude) from a stored "lat, lng" string."""
     if not isinstance(value, str) or "," not in value:
@@ -48,7 +53,7 @@ def parse_gps(value):
 def _request_distance_m(origin, destination):
     api_key = getattr(settings, "OPENROUTESERVICE_API_KEY", "")
     if not api_key:
-        raise RoutingError("Road distance is not configured.")
+        raise RoutingUnavailable("Road distance is not configured.")
     url = getattr(settings, "OPENROUTESERVICE_URL", "") or DEFAULT_URL
     body = json.dumps(
         {
@@ -73,7 +78,7 @@ def _request_distance_m(origin, destination):
         with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
             payload = json.loads(response.read().decode("utf-8"))
     except (urllib.error.URLError, TimeoutError, ValueError) as exc:
-        raise RoutingError("Road distance is unavailable right now.") from exc
+        raise RoutingUnavailable("Road distance is unavailable right now.") from exc
     try:
         distance = float(payload["routes"][0]["summary"]["distance"])
     except (KeyError, IndexError, TypeError, ValueError) as exc:

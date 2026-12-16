@@ -16,7 +16,7 @@ choose Open Deliveries and carry them on Trips. Farm to Home sends Payouts to
 Farmers, and to whoever carried each Order, out of each Payment. Staff use a server-rendered
 dashboard to review accounts, issue verification codes, manage records, set
 the Rate Card, review Payout numbers, watch Payouts, and settle problems,
-cancellations and refunds.
+cancellations and Payments flagged for them (there are no refunds).
 
 v1/v2 Orders are reservations without payment. Payments run against the
 Xendit sandbox until live mode is switched on. The Farmer and Buyer web
@@ -32,7 +32,7 @@ mobile application.
 | [farmers/](farmers/) | Farmer registration, JWT authentication, farms, crops, listings, Crop Stages (`crop_stages.py`), orders including the Farmer side of v3 Orders (`orders_v3.py`: accept, decline, and carrying Farmer-delivered Orders and Buyer Pickups), messages, verification and document-request workflows. |
 | [businesses/](businesses/) | Bulk-buyer registration, marketplace listing queries, v1/v2 order reservations and cancellation, the v3 Order flow (`order_flow.py`, `orders_v3.py`), completion (`completion.py`), cancellation (`cancellation.py`), arrival photos (`arrival_photos.py`) and Delivery Fees (`delivery_fees.py`, Rate Card model). |
 | [movers/](movers/) | Mover registration, Movers, vehicles, Drivers, delivery assignments, manifests and trip transitions (`operations.py`), Open Deliveries (`open_deliveries.py`), v3 Trips (`trips_v3.py`, `trip_progress.py`), and releases, Strikes and unchosen Deliveries (`releases.py`). Renamed from `logistics/`; its Django app label is still `logistics`, retained for migration compatibility. |
-| [payments/](payments/) | Payments, Payouts, refunds and amounts owed. Only `xendit.py` talks to Xendit; the rest of the code uses `gateway.py` and the services (`service.py`, `payouts.py`, `refunds.py`). `views.py` has the Buyer's `pay/` and the Xendit webhook. |
+| [payments/](payments/) | Payments and Payouts (no refunds or amounts owed since ticket 47). Only `xendit.py` talks to Xendit; the rest of the code uses `gateway.py` and the services (`service.py`, `payouts.py`). `views.py` has the Buyer's `pay/` and the Xendit webhook. |
 | [dashboard/](dashboard/) | Staff dashboard, permissions, reports, audit logs, verification queues, the Rate Card (`rate_card.py`), Payout Numbers (`payout_numbers.py`), Payouts (`payouts.py`) and Marketplace Orders (`marketplace_orders.py`) pages, and local-only simulators. |
 | [database_migrations/](database_migrations/) | Historical application schema, local test seed and compatibility SQL. These scripts are not general-purpose upgrade scripts. |
 | [package.json](package.json), [package-lock.json](package-lock.json) | MapLibre dependency and lockfile for the local address picker. |
@@ -114,11 +114,12 @@ the Buyer proposes at an Agreed Price, the Farmer accepts (holding stock and
 setting the Pickup Date) or declines, the Buyer may withdraw, and a Buyer
 Pickup not collected within 3 days after its Pickup Date lapses
 ([businesses/lapses.py](businesses/lapses.py), run by
-`process_order_deadlines` every 15 minutes). The Buyer pays (Paid), whoever carries it marks Picked Up and Arrived (with
-a photo), and the Buyer confirms or reports a problem; silence completes it
-after 24 hours ([businesses/completion.py](businesses/completion.py)). Staff
-cancel Paid Orders with the refund rules in
-[businesses/cancellation.py](businesses/cancellation.py). Every status change
+`process_order_deadlines` every 15 minutes). Whoever carries it marks Picked
+Up and Arrived (with a photo); the Buyer pays on receipt, which completes the
+Order, or reports a problem for Staff to settle
+([businesses/completion.py](businesses/completion.py), ADR 0005). Staff
+cancel Orders before they are Completed, moving no money
+([businesses/cancellation.py](businesses/cancellation.py)). Every status change
 goes through `order_flow.py` and is recorded in `ORDER_STATUS_CHANGES`.
 Delivery Fees come from the Rate Card and road distance from OpenRouteService
 ([businesses/delivery_fees.py](businesses/delivery_fees.py),
@@ -126,7 +127,8 @@ Delivery Fees come from the Rate Card and road distance from OpenRouteService
 
 [payments/](payments/) starts GCash charges, applies Xendit webhooks once each,
 and sends Payouts (the Farmer's share when the Payment clears, the Delivery
-Fee on completion) and refunds. The gateway is always called after the
+Fee on completion). It makes no refunds (ADR 0005): a Payment that clears on
+a closed Order is flagged for Staff. The gateway is always called after the
 database transaction commits, and each attempt's reference is its idempotency
 key.
 
@@ -202,7 +204,7 @@ use the exact names when writing SQL.
 | Verification | `FARMER_CODE_REQUESTS`, `ACCOUNT_CODE_REQUESTS`, `FARMER_DOCUMENT_REQUESTS`, `FARMER_ADMIN_AUDIT_EVENTS`, and `FARMER_REVOKED_REFRESH_TOKENS` record workflow and token state. `FARMER_MESSAGES` connects senders and farmer recipients. |
 | Buyers and orders | `BULK_BUYERS` reference a user and address. `ORDERS` reference buyers; `ORDER_ITEMS` reference orders and calendars. `businesses_orderreservation` links a v1/v2 order to its crop and optional pickup/destination addresses. `ORDER_TERMS` holds a v3 Order's terms and status, `ORDER_STATUS_CHANGES` its history, and `RATE_CARD_BANDS` the Delivery Fee weight bands. |
 | Movers | `MOVERS` (was `LOGISTICS_COMPANIES`) reference a Mover Manager and address; `VEHICLES` reference a manager and Mover; `DRIVERS` belong to a Mover. `DELIVERY_TRIPS` (with a Driver and Vehicle, and `planned_by`), `TRIP_MANIFESTS`, `VEHICLE_STATUS_HISTORY` and `logistics_deliveryassignment` capture delivery work. An assignment has one order and may belong to a trip. `DELIVERIES` record which Mover chose a v3 Order (at most one unreleased per Order) and its Trip; `STRIKES` record late releases and no-shows. |
-| Payments | `PAYMENTS` (one pending or succeeded per Order), `PAYMENT_GATEWAY_EVENTS` (each webhook once), `PAYOUTS` (one per Order and kind: `farmer`, `delivery_fee`), `REFUNDS` and `OWED_AMOUNTS`. `PAYOUT_ACCOUNTS` and `PAYOUT_NUMBER_CHANGES` (shared app) hold each Account's GCash number and pending changes. |
+| Payments | `PAYMENTS` (one pending or succeeded per Order), `PAYMENT_GATEWAY_EVENTS` (each webhook once), `PAYOUTS` (one per Order and kind: `farmer`, `delivery_fee`). `PAYOUT_ACCOUNTS` and `PAYOUT_NUMBER_CHANGES` (shared app) hold each Account's GCash number and pending changes. |
 
 Model definitions are in [shared/models.py](shared/models.py),
 [farmers/models.py](farmers/models.py), [businesses/models.py](businesses/models.py)

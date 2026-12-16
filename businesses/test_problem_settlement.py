@@ -369,7 +369,7 @@ class ProblemSettlementTests(TripsV3TestBase):
         # If the abandoned ₱579 Payment clears after all, it is flagged for
         # Staff and completes nothing.
         stale.refresh_from_db()
-        self.assertEqual(self.clear(stale).data["outcome"], "refund")
+        self.assertEqual(self.clear(stale).data["outcome"], "flagged")
         self.assertEqual(self.status(order_id), "arrived")
         self.assertFalse(Payout.objects.filter(order_id=order_id).exists())
         self.assertEqual(self.clear(fresh, "wh_2").data["outcome"], "paid")
@@ -385,10 +385,10 @@ class ProblemSettlementTests(TripsV3TestBase):
         self.report(order_id)
         self.settle(self.staff_page(), order_id, "479.00", "60.00")
 
-        self.assertEqual(self.clear(stale).data["outcome"], "refund")
+        self.assertEqual(self.clear(stale).data["outcome"], "flagged")
 
         stale.refresh_from_db()
-        self.assertTrue(stale.needs_refund)
+        self.assertTrue(stale.needs_attention)
         self.assertEqual(self.status(order_id), "arrived")
         self.assertFalse(Payout.objects.filter(order_id=order_id).exists())
         # The Buyer can still pay what they owe.

@@ -1,8 +1,8 @@
 """Staff browse every v3 marketplace Order and open one to see everything
-about it: its history, Payments, Payouts, Refunds, the Mover that chose it and the
+about it: its history, Payments, Payouts, the Mover that chose it and the
 arrival photo. The actions on the detail page are the ones on the Marketplace
-Orders page (settle a reported problem, cancel, close as Unpaid,
-no-show), applied to this Order."""
+Orders page (settle a reported problem, close as Unpaid, cancel, no-show, a
+flagged Payment sorted out), applied to this Order."""
 
 from django.contrib import messages
 from django.core.paginator import Paginator
@@ -24,7 +24,7 @@ from businesses.order_flow import (
 )
 from farmers import r2
 from movers.models import Delivery, Strike
-from payments.models import OwedAmount, Payment, Payout, Refund
+from payments.models import Payment, Payout
 
 from .marketplace_orders import PERMISSION, handle_post, open_problems
 from .permissions import dashboard_navigation, dashboard_permission_required
@@ -130,8 +130,6 @@ def marketplace_order_detail(request, order_id):
             "payouts": Payout.objects.filter(order_id=order_id)
             .select_related("recipient")
             .order_by("payout_id"),
-            "refunds": Refund.objects.filter(order_id=order_id).order_by("refund_id"),
-            "owed": OwedAmount.objects.filter(order_id=order_id).select_related("user"),
             "deliveries": deliveries,
             "strikes": Strike.objects.filter(order_id=order_id).select_related(
                 "mover", "recorded_by"

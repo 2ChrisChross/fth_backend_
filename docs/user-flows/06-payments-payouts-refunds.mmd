@@ -1,5 +1,5 @@
 ---
-title: 06 Payments, Payouts, Payout numbers and refunds
+title: 06 Payments, Payouts and Payout numbers (no refunds)
 ---
 flowchart TD
     subgraph PAYMENT["Buyer pays"]
@@ -12,28 +12,24 @@ flowchart TD
         HOOK -->|"Unknown payment"| RETRYHOOK["409: Xendit retries later"]
         HOOK -->|"Failed"| FAILED["Payment failed: Buyer can pay again"]
         HOOK -->|"Succeeded, Order still awaiting it"| PAID["Order COMPLETED"]
-        HOOK -->|"Succeeded, Order cancelled or already completed"| LATEPAY["Flagged: Staff refund it in full"]
+        HOOK -->|"Succeeded, Order cancelled or already completed"| LATEPAY["Flagged for Staff: no Payout, nothing refunded;<br/>Staff sort it out by hand and mark it sorted out"]
     end
 
     subgraph PAYOUTS["Money out"]
         PAID --> FP["Farmer Payout: quantity x Agreed Price"]
         FP --> NUM{"Payout number set?"}
         NUM -->|"No"| HOLD["Held; Farmer notified by email"]
-        NUM -->|"Yes"| DEDUCT["Take out what the recipient owes"]
-        HOLD --> DEDUCT
-        DEDUCT --> SEND["Sent to GCash after commit<br/>(reference = idempotency key)"]
+        NUM -->|"Yes"| SEND["Sent in full to GCash after commit<br/>(reference = idempotency key)"]
+        HOLD -->|"Number added"| SEND
         SEND -->|"Gateway confirms"| OK["Paid out; payout.sent"]
         SEND -->|"Gateway fails"| PFAIL["Failed: Staff retry with a new reference"] --> SEND
         PAID --> DF{"Who carried it?"}
-        DF -->|"Mover or Farmer"| DFP["Delivery Fee Payout"] --> DEDUCT
+        DF -->|"Mover or Farmer"| DFP["Delivery Fee Payout"] --> SEND
         DF -->|"Buyer Pickup"| NONE["No Delivery Fee Payout"]
     end
 
-    subgraph REFUNDS["Money back to the Buyer"]
-        CANCEL(["Staff cancel, or Buyer cancels<br/>an unchosen Delivery"]) --> NOMONEY["No refund, nothing owed:<br/>nothing was paid (tickets 45-46)"]
-        LATE(["Payment that came too late"]) --> RSEND["Refund sent through Xendit"]
-        RSEND -->|"Confirmed"| RDONE["refund.sent, emailed to the Buyer"]
-        RSEND -->|"Failed"| RFAIL["Staff retry"] --> RSEND
+    subgraph NOREFUNDS["No money back (ADR 0005)"]
+        CANCEL(["Staff cancel, or Buyer cancels<br/>an unchosen Delivery"]) --> NOMONEY["No refund, nothing owed:<br/>nothing was paid (tickets 45-47)"]
     end
 
     subgraph NUMBERS["Payout number (Farmer or Mover Manager)"]

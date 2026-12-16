@@ -47,7 +47,6 @@ class Kind:
     DELIVERY_CHOSEN = "delivery.chosen"
     DELIVERY_RELEASED = "delivery.released"
     DELIVERY_UNCHOSEN = "delivery.unchosen"
-    REFUND_SENT = "refund.sent"
     TRIP_PLANNED = "trip.planned"
     TRIP_IN_TRANSIT = "trip.in_transit"
     TRIP_COMPLETED = "trip.completed"

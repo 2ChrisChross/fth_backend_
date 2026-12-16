@@ -33,9 +33,9 @@ files live in Cloudflare R2; the app runs on Render.
 | `fth_backend/` | `settings.py` (all configuration), `urls.py` (top-level routes) | add an env var, mount a new app or portal |
 | `shared/` (app label **`api`**) | Users, addresses, phones, documents, audit logs, orders, conversations, notifications, the Buyer/Mover account API, Verification Code helpers (`verification_codes.py`), road distance (`routing.py`), Payout numbers (`payout_numbers.py`), the deprecated-API middleware, pagination, throttles, phone helpers | touch anything used by more than one role |
 | `farmers/` | Farmer API, farms, crops, listings, Crop Stages (`crop_stages.py`), pricing, v3 Orders on the Farmer's side (`orders_v3.py`: accept, decline, Picked Up and Arrived when the Farmer carries it), R2 helper (`r2.py`), tokens (`tokens.py`), farmer web portal | change farmer features, uploads or tokens |
-| `businesses/` | Buyer API, marketplace and v1/v2 orders (`commerce.py`), v3 Orders (`order_flow.py`, `orders_v3.py`), completion (`completion.py`), cancellation and refund rules (`cancellation.py`), arrival photos (`arrival_photos.py`), Delivery Fees and the Rate Card (`delivery_fees.py`), the `process_order_deadlines` command, buyer web portal | change buying or orders |
+| `businesses/` | Buyer API, marketplace and v1/v2 orders (`commerce.py`), v3 Orders (`order_flow.py`, `orders_v3.py`), completion (`completion.py`), cancellation (`cancellation.py`), arrival photos (`arrival_photos.py`), Delivery Fees and the Rate Card (`delivery_fees.py`), the `process_order_deadlines` command, buyer web portal | change buying or orders |
 | `movers/` (app label **`logistics`**) | Mover API, vehicles, Drivers, v1 deliveries and trips (`operations.py`), Open Deliveries (`open_deliveries.py`), v3 Trips (`trips_v3.py`, `trip_progress.py`), releases and Strikes (`releases.py`), Mover web portal | change delivery features |
-| `payments/` | Payments, Payouts, refunds and amounts owed; `xendit.py` is the only file that knows Xendit; `views.py` has `pay/` and the webhook | change how money moves, or the gateway |
+| `payments/` | Payments and Payouts (no refunds); `xendit.py` is the only file that knows Xendit; `views.py` has `pay/` and the webhook | change how money moves, or the gateway |
 | `dashboard/` | Staff dashboard pages and permissions, the Rate Card (`rate_card.py`), Payout Numbers (`payout_numbers.py`), Payouts (`payouts.py`) and Marketplace Orders (`marketplace_orders.py`) pages | change what staff can see or do |
 | `docs/` | Architecture, changelog, this walkthrough | after every change |
 | `database_migrations/` | The original raw SQL schema | set up a brand-new database |
@@ -91,8 +91,8 @@ notifies. `completion.py` and `cancellation.py` build on it. Change Order
 rules there, nowhere else.
 
 Money follows one more rule: **write the row, commit, then call the
-gateway.** `payments/payouts.py` and `payments/refunds.py` create a Payout or
-refund inside the business transaction and send it with
+gateway.** `payments/payouts.py` creates a Payout inside the business
+transaction and sends it with
 `transaction.on_commit`; each attempt's reference is the gateway's
 idempotency key, so a resend never pays twice. Lock the Order first, then the
 Payment, Delivery or Trip.
@@ -227,11 +227,11 @@ The rules that matter most:
 |---|---|
 | Deploy | Push to the branch Render deploys; Render builds; run `python manage.py migrate` |
 | Daily housekeeping | Render cron: `python manage.py run_daily_maintenance` (document retention, expired tokens) |
-| Order deadlines | Render cron **every 15 minutes**: `python manage.py process_order_deadlines` (flags unchosen Deliveries, lapses Buyer Pickups not collected within 3 days after their Pickup Date, sends and resends refunds and Payouts) |
+| Order deadlines | Render cron **every 15 minutes**: `python manage.py process_order_deadlines` (flags unchosen Deliveries, lapses Buyer Pickups not collected within 3 days after their Pickup Date, sends and resends Payouts) |
 | Change Delivery Fee rates | Dashboard → Rate Card (needs `businesses.manage_rate_card`) |
 | Approve a Payout number change | Dashboard → Payout Numbers (needs `api.review_payout_number_changes`) |
 | Retry a failed Payout | Dashboard → Payouts (needs `payments.manage_payouts`) |
-| Settle a reported problem, cancel an Order, retry a refund, record a no-show | Dashboard → Marketplace Orders (needs `businesses.manage_orders`) |
+| Settle a reported problem, cancel an Order, sort out a flagged Payment, record a no-show | Dashboard → Marketplace Orders (needs `businesses.manage_orders`) |
 | Check stored files work | `python manage.py check_r2` |
 | Check data quality | `python manage.py audit_data_integrity` |
 | Fix old phone formats | `python manage.py normalize_phone_numbers` (dry run), then `--apply` |
@@ -249,7 +249,7 @@ The rules that matter most:
 5. Set `OPENROUTESERVICE_API_KEY` so Delivery Fees can be quoted.
 6. Set `XENDIT_SECRET_KEY` (a test key) and `XENDIT_CALLBACK_TOKEN`, register
    `https://<host>/api/payments/xendit/webhook/` in the Xendit dashboard, and
-   check a charge, a Payout and a refund in the sandbox (the Xendit field
+   check a charge and a Payout in the sandbox (the Xendit field
    names are unverified). Leave `PAYMENTS_LIVE_MODE` off. Optionally set
    `STAFF_ALERT_EMAILS`.
 7. Grant the Payout Numbers, Payouts and Marketplace Orders permissions to
@@ -267,7 +267,7 @@ The rules that matter most:
 | 503 on uploads | R2 environment variables missing; run `check_r2` |
 | 503 "Road distance is not configured" on v3 quotes | `OPENROUTESERVICE_API_KEY` not set |
 | Unchosen Deliveries are never flagged or offered to the Buyer, Payouts stay "Sending" | The `process_order_deadlines` cron job is not running |
-| 503 on `pay/`, Payouts and refunds stay pending | `XENDIT_SECRET_KEY` missing, or a live key without `PAYMENTS_LIVE_MODE` |
+| 503 on `pay/`, Payouts stay pending | `XENDIT_SECRET_KEY` missing, or a live key without `PAYMENTS_LIVE_MODE` |
 | Orders stay Arrived (or Picked Up) after the Buyer paid | The Xendit webhook is not registered, or `XENDIT_CALLBACK_TOKEN` does not match (the webhook answers 401) |
 | `Deprecation: true` header on responses | The client still calls `/api/logistics/`; move it to `/api/movers/` |
 | App won't start: "SECRET_KEY must be set" | `DEBUG` is off and `SECRET_KEY` is unset; add `DEBUG=true` to `.env` locally |

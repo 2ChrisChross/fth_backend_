@@ -49,8 +49,8 @@ and risks".
   `delivery_fee_shortfall`. Settling at nothing completes the Order at once,
   with no Payment and no Payouts.
 - A Payment started before the settlement isn't reused for the new amount;
-  if it clears anyway it is flagged `needs_refund`, kept non-live, and
-  completes nothing.
+  if it clears anyway it is flagged `needs_attention` for Staff (ticket 47),
+  kept non-live, and completes nothing.
 - v3 order objects add `problem_kind`, `problem_settled_at`,
   `farmer_shortfall`, `delivery_fee_shortfall`; `total` is the settled
   amount once settled. Portals: the Buyer's Report dialog asks what is
@@ -75,6 +75,91 @@ and their templates (new `settle_problem_form.html`),
 `shared/static/shared/orders_v3.js`, `businesses/static/businesses/dashboard.js`,
 `businesses/templates/businesses/dashboard.html`; tests
 `businesses/test_problem_settlement.py`, `shared/test_orders_v3.js`.
+
+### 2026-12-17 — Tidy duplicated code (ticket 38)
+**What:** Refactor only; behaviour unchanged.
+- One "Arrived" handler for Movers and Farmers:
+  `businesses.arrival_photos.arrived_refusal`.
+- One way to release a Delivery: `movers.trip_progress.mark_released`
+  (cancellation and `movers/releases.py`); cancellation finds the Delivery
+  with `releases.active_delivery`.
+- `Delivery.objects.active()` replaces the repeated `released_at__isnull=True`
+  filter (`completion.who_carried` keeps its own until ticket 44 lands).
+- Trip status numbers are defined once in `movers/models.py`
+  (`TRIP_PLANNED`, `TRIP_IN_TRANSIT`, `TRIP_COMPLETED`); `money()` once in
+  `businesses/order_flow.py` (`payments/my_payouts.py` imports it).
+- `shared.routing.RoutingUnavailable` (a `RoutingError`) marks a missing key
+  or an unreachable service; the Delivery Fee code checks the type, not the
+  message, for its 503.
+- `order_flow.BUYER_PICKUP` is the Fulfilment value; the unchosen answers are
+  `order_flow.CANCEL` / `UNCHOSEN_CHOICES`, used by `movers/releases.py` and
+  the Buyer's unchosen-choice serializer.
+- `order_flow._notify` is public as `notify_order`; `_notify` stays as an
+  alias for `completion.py` and in-flight tickets 37 and 44. Cancellation
+  imports `release_stock` under its own name.
+**Why:** Review findings from 2026-12-16 (duplicated code, string matching on
+error messages, private helpers imported across modules).
+**Migrations:** none
+**API impact:** none
+**Config/ops:** none
+**Files:** `businesses/arrival_photos.py`, `businesses/cancellation.py`,
+`businesses/delivery_fees.py`, `businesses/lapses.py`,
+`businesses/order_flow.py`, `businesses/orders_v3.py`,
+`businesses/payment_window.py`, `farmers/orders_v3.py`, `movers/models.py`,
+`movers/open_deliveries.py`, `movers/operations.py`, `movers/releases.py`,
+`movers/trip_progress.py`, `movers/trips_v3.py`, `payments/my_payouts.py`,
+`shared/routing.py`; tests `shared/test_routing.py`,
+`businesses/test_orders_v3.py`.
+
+### 2026-12-17 — Remove refunds and amounts owed (ticket 47)
+**What:**
+- v3 has no refunds and records nothing a Farmer owes (ADR 0005). Deleted:
+  `payments/refunds.py` (`Refund`, request, send, retry, the refund webhook
+  handler and `process_refunds`), `OwedAmount`, the deductions from later
+  Payouts (`deduct_owed`, `Payout.deducted`, the "less PHP … owed"
+  description), the cancelled-in-flight Payout rule, the Xendit refund call
+  and refund event, `RefundResult`/`RefundEvent`, the `refund.sent`
+  notification kind, and the test helper `pay_first()`. Payouts are never
+  reduced.
+- **One flag for Staff:** `Payment.needs_refund` is now
+  `Payment.needs_attention`. It is set when a Payment clears on an Order that
+  can't be paid any more (webhook outcome `flagged`, was `refund`) and when
+  Staff cancel an Order with a cleared Payment. Nothing else happens: no
+  refund, no Payout. Staff sort it out by hand and press **Mark sorted out**
+  with a note (`payment_sorted`, `payments.service.mark_sorted`, audited
+  `PAYMENT_SORTED_BY_STAFF`) on Marketplace Orders or the Order's page.
+- **Dashboard:** Marketplace Orders loses Refunds (Retry, Refund in full,
+  Recent) and Amounts owed, and gains Payments for Staff to sort out. The
+  Order page loses Refunds, amounts owed and "Owed taken out". The Payouts
+  page lists "Payments for Staff to sort out".
+- `process_order_deadlines` sends no refunds and no longer prints a Refunds
+  line.
+- A refund webhook (from a refund made by hand in Xendit) is still never read
+  as a charge; it is answered `ignored`.
+- Farmer portal: no "you owe" note, no "owed taken out" on Payouts. Buyer
+  portal: the unchosen "cancel" confirmation shows the right message (it
+  still checked for the old `refund` value).
+- `Payout.Status.CANCELLED` stays, for old rows only; nothing sets it.
+**Why:** buyers pay on receipt, so nothing in v3 is refunded or owed; tickets
+40-46 had already removed every caller.
+**Migrations:** `payments.0005_remove_refunds_and_owed` (drops `REFUNDS`,
+`OWED_AMOUNTS` and `PAYOUTS.deducted`; renames `PAYMENTS.needs_refund` to
+`needs_attention`, keeping flagged rows flagged).
+**API impact:** `GET /api/farmers/payouts/` and `GET /api/movers/payouts/`
+drop `owed_total`, `owed` and each Payout's `deducted` (mobile changelog
+entry). The webhook's charge outcome `refund` is now `flagged`; refund
+webhooks are `ignored`. Dashboard POST actions `retry_refund` and
+`refund_payment` are gone; `payment_sorted` is new.
+**Config/ops:** none. Register only e-wallet and Payout callbacks in Xendit.
+**Files:** `payments/models.py`, `payments/payouts.py`, `payments/service.py`,
+`payments/views.py`, `payments/xendit.py`, `payments/gateway.py`,
+`payments/my_payouts.py`, `payments/refunds.py` (deleted),
+`businesses/cancellation.py`, `process_order_deadlines`,
+`shared/notifications.py`, `dashboard/marketplace_orders.py`,
+`dashboard/marketplace_order_views.py`, `dashboard/payouts.py` and their
+templates, `farmers/static/farmers/orders_web.js`, the Farmer and Buyer
+dashboard templates, `businesses/static/businesses/dashboard.js`; docs.
+ARCHITECTURE.md §20 gap 15 removed: nothing pay-first remains.
 
 ### 2026-12-17 — The payment window, overdue Orders and Unpaid (ticket 43)
 **What:** the Buyer has 24 hours from the Payment request (Arrived, or a

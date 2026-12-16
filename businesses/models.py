@@ -193,7 +193,7 @@ class OrderTerms(models.Model):
     )
     # Open Deliveries no Mover chose (ticket 23): when Staff were last alerted
     # that nobody chose it for 48 hours, and when the Buyer was offered a
-    # refund or Buyer Pickup on the Pickup Date.
+    # cancelling or Buyer Pickup on the Pickup Date.
     unchosen_alerted_at = models.DateTimeField(null=True, blank=True)
     unchosen_offered_at = models.DateTimeField(null=True, blank=True)
 

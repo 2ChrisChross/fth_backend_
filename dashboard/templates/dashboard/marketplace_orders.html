@@ -63,53 +63,16 @@
     <button type="submit" onclick="return confirm('Cancel this Order? No money moves.')">Cancel order</button>
 </form>
 
-<h2>Refunds</h2>
-<h3>Failed</h3>
-<table>
-    <thead><tr><th>Refund</th><th>Order</th><th>Buyer</th><th>Amount</th><th>Reason</th><th>Error</th><th>Action</th></tr></thead>
-    <tbody>
-    {% for refund in refunds_attention %}
-        <tr><td>#{{ refund.pk }}</td><td>#{{ refund.order_id }}</td><td>{{ refund.payment.payer.username }}</td><td>₱{{ refund.amount }}</td><td>{{ refund.reason }}</td><td>{{ refund.failure_reason|default:"-" }} (attempt {{ refund.attempts }})</td>
-        <td><form method="post">{% csrf_token %}<input type="hidden" name="action" value="retry_refund"><input type="hidden" name="refund_id" value="{{ refund.pk }}"><button type="submit">Retry</button></form></td></tr>
-    {% empty %}
-        <tr><td colspan="7">None.</td></tr>
-    {% endfor %}
-    </tbody>
-</table>
-<h3>Payments that arrived too late</h3>
-<p>Money that arrived for an Order that had already lapsed or been withdrawn.</p>
+<h2>Payments for Staff to sort out</h2>
+<p>v3 makes no refunds and records nothing a Farmer owes. A Payment that cleared on an Order that was already closed (withdrawn, cancelled, lapsed or closed as Unpaid), or whose Order was cancelled with it cleared, is flagged here and nothing else happens: no Payout goes out. Talk with the Buyer, sort it out by hand (for example a refund in the Xendit dashboard), then say what you did and mark it sorted out. It is audited.</p>
 <table>
     <thead><tr><th>Payment</th><th>Order</th><th>Buyer</th><th>Amount</th><th>Paid</th><th>Action</th></tr></thead>
     <tbody>
-    {% for payment in late_payments %}
-        <tr><td>#{{ payment.pk }}</td><td>#{{ payment.order_id }}</td><td>{{ payment.payer.username }}</td><td>₱{{ payment.amount }}</td><td>{{ payment.paid_at|date:"Y-m-d H:i" }}</td>
-        <td><form method="post">{% csrf_token %}<input type="hidden" name="action" value="refund_payment"><input type="hidden" name="payment_id" value="{{ payment.pk }}"><button type="submit">Refund in full</button></form></td></tr>
+    {% for payment in flagged_payments %}
+        <tr><td>#{{ payment.pk }}</td><td><a href="{% url 'dashboard_marketplace_order_detail' payment.order_id %}">#{{ payment.order_id }}</a></td><td>{{ payment.payer.username }}</td><td>₱{{ payment.amount }}</td><td>{{ payment.paid_at|date:"Y-m-d H:i" }}</td>
+        <td><form method="post">{% csrf_token %}<input type="hidden" name="action" value="payment_sorted"><input type="hidden" name="payment_id" value="{{ payment.pk }}"><label>What was done <input name="note" maxlength="255" required></label> <button type="submit">Mark sorted out</button></form></td></tr>
     {% empty %}
         <tr><td colspan="6">None.</td></tr>
-    {% endfor %}
-    </tbody>
-</table>
-<h3>Recent</h3>
-<table>
-    <thead><tr><th>Refund</th><th>Order</th><th>Buyer</th><th>Amount</th><th>Reason</th><th>Status</th><th>Requested</th></tr></thead>
-    <tbody>
-    {% for refund in refunds_recent %}
-        <tr><td>#{{ refund.pk }}</td><td>#{{ refund.order_id }}</td><td>{{ refund.payment.payer.username }}</td><td>₱{{ refund.amount }}</td><td>{{ refund.reason }}</td><td>{{ refund.get_status_display }}</td><td>{{ refund.created_at|date:"Y-m-d H:i" }}</td></tr>
-    {% empty %}
-        <tr><td colspan="7">None.</td></tr>
-    {% endfor %}
-    </tbody>
-</table>
-
-<h2>Amounts owed</h2>
-<p>What Farmers must give back for Orders cancelled after their Payout went out. It is taken out of their next Payouts automatically. Outstanding: ₱{{ owed_total }}.</p>
-<table>
-    <thead><tr><th>Farmer</th><th>Order</th><th>Owed</th><th>Settled</th><th>Remaining</th><th>Since</th></tr></thead>
-    <tbody>
-    {% for item in owed %}
-        <tr><td>{{ item.user.username }}</td><td>#{{ item.order_id }}</td><td>₱{{ item.amount }}</td><td>₱{{ item.settled }}</td><td>₱{{ item.remaining }}</td><td>{{ item.created_at|date:"Y-m-d" }}</td></tr>
-    {% empty %}
-        <tr><td colspan="6">Nothing is owed.</td></tr>
     {% endfor %}
     </tbody>
 </table>

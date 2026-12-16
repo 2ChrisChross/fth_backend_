@@ -149,9 +149,6 @@
         [[money.paid_out_total, "Paid out"], [money.upcoming_total, "On the way"]].forEach(([value, label]) => {
             const box = node("div"); box.append(node("strong", orders.peso(value)), node("span", label)); totals.append(box);
         });
-        const owed = document.getElementById("owed-note");
-        owed.hidden = !money.owed_total;
-        owed.textContent = money.owed_total ? `You owe ${orders.peso(money.owed_total)} for cancelled Orders you were already paid for. It is taken out of your next Payouts.` : "";
         const box = document.getElementById("payout-list");
         box.replaceChildren();
         if (!money.payouts.length) { box.append(node("p", "No Payouts yet.", "muted")); return; }
@@ -161,8 +158,7 @@
         table.append(head);
         money.payouts.slice(0, 20).forEach((payout) => {
             const row = node("tr");
-            const amount = `${orders.peso(payout.amount)}${payout.deducted ? ` (${orders.peso(payout.deducted)} owed taken out)` : ""}`;
-            [`#${payout.order_id}`, payout.kind === "farmer" ? "Produce" : "Delivery Fee", amount, payout.status_label, new Date(payout.completed_at || payout.created_at).toLocaleDateString()].forEach((value) => row.append(node("td", value)));
+            [`#${payout.order_id}`, payout.kind === "farmer" ? "Produce" : "Delivery Fee", orders.peso(payout.amount), payout.status_label, new Date(payout.completed_at || payout.created_at).toLocaleDateString()].forEach((value) => row.append(node("td", value)));
             table.append(row);
         });
         box.append(table);

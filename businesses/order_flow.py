@@ -43,8 +43,12 @@ MAX_TOTAL = Decimal("10000000000")
 CENT = Decimal("0.01")
 # What the Buyer chooses when proposing (ticket 12).
 DELIVERY = "delivery"
-BUYER_PICKUP = "buyer_pickup"
+BUYER_PICKUP = OrderTerms.Fulfilment.BUYER_PICKUP.value
 DELIVERY_CHOICES = (DELIVERY, BUYER_PICKUP)
+# The Buyer's answers when no Mover chose the Delivery by its Pickup Date
+# (ticket 45): cancel it, or collect it as a Buyer Pickup.
+CANCEL = "cancel"
+UNCHOSEN_CHOICES = (CANCEL, BUYER_PICKUP)
 # Accepted Preorders on one Crop may take at most this share of the Farmer's
 # expected harvest (ticket 11), to absorb normal estimation error.
 PREORDER_CAP = Decimal("0.80")
@@ -131,7 +135,8 @@ class OrderFlowError(Exception):
 
 
 def money(value):
-    return value.quantize(CENT, rounding=ROUND_HALF_UP)
+    """A Decimal (or int) rounded half-up to 0.01, like every money field."""
+    return Decimal(value).quantize(CENT, rounding=ROUND_HALF_UP)
 
 
 def produce_total(terms):
@@ -158,8 +163,14 @@ def crop_label(terms):
     return terms.listing.listing_title or "produce"
 
 
-def _notify(user, kind, title, body, terms):
+def notify_order(user, kind, title, body, terms):
+    """Notify a user about a v3 Order."""
     notify(user, kind, title, body, {"order_id": terms.order_id, "version": 3})
+
+
+# The old private name, for code written before ticket 38 (completion.py, and
+# tickets 37 and 44 in flight). Use notify_order.
+_notify = notify_order
 
 
 def fingerprint(listing_id, quantity_kg, agreed_price_per_kg, delivery_choice):
@@ -465,7 +476,7 @@ def propose(
         buyer=buyer, key=idempotency_key, fingerprint=key_fingerprint, order=order
     )
     record(terms, Status.PROPOSED, buyer, Role.BUYER)
-    _notify(
+    notify_order(
         farmer,
         Kind.ORDER_PROPOSED,
         f"New order proposal: {quantity_kg} kg of {crop_label(terms)}",
@@ -513,7 +524,7 @@ def accept(farmer, order_id, pickup_date):
         )
     else:
         to_pay = f"You pay ₱{payment_total(terms)} once it has arrived."
-    _notify(
+    notify_order(
         terms.order.buyer,
         Kind.ORDER_ACCEPTED,
         f"Order #{terms.order_id} accepted",
@@ -538,7 +549,7 @@ def decline(farmer, order_id, reason=""):
     )
     if terms.decline_reason:
         body += f" Reason: {terms.decline_reason}"
-    _notify(
+    notify_order(
         terms.order.buyer,
         Kind.ORDER_DECLINED,
         f"Order #{terms.order_id} declined",
@@ -574,9 +585,9 @@ def withdraw(buyer, order_id):
         f"The Buyer withdrew their order of {terms.quantity_kg} kg of "
         f"{crop_label(terms)}."
     )
-    _notify(terms.farmer, Kind.ORDER_WITHDRAWN, title, body, terms)
+    notify_order(terms.farmer, Kind.ORDER_WITHDRAWN, title, body, terms)
     if mover_user is not None:
-        _notify(
+        notify_order(
             mover_user,
             Kind.ORDER_WITHDRAWN,
             title,
@@ -625,7 +636,7 @@ def mark_paid(order_id, payment_reference):
 
     Returns True once the Order is Completed. Raises OrderFlowError if the
     Order can't be paid (any more), as when another Payment already completed
-    it; the caller flags the money for a refund. A repeat confirmation of the
+    it; the caller flags the money for Staff. A repeat confirmation of the
     same Payment never gets here (apply_charge_event returns "already").
     """
     terms = locked_terms(order_id)
@@ -647,7 +658,7 @@ def mark_picked_up(order_id, by, role, **filters):
     record(terms, Status.PICKED_UP, by, role)
     terms.picked_up_at = timezone.now()
     terms.save(update_fields=["status", "picked_up_at"])
-    _notify(
+    notify_order(
         terms.order.buyer,
         Kind.ORDER_PICKED_UP,
         f"Order #{terms.order_id} picked up",
@@ -680,7 +691,7 @@ def mark_arrived(order_id, by, role, photo_key, **filters):
             "payment_requested_at",
         ]
     )
-    _notify(
+    notify_order(
         terms.order.buyer,
         Kind.ORDER_PAYMENT_REQUESTED,
         f"Order #{terms.order_id} arrived: pay for it",
@@ -775,8 +786,9 @@ def mover_data(terms):
     from movers.models import Delivery
 
     delivery = (
-        Delivery.objects.select_related("mover")
-        .filter(order_id=terms.order_id, released_at__isnull=True)
+        Delivery.objects.active()
+        .select_related("mover")
+        .filter(order_id=terms.order_id)
         .first()
     )
     if delivery is None:

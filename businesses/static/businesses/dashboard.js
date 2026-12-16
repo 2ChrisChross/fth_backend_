@@ -210,7 +210,7 @@
             const choice = unchosenForm.elements.choice.value;
             await post(`${V3}/orders/${currentOrder.order_id}/unchosen-choice/`, {choice});
             unchosenDialog.close();
-            showInfo(choice === "refund" ? `Order #${currentOrder.order_id} is cancelled. Nothing was paid, so nothing is owed.` : `Order #${currentOrder.order_id} is now a Buyer Pickup with no Delivery Fee. Pay for the produce when you collect it.`);
+            showInfo(choice === "cancel" ? `Order #${currentOrder.order_id} is cancelled. Nothing was paid, so nothing is owed.` : `Order #${currentOrder.order_id} is now a Buyer Pickup with no Delivery Fee. Pay for the produce when you collect it.`);
             await loadOrders();
         } catch (error) { unchosenForm.querySelector("[data-result]").textContent = error.message; }
     });
