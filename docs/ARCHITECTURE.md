@@ -938,8 +938,9 @@ migrations keep the words `claim` and `unclaimed`.
   the Driver is on a Trip in progress.
 - **Carrier and no double-booking:** every Trip (v1 and v3) has a Driver and a
   Vehicle. `lock_carrier` locks the Driver, then the Vehicle, and refuses
-  either if it is already on a Planned or In-transit Trip (409). The partial
-  unique index `uq_driver_one_trip_in_progress` backs this up for Drivers.
+  either if it is already on a Planned or In-transit Trip that is not removed
+  (`DeliveryTrip.objects.in_progress()`, 409). The partial unique index
+  `uq_driver_one_trip_in_progress` backs this up for Drivers.
   `DELIVERY_TRIPS.planned_by` is the Mover Manager (this column was the old
   `driver_id`); `driver_id` now points to `DRIVERS` and is NULL on older
   Trips.
@@ -981,7 +982,10 @@ migrations keep the words `claim` and `unclaimed`.
   `advance_trip` locks the Trip and sets it **In transit** at the first
   pickup and **Completed** once every Delivery still on it is Arrived or
   Completed, which frees the Carrier. `leave_trip` takes a Delivery off its
-  Trip (release, cancellation); a Planned Trip left empty is deleted.
+  Trip (release, cancellation); a Planned Trip left empty is **removed**:
+  soft-deleted with `DELIVERY_TRIPS.deleted_at` (ticket 31), so its Carrier
+  and planner stay on record. A removed Trip is left out of `GET trips/` and
+  no longer holds its Driver or Vehicle.
 - **Releases and Strikes** ([movers/releases.py](../movers/releases.py)): a
   Mover may release a Delivery while it is still Paid. It becomes an Open
   Delivery again, leaves its Trip, and Buyer and Farmer get
@@ -1412,7 +1416,7 @@ These are the constraints enforced in the database itself:
 
   | Constraint | Rule |
   |---|---|
-  | `uq_driver_one_trip_in_progress` | a Driver is on at most one Planned or In-transit Trip |
+  | `uq_driver_one_trip_in_progress` | a Driver is on at most one Planned or In-transit Trip that is not removed (`deleted_at` null, `logistics.0012`) |
   | `uq_driver_licence_per_mover` | a licence number once among a Mover's current Drivers |
   | `uq_one_active_delivery_per_order` | at most one unreleased `DELIVERIES` row per Order (one Mover wins) |
   | `uq_one_live_payment_per_order` | at most one pending or succeeded Payment per Order |
@@ -1454,7 +1458,7 @@ Latest migration per app:
 | shared/api | `0024_delivery_chosen_kinds` |
 | farmers | `0015_who_carries_the_order` |
 | businesses | `0018_unchosen_deliveries` |
-| logistics (package `movers/`) | `0012_delivery_chosen_by` |
+| logistics (package `movers/`) | `0013_trip_soft_delete` |
 | payments | `0003_refunds_and_owed` |
 
 The original tables come from

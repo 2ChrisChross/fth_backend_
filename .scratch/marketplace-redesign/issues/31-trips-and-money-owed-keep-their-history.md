@@ -8,9 +8,10 @@
 
 **Status:** ready-for-agent
 
-- [ ] A Trip that ends up empty is marked as such rather than deleted, and no longer appears in the Mover's lists.
+- [x] A Trip that ends up empty is marked as such rather than deleted, and no longer appears in the Mover's lists.
 - [ ] A settled owed amount stays on record as settled, and Staff can see it.
-- [ ] Existing lists and totals leave out these rows as they do today.
+- [x] Existing lists and totals leave out these rows as they do today.
 
 ## Comments
 - 2026-12-17 (Claude): Ticket 25 drops amounts owed entirely (ticket 47 deletes them), so only the Trip part of this ticket remains.
+- 2026-12-17 (Claude): Trip part implemented on branch `ticket-31`. An emptied Planned Trip is soft-deleted (`DELIVERY_TRIPS.deleted_at`, migration `logistics.0013_trip_soft_delete`), left out of `GET /api/movers/trips/`, and no longer holds its Driver or Vehicle (`DeliveryTrip.objects.in_progress()`; the `uq_driver_one_trip_in_progress` index now ignores removed Trips). The owed-amount criterion is left unticked on purpose: amounts owed are out of scope because ticket 47 deletes them, so they were not touched. Details under "Ticket 31" in `.scratch/marketplace-redesign/CHANGES.md`.

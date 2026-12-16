@@ -18,7 +18,6 @@ from shared.pagination import paginated_response
 from shared.phones import normalize_phone
 
 from .models import (
-    TRIP_IN_PROGRESS,
     DeliveryAssignment,
     DeliveryTrip,
     Driver,
@@ -228,9 +227,7 @@ class VehicleDetailView(MoverView):
                 mover=company,
                 deleted_at__isnull=True,
             )
-            if vehicle.delivery_trips.filter(
-                trip_status__in=(PLANNED, IN_TRANSIT)
-            ).exists():
+            if vehicle.delivery_trips.in_progress().exists():
                 return Response({"detail": "Vehicle has an active trip."}, status=409)
             serializer = VehicleSerializer(vehicle, data=request.data, partial=True)
             serializer.is_valid(raise_exception=True)
@@ -246,9 +243,7 @@ class VehicleDetailView(MoverView):
                 mover=company,
                 deleted_at__isnull=True,
             )
-            if vehicle.delivery_trips.filter(
-                trip_status__in=(PLANNED, IN_TRANSIT)
-            ).exists():
+            if vehicle.delivery_trips.in_progress().exists():
                 return Response({"detail": "Vehicle has an active trip."}, status=409)
             vehicle.deleted_at = timezone.now()
             vehicle.save(update_fields=["deleted_at"])
@@ -278,9 +273,9 @@ def lock_carrier(company, driver_id, vehicle_id):
         mover=company,
         deleted_at__isnull=True,
     )
-    if driver.trips.filter(trip_status__in=TRIP_IN_PROGRESS).exists():
+    if driver.trips.in_progress().exists():
         raise CarrierBusy("Driver has an active trip.")
-    if vehicle.delivery_trips.filter(trip_status__in=TRIP_IN_PROGRESS).exists():
+    if vehicle.delivery_trips.in_progress().exists():
         raise CarrierBusy("Vehicle has an active trip.")
     return driver, vehicle
 
@@ -334,7 +329,7 @@ class DriverDetailView(MoverView):
         company = company_for(request.user)
         with transaction.atomic():
             driver = active_driver(company, driver_id, lock=True)
-            if driver.trips.filter(trip_status__in=TRIP_IN_PROGRESS).exists():
+            if driver.trips.in_progress().exists():
                 return Response({"detail": "Driver has an active trip."}, status=409)
             driver.deleted_at = timezone.now()
             driver.save(update_fields=["deleted_at"])
@@ -395,7 +390,8 @@ class TripsView(MoverView):
         company = company_for(request.user)
         trips = (
             DeliveryTrip.objects.filter(
-                Q(assignments__mover=company) | Q(deliveries__mover=company)
+                Q(assignments__mover=company) | Q(deliveries__mover=company),
+                deleted_at__isnull=True,
             )
             .select_related("driver")
             .distinct()

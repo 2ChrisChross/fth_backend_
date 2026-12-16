@@ -115,8 +115,21 @@ class Driver(models.Model):
 TRIP_IN_PROGRESS = (1, 2)  # Planned, In transit
 
 
+class TripQuerySet(models.QuerySet):
+    def in_progress(self):
+        """Planned or In transit, and not removed: the Carrier is busy."""
+        return self.filter(trip_status__in=TRIP_IN_PROGRESS, deleted_at__isnull=True)
+
+
 class DeliveryTrip(models.Model):
-    """A Trip: one Carrier (a Driver with a Vehicle) carrying Deliveries."""
+    """A Trip: one Carrier (a Driver with a Vehicle) carrying Deliveries.
+
+    A Planned Trip left with nothing on it is removed: ``deleted_at`` is set
+    and the row is kept (ticket 31). Removed Trips stay out of lists and no
+    longer hold their Carrier.
+    """
+
+    objects = TripQuerySet.as_manager()
 
     trip_id = models.AutoField(primary_key=True)
     # The Mover Manager who planned the Trip. Before ticket 08 this column was
@@ -151,15 +164,19 @@ class DeliveryTrip(models.Model):
     eta = models.DateTimeField(null=True, blank=True)
     current_delivery_target = models.CharField(max_length=255, null=True, blank=True)
     trip_status = models.BigIntegerField(null=True, blank=True)
+    deleted_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         managed = True
         db_table = "DELIVERY_TRIPS"
         constraints = [
-            # A Driver is on at most one Trip in progress (ticket 08).
+            # A Driver is on at most one Trip in progress (ticket 08); a
+            # removed Trip doesn't count (ticket 31).
             models.UniqueConstraint(
                 fields=["driver"],
-                condition=models.Q(trip_status__in=TRIP_IN_PROGRESS),
+                condition=models.Q(
+                    trip_status__in=TRIP_IN_PROGRESS, deleted_at__isnull=True
+                ),
                 name="uq_driver_one_trip_in_progress",
             ),
         ]

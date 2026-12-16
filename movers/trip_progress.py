@@ -2,10 +2,13 @@
 
 A Trip is In transit from its first pickup and Completed once every Delivery
 still on it has arrived. A Delivery that is released or cancelled leaves its
-Trip; a Planned Trip left with nothing on it is removed, freeing its Carrier.
+Trip; a Planned Trip left with nothing on it is removed (kept on record with
+``deleted_at``, ticket 31), freeing its Carrier.
 Call these inside the transaction that changed the Delivery, after locking
 its Order (Order first, then Trip, everywhere).
 """
+
+from django.utils import timezone
 
 from businesses.models import OrderTerms
 
@@ -25,7 +28,8 @@ def advance_trip(trip_id):
     )
     if not statuses:
         if trip.trip_status == PLANNED:
-            trip.delete()
+            trip.deleted_at = timezone.now()
+            trip.save(update_fields=["deleted_at"])
             return
         trip.trip_status = COMPLETED
     elif all(status in DONE for status in statuses):

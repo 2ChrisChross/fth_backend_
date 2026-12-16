@@ -146,9 +146,12 @@ class CancellationTests(MoneyTestBase):
         owed = OwedAmount.objects.get(order_id=order_id)
         self.assertEqual(owed.user_id, self.farmer.pk)
         self.assertEqual(owed.amount, farmer_payout.amount)
-        # The Mover's Delivery is released and its Planned Trip is gone.
+        # The Mover's Delivery is released and its emptied Planned Trip is
+        # removed: kept on record, but out of the Mover's Trip list.
         self.assertIsNotNone(Delivery.objects.get(order_id=order_id).released_at)
-        self.assertFalse(DeliveryTrip.objects.filter(pk=trip_id).exists())
+        self.assertIsNotNone(DeliveryTrip.objects.get(pk=trip_id).deleted_at)
+        listed = self.haul_api.get("/api/movers/trips/").data
+        self.assertNotIn(trip_id, [item["trip_id"] for item in listed])
         for user in (self.buyer, self.farmer, self.haul.user):
             self.assertTrue(
                 Notification.objects.filter(user=user, kind="order.cancelled").exists()
