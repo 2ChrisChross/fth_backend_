@@ -6,7 +6,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from businesses.models import BulkBuyer
-from logistics.models import LogisticsCompany, Vehicle
+from movers.models import Mover, Vehicle
 from shared.models import (
     AccountCodeRequest,
     Address,
@@ -136,24 +136,24 @@ class AccountDetailIntegrationTests(TestCase):
 
     def test_company_contact_initial_active_vehicle_and_missing_relations(self):
         code_request = AccountCodeRequest.objects.create(
-            user=self.account, kind="logistics"
+            user=self.account, kind="movers"
         )
-        company = LogisticsCompany.objects.create(
+        company = Mover.objects.create(
             user=self.account,
-            business_name="Cargo Company",
+            mover_name="Cargo Company",
             address=self.address,
             contact_phone="555999",
             contact_email="cargo@example.org",
         )
         Vehicle.objects.create(
             user=self.account,
-            logistics_business=company,
+            mover=company,
             truck_model="Deleted Truck",
             deleted_at=timezone.now(),
         )
         Vehicle.objects.create(
             user=self.account,
-            logistics_business=company,
+            mover=company,
             truck_model="First Truck",
             plate_number="PLATE1",
             max_weight_capacity_kg=10,
@@ -161,9 +161,9 @@ class AccountDetailIntegrationTests(TestCase):
             is_refrigerated=1,
         )
         Vehicle.objects.create(
-            user=self.account, logistics_business=company, truck_model="Later Truck"
+            user=self.account, mover=company, truck_model="Later Truck"
         )
-        response = self.detail("logistics", code_request)
+        response = self.detail("movers", code_request)
         for value in (
             "Cargo Company",
             "Business Street",
@@ -181,8 +181,8 @@ class AccountDetailIntegrationTests(TestCase):
         company.save(update_fields=["date_time_deleted"])
         self.account.personal_address = None
         self.account.save(update_fields=["personal_address"])
-        response = self.detail("logistics", code_request)
-        self.assertContains(response, "No active logistics company record available.")
+        response = self.detail("movers", code_request)
+        self.assertContains(response, "No active Mover record available.")
         self.assertContains(response, "No active vehicle record available.")
         self.assertContains(response, "Not available")
         self.assertNotContains(response, "Cargo Company")

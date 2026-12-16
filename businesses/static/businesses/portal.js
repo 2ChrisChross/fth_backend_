@@ -1,7 +1,7 @@
 (() => {
     "use strict";
-    // Shared by the buyer and logistics portals: <body data-api="/api/logistics"
-    // data-storage="fth_logistics"> selects the API and the session keys.
+    // Shared by the buyer and movers portals: <body data-api="/api/movers"
+    // data-storage="fth_movers"> selects the API and the session keys.
     const config = document.body?.dataset || {};
     const API = config.api || "/api/businesses";
     const STORAGE = config.storage || "fth_buyer";

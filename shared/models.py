@@ -123,7 +123,7 @@ class User(models.Model):
 class AccountCodeRequest(models.Model):
     class Kind(models.TextChoices):
         BUSINESSES = "businesses", "Bulk buyer"
-        LOGISTICS = "logistics", "Logistics"
+        MOVERS = "movers", "Movers"
 
     class Status(models.TextChoices):
         PENDING_REVIEW = "pending_review", "Pending review"
@@ -178,7 +178,7 @@ class AccountCodeRequest(models.Model):
 class FarmerMessage(models.Model):
     class SenderKind(models.TextChoices):
         BUYER = "businesses", "Bulk buyer"
-        LOGISTICS = "logistics", "Logistics"
+        MOVERS = "movers", "Movers"
 
     recipient = models.ForeignKey(
         User, on_delete=models.CASCADE, related_name="farmer_messages"
@@ -509,4 +509,67 @@ class Notification(models.Model):
                 fields=["user", "read_at", "-created_at"],
                 name="notification_inbox_idx",
             )
+        ]
+
+
+class PayoutAccount(models.Model):
+    """The one GCash number an Account's Payouts go to (ticket 18).
+
+    Farmers and Mover Managers have one; Buyers never do.
+    """
+
+    user = models.OneToOneField(
+        User,
+        on_delete=models.CASCADE,
+        primary_key=True,
+        related_name="payout_account",
+    )
+    gcash_number = models.CharField(max_length=16)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "PAYOUT_ACCOUNTS"
+
+
+class PayoutNumberChange(models.Model):
+    """A request to change a Payout number; Staff approve it before Payouts
+    move to the new number."""
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        APPROVED = "approved", "Approved"
+        REJECTED = "rejected", "Rejected"
+        CANCELLED = "cancelled", "Cancelled"
+
+    change_id = models.AutoField(primary_key=True)
+    user = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name="payout_number_changes"
+    )
+    old_number = models.CharField(max_length=16)
+    new_number = models.CharField(max_length=16)
+    status = models.CharField(
+        max_length=10, choices=Status.choices, default=Status.PENDING
+    )
+    requested_at = models.DateTimeField(auto_now_add=True)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="reviewed_payout_number_changes",
+    )
+    review_reason = models.TextField(blank=True)
+
+    class Meta:
+        db_table = "PAYOUT_NUMBER_CHANGES"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user"],
+                condition=models.Q(status="pending"),
+                name="uq_one_pending_payout_number_change",
+            )
+        ]
+        permissions = [
+            ("review_payout_number_changes", "Can review Payout number changes"),
         ]

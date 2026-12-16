@@ -17,7 +17,7 @@ from farmers.models import (
     ListingOperatingExpense,
     MarketplaceListing,
 )
-from logistics.models import LogisticsCompany, Vehicle
+from movers.models import Driver, Mover, Vehicle
 from shared.models import Address, OrderItem, User
 from shared.registration import resolve_enum_order_id
 
@@ -33,7 +33,7 @@ class FarmerMarketplaceTests(TestCase):
         cls.password = "TestPassword!482"
         roles = {
             role: resolve_enum_order_id("role", role)
-            for role in ("Farmer", "Bulk_Buyer", "Logistics_Manager")
+            for role in ("Farmer", "Bulk_Buyer", "Mover_Manager")
         }
         cls.farmer = User.objects.create(
             username="market_farmer",
@@ -62,7 +62,7 @@ class FarmerMarketplaceTests(TestCase):
         cls.manager = User.objects.create(
             username="market_manager",
             password_hash=make_password(cls.password),
-            role=roles["Logistics_Manager"],
+            role=roles["Mover_Manager"],
             is_verified=1,
         )
         cls.address = Address.objects.create(
@@ -452,6 +452,32 @@ class FarmerMarketplaceTests(TestCase):
             400,
         )
 
+    def test_farmer_reports_the_crop_stage(self):
+        farmer = self.login("farmers", self.farmer)
+        listing = MarketplaceListing.objects.create(
+            crop=self.old_crop, calendar=self.old_calendar
+        )
+        url = f"/api/farmers/listings/{listing.pk}/calendar/"
+        self.assertIsNone(farmer.get(url).data["crop_stage"])
+        for stage in ("ready_for_delivery", "delivered", "growing"):
+            with self.subTest(stage=stage):
+                response = farmer.patch(url, {"crop_stage": stage}, format="json")
+                self.assertEqual(response.status_code, 200, response.data)
+                self.assertEqual(response.data["crop_stage"], stage)
+        # Past dates never move the stage on their own.
+        response = farmer.patch(
+            url,
+            {"harvesting_start": "2020-01-01", "delivery_date": "2020-02-01"},
+            format="json",
+        )
+        self.assertEqual(response.data["crop_stage"], "growing")
+        self.assertEqual(
+            farmer.patch(url, {"crop_stage": "scheduled"}, format="json").status_code,
+            400,
+        )
+        response = farmer.patch(url, {"crop_stage": None}, format="json")
+        self.assertIsNone(response.data["crop_stage"])
+
     def test_listing_schedule_preserves_shared_calendars_and_orders(self):
         farmer = self.login("farmers", self.farmer)
         other = self.login("farmers", self.other)
@@ -500,7 +526,9 @@ class FarmerMarketplaceTests(TestCase):
         self.assertEqual(item.calendar_id, self.old_calendar.pk)
         self.assertIsNone(self.old_calendar.planting_start)
         self.assertEqual(self.old_calendar.calendar_status, 2)
-        self.assertIsNone(first.calendar.calendar_status)
+        # The copy keeps the Farmer's reported Crop Stage (ticket 07).
+        self.assertEqual(first.calendar.calendar_status, 2)
+        self.assertEqual(response.data["crop_stage"], "planting")
         self.assertEqual(
             first.calendar.pickup_address_id, self.old_calendar.pickup_address_id
         )
@@ -562,22 +590,23 @@ class FarmerMarketplaceTests(TestCase):
     def test_farmer_order_shows_delivery_progress(self):
         farmer = self.login("farmers", self.farmer)
         buyer = self.login("businesses", self.buyer)
-        manager = self.login("logistics", self.manager)
+        manager = self.login("movers", self.manager)
         from businesses.models import BulkBuyer
 
         BulkBuyer.objects.create(
             user=self.buyer, address=self.address, business_name="Test"
         )
-        company = LogisticsCompany.objects.create(
-            user=self.manager, business_name="Test"
-        )
+        company = Mover.objects.create(user=self.manager, mover_name="Test")
         vehicle = Vehicle.objects.create(
             user=self.manager,
-            logistics_business=company,
+            mover=company,
             plate_number="TEST-1",
             max_weight_capacity_kg=Decimal("100"),
             max_volume_capacity_m3=Decimal("10"),
             body_type=1,
+        )
+        driver = Driver.objects.create(
+            mover=company, full_name="D", phone_number="1", licence_number="L1"
         )
         listing = farmer.post(
             "/api/farmers/listings/", self.listing_payload(), format="json"
@@ -598,12 +627,16 @@ class FarmerMarketplaceTests(TestCase):
             "awaiting_trip",
         )
         trip = manager.post(
-            "/api/logistics/trips/",
-            {"vehicle_id": vehicle.pk, "order_ids": [order.data["order_id"]]},
+            "/api/movers/trips/",
+            {
+                "driver_id": driver.pk,
+                "vehicle_id": vehicle.pk,
+                "order_ids": [order.data["order_id"]],
+            },
             format="json",
         )
         self.assertEqual(trip.status_code, 201, trip.data)
-        url = f"/api/logistics/trips/{trip.data['trip_id']}/"
+        url = f"/api/movers/trips/{trip.data['trip_id']}/"
         self.assertEqual(
             farmer.get("/api/farmers/orders/").data[0]["delivery_status"], "planned"
         )

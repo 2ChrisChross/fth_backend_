@@ -1,5 +1,6 @@
 from decimal import Decimal
 from unittest import mock
+from unittest.mock import patch
 
 from django.test import SimpleTestCase
 
@@ -51,6 +52,16 @@ class AreaUnitTests(SimpleTestCase):
 
 
 class V2SerializerTests(SimpleTestCase):
+    def setUp(self):
+        super().setUp()
+        # These tests run without a database; registration's phone-in-use
+        # check (ticket 03) is covered by shared.test_account_rules.
+        phone_check = patch(
+            "farmers.serializers.phone_number_in_use", return_value=False
+        )
+        phone_check.start()
+        self.addCleanup(phone_check.stop)
+
     def serializer(self, **overrides):
         data = {**BASE, "uploads": ["t"] * len(DOCUMENT_TYPES), **overrides}
         payloads = [{"doc_type": doc_type} for doc_type in DOCUMENT_TYPES]

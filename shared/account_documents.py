@@ -1,4 +1,4 @@
-"""Private registration documents for bulk-buyer and logistics accounts.
+"""Private registration documents for bulk-buyer and movers accounts.
 
 Both account types register the same way (V2):
 
@@ -36,7 +36,7 @@ logger = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class DocumentSet:
-    kind: str  # AccountCodeRequest.kind: "businesses" or "logistics"
+    kind: str  # AccountCodeRequest.kind: "businesses" or "movers"
     role: str  # role enum value
     types: tuple  # required document names (also stored as doc_title)
     folder: str  # R2 folder: <folder>/<user_id>/documents/
@@ -55,10 +55,10 @@ def document_set_for(kind):
         from businesses.registration_v2 import BUYER_DOCUMENTS
 
         return BUYER_DOCUMENTS
-    if kind == "logistics":
-        from logistics.registration_v2 import LOGISTICS_DOCUMENTS
+    if kind == "movers":
+        from movers.registration_v2 import MOVER_DOCUMENTS
 
-        return LOGISTICS_DOCUMENTS
+        return MOVER_DOCUMENTS
     raise ValueError(f"Unknown account kind: {kind}")
 
 
@@ -156,7 +156,7 @@ def store_documents(document_set, user, payloads, copied, vehicle_for=None):
 
     ``copied`` collects the new keys so the caller can delete them if the
     surrounding transaction fails. ``vehicle_for(name)`` may return a vehicle
-    to link the document to (logistics vehicle photos).
+    to link the document to (movers vehicle photos).
     """
     for payload in payloads:
         name = payload["doc_type"][len(document_set.prefix) :]

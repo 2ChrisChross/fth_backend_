@@ -85,7 +85,7 @@ class DashboardFilterForm(forms.Form):
                     ("10_plus", "10 ha or more"),
                 ],
             )
-        if section == "logistics":
+        if section == "movers":
             self.fields["body_type"] = forms.ChoiceField(
                 label="Vehicle body type",
                 required=False,

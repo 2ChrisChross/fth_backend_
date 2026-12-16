@@ -1,0 +1,209 @@
+"""Trips for v3 Deliveries (ticket 21).
+
+A Mover Manager puts chosen Deliveries (from any Farms, for any Buyers) on a
+Trip with one Carrier, within the Vehicle's weight cap. Each Delivery then
+moves Paid -> Picked Up -> Arrived on its own; Arrived needs a photo. The Trip
+is In transit from the first pickup and Completed once every Delivery on it
+has arrived, which frees its Driver and Vehicle.
+"""
+
+from decimal import Decimal
+
+from django.db import transaction
+from django.shortcuts import get_object_or_404
+from rest_framework import serializers
+from rest_framework.response import Response
+
+from businesses.arrival_photos import (
+    ArrivedInput,
+    photo_slot_response,
+    photo_url_response,
+    store_photo,
+)
+from businesses.models import OrderStatusChange, OrderTerms
+from businesses.order_flow import OrderFlowError, mark_arrived, mark_picked_up
+from businesses.orders_v3 import flow_error_response
+from farmers import r2
+
+from .models import Delivery, DeliveryTrip, TripManifest
+from .open_deliveries import chosen_by, chosen_delivery_data
+from .operations import (
+    PLANNED,
+    CarrierBusy,
+    MoverView,
+    TripInputSerializer,
+    company_for,
+    lock_carrier,
+    trip_data,
+)
+from .releases import release
+from .trip_progress import advance_trip
+
+MOVER = OrderStatusChange.Role.MOVER
+
+
+class TripsV3View(MoverView):
+    """POST /api/movers/v3/trips/: put chosen Deliveries on a Trip."""
+
+    def post(self, request):
+        company = company_for(request.user)
+        serializer = TripInputSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        with transaction.atomic():
+            try:
+                driver, vehicle = lock_carrier(
+                    company, data["driver_id"], data["vehicle_id"]
+                )
+            except CarrierBusy as busy:
+                return Response({"detail": str(busy)}, status=409)
+            deliveries = list(
+                Delivery.objects.select_for_update(of=("self",))
+                .filter(
+                    mover=company,
+                    order_id__in=data["order_ids"],
+                    released_at__isnull=True,
+                    trip__isnull=True,
+                    order__terms__status=OrderTerms.Status.PAID,
+                )
+                .select_related("order__terms")
+            )
+            if len(deliveries) != len(data["order_ids"]):
+                raise serializers.ValidationError(
+                    {
+                        "order_ids": [
+                            "Each order must be a Paid Delivery you chose that "
+                            "is not on a Trip yet."
+                        ]
+                    }
+                )
+            weight = sum(
+                (delivery.order.terms.quantity_kg for delivery in deliveries),
+                Decimal("0"),
+            )
+            capacity = vehicle.max_weight_capacity_kg
+            if not capacity or weight > capacity:
+                raise serializers.ValidationError(
+                    {"order_ids": ["These Deliveries exceed the vehicle's weight cap."]}
+                )
+            trip = DeliveryTrip.objects.create(
+                planned_by=request.user,
+                driver=driver,
+                vehicle=vehicle,
+                trip_status=PLANNED,
+                eta=data.get("eta"),
+                weight_utilization_pct=(weight / capacity * 100).quantize(
+                    Decimal("0.01")
+                ),
+            )
+            by_order = {delivery.order_id: delivery for delivery in deliveries}
+            for sequence, order_id in enumerate(data["order_ids"], start=1):
+                delivery = by_order[order_id]
+                delivery.trip = trip
+                delivery.save(update_fields=["trip"])
+                TripManifest.objects.create(
+                    trip=trip, order_id=order_id, dropoff_sequence=sequence
+                )
+        return Response(trip_data(trip), status=201)
+
+
+def carried_by(company):
+    """OrderTerms filters, checked under the Order's lock: this Mover still
+    holds the Delivery (Staff may have reopened it a moment ago)."""
+    return {
+        "order__deliveries__mover": company,
+        "order__deliveries__released_at__isnull": True,
+    }
+
+
+def trip_under_lock(company, order_id):
+    """The Delivery's Trip, read after the Order is locked."""
+    trip_id = (
+        Delivery.objects.filter(
+            order_id=order_id, mover=company, released_at__isnull=True
+        )
+        .values_list("trip_id", flat=True)
+        .first()
+    )
+    if trip_id is None:
+        raise OrderFlowError("Put this Delivery on a Trip first.")
+    return trip_id
+
+
+def my_delivery(company, order_id):
+    return get_object_or_404(chosen_by(company), order_id=order_id)
+
+
+class DeliveryPickedUpView(MoverView):
+    def post(self, request, order_id):
+        company = company_for(request.user)
+        delivery = my_delivery(company, order_id)
+        if delivery.trip_id is None:
+            return Response(
+                {"detail": "Put this Delivery on a Trip first."}, status=409
+            )
+        try:
+            with transaction.atomic():
+                mark_picked_up(order_id, request.user, MOVER, **carried_by(company))
+                advance_trip(trip_under_lock(company, order_id))
+        except OrderFlowError as error:
+            return flow_error_response(error)
+        return Response(chosen_delivery_data(my_delivery(company, order_id)))
+
+
+class DeliveryPhotoSlotView(MoverView):
+    def post(self, request, order_id):
+        my_delivery(company_for(request.user), order_id)
+        return photo_slot_response(request.user, order_id, request.data)
+
+
+class DeliveryArrivedView(MoverView):
+    def post(self, request, order_id):
+        company = company_for(request.user)
+        delivery = my_delivery(company, order_id)
+        serializer = ArrivedInput(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        if delivery.order.terms.status != OrderTerms.Status.PICKED_UP:
+            return Response(
+                {"detail": "Only a Picked Up Order can be marked Arrived."}, status=409
+            )
+        try:
+            key = store_photo(
+                request.user, order_id, serializer.validated_data["photo"]
+            )
+        except r2.UploadError as error:
+            return Response({"photo": [str(error)]}, status=400)
+        except r2.R2NotConfigured:
+            return Response({"detail": "Photo storage is unavailable."}, status=503)
+        try:
+            with transaction.atomic():
+                mark_arrived(order_id, request.user, MOVER, key, **carried_by(company))
+                advance_trip(trip_under_lock(company, order_id))
+        except OrderFlowError as error:
+            return flow_error_response(error)
+        return Response(chosen_delivery_data(my_delivery(company, order_id)))
+
+
+class DeliveryPhotoView(MoverView):
+    def get(self, request, order_id):
+        delivery = get_object_or_404(
+            Delivery.objects.select_related("order__terms"),
+            mover=company_for(request.user),
+            order_id=order_id,
+            released_at__isnull=True,
+        )
+        return photo_url_response(delivery.order.terms)
+
+
+class DeliveryReleaseView(MoverView):
+    """POST: give a chosen Delivery back before pickup (ticket 23). Less than
+    24 hours before the Pickup Date this records a Strike."""
+
+    def post(self, request, order_id):
+        try:
+            strike = release(company_for(request.user), order_id)
+        except OrderFlowError as error:
+            return flow_error_response(error)
+        return Response(
+            {"order_id": order_id, "released": True, "strike": bool(strike)}
+        )

@@ -1,0 +1,63 @@
+---
+title: Farm to Home - all modules and how an Order moves between them
+---
+flowchart LR
+    subgraph ACCESS["01 Accounts and access (all roles)"]
+        REG["Register"] --> REVIEW["Staff review"] --> CODE["Verification Code mailed"] --> VERIFIED["Verified Account"]
+    end
+
+    subgraph FARMER["Farmer"]
+        F_FARM["02 Farms, crops and Listings"]
+        F_ORD["04 Accept or decline Orders,<br/>carry own deliveries"]
+    end
+
+    subgraph BUYER["Buyer"]
+        B_MKT["03 Browse Marketplace,<br/>propose an Order"]
+        B_PAY["03 Pay with GCash"]
+        B_DONE["03 Confirm or report a problem"]
+    end
+
+    subgraph MOVER["Mover"]
+        M_OPEN["05 Choose an Open Delivery"]
+        M_TRIP["05 Trip: picked up, arrived with photo"]
+    end
+
+    subgraph MONEY["06 Payments, Payouts and refunds"]
+        GW["GCash via Xendit"]
+        PO_F["Farmer Payout"]
+        PO_D["Delivery Fee Payout"]
+        RF["Refunds"]
+    end
+
+    subgraph STAFF["07 Staff dashboard"]
+        S_VER["Verification queue"]
+        S_ORD["Marketplace Orders"]
+        S_MONEY["Payouts, Payout numbers, Rate Card"]
+    end
+
+    subgraph COMMS["08 Messages and notifications"]
+        MSG["Conversations"]
+        NOTE["Notification inbox and email"]
+    end
+
+    CRON["10 Scheduled job<br/>process_order_deadlines"]
+    LEGACY["09 Older v1/v2 reservations<br/>(mobile apps)"]
+
+    VERIFIED --> F_FARM & B_MKT & M_OPEN
+    REVIEW -.-> S_VER
+    F_FARM --> B_MKT
+    B_MKT -->|"Proposed Order"| F_ORD
+    F_ORD -->|"Accepted"| B_PAY
+    B_PAY --> GW -->|"Paid"| PO_F
+    GW -->|"Paid, a Mover carries it"| M_OPEN
+    GW -->|"Paid, the Farmer carries it"| F_ORD
+    M_OPEN --> M_TRIP -->|"Arrived"| B_DONE
+    F_ORD -->|"Arrived"| B_DONE
+    B_DONE -->|"Completed"| PO_D
+    B_DONE -->|"Problem"| S_ORD
+    S_ORD --> RF
+    CRON -.->|"lapse, auto-complete,<br/>unclaimed alerts, resend money"| S_ORD
+    S_MONEY -.-> PO_F & PO_D
+    NOTE -.->|"every step notifies"| FARMER & BUYER & MOVER
+    MSG -.-> FARMER & BUYER & MOVER
+    LEGACY -.-> M_TRIP

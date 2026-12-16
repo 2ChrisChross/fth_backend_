@@ -1,0 +1,29 @@
+---
+title: 02 Farmer - farms, crops and Listings
+---
+flowchart TD
+    HOME(["Verified Farmer on the dashboard"]) --> FARMS["Farms page"]
+    FARMS --> ADD_FARM["Add a farm: name, size and unit,<br/>Region III address, map pin"]
+    ADD_FARM --> ADDR_OK{"Address and pin valid?"}
+    ADDR_OK -->|"No"| ADD_FARM
+    ADDR_OK -->|"Yes"| FARM["Farm saved"]
+    FARM --> FARM_PHOTO["Add or remove a farm photo"]
+
+    FARM --> ADD_CROP["Add a crop: crop type, title, batch number"]
+    ADD_CROP --> HIDDEN["Listing created hidden,<br/>stock 0 and price 0"]
+    HIDDEN --> STOCK["Set stock and price per kg,<br/>show it to Buyers"]
+    HIDDEN --> CAL["Crop calendar: land preparation, planting,<br/>harvesting and delivery dates,<br/>expected quantity"]
+    CAL --> STAGE["Report the Crop Stage<br/>(dates never change it)"]
+    STAGE -->|"Ready for Delivery"| PREORDER_PAY["Waiting Preorder Payouts are released"]
+    HIDDEN --> EXPENSES["Operating expenses: add, edit, delete"]
+    EXPENSES --> PRICING["Price suggestion from costs and margin"]
+    PRICING --> STOCK
+    HIDDEN --> PHOTOS["Crop photo and growth-stage photos<br/>(Buyers see them)"]
+    HIDDEN --> WHO{"Who delivers this crop's Orders?"}
+    WHO -->|"I'll deliver myself"| SELF["farmer_delivers on:<br/>Farmer carries and earns the Delivery Fee"]
+    WHO -->|"Let Movers deliver"| MOVERS["A Mover chooses it as an Open Delivery"]
+
+    STOCK --> LISTED{"Has stock?"}
+    LISTED -->|"Yes"| ORDINARY["Listed: Buyers order from stock"]
+    LISTED -->|"No, but expected quantity<br/>and harvest dates set"| PRE["Listed for Preorders<br/>(up to 80% of the expected harvest)"]
+    ORDINARY & PRE --> ORDERS(["Orders arrive: see 04 Farmer Orders"])

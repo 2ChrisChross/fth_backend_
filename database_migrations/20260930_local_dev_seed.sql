@@ -3,7 +3,7 @@ BEGIN;
 INSERT INTO "ENUMERATED_VALUES" ("type", "value", "ordering") VALUES
     ('role', 'Farmer', 1),
     ('role', 'Bulk_Buyer', 2),
-    ('role', 'Logistics_Manager', 3),
+    ('role', 'Mover_Manager', 3),
     ('language', 'English', 1),
     ('onboarding_status', 'Profile_Created', 1),
     ('body_type', 'Other', 1),

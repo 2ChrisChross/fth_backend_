@@ -20,8 +20,10 @@ then sign in to the custom dashboard at `/dashboard/login/`; the dashboard uses
 Django sessions and CSRF-protected POST forms. Do not create staff records in the
 farmer `USERS` table.
 
-The sidebar separates user records (Farmers, Logistics and Bulk Buyers) from
-dashboard features such as reports, verification requests and audit logs.
+The sidebar separates user records (Farmers, Movers and Bulk Buyers) from
+dashboard features such as reports, verification requests, audit logs, the
+Rate Card, Payout Numbers, Payouts and Marketplace Orders. The Movers section is at `/dashboard/movers/` (formerly
+`/dashboard/logistics/`; old bookmarks give 404).
 
 Assign one or more groups to limit an account:
 
@@ -30,11 +32,23 @@ Assign one or more groups to limit an account:
 | `Reviewer` | View farmer applications and documents, approve/reject code requests, and manually verify farmers. |
 | `Code-mail clerk` | View the code-request queue, issue codes, and record mailing. The plaintext code is shown only on issuance. |
 | `Auditor` | View reports and audit logs. |
-| `Support editor` | View and manage ordinary farmer, bulk-buyer, and logistics records. |
+| `Support editor` | View and manage ordinary farmer, bulk-buyer, and Mover records. |
 
 Django combines permissions from all assigned groups. Superusers have all
-permissions. Per the configured policy, an `is_staff` user with no groups also
-has full dashboard access; assign a role group to restrict that account.
+permissions. Four pages have their own permission, which **no group
+includes**; grant it in Django admin (user → User permissions) to the staff
+who should do that work:
+
+| Page | Permission | Who needs it |
+| --- | --- | --- |
+| Rate Card | `businesses.manage_rate_card` | Staff who set Delivery Fees |
+| Payout Numbers | `api.review_payout_number_changes` | Staff who approve GCash number changes |
+| Payouts | `payments.manage_payouts` | Staff who watch and retry Payouts |
+| Marketplace Orders | `businesses.manage_orders` | Staff who settle problems, cancel Orders, refund and record no-shows |
+
+Per the configured policy, an `is_staff` user with no groups also has full
+dashboard access, including these four pages; assign a role group to restrict
+that account.
 
 ## Verification Codes
 
@@ -44,13 +58,19 @@ application, then records that it was mailed. Issuing a code displays it once in
 the staff dashboard message; do not copy it into logs, tickets, or farmer-facing
 responses. Codes are stored as hashes and expire 14 days after issuance.
 
+Users may type the code in lowercase or with spaces or dashes; it still
+matches. Verifying an Account (by code or by hand) also marks all its phone
+numbers and email addresses verified.
+
 Recovery uses the same staff queue with purpose `recovery`. A valid recovery
 code grants full farmer JWT access, as configured for this API. Manual
 verification requires a reason and is limited to reviewers and superusers.
 
-The **Verification Requests** page combines farmer, bulk-buyer and logistics
-requests; filter by request type, status, purpose and requested date. Bulk-buyer
-and logistics requests have account verification as their purpose; recovery
+The **Verification Requests** page combines farmer, bulk-buyer and Mover
+requests; filter by request type (Farmers, Bulk Buyers, Movers), status,
+purpose and requested date. Rows for Movers show the applicant as a Mover
+Manager. Bulk-buyer and Mover requests have account verification as their
+purpose; recovery
 requests are farmer-only. The farmer code queue's view,
 review and issue permissions also govern these requests; application access and
 review permissions are both required to open submitted documents. Review, issue
@@ -67,7 +87,7 @@ status. Clear resets the page's filters.
   All farm criteria must match the same active farm.
 - On a farmer's Farms tab, filter active or archived farms by location, size and
   active crop type. Archived crops do not match crop filters.
-- Bulk buyers can be filtered by business address; logistics vehicles by body
+- Bulk buyers can be filtered by business address; Mover vehicles by body
   type, refrigeration and weight capacity. Audit logs can be filtered by action
   and target table. Address dropdowns include Region III reference locations
   and existing address values, and match case-insensitively and exactly.
@@ -78,7 +98,7 @@ status. Clear resets the page's filters.
   event; bulk buyers use their creation timestamp or, if absent, that audit
   event. Records without an available creation date cannot match a date filter.
 
-On the Farmers, Logistics and Bulk Buyers lists, right-click the table or use
+On the Farmers, Movers and Bulk Buyers lists, right-click the table or use
 **Columns** to show or hide columns. Drag a column's right edge to resize it;
 keyboard users can focus that edge and use the left and right arrow keys
 (Shift changes the width faster). **Reset columns** restores the defaults.
@@ -88,6 +108,175 @@ Each list keeps its own choices and widths in the current browser tab until
 that tab is closed. No record data is saved in these preferences.
 The farmer's optional phone and farm columns show the first phone and first farm
 by their IDs; the first farm may be archived. Open the farmer to see all farms.
+
+On the Bulk Buyers list the status column shows the owner Account's state
+(Verified, Pending or Rejected) as read-only text. A Business is verified
+exactly when its Buyer's Account is, so change it through the Verification
+Requests page, not the list. A Crop's stage is the one its Farmer reported;
+it reads "Not reported" until they set one, and "No calendar" when the Crop
+has no calendar.
+
+## Rate Card
+
+The **Rate Card** page (`/dashboard/rate-card/`) sets every Delivery Fee. Each
+band has a maximum Order weight, a base fee and a per-km rate; an Order uses
+the smallest band its weight fits, and pays base fee + per-km rate × road
+distance from the Farm to the Business. The starting bands follow ADR 0004
+(up to 20, 300, 600, 1,000 and 5,000 kg). Orders heavier than the largest band
+cannot be delivered, only collected by the Buyer.
+
+- Edit values in place, tick a band's delete box to remove it, and use the
+  empty row to add one. Saving applies every change at once, so two bands'
+  weights can be swapped in one save.
+- The page refuses negative fees, values that are not numbers, two bands with
+  the same weight, weights of 1,000,000 kg or more, and an empty card.
+- Changes apply to new quotes and to Orders the Farmer has not accepted yet.
+  Accepted Orders keep the fee fixed at acceptance.
+- Every change is written to the audit log as `RATE_CARD_BAND_UPDATED`,
+  `RATE_CARD_BAND_CREATED` or `RATE_CARD_BAND_DELETED`, with old and new
+  values. Filter Audit Logs by target table `RATE_CARD_BANDS` to review them.
+- Access needs `businesses.manage_rate_card` (superusers, and ungrouped staff
+  under the current policy).
+
+## Payout Numbers
+
+Farmers and Mover Managers give **one GCash Payout number**, where every
+Payout goes. The first number takes effect at once. Changing it needs Staff:
+until a change is approved, Payouts keep going to the current number.
+
+The **Payout Numbers** page (`/dashboard/payout-numbers/`) lists the changes
+waiting for review and the last 50 decisions.
+
+- **Check the change with the Account holder before approving**, for example
+  by calling the phone number on their Account. A changed GCash number is the
+  easiest way to steal someone's Payouts.
+- **Approve** makes the new number current. **Reject** needs a reason, which
+  the Account holder sees; the old number stays.
+- Each decision is recorded in the audit log (`PAYOUT_NUMBER_APPROVED` /
+  `PAYOUT_NUMBER_REJECTED`, with old and new number and the reason), and the
+  Account is notified in the app and by email. A change can be decided once.
+- Access needs `api.review_payout_number_changes`.
+
+## Payouts
+
+When a Buyer's Payment clears, the Farmer's Payout (quantity × Agreed Price)
+is sent automatically to their Payout number. A Preorder's Payout waits until
+the Farmer reports the Crop Ready for Delivery. When an Order is Completed,
+the Delivery Fee Payout goes to whoever carried it (the Mover, or the Farmer).
+The **Payouts** page (`/dashboard/payouts/`) shows the ones that need you:
+
+- **Needs attention:**
+  - **Failed** Payouts, with the gateway's reason. Fix the cause (for example
+    a wrong number), then press **Retry**. Each retry is a new attempt with a
+    new reference and is audited as `PAYOUT_RETRIED`.
+  - **No Payout number:** the recipient has not given a number. They were
+    notified once (in the app and by email); the Payout goes out by itself as
+    soon as they add one.
+- **Payments to refund:** money that arrived after the Order had lapsed or
+  been withdrawn. Refund it from Marketplace Orders (below).
+- **Waiting for the harvest:** Preorder Payouts.
+- **Being sent**, and the 50 most recent **paid out**.
+
+Payouts are sent and confirmed without Staff. An attempt interrupted for 10
+minutes is resent by `process_order_deadlines` with the same reference, so it
+cannot pay twice. If a Farmer owes money from a cancelled Order, it is taken
+out of their next Payouts first. Access needs `payments.manage_payouts`.
+
+## Marketplace Orders
+
+The **Marketplace Orders** page (`/dashboard/marketplace-orders/`) is where
+Staff settle v3 Orders (the propose / accept / pay flow). Access needs
+`businesses.manage_orders`.
+
+### Finding an Order
+
+Use **Browse all Marketplace Orders** at the top of the page
+(`/dashboard/marketplace-orders/all/`) to find any Order: search by Order
+number or by part of the Buyer's or Farmer's username, and filter by status
+(or "In progress" / "Ended"), by who carries it, or to Orders with a reported
+problem. Click an Order number (here or in the tables below) to open it. The
+Order page shows its terms, every status change and who made it, the Mover
+that chose it (and any that gave it back), Strikes, Payments, Payouts, Refunds,
+what the Farmer owes for it, and the arrival photo. It offers only the actions
+open for the Order right now: **Complete order** (problem reported),
+**Record Mover no-show** (Paid with a Mover holding it), **Cancel order**
+(Paid, Picked Up or Arrived) and **Retry** for a failed refund. They work as
+described below and bring you back to the Order.
+
+### Reported problems
+
+After an Order arrives, the Buyer has 24 hours to confirm it or report a
+problem; Orders with no report complete by themselves. Orders with a reported
+problem wait here, with the Buyer, Farmer, carrier, times, the Buyer's note
+and a link to the arrival photo. Talk with the parties, then either:
+
+- press **Complete order** (with an optional note): the Order is Completed and
+  the carrier is paid its Delivery Fee. Audited as
+  `ORDER_COMPLETED_BY_STAFF`; or
+- cancel it (next section).
+
+### Cancel an Order
+
+After Payment only Staff can cancel an Order, at the Buyer's or the Farmer's
+request. Paid, Picked Up and Arrived Orders can be cancelled, including ones
+with a reported problem; Completed ones cannot. Enter the **Order #**, choose
+**Who asked**, give a **Reason** (required), then confirm. The two refund
+rules:
+
+- **The Farmer can't supply:** the Buyer gets a **full refund**. If the
+  Farmer's Payout already went out (or is being sent), the Farmer now **owes**
+  it, and it is taken out of their next Payouts. If it had not gone out yet,
+  it is cancelled.
+- **The Buyer changed their mind:** only the **Delivery Fee** is refunded,
+  and only while the Order is still Paid (nobody has picked it up). After
+  pickup nothing is refunded. The Farmer keeps their Payout.
+
+Either way, stock held for the Order goes back to the Crop if it was
+cancelled before pickup, a Mover's Delivery is released and taken off its
+Trip, the Buyer, Farmer and any Mover are notified (the Buyer is told what
+will be refunded), and the cancellation is audited as
+`ORDER_CANCELLED_BY_STAFF` (who asked, refund amount, reason).
+
+### Refunds
+
+Refunds go back to the Buyer's GCash automatically.
+
+- **Failed** refunds show with the error. Press **Retry** to send a new
+  attempt (audited as `REFUND_RETRIED`).
+- **Payments that arrived too late** (after the Order lapsed or was
+  withdrawn): press **Refund in full**.
+- **Recent** lists the 50 latest refunds. A refund can never exceed what is
+  left of the Payment.
+
+### Amounts owed
+
+What Farmers must give back for Orders cancelled after their Payout went out,
+with the outstanding total. Nothing needs doing: each amount is deducted from
+the Farmer's next Payouts, oldest first, until settled.
+
+### Open Deliveries unclaimed for 48 hours
+
+Paid Deliveries no Mover has chosen for 48 hours (counted from payment, or
+from the last time a Mover released one). `process_order_deadlines` also
+emails the addresses in `STAFF_ALERT_EMAILS` once per Delivery (again only
+if it is released and unclaimed for another 48 hours). Try to find a Mover.
+If it is still unclaimed on its Pickup Date, the Buyer is asked to choose a
+full refund or to collect it themselves with the Delivery Fee refunded; no
+Staff action is needed for that.
+
+### Mover Strikes and no-shows
+
+A **Strike** is recorded automatically when a Mover releases a Delivery less
+than 24 hours before its Pickup Date. The page shows each Mover's Strike count
+with the latest date, and the 50 most recent Strikes with the reason and who
+recorded them. Use them to judge which Movers to trust.
+
+To **record a no-show** (the Mover who chose a Delivery did not come to the
+Farm), enter the **Order #** and an optional note under **Record a no-show**.
+This records a `no_show` Strike against that Mover, reopens the Delivery for
+other Movers, notifies the Buyer and Farmer, and is audited as
+`MOVER_NO_SHOW_STRIKE`. It works only while the Order is still Paid (not
+picked up).
 
 ## Production Checklist
 
@@ -104,9 +293,19 @@ by their IDs; the first farm may be archived. Open the farmer to see all farms.
   database before applying schema changes.
 - Keep the physical code-mailing process restricted to authorized staff and
   review audit events regularly.
+- Set `OPENROUTESERVICE_API_KEY` so Delivery Fees can be quoted, and schedule
+  `python manage.py process_order_deadlines` every 15 minutes alongside the
+  daily `run_daily_maintenance` job. Without it Orders don't lapse or
+  complete, and Payouts and refunds are not resent.
+- Set `XENDIT_SECRET_KEY` (a test key) and `XENDIT_CALLBACK_TOKEN`, register
+  the webhook `https://<host>/api/payments/xendit/webhook/` in Xendit, and
+  leave `PAYMENTS_LIVE_MODE` off until real payments are allowed. Optionally
+  set `STAFF_ALERT_EMAILS` for unclaimed-Delivery alerts.
+- Grant the Payout Numbers, Payouts and Marketplace Orders permissions to the
+  staff who need them.
 - Run the test suite and lint before deployment:
 
 ```powershell
-..\env\Scripts\python.exe manage.py test farmers businesses logistics shared.tests dashboard
+..\env\Scripts\python.exe manage.py test farmers businesses movers payments shared.tests dashboard
 ..\env\Scripts\python.exe -m ruff check .
 ```

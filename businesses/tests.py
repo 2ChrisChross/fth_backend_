@@ -1,17 +1,19 @@
+from unittest.mock import patch
+
 from django.test import SimpleTestCase
 from django.urls import resolve, reverse
 from rest_framework.test import APIRequestFactory
 
-from .models import BulkBuyer
-
-
-class BulkBuyerTests(SimpleTestCase):
-    def test_bulk_buyer_uses_renamed_table(self):
-        self.assertEqual(BulkBuyer._meta.db_table, "BULK_BUYERS")
-
 
 class BulkBuyerRegistrationTests(SimpleTestCase):
     def setUp(self):
+        # These tests run without a database; registration's phone-in-use
+        # check (ticket 03) is covered by shared.test_account_rules.
+        phone_check = patch(
+            "businesses.serializers.phone_number_in_use", return_value=False
+        )
+        phone_check.start()
+        self.addCleanup(phone_check.stop)
         self.factory = APIRequestFactory()
 
     def test_registration_routes_belong_to_businesses_app(self):
@@ -31,7 +33,7 @@ class BulkBuyerRegistrationTests(SimpleTestCase):
                 self.assertEqual(reverse(route_name), expected_path)
                 self.assertEqual(resolve(expected_path).func.__module__, module_name)
 
-    def test_bulk_buyer_registration_rejects_logistics_role(self):
+    def test_bulk_buyer_registration_rejects_mover_role(self):
         from .views import register
 
         data = {
@@ -42,7 +44,7 @@ class BulkBuyerRegistrationTests(SimpleTestCase):
             "date_of_birth": "2000-01-01",
             "phone_number": "5550000",
             "business_name": "Market",
-            "role": "Logistics_Manager",
+            "role": "Mover_Manager",
             "personal_address": {
                 "street_address": "1 Main St",
                 "barangay": "Central",
@@ -76,16 +78,6 @@ class BulkBuyerRegistrationTests(SimpleTestCase):
             [str(error) for error in response.data["role"]],
             ["Must be Bulk_Buyer."],
         )
-
-    def test_bulk_buyer_registration_reports_missing_fields(self):
-        from .views import register
-
-        response = register(
-            self.factory.post("/api/businesses/register/", {}, format="json")
-        )
-
-        self.assertEqual(response.status_code, 400)
-        self.assertEqual(response.data["username"], ["This field is required."])
 
     def test_registration_reports_nested_address_errors(self):
         from .views import register

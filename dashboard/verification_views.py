@@ -17,7 +17,7 @@ from .permissions import (
 )
 from .services import DASHBOARD_PAGE_SIZE, database_ready_for_dashboard
 
-REQUEST_TYPES = {"all", "farmers", "businesses", "logistics"}
+REQUEST_TYPES = {"all", "farmers", "businesses", "movers"}
 
 
 def return_to_unified_queue(request):
@@ -115,7 +115,7 @@ def verification_requests(request):
         accounts = accounts.filter(status=selected_status)
     if farmer_id:
         farmers = farmers.filter(user_id=int(farmer_id))
-    if selected_type in ("businesses", "logistics"):
+    if selected_type in ("businesses", "movers"):
         accounts = accounts.filter(kind=selected_type)
 
     farmer_rows = (

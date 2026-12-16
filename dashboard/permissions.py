@@ -13,7 +13,7 @@ NAVIGATION_ITEMS = (
             "farmers.manage_dashboard_records",
         ),
     ),
-    ("logistics", "Logistics", "farmers.manage_dashboard_records"),
+    ("movers", "Movers", "farmers.manage_dashboard_records"),
     ("businesses", "Bulk Buyers", "farmers.manage_dashboard_records"),
     ("reports", "Reports", "farmers.view_dashboard_reports"),
     (
@@ -22,9 +22,13 @@ NAVIGATION_ITEMS = (
         "farmers.view_farmer_code_requests",
     ),
     ("audit_logs", "Audit Logs", "farmers.view_dashboard_audit_logs"),
+    ("rate_card", "Rate Card", "businesses.manage_rate_card"),
+    ("payout_numbers", "Payout Numbers", "api.review_payout_number_changes"),
+    ("payouts", "Payouts", "payments.manage_payouts"),
+    ("marketplace_orders", "Marketplace Orders", "businesses.manage_orders"),
 )
 
-USER_SECTIONS = {"farmers", "logistics", "businesses"}
+USER_SECTIONS = {"farmers", "movers", "businesses"}
 
 
 def has_dashboard_permission(user, permission):

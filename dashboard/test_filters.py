@@ -12,7 +12,7 @@ from django.utils import timezone
 
 from businesses.models import BulkBuyer
 from farmers.models import Crop, CropType, Farm, FarmerCodeRequest
-from logistics.models import Vehicle
+from movers.models import Vehicle
 from shared.models import (
     AccountCodeRequest,
     Address,
@@ -227,27 +227,23 @@ class DashboardFilterTests(TestCase):
         buyer = BulkBuyer.objects.create(
             business_name="Buyer",
             address=self.address,
-            is_verified=0,
             date_time_created=self.created,
         )
         BulkBuyer.objects.create(
             business_name="Other",
             address=self.other_address,
-            is_verified=0,
             date_time_created=self.created,
         )
         buyer_url = reverse("businesses:dashboard")
         query = "?province=Pampanga&date_from=2024-05-10&status_filter=pending&page=1"
         response = self.client.get(buyer_url + query)
         self.assertEqual([row["id"] for row in response.context["rows"]], [buyer.pk])
+        # A Business has no status of its own: it is Verified with its Account.
         response = self.client.post(
             buyer_url + query,
             {"section": "businesses", "target_id": buyer.pk, "stage": "1"},
         )
-        self.assertEqual(response.status_code, 302)
-        self.assertEqual(
-            parse_qs(urlsplit(response.url).query)["province"], ["Pampanga"]
-        )
+        self.assertEqual(response.status_code, 403)
         vehicle = Vehicle.objects.create(
             plate_number="MATCH",
             body_type=1,
@@ -267,7 +263,7 @@ class DashboardFilterTests(TestCase):
             created_at=self.created,
         )
         response = self.client.get(
-            reverse("logistics:dashboard"),
+            reverse("movers:dashboard"),
             {
                 "body_type": "1",
                 "refrigerated": "1",
@@ -294,10 +290,10 @@ class DashboardFilterTests(TestCase):
             max_volume_capacity_m3=5,
             is_refrigerated=1,
         )
-        logistics = self.client.get(reverse("logistics:dashboard"))
-        self.assertContains(logistics, 'data-column="weight" hidden>0.50')
-        self.assertContains(logistics, 'data-column="volume" hidden>5.00')
-        self.assertContains(logistics, 'data-column="refrigerated" hidden>Yes')
+        movers = self.client.get(reverse("movers:dashboard"))
+        self.assertContains(movers, 'data-column="weight" hidden>0.50')
+        self.assertContains(movers, 'data-column="volume" hidden>5.00')
+        self.assertContains(movers, 'data-column="refrigerated" hidden>Yes')
 
         BulkBuyer.objects.create(business_name="Buyer", address=self.address)
         buyers = self.client.get(reverse("businesses:dashboard"))
@@ -330,8 +326,8 @@ class DashboardFilterTests(TestCase):
     def test_invalid_ranges_and_choices_are_visible(self):
         for route, params in (
             ("farmers:dashboard", {"date_from": "2024-06-01", "date_to": "2024-05-01"}),
-            ("logistics:dashboard", {"min_capacity": "10", "max_capacity": "5"}),
-            ("logistics:dashboard", {"body_type": "not-a-type"}),
+            ("movers:dashboard", {"min_capacity": "10", "max_capacity": "5"}),
+            ("movers:dashboard", {"body_type": "not-a-type"}),
         ):
             with self.subTest(route=route, params=params):
                 response = self.client.get(reverse(route), params)
@@ -344,10 +340,12 @@ class DashboardFilterTests(TestCase):
         unknown = User.objects.create(first_name="Unknown", role=1, is_verified=None)
         rejected = User.objects.create(first_name="Rejected", role=1, is_verified=2)
         buyer = BulkBuyer.objects.create(
-            business_name="Unknown buyer", is_verified=None
+            business_name="Unknown buyer",
+            user=User.objects.create(first_name="Unknown owner", is_verified=None),
         )
         rejected_buyer = BulkBuyer.objects.create(
-            business_name="Rejected buyer", is_verified=2
+            business_name="Rejected buyer",
+            user=User.objects.create(first_name="Rejected owner", is_verified=2),
         )
         vehicle = Vehicle.objects.create(
             plate_number="UNKNOWN", current_health_status=None
@@ -355,7 +353,7 @@ class DashboardFilterTests(TestCase):
         for route, expected in (
             ("farmers:dashboard", unknown.pk),
             ("businesses:dashboard", buyer.pk),
-            ("logistics:dashboard", vehicle.pk),
+            ("movers:dashboard", vehicle.pk),
         ):
             response = self.client.get(reverse(route), {"status_filter": "pending"})
             self.assertIn(expected, [row["id"] for row in response.context["rows"]])

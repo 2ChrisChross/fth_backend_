@@ -1,8 +1,12 @@
+import re
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.apps import apps
+from django.conf import settings
 from django.contrib import admin as django_admin
+from django.contrib.staticfiles import finders
 from django.core.exceptions import FieldDoesNotExist
 from django.test import SimpleTestCase
 
@@ -20,6 +24,29 @@ class HealthEndpointTests(SimpleTestCase):
         response = self.client.head("/")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.content, b"")
+
+
+class StaticReferenceTests(SimpleTestCase):
+    """Every {% static %} file a template loads must exist. Static storage does
+    not fail a page render on a missing file, so a renamed or deleted script
+    would otherwise break a portal silently."""
+
+    def test_every_static_file_referenced_by_a_template_exists(self):
+        pattern = re.compile(r"""{%\s*static\s+['"]([^'"]+)['"]""")
+        root = Path(settings.BASE_DIR)
+        templates = [
+            path
+            for path in root.glob("*/templates/**/*.html")
+            if ".venv" not in path.parts
+        ]
+        self.assertTrue(templates)
+        checked = 0
+        for template in templates:
+            for name in pattern.findall(template.read_text(encoding="utf-8")):
+                checked += 1
+                with self.subTest(template=template.name, static=name):
+                    self.assertIsNotNone(finders.find(name), name)
+        self.assertGreater(checked, 20)
 
 
 class SchemaRegressionTests(SimpleTestCase):
@@ -126,29 +153,50 @@ class CropCalendarStageTests(SimpleTestCase):
             delivery_date=harvest_end + 4 * d,
         )
 
-    def test_stage_for_each_phase(self):
+    def test_seed_planned_stage_uses_only_the_seven_crop_stages(self):
         from datetime import date, timedelta
 
-        from dashboard.services import crop_calendar_stage
+        from shared.management.commands.seed_farms import planned_stage
 
         today = date(2026, 10, 8)
         expected = {
             -5: "Land preparation",
+            10: "Land preparation",
             -20: "Planting",
             -45: "Growing",
             -65: "Harvesting",
             -73: "Packing",
-            10: "Scheduled",
-            -100: "Delivered",
+            # Long past the delivery date: still only "Ready for delivery";
+            # "Delivered" is never worked out from a date (ticket 07).
+            -100: "Ready for delivery",
         }
         for offset, stage in expected.items():
             calendar = self._calendar(today + timedelta(days=offset))
-            self.assertEqual(crop_calendar_stage(calendar, today), stage, offset)
+            self.assertEqual(planned_stage(calendar, today), stage, offset)
 
-    def test_no_calendar(self):
-        from dashboard.services import crop_calendar_stage
+    def test_dashboard_shows_the_reported_stage_or_not_reported(self):
+        from types import SimpleNamespace
 
-        self.assertEqual(crop_calendar_stage(None), "No calendar")
+        from dashboard.services import farm_crops_with_stage
+
+        class Calendars(list):
+            def all(self):
+                return self
+
+        def crop(*statuses):
+            return SimpleNamespace(
+                calendars=Calendars(
+                    SimpleNamespace(calendar_id=i, calendar_status=status)
+                    for i, status in enumerate(statuses)
+                )
+            )
+
+        labels = {6: "Ready for Delivery", 7: "Delivered"}
+        rows = farm_crops_with_stage([crop(7), crop(None), crop()], labels=labels)
+        self.assertEqual(
+            [row.stage for row in rows], ["Delivered", "Not reported", "No calendar"]
+        )
+        self.assertEqual([row.show_stock for row in rows], [True, False, False])
 
     def test_stock_only_from_harvesting_onward(self):
         from dashboard.services import stage_has_stock
@@ -157,7 +205,7 @@ class CropCalendarStageTests(SimpleTestCase):
             "Land preparation",
             "Planting",
             "Growing",
-            "Scheduled",
+            "Not reported",
             "No calendar",
         ):
             self.assertFalse(stage_has_stock(stage), stage)

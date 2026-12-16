@@ -1,0 +1,11 @@
+<article class="panel" data-payout-number data-api="{{ payout_api }}">
+    <div class="panel-head"><h2>Payout number</h2></div>
+    <p class="muted">Your Payouts are sent to this GCash number. You can set it yourself the first time; after that, Staff check each change before Payouts move to the new number.</p>
+    <p>Current number: <strong data-current>Loading…</strong></p>
+    <p class="muted" data-pending hidden></p>
+    <form class="stack-form">
+        <label>GCash number<input name="gcash_number" type="tel" required maxlength="32" placeholder="0917 123 4567" autocomplete="tel"></label>
+        <div><button class="primary" type="submit">Save Payout number</button></div>
+        <p data-result role="status"></p>
+    </form>
+</article>

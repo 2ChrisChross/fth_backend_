@@ -1,5 +1,6 @@
 from rest_framework import serializers
 
+from shared.registration import PHONE_IN_USE_MESSAGE, phone_number_in_use
 from shared.serializers import (
     AddressInputSerializer,
     RegistrationDocumentInputSerializer,
@@ -21,6 +22,11 @@ class BulkBuyerRegistrationSerializer(serializers.Serializer):
     personal_address = AddressInputSerializer()
     business_address = AddressInputSerializer()
     documents = RegistrationDocumentInputSerializer(many=True)
+
+    def validate_phone_number(self, value):
+        if phone_number_in_use(value):
+            raise serializers.ValidationError(PHONE_IN_USE_MESSAGE)
+        return value
 
     def validate_role(self, value):
         if value != "Bulk_Buyer":

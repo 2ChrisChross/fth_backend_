@@ -1,16 +1,15 @@
 import json
-from datetime import timedelta
 
 from django.core.paginator import Paginator
 from django.db import connection
 from django.db.models import Exists, OuterRef, Prefetch, Q, Subquery
 from django.db.models.functions import Coalesce
 from django.urls import reverse
-from django.utils import timezone
 
 from businesses.models import BulkBuyer
+from farmers.crop_stages import NOT_REPORTED
 from farmers.models import Farm, FarmerCodeRequest
-from logistics.models import Vehicle
+from movers.models import Vehicle
 from shared.enums import enum_rows
 from shared.models import (
     Address,
@@ -29,7 +28,7 @@ DASHBOARD_SECTIONS = [
     {"key": "reports", "label": "Reports"},
     {"key": "farmers", "label": "Farmers"},
     {"key": "code_requests", "label": "Farmer Code Requests"},
-    {"key": "logistics", "label": "Logistics"},
+    {"key": "movers", "label": "Movers"},
     {"key": "businesses", "label": "Bulk Buyers"},
     {"key": "audit_logs", "label": "Audit Logs"},
 ]
@@ -66,38 +65,6 @@ def database_ready_for_dashboard():
         return False
 
 
-def crop_calendar_stage(calendar, today=None):
-    """Return the crop calendar stage a calendar is in on `today`."""
-    if calendar is None:
-        return "No calendar"
-    today = today or timezone.localdate()
-    c = calendar
-
-    def within(start, end):
-        return bool(start and end and start <= today <= end)
-
-    if c.delivery_date and today >= c.delivery_date:
-        return "Delivered"
-    if within(c.land_preparation_start, c.land_preparation_end):
-        return "Land preparation"
-    if within(c.planting_start, c.planting_end):
-        return "Planting"
-    if within(c.harvesting_start, c.harvesting_end):
-        return "Harvesting"
-    if c.harvesting_end and today > c.harvesting_end:
-        return (
-            "Packing"
-            if c.packing_duration_days is not None
-            and today <= (c.harvesting_end + timedelta(days=c.packing_duration_days))
-            else "Ready for delivery"
-        )
-    if c.planting_end and today > c.planting_end:
-        return "Growing"
-    if c.land_preparation_end and today > c.land_preparation_end:
-        return "Awaiting planting"
-    return "Scheduled"
-
-
 def calendar_status_labels():
     """Map stored calendar_status ordering -> label from ENUMERATED_VALUES."""
     return {
@@ -120,19 +87,20 @@ def stage_has_stock(stage):
 
 
 def farm_crops_with_stage(crops, labels=None):
-    """Attach `.stage` to prefetched crops.
+    """Attach `.stage` to prefetched crops: the Crop Stage the Farmer reported.
 
-    The stored calendar_status wins; dates are only a fallback when it is unset.
+    Nothing is worked out from dates (ticket 07); a Crop whose Farmer has not
+    reported a stage shows "Not reported".
     """
     labels = calendar_status_labels() if labels is None else labels
     rows = []
     for crop in crops:
         calendars = sorted(crop.calendars.all(), key=lambda cal: cal.calendar_id)
         latest = calendars[-1] if calendars else None
-        if latest is not None and latest.calendar_status in labels:
-            crop.stage = labels[latest.calendar_status]
+        if latest is None:
+            crop.stage = "No calendar"
         else:
-            crop.stage = crop_calendar_stage(latest)
+            crop.stage = labels.get(latest.calendar_status, NOT_REPORTED)
         crop.show_stock = stage_has_stock(crop.stage)
         rows.append(crop)
     return rows
@@ -149,7 +117,7 @@ def dashboard_url(section):
     route_names = {
         "farmers": "farmers:dashboard",
         "businesses": "businesses:dashboard",
-        "logistics": "logistics:dashboard",
+        "movers": "movers:dashboard",
     }
     if section == "audit_logs":
         return reverse("dashboard_audit_logs")
@@ -319,7 +287,7 @@ def build_dashboard_rows(
             )
         return _page_result(rows, page_obj)
 
-    if section == "logistics":
+    if section == "movers":
         creation_date_query = (
             AuditLog.objects.filter(
                 target_table="VEHICLES",
@@ -454,7 +422,7 @@ def build_dashboard_rows(
         )
         if sort_field == "status":
             bulk_buyers = bulk_buyers.order_by(
-                *order_value("is_verified", "business_name", "user__last_name")
+                *order_value("user__is_verified", "business_name", "user__last_name")
             )
         elif sort_field == "owner":
             bulk_buyers = bulk_buyers.order_by(
@@ -465,13 +433,14 @@ def build_dashboard_rows(
                 *order_value("business_name", "user__last_name", "user__first_name")
             )
 
+        # A Business is Verified exactly when its Buyer's Account is.
         status_filters = {
-            "approved": {"is_verified__in": [1, True, "1"]},
-            "rejected": {"is_verified": 2},
+            "approved": {"user__is_verified__in": [1, True, "1"]},
+            "rejected": {"user__is_verified": 2},
         }
         if status_filter == "pending":
             bulk_buyers = bulk_buyers.filter(
-                Q(is_verified=0) | Q(is_verified__isnull=True)
+                Q(user__is_verified=0) | Q(user__is_verified__isnull=True)
             )
         elif status_filter in status_filters:
             bulk_buyers = bulk_buyers.filter(**status_filters[status_filter])
@@ -511,15 +480,10 @@ def build_dashboard_rows(
                     if owner
                     else "-",
                     "registration_number": bulk_buyer.registration_number or "-",
-                    "status_value": int(bulk_buyer.is_verified or 0),
-                    "status_label": {1: "Approved", 2: "Rejected"}.get(
-                        bulk_buyer.is_verified, "Pending"
+                    "status_value": int(getattr(owner, "is_verified", 0) or 0),
+                    "status_label": {1: "Verified", 2: "Rejected"}.get(
+                        getattr(owner, "is_verified", None), "Pending"
                     ),
-                    "status_options": [
-                        (0, "Pending"),
-                        (1, "Approved"),
-                        (2, "Rejected"),
-                    ],
                     "created_at": creation_date,
                 }
             )

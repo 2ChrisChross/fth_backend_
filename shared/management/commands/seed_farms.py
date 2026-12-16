@@ -7,7 +7,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from dashboard.services import crop_calendar_stage, stage_has_stock
+from dashboard.services import stage_has_stock
 from farmers.models import Crop, CropCalendar, CropType, Farm, MarketplaceListing
 from shared.models import Address, EnumeratedValue, User
 
@@ -36,6 +36,28 @@ def _seeded_farms(user):
 
 # Days from today that land preparation starts; spreads crops across every stage.
 CALENDAR_START_OFFSETS = (-5, -20, -45, -65, -73, 10)
+
+
+def planned_stage(calendar, today=None):
+    """The Crop Stage a seeded Farmer would report, from the seed schedule.
+
+    Only for demo data: real Crop Stages are always set by the Farmer. Returns
+    one of the seven stages and never "Delivered" (ticket 07).
+    """
+    today = today or timezone.localdate()
+    c = calendar
+    if c.planting_start and today < c.planting_start:
+        return "Land preparation"
+    if c.planting_end and today <= c.planting_end:
+        return "Planting"
+    if c.harvesting_start and today < c.harvesting_start:
+        return "Growing"
+    if c.harvesting_end and today <= c.harvesting_end:
+        return "Harvesting"
+    packing_days = timedelta(days=c.packing_duration_days or 0)
+    if c.harvesting_end and today <= c.harvesting_end + packing_days:
+        return "Packing"
+    return "Ready for delivery"
 
 
 def _status_order(stage):
@@ -72,9 +94,9 @@ def _add_calendar(crop, index):
         expected_quantity_kg=crop.available_stock_kg,
         delivery_date=harvest_end + 4 * day,
     )
-    calendar.calendar_status = _status_order(crop_calendar_stage(calendar))
+    calendar.calendar_status = _status_order(planned_stage(calendar))
     calendar.save()
-    if not stage_has_stock(crop_calendar_stage(calendar)):
+    if not stage_has_stock(planned_stage(calendar)):
         crop.available_stock_kg = None
         crop.save(update_fields=["available_stock_kg"])
     return calendar
@@ -89,7 +111,7 @@ def _backfill_calendars():
     for calendar in CropCalendar.objects.filter(
         crop__in=seeded, calendar_status__isnull=True
     ):
-        calendar.calendar_status = _status_order(crop_calendar_stage(calendar))
+        calendar.calendar_status = _status_order(planned_stage(calendar))
         if calendar.calendar_status is not None:
             calendar.save(update_fields=["calendar_status"])
             count += 1

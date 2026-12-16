@@ -184,7 +184,7 @@
                                 <option value="last_name" {% if sort_field == 'last_name' %}selected{% endif %}>Last name</option>
                                 <option value="verification" {% if sort_field == 'verification' %}selected{% endif %}>Verification stage</option>
                                 <option value="newest" {% if sort_field == 'newest' %}selected{% endif %}>Newest</option>
-                            {% elif section == 'logistics' %}
+                            {% elif section == 'movers' %}
                                 <option value="last_name" {% if sort_field == 'last_name' %}selected{% endif %}>Owner name</option>
                                 <option value="status" {% if sort_field == 'status' %}selected{% endif %}>Health stage</option>
                                 <option value="capacity" {% if sort_field == 'capacity' %}selected{% endif %}>Capacity</option>
@@ -256,7 +256,7 @@
                             <input type="hidden" name="status_filter" value="rejected">
                             <button type="submit" class="status-chip {% if status_filter == 'rejected' %}active{% endif %}">Rejected</button>
                         </form>
-                    {% elif section == 'logistics' %}
+                    {% elif section == 'movers' %}
                         <form class="status-chip-form" method="get">
                             {% include 'dashboard/_filter_hidden.html' %}
                             <input type="hidden" name="section" value="{{ section }}">
@@ -342,7 +342,7 @@
                     {% endif %}
                 </div>
 
-                {% if rows or section == 'farmers' or section == 'logistics' or section == 'businesses' %}
+                {% if rows or section == 'farmers' or section == 'movers' or section == 'businesses' %}
                     {% if section != 'audit_logs' %}
                         <div class="column-toolbar">
                             <button type="button" class="btn btn-secondary" data-column-menu-button aria-expanded="false" aria-controls="column-menu" hidden>Columns</button>
@@ -366,7 +366,7 @@
                                     <th data-column="phone" hidden>Phone</th>
                                     <th data-column="farm_size" hidden>First farm size (ha)</th>
                                     <th data-column="location" hidden>First farm location</th>
-                                {% elif section == 'logistics' %}
+                                {% elif section == 'movers' %}
                                     <th data-column="driver">Driver</th>
                                     <th data-column="plate">Plate Number</th>
                                     <th data-column="vehicle">Vehicle</th>
@@ -412,7 +412,7 @@
                                         <td data-column="phone" hidden>{{ row.phone|default:"-" }}</td>
                                         <td data-column="farm_size" hidden>{{ row.farm_size|default_if_none:"-" }}</td>
                                         <td data-column="location" hidden>{{ row.location|default:"-" }}</td>
-                                    {% elif section == 'logistics' %}
+                                    {% elif section == 'movers' %}
                                         <td data-column="driver">{{ row.name }}</td>
                                         <td data-column="plate">{{ row.plate_number }}</td>
                                         <td data-column="vehicle">{{ row.model }}</td>
@@ -450,19 +450,8 @@
                                                 -
                                             {% endif %}
                                         </td>
-                                        <td data-column="stage">
-                                            <form class="status-form" method="post">
-                                                {% csrf_token %}
-                                                <input type="hidden" name="section" value="{{ section }}">
-                                                <input type="hidden" name="target_id" value="{{ row.id }}">
-                                                <select name="stage">
-                                                    {% for value, label in row.status_options %}
-                                                        <option value="{{ value }}" {% if row.status_value == value %}selected{% endif %}>{{ label }}</option>
-                                                    {% endfor %}
-                                                </select>
-                                                <button class="btn btn-secondary" type="submit">Save</button>
-                                            </form>
-                                        </td>
+                                        {# A Business is Verified with its Buyer's Account; Staff verify Accounts through Code Requests. #}
+                                        <td data-column="stage">{{ row.status_label }}</td>
                                         <td data-column="address" hidden>{% if row.entity.address %}{% with address=row.entity.address %}{% if address.street_address %}{{ address.street_address }}, {% endif %}{% if address.barangay %}{{ address.barangay }}, {% endif %}{% if address.municipality_city %}{{ address.municipality_city }}, {% endif %}{{ address.province|default:"" }}{% endwith %}{% else %}-{% endif %}</td>
                                     {% else %}
                                         <td>{{ row.name }}</td>
@@ -493,5 +482,5 @@
                 {% endif %}
             {% endif %}
 {% if section == 'farmers' %}{% include 'dashboard/_delete_dialog.html' %}{% endif %}
-{% if section == 'farmers' or section == 'logistics' or section == 'businesses' %}<script src="{% static 'dashboard/columns.js' %}" defer></script>{% endif %}
+{% if section == 'farmers' or section == 'movers' or section == 'businesses' %}<script src="{% static 'dashboard/columns.js' %}" defer></script>{% endif %}
 {% endblock %}

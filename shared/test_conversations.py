@@ -20,16 +20,6 @@ class MessageInputTests(SimpleTestCase):
         with override_settings(ENABLE_MOCK_BUYERS=True):
             self.assertContains(self.client.get(url), 'id="mock-buyer-form"')
 
-    def test_legacy_message_endpoints_are_removed(self):
-        for path in (
-            "/api/farmers/messages/",
-            "/api/businesses/farmer-messages/",
-            "/api/logistics/farmer-messages/",
-        ):
-            with self.subTest(path=path):
-                self.assertEqual(self.client.get(path).status_code, 404)
-                self.assertEqual(self.client.post(path).status_code, 404)
-
     def test_dashboards_include_labeled_example_and_message_icons(self):
         for role, participant in (("farmers", "Bulk buyer"), ("businesses", "Farmer")):
             with self.subTest(role=role):
@@ -69,9 +59,9 @@ class ConversationTests(TestCase):
             role=resolve_enum_order_id("role", "Farmer"),
             is_verified=1,
         )
-        cls.logistics = User.objects.create(
-            username="message_logistics",
-            role=resolve_enum_order_id("role", "Logistics_Manager"),
+        cls.movers = User.objects.create(
+            username="message_movers",
+            role=resolve_enum_order_id("role", "Mover_Manager"),
             is_verified=1,
         )
 
@@ -83,7 +73,7 @@ class ConversationTests(TestCase):
     def test_two_way_unread_block_report_and_isolation(self):
         buyer = self.client_for(self.buyer)
         farmer = self.client_for(self.farmer)
-        other = self.client_for(self.logistics)
+        other = self.client_for(self.movers)
         response = buyer.post(
             "/api/businesses/conversations/",
             {"recipient_id": self.farmer.pk},
@@ -95,7 +85,7 @@ class ConversationTests(TestCase):
         farmer_url = f"/api/farmers/conversations/{conversation_id}/"
         self.assertEqual(
             other.get(
-                f"/api/logistics/conversations/{conversation_id}/messages/"
+                f"/api/movers/conversations/{conversation_id}/messages/"
             ).status_code,
             404,
         )

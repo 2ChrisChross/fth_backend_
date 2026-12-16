@@ -5,7 +5,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import LoginView
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
-from django.db.models import Prefetch
+from django.db.models import Prefetch, Q
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -24,7 +24,7 @@ from farmers.workflows import (
     mark_farmer_code_mailed,
     review_farmer_code_request,
 )
-from logistics.models import Vehicle
+from movers.models import Vehicle
 from shared.audit import log_staff_audit_change
 from shared.models import AuditLog, ElectronicDocument, PhoneNumber
 from shared.registration import resolve_enum_order_id
@@ -374,7 +374,7 @@ def dashboard_reports(request):
 
     farmers = farmer_users()
     farmers_count = farmers.count()
-    logistics_count = Vehicle.objects.count()
+    movers_count = Vehicle.objects.count()
     bulk_buyers_count = BulkBuyer.objects.count()
 
     verified_farmers = farmers.filter(is_verified__in=[1, True, "1"]).count()
@@ -382,24 +382,24 @@ def dashboard_reports(request):
     rejected_farmers = farmers.filter(is_verified=2).count()
 
     approved_bulk_buyers = BulkBuyer.objects.filter(
-        is_verified__in=[1, True, "1"]
+        user__is_verified__in=[1, True, "1"]
     ).count()
-    pending_bulk_buyers = BulkBuyer.objects.filter(is_verified__in=[0, None]).count()
-    rejected_bulk_buyers = BulkBuyer.objects.filter(is_verified=2).count()
+    pending_bulk_buyers = BulkBuyer.objects.filter(
+        Q(user__is_verified=0) | Q(user__is_verified__isnull=True)
+    ).count()
+    rejected_bulk_buyers = BulkBuyer.objects.filter(user__is_verified=2).count()
 
-    healthy_logistics = Vehicle.objects.filter(current_health_status=1).count()
-    pending_logistics = Vehicle.objects.filter(
-        current_health_status__in=[0, None]
-    ).count()
-    maintenance_logistics = Vehicle.objects.filter(current_health_status=2).count()
-    disabled_logistics = Vehicle.objects.filter(current_health_status=3).count()
+    healthy_movers = Vehicle.objects.filter(current_health_status=1).count()
+    pending_movers = Vehicle.objects.filter(current_health_status__in=[0, None]).count()
+    maintenance_movers = Vehicle.objects.filter(current_health_status=2).count()
+    disabled_movers = Vehicle.objects.filter(current_health_status=3).count()
 
     recent_logs = AuditLog.objects.select_related("user", "staff_user").order_by(
         "-created_at"
     )[:8]
     summary = {
         "farmers": farmers_count,
-        "logistics": logistics_count,
+        "movers": movers_count,
         "bulk_buyers": bulk_buyers_count,
         "verified_farmers": verified_farmers,
         "pending_farmers": pending_farmers,
@@ -407,10 +407,10 @@ def dashboard_reports(request):
         "approved_bulk_buyers": approved_bulk_buyers,
         "pending_bulk_buyers": pending_bulk_buyers,
         "rejected_bulk_buyers": rejected_bulk_buyers,
-        "healthy_logistics": healthy_logistics,
-        "pending_logistics": pending_logistics,
-        "maintenance_logistics": maintenance_logistics,
-        "disabled_logistics": disabled_logistics,
+        "healthy_movers": healthy_movers,
+        "pending_movers": pending_movers,
+        "maintenance_movers": maintenance_movers,
+        "disabled_movers": disabled_movers,
     }
 
     return render(
@@ -449,7 +449,7 @@ def dashboard_users(request, section_override=None):
             "farmers.manage_dashboard_records",
         ),
         "businesses": "farmers.manage_dashboard_records",
-        "logistics": "farmers.manage_dashboard_records",
+        "movers": "farmers.manage_dashboard_records",
         "audit_logs": "farmers.view_dashboard_audit_logs",
     }
     if not has_dashboard_permission(
@@ -467,7 +467,7 @@ def dashboard_users(request, section_override=None):
         target_id = request.POST.get("target_id")
         stage = request.POST.get("stage")
         if target_id and stage is not None:
-            if section not in ("businesses", "logistics"):
+            if section != "movers":
                 raise PermissionDenied
             try:
                 update_dashboard_status(
@@ -486,8 +486,8 @@ def dashboard_users(request, section_override=None):
         params = request.GET.urlencode()
         return redirect(f"{destination}?{params}" if params else destination)
 
-    section_title = (
-        "Bulk Buyers" if section == "businesses" else section.replace("_", " ").title()
+    section_title = {"businesses": "Bulk Buyers", "movers": "Movers"}.get(
+        section, section.replace("_", " ").title()
     )
     context = {
         "rows": [],
@@ -501,7 +501,7 @@ def dashboard_users(request, section_override=None):
         "dashboard_url": _dashboard_url(section),
         "sections": dashboard_navigation(request.user),
         "local_simulator_enabled": (
-            section in ("farmers", "businesses", "logistics")
+            section in ("farmers", "businesses", "movers")
             and simulator_allowed(request)
         ),
     }
@@ -563,5 +563,5 @@ def businesses_dashboard(request):
 
 
 @dashboard_permission_required("farmers.manage_dashboard_records")
-def logistics_dashboard(request):
-    return dashboard_users(request, section_override="logistics")
+def movers_dashboard(request):
+    return dashboard_users(request, section_override="movers")

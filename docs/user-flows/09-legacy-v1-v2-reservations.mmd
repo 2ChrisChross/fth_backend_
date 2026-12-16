@@ -1,0 +1,17 @@
+---
+title: 09 Older v1/v2 reservations (kept for the mobile apps)
+---
+flowchart TD
+    BUYER(["Buyer in the mobile app"]) --> LIST["Listings with stock"]
+    LIST --> RESERVE["Reserve: quantity, optional delivery date,<br/>optional delivery company"]
+    RESERVE --> REPEAT{"Already an active reservation<br/>for this crop from this farm?"}
+    REPEAT -->|"Yes"| CONFIRM["Ask to confirm the repeat order"] -->|"Confirmed"| RESERVED
+    REPEAT -->|"No"| RESERVED["RESERVED: stock taken now,<br/>Farmer notified (order.placed);<br/>payment arranged outside Farm to Home"]
+    RESERVED -->|"Buyer cancels before a trip"| CANCELLED(["CANCELLED: stock back,<br/>Farmer and Mover notified"])
+    RESERVED --> COMPANY{"Delivery company named?"}
+    COMPANY -->|"No"| OWN["Arranged separately"]
+    COMPANY -->|"Yes"| ASSIGNED["Mover notified (delivery.assigned)"]
+    ASSIGNED --> PLAN["Mover plans a trip: Driver, vehicle, orders, ETA"]
+    PLAN --> PLANNED["Trip PLANNED (Buyer and Farmer notified)"]
+    PLANNED --> TRANSIT["Start trip: IN TRANSIT"]
+    TRANSIT --> DELIVERED(["Complete trip: orders DELIVERED"])

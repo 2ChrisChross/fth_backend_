@@ -1,0 +1,171 @@
+"""Farmer side of the v3 Order flow: list, accept, decline (ticket 09), and
+carry Farmer-delivered Orders: Picked Up, Arrived with a photo (ticket 21)."""
+
+from django.shortcuts import get_object_or_404
+from rest_framework import serializers
+from rest_framework.response import Response
+
+from businesses.arrival_photos import (
+    ArrivedInput,
+    photo_slot_response,
+    photo_url_response,
+    store_photo,
+)
+from businesses.completion import complete_buyer_pickup
+from businesses.models import OrderStatusChange, OrderTerms
+from businesses.order_flow import (
+    TERMS_RELATED,
+    OrderFlowError,
+    accept,
+    decline,
+    mark_arrived,
+    mark_picked_up,
+    terms_data,
+)
+from businesses.orders_v3 import flow_error_response
+from shared.pagination import paginated_response
+
+from . import r2
+from .marketplace import FarmerView
+
+
+class AcceptOrderSerializer(serializers.Serializer):
+    pickup_date = serializers.DateField()
+
+
+class DeclineOrderSerializer(serializers.Serializer):
+    reason = serializers.CharField(
+        max_length=255, required=False, allow_blank=True, default=""
+    )
+
+
+def farmer_terms(user):
+    return (
+        OrderTerms.objects.filter(farmer=user, order__deleted_at__isnull=True)
+        .select_related(*TERMS_RELATED)
+        .prefetch_related("order__status_changes")
+    )
+
+
+class FarmerOrdersV3View(FarmerView):
+    def get(self, request):
+        terms = farmer_terms(request.user)
+        status = request.query_params.get("status")
+        if status:
+            terms = terms.filter(status=status)
+        return paginated_response(
+            request,
+            terms.order_by("-order_id"),
+            lambda page: [terms_data(item) for item in page],
+        )
+
+
+class FarmerOrderV3DetailView(FarmerView):
+    def get(self, request, order_id):
+        terms = get_object_or_404(farmer_terms(request.user), order_id=order_id)
+        return Response(terms_data(terms))
+
+
+class FarmerOrderV3AcceptView(FarmerView):
+    def post(self, request, order_id):
+        serializer = AcceptOrderSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            accept(request.user, order_id, serializer.validated_data["pickup_date"])
+        except OrderFlowError as error:
+            return flow_error_response(error)
+        return Response(terms_data(farmer_terms(request.user).get(order_id=order_id)))
+
+
+class FarmerOrderV3DeclineView(FarmerView):
+    def post(self, request, order_id):
+        serializer = DeclineOrderSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            decline(request.user, order_id, serializer.validated_data["reason"])
+        except OrderFlowError as error:
+            return flow_error_response(error)
+        return Response(terms_data(farmer_terms(request.user).get(order_id=order_id)))
+
+
+FARMER = OrderStatusChange.Role.FARMER
+FARMER_DELIVERS = OrderTerms.Fulfilment.FARMER_DELIVERS
+BUYER_PICKUP = OrderTerms.Fulfilment.BUYER_PICKUP
+
+
+def carried_terms(user, order_id):
+    """An Order this Farmer delivers personally."""
+    return get_object_or_404(
+        farmer_terms(user), order_id=order_id, fulfilment=FARMER_DELIVERS
+    )
+
+
+class FarmerOrderV3PickedUpView(FarmerView):
+    """Picked Up: the Farmer set off with a Farmer-delivered Order, or the
+    Buyer collected a Buyer Pickup Order, which completes it (ticket 22)."""
+
+    def post(self, request, order_id):
+        terms = get_object_or_404(
+            farmer_terms(request.user),
+            order_id=order_id,
+            fulfilment__in=(FARMER_DELIVERS, BUYER_PICKUP),
+        )
+        try:
+            if terms.fulfilment == BUYER_PICKUP:
+                complete_buyer_pickup(request.user, order_id)
+                return Response(
+                    terms_data(farmer_terms(request.user).get(order_id=order_id))
+                )
+            mark_picked_up(
+                order_id,
+                request.user,
+                FARMER,
+                farmer=request.user,
+                fulfilment=FARMER_DELIVERS,
+            )
+        except OrderFlowError as error:
+            return flow_error_response(error)
+        return Response(terms_data(carried_terms(request.user, order_id)))
+
+
+class FarmerOrderV3PhotoSlotView(FarmerView):
+    def post(self, request, order_id):
+        carried_terms(request.user, order_id)
+        return photo_slot_response(request.user, order_id, request.data)
+
+
+class FarmerOrderV3ArrivedView(FarmerView):
+    def post(self, request, order_id):
+        terms = carried_terms(request.user, order_id)
+        serializer = ArrivedInput(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        if terms.status != OrderTerms.Status.PICKED_UP:
+            return Response(
+                {"detail": "Only a Picked Up Order can be marked Arrived."}, status=409
+            )
+        try:
+            key = store_photo(
+                request.user, order_id, serializer.validated_data["photo"]
+            )
+        except r2.UploadError as error:
+            return Response({"photo": [str(error)]}, status=400)
+        except r2.R2NotConfigured:
+            return Response({"detail": "Photo storage is unavailable."}, status=503)
+        try:
+            mark_arrived(
+                order_id,
+                request.user,
+                FARMER,
+                key,
+                farmer=request.user,
+                fulfilment=FARMER_DELIVERS,
+            )
+        except OrderFlowError as error:
+            return flow_error_response(error)
+        return Response(terms_data(carried_terms(request.user, order_id)))
+
+
+class FarmerOrderV3PhotoView(FarmerView):
+    def get(self, request, order_id):
+        terms = get_object_or_404(farmer_terms(request.user), order_id=order_id)
+        return photo_url_response(terms)

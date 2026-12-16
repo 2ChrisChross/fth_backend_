@@ -42,7 +42,8 @@ from farmers.workflows import (
     revoke_farmer_document_request,
     submit_farmer_document,
 )
-from shared.models import PhoneNumber, User
+from shared.code_workflows import mark_contacts_verified
+from shared.models import User
 from shared.notifications import notify_verified
 from shared.phones import phone_lookup_values
 from shared.registration import resolve_enum_order_id
@@ -305,7 +306,7 @@ def verify_user_code(request):
             )
             code_request.status = FarmerCodeRequest.Status.COMPLETED
             code_request.save(update_fields=["status"])
-            PhoneNumber.objects.filter(user=user).update(is_verified=1)
+            mark_contacts_verified(user)
             notify_verified(user)
         return Response({"valid": True}, status=status.HTTP_200_OK)
     return Response({"valid": False}, status=status.HTTP_200_OK)

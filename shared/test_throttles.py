@@ -18,7 +18,7 @@ from rest_framework.views import APIView
 from businesses import views as buyer_views
 from farmers import views as farmer_views
 from farmers.models import FarmerRevokedRefreshToken
-from logistics import views as logistics_views
+from movers import views as movers_views
 
 
 def rates(**overrides):
@@ -59,8 +59,8 @@ class LoginThrottleTests(ThrottleTestCase):
         self.assertEqual(same.status_code, 429)
 
     @rates(login_account="1000/hour", login_ip="2/hour")
-    def test_buyer_and_logistics_login_are_limited_per_ip(self):
-        for url in ("/api/businesses/login/", "/api/logistics/login/"):
+    def test_buyer_and_movers_login_are_limited_per_ip(self):
+        for url in ("/api/businesses/login/", "/api/movers/login/"):
             with self.subTest(url=url):
                 cache.clear()
                 codes = self.post_many(
@@ -91,7 +91,7 @@ class CodeThrottleTests(ThrottleTestCase):
         for url in (
             "/api/farmers/verify-code/",
             "/api/businesses/verify-code/",
-            "/api/logistics/verify-code/",
+            "/api/movers/verify-code/",
         ):
             with self.subTest(url=url):
                 cache.clear()
@@ -122,7 +122,7 @@ class RegisterThrottleTests(ThrottleTestCase):
         for url in (
             "/api/farmers/register/",
             "/api/businesses/register/",
-            "/api/logistics/register/",
+            "/api/movers/register/",
         ):
             with self.subTest(url=url):
                 cache.clear()
@@ -150,8 +150,8 @@ class MapLookupThrottleTests(SimpleTestCase):
 class SecureDefaultsTests(SimpleTestCase):
     def test_public_endpoints_skip_session_and_basic_auth(self):
         for view in (
-            logistics_views.register,
-            logistics_views.verify_code,
+            movers_views.register,
+            movers_views.verify_code,
             farmer_views.register_user,
             farmer_views.recover_farmer_account,
             farmer_views.request_farmer_code,

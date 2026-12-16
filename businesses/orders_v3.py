@@ -1,0 +1,269 @@
+"""Buyer side of the v3 Order flow (ticket 09): propose, list, withdraw.
+
+v1 (orders/) and v2 (v2/orders/) keep their old behaviour; v3 Orders only
+appear here and in the Farmer's v3 list.
+"""
+
+from decimal import Decimal
+
+from django.shortcuts import get_object_or_404
+from rest_framework import serializers
+from rest_framework.response import Response
+
+from shared.pagination import paginated_response
+from shared.registration import resolve_enum_order_id
+
+from .arrival_photos import photo_url_response
+from .commerce import BuyerView, listing_data
+from .completion import confirm, report_problem
+from .delivery_fees import ATTRIBUTION, DeliveryFeeError, quote
+from .models import OrderTerms
+from .order_flow import (
+    DELIVERY,
+    DELIVERY_CHOICES,
+    TERMS_RELATED,
+    OrderFlowError,
+    fulfilment_for,
+    is_preorder_listing,
+    money,
+    orderable_listings,
+    preorder_room,
+    propose,
+    terms_data,
+    withdraw,
+)
+
+
+class ProposeOrderSerializer(serializers.Serializer):
+    listing_id = serializers.IntegerField(min_value=1)
+    quantity_kg = serializers.DecimalField(
+        max_digits=12, decimal_places=2, min_value=Decimal("0.01")
+    )
+    agreed_price_per_kg = serializers.DecimalField(
+        max_digits=12, decimal_places=2, min_value=Decimal("0.00")
+    )
+    idempotency_key = serializers.UUIDField()
+    # Delivery: the Farmer carries it if the Listing says so, else a Mover.
+    delivery_choice = serializers.ChoiceField(
+        choices=DELIVERY_CHOICES, default=DELIVERY
+    )
+
+
+def flow_error_response(error):
+    body = {"detail": error.message}
+    if error.field:
+        body = {error.field: [error.message]}
+    return Response(body, status=error.status_code)
+
+
+def buyer_terms(user):
+    return (
+        OrderTerms.objects.filter(order__buyer=user, order__deleted_at__isnull=True)
+        .select_related(*TERMS_RELATED)
+        .prefetch_related("order__status_changes")
+    )
+
+
+def buyer_order_data(terms):
+    """terms_data plus the Buyer's current Payment (ticket 17) and whether
+    the unclaimed-Delivery choice is open."""
+    from payments.service import live_payment, payment_data
+
+    data = terms_data(terms)
+    # On the Pickup Date of a Delivery no Mover chose, the Buyer may choose a
+    # refund or Buyer Pickup (ticket 23); this says the choice is open.
+    data["unclaimed_choice_open"] = bool(
+        terms.status == OrderTerms.Status.PAID
+        and terms.fulfilment == OrderTerms.Fulfilment.MOVER
+        and terms.unclaimed_offered_at
+        and data["mover"] is None
+    )
+    return data | {"payment": payment_data(live_payment(terms.order_id))}
+
+
+def listing_v3_data(listing, farmer_role):
+    """The v1 listing fields plus what a v3 Buyer needs to order."""
+    data = listing_data(listing, farmer_role)
+    calendar = listing.calendar
+    preorder = is_preorder_listing(listing)
+    data.update(
+        {
+            "is_preorder": preorder,
+            "farmer_delivers": listing.farmer_delivers,
+            "expected_quantity_kg": calendar.expected_quantity_kg,
+            "preorder_available_kg": preorder_room(listing) if preorder else None,
+            "harvesting_start": calendar.harvesting_start,
+            "harvesting_end": calendar.harvesting_end,
+        }
+    )
+    return data
+
+
+class QuoteSerializer(serializers.Serializer):
+    quantity_kg = serializers.DecimalField(
+        max_digits=12, decimal_places=2, min_value=Decimal("0.01")
+    )
+    agreed_price_per_kg = serializers.DecimalField(
+        max_digits=12, decimal_places=2, min_value=Decimal("0.00"), required=False
+    )
+    delivery_choice = serializers.ChoiceField(
+        choices=DELIVERY_CHOICES, default=DELIVERY
+    )
+
+
+class ListingQuoteV3View(BuyerView):
+    """The full total for a quantity before proposing (ticket 15): produce at
+    the Agreed Price (the Listing price if none given) plus the Delivery Fee."""
+
+    def get(self, request, listing_id):
+        serializer = QuoteSerializer(data=request.query_params)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        listing = get_object_or_404(orderable_listings(), pk=listing_id)
+        price = data.get("agreed_price_per_kg", listing.listing_price_per_kg)
+        fulfilment = fulfilment_for(listing, data["delivery_choice"])
+        try:
+            fee = quote(
+                listing,
+                request.user,
+                data["quantity_kg"],
+                delivered=fulfilment != OrderTerms.Fulfilment.BUYER_PICKUP,
+            )
+        except DeliveryFeeError as error:
+            return Response({"detail": error.message}, status=error.status_code)
+        produce = money(data["quantity_kg"] * price)
+        return Response(
+            {
+                "listing_id": listing.pk,
+                "quantity_kg": data["quantity_kg"],
+                "agreed_price_per_kg": price,
+                "fulfilment": fulfilment,
+                "produce_total": produce,
+                "distance_km": fee["distance_km"],
+                "delivery_fee": fee["delivery_fee"],
+                "total": produce + fee["delivery_fee"],
+                "route_attribution": ATTRIBUTION
+                if fee["distance_km"] is not None
+                else None,
+            }
+        )
+
+
+class ListingsV3View(BuyerView):
+    """Listings orderable in v3, including Preorder Listings (ticket 11)."""
+
+    def get(self, request):
+        farmer_role = resolve_enum_order_id("role", "Farmer")
+        return paginated_response(
+            request,
+            orderable_listings().order_by("listing_id"),
+            lambda page: [listing_v3_data(item, farmer_role) for item in page],
+        )
+
+
+class OrdersV3View(BuyerView):
+    def get(self, request):
+        terms = buyer_terms(request.user)
+        status = request.query_params.get("status")
+        if status:
+            terms = terms.filter(status=status)
+        return paginated_response(
+            request,
+            terms.order_by("-order_id"),
+            lambda page: [buyer_order_data(item) for item in page],
+        )
+
+    def post(self, request):
+        serializer = ProposeOrderSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        try:
+            terms, created = propose(
+                request.user,
+                data["listing_id"],
+                data["quantity_kg"],
+                data["agreed_price_per_kg"],
+                data["idempotency_key"],
+                data["delivery_choice"],
+            )
+        except OrderFlowError as error:
+            return flow_error_response(error)
+        terms = buyer_terms(request.user).get(pk=terms.pk)
+        return Response(terms_data(terms), status=201 if created else 200)
+
+
+class OrderV3DetailView(BuyerView):
+    def get(self, request, order_id):
+        terms = get_object_or_404(buyer_terms(request.user), order_id=order_id)
+        return Response(buyer_order_data(terms))
+
+
+class OrderV3WithdrawView(BuyerView):
+    def post(self, request, order_id):
+        try:
+            withdraw(request.user, order_id)
+        except OrderFlowError as error:
+            return flow_error_response(error)
+        terms = buyer_terms(request.user).get(order_id=order_id)
+        return Response(terms_data(terms))
+
+
+class OrderV3ArrivalPhotoView(BuyerView):
+    """GET a short-lived link to the photo taken when the Order arrived."""
+
+    def get(self, request, order_id):
+        terms = get_object_or_404(buyer_terms(request.user), order_id=order_id)
+        return photo_url_response(terms)
+
+
+class ReportProblemSerializer(serializers.Serializer):
+    note = serializers.CharField(max_length=1000)
+
+
+class OrderV3ConfirmView(BuyerView):
+    """POST: the Buyer confirms an Arrived Order, which completes it."""
+
+    def post(self, request, order_id):
+        try:
+            confirm(request.user, order_id)
+        except OrderFlowError as error:
+            return flow_error_response(error)
+        terms = buyer_terms(request.user).get(order_id=order_id)
+        return Response(buyer_order_data(terms))
+
+
+class OrderV3ReportProblemView(BuyerView):
+    """POST {note}: report a problem within 24 hours of arrival."""
+
+    def post(self, request, order_id):
+        serializer = ReportProblemSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            report_problem(request.user, order_id, serializer.validated_data["note"])
+        except OrderFlowError as error:
+            return flow_error_response(error)
+        terms = buyer_terms(request.user).get(order_id=order_id)
+        return Response(buyer_order_data(terms))
+
+
+class UnclaimedChoiceSerializer(serializers.Serializer):
+    choice = serializers.ChoiceField(choices=("refund", "buyer_pickup"))
+
+
+class OrderV3UnclaimedChoiceView(BuyerView):
+    """POST {choice}: no Mover chose the Delivery by its Pickup Date, so the
+    Buyer takes a full refund or collects it with the Delivery Fee refunded."""
+
+    def post(self, request, order_id):
+        from movers.releases import choose_after_unclaimed
+
+        serializer = UnclaimedChoiceSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            choose_after_unclaimed(
+                request.user, order_id, serializer.validated_data["choice"]
+            )
+        except OrderFlowError as error:
+            return flow_error_response(error)
+        terms = buyer_terms(request.user).get(order_id=order_id)
+        return Response(buyer_order_data(terms))

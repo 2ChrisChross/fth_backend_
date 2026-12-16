@@ -50,8 +50,8 @@ class BuyerAuthentication(RoleAuthentication):
     role = "Bulk_Buyer"
 
 
-class LogisticsAuthentication(RoleAuthentication):
-    role = "Logistics_Manager"
+class MoverAuthentication(RoleAuthentication):
+    role = "Mover_Manager"
 
 
 class LoginSerializer(serializers.Serializer):
@@ -113,15 +113,17 @@ class ProfileSerializer(serializers.Serializer):
                 if buyer
                 else None
             )
-        from logistics.models import LogisticsCompany
+        from movers.models import Mover
 
-        company = LogisticsCompany.objects.filter(
+        company = Mover.objects.filter(
             user=user, date_time_deleted__isnull=True
         ).first()
         return (
             {
                 "company_id": company.pk,
-                "business_name": company.business_name,
+                "mover_name": company.mover_name,
+                # Deprecated: the pre-rename key, kept for older clients.
+                "business_name": company.mover_name,
                 "contact_phone": company.contact_phone,
                 "contact_email": company.contact_email,
             }

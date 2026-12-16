@@ -7,6 +7,11 @@ from .account_views import (
     account_document_view,
 )
 from .farmer_views import farmer_detail
+from .marketplace_order_views import marketplace_order_detail, marketplace_order_list
+from .marketplace_orders import marketplace_orders
+from .payout_numbers import payout_numbers
+from .payouts import payouts
+from .rate_card import rate_card
 from .simulator import (
     simulator_farmer_api,
     simulator_farmer_detail,
@@ -33,7 +38,7 @@ from .views import (
     farmer_document_view,
     farmer_photo_view,
     farmers_dashboard,
-    logistics_dashboard,
+    movers_dashboard,
 )
 
 farmer_urlpatterns = [
@@ -46,11 +51,29 @@ business_urlpatterns = [
     path("", businesses_dashboard, name="dashboard"),
 ]
 
-logistics_urlpatterns = [
-    path("", logistics_dashboard, name="dashboard"),
+movers_urlpatterns = [
+    path("", movers_dashboard, name="dashboard"),
 ]
 
 urlpatterns = [
+    path("dashboard/rate-card/", rate_card, name="dashboard_rate_card"),
+    path("dashboard/payout-numbers/", payout_numbers, name="dashboard_payout_numbers"),
+    path("dashboard/payouts/", payouts, name="dashboard_payouts"),
+    path(
+        "dashboard/marketplace-orders/",
+        marketplace_orders,
+        name="dashboard_marketplace_orders",
+    ),
+    path(
+        "dashboard/marketplace-orders/all/",
+        marketplace_order_list,
+        name="dashboard_marketplace_order_list",
+    ),
+    path(
+        "dashboard/marketplace-orders/<int:order_id>/",
+        marketplace_order_detail,
+        name="dashboard_marketplace_order_detail",
+    ),
     path("dashboard/login/", DashboardLoginView.as_view(), name="dashboard_login"),
     path("dashboard/logout/", dashboard_logout, name="dashboard_logout"),
     path("dashboard/local-test/<str:section>/", simulator_page, name="local_simulator"),
@@ -162,7 +185,7 @@ urlpatterns = [
         include((business_urlpatterns, "businesses"), namespace="businesses"),
     ),
     path(
-        "dashboard/logistics/",
-        include((logistics_urlpatterns, "logistics"), namespace="logistics"),
+        "dashboard/movers/",
+        include((movers_urlpatterns, "movers"), namespace="movers"),
     ),
 ]

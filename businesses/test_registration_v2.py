@@ -11,6 +11,13 @@ from businesses.registration_v2 import (
 
 class BuyerRegistrationV2Tests(SimpleTestCase):
     def setUp(self):
+        # These tests run without a database; registration's phone-in-use
+        # check (ticket 03) is covered by shared.test_account_rules.
+        phone_check = patch(
+            "businesses.serializers.phone_number_in_use", return_value=False
+        )
+        phone_check.start()
+        self.addCleanup(phone_check.stop)
         self.payload = {
             "username": "buyer",
             "password": "uncommon-password-83915",

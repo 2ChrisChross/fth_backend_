@@ -202,6 +202,8 @@ class MarketplaceListing(models.Model):
     )
     is_active = models.SmallIntegerField(null=True, blank=True)
     created_at = models.DateTimeField(null=True, blank=True)
+    # The Farmer carries Orders on this Listing to the Buyer (ticket 12).
+    farmer_delivers = models.BooleanField(default=False, db_default=False)
 
     class Meta:
         managed = True

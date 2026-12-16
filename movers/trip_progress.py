@@ -1,0 +1,46 @@
+"""How a v3 Trip follows its Deliveries (tickets 21 and 23).
+
+A Trip is In transit from its first pickup and Completed once every Delivery
+still on it has arrived. A Delivery that is released or cancelled leaves its
+Trip; a Planned Trip left with nothing on it is removed, freeing its Carrier.
+Call these inside the transaction that changed the Delivery, after locking
+its Order (Order first, then Trip, everywhere).
+"""
+
+from businesses.models import OrderTerms
+
+from .models import DeliveryTrip, TripManifest
+
+PLANNED, IN_TRANSIT, COMPLETED = 1, 2, 3
+DONE = (OrderTerms.Status.ARRIVED, OrderTerms.Status.COMPLETED)
+
+
+def advance_trip(trip_id):
+    """In transit at the first pickup; Completed when everything arrived."""
+    trip = DeliveryTrip.objects.select_for_update().get(pk=trip_id)
+    statuses = list(
+        trip.deliveries.filter(released_at__isnull=True).values_list(
+            "order__terms__status", flat=True
+        )
+    )
+    if not statuses:
+        if trip.trip_status == PLANNED:
+            trip.delete()
+            return
+        trip.trip_status = COMPLETED
+    elif all(status in DONE for status in statuses):
+        trip.trip_status = COMPLETED
+    elif any(status != OrderTerms.Status.PAID for status in statuses):
+        trip.trip_status = IN_TRANSIT
+    trip.save(update_fields=["trip_status"])
+
+
+def leave_trip(delivery):
+    """Take a not-yet-picked-up Delivery off its Trip."""
+    trip_id = delivery.trip_id
+    if trip_id is None:
+        return
+    TripManifest.objects.filter(trip_id=trip_id, order_id=delivery.order_id).delete()
+    delivery.trip = None
+    delivery.save(update_fields=["trip"])
+    advance_trip(trip_id)

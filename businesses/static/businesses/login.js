@@ -5,7 +5,7 @@
     const verify = document.getElementById("verify");
     const requestCode = document.getElementById("request-code");
     const reapply = document.getElementById("reapply");
-    // <body data-api=... data-home=...> lets the logistics portal reuse this file.
+    // <body data-api=... data-home=...> lets the movers portal reuse this file.
     const API = portal.API;
     const HOME = document.body.dataset.home || "/users/frontend_access/businesses/dashboard/";
     const fileCount = reapply.querySelectorAll("[data-doc-type]").length;

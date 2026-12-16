@@ -31,12 +31,12 @@
         </tbody></table>
     </section>
     <section>
-        <h2>{% if kind == 'businesses' %}Buyer business{% else %}Logistics company{% endif %}</h2>
+        <h2>{% if kind == 'businesses' %}Buyer business{% else %}Mover{% endif %}</h2>
         {% if organization %}
             <table><tbody>
-                <tr><th>Name</th><td>{{ organization.business_name|default:"-" }}</td></tr>
+                <tr><th>Name</th><td>{% firstof organization.business_name organization.mover_name "-" %}</td></tr>
                 <tr><th>Address</th><td>{% include "dashboard/_account_address.html" with address=organization.address only %}</td></tr>
-                {% if kind == 'logistics' %}
+                {% if kind == 'movers' %}
                     <tr><th>Contact phone</th><td>{{ organization.contact_phone|default:"-" }}</td></tr>
                     <tr><th>Contact email</th><td>{{ organization.contact_email|default:"-" }}</td></tr>
                 {% else %}
@@ -44,9 +44,9 @@
                     <tr><th>Applicant phone</th><td>{{ phone.mobile_number|default:"-" }}</td></tr>
                 {% endif %}
             </tbody></table>
-        {% else %}<p>No active {% if kind == 'businesses' %}buyer business{% else %}logistics company{% endif %} record available.</p>{% endif %}
+        {% else %}<p>No active {% if kind == 'businesses' %}buyer business{% else %}Mover{% endif %} record available.</p>{% endif %}
     </section>
-    {% if kind == 'logistics' %}
+    {% if kind == 'movers' %}
         <section>
             <h2>Initial active vehicle</h2>
             {% if vehicle %}

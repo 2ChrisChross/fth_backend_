@@ -1,0 +1,31 @@
+---
+title: 05 Mover Manager - fleet, Open Deliveries and Trips
+---
+flowchart TD
+    HOME(["Verified Mover Manager on the dashboard"]) --> FLEET{"Set up the fleet"}
+    FLEET --> VEH["Vehicles: add (model, plate, weight and<br/>volume limits, body type, refrigerated)<br/>or remove when not on a trip"]
+    FLEET --> DRV["Drivers: add (name, phone, licence)<br/>or remove when not on a trip"]
+    HOME --> PAYNUM["Profile: set GCash Payout number"]
+
+    HOME --> OPEN["Open deliveries: Paid Orders that need a Mover<br/>(area, Pickup Date, weight, distance, Delivery Fee)"]
+    OPEN --> CHOOSE{"Choose this delivery"}
+    CHOOSE -->|"Another Mover was first"| TAKEN["Already chosen by another Mover"] --> OPEN
+    CHOOSE -->|"Yours"| MINE["My deliveries: full addresses shown,<br/>Buyer and Farmer told who carries it"]
+
+    MINE -->|"Give back"| LATE{"Less than 24 hours<br/>before the Pickup Date?"}
+    LATE -->|"No"| REOPEN["Reopened for other Movers"]
+    LATE -->|"Yes"| STRIKE["Reopened and a Strike is recorded"]
+    MINE -->|"Did not show up at the Farm"| NOSHOW["Staff record a no-show:<br/>Strike, reopened"]
+
+    MINE --> TRIP["Select deliveries, a Driver and a vehicle:<br/>Create trip (weight must fit)"]
+    TRIP --> PICK["At the Farm: Picked up"]
+    PICK --> ARR["At the business: Arrived (take photo)"]
+    ARR --> TRIPDONE["Trip completes by itself<br/>when every delivery has arrived"]
+    ARR --> BUYER{"Buyer confirms, reports a problem,<br/>or 24 hours pass"}
+    BUYER -->|"Confirmed or 24 hours"| FEE["COMPLETED: Delivery Fee Payout sent"]
+    BUYER -->|"Problem"| STAFF["Staff settle it"]
+
+    HOME --> PROFILE["Profile: Payouts paid and on the way,<br/>Strikes"]
+
+    HOME --> V1["Older Deliveries (v1/v2): orders a Buyer assigned<br/>to your company"]
+    V1 --> V1TRIP["Plan a trip, Start trip, Complete trip<br/>(orders become delivered)"]

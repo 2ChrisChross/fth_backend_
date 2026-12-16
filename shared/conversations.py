@@ -28,7 +28,7 @@ from shared.pagination import paginated_response
 from shared.registration import resolve_enum_order_id
 
 logger = logging.getLogger(__name__)
-ROLES = ("Farmer", "Bulk_Buyer", "Logistics_Manager")
+ROLES = ("Farmer", "Bulk_Buyer", "Mover_Manager")
 
 
 def role_for(user):

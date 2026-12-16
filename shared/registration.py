@@ -3,7 +3,22 @@ from urllib.parse import urlsplit
 from django.db import connection
 from django.db.transaction import atomic
 
-from .models import Address, ElectronicDocument, EnumeratedValue
+from .models import Address, ElectronicDocument, EnumeratedValue, PhoneNumber
+from .phones import phone_lookup_values
+
+PHONE_IN_USE_MESSAGE = "This phone number is already used by another account."
+
+
+def phone_number_in_use(value):
+    """True when an active Account already holds this number, in any spelling.
+
+    Each Account is identified by a phone number that no other Account uses.
+    """
+    return PhoneNumber.objects.filter(
+        mobile_number__in=phone_lookup_values(value),
+        user__isnull=False,
+        user__deleted_at__isnull=True,
+    ).exists()
 
 
 def resolve_enum_order_id(enum_type, raw_value):

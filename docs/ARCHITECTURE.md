@@ -4,15 +4,17 @@
 > code, schema, configuration or endpoints must update the affected section here
 > and add an entry to [CHANGELOG.md](CHANGELOG.md) in the same piece of work.
 >
-> **Documented state:** branch `super-fth`, phase 2 pagination and data integrity (2026-12-08).
-> **Last updated:** 2026-12-08.
+> **Documented state:** branch `super-fth`, marketplace redesign tickets 01–13, 15 and 17–24 (2026-12-15).
+> **Last updated:** 2026-12-15.
 
 Related references (more detail, not repeated here):
 [WALKTHROUGH.md](WALKTHROUGH.md) (guided tour and change recipes),
 [API_GUIDE.md](../API_GUIDE.md) (every endpoint: auth, request, response, errors),
 [farmers/MOBILE_API_CHANGELOG.md](../farmers/MOBILE_API_CHANGELOG.md),
 [dashboard/ADMIN_GUIDE.md](../dashboard/ADMIN_GUIDE.md) (staff operations),
-[CODEBASE_GUIDE.md](../CODEBASE_GUIDE.md) (database review and backlog).
+[CODEBASE_GUIDE.md](../CODEBASE_GUIDE.md) (database review and backlog),
+[GLOSSARY.md](../GLOSSARY.md) (domain terms), [adr/](adr/) (design decisions) and
+[user-flows/](user-flows/) (one Mermaid user-flow diagram per module).
 
 ---
 
@@ -27,8 +29,8 @@ Related references (more detail, not repeated here):
 7. [Registration and verification](#7-registration-and-verification)
 8. [Object storage (Cloudflare R2)](#8-object-storage-cloudflare-r2)
 9. [Farmer domain: farms, crops, listings, calendars, pricing](#9-farmer-domain)
-10. [Buyer domain: marketplace and orders](#10-buyer-domain-marketplace-and-orders)
-11. [Logistics domain: vehicles, deliveries, trips](#11-logistics-domain)
+10. [Buyer domain: marketplace, orders and payments](#10-buyer-domain-marketplace-and-orders)
+11. [Mover domain: vehicles, Drivers, Open Deliveries, trips](#11-mover-domain)
 12. [Messaging and notifications](#12-messaging-and-notifications)
 13. [Staff dashboard](#13-staff-dashboard)
 14. [Web portals](#14-web-portals)
@@ -48,8 +50,8 @@ Farm to Home connects four kinds of people:
 | Actor | Identity store | Main interface |
 |---|---|---|
 | **Farmer** | `USERS` row, role `Farmer` | Mobile app (V1/V2 API) and farmer web portal |
-| **Bulk buyer** | `USERS` row, role `Bulk_Buyer`, plus `BULK_BUYERS` | Mobile app and buyer web portal |
-| **Logistics manager** | `USERS` row, role `Logistics_Manager`, plus `LOGISTICS_COMPANIES` | Mobile app and the logistics web portal |
+| **Buyer** | `USERS` row, role `Bulk_Buyer`, plus a Business in `BULK_BUYERS` | Mobile app and buyer web portal |
+| **Mover Manager** | `USERS` row, role `Mover_Manager`, plus one Mover in `MOVERS` | Mobile app and the Mover web portal |
 | **Staff** | Django `auth_user` (separate from `USERS`) | Server-rendered dashboard at `/dashboard/` and Django admin |
 
 Core flow:
@@ -57,12 +59,19 @@ Core flow:
 ```mermaid
 flowchart LR
     F[Farmer] -- registers + documents --> S[Staff dashboard]
-    B[Bulk buyer] -- registers + documents --> S
-    L[Logistics manager] -- registers + documents --> S
+    B[Buyer] -- registers + documents --> S
+    L[Mover Manager] -- registers + documents --> S
     S -- approve, issue code, mail code --> F & B & L
     F -- farms / crops / listings --> M[(Marketplace)]
-    B -- browse + reserve stock --> M
-    M -- order + optional delivery company --> A[Delivery assignment]
+    B -- v3: propose at an Agreed Price --> O[Order]
+    F -- accept + Pickup Date / decline --> O
+    B -- pay (GCash via Xendit) --> P[Payment]
+    P -- Payouts --> F & L
+    O -- Paid, Mover carries --> OD[Open Delivery]
+    L -- choose, Trip, Picked Up, Arrived --> OD
+    B -- confirm / report a problem --> O
+    B -- v1/v2: reserve stock --> M
+    M -- order + optional Mover --> A[Delivery assignment]
     L -- vehicles, trips --> A
     A -- trip completed --> D[Reservation delivered]
     F <-- conversations --> B
@@ -70,9 +79,16 @@ flowchart LR
     F <-- conversations --> L
 ```
 
-Orders are **reservations with a quoted price**. There is no payment,
-settlement, refund or push/SMS notification yet. Staff mail verification codes
-by hand.
+There are two order flows. v1/v2 Orders are **reservations at the Listing
+price** that hold stock at once, with no payment. v3 Orders are **proposals at
+an Agreed Price** that the Farmer accepts or declines; stock is held only on
+acceptance, and a Delivery Fee from the Rate Card is added (§10). The Buyer
+pays the whole amount to Farm to Home through GCash (Xendit), which sends the
+Farmer's **Payout** at once and the Delivery Fee to whoever carried the Order
+when it is Completed. Paid Orders a Mover carries become **Open Deliveries**
+that Movers choose and put on Trips (§11). Payments run against the Xendit
+**sandbox** only until `PAYMENTS_LIVE_MODE` is set. There is no push/SMS
+notification yet, and Staff mail verification codes by hand.
 
 ## 2. Technology stack
 
@@ -86,6 +102,8 @@ by hand.
 | Static files | WhiteNoise (`CompressedStaticFilesStorage`) |
 | App server | gunicorn (Render) |
 | Maps | MapLibre GL 5.11 (npm) and OpenStreetMap Shortbread MBTiles served locally |
+| Road distance | Hosted OpenRouteService directions API (driving-car), called with `urllib` ([shared/routing.py](../shared/routing.py), ADR 0003) |
+| Payments | Xendit (GCash e-wallet charges, Payouts API v2, e-wallet refunds), called with `urllib` from [payments/xendit.py](../payments/xendit.py) only (ADR 0002) |
 | Lint | Ruff ([pyproject.toml](../pyproject.toml)) |
 
 ## 3. Runtime topology and configuration
@@ -95,6 +113,10 @@ flowchart LR
     Client[Mobile app / browser] -->|HTTPS| Render[Render web service<br/>gunicorn + Django + WhiteNoise]
     Render --> PG[(PostgreSQL)]
     Render -->|presign, HEAD, copy, delete| R2[(Cloudflare R2 bucket)]
+    Render -->|road distance, cached 7 days| ORS[OpenRouteService]
+    Render -->|charges, Payouts, refunds| X[Xendit]
+    X -->|webhook /api/payments/xendit/webhook/| Render
+    Client -->|GCash checkout page| X
     Client -->|presigned PUT / GET| R2
     Render --> Tiles[local_map_data/philippines.mbtiles<br/>built at deploy time]
 ```
@@ -126,6 +148,15 @@ presigned URL. Django then verifies the object and copies it to a permanent key
 | `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS`, `EMAIL_TIMEOUT` | settings | SMTP options; defaults 587, empty, empty, on, 10 s |
 | `DEFAULT_FROM_EMAIL` | settings | Sender address. Default `Farm to Home <no-reply@farmtohome.invalid>`; set a real one. |
 | `NOTIFICATION_CHANNELS` | settings | Comma-separated channel classes (§12). Default `shared.notifications.EmailChannel`. |
+| `OPENROUTESERVICE_API_KEY` | settings, [shared/routing.py](../shared/routing.py) | **Required for Delivery Fees.** Without it, Delivery quotes and proposals return 503 "Road distance is not configured."; Buyer Pickup still works. Free key at openrouteservice.org. |
+| `OPENROUTESERVICE_URL` | settings | Optional. Default `https://api.openrouteservice.org/v2/directions/driving-car`. |
+| `XENDIT_SECRET_KEY` | settings, [payments/gateway.py](../payments/gateway.py) | **Required for Payments, Payouts and refunds.** Without it `pay/` returns 503 and Payouts and refunds stay pending. Use a test key (`xnd_development_…`). |
+| `XENDIT_CALLBACK_TOKEN` | settings, [payments/xendit.py](../payments/xendit.py) | The "Verification token" from Xendit Dashboard → Settings → Webhooks. Without it every webhook is refused (401). |
+| `XENDIT_API_URL` | settings | Default `https://api.xendit.co` |
+| `PAYMENTS_GATEWAY` | settings | Default `xendit`, the only one built |
+| `PAYMENTS_LIVE_MODE` | settings | Default off (`1`/`true`/`yes` turn it on). While off, any key that is not a test key is refused, so no real money moves. Turn it on only after the legal opinion (ticket 16). |
+| `PAYMENT_RETURN_URL` | settings, [payments/views.py](../payments/views.py) | Where the gateway sends the Buyer after paying; default the Buyer web dashboard. `?payment=success&order=<id>` (or `payment=failed`) is appended. |
+| `STAFF_ALERT_EMAILS` | settings, [movers/releases.py](../movers/releases.py) | Comma-separated Staff addresses emailed about Open Deliveries unclaimed for 48 hours. Empty (default): dashboard only. |
 
 For local development, settings read a git-ignored `.env` file in the repo
 root. Real environment variables always take precedence over it.
@@ -136,7 +167,11 @@ Other defaults:
   and `IsAuthenticated`. A view that forgets to declare its classes therefore
   rejects everyone. Every real view declares its own.
 - **Cache:** the database cache `fth_cache`, shared by all workers. It is
-  created by migration `api.0019`. Tests use in-memory caching.
+  created by migration `api.0019`. It holds rate-limit counters and road
+  distances (7 days per pair of map pins). Tests use in-memory caching.
+- **Middleware:** `shared.middleware.DeprecatedLogisticsApiMiddleware` adds
+  `Deprecation: true` and a `Link: </api/movers/…>; rel="successor-version"`
+  header to every response under the deprecated `/api/logistics/` prefix.
 - **When `DEBUG` is off:** secure session and CSRF cookies, an HTTPS redirect,
   HSTS, and `X-Forwarded-Proto` is trusted. Always: `X_FRAME_OPTIONS=DENY` and
   HTTP-only session cookies.
@@ -157,18 +192,36 @@ Required on Render:
 - Run `python manage.py migrate` on every deploy. Among other things, it creates
   the rate-limit cache table.
 - A daily cron job running `python manage.py run_daily_maintenance`.
+- A cron job **every 15 minutes** running
+  `python manage.py process_order_deadlines` (lapses, completions, unclaimed
+  Deliveries, refunds and Payouts, §16; the daily job is not frequent enough).
+- `OPENROUTESERVICE_API_KEY` for Delivery Fees.
+- `XENDIT_SECRET_KEY` (test key) and `XENDIT_CALLBACK_TOKEN` for Payments, and
+  the webhook URL `https://<host>/api/payments/xendit/webhook/` registered in
+  the Xendit dashboard for e-wallet, Payout and refund callbacks.
+- `STAFF_ALERT_EMAILS` for unclaimed-Delivery alerts (optional).
 
 ## 4. Code layout
 
 | Path | Responsibility |
 |---|---|
 | [fth_backend/](../fth_backend/) | Settings, root URLconf, WSGI/ASGI |
-| [shared/](../shared/) | **App label `api`** (kept for migration compatibility). Users, addresses, phones, emails, enum values, documents, audit logs, orders, Region III localities, buyer and logistics account API, account code workflows, conversations, mock-buyer models, Django admin registration, seed/purge/map-asset commands. |
-| [farmers/](../farmers/) | Farmer models (farms, crops, calendars, listings, expenses, stage photos, code and document requests, token revocation, admin audit events), JWT tokens and auth, V1/V2 registration, R2 helper, marketplace views, workflows, mock buyers, farmer web portal. **Also declares every dashboard permission codename.** |
-| [businesses/](../businesses/) | Bulk buyers, order reservations, idempotent order requests, buyer V2 registration and uploads, buyer web portal |
-| [logistics/](../logistics/) | Logistics companies, vehicles, trips, manifests, delivery assignments, operations API |
-| [dashboard/](../dashboard/) | Staff UI, permissions, verification queue, reports, message reports, filters, Region III validation, map data serving, simulators |
+| [shared/](../shared/) | **App label `api`** (kept for migration compatibility). Users, addresses, phones, emails, enum values, documents, audit logs, orders, Region III localities, Buyer and Mover account API, account code workflows (`code_workflows.py`, with code normalisation in `verification_codes.py`), conversations, notifications, road distance (`routing.py`), Payout numbers (`payout_numbers.py`), the deprecated-API middleware (`middleware.py`), mock-buyer models, Django admin registration, seed/purge/audit/map-asset commands. |
+| [farmers/](../farmers/) | Farmer models (farms, crops, calendars, listings, expenses, stage photos, code and document requests, token revocation, admin audit events), JWT tokens and auth, V1/V2 registration, R2 helper, marketplace views, Crop Stages (`crop_stages.py`), the Farmer side of v3 Orders (`orders_v3.py`: accept, decline, and carrying Farmer-delivered Orders and Buyer Pickups), workflows, mock buyers, farmer web portal. **Also declares the original dashboard permission codenames.** |
+| [businesses/](../businesses/) | Businesses (`BULK_BUYERS`), v1/v2 order reservations, idempotent order requests, the v3 Order flow (`order_flow.py`, Buyer views in `orders_v3.py`), completion (`completion.py`), cancellation (`cancellation.py`), arrival photos (`arrival_photos.py`), Delivery Fees (`delivery_fees.py`) and the Rate Card model, the `process_order_deadlines` command, buyer V2 registration and uploads, buyer web portal |
+| [movers/](../movers/) | **App label `logistics`** (see below). Movers, vehicles, Drivers, trips, manifests, delivery assignments, operations API (`operations.py`), Open Deliveries (`open_deliveries.py`), v3 Trips and Delivery progress (`trips_v3.py`, `trip_progress.py`), releases, Strikes and unclaimed Deliveries (`releases.py`), Mover V2 registration, Mover web portal |
+| [payments/](../payments/) | Payments, Payouts, refunds and amounts owed (ADR 0002). `gateway.py` (what the rest of the code sees: `get_gateway()`, the live-mode guard), `xendit.py` (**the only module that knows Xendit**), `service.py` (start a Payment, apply charge events), `payouts.py`, `refunds.py`, `views.py` (`pay/` and the webhook) |
+| [dashboard/](../dashboard/) | Staff UI, permissions, verification queue, reports, message reports, filters, the Rate Card (`rate_card.py`), Payout Numbers (`payout_numbers.py`), Payouts (`payouts.py`) and Marketplace Orders (`marketplace_orders.py`) pages, Region III validation, map data serving, simulators |
 | [database_migrations/](../database_migrations/) | Historical raw SQL schema and local seeds. **Not** general upgrade scripts. |
+
+**Why `movers/` has the app label `logistics`.** The package was renamed from
+`logistics/` to `movers/` (ticket 06), but `MoversConfig.label` stays
+`"logistics"`. The label is part of the database's identity: Django's
+migration history, content types, permissions and the
+`logistics_deliveryassignment` / `logistics_moverdocumentupload` table names
+all use it. Changing it would mean hand-editing Django's bookkeeping tables
+for no visible gain. So `makemigrations logistics`, `"logistics.Vehicle"`
+and `logistics.0008` are correct even though the folder is `movers/`.
 
 Module conventions inside apps:
 
@@ -176,10 +229,11 @@ Module conventions inside apps:
 |---|---|
 | `api_urls.py` | JSON API routes, mounted under `/api/<app>/` |
 | `web_urls.py` | Web portal pages, mounted under `/users/frontend_access/<app>/` |
-| `urls.py` | In farmers, businesses and logistics, an empty placeholder (`app_name` only) that nothing includes. In dashboard, the real staff routes. |
+| `urls.py` | In farmers, businesses and movers, an empty placeholder (`app_name` only) that nothing includes. In dashboard, the real staff routes. |
 | `*_v2.py` | Newer mobile/web flows with R2 uploads. V1 stays for the existing mobile app. |
 | `workflows.py`, `code_workflows.py` | State transitions with audit logging |
-| `marketplace.py`, `commerce.py`, `operations.py` | Domain views for farmers, buyers and logistics |
+| `order_flow.py` | Every v3 Order Status change (§10); `completion.py` and `cancellation.py` build on it |
+| `marketplace.py`, `commerce.py`, `operations.py`, `orders_v3.py`, `open_deliveries.py`, `trips_v3.py` | Domain views for Farmers, Buyers, Movers and v3 Orders |
 
 ## 5. Routing map
 
@@ -187,9 +241,10 @@ Module conventions inside apps:
 Without `?limit=`, these list endpoints return the plain JSON array they
 always have:
 
-- buyer `listings/` and `orders/`
-- farmer `farms/`, `crops/`, `listings/` and `orders/`
-- logistics `vehicles/`, `deliveries/` and `trips/`
+- buyer `listings/`, `orders/`, `v3/listings/` and `v3/orders/`
+- farmer `farms/`, `crops/`, `listings/`, `orders/` and `v3/orders/`
+- Mover `vehicles/`, `drivers/`, `deliveries/`, `open-deliveries/`,
+  `v3/deliveries/` and `trips/`
 - `conversations/` for every role
 
 With `?limit=N` (1–100) and optional `?offset=M`, they return
@@ -204,11 +259,14 @@ Root URLconf ([fth_backend/urls.py](../fth_backend/urls.py)), in order:
 | `admin/` | Django admin (all models registered by [shared/admin.py](../shared/admin.py)) |
 | `users/frontend_access/farmers/` | Farmer web portal ([farmers/web_urls.py](../farmers/web_urls.py)) |
 | `users/frontend_access/businesses/` | Buyer web portal ([businesses/web_urls.py](../businesses/web_urls.py)) |
-| `users/frontend_access/logistics/` | Logistics web portal ([logistics/web_urls.py](../logistics/web_urls.py)) |
+| `users/frontend_access/movers/` | Mover web portal ([movers/web_urls.py](../movers/web_urls.py)) |
+| `users/frontend_access/logistics/…` | Permanent (301) redirect to the same path under `movers/`, keeping the query string |
 | `""` → `dashboard/…` | Staff dashboard and simulators ([dashboard/urls.py](../dashboard/urls.py)) |
 | `api/farmers/` | Farmer API ([farmers/api_urls.py](../farmers/api_urls.py)) |
 | `api/businesses/` | Buyer API ([businesses/api_urls.py](../businesses/api_urls.py)) |
-| `api/logistics/` | Logistics API ([logistics/api_urls.py](../logistics/api_urls.py)) |
+| `api/movers/` | Mover API ([movers/api_urls.py](../movers/api_urls.py)) |
+| `api/logistics/` | **Deprecated** alias: the same `movers/api_urls.py` under the `logistics_api` namespace, marked by `DeprecatedLogisticsApiMiddleware`. Reversing `logistics_api:*` gives this prefix; `movers_api:*` gives `/api/movers/`. |
+| `api/payments/` | `xendit/webhook/`: gateway confirmations ([payments/urls.py](../payments/urls.py)) |
 | `api/` | Legacy aliases `register/` and `verify-code/` → farmer V1 views |
 | `""` | Health check: JSON "FTH API is running." |
 
@@ -222,8 +280,9 @@ Root URLconf ([fth_backend/urls.py](../fth_backend/urls.py)), in order:
 | Farms | `farms/` (GET/POST), `farms/<id>/` (PATCH), `v2/farms/` (POST with validated address), `v2/farms/<id>/photo/` |
 | Crops | `crop-types/`, `crops/`, `v2/crops/<id>/photo/`, `v2/crops/<id>/stage-photos/[<photo_id>/]` |
 | Uploads | `v2/uploads/` (image slot) |
-| Listings | `listings/` (GET/POST), `listings/<id>/` (PATCH), `listings/<id>/calendar/`, `listings/<id>/expenses/[<expense_id>/]`, `listings/<id>/pricing/` |
-| Orders | `orders/` (read-only) |
+| Listings | `listings/` (GET/POST), `listings/<id>/` (PATCH), `listings/<id>/calendar/` (dates and `crop_stage`), `listings/<id>/expenses/[<expense_id>/]`, `listings/<id>/pricing/` |
+| Orders | `orders/` (v1/v2, read-only), `v3/orders/`, `v3/orders/<id>/`, `v3/orders/<id>/accept/`, `v3/orders/<id>/decline/`, and for Orders the Farmer carries `v3/orders/<id>/picked-up/` (also completes a Buyer Pickup), `photo-slot/`, `arrived/`, `photo/` |
+| Payouts | `payout-number/` (GET/PUT), `payouts/` (GET: own Payouts, totals and amounts owed; `payments/my_payouts.py`) |
 | Mock buyers (flag) | `mock-buyers/`, `mock-buyers/<id>/`, `mock-buyers/<id>/replies/<message_id>/` |
 | Staff (session auth) | `admin/code-requests/…` (list, detail, review, issue-code, mark-mailed), `admin/farmers/<id>/document-requests/`, `admin/document-requests/<id>/revoke/`, `admin/farmers/<id>/verify/` |
 | Messaging and notifications | `conversations/…`, `notifications/…` (see §12) |
@@ -233,16 +292,26 @@ Root URLconf ([fth_backend/urls.py](../fth_backend/urls.py)), in order:
 `register/` (V1), `v2/register/upload-urls/`, `v2/register/`, `v2/reapply/`,
 `verify-code/`, `code-requests/`, `login/`, `token/refresh/`, `logout/`, `me/`,
 `listings/`, `delivery-companies/`, `orders/` (GET/POST V1), `v2/orders/`
-(idempotent POST), `orders/<id>/cancel/`, `conversations/…` and
-`notifications/…`.
+(idempotent POST), `orders/<id>/cancel/`, `v3/listings/`,
+`v3/listings/<id>/quote/`, `v3/orders/` (GET/POST), `v3/orders/<id>/`,
+`v3/orders/<id>/withdraw/`, `v3/orders/<id>/pay/` (view in
+`payments/views.py`), `v3/orders/<id>/arrival-photo/`,
+`v3/orders/<id>/confirm/`, `v3/orders/<id>/report-problem/`,
+`v3/orders/<id>/unclaimed-choice/`, `conversations/…` and `notifications/…`.
+Buyers have no Payout number.
 
-### Logistics API (`/api/logistics/`)
+### Mover API (`/api/movers/`, deprecated alias `/api/logistics/`)
 
 `register/` (V1), `v2/register/upload-urls/`, `v2/register/`, `v2/reapply/`,
 `verify-code/`, `code-requests/`, `login/`, `token/refresh/`,
 `logout/`, `me/`, `vehicles/` (GET/POST), `vehicles/<id>/` (PATCH/DELETE),
-`deliveries/`, `trips/` (GET/POST), `trips/<id>/` (PATCH status),
-`conversations/…` and `notifications/…`.
+`payout-number/` (GET/PUT), `payouts/` (GET, own Delivery Fee Payouts), `strikes/`
+(GET, own Strikes; `movers/strikes.py`), `drivers/` (GET/POST), `drivers/<id>/`
+(GET/PATCH/DELETE), `deliveries/` (v1/v2), `open-deliveries/`,
+`open-deliveries/<order_id>/choose/`, `v3/deliveries/`, `v3/trips/` (POST),
+`v3/deliveries/<order_id>/picked-up/`, `…/photo-slot/`, `…/arrived/`,
+`…/photo/`, `…/release/`, `trips/` (GET/POST), `trips/<id>/` (PATCH status,
+v1 Trips only), `conversations/…` and `notifications/…`.
 
 ## 6. Identity, roles and authentication
 
@@ -250,8 +319,10 @@ Root URLconf ([fth_backend/urls.py](../fth_backend/urls.py)), in order:
 
 - **Application users** live in `USERS` (`shared.models.User`). `role` is an
   integer: the `ordering` value of an `ENUMERATED_VALUES` row of type `role`
-  (`Farmer`, `Bulk_Buyer`, `Logistics_Manager`). `is_verified` is `0`
-  (unverified), `1` (verified) or `2` (rejected). Passwords are in
+  (`Farmer`, `Bulk_Buyer`, `Mover_Manager`; the last was `Logistics_Manager`
+  with the same ordering 3, renamed by `logistics.0008`). `is_verified` is `0`
+  (unverified), `1` (verified) or `2` (rejected). Verified belongs to the
+  whole Account: Businesses and Movers have no verified flag of their own. Passwords are in
   `password_hash`. `deleted_at` is a soft delete.
 - **Staff** are Django `auth_user` accounts, signed in with a session at
   `/dashboard/login/`. `AUTH_USER_MODEL` is the default, so every
@@ -282,7 +353,7 @@ All three roles share one token class, `FarmerRefreshToken`
 - Tokens carry **no role claim**. Each authentication class reloads the user and
   checks role, `is_verified == 1` and `deleted_at IS NULL`:
   - `FarmerJWTAuthentication` ([farmers/authentication.py](../farmers/authentication.py))
-  - `BuyerAuthentication` and `LogisticsAuthentication` ([shared/account_api.py](../shared/account_api.py))
+  - `BuyerAuthentication` and `MoverAuthentication` ([shared/account_api.py](../shared/account_api.py))
 
   So a buyer token is rejected on farmer endpoints, and the reverse.
 - Revocation: refresh-token `jti`s go into `FARMER_REVOKED_REFRESH_TOKENS` on
@@ -301,24 +372,34 @@ after a single-flight refresh.
 | Farmer V2 `v2/register/upload-urls/` → R2 PUT → `v2/register/` | 5 R2 uploads: Utility Bills, Valid_ID, Owner_Address, Farm_Ownership, Profile_Photo | Farm size unit conversion (0.1–1000 ha). Region III address and map pin validated server-side. [farmers/registration_v2.py](../farmers/registration_v2.py) |
 | Buyer V1 `POST /api/businesses/register/` | 4 URLs | [businesses/views.py](../businesses/views.py) |
 | Buyer V2 `v2/register/upload-urls/` → R2 → `v2/register/` | 4 R2 uploads: birth_certificate, business_utility_bill, business_permit, national_id | `v2/reapply/` replaces documents after a rejection. [businesses/registration_v2.py](../businesses/registration_v2.py) |
-| Logistics V1 `POST /api/logistics/register/` | 7 URLs | Also creates the company and the first vehicle. [logistics/views.py](../logistics/views.py) |
-| Logistics V2 `v2/register/upload-urls/` → R2 → `v2/register/` | 7 R2 uploads: ltfrb_franchise_for_trucking, vehicle_photo, vehicle_driver_license, national_id, official_receipt, certificate_of_registration, nbi_clearance | Same body as V1 plus `password_confirm` and `uploads`; both addresses need a confirmed map pin. The vehicle photo is linked to the first vehicle. `v2/reapply/` replaces purged documents. [logistics/registration_v2.py](../logistics/registration_v2.py) |
+| Mover V1 `POST /api/movers/register/` | 7 URLs | Also creates the Mover and the first vehicle. [movers/views.py](../movers/views.py) |
+| Mover V2 `v2/register/upload-urls/` → R2 → `v2/register/` | 7 R2 uploads: ltfrb_franchise_for_trucking, vehicle_photo, vehicle_driver_license, national_id, official_receipt, certificate_of_registration, nbi_clearance | Same body as V1 plus `password_confirm` and `uploads`; both addresses need a confirmed map pin. The vehicle photo is linked to the first vehicle. `v2/reapply/` replaces purged documents. [movers/registration_v2.py](../movers/registration_v2.py) |
 
-Buyer and logistics V2 share one implementation,
+Buyer and Mover V2 share one implementation,
 [shared/account_documents.py](../shared/account_documents.py). Each app declares a
 `DocumentSet` (kind, role, document types, R2 folder, token prefix, claim table,
 audit action) and calls the shared helpers for upload slots, registration,
 document storage and reapplication. Each upload token can be claimed once
-(`BuyerDocumentUpload` / `LogisticsDocumentUpload`, unique `upload_key`).
+(`BuyerDocumentUpload` / `MoverDocumentUpload`, unique `upload_key`).
+Mover registration still accepts the legacy role value `Logistics_Manager`
+and saves it as `Mover_Manager`.
 
 Every registration creates, in one transaction: addresses, an unverified `USERS`
 row, a `PHONE_NUMBERS` row, the role-specific rows, the documents, and a code
 request in `pending_review`.
 
+**One phone number per Account.** Every registration serializer (Farmer,
+Buyer, Mover Manager; V1 and V2) calls `phone_number_in_use()`
+([shared/registration.py](../shared/registration.py)), which rejects a number
+that an active (non-deleted) Account holds in any spelling: "This phone
+number is already used by another account." There is no database rule yet,
+because existing shared numbers must be sorted out first;
+`audit_data_integrity` lists them by Account id.
+
 ### Code request state machine
 
 Farmers use `FARMER_CODE_REQUESTS` ([farmers/workflows.py](../farmers/workflows.py)).
-Buyers and logistics use `ACCOUNT_CODE_REQUESTS` (kind `businesses`/`logistics`,
+Buyers and Mover Managers use `ACCOUNT_CODE_REQUESTS` (kind `businesses`/`movers`,
 [shared/code_workflows.py](../shared/code_workflows.py)).
 
 ```mermaid
@@ -339,7 +420,11 @@ stateDiagram-v2
 
 - **Codes:** 8 characters from `A–Z 2–9` (no I or O), stored with
   `make_password` in `USERS.verification_code`, along with a purpose and an
-  expiry 14 days after issue. They are single use.
+  expiry 14 days after issue. They are single use. The alphabet and length
+  live in [shared/verification_codes.py](../shared/verification_codes.py);
+  `normalize_code()` removes spaces and dashes and upper-cases a typed code
+  before it is checked, so lowercase or separated input works. Plain-text
+  codes from before the review workflow still need an exact match.
 - **Farmer purposes:** `verification` (makes the farmer verified) and `recovery`
   (`POST recover/` returns tokens for a verified farmer who lost access).
   Verification codes cannot be issued or redeemed while staff document requests
@@ -347,7 +432,10 @@ stateDiagram-v2
 - **`code-requests/`** always returns 202, whether or not anything matched, so it
   doesn't reveal which accounts exist.
 - **Redeeming:** `verify-code/` always returns 200 `{valid: bool}`. On success the
-  user and phone become verified and the request moves to `completed`.
+  user becomes verified, `mark_contacts_verified()` marks **all** its phone
+  numbers and email addresses verified, and the request moves to `completed`.
+  Every verification path (code, legacy code, Staff manual verify) uses that
+  helper.
 - **Manual verify:** staff can verify an account directly, with a reason. This is
   audited.
 - **Changing a farmer's phone** (`v2/me/phone/`) makes the account unverified
@@ -381,7 +469,7 @@ sequenceDiagram
 | Images | jpeg, png or webp, up to 5 MB |
 | Presigned PUT / upload token / presigned GET | 600 s / 3600 s / 300 s |
 | Upload token | `django.core.signing`, salt `farmers.r2.upload`. Carries the key, content type, size, doc type or purpose, and the user for images. |
-| Permanent keys | `farmers/<uid>/<doctype>/…`, `farmers/<uid>/requests/<rid>/…`, `farmers/<uid>/farms/<farm_id>/…`, `farmers/<uid>/crops/<crop_id>/[<stage>/]…`, `businesses/<uid>/documents/…`, `logistics/<uid>/documents/…`, `messages/<conv>/…` |
+| Permanent keys | `farmers/<uid>/<doctype>/…`, `farmers/<uid>/requests/<rid>/…`, `farmers/<uid>/farms/<farm_id>/…`, `farmers/<uid>/crops/<crop_id>/[<stage>/]…`, `businesses/<uid>/documents/…`, `logistics/<uid>/documents/…` (Mover documents; the folder keeps its old name because the purge finds files by that prefix), `messages/<conv>/…`, `deliveries/<order_id>/…` (arrival photos, [businesses/arrival_photos.py](../businesses/arrival_photos.py); the slot's purpose is `arrival:<order_id>` and the token must belong to the uploading user) |
 
 The database stores **object keys**, never URLs. Viewing always goes through a
 short-lived presigned GET, issued only after a permission check. Staff document
@@ -402,7 +490,8 @@ Every query is scoped to the caller's farms.
   growing, harvesting, packing; at most 10 per stage). **Stock belongs to the
   crop and is shared by all its listings.**
 - **Listing** (`MARKETPLACE_LISTINGS`): references a crop and a calendar, with a
-  price per kg, a markup and `is_active`.
+  price per kg, a markup, `is_active` and `farmer_delivers` ("Farmer
+  delivers": the Farmer carries delivered v3 Orders instead of a Mover).
   - `POST listings/` with `farm_id` + `crop_type_id` creates a crop, a calendar
     and a listing.
   - `POST listings/` with `crop_id` reuses the crop and copies its latest
@@ -413,22 +502,47 @@ Every query is scoped to the caller's farms.
   harvesting, plus packing duration, expected quantity, pickup address and
   delivery date. A PATCH is **copy-on-write**: if the calendar is shared with
   another listing or already has order items, it is cloned first.
+- **Crop Stage** ([farmers/crop_stages.py](../farmers/crop_stages.py)): the
+  stage the Farmer reports with `crop_stage` on the calendar endpoint
+  (`land_preparation` … `ready_for_delivery`, `delivered`, or `null`). It is
+  stored as `CROP_CALENDARS.calendar_status` (an enum ordering) and is never
+  worked out from dates; editing dates keeps it. The dashboard shows "Not
+  reported" when it is unset and "No calendar" when there is no calendar.
+  Reporting `ready_for_delivery` (or `delivered`) releases the Crop's waiting
+  Preorder Payouts after commit (`crop_is_ready`, `release_ready_preorders`).
+- **Preorders:** a calendar with an expected quantity and both harvesting
+  dates, on a Crop with no stock, lets the Listing take v3 Preorders (§10).
 - **Expenses and pricing:** `LISTING_OPERATING_EXPENSES` (tag, amount ≥ 0, date).
   `GET pricing/` suggests a price: total expenses ÷ expected quantity +
   `markup_per_kg`. The markup only feeds this suggestion; buyers are charged
   `listing_price_per_kg`. `CROP_OPERATING_EXPENSES` is the older per-crop table,
   which no API view uses.
-- **Orders (farmer view):** orders reserving the farmer's crops, with
+- **Orders (farmer view):** v1/v2 orders reserving the farmer's crops, with
   `delivery_status` (not_assigned, awaiting_trip, planned, in_transit,
-  completed).
+  completed); and v3 Orders on the Farmer's Listings, which the Farmer
+  accepts or declines, and marks Picked Up / Arrived when they carry it
+  themselves or the Buyer collects it
+  ([farmers/orders_v3.py](../farmers/orders_v3.py)).
+- **Payout number:** one GCash number per Farmer (and per Mover Manager) in
+  `PAYOUT_ACCOUNTS` ([shared/payout_numbers.py](../shared/payout_numbers.py)).
+  The first one takes effect at once and releases Payouts held for want of a
+  number; a change is a `PAYOUT_NUMBER_CHANGES` row that Staff approve or
+  reject (at most one pending per Account, enforced by the database), and
+  Payouts keep going to the current number until then.
 - **No delete endpoints** for farms, crops or listings. Soft-delete columns exist
   and every query respects them.
 
 ## 10. Buyer domain: marketplace and orders
 
-Code: [businesses/commerce.py](../businesses/commerce.py).
+Code: [businesses/commerce.py](../businesses/commerce.py) (v1/v2) and
+[businesses/order_flow.py](../businesses/order_flow.py),
+[businesses/orders_v3.py](../businesses/orders_v3.py),
+[businesses/delivery_fees.py](../businesses/delivery_fees.py),
+[businesses/completion.py](../businesses/completion.py),
+[businesses/cancellation.py](../businesses/cancellation.py) and
+[payments/](../payments/) (v3).
 
-A listing is visible to buyers when all of these hold:
+A listing is visible to buyers in the v1 `listings/` feed when all of these hold:
 
 - it is active;
 - its crop and farm are not deleted;
@@ -452,10 +566,10 @@ Everything below runs in one transaction.
      unless `confirm_repeat=true`.
 2. Lock the listing, then the crop (`select_for_update`). Check stock and expiry.
 3. Quote: `quantity × listing_price_per_kg`, rounded half-up to 0.01.
-4. Optional delivery company. The company must be verified, the buyer needs a
-   business address and the calendar needs a pickup address.
+4. Optional Mover (`delivery_company_id`). Its Mover Manager must be verified,
+   the buyer needs a business address and the calendar needs a pickup address.
 5. Write `ORDERS`, `ORDER_ITEMS` and an `OrderReservation` (`reserved`), and
-   reduce the crop stock. Write a `DeliveryAssignment` if a company was chosen.
+   reduce the crop stock. Write a `DeliveryAssignment` if a Mover was chosen.
    V2 also writes an `OrderRequest`.
 
 ### Reservation states
@@ -464,7 +578,7 @@ Everything below runs in one transaction.
 stateDiagram-v2
     [*] --> reserved: order placed (stock reduced)
     reserved --> cancelled: buyer cancels, only while not on a trip (stock restored)
-    reserved --> delivered: logistics completes the trip
+    reserved --> delivered: the Mover completes the trip
 ```
 
 `ORDERS.order_status` is **not** maintained by these flows; the reservation
@@ -472,29 +586,346 @@ status is the source of truth. The buyer web portal saves a pending order in
 `sessionStorage`, so an order with an unknown outcome can be retried with the
 same idempotency key.
 
-## 11. Logistics domain
+### v3 Orders: the Order lifecycle
 
-Code: [logistics/operations.py](../logistics/operations.py). Every query is
-scoped to the manager's `LogisticsCompany`.
+v3 is a separate flow on new endpoints (`/api/businesses/v3/…`,
+`/api/farmers/v3/orders/…`, and the Mover's `open-deliveries/` and `v3/…`).
+v1/v2 are untouched, and v3 Orders never appear in their lists. A v3 Order
+reuses one `ORDERS` row and one `ORDER_ITEMS` row (at the Agreed Price), and
+keeps its terms in **`ORDER_TERMS`** (`OrderTerms`, one-to-one with the
+Order): Listing, Crop, Farmer, quantity, Agreed Price, Order Status, Pickup
+Date, `stock_held`, `is_preorder`, `fulfilment`, `distance_km`,
+`delivery_fee`, `decline_reason`, the progress timestamps (`picked_up_at`,
+`arrived_at`, `completed_at`), `arrival_photo_key`, `problem_reported_at` /
+`problem_note`, and `unclaimed_alerted_at` / `unclaimed_offered_at`. Every
+status change is written to **`ORDER_STATUS_CHANGES`** with who made it
+(`buyer`, `farmer`, `mover`, `staff` or `system`) and an optional note.
+
+The Order data both sides see (`terms_data` in `order_flow.py`) includes
+`mover` (name and Manager user id while a Mover holds the Delivery, so the
+portals can offer "Message Mover"; one extra query per Mover-carried Order).
+The Buyer's adds `payment` and `unclaimed_choice_open` (the Pickup Date
+choice of ticket 23 is open).
+
+```mermaid
+stateDiagram-v2
+    [*] --> proposed: Buyer proposes (no stock held)
+    proposed --> accepted: Farmer accepts, sets Pickup Date (stock held, fee fixed)
+    proposed --> declined: Farmer declines (reason)
+    proposed --> withdrawn: Buyer withdraws
+    accepted --> withdrawn: Buyer withdraws (stock released)
+    accepted --> lapsed: unpaid 24 h after acceptance (stock released)
+    accepted --> paid: gateway confirms the Payment (Farmer Payout sent)
+    paid --> picked_up: Mover or Farmer collects at the Farm
+    picked_up --> arrived: delivered, with a photo
+    picked_up --> completed: Buyer Pickup collected (same request)
+    arrived --> completed: Buyer confirms, 24 h without a report, or Staff
+    paid --> cancelled: Staff, or Buyer refund when unclaimed
+    picked_up --> cancelled: Staff
+    arrived --> cancelled: Staff (e.g. a reported problem)
+```
+
+Declined, Withdrawn, Lapsed, Completed and Cancelled are final.
+
+**One module changes status.** Every transition goes through
+[businesses/order_flow.py](../businesses/order_flow.py): `propose`, `accept`,
+`decline`, `withdraw`, `lapse_due_orders`, `mark_paid`, `mark_picked_up`,
+`mark_arrived` and `record()`, which
+[businesses/completion.py](../businesses/completion.py) and
+[businesses/cancellation.py](../businesses/cancellation.py) use for Completed
+and Cancelled. Each runs in a transaction that locks the `ORDER_TERMS` row
+(`locked_terms`, `SELECT … FOR UPDATE`), and the Crop row when stock changes,
+so concurrent requests cannot hold or release the same stock twice. Every
+function records the change in `ORDER_STATUS_CHANGES` and notifies the other
+parties. `propose` is atomic too and locks the Buyer's `USERS` row first. The
+views (`businesses/orders_v3.py`, `farmers/orders_v3.py`,
+`movers/open_deliveries.py`, `movers/trips_v3.py`, `payments/views.py`) only
+validate input and turn `OrderFlowError` into a response (409 by default; 400
+for bad input; 404 for not found; `{"field": [msg]}` when the error names a
+field).
+
+- **Propose:** answers a known idempotency key first, then checks stock (or
+  Preorder room), quotes the Delivery Fee, writes the rows and notifies the
+  Farmer (`order.proposed`). `idempotency_key` (per Buyer, in
+  `businesses_orderrequest`, shared with v2) makes retries safe: the same key
+  and payload fingerprint returns the first Order, even after the Listing
+  closed; a different payload gives 409.
+- **Accept:** Pickup Date not in the past; Proposed only; holds the stock
+  (409 if it is gone), or for a Preorder checks the 80% cap and the harvesting
+  window under a lock on the Crop; re-prices the Delivery Fee from the current
+  Rate Card with the stored distance and fixes it; notifies the Buyer to pay
+  within 24 hours (`order.accepted`).
+- **Decline / withdraw:** Decline is Proposed only. Withdraw is Proposed or
+  Accepted and releases held stock. Each notifies the other party.
+- **Lapse:** `lapse_due_orders()` lapses every Accepted Order not paid within
+  `PAYMENT_WINDOW` (24 hours) of acceptance, releases its stock and notifies
+  both sides (`order.lapsed`, recorded as `system`). Each Order is handled in
+  its own transaction and locked with `SKIP LOCKED` and re-checked, so two runs
+  at once never release stock twice. `python manage.py process_order_deadlines`
+  runs it and must be scheduled **every 15 minutes**.
+
+**Preorders.** `is_preorder_listing()` is true when the Crop has no stock but
+the calendar has `expected_quantity_kg` > 0 and both harvesting dates.
+`orderable_listings()` (the v3 feed) includes these; the v1 feed does not.
+Accepted Preorders on one Crop may take at most 80% (`PREORDER_CAP`) of the
+expected quantity, checked at proposal and again at acceptance. The Pickup
+Date must fall within the harvesting window. No stock is taken for a Preorder.
+When the harvest comes in, the Farmer enters the stock left after Preorders;
+nothing subtracts Preorders automatically yet.
+
+**Who carries the Order** (`fulfilment`, fixed at proposal): `buyer_pickup`
+when the Buyer chooses Buyer Pickup; `farmer_delivers` when the Listing's
+`farmer_delivers` is set and the Buyer chooses delivery; otherwise `mover`.
+
+**Delivery Fee** ([businesses/delivery_fees.py](../businesses/delivery_fees.py),
+ADR 0004):
+
+- Fee = `base_fee + per_km_rate × distance_km`, rounded half-up to 0.01, using
+  the smallest `RATE_CARD_BANDS` row whose `max_weight_kg` fits the quantity.
+  An Order heavier than the largest band gets 400 ("… cannot be delivered;
+  choose Buyer Pickup instead.").
+- Distance runs from the Farm's map pin (the calendar's pickup address, else
+  the Farm's address) to the map pin of the Buyer's first non-deleted Business
+  with an address.
+- Buyer Pickup has no fee and makes no distance lookup.
+- The quote at proposal is stored on `ORDER_TERMS`; acceptance re-prices from
+  the current Rate Card with the stored distance and then the fee never
+  changes. `ORDERS.total_payment` = produce at the Agreed Price + fee.
+- `GET v3/listings/<id>/quote/` returns the same numbers before proposing.
+
+**Road distance** ([shared/routing.py](../shared/routing.py), ADR 0003):
+`road_distance_km(origin, destination)` posts the two `"lat, lng"` pins to
+OpenRouteService (driving-car, 10 s timeout) and returns km to 2 decimals. The
+result is cached for **7 days** per pair of pins in the shared cache. It never
+guesses: a missing key, an unreachable service, a bad or missing pin or no
+route raises `RoutingError`. The fee code turns "not configured" and
+"unavailable" into 503 and the rest into 400. Wherever a distance is shown,
+`route_attribution` carries "© OpenStreetMap contributors", as the licence
+requires.
+
+**Rate Card** (`RATE_CARD_BANDS`, `RateCardBand`): maximum weight (unique),
+base fee and per-km rate. Migration `businesses.0013` seeds the ADR 0004
+starting rates only when the table is empty (≤20 kg ₱49 + ₱6/km; ≤300 kg
+₱115 + ₱20/km; ≤600 kg ₱200 + ₱20/km; ≤1000 kg ₱280 + ₱20/km; ≤5000 kg
+₱1600 + ₱36/km). Staff edit it on the dashboard (§13).
+
+### Payments (ADR 0002)
+
+Farm to Home collects one **Payment** per Order (produce at the Agreed Price
+plus the Delivery Fee) and splits it into **Payouts**. The
+[payments/](../payments/) app is the payment layer:
+
+- **Only [payments/xendit.py](../payments/xendit.py) knows Xendit** (URLs,
+  field names, webhook formats). Everything else calls
+  `payments.gateway.get_gateway()` and the payments services. Changing gateway
+  means replacing that one module.
+- **Live-mode gate:** `get_gateway()` raises `PaymentsUnavailable` (503 on
+  `pay/`; Payouts and refunds just stay pending) when `XENDIT_SECRET_KEY` is
+  unset, or when it is not a test key (`xnd_development_…`) and
+  `PAYMENTS_LIVE_MODE` is off. Real money waits for the legal opinion
+  (ticket 16).
+- **Charges:** `POST /ewallets/charges` (`channel_code: PH_GCASH`,
+  `ONE_TIME_PAYMENT`, Basic auth with the secret key, our reference as the
+  `Idempotency-key`). Payouts use the **Payouts API v2** (`POST /v2/payouts`)
+  and refunds `POST /ewallets/charges/{id}/refunds`. ⚠ None of these has been
+  called against Xendit: check the field names, the webhook events, and
+  whether GCash allows partial refunds, in the sandbox before go-live.
+
+**Starting a Payment** (`payments/service.start_payment`, `pay/`): in one
+transaction, lock the Order, refuse it unless it is Accepted and inside its 24
+hours (`check_payable`), return a still-pending Payment as is (no second
+charge), retire a pending one that never reached the gateway, and create a
+`PAYMENTS` row with reference `fth-order-<id>-<random>`. The gateway is called
+**after** the transaction, so no row stays locked on the network. A gateway
+error marks the Payment failed (502); the Buyer can try again. The database
+allows at most one pending-or-succeeded Payment per Order
+(`uq_one_live_payment_per_order`).
+
+**The webhook** (`POST /api/payments/xendit/webhook/`, `payments/views.py`)
+believes only requests whose `x-callback-token` equals
+`XENDIT_CALLBACK_TOKEN` (constant-time compare). It is dispatched as a refund,
+charge or Payout event. Each handler first finds what the event is about; an
+event about something unknown is answered `409` and **not remembered**, so
+Xendit's retry is applied (a refund confirmation can beat our own save of the
+refund id). Otherwise the event is stored in `PAYMENT_GATEWAY_EVENTS` (unique
+per gateway and `webhook-id`, `payments/events.py`) **in the same transaction
+that applies it**: a repeat is a no-op, and if applying it fails nothing is
+remembered and the retry is processed.
+
+- **Charge succeeded:** lock the Order, then the Payment; check the Xendit
+  charge id, amount and currency; `order_flow.mark_paid` makes the Order
+  **Paid exactly once** (recorded by `system`, `order.paid` to Buyer and
+  Farmer) and schedules the Farmer's Payout in the same transaction. Money for
+  an Order that already lapsed or was withdrawn leaves the Order alone and
+  flags the Payment `needs_refund` for Staff. Lapsing only touches Accepted
+  Orders, so it never undoes a Payment.
+- **Charge failed:** the Payment fails and the Order stays Accepted.
+
+### Payouts, refunds and amounts owed
+
+Three pipelines share one pattern: a row is written inside the business
+transaction, and the gateway is called only **after commit**
+(`transaction.on_commit`). Each attempt gets its own reference, which is also
+the gateway's idempotency key, so resending an interrupted attempt can never
+pay twice. `process_order_deadlines` sends anything left pending and resends
+attempts stuck in `sending` for 10 minutes or more with the same reference.
+
+**Payouts** ([payments/payouts.py](../payments/payouts.py), `PAYOUTS`, one
+per Order and kind, enforced by the database):
+
+```
+waiting (Preorder, until the Crop is Ready for Delivery)
+no_number (recipient has no Payout number; notified once, by email too)
+pending -> sending -> sent -> succeeded ("Paid out")
+                   \-> failed (Staff retry: a new attempt, a new reference)
+cancelled (the Order was cancelled before it went out)
+```
+
+- **`farmer`** (quantity × Agreed Price) is created when the Order becomes
+  Paid; a Preorder's waits until the Farmer reports the Crop Ready for
+  Delivery.
+- **`delivery_fee`** is created when the Order becomes Completed and goes to
+  whoever carried it: the Mover Manager's Account, or the Farmer for
+  Farmer-delivered Orders. A zero fee (Buyer Pickup) pays nothing.
+- References are `fth-payout-<id>-<attempt>`. The recipient's current Payout
+  number is copied onto each attempt. A `payout.*` webhook moves `sending` or
+  `sent` to `succeeded` (`payout.sent` to the recipient) or `failed`.
+- **Deductions:** before a Payout's first attempt, the recipient's outstanding
+  `OWED_AMOUNTS` (oldest first) are taken out of it; `deducted` records how
+  much and the description says so. A Payout used up entirely is marked Paid
+  out without calling the gateway.
+
+**Refunds** ([payments/refunds.py](../payments/refunds.py), `REFUNDS`):
+`pending → sending → sent → succeeded`, or `failed` (Staff retry). References
+are `fth-refund-<id>-<attempt>`. `request_refund` locks the Payment and never
+refunds more than is left of it after earlier (non-failed) refunds. A refund
+webhook (`ewallet.refund…` or an `ewr_` id) is matched by Xendit's refund id;
+success sends `refund.sent` (also by email).
+
+**Amounts owed** (`OWED_AMOUNTS`): what a Farmer must give back for an Order
+cancelled after their Payout went out. They come out of the Farmer's next
+Payouts. If a Farmer Payout that was in flight when its Order was cancelled
+then fails, it is marked cancelled and taken off what the Farmer owes, since
+they never received it.
+
+### Delivery, completion and cancellation
+
+- **Who carries it:** `farmer_delivers` Orders are marked Picked Up and Arrived
+  by the Farmer; `mover` Orders become Open Deliveries once Paid and are
+  marked by the Mover that chose them (§11); a Buyer Pickup is completed by
+  the Farmer's `picked-up/` call. **Arrived needs a photo**
+  ([businesses/arrival_photos.py](../businesses/arrival_photos.py), §8),
+  viewable by the Buyer, the Farmer and the carrier through short-lived links.
+- **Completion** ([businesses/completion.py](../businesses/completion.py)):
+  the Buyer confirms an Arrived Order within 24 hours (`CONFIRM_WINDOW`) or
+  reports a problem with a note. A report keeps the Order Arrived, stops the
+  clock and sends it to Staff, who complete it (audited
+  `ORDER_COMPLETED_BY_STAFF`, recorded with role `staff` and no user, since
+  Staff are not marketplace users) or cancel it. Silence completes it after
+  24 hours (`complete_due_arrivals`, SKIP LOCKED, role `system`). Completion
+  notifies Buyer, Farmer and carrier and schedules the Delivery Fee Payout.
+- **Cancellation** ([businesses/cancellation.py](../businesses/cancellation.py)):
+  only Paid, Picked Up or Arrived Orders, by Staff on Marketplace Orders, or
+  by the Buyer choosing a refund for an unclaimed Delivery (§11). The rules:
+  - **The Farmer can't supply** (and "no Mover came"): full refund. A Farmer
+    Payout already `sending`, `sent` or `succeeded` becomes an amount owed
+    (plus anything it had deducted); one not yet sent is cancelled.
+  - **The Buyer changed their mind:** only the Delivery Fee is refunded, and
+    only while the Order is still Paid. The Farmer keeps their Payout.
+  - Either way: stock held is returned if cancelled while Paid; a Mover's
+    Delivery is released and leaves its Trip; Buyer, Farmer and Mover get
+    `order.cancelled`; Staff cancellations are audited as
+    `ORDER_CANCELLED_BY_STAFF` (who asked, refund amount, reason).
+
+### Lock order
+
+To avoid deadlocks, code that changes an Order locks rows in one order:
+**the `ORDER_TERMS` row first**, then the `PAYMENTS` row, the `DELIVERIES` row,
+and the `DELIVERY_TRIPS` row (`advance_trip`). Starting a Payment and the
+charge webhook both lock the Order, then the Payment. Creating a Trip locks
+the Driver, then the Vehicle, then the Deliveries, and does not lock Orders.
+The scheduled sweeps lock one Order per transaction with `SKIP LOCKED`.
+
+## 11. Mover domain
+
+Code: [movers/operations.py](../movers/operations.py) (vehicles, Drivers,
+v1/v2 deliveries and Trips), [movers/open_deliveries.py](../movers/open_deliveries.py),
+[movers/trips_v3.py](../movers/trips_v3.py),
+[movers/trip_progress.py](../movers/trip_progress.py) and
+[movers/releases.py](../movers/releases.py) (v3). Every query is scoped to
+the Mover Manager's `Mover` (table `MOVERS`).
 
 - **Vehicles:** CRUD with soft delete. A vehicle cannot be edited or deleted
   while it has a planned or in-transit trip.
-- **Deliveries:** the company's `DeliveryAssignment`s whose reservation is
-  `reserved` or `delivered`.
-- **Trips:** `POST trips/` takes a vehicle and 1–100 order IDs. It locks the
-  vehicle and the assignments, then checks:
-  - the vehicle has no active trip;
-  - every order is reserved, belongs to this company and is not already on a
-    trip;
-  - the total kg fits the vehicle's **weight** capacity (volume is not checked).
+- **Drivers** (`DRIVERS`, ticket 08): records the Mover Manager keeps (name,
+  phone, licence number stored upper-case and unique among the Mover's current
+  Drivers, optional expiry). They are not Accounts. Soft delete, refused while
+  the Driver is on a Trip in progress.
+- **Carrier and no double-booking:** every Trip (v1 and v3) has a Driver and a
+  Vehicle. `lock_carrier` locks the Driver, then the Vehicle, and refuses
+  either if it is already on a Planned or In-transit Trip (409). The partial
+  unique index `uq_driver_one_trip_in_progress` backs this up for Drivers.
+  `DELIVERY_TRIPS.planned_by` is the Mover Manager (this column was the old
+  `driver_id`); `driver_id` now points to `DRIVERS` and is NULL on older
+  Trips.
 
-  It then creates a `DELIVERY_TRIPS` row with the weight utilisation %, and
+**v1/v2 (unchanged apart from the Driver):**
+
+- **Deliveries:** the Mover's `DeliveryAssignment`s (v1/v2 orders) whose
+  reservation is `reserved` or `delivered`.
+- **Trips:** `POST trips/` takes a Driver, a vehicle and 1–100 order IDs. It
+  locks the Carrier and the assignments, then checks that every order is
+  reserved, assigned to this Mover and not already on a trip, and that the
+  total kg fits the vehicle's **weight** capacity (volume is not checked). It
+  creates a `DELIVERY_TRIPS` row with the weight utilisation % and
   `TRIP_MANIFESTS` rows with drop-off sequence numbers.
-- **Trip status:** `1 planned → 2 in_transit → 3 completed`, and no other
-  transitions. On completion, every reservation on the trip becomes `delivered`.
+- **Trip status:** `1 planned → 2 in_transit → 3 completed` by hand
+  (`PATCH trips/<id>/`, which finds only Trips with v1 assignments). On
+  completion every reservation on the trip becomes `delivered`.
+
+**v3: Open Deliveries and Trips:**
+
+- **Open Delivery** (`open_deliveries()`): a Paid v3 Order with
+  `fulfilment = mover`, not deleted, with no active `DELIVERIES` row. Movers
+  see the Pickup Date, crop, weight, distance and Delivery Fee, but only the
+  **area** (barangay, city, province) of each end until they choose it.
+- **Choosing** (`claim`): lock the Order, check it is still open, then insert
+  a `DELIVERIES` row (`movers.Delivery`: order, mover, `claimed_by`,
+  `claimed_at`, `released_at`, `trip`). The partial unique constraint
+  `uq_one_active_delivery_per_order` (one row with `released_at IS NULL` per
+  Order) makes sure only one Mover wins; the loser gets 409. Buyer and Farmer
+  get `delivery.claimed`.
+- **v3 Trips** (`POST v3/trips/`, `TripsV3View`): the Mover's own chosen,
+  unreleased, Paid Deliveries that are on no Trip yet, from any Farms to any
+  Buyers, on one Carrier, within the Vehicle's **weight cap only** (Orders
+  carry no volume). Links each Delivery to the Trip and writes manifests.
+  `trip_data` shows `flow: "v3"`.
+- **Progress** ([movers/trip_progress.py](../movers/trip_progress.py)): each
+  Delivery is marked Picked Up (it must be on a Trip) and Arrived (with a
+  photo) on its own, through `order_flow`. In the same transaction
+  `advance_trip` locks the Trip and sets it **In transit** at the first
+  pickup and **Completed** once every Delivery still on it is Arrived or
+  Completed, which frees the Carrier. `leave_trip` takes a Delivery off its
+  Trip (release, cancellation); a Planned Trip left empty is deleted.
+- **Releases and Strikes** ([movers/releases.py](../movers/releases.py)): a
+  Mover may release a Delivery while it is still Paid. It becomes an Open
+  Delivery again, leaves its Trip, and Buyer and Farmer get
+  `delivery.released`. Releasing less than 24 hours before the start of the
+  Pickup Date (midnight in `TIME_ZONE`, which is UTC) records a **Strike**
+  (`STRIKES`, reason `late_release`). Staff record `no_show` Strikes from the
+  dashboard, which also reopens the Delivery (audited
+  `MOVER_NO_SHOW_STRIKE`).
+- **Unclaimed Deliveries:** an Open Delivery counts as open from its Payment
+  or its last release (`with_open_since`). After **48 hours** it is listed on
+  Marketplace Orders and `alert_unclaimed` emails `STAFF_ALERT_EMAILS` once
+  (again only after a later release). On the **Pickup Date**,
+  `offer_unclaimed_choice` sends the Buyer `delivery.unclaimed` once; the
+  Buyer answers `unclaimed-choice/`: `buyer_pickup` turns the Order into a
+  Buyer Pickup with the Delivery Fee set to 0 and refunded, `refund` cancels
+  it with a full refund (§10, "Farmer can't supply" rules). Either is refused
+  once a Mover has chosen it.
 - `VEHICLE_STATUS_HISTORY` exists in the schema but nothing writes to it.
-  Routing, partial delivery and drivers other than the manager are not
-  implemented.
+  Routing and partial delivery are not implemented.
 
 ## 12. Messaging and notifications
 
@@ -552,20 +983,36 @@ sequenceDiagram
   commit, for every class in `settings.NOTIFICATION_CHANNELS` (env
   `NOTIFICATION_CHANNELS`, comma-separated dotted paths; default
   `shared.notifications.EmailChannel`).
-- **Email** is sent only for events marked `email=True` (review decisions and
-  farmer document requests), to the user's active `EMAIL_ADDRESSES` rows, or
-  for logistics managers without one, the company `contact_email`.
+- **Email** is sent only for events marked `email=True` (review decisions,
+  farmer document requests, Payout number requests and decisions, a Payout
+  waiting for a number, and refunds), to the user's active `EMAIL_ADDRESSES`
+  rows, or for Mover Managers without one, the Mover's `contact_email`.
 - **SMS / push:** write a class with `send(notification, email)` (copy
   `LogChannel`) and add it to `NOTIFICATION_CHANNELS`. Nothing else changes.
 
 | Kind | Sent to | When | Email |
 |---|---|---|---|
-| `account.approved` / `account.rejected` | Applicant | Staff review of a farmer, buyer or logistics code request | yes |
+| `account.approved` / `account.rejected` | Applicant | Staff review of a Farmer, Buyer or Mover Manager code request | yes |
 | `account.verified` | The user | Code verified, or staff manual verification | no |
 | `documents.requested` | Farmer | Staff request more documents | yes |
 | `order.placed` | Farmer | Buyer reserves stock (V1 and V2) | no |
-| `delivery.assigned` | Logistics manager | An order names their company | no |
-| `order.cancelled` | Farmer and assigned company | Buyer cancels | no |
+| `delivery.assigned` | Mover Manager | A v1/v2 order names their Mover | no |
+| `order.cancelled` | Farmer and the assigned Mover's Manager (v1/v2); Buyer, Farmer and any Mover holding the Delivery (v3) | Buyer cancels a v1/v2 order; Staff cancel a v3 Order, or the Buyer takes a refund for an unclaimed Delivery | no |
+| `order.proposed` | Farmer | Buyer proposes a v3 Order | no |
+| `order.accepted` | Buyer | Farmer accepts (pay within 24 hours) | no |
+| `order.declined` | Buyer | Farmer declines, with the reason | no |
+| `order.withdrawn` | Farmer | Buyer withdraws | no |
+| `order.lapsed` | Buyer and Farmer | Accepted Order unpaid for 24 hours | no |
+| `order.paid` | Buyer and Farmer | The gateway confirms the Payment | no |
+| `order.picked_up` / `order.arrived` | Buyer | Marked Picked Up / Arrived (confirm or report within 24 hours) | no |
+| `order.problem` | Farmer and the Mover who carried it | Buyer reports a problem | no |
+| `order.completed` | Buyer, Farmer and the Mover who carried it | Order Completed | no |
+| `delivery.claimed` / `delivery.released` | Buyer and Farmer | A Mover chooses / releases an Open Delivery (or Staff record a no-show) | no |
+| `delivery.unclaimed` | Buyer and Farmer | No Mover by the Pickup Date; and when the Buyer switches to Buyer Pickup | no |
+| `refund.sent` | Buyer | A refund succeeded | yes |
+| `payout.needs_number` | Payout recipient | A Payout waits for a Payout number | yes |
+| `payout.sent` | Payout recipient | A Payout succeeded | no |
+| `payout_number.requested` / `.approved` / `.rejected` | Farmer or Mover Manager | Payout number change requested or reviewed | yes |
 | `trip.planned` / `trip.in_transit` / `trip.completed` | Buyer and farmer of each order on the trip | Trip created or its status changes | no |
 | `message.received` | Recipient | New message; at most one unread per conversation | no |
 
@@ -583,7 +1030,13 @@ The three web dashboards include the shared widget
 ([shared/templates/shared/notifications.html](../shared/templates/shared/notifications.html),
 [shared/static/shared/notifications.js](../shared/static/shared/notifications.js)):
 a Notifications view, an unread badge that refreshes every minute, and
-click-through to the related view (`data-routes`).
+click-through to the related view (`data-routes`; a full kind such as
+`delivery.assigned` wins over its prefix `delivery`). The v3 `order.*`,
+`delivery.claimed/released/unclaimed` and `refund.sent` kinds carry
+`{"order_id": n, "version": 3}` in `data`. Order and Delivery notifications open
+Orders (Buyer and Farmer) or My deliveries (Mover; v1 `delivery.assigned` and
+`order.placed` open Deliveries). `payout_number.*` notifications open Profile;
+`payout.*` open Home (Farmer) or Profile (Mover).
 
 ## 13. Staff dashboard
 
@@ -593,7 +1046,15 @@ and CSRF on POSTs.
 ### Permissions
 
 [dashboard/permissions.py](../dashboard/permissions.py) defines the policy. The
-permission codenames are declared on `FarmerCodeRequest`.
+permission codenames are declared on `FarmerCodeRequest`, except four that
+no group includes, declared on the models they guard:
+
+| Permission | Declared on (migration) | Page |
+|---|---|---|
+| `businesses.manage_rate_card` | `RateCardBand` (`businesses.0012`) | Rate Card |
+| `api.review_payout_number_changes` | `PayoutNumberChange` (`api.0023`) | Payout Numbers |
+| `payments.manage_payouts` | `Payout` (`payments.0002`) | Payouts |
+| `businesses.manage_orders` | `OrderTerms` (`businesses.0015`) | Marketplace Orders |
 
 | Group (migration 0005/0007) | Permissions |
 |---|---|
@@ -606,8 +1067,10 @@ permission codenames are declared on `FarmerCodeRequest`.
 
 ### Pages
 
-- Records lists for farmers, bulk buyers and logistics, with filters for
-  location, crop, size, body type, capacity and dates. Lists are paged.
+- Records lists for Farmers, Bulk Buyers and Movers (`/dashboard/movers/`,
+  was `/dashboard/logistics/`), with filters for location, crop, size, body
+  type, capacity and dates. Lists are paged. A Crop's stage is the one the
+  Farmer reported ("Not reported" / "No calendar" otherwise).
 - Farmer detail: information and farms tabs, document requests, manual verify,
   delete.
 - Unified verification queue: farmer and account requests together, paged at
@@ -617,7 +1080,42 @@ permission codenames are declared on `FarmerCodeRequest`.
 - Reports, audit logs, and message reports (viewing a report or image is
   audited).
 - Status edits ([dashboard/workflows.py](../dashboard/workflows.py)):
-  `BulkBuyer.is_verified` (0/1/2) and `Vehicle.current_health_status` (0–3).
+  `Vehicle.current_health_status` (0–3) only. A Business's status is its
+  owner Account's Verified / Pending / Rejected state, shown read-only;
+  posting a status for a Business returns 403.
+- **Rate Card** (`/dashboard/rate-card/`, [dashboard/rate_card.py](../dashboard/rate_card.py),
+  permission `businesses.manage_rate_card`): edit, add and delete bands in one
+  form. It rejects negative fees, non-numbers, duplicate weights, weights of
+  1,000,000 kg or more and an empty card, and can swap two bands' weights in
+  one save. Each change is audited as `RATE_CARD_BAND_UPDATED`, `_CREATED` or
+  `_DELETED` with old and new values. Changes apply to new quotes and to
+  Orders not yet accepted.
+- **Payout Numbers** (`/dashboard/payout-numbers/`,
+  [dashboard/payout_numbers.py](../dashboard/payout_numbers.py)): pending
+  Payout number changes and the last 50 decisions. Approve, or reject with a
+  reason; audited as `PAYOUT_NUMBER_APPROVED` / `PAYOUT_NUMBER_REJECTED` and
+  the Account is notified.
+- **Payouts** (`/dashboard/payouts/`, [dashboard/payouts.py](../dashboard/payouts.py)):
+  failed Payouts (with **Retry**, audited `PAYOUT_RETRIED`) and Payouts with no
+  number, Payments to refund (linking to Marketplace Orders), Preorder Payouts
+  waiting for the harvest, Payouts being sent, the 50 latest paid out.
+- **Marketplace Orders** (`/dashboard/marketplace-orders/`,
+  [dashboard/marketplace_orders.py](../dashboard/marketplace_orders.py)):
+  reported problems with the Buyer's note and arrival photo (**Complete
+  order**); **Cancel an Order** (Order #, who asked, reason); refunds (failed
+  ones with **Retry**, audited `REFUND_RETRIED`; late Payments with **Refund in
+  full**; the 50 latest); amounts owed and their total; Open Deliveries
+  unclaimed for 48 hours; Mover Strikes (per-Mover count, the 50 latest) and
+  **Record a no-show**.
+- **All Marketplace Orders** (`/dashboard/marketplace-orders/all/`) and **one
+  Order** (`/dashboard/marketplace-orders/<id>/`,
+  [dashboard/marketplace_order_views.py](../dashboard/marketplace_order_views.py)):
+  every v3 Order with search (Order #, Buyer or Farmer username) and filters
+  (status or status group, who carries it, problem reported), 50 a page. The
+  Order page shows the terms, history (with who), Mover claims, Strikes,
+  Payments, Payouts, Refunds, amounts owed and the arrival photo, and offers
+  only the Staff actions open for its status (complete, no-show, cancel, retry
+  a failed refund) through the Marketplace Orders handler. Same permission.
 - Delete user: **hard-deletes** the `USERS` row after writing an audit snapshot.
 
 ## 14. Web portals
@@ -626,17 +1124,25 @@ These are browser test clients built on the same JSON API the mobile app uses.
 
 | Portal | Pages | Notes |
 |---|---|---|
-| Farmer (`/users/frontend_access/farmers/`) | `""` (V2 registration), `login/`, `dashboard/` (home, farms, messages, profile), `address-check/` (POST), `map/…` (public tiles, glyphs, assets, lookup) | [farmers/static/farmers/](../farmers/static/farmers/). Tokens are stored under `fth_access` and `fth_refresh`. |
-| Buyer (`/users/frontend_access/businesses/`) | `""` (V2 registration), `login/` (login, verify, request code, reapply), `dashboard/` (marketplace, orders, messages, profile) | [businesses/static/businesses/](../businesses/static/businesses/). Tokens are stored under `fth_buyer_access` and `fth_buyer_refresh`. |
-| Logistics (`/users/frontend_access/logistics/`) | `""` (V2 registration with company, first vehicle and 7 documents), `login/` (login, verify, request code, reapply), `dashboard/` (deliveries with trip planning, trips with start/complete, vehicles add/remove, messages, profile) | [logistics/static/logistics/](../logistics/static/logistics/), pages in [logistics/web_views.py](../logistics/web_views.py) (they embed the body-type list). Reuses the buyer `portal.js` and `login.js`, configured by `data-api`/`data-storage`/`data-home` on `<body>`. Tokens are stored under `fth_logistics_access` and `fth_logistics_refresh`. |
+| Farmer (`/users/frontend_access/farmers/`) | `""` (V2 registration), `login/`, `dashboard/` (home with earnings, active sales and Payouts; farms, where each crop says whether the Farmer delivers, with a toggle; **Orders** (v3) with filters, Accept (Pickup Date; a Preorder's is limited to the harvest window), Decline (reason), Picked up, Arrived (take photo), Buyer collected, arrival photo and messaging; messages; profile with the Payout number panel), `address-check/` (POST), `map/…` (public tiles, glyphs, assets, lookup) | [farmers/static/farmers/](../farmers/static/farmers/); the Orders page and Home money are in `orders_web.js`. Tokens are stored under `fth_access` and `fth_refresh`. |
+| Buyer (`/users/frontend_access/businesses/`) | `""` (V2 registration), `login/` (login, verify, request code, reapply), `dashboard/` (**Marketplace** from `v3/listings/`, with Preorders and a Propose dialog: quantity, Agreed Price, delivery or Buyer Pickup, and a live quote; **Orders** (v3) with filters, Pay with GCash, Withdraw, Arrival photo, Confirm, Report a problem, the unclaimed-Delivery choice and messaging, plus earlier v1/v2 reservations; messages; profile) | [businesses/static/businesses/](../businesses/static/businesses/). Tokens are stored under `fth_buyer_access` and `fth_buyer_refresh`. A proposal's idempotency key is kept in `sessionStorage` until the outcome is known (Retry pending proposal). The web portal no longer places v1/v2 reservations; those endpoints stay for the mobile apps. The gateway returns Buyers here with `?payment=…&order=…`, which shows a message and opens Orders. |
+| Mover (`/users/frontend_access/movers/`; the old `…/logistics/…` paths redirect here with 301) | `""` (V2 registration with Mover, first vehicle and 7 documents), `login/` (sign in, verify, request code, reapply), `dashboard/` (**Open deliveries** with Choose; **My deliveries** with "Put deliveries on a trip", Picked up, Arrived (take photo), View photo, Give back (warns about a Strike) and messaging; v1 deliveries with trip planning; trips (start/complete for v1 Trips only); vehicles; **Drivers**; messages; profile with Payouts, the Payout number panel and Strikes; Open deliveries is the default view) | [movers/static/movers/](../movers/static/movers/), pages in [movers/web_views.py](../movers/web_views.py) (they embed the body-type list). Reuses the buyer `portal.js` and `login.js`, configured by `data-api` (`/api/movers`)/`data-storage`/`data-home` on `<body>`. Tokens are stored under `fth_movers_access` and `fth_movers_refresh` (was `fth_logistics_*`, so signed-in users had to sign in again once). |
 
 Portal pages do no server-side authentication. The protected data comes from
 the JWT-protected API.
 
+The Buyer and Farmer v3 Order cards share
+[shared/static/shared/orders_v3.js](../shared/static/shared/orders_v3.js) and
+`orders_v3.css`: status labels, the status steps, a "what happens next" line,
+and which actions an Order allows (`buyerActions`, `farmerActions`; tested in
+`shared/test_orders_v3.js`). They only decide which buttons to show; the API
+checks every action again.
+
 ## 15. Simulators and map data
 
 - **Simulator** ([dashboard/simulator.py](../dashboard/simulator.py)): staff act
-  as a farmer, buyer or logistics user against the **real configured database**.
+  as a Farmer, Buyer or Mover Manager (sections `farmers`, `businesses`,
+  `movers`) against the **real configured database**.
   Access requires `manage_dashboard_records` plus one of the following:
   - `ENABLE_LIVE_SIMULATOR=true`; or
   - `DEBUG`, `ENABLE_LOCAL_SIMULATOR`, a loopback client, a loopback database
@@ -668,12 +1174,39 @@ the JWT-protected API.
   continues past a failing step, and exits non-zero if any step failed:
   - `purge_rejected_documents`: deletes the R2 documents of farmers rejected
     more than N days ago.
-  - `purge_rejected_account_documents [--kind businesses|logistics|all]`: does
-    the same for rejected buyers and logistics managers, and also deletes
-    objects from replaced documents. `purge_rejected_buyer_documents` still
-    works (it is `--kind businesses`).
+  - `purge_rejected_account_documents [--kind businesses|movers|all]`: does
+    the same for rejected Buyers and Mover Managers, and also deletes
+    objects from replaced documents. `--kind logistics` is still accepted and
+    means `movers`, so older scheduled jobs keep working.
+    `purge_rejected_buyer_documents` still works (it is `--kind businesses`).
   - Deletes expired rows from `FARMER_REVOKED_REFRESH_TOKENS`.
+- **Order deadlines:** `process_order_deadlines`
+  ([businesses/management/commands/process_order_deadlines.py](../businesses/management/commands/process_order_deadlines.py))
+  must run **every 15 minutes** as its own cron job. In order, it:
+  1. lapses Accepted v3 Orders unpaid 24 hours after acceptance and releases
+     their stock (`lapse_due_orders`);
+  2. completes Arrived Orders 24 hours old with no reported problem, which
+     schedules their Delivery Fee Payouts (`complete_due_arrivals`);
+  3. emails Staff about Open Deliveries unclaimed for 48 hours
+     (`alert_unclaimed`) and, on the Pickup Date, offers the Buyer of a
+     still-unclaimed Delivery a refund or Buyer Pickup
+     (`offer_unclaimed_choice`);
+  4. sends pending refunds and resends interrupted ones (`process_refunds`);
+  5. releases Preorder Payouts whose Crop is ready and Payouts whose recipient
+     now has a number, sends pending Payouts, and resends attempts stuck in
+     `sending` for 10 minutes with the same reference (`process_payouts`).
+     With payments unconfigured, Payouts and refunds simply stay pending.
+
+  It is safe to run twice at once: each Order is locked with `SKIP LOCKED` (or
+  locked and re-checked), and each Payout or refund is locked before it
+  changes.
 - Approved users' documents are kept indefinitely.
+- Audit action names to know: `MOVER_DOCUMENT_REPLACED` (older rows say
+  `LOGISTICS_DOCUMENT_REPLACED`; history is not rewritten),
+  `RATE_CARD_BAND_UPDATED` / `_CREATED` / `_DELETED`,
+  `PAYOUT_NUMBER_APPROVED` / `_REJECTED`, `PAYOUT_RETRIED`,
+  `ORDER_COMPLETED_BY_STAFF`, `ORDER_CANCELLED_BY_STAFF`, `REFUND_RETRIED` and
+  `MOVER_NO_SHOW_STRIKE`.
 
 ## 17. Data model
 
@@ -702,12 +1235,29 @@ erDiagram
     ORDERS ||--|| businesses_orderreservation : reserved_by
     businesses_orderreservation }o--|| CROPS : reserves
     ORDERS ||--o| businesses_orderrequest : idempotency
-    USERS ||--o| LOGISTICS_COMPANIES : manages
-    LOGISTICS_COMPANIES ||--o{ VEHICLES : owns
+    ORDERS ||--o| ORDER_TERMS : v3_terms
+    ORDER_TERMS }o--|| MARKETPLACE_LISTINGS : from
+    ORDER_TERMS }o--|| CROPS : of
+    ORDERS ||--o{ ORDER_STATUS_CHANGES : history
+    ORDERS ||--o{ PAYMENTS : paid_by
+    PAYMENTS ||--o{ REFUNDS : refunded_by
+    ORDERS ||--o{ PAYOUTS : pays_out
+    PAYOUTS }o--|| USERS : to
+    USERS ||--o{ OWED_AMOUNTS : owes
+    USERS ||--o| PAYOUT_ACCOUNTS : payout_number
+    USERS ||--o{ PAYOUT_NUMBER_CHANGES : requests
+    USERS ||--o| MOVERS : manages
+    MOVERS ||--o{ VEHICLES : owns
+    MOVERS ||--o{ DRIVERS : employs
+    ORDERS ||--o{ DELIVERIES : claimed_as
+    DELIVERIES }o--|| MOVERS : by
+    DELIVERIES }o--o| DELIVERY_TRIPS : on
+    MOVERS ||--o{ STRIKES : earns
     ORDERS ||--o| logistics_deliveryassignment : assigned
-    logistics_deliveryassignment }o--|| LOGISTICS_COMPANIES : to
+    logistics_deliveryassignment }o--|| MOVERS : to
     logistics_deliveryassignment }o--o| DELIVERY_TRIPS : on
     DELIVERY_TRIPS }o--|| VEHICLES : uses
+    DELIVERY_TRIPS }o--o| DRIVERS : driven_by
     DELIVERY_TRIPS ||--o{ TRIP_MANIFESTS : stops
     USERS ||--o{ FARMER_CODE_REQUESTS : requests
     USERS ||--o{ ACCOUNT_CODE_REQUESTS : requests
@@ -718,14 +1268,27 @@ erDiagram
     CONVERSATIONS ||--o{ MESSAGE_REPORTS : reported
 ```
 
+`RATE_CARD_BANDS` and `PAYMENT_GATEWAY_EVENTS` stand alone (no foreign keys).
+`STRIKES.recorded_by` and `REFUNDS.requested_by` point to the Staff member
+(`auth_user`).
+
 ### Tables by owner app
 
 | App | Tables |
 |---|---|
-| shared (`api`) | USERS, ADDRESSES, PHONE_NUMBERS, EMAIL_ADDRESSES, ENUMERATED_VALUES, ELECTRONIC_DOCUMENTS, AUDIT_LOGS, ORDERS, ORDER_ITEMS, ORDER_STATUS_HISTORY, ACCOUNT_CODE_REQUESTS, NOTIFICATIONS, FARMER_MESSAGES (legacy), CONVERSATIONS, CONVERSATION_MESSAGES, MESSAGE_IMAGES, MESSAGE_BLOCKS, MESSAGE_REPORTS, PROVINCES, MUNICIPALITIES, BARANGAYS, api_mockbuyer, api_mockbuyerreply |
+| shared (`api`) | USERS, ADDRESSES, PHONE_NUMBERS, EMAIL_ADDRESSES, ENUMERATED_VALUES, ELECTRONIC_DOCUMENTS, AUDIT_LOGS, ORDERS, ORDER_ITEMS, ORDER_STATUS_HISTORY, ACCOUNT_CODE_REQUESTS, NOTIFICATIONS, FARMER_MESSAGES (legacy), CONVERSATIONS, CONVERSATION_MESSAGES, MESSAGE_IMAGES, MESSAGE_BLOCKS, MESSAGE_REPORTS, PROVINCES, MUNICIPALITIES, BARANGAYS, PAYOUT_ACCOUNTS, PAYOUT_NUMBER_CHANGES, api_mockbuyer, api_mockbuyerreply |
 | farmers | FARMS, CROP_TYPES, CROPS, CROP_CALENDARS, CROP_STAGE_PHOTOS, CROP_OPERATING_EXPENSES, MARKETPLACE_LISTINGS, LISTING_OPERATING_EXPENSES, FARMER_CODE_REQUESTS, FARMER_DOCUMENT_REQUESTS, FARMER_REVOKED_REFRESH_TOKENS, FARMER_ADMIN_AUDIT_EVENTS |
-| businesses | BULK_BUYERS, businesses_orderreservation, businesses_orderrequest, businesses_buyerdocumentupload |
-| logistics | LOGISTICS_COMPANIES, VEHICLES, DELIVERY_TRIPS, TRIP_MANIFESTS, VEHICLE_STATUS_HISTORY, logistics_deliveryassignment |
+| businesses | BULK_BUYERS, businesses_orderreservation, businesses_orderrequest, businesses_buyerdocumentupload, ORDER_TERMS, ORDER_STATUS_CHANGES, RATE_CARD_BANDS |
+| movers (app label `logistics`) | MOVERS (was LOGISTICS_COMPANIES), VEHICLES, DRIVERS, DELIVERY_TRIPS, TRIP_MANIFESTS, VEHICLE_STATUS_HISTORY, DELIVERIES, STRIKES, logistics_deliveryassignment, logistics_moverdocumentupload |
+| payments | PAYMENTS, PAYMENT_GATEWAY_EVENTS, PAYOUTS, REFUNDS, OWED_AMOUNTS |
+
+Mover names in the schema (renamed by `logistics.0008`, reversible): primary
+key `mover_id`, `mover_name` (the word Business is reserved for Buyers),
+`VEHICLES.mover_id`, `logistics_deliveryassignment.mover_id`, address type
+`mover`, index `idx_movers_address`. `ACCOUNT_CODE_REQUESTS.kind` and
+`FARMER_MESSAGES.sender_kind` store `movers` (was `logistics`, `api.0022`).
+`BULK_BUYERS.is_verified` and the Mover's `is_verified` were dropped
+(`businesses.0008`, `logistics.0007`): Verified lives on the Account.
 
 ### Database constraints
 
@@ -743,11 +1306,20 @@ These are the constraints enforced in the database itself:
   | `order_total_nonnegative` | `ORDERS.total_payment` ≥ 0 |
   | `order_item_quantity_positive`, `order_item_price_nonnegative` | `ORDER_ITEMS` quantity > 0 and price ≥ 0 |
   | `reservation_status_valid` | reserved, cancelled or delivered |
+  | `order_terms_quantity_positive`, `order_terms_price_nonnegative` | `ORDER_TERMS` quantity > 0, Agreed Price ≥ 0 |
+  | `order_terms_status_valid` | one of the ten Order Statuses |
+  | `order_terms_accepted_has_pickup_date` | an accepted Order has a Pickup Date |
+  | `rate_band_weight_positive`, `rate_band_fees_nonnegative` | `RATE_CARD_BANDS` weight > 0, fees ≥ 0 |
   | `vehicle_weight_capacity_positive`, `vehicle_volume_capacity_positive` | `VEHICLES` capacities > 0 |
+  | `driver_name_present` | `DRIVERS.full_name` not empty |
+  | `payment_amount_positive`, `refund_amount_positive`, `owed_amount_positive` | `PAYMENTS`, `REFUNDS`, `OWED_AMOUNTS` amount > 0 |
+  | `payout_amount_not_negative` | `PAYOUTS.amount` ≥ 0 (0 when owed amounts used it all) |
+  | `owed_settled_within_amount` | `OWED_AMOUNTS` 0 ≤ settled ≤ amount |
 
   NULL passes every check, because the legacy columns are nullable.
 
-  The checks were added as PostgreSQL **`NOT VALID`** constraints. They apply
+  The checks on `ORDER_TERMS`, `RATE_CARD_BANDS` and the Driver and payments
+  tables were created with their new tables. The older checks were added as PostgreSQL **`NOT VALID`** constraints. They apply
   to every new or updated row immediately, but the migration does not scan or
   fail on existing rows. `python manage.py audit_data_integrity` prints
   violation counts and row IDs. `--validate` marks clean checks VALID.
@@ -756,7 +1328,24 @@ These are the constraints enforced in the database itself:
 - `uq_enumerated_value (type, value)`
 - `conversation_pair`, `conversation_ordered_pair`
 - `message_block_pair`, `message_block_not_self`
-- `buyer_order_request_key (buyer, key)`
+- `buyer_order_request_key (buyer, key)` (shared by v2 and v3 idempotency keys)
+- unique `RATE_CARD_BANDS.max_weight_kg`; one `ORDER_TERMS` row per order
+- **Partial unique indexes** that make the marketplace rules hold under
+  concurrency:
+
+  | Constraint | Rule |
+  |---|---|
+  | `uq_driver_one_trip_in_progress` | a Driver is on at most one Planned or In-transit Trip |
+  | `uq_driver_licence_per_mover` | a licence number once among a Mover's current Drivers |
+  | `uq_one_active_delivery_per_order` | at most one unreleased `DELIVERIES` row per Order (one Mover wins) |
+  | `uq_one_live_payment_per_order` | at most one pending or succeeded Payment per Order |
+  | `uq_one_payout_per_order_and_kind` | one `farmer` and one `delivery_fee` Payout per Order |
+  | `uq_gateway_event` | each gateway event (gateway, event id) is stored once |
+  | `uq_one_pending_payout_number_change` | one pending Payout number change per Account |
+
+- unique `PAYMENTS.reference_id` and `gateway_reference`,
+  `PAYOUTS.reference_id`, `REFUNDS.reference_id`; one `PAYOUT_ACCOUNTS` row per
+  Account
 - unique `BuyerDocumentUpload.upload_key`
 - unique `MessageImage.storage_key` and `upload_key`
 - unique `FarmerRevokedRefreshToken.jti`
@@ -775,6 +1364,9 @@ on it isn't portable.
 - `python manage.py normalize_phone_numbers [--apply]` rewrites older rows. It
   is a dry run by default and skips numbers that would collide with another
   user's.
+- Registration refuses a number another active Account holds (§7). There is
+  no database uniqueness rule yet; `audit_data_integrity` reports phone
+  numbers shared by more than one active Account, printing only Account ids.
 
 ### Migration history
 
@@ -782,10 +1374,11 @@ Latest migration per app:
 
 | App | Latest migration |
 |---|---|
-| shared/api | `0021_notifications` |
-| farmers | `0014_integrity_checks` |
-| businesses | `0007_integrity_checks` |
-| logistics | `0006_logisticsdocumentupload` |
+| shared/api | `0023_payout_numbers` |
+| farmers | `0015_who_carries_the_order` |
+| businesses | `0016_unclaimed_deliveries` |
+| logistics (package `movers/`) | `0011_strikes` |
+| payments | `0003_refunds_and_owed` |
 
 The original tables come from
 [database_migrations/20260930_local_dev_schema.sql](../database_migrations/20260930_local_dev_schema.sql).
@@ -808,15 +1401,15 @@ with `THROTTLE_*` environment variables. A limited request gets 429.
 |---|---|
 | `login/` (all three roles) | `login_ip` (100/h) + `login_account` (10/h per username) |
 | `verify-code/` (all roles), farmer `recover/` and `code-requests/` | `code_ip` (60/h) + `code_account` (10/h per phone number or username) |
-| Buyer and logistics `code-requests/`, farmer `document-requests/…` (credentials in the body) | `code_ip` (60/h) + `login_account` (10/h) |
+| Buyer and Mover `code-requests/`, farmer `document-requests/…` (credentials in the body) | `code_ip` (60/h) + `login_account` (10/h) |
 | `token/refresh/` (all roles) | `refresh_ip` (600/h) |
 | V1 `register/` (all roles) | `register_ip` (20/h) |
 | Public map pin lookup | `map_lookup_ip` (300/h) |
-| Farmer and buyer V2 registration and uploads | 20/h and 60/h per IP (fixed in their views) |
+| Farmer, Buyer and Mover V2 registration and uploads | 20/h and 60/h per IP (fixed in their views; Mover scopes `movers_register_v2`, `movers_upload_v2`) |
 | Farmer V2 document-request upload and submit | 60/h per IP + `login_account` |
 | Farmer password and phone change | 10/h per user |
 | Farmer photo endpoints | 120/h per user |
-| Authenticated domain endpoints (orders, listings, messaging, trips) | None |
+| Authenticated domain endpoints (orders, v3 quotes, listings, messaging, trips) | None |
 
 - **Shared counters:** they live in the database cache, so limits hold across
   all gunicorn workers.
@@ -838,17 +1431,27 @@ with `THROTTLE_*` environment variables. A limited request gets 429.
 - Checks:
   - `python manage.py check`
   - `python manage.py makemigrations --check --dry-run`
-  - `FTH_DATABASE_TESTS=1 python manage.py test farmers businesses logistics shared dashboard --keepdb`
+  - `FTH_DATABASE_TESTS=1 python manage.py test farmers businesses movers payments shared dashboard --keepdb`
     (the variable includes the integration tests)
-  - `node --test farmers/test_*.js dashboard/test_*.js logistics/test_*.js`
+  - `node --test farmers/test_*.js dashboard/test_*.js movers/test_*.js shared/test_*.js`
   - `python -m ruff check .` and `python -m ruff format --check .`
     (applied migrations are excluded)
 - **CI** ([.github/workflows/ci.yml](../.github/workflows/ci.yml)) runs on
   pushes to `main`, `fth-web-v2` and `super-fth`, and on pull requests. It
   starts a PostgreSQL 17 service and runs everything above, plus a check that
   production settings refuse to start without `SECRET_KEY`.
+- `shared/tests.py` checks that every `{% static %}` file referenced by a
+  template exists (static storage does not fail a render on a missing file).
 - Seed commands (`seed_users`, `seed_farms`) refuse to run against a non-local
   database host.
+- Tests never call OpenRouteService: the v3 order tests stub road distance at
+  30 km, and `shared/test_routing.py` mocks the HTTP call.
+- Tests never call Xendit or R2 for the new flows: `payments/tests.py` and
+  `payments/test_payouts.py` fake the gateway, and the arrival-photo tests
+  (`movers/test_trips_v3.py`) fake photo storage. Other v3 suites:
+  `businesses/test_completion.py`, `businesses/test_cancellation.py`,
+  `movers/test_drivers.py`, `movers/test_open_deliveries.py`,
+  `movers/test_releases.py`, `shared/test_payout_numbers.py`.
 
 ## 20. Known gaps and risks
 
@@ -859,7 +1462,8 @@ changelog) when it is fixed.
    - `check --deploy` reports mail.E001 until `EMAIL_HOST` is set on Render.
      It also warns that HSTS subdomains and preload are off, which is
      deliberate until there's a custom domain.
-   - Ungrouped staff get full dashboard access.
+   - Ungrouped staff get full dashboard access, including the Payout
+     Numbers, Payouts and Marketplace Orders pages.
    - No `LOGGING` configuration.
 2. **Fresh-database setup** depends on raw SQL and is not purely migration-driven.
 3. **Data rules on existing rows:** run `audit_data_integrity --validate`
@@ -867,11 +1471,45 @@ changelog) when it is fixed.
    only. `gps_coordinates` may contain region names instead of coordinates.
 4. **Pagination is opt-in.** Older clients that send no `limit` still get
    full lists.
-5. **The daily cron job must be created in Render:**
-   `python manage.py run_daily_maintenance`.
-6. **Status columns that no flow keeps up to date:** `ORDERS.order_status`,
-   `BULK_BUYERS.is_verified` and `LOGISTICS_COMPANIES.is_verified` are not
-   updated by the verification or order flows.
-7. **Not built:** payments, SMS/push notification providers (the channel
-   hook exists), and the
-   older `CROP_OPERATING_EXPENSES` has no API.
+5. **Cron jobs must be created in Render:**
+   `python manage.py run_daily_maintenance` (daily) and
+   `python manage.py process_order_deadlines` (every 15 minutes). Without the
+   second, unpaid Accepted v3 Orders never lapse and keep their stock, Arrived
+   Orders never complete by themselves, unclaimed Deliveries are never
+   flagged, and interrupted Payouts and refunds are never resent.
+6. **Status columns that no flow keeps up to date:** `ORDERS.order_status`
+   (v1/v2 use the reservation status, v3 uses `ORDER_TERMS.status`).
+7. **Not built:** subtracting Preorders from stock at harvest, SMS/push notification providers (the
+   channel hook exists), and the older `CROP_OPERATING_EXPENSES` has no API.
+8. **Delivery Fees need `OPENROUTESERVICE_API_KEY`.** Without it, Delivery
+   quotes and proposals return 503. ADR 0003 asks for about 20 real routes to
+   be checked by hand against Google Maps before Payments go live.
+9. **Buyer map pin:** the Buyer API treats a Business's `gps_coordinates` as
+   optional, but Delivery quotes need it (a clear 400 otherwise).
+10. **Payments are sandbox-only and unverified against Xendit.** The field
+    names of e-wallet charges, Payouts (v2; Xendit also has a newer v3 Payouts
+    API) and e-wallet refunds, and of their webhooks, follow Xendit's
+    documentation but have never been called. Check them, whether GCash allows
+    the partial (Delivery-Fee-only) refund, and the same-day void rules, in
+    the sandbox. `PAYMENTS_LIVE_MODE` stays off until the legal opinion
+    (ticket 16).
+11. **Phone uniqueness** is checked at registration only, with no database
+    rule until `audit_data_integrity` reports no shared numbers.
+12. **Deprecated names still served:** the `/api/logistics/` prefix and the
+    `business_name` key in Mover responses. Remove them once the mobile app
+    uses `/api/movers/` and `mover_name`.
+13. **Trips check weight only.** v1 and v3 Trips ignore the Vehicle's volume
+    cap; v3 Orders carry no volume.
+14. **Day boundaries are UTC.** `TIME_ZONE` is UTC, so the Pickup Date checks,
+    the late-release Strike cut-off and the Pickup Date offer start each day
+    at 08:00 Philippine time.
+15. **v3 still pays first; the design now pays on receipt (ADR 0005).** The
+    code takes the Payment on acceptance and refunds failures before arrival.
+    So when the Buyer takes a full refund because no Mover came, the Farmer's
+    already-sent produce Payout becomes an amount owed. ADR 0005 replaces this:
+    - the Payment is requested at Arrived;
+    - Payouts come only from what the Buyer pays;
+    - v3 has no refunds.
+    
+    The build tickets come from ticket 25 in `.scratch/marketplace-redesign/`.
+    The rest of this document still describes the pay-first code.

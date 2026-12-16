@@ -1,7 +1,9 @@
 from django.urls import path
 
+from payments.my_payouts import MyPayoutsView
 from shared.conversation_urls import conversation_patterns
 from shared.notification_api import notification_patterns
+from shared.payout_numbers import PayoutNumberView
 
 from .authentication import FarmerJWTAuthentication
 from .marketplace import (
@@ -18,6 +20,16 @@ from .marketplace import (
     ListingPricingView,
 )
 from .mock_buyers import MockBuyerDeleteView, MockBuyerReplyView, MockBuyerView
+from .orders_v3 import (
+    FarmerOrdersV3View,
+    FarmerOrderV3AcceptView,
+    FarmerOrderV3ArrivedView,
+    FarmerOrderV3DeclineView,
+    FarmerOrderV3DetailView,
+    FarmerOrderV3PhotoSlotView,
+    FarmerOrderV3PhotoView,
+    FarmerOrderV3PickedUpView,
+)
 from .photos_v2 import (
     CropPhotoView,
     CropStagePhotoDetailView,
@@ -126,6 +138,42 @@ urlpatterns = [
         name="listing_detail",
     ),
     path("orders/", FarmerOrdersView.as_view(), name="orders"),
+    path("v3/orders/", FarmerOrdersV3View.as_view(), name="v3_orders"),
+    path(
+        "v3/orders/<int:order_id>/",
+        FarmerOrderV3DetailView.as_view(),
+        name="v3_order_detail",
+    ),
+    path(
+        "v3/orders/<int:order_id>/accept/",
+        FarmerOrderV3AcceptView.as_view(),
+        name="v3_order_accept",
+    ),
+    path(
+        "v3/orders/<int:order_id>/decline/",
+        FarmerOrderV3DeclineView.as_view(),
+        name="v3_order_decline",
+    ),
+    path(
+        "v3/orders/<int:order_id>/picked-up/",
+        FarmerOrderV3PickedUpView.as_view(),
+        name="v3_order_picked_up",
+    ),
+    path(
+        "v3/orders/<int:order_id>/photo-slot/",
+        FarmerOrderV3PhotoSlotView.as_view(),
+        name="v3_order_photo_slot",
+    ),
+    path(
+        "v3/orders/<int:order_id>/arrived/",
+        FarmerOrderV3ArrivedView.as_view(),
+        name="v3_order_arrived",
+    ),
+    path(
+        "v3/orders/<int:order_id>/photo/",
+        FarmerOrderV3PhotoView.as_view(),
+        name="v3_order_photo",
+    ),
     path("mock-buyers/", MockBuyerView.as_view(), name="mock_buyers"),
     path(
         "mock-buyers/<int:mock_id>/",
@@ -136,6 +184,16 @@ urlpatterns = [
         "mock-buyers/<int:mock_id>/replies/<int:message_id>/",
         MockBuyerReplyView.as_view(),
         name="mock_buyer_reply",
+    ),
+    path(
+        "payout-number/",
+        PayoutNumberView.as_view(authentication_classes=[FarmerJWTAuthentication]),
+        name="payout_number",
+    ),
+    path(
+        "payouts/",
+        MyPayoutsView.as_view(authentication_classes=[FarmerJWTAuthentication]),
+        name="payouts",
     ),
     path("code-requests/", request_farmer_code, name="code_request"),
     path("recover/", recover_farmer_account, name="recover"),

@@ -6,6 +6,8 @@ with recipes for common changes.
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) describes how the whole system is
 built and is kept current with every change. [docs/CHANGELOG.md](docs/CHANGELOG.md)
 records each change: what changed, why, which migrations, and the API impact.
+[GLOSSARY.md](GLOSSARY.md) defines the domain terms (Mover, Order, Delivery
+Fee, Rate Card, …) and [docs/adr/](docs/adr/) records design decisions.
 
 # Local setup and tests
 
@@ -23,17 +25,47 @@ Run the tests:
 
 ```
 python manage.py prepare_test_database        # once, or after schema changes
-FTH_DATABASE_TESTS=1 python manage.py test farmers businesses logistics shared dashboard --keepdb
+FTH_DATABASE_TESTS=1 python manage.py test farmers businesses movers payments shared dashboard --keepdb
 ```
 
-On Render, schedule `python manage.py run_daily_maintenance` as a daily cron
-job, and set `SECRET_KEY`, `ALLOWED_HOSTS` and `CSRF_TRUSTED_ORIGINS`.
+After pulling new code, run `python manage.py migrate` on your local database
+as well.
+
+On Render:
+
+- schedule `python manage.py run_daily_maintenance` as a daily cron job;
+- schedule `python manage.py process_order_deadlines` **every 15 minutes**.
+  It lapses v3 Orders not paid within 24 hours of acceptance, completes
+  Arrived Orders after 24 hours, flags unclaimed Open Deliveries and offers
+  their Buyers a choice, and sends (or resends) refunds and Payouts. Without
+  it none of these happen;
+- set `SECRET_KEY`, `ALLOWED_HOSTS` and `CSRF_TRUSTED_ORIGINS`;
+- set `OPENROUTESERVICE_API_KEY` (free at openrouteservice.org) so Delivery
+  Fees can be quoted. `OPENROUTESERVICE_URL` is optional.
+
+Payments (Xendit, GCash) are configured with these environment variables:
+
+| Variable | Default | What it does |
+|---|---|---|
+| `XENDIT_SECRET_KEY` | empty | Xendit secret key. Use a **test** key (`xnd_development_…`). Without it, paying returns 503 and Payouts and refunds wait. |
+| `XENDIT_CALLBACK_TOKEN` | empty | The "Verification token" from Xendit Dashboard → Settings → Webhooks. Without it every webhook is refused. |
+| `XENDIT_API_URL` | `https://api.xendit.co` | Xendit API base URL |
+| `PAYMENTS_GATEWAY` | `xendit` | The only gateway built |
+| `PAYMENTS_LIVE_MODE` | off | `true` allows a live (non-test) key. **Leave it off** until the legal opinion (ticket 16); with it off, live keys are refused and no real money moves. |
+| `PAYMENT_RETURN_URL` | the Buyer web dashboard | Where Xendit sends the Buyer after paying; `?payment=success` or `failed` and `&order=<id>` are appended |
+| `STAFF_ALERT_EMAILS` | empty | Comma-separated Staff addresses emailed about Open Deliveries no Mover has chosen for 48 hours. Empty: dashboard only. |
+
+In the Xendit dashboard, register the webhook URL
+`https://<your host>/api/payments/xendit/webhook/` for e-wallet, Payout and
+refund callbacks. ⚠ The Xendit field names have not been checked against
+Xendit yet: try a charge, a Payout and a refund in the sandbox before
+go-live.
 
 # API documentation
 
 [API_GUIDE.md](API_GUIDE.md) is the single complete API reference: every
-endpoint for farmers, buyers, logistics, conversations, notifications and the
-web pages, with auth, request fields, responses and errors. Mobile-facing
+endpoint for farmers, buyers, Movers (`/api/movers/`; `/api/logistics/` is a
+deprecated alias), the payments webhook, conversations, notifications and the web pages, with auth, request fields, responses and errors. Mobile-facing
 changes are listed in [farmers/MOBILE_API_CHANGELOG.md](farmers/MOBILE_API_CHANGELOG.md).
 
 # Farmer registration preview
@@ -111,7 +143,7 @@ Science City of Muñoz, Talugtug, Angeles City, Olongapo City) must be entered
 manually and are checked only for a 4-digit format.
 
 After deployment, sign in as an authorized dashboard manager and click the
-Farmers, Bulk Buyers, or Logistics page title to open its simulator. The banner
+Farmers, Bulk Buyers, or Movers page title to open its simulator. The banner
 identifies live-database mode. Farmer simulator access is logged without
 passwords or request bodies.
 

@@ -1,4 +1,4 @@
-"""Notifications for farmers, buyers and logistics managers.
+"""Notifications for farmers, buyers and movers managers.
 
 Call ``notify(user, kind, title, body, data, email=...)`` inside the
 transaction that makes the change. It stores an in-app ``Notification``
@@ -30,11 +30,30 @@ class Kind:
     DOCUMENTS_REQUESTED = "documents.requested"
     ORDER_PLACED = "order.placed"
     ORDER_CANCELLED = "order.cancelled"
+    ORDER_PROPOSED = "order.proposed"
+    ORDER_ACCEPTED = "order.accepted"
+    ORDER_DECLINED = "order.declined"
+    ORDER_WITHDRAWN = "order.withdrawn"
+    ORDER_LAPSED = "order.lapsed"
+    ORDER_PAID = "order.paid"
+    ORDER_PICKED_UP = "order.picked_up"
+    ORDER_ARRIVED = "order.arrived"
+    ORDER_PROBLEM = "order.problem"
+    ORDER_COMPLETED = "order.completed"
     DELIVERY_ASSIGNED = "delivery.assigned"
+    DELIVERY_CLAIMED = "delivery.claimed"
+    DELIVERY_RELEASED = "delivery.released"
+    DELIVERY_UNCLAIMED = "delivery.unclaimed"
+    REFUND_SENT = "refund.sent"
     TRIP_PLANNED = "trip.planned"
     TRIP_IN_TRANSIT = "trip.in_transit"
     TRIP_COMPLETED = "trip.completed"
     MESSAGE_RECEIVED = "message.received"
+    PAYOUT_NEEDS_NUMBER = "payout.needs_number"
+    PAYOUT_SENT = "payout.sent"
+    PAYOUT_NUMBER_REQUESTED = "payout_number.requested"
+    PAYOUT_NUMBER_APPROVED = "payout_number.approved"
+    PAYOUT_NUMBER_REJECTED = "payout_number.rejected"
 
 
 def notify(user, kind, title, body="", data=None, email=False):
@@ -74,11 +93,11 @@ def email_addresses(user):
         .values_list("email_address", flat=True)
     )
     if not addresses:
-        # Logistics managers give a company email at registration.
-        from logistics.models import LogisticsCompany
+        # Mover Managers give a company email at registration.
+        from movers.models import Mover
 
         company_email = (
-            LogisticsCompany.objects.filter(user=user, date_time_deleted__isnull=True)
+            Mover.objects.filter(user=user, date_time_deleted__isnull=True)
             .exclude(contact_email__isnull=True)
             .exclude(contact_email="")
             .values_list("contact_email", flat=True)

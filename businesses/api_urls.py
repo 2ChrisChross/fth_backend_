@@ -1,5 +1,6 @@
 from django.urls import path
 
+from payments.views import OrderPayView
 from shared.account_api import (
     BuyerAuthentication,
     CodeRequestView,
@@ -18,6 +19,17 @@ from .commerce import (
     OrderCancelView,
     OrdersV2View,
     OrdersView,
+)
+from .orders_v3 import (
+    ListingQuoteV3View,
+    ListingsV3View,
+    OrdersV3View,
+    OrderV3ArrivalPhotoView,
+    OrderV3ConfirmView,
+    OrderV3DetailView,
+    OrderV3ReportProblemView,
+    OrderV3UnclaimedChoiceView,
+    OrderV3WithdrawView,
 )
 from .views import register, verify_code
 
@@ -60,6 +72,45 @@ urlpatterns = [
     path("v2/orders/", OrdersV2View.as_view(), name="v2_orders"),
     path(
         "orders/<int:order_id>/cancel/", OrderCancelView.as_view(), name="cancel_order"
+    ),
+    # v3 Order flow: propose at an Agreed Price; the Farmer accepts or declines.
+    path("v3/listings/", ListingsV3View.as_view(), name="v3_listings"),
+    path(
+        "v3/listings/<int:listing_id>/quote/",
+        ListingQuoteV3View.as_view(),
+        name="v3_listing_quote",
+    ),
+    path("v3/orders/", OrdersV3View.as_view(), name="v3_orders"),
+    path(
+        "v3/orders/<int:order_id>/",
+        OrderV3DetailView.as_view(),
+        name="v3_order_detail",
+    ),
+    path(
+        "v3/orders/<int:order_id>/withdraw/",
+        OrderV3WithdrawView.as_view(),
+        name="v3_order_withdraw",
+    ),
+    path("v3/orders/<int:order_id>/pay/", OrderPayView.as_view(), name="v3_order_pay"),
+    path(
+        "v3/orders/<int:order_id>/arrival-photo/",
+        OrderV3ArrivalPhotoView.as_view(),
+        name="v3_order_arrival_photo",
+    ),
+    path(
+        "v3/orders/<int:order_id>/confirm/",
+        OrderV3ConfirmView.as_view(),
+        name="v3_order_confirm",
+    ),
+    path(
+        "v3/orders/<int:order_id>/report-problem/",
+        OrderV3ReportProblemView.as_view(),
+        name="v3_order_report_problem",
+    ),
+    path(
+        "v3/orders/<int:order_id>/unclaimed-choice/",
+        OrderV3UnclaimedChoiceView.as_view(),
+        name="v3_order_unclaimed_choice",
     ),
 ]
 

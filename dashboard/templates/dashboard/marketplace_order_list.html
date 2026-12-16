@@ -1,0 +1,54 @@
+{% extends "dashboard/base.html" %}
+{% block title %}All Marketplace Orders | FTH Dashboard{% endblock %}
+{% block page_title %}All Marketplace Orders{% endblock %}
+{% block content %}
+<p><a href="{% url 'dashboard_marketplace_orders' %}">&larr; Back to Marketplace Orders (problems, refunds, Strikes)</a></p>
+<p>Every Order proposed in the marketplace (v3), newest first. Open one to see its history, Payments, Payouts, Refunds and Mover, and to act on it.</p>
+<form class="toolbar" method="get">
+    <label for="q">Search</label>
+    <input id="q" name="q" type="search" value="{{ selected.q }}" placeholder="Order #, Buyer or Farmer username">
+    <label for="status">Status</label>
+    <select id="status" name="status">
+        <option value="all" {% if selected.status == 'all' %}selected{% endif %}>All</option>
+        <option value="active" {% if selected.status == 'active' %}selected{% endif %}>In progress</option>
+        <option value="ended" {% if selected.status == 'ended' %}selected{% endif %}>Ended</option>
+        {% for value, label in statuses %}<option value="{{ value }}" {% if selected.status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+    <label for="fulfilment">Carried by</label>
+    <select id="fulfilment" name="fulfilment">
+        <option value="all">Anyone</option>
+        {% for value, label in fulfilments %}<option value="{{ value }}" {% if selected.fulfilment == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+    <label><input type="checkbox" name="problem" value="1" {% if selected.problem %}checked{% endif %}> Problem reported</label>
+    <button type="submit">Apply filters</button>
+</form>
+<div class="table-wrap">
+    <table>
+        <thead><tr><th>Order</th><th>Status</th><th>Produce</th><th>Buyer</th><th>Farmer</th><th>Carried by</th><th>Pickup Date</th><th>Total</th><th>Proposed</th></tr></thead>
+        <tbody>
+        {% for row in rows %}
+            <tr>
+                <td><a href="{% url 'dashboard_marketplace_order_detail' row.terms.order_id %}">#{{ row.terms.order_id }}</a>{% if row.terms.is_preorder %} · Preorder{% endif %}</td>
+                <td>{{ row.terms.get_status_display }}{% if row.terms.problem_reported_at and row.terms.status == 'arrived' %} · <strong>problem</strong>{% endif %}</td>
+                <td>{{ row.terms.quantity_kg }} kg of {{ row.crop }}</td>
+                <td>{{ row.terms.order.buyer.username }}</td>
+                <td>{{ row.terms.farmer.username }}</td>
+                <td>{{ row.terms.get_fulfilment_display }}</td>
+                <td>{{ row.terms.pickup_date|default:"-" }}</td>
+                <td>₱{{ row.total }}</td>
+                <td>{{ row.terms.proposed_at|date:"Y-m-d H:i" }}</td>
+            </tr>
+        {% empty %}
+            <tr><td colspan="9">No Orders match.</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% if page_obj.paginator.num_pages > 1 %}
+    <nav class="pagination" aria-label="Pagination">
+        <span>Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+        {% if page_obj.has_previous %}<a href="?{{ query_string }}&amp;page={{ page_obj.previous_page_number }}">Previous</a>{% endif %}
+        {% if page_obj.has_next %}<a href="?{{ query_string }}&amp;page={{ page_obj.next_page_number }}">Next</a>{% endif %}
+    </nav>
+{% endif %}
+{% endblock %}

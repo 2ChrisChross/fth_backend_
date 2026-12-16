@@ -1,0 +1,47 @@
+---
+title: 07 Staff dashboard
+---
+flowchart TD
+    LOGIN(["Staff sign in at /dashboard/login/"]) --> PERM{"Group permissions<br/>(superusers and staff with no group see everything)"}
+    PERM --> VERQ["Verification requests:<br/>Farmers, Buyers and Movers in one queue"]
+    PERM --> RECORDS["Records: Farmers, Bulk Buyers, Movers<br/>(filters, paging)"]
+    PERM --> RATE["Rate Card"]
+    PERM --> PNUM["Payout Numbers"]
+    PERM --> POUT["Payouts"]
+    PERM --> MORD["Marketplace Orders"]
+    PERM --> REPORTS["Reports, audit logs,<br/>message reports"]
+    PERM --> USERS["Staff users"]
+
+    VERQ --> REQ["Open a request: details and documents<br/>(document views are audited)"]
+    REQ -->|"Approve"| ISSUE["Issue code (shown once)"] --> MAILED["Mark mailed"]
+    REQ -->|"Reject with reason"| REJ["Applicant notified by email"]
+    REQ -->|"Manually verify with reason"| VERIFIED["Account Verified (audited)"]
+    REQ -->|"Farmer: request more documents"| DOCS["Document request (revocable)"]
+    MAILED -->|"Farmer lost the code"| REISSUE["Reissue code"]
+
+    RECORDS --> FDETAIL["Farmer detail: info, farms,<br/>document requests, manual verify, delete"]
+    RECORDS --> VSTATUS["Movers: edit vehicle health status"]
+    RECORDS --> DELETE["Delete a user (audit snapshot first)"]
+
+    RATE --> BANDS["Edit, add or delete weight bands:<br/>base fee and per-km rate (audited).<br/>Applies to new quotes and unaccepted Orders"]
+
+    PNUM --> CHANGE{"Pending number change"}
+    CHANGE -->|"Approve"| NUMOK["New number active, user notified"]
+    CHANGE -->|"Reject with reason"| NUMNO["Old number kept, user notified"]
+
+    POUT --> ATTN["Failed Payouts: Retry.<br/>Payouts with no number, Preorder Payouts waiting,<br/>sending, latest paid"]
+
+    MORD --> PROB["Reported problems: Buyer's note and photo"]
+    PROB -->|"Complete order"| PAYCARRIER["Carrier is paid its Delivery Fee"]
+    MORD --> CANCEL["Cancel an Order: who asked and why"]
+    CANCEL --> REFUND["Refund under the rules,<br/>Farmer may owe, everyone notified"]
+    MORD --> REFUNDS["Refunds: retry failed ones,<br/>refund payments that came too late"]
+    MORD --> OWED["Amounts Farmers owe"]
+    MORD --> UNCL["Open Deliveries unclaimed for 48 hours"]
+    MORD --> STRIKES["Mover Strikes; record a no-show"]
+    MORD --> BROWSE["Browse all Orders: search and filters"]
+    BROWSE --> ONE["One Order: history, Mover, money, photo"]
+    ONE -->|"Actions open for its status"| ACT["Complete, record no-show,<br/>cancel, retry refund"]
+
+    REPORTS --> MREP["Message reports: read the reported conversation<br/>(audited)"]
+    PERM --> SIM["Local test simulators<br/>(development only)"]

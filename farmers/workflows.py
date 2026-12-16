@@ -6,10 +6,12 @@ from django.utils import timezone
 from django.utils.crypto import get_random_string
 
 from shared.audit import _log_audit_change, log_staff_audit_change
+from shared.code_workflows import mark_contacts_verified
 from shared.enums import enum_rows
-from shared.models import ElectronicDocument, PhoneNumber, User
+from shared.models import ElectronicDocument, User
 from shared.notifications import Kind, notify, notify_review, notify_verified
 from shared.registration import resolve_enum_order_id
+from shared.verification_codes import CODE_ALPHABET, CODE_LENGTH
 
 from .models import FarmerAdminAuditEvent, FarmerCodeRequest, FarmerDocumentRequest
 
@@ -340,10 +342,7 @@ def issue_farmer_code(request_id, staff_user, request=None, reissue=False):
             )
 
         old_values = _code_request_snapshot(code_request)
-        code = get_random_string(
-            8,
-            allowed_chars="ABCDEFGHJKLMNPQRSTUVWXYZ23456789",
-        )
+        code = get_random_string(CODE_LENGTH, allowed_chars=CODE_ALPHABET)
         issued_at = timezone.now()
         expires_at = issued_at + CODE_LIFETIME
         farmer.verification_code = make_password(code)
@@ -462,7 +461,7 @@ def manually_verify_farmer(user_id, staff_user, reason, request=None):
                 "verification_code_expires_at",
             ]
         )
-        PhoneNumber.objects.filter(user=farmer).update(is_verified=1)
+        mark_contacts_verified(farmer)
         FarmerCodeRequest.objects.filter(
             user=farmer,
             purpose=FarmerCodeRequest.Purpose.VERIFICATION,

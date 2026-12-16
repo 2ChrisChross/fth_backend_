@@ -12,7 +12,7 @@ from django.views.decorators.http import require_http_methods
 
 from businesses.models import BulkBuyer
 from farmers import r2
-from logistics.models import LogisticsCompany, Vehicle
+from movers.models import Mover, Vehicle
 from shared.audit import log_staff_audit_change
 from shared.code_workflows import (
     AccountWorkflowConflict,
@@ -37,7 +37,7 @@ from .permissions import (
 )
 from .services import DASHBOARD_PAGE_SIZE
 
-KINDS = {"businesses": "Bulk Buyer", "logistics": "Logistics"}
+KINDS = {"businesses": "Bulk Buyer", "movers": "Mover Manager"}
 AUDIT_ACTION_LABELS = {
     "CODE_REQUEST_APPROVED": "Request approved",
     "CODE_REQUEST_REJECTED": "Request rejected",
@@ -252,9 +252,7 @@ def account_code_request_detail(request, kind, request_id):
         )
     else:
         organization = (
-            LogisticsCompany.objects.filter(
-                user=account, date_time_deleted__isnull=True
-            )
+            Mover.objects.filter(user=account, date_time_deleted__isnull=True)
             .select_related("address")
             .first()
         )
@@ -262,7 +260,7 @@ def account_code_request_detail(request, kind, request_id):
             vehicle = (
                 Vehicle.objects.filter(
                     user=account,
-                    logistics_business=organization,
+                    mover=organization,
                     deleted_at__isnull=True,
                 )
                 .order_by("vehicle_id")

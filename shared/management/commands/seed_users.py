@@ -13,7 +13,7 @@ from farmers.models import (
     FarmerCodeRequest,
     FarmerRevokedRefreshToken,
 )
-from logistics.models import LogisticsCompany, Vehicle, VehicleStatusHistory
+from movers.models import Mover, Vehicle, VehicleStatusHistory
 from shared.models import (
     Address,
     AuditLog,
@@ -24,7 +24,7 @@ from shared.models import (
 )
 
 LOCAL_HOSTS = {"", "localhost", "127.0.0.1", "::1"}
-TEST_USERNAME_PREFIXES = ("test_farmer", "test_buyer", "test_logistics")
+TEST_USERNAME_PREFIXES = ("test_farmer", "test_buyer", "test_movers")
 DOC_BASE = "https://example.com/docs"
 
 
@@ -93,7 +93,7 @@ def buyer_payload(index, password):
     }
 
 
-def logistics_payload(index, password):
+def movers_payload(index, password):
     types = (
         "ltfrb_franchise_for_trucking",
         "vehicle_photo",
@@ -104,10 +104,10 @@ def logistics_payload(index, password):
         "nbi_clearance",
     )
     return {
-        "role": "Logistics_Manager",
-        "username": f"test_logistics{index}",
+        "role": "Mover_Manager",
+        "username": f"test_movers{index}",
         "password": password,
-        "first_name": "Logistics",
+        "first_name": "Mover",
         "last_name": f"Test{index}",
         "date_of_birth": "1988-06-20",
         "phone_number": f"+63919000{index:04d}",
@@ -125,7 +125,7 @@ def logistics_payload(index, password):
             "is_refrigerated": False,
         },
         "documents": [
-            {"type": doc_type, "url": f"{DOC_BASE}/logistics{index}_{doc_type}.jpg"}
+            {"type": doc_type, "url": f"{DOC_BASE}/movers{index}_{doc_type}.jpg"}
             for doc_type in types
         ],
     }
@@ -134,7 +134,7 @@ def logistics_payload(index, password):
 SEEDS = (
     ("farmers", "/api/farmers/register/", farmer_payload),
     ("buyers", "/api/businesses/register/", buyer_payload),
-    ("logistics", "/api/logistics/register/", logistics_payload),
+    ("movers", "/api/movers/register/", movers_payload),
 )
 
 
@@ -155,10 +155,8 @@ def delete_test_users():
 
     farms = Farm.objects.filter(user__in=user_ids)
     buyers = BulkBuyer.objects.filter(user__in=user_ids)
-    companies = LogisticsCompany.objects.filter(user__in=user_ids)
-    vehicles = Vehicle.objects.filter(
-        Q(user__in=user_ids) | Q(logistics_business__in=companies)
-    )
+    companies = Mover.objects.filter(user__in=user_ids)
+    vehicles = Vehicle.objects.filter(Q(user__in=user_ids) | Q(mover__in=companies))
 
     address_ids = set(
         users.exclude(personal_address=None).values_list("personal_address", flat=True)
@@ -192,21 +190,21 @@ def delete_test_users():
 
 class Command(BaseCommand):
     help = (
-        "Create test farmers, bulk buyers and logistics companies through the "
+        "Create test farmers, bulk buyers and movers companies through the "
         "registration API. Local databases only."
     )
 
     def add_arguments(self, parser):
         parser.add_argument("--farmers", type=int, default=3)
         parser.add_argument("--buyers", type=int, default=3)
-        parser.add_argument("--logistics", type=int, default=3)
+        parser.add_argument("--movers", type=int, default=3)
         parser.add_argument("--password", default="TestPass123!")
         parser.add_argument(
             "--reset",
             action="store_true",
             help=(
                 "Delete previously seeded test_farmer*, test_buyer* and "
-                "test_logistics* users and their related rows before seeding."
+                "test_movers* users and their related rows before seeding."
             ),
         )
         parser.add_argument(

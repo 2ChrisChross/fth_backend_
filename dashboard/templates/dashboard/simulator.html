@@ -105,7 +105,7 @@
                 <label>Phone number <input name="phone_number" required></label>
                 {% if section == "businesses" %}
                     <label>Business name <input name="business_name" required></label>
-                {% elif section == "logistics" %}
+                {% elif section == "movers" %}
                     <label>Company name <input name="company_name" required></label>
                     <label>Company phone <input name="company_phone" required></label>
                     <label>Company email <input name="company_email" type="email" required></label>
@@ -134,7 +134,7 @@
                 </div>
                 {% include "dashboard/region3_picker.html" with prefix="organization_" required=True %}
             </fieldset>
-            {% if section == "logistics" %}
+            {% if section == "movers" %}
                 <fieldset><legend>First vehicle</legend>
                     <div class="grid">
                         <label>Model <input name="vehicle_model" required></label>
@@ -280,7 +280,7 @@
                 <div class="actions"><button type="submit">Cancel order</button></div>
             </form>
         </details>
-    {% elif section == "logistics" %}
+    {% elif section == "movers" %}
         <details>
             <summary>Vehicles</summary>
             <div class="actions"><button type="button" data-get="vehicles/">My vehicles</button></div>

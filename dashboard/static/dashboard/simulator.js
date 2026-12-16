@@ -112,18 +112,18 @@
                     if (item.order_id) {
                         if (section === "businesses") {
                             addSelectButton(card, "Select order", () => fill("cancel-form", "order_id", item.order_id));
-                        } else if (section === "logistics") {
+                        } else if (section === "movers") {
                             addSelectButton(card, "Add to trip", () => fill("trip-form", "order_ids", item.order_id, true));
                         }
                     }
-                    if (section === "logistics" && item.vehicle_id && !item.trip_id) {
+                    if (section === "movers" && item.vehicle_id && !item.trip_id) {
                         addSelectButton(card, "Select vehicle", () => {
                             fill("vehicle-form", "vehicle_id", item.vehicle_id);
                             fill("vehicle-delete-form", "vehicle_id", item.vehicle_id);
                             fill("trip-form", "vehicle_id", item.vehicle_id);
                         });
                     }
-                    if (section === "logistics" && item.trip_id && !item.order_id) {
+                    if (section === "movers" && item.trip_id && !item.order_id) {
                         addSelectButton(card, "Select trip", () => fill("trip-status-form", "trip_id", item.trip_id));
                     }
                 }
@@ -372,7 +372,7 @@
             phone_number: phone,
             farm_size: "2.50",
             business_name: `Test Buyer ${token}`,
-            company_name: `Test Logistics ${token}`,
+            company_name: `Test Mover ${token}`,
             company_phone: companyPhone,
             company_email: `test_${token}@example.com`,
             vehicle_model: "Test Truck",
@@ -456,7 +456,7 @@
                 last_name: values.last_name,
                 date_of_birth: values.date_of_birth,
                 phone_number: values.phone_number,
-                role: section === "businesses" ? "Bulk_Buyer" : "Logistics_Manager",
+                role: section === "businesses" ? "Bulk_Buyer" : "Mover_Manager",
                 personal_address: address(values, "personal"),
                 documents: Object.entries(values)
                     .filter(([name]) => name.startsWith("doc_"))

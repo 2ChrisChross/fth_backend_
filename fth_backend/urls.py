@@ -16,7 +16,8 @@ Including another URLconf
 """
 
 from django.contrib import admin
-from django.urls import include, path
+from django.urls import include, path, re_path
+from django.views.generic import RedirectView
 
 from shared import views
 
@@ -24,11 +25,27 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     path("users/frontend_access/farmers/", include("farmers.web_urls")),
     path("users/frontend_access/businesses/", include("businesses.web_urls")),
-    path("users/frontend_access/logistics/", include("logistics.web_urls")),
+    path("users/frontend_access/movers/", include("movers.web_urls")),
+    # Old Mover portal address (ticket 06): permanent redirect for bookmarks.
+    re_path(
+        r"^users/frontend_access/logistics/(?P<rest>.*)$",
+        RedirectView.as_view(
+            url="/users/frontend_access/movers/%(rest)s",
+            permanent=True,
+            query_string=True,
+        ),
+    ),
     path("", include("dashboard.urls")),
     path("api/farmers/", include("farmers.api_urls")),
     path("api/businesses/", include("businesses.api_urls")),
-    path("api/logistics/", include("logistics.api_urls")),
+    path("api/movers/", include("movers.api_urls")),
+    # Deprecated alias of /api/movers/ (ticket 04); responses carry a
+    # Deprecation header. Reversing "logistics_api:*" gives this prefix.
+    path(
+        "api/logistics/",
+        include(("movers.api_urls", "movers_api"), namespace="logistics_api"),
+    ),
+    path("api/payments/", include("payments.urls")),
     path("api/", include("shared.api_urls")),
     path("", views.index, name="index"),
 ]

@@ -1,0 +1,44 @@
+---
+title: 01 Accounts and access - Farmers, Buyers and Mover Managers
+---
+flowchart TD
+    START(["New user opens the app or web portal"]) --> ROLE{"Who are you?"}
+    ROLE -->|"Farmer"| F_REG["Fill in details, farm address with map pin<br/>(Region III), farm size"]
+    ROLE -->|"Buyer"| B_REG["Fill in details and Business address"]
+    ROLE -->|"Mover Manager"| M_REG["Fill in details, Mover company,<br/>first vehicle, both addresses with map pins"]
+
+    F_REG --> F_DOCS["Upload 5 documents<br/>(utility bill, valid ID, owner address,<br/>farm ownership, profile photo)"]
+    B_REG --> B_DOCS["Upload 4 documents<br/>(birth certificate, utility bill,<br/>business permit, national ID)"]
+    M_REG --> M_DOCS["Upload 7 documents<br/>(LTFRB franchise, vehicle photo, licence,<br/>national ID, OR, CR, NBI clearance)"]
+
+    F_DOCS & B_DOCS & M_DOCS --> PHONE{"Phone number already used<br/>by another Account?"}
+    PHONE -->|"Yes"| PHONE_ERR["Registration refused:<br/>one phone number per Account"] --> ROLE
+    PHONE -->|"No"| PENDING["Account created, not Verified.<br/>Code request: pending review"]
+
+    PENDING --> REVIEW{"Staff review<br/>(dashboard)"}
+    REVIEW -->|"Reject with reason"| REJECTED["account.rejected notification and email"]
+    REJECTED --> REAPPLY{"Buyer or Mover?"}
+    REAPPLY -->|"Yes"| REUPLOAD["Reapply: upload replacement documents"] --> PENDING
+    REAPPLY -->|"Farmer"| ASK_AGAIN["Request a new code later"] --> PENDING
+    REVIEW -->|"Need more papers (Farmer)"| DOCREQ["Staff send a document request<br/>(documents.requested, email)"]
+    DOCREQ --> DOCSUB["Farmer submits the documents<br/>(username and password in the request)"] --> REVIEW
+    REVIEW -->|"Approve"| APPROVED["account.approved notification and email"]
+    REVIEW -->|"Manual verify with reason"| VERIFIED
+
+    APPROVED --> ISSUE["Staff issue an 8-character Verification Code<br/>(shown once, valid 14 days)"]
+    ISSUE --> MAIL["Staff mail the code and mark it mailed"]
+    MAIL --> ENTER["User enters the code<br/>(any case, spaces or dashes allowed)"]
+    ENTER --> VALID{"Code valid and not expired?"}
+    VALID -->|"No"| CODEREQ["Request a new code<br/>(always answered 202)"] --> PENDING
+    VALID -->|"Yes"| VERIFIED["Account Verified:<br/>all its phone numbers and emails too"]
+
+    VERIFIED --> LOGIN["Sign in with username and password"]
+    LOGIN --> TOKENS["Access and refresh tokens"]
+    TOKENS --> HOME(["Role dashboard"])
+
+    HOME --> PROFILE["Profile: edit names and username"]
+    HOME --> PWD["Farmer: change password<br/>(other sessions signed out)"]
+    HOME --> NEWPHONE["Farmer: change phone number"] --> UNVERIFIED["Account becomes unverified,<br/>new verification request"] --> PENDING
+    HOME --> SIGNOUT["Sign out (refresh token revoked)"]
+
+    LOST(["Verified Farmer lost access"]) --> RECOVERY_REQ["Request a recovery code"] --> STAFF_REC["Staff review, issue and mail it"] --> RECOVER["Recover with the code"] --> TOKENS

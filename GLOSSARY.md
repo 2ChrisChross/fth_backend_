@@ -1,0 +1,134 @@
+# Farm to Home
+
+A marketplace where **Farmers** sell produce directly to **Buyers**, with delivery handled by **Movers**, and **Staff** reviewing every new **Account** before it can trade.
+
+## Language
+
+### People
+
+**Account**:
+A **Farmer**, **Buyer** or **Mover Manager** registered to use the marketplace, identified by a phone number that no other Account uses.
+_Avoid_: User, member
+
+**Farmer**:
+An **Account** that grows produce on one or more **Farms** and offers it as **Listings**.
+
+**Buyer**:
+An **Account** that buys produce in bulk from **Farmers** for its **Business** by placing **Orders**.
+_Avoid_: Bulk buyer, customer
+
+**Business**:
+The company a **Buyer** buys for. Only a **Buyer** has a Business; the word is never used for a **Mover**.
+_Avoid_: Organization, buyer company
+
+**Mover**:
+An operation that carries **Deliveries** with its own **Vehicles**, from a trucking fleet down to a single motorbike.
+_Avoid_: Logistics company, logistics business, delivery company, hauler
+
+**Mover Manager**:
+The **Account** that runs exactly one **Mover**.
+_Avoid_: Logistics manager, fleet manager
+
+**Driver**:
+A person who drives for a **Mover**, kept on record by its **Mover Manager**; a Driver is not an **Account** and cannot sign in.
+_Avoid_: Rider, logistics person
+
+**Staff**:
+A person on the Farm to Home team who reviews **Code Requests** and runs the dashboard; never an **Account**.
+_Avoid_: Admin, user
+
+### Verification
+
+**Code Request**:
+A request for **Staff** to review an **Account** and, if approved, mail it a **Verification Code**, either at registration, after a code expires, or to recover a **Farmer**'s access.
+_Avoid_: Application, verification request, account request
+
+**Verification Code**:
+An 8-character code that **Staff** mail on paper after approving a **Code Request**; entering it proves the **Account** holder received the mail.
+_Avoid_: OTP, one-time code, mailed code, SMS code
+
+**Verified**:
+The state of an **Account** whose **Verification Code** was redeemed together with its phone number, proving someone received the letter at the registered address, or that **Staff** verified by hand. It belongs to the whole **Account**, including its **Business** and contact details; nothing else is verified separately, and it does not prove who holds the phone.
+_Avoid_: Approved, activated
+
+### Marketplace
+
+**Crop**:
+A **Farmer**'s batch of one crop type on a **Farm**; it holds the stock that its **Listings** sell from.
+_Avoid_: Product, produce batch
+
+**Crop Stage**:
+Where the **Farmer** plans or reports a **Crop** to be in its life: Land Preparation, Planting, Growing, Harvesting, Packing, Ready for Delivery or Delivered. It describes the whole **Crop**, never the state of any single **Order**.
+_Avoid_: Calendar status, phase
+
+**Listing**:
+An offer of a **Crop** on the marketplace at a price per kilogram, which also says whether the **Farmer** delivers; several Listings of one **Crop** share its stock.
+_Avoid_: Marketplace listing, product, post
+
+**Order**:
+A **Buyer**'s proposal to take a quantity from a **Listing** at an **Agreed Price**, which becomes binding only when the **Farmer** accepts it; the **Farmer** may also decline it. Stock is held for the Order only once it is accepted.
+_Avoid_: Agreement, reservation, purchase
+
+**Order Status**:
+Where an **Order** stands: Proposed, Accepted, Picked Up, Arrived, then Completed once the **Buyer**'s **Payment** clears; a **Buyer Pickup** goes from Picked Up to Completed the same way. It may instead end Declined (by the **Farmer**), Withdrawn (by the **Buyer**, before it is Picked Up), Lapsed (a **Buyer Pickup** not collected within 3 days after its **Pickup Date**), Cancelled (by **Staff**, before it is Completed) or Unpaid (closed by **Staff** when the **Buyer** never paid).
+_Avoid_: Order state, stage (that is **Crop Stage**)
+
+**Preorder**:
+An **Order** on a **Crop** that has not been harvested yet, taken against the quantity the **Farmer** expects to harvest. Preorders on a **Crop** may together take at most 80% of that expected quantity.
+_Avoid_: Advance order, reservation, forward order
+
+**Pickup Date**:
+The day an **Order**'s produce is ready to leave the **Farm**, set by the **Farmer** on accepting the **Order**; for a **Preorder** it falls within the **Crop**'s harvesting window.
+_Avoid_: Delivery date, harvest date
+
+**Agreed Price**:
+The price per kilogram the **Buyer** proposes in an **Order**; it may differ from the **Listing**'s price and is fixed once the **Farmer** accepts.
+_Avoid_: Offer price, negotiated price
+
+### Payment
+
+**Payment**:
+The single amount a **Buyer** pays Farm to Home for an **Order** once the produce has reached them: the quantity times the **Agreed Price**, plus the **Delivery Fee**. It is requested when the **Order** is Arrived, or Picked Up for a **Buyer Pickup**, and paying it is the **Buyer**'s confirmation that the produce was received.
+_Avoid_: Transaction, GCash payment, deposit
+
+**Payout**:
+The share of a **Payment** that Farm to Home sends on, once the **Buyer**'s **Payment** has cleared: the produce amount to the **Farmer**, and the **Delivery Fee** to whoever carried the **Delivery** (the **Mover**, or the **Farmer**). A Payout is only ever paid out of a **Buyer**'s **Payment**, so if the **Buyer** never pays, nobody is paid. Every Payout goes to the one GCash number the **Farmer** or **Mover Manager** gave for Payouts; changing it needs a **Staff** check.
+_Avoid_: Disbursement, split, settlement
+
+### Delivery
+
+**Delivery**:
+The carrying of one **Order** from the **Farm** to the **Buyer**, either by the **Farmer**, when the **Listing** says the Farmer delivers, or otherwise by a **Mover** that chose it as an **Open Delivery**. The **Buyer** never picks who carries it, and a **Buyer Pickup** is not a Delivery.
+_Avoid_: Delivery assignment, assignment
+
+**Open Delivery**:
+A **Delivery** that no **Mover** has chosen yet. It appears to **Movers** once the **Farmer** has accepted the **Order**.
+_Avoid_: Job, job posting, booking
+
+**Delivery Fee**:
+What a **Buyer** pays to have one **Order** carried, set by Farm to Home from the **Rate Card** using the road distance from the **Farm** to the **Business** and the weight of the **Order**. It is fixed when the **Farmer** accepts the **Order**.
+_Avoid_: Shipping fee, freight, mover fee
+
+**Rate Card**:
+Farm to Home's table of weight bands, each with a base fee and a per-km rate, from which every **Delivery Fee** is worked out. **Staff** maintain it; **Movers** never set their own rates.
+_Avoid_: Price list, tariff
+
+**Buyer Pickup**:
+An **Order** that the **Buyer** chooses to collect from the **Farm** with its own transport. It has no **Delivery Fee** and is never offered to **Movers**.
+_Avoid_: Self-pickup, collection
+
+**Strike**:
+A mark against a **Mover** or a **Buyer** for letting an **Order** down. A **Mover** gets one for releasing a **Delivery** less than 24 hours before its **Pickup Date**, or for not showing up. A **Buyer** gets one for withdrawing less than 24 hours before the **Pickup Date**, refusing the produce at arrival without reporting a problem, not paying within 24 hours of the **Payment** request, or never collecting a **Buyer Pickup**. **Staff** use Strikes to judge whom to trust and when to suspend an **Account**.
+_Avoid_: Penalty, demerit
+
+**Vehicle**:
+A vehicle a **Mover** owns, with a cap on the weight and volume it can carry.
+_Avoid_: Truck, unit
+
+**Carrier**:
+A **Driver** together with the **Vehicle** they are manning, paired by the **Mover Manager** for each **Trip**; a **Mover** runs one or more Carriers.
+_Avoid_: Crew, logistics person
+
+**Trip**:
+One run by a **Carrier** that picks up and drops off one or more **Deliveries**, from different **Farms** to different **Buyers**, up to its **Vehicle**'s cap.
+_Avoid_: Manifest, route, run

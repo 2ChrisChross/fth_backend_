@@ -7,27 +7,33 @@ See the linked source files when changing behavior.
 
 ## What the system does
 
-This is a Django and Django REST Framework backend for farmers, bulk buyers,
-logistics managers, and staff. Farmers register, manage farms and crop listings,
-receive messages, and view orders. Buyers browse listings and reserve stock.
-Logistics managers manage vehicles and assigned deliveries. Staff use a
-server-rendered dashboard to review accounts, issue verification codes, and
-manage records.
+This is a Django and Django REST Framework backend for Farmers, Buyers,
+Mover Managers, and staff. Farmers register, manage farms and crop listings,
+receive messages, and accept or decline Orders. Buyers browse listings,
+reserve stock (v1/v2) or propose Orders at an Agreed Price (v3) and pay for
+them through GCash (Xendit). Mover Managers manage vehicles and Drivers,
+choose Open Deliveries and carry them on Trips. Farm to Home sends Payouts to
+Farmers and carriers out of each Payment. Staff use a server-rendered
+dashboard to review accounts, issue verification codes, manage records, set
+the Rate Card, review Payout numbers, watch Payouts, and settle problems,
+cancellations and refunds.
 
-Orders are reservations and quotes, not payments. Dispatch, refunds,
-notifications, document uploads, and a complete messaging platform are not
-implemented. The simulators are development tools, not the mobile application.
+v1/v2 Orders are reservations without payment. Payments run against the
+Xendit sandbox until live mode is switched on. The Farmer and Buyer web
+portals have no v3 screens yet. The simulators are development tools, not the
+mobile application.
 
 ## Project layout
 
 | Location | Responsibility |
 | --- | --- |
 | [manage.py](manage.py), [fth_backend/](fth_backend/) | Django entry points, settings, WSGI/ASGI and root URL configuration. |
-| [shared/](shared/) | Shared users, addresses, contact details, orders, documents, audit records, enum resolution, account authentication and account-verification workflows. Its Django app label is `api`, retained for migration compatibility. |
-| [farmers/](farmers/) | Farmer registration, JWT authentication, farms, crops, listings, orders, messages, verification and document-request workflows. |
-| [businesses/](businesses/) | Bulk-buyer registration, marketplace listing queries, order reservations and cancellation. |
-| [logistics/](logistics/) | Logistics registration, companies, vehicles, delivery assignments, manifests and trip transitions. |
-| [dashboard/](dashboard/) | Staff dashboard, permissions, reports, audit logs, verification queues and local-only simulators. |
+| [shared/](shared/) | Shared users, addresses, contact details, orders, documents, audit records, enum resolution, account authentication and account-verification workflows (`code_workflows.py`, `verification_codes.py`), road distance (`routing.py`), Payout numbers (`payout_numbers.py`) and the deprecated-API middleware (`middleware.py`). Its Django app label is `api`, retained for migration compatibility. |
+| [farmers/](farmers/) | Farmer registration, JWT authentication, farms, crops, listings, Crop Stages (`crop_stages.py`), orders including the Farmer side of v3 Orders (`orders_v3.py`: accept, decline, and carrying Farmer-delivered Orders and Buyer Pickups), messages, verification and document-request workflows. |
+| [businesses/](businesses/) | Bulk-buyer registration, marketplace listing queries, v1/v2 order reservations and cancellation, the v3 Order flow (`order_flow.py`, `orders_v3.py`), completion (`completion.py`), cancellation (`cancellation.py`), arrival photos (`arrival_photos.py`) and Delivery Fees (`delivery_fees.py`, Rate Card model). |
+| [movers/](movers/) | Mover registration, Movers, vehicles, Drivers, delivery assignments, manifests and trip transitions (`operations.py`), Open Deliveries (`open_deliveries.py`), v3 Trips (`trips_v3.py`, `trip_progress.py`), and releases, Strikes and unclaimed Deliveries (`releases.py`). Renamed from `logistics/`; its Django app label is still `logistics`, retained for migration compatibility. |
+| [payments/](payments/) | Payments, Payouts, refunds and amounts owed. Only `xendit.py` talks to Xendit; the rest of the code uses `gateway.py` and the services (`service.py`, `payouts.py`, `refunds.py`). `views.py` has the Buyer's `pay/` and the Xendit webhook. |
+| [dashboard/](dashboard/) | Staff dashboard, permissions, reports, audit logs, verification queues, the Rate Card (`rate_card.py`), Payout Numbers (`payout_numbers.py`), Payouts (`payouts.py`) and Marketplace Orders (`marketplace_orders.py`) pages, and local-only simulators. |
 | [database_migrations/](database_migrations/) | Historical application schema, local test seed and compatibility SQL. These scripts are not general-purpose upgrade scripts. |
 | [package.json](package.json), [package-lock.json](package-lock.json) | MapLibre dependency and lockfile for the local address picker. |
 | [pyproject.toml](pyproject.toml), [requirements.txt](requirements.txt) | Ruff configuration and runtime Python dependencies. |
@@ -41,14 +47,18 @@ implemented. The simulators are development tools, not the mobile application.
 
 - `/dashboard/` and related dashboard paths: session-authenticated staff UI.
   `/admin/` is the separate Django admin.
-- `/api/farmers/`, `/api/businesses/`, `/api/logistics/`: role-specific JSON
-  APIs. Their routes are in each app's `api_urls.py`.
+- `/api/farmers/`, `/api/businesses/`, `/api/movers/`: role-specific JSON
+  APIs. Their routes are in each app's `api_urls.py`. `/api/logistics/` is a
+  deprecated alias of `/api/movers/` whose responses carry a `Deprecation`
+  header.
+- `/api/payments/xendit/webhook/`: Xendit confirmations, believed only with
+  the configured verification token.
 - `/api/register/` and `/api/verify-code/`: legacy aliases for farmer
   registration and verification.
 
 Staff are Django `auth_user` accounts; application users are separate rows in
 `USERS`. Farmer JWT handling is in [farmers/authentication.py](farmers/authentication.py)
-and [farmers/tokens.py](farmers/tokens.py). Buyer and logistics role checks,
+and [farmers/tokens.py](farmers/tokens.py). Buyer and Mover role checks,
 login, profiles, refresh, and logout are in
 [shared/account_api.py](shared/account_api.py). Access tokens last 15 minutes;
 refresh tokens last seven days and rotate. Refresh revocations use
@@ -67,14 +77,19 @@ Farmer registration is validated in
 [farmers/serializers.py](farmers/serializers.py) and saved transactionally by
 [farmers/registration.py](farmers/registration.py). It creates a user,
 personal and farm addresses, a farm, a phone, document references, and a
-pending verification request. Buyer and logistics registration live in their
+pending verification request. Buyer and Mover registration live in their
 respective `serializers.py` and `views.py` and create an account request.
-Documents are URLs, not uploaded files.
+V1 documents are URLs; V2 uploads files to R2. Every registration refuses a
+phone number another active Account already holds
+([shared/registration.py](shared/registration.py)).
 
 Staff review requests, issue a one-time code, and record mailing. Codes are
-hashed, expire 14 days after issue, and are consumed on use. Farmer review and
+hashed, expire 14 days after issue, and are consumed on use. Typed codes are
+normalised (case, spaces, dashes) by
+[shared/verification_codes.py](shared/verification_codes.py). Verifying an
+Account marks all its phones and emails verified. Farmer review and
 document requests are implemented in [farmers/workflows.py](farmers/workflows.py);
-buyer/logistics verification is in
+Buyer/Mover verification is in
 [shared/code_workflows.py](shared/code_workflows.py). The unified dashboard
 queue is in [dashboard/verification_views.py](dashboard/verification_views.py).
 Recovery codes grant farmer API access; see the farmer API reference before
@@ -92,14 +107,40 @@ is shared by its listings.
 and creates single-item reservations in a transaction. It locks the listing
 and crop, checks stock, stores the quoted price, and reduces unreserved stock.
 Cancellation restores stock if the order is not already assigned to a trip.
-There is currently no idempotency key: blindly retrying a create can make
-another order.
+V1 has no idempotency key; V2 and v3 take one.
 
-[logistics/operations.py](logistics/operations.py) scopes vehicles and
-assignments to the manager's company, checks vehicle capacity, and progresses
-trips from planned to in transit to completed. Completing a trip updates its
-reservations. Assignment is explicit; there is no automatic routing or partial
-delivery.
+[businesses/order_flow.py](businesses/order_flow.py) holds the v3 Order flow:
+the Buyer proposes at an Agreed Price, the Farmer accepts (holding stock and
+setting the Pickup Date) or declines, the Buyer may withdraw, and unpaid
+Accepted Orders lapse after 24 hours (`process_order_deadlines`, every 15
+minutes). The Buyer pays (Paid), the carrier marks Picked Up and Arrived (with
+a photo), and the Buyer confirms or reports a problem; silence completes it
+after 24 hours ([businesses/completion.py](businesses/completion.py)). Staff
+cancel Paid Orders with the refund rules in
+[businesses/cancellation.py](businesses/cancellation.py). Every status change
+goes through `order_flow.py` and is recorded in `ORDER_STATUS_CHANGES`.
+Delivery Fees come from the Rate Card and road distance from OpenRouteService
+([businesses/delivery_fees.py](businesses/delivery_fees.py),
+[shared/routing.py](shared/routing.py)).
+
+[payments/](payments/) starts GCash charges, applies Xendit webhooks once each,
+and sends Payouts (the Farmer's share when the Payment clears, the Delivery
+Fee on completion) and refunds. The gateway is always called after the
+database transaction commits, and each attempt's reference is its idempotency
+key.
+
+[movers/operations.py](movers/operations.py) scopes vehicles, Drivers and
+assignments to the Mover Manager's Mover, checks vehicle capacity, and
+progresses v1 trips from planned to in transit to completed. Completing a trip
+updates its reservations. Every Trip needs a Driver and a Vehicle (a Carrier),
+neither of which may be on another Trip in progress. For v3,
+[movers/open_deliveries.py](movers/open_deliveries.py) lists Paid Orders no
+Mover has chosen and lets one Mover choose each;
+[movers/trips_v3.py](movers/trips_v3.py) puts chosen Deliveries on a Trip and
+marks them Picked Up and Arrived, and the Trip follows them
+([movers/trip_progress.py](movers/trip_progress.py));
+[movers/releases.py](movers/releases.py) handles releases, Strikes and
+Deliveries nobody chose. There is no automatic routing or partial delivery.
 
 Two-way messaging is implemented in [shared/conversations.py](shared/conversations.py).
 The older one-way messaging endpoints have been removed; their records remain
@@ -123,8 +164,8 @@ snapshots can contain personal details and need appropriate access and retention
 
 ### Local simulators and Region III picker
 
-[dashboard/simulator.py](dashboard/simulator.py) provides farmer, buyer and
-logistics test pages and the map endpoints. Access requires `DEBUG=True`,
+[dashboard/simulator.py](dashboard/simulator.py) provides Farmer, Buyer and
+Mover test pages and the map endpoints. Access requires `DEBUG=True`,
 `ENABLE_LOCAL_SIMULATOR=true`, a loopback client and PostgreSQL host, no
 forwarded-client header, and dashboard-management permission. It is intentionally
 not available on Render. Simulator actions write to the connected **local**
@@ -158,12 +199,13 @@ use the exact names when writing SQL.
 | Shared data | `ENUMERATED_VALUES` stores type, value and ordering. `ELECTRONIC_DOCUMENTS` reference users and optionally vehicles. `AUDIT_LOGS` record changes and may reference users and staff. |
 | Farmers | `FARMS` reference users and addresses; `CROPS` reference farms and crop types; `CROP_CALENDARS` reference crops and pickup addresses; `MARKETPLACE_LISTINGS` reference crops and calendars. |
 | Verification | `FARMER_CODE_REQUESTS`, `ACCOUNT_CODE_REQUESTS`, `FARMER_DOCUMENT_REQUESTS`, `FARMER_ADMIN_AUDIT_EVENTS`, and `FARMER_REVOKED_REFRESH_TOKENS` record workflow and token state. `FARMER_MESSAGES` connects senders and farmer recipients. |
-| Buyers and orders | `BULK_BUYERS` reference a user and address. `ORDERS` reference buyers; `ORDER_ITEMS` reference orders and calendars. `businesses_orderreservation` links one order to its crop and optional pickup/destination addresses. |
-| Logistics | `LOGISTICS_COMPANIES` reference a manager and address; `VEHICLES` reference a manager/company. `DELIVERY_TRIPS`, `TRIP_MANIFESTS`, `VEHICLE_STATUS_HISTORY` and `logistics_deliveryassignment` capture delivery work. An assignment has one order and may belong to a trip. |
+| Buyers and orders | `BULK_BUYERS` reference a user and address. `ORDERS` reference buyers; `ORDER_ITEMS` reference orders and calendars. `businesses_orderreservation` links a v1/v2 order to its crop and optional pickup/destination addresses. `ORDER_TERMS` holds a v3 Order's terms and status, `ORDER_STATUS_CHANGES` its history, and `RATE_CARD_BANDS` the Delivery Fee weight bands. |
+| Movers | `MOVERS` (was `LOGISTICS_COMPANIES`) reference a Mover Manager and address; `VEHICLES` reference a manager and Mover; `DRIVERS` belong to a Mover. `DELIVERY_TRIPS` (with a Driver and Vehicle, and `planned_by`), `TRIP_MANIFESTS`, `VEHICLE_STATUS_HISTORY` and `logistics_deliveryassignment` capture delivery work. An assignment has one order and may belong to a trip. `DELIVERIES` record which Mover chose a v3 Order (at most one unreleased per Order) and its Trip; `STRIKES` record late releases and no-shows. |
+| Payments | `PAYMENTS` (one pending or succeeded per Order), `PAYMENT_GATEWAY_EVENTS` (each webhook once), `PAYOUTS` (one per Order and kind: `farmer`, `delivery_fee`), `REFUNDS` and `OWED_AMOUNTS`. `PAYOUT_ACCOUNTS` and `PAYOUT_NUMBER_CHANGES` (shared app) hold each Account's GCash number and pending changes. |
 
 Model definitions are in [shared/models.py](shared/models.py),
 [farmers/models.py](farmers/models.py), [businesses/models.py](businesses/models.py)
-and [logistics/models.py](logistics/models.py). Several historical fields and
+and [movers/models.py](movers/models.py). Several historical fields and
 foreign keys are nullable; deletions frequently use soft-delete timestamps.
 The ORM's `on_delete` behavior and database-level foreign-key actions are not
 interchangeable when executing raw SQL.
@@ -219,9 +261,10 @@ locking/rollback before enforcing new constraints or indexes.
 4. **Clarify phone identity and lookup.** Verification and recovery search
    `PHONE_NUMBERS.mobile_number`, while the export has an index on `user_id`
    but no index on `mobile_number`. Phone formatting permits multiple textual
-   forms and the schema does not enforce a uniqueness policy. Decide whether
-   numbers can be shared or reused, normalize them safely, audit duplicates,
-   and evaluate an index or conditional uniqueness appropriate to that policy.
+   forms and the schema does not enforce a uniqueness policy. The policy is now
+   decided (one number per active Account, checked at registration), and
+   `audit_data_integrity` lists numbers shared by active Accounts. Sort those
+   out, then add a conditional uniqueness rule on the normalised number.
 5. **Replace region strings masquerading as coordinates.**
    [farmers/registration.py](farmers/registration.py) falls back to region text
    for `gps_coordinates` if coordinates are absent. The column is a nullable
@@ -289,7 +332,7 @@ Typical checks:
 ```powershell
 python manage.py check
 python manage.py makemigrations --check --dry-run
-python manage.py test farmers businesses logistics shared.tests dashboard
+python manage.py test farmers businesses movers payments shared.tests dashboard
 python -m ruff check .
 ```
 
@@ -297,5 +340,6 @@ Database-backed integration tests marked by `FTH_DATABASE_TESTS=1` need a
 **disposable**, separately preinitialized PostgreSQL test database containing
 the historical schema; use `--keepdb` only with that test database. Never point
 test setup or the local seed at Render. Tests cover permissions, registration,
-verification, marketplace, orders, deliveries, dashboard and Region III logic;
+verification, marketplace, orders, payments (with the gateway faked; Xendit is
+never called), deliveries, dashboard and Region III logic;
 passing tests do not establish production data quality or performance.

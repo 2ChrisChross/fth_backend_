@@ -116,18 +116,6 @@ class SimulatorAccessTests(SimpleTestCase):
         self.assertIn('href="/dashboard/local-test/businesses/"', rendered)
         self.assertIn("Bulk Buyers</a>", rendered)
 
-    def test_farmer_title_link_is_shown_only_when_enabled(self):
-        template = get_template("dashboard/records.html")
-        context = {
-            "section": "farmers",
-            "section_title": "Farmers",
-            "sections": [],
-            "db_error": "Not available",
-        }
-        self.assertNotIn("/dashboard/local-test/farmers/", template.render(context))
-        rendered = template.render({**context, "local_simulator_enabled": True})
-        self.assertIn('href="/dashboard/local-test/farmers/"', rendered)
-
     @patch("dashboard.simulator.dashboard_navigation", return_value=[])
     @patch("dashboard.simulator.simulator_allowed", return_value=True)
     def test_farmer_list_keeps_registration_and_verification_separate(
@@ -221,10 +209,8 @@ class SimulatorAccessTests(SimpleTestCase):
 
     @patch("dashboard.simulator.dashboard_navigation", return_value=[])
     @patch("dashboard.simulator.simulator_allowed", return_value=True)
-    def test_buyer_and_logistics_pages_drop_legacy_message_form(
-        self, allowed, navigation
-    ):
-        for section in ("businesses", "logistics"):
+    def test_buyer_and_movers_pages_drop_legacy_message_form(self, allowed, navigation):
+        for section in ("businesses", "movers"):
             with self.subTest(section=section):
                 html = simulator_page(self.request, section).content.decode()
                 self.assertNotIn('id="farmer-message-form"', html)

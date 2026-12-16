@@ -13,7 +13,7 @@ from rest_framework.test import APIClient, APIRequestFactory
 
 from businesses.models import BulkBuyer, OrderReservation
 from farmers.models import Crop, CropCalendar, Farm, MarketplaceListing
-from logistics.models import LogisticsCompany, Vehicle
+from movers.models import Mover, Vehicle
 from shared.models import Address, Order, PhoneNumber, User
 from shared.pagination import paginated_response
 from shared.phones import normalize_phone, phone_lookup_values
@@ -92,14 +92,14 @@ class DataQualityDatabaseTests(TestCase):
         cls.manager = User.objects.create(
             username="quality_manager",
             password_hash=make_password(cls.password),
-            role=resolve_enum_order_id("role", "Logistics_Manager"),
+            role=resolve_enum_order_id("role", "Mover_Manager"),
             is_verified=1,
         )
         address = Address.objects.create(street_address="Farm road")
         BulkBuyer.objects.create(user=cls.buyer, address=address, business_name="B")
-        cls.company = LogisticsCompany.objects.create(
+        cls.company = Mover.objects.create(
             user=cls.manager,
-            business_name="Carrier",
+            mover_name="Carrier",
             contact_phone="1",
             contact_email="c@example.com",
         )
@@ -183,12 +183,10 @@ class DataQualityDatabaseTests(TestCase):
             len(three_orders.captured_queries), len(one_order.captured_queries)
         )
 
-    def test_logistics_lists_validate_pagination_parameters(self):
-        client = self.client_for("logistics", "quality_manager")
-        self.assertEqual(
-            client.get("/api/logistics/vehicles/?limit=0").status_code, 400
-        )
-        response = client.get("/api/logistics/deliveries/?limit=10")
+    def test_movers_lists_validate_pagination_parameters(self):
+        client = self.client_for("movers", "quality_manager")
+        self.assertEqual(client.get("/api/movers/vehicles/?limit=0").status_code, 400)
+        response = client.get("/api/movers/deliveries/?limit=10")
         self.assertEqual(response.data["count"], 0)
 
     def test_lookup_matches_numbers_stored_in_another_format(self):

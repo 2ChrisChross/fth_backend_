@@ -16,7 +16,7 @@ from django.db.models.functions import Lower
 
 from businesses.models import OrderReservation
 from farmers.models import Crop, MarketplaceListing
-from logistics.models import Vehicle
+from movers.models import Vehicle
 from shared.models import EnumeratedValue, Order, OrderItem, PhoneNumber, User
 from shared.phones import normalize_phone
 
@@ -95,6 +95,24 @@ def constraint_is_validated(name):
     return None if row is None else row[0]
 
 
+def shared_phone_numbers():
+    """Account ids that share one number, as sorted lists; numbers never printed.
+
+    Every Account must have a phone number no other Account uses. Registration
+    enforces it for new Accounts; this finds older ones that break it.
+    """
+    owners = {}
+    rows = (
+        PhoneNumber.objects.filter(user__isnull=False, user__deleted_at__isnull=True)
+        .exclude(mobile_number=None)
+        .values_list("mobile_number", "user_id")
+        .iterator()
+    )
+    for number, user_id in rows:
+        owners.setdefault(normalize_phone(number), set()).add(user_id)
+    return sorted(sorted(ids) for ids in owners.values() if len(ids) > 1)
+
+
 class Command(BaseCommand):
     help = "Report rows that break data rules; --validate marks clean checks VALID."
 
@@ -149,6 +167,12 @@ class Command(BaseCommand):
             "(fix with: manage.py normalize_phone_numbers --apply)"
         )
         problems += duplicates
+        shared = shared_phone_numbers()
+        line = f"  phone numbers shared by more than one active account: {len(shared)}"
+        if shared:
+            line += f"; first account ids per number: {shared[:20]}"
+        self.stdout.write(line)
+        problems += len(shared)
 
         if problems:
             self.stdout.write(self.style.WARNING("Problems found; see above."))

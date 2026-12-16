@@ -1,0 +1,204 @@
+"""Ticket 23: releases, Strikes and unclaimed Deliveries."""
+
+import os
+from datetime import timedelta
+from unittest import skipUnless
+
+from django.core import mail
+from django.test import override_settings
+from django.utils import timezone
+
+from businesses.models import OrderStatusChange
+from businesses.test_cancellation import PAGE, MoneyTestBase
+from movers.models import Delivery, DeliveryTrip, Strike
+from movers.releases import alert_unclaimed, offer_unclaimed_choice
+from payments.models import OwedAmount, Payment, Refund
+from shared.models import AuditLog, Notification
+
+RUN_DATABASE_TESTS = os.environ.get("FTH_DATABASE_TESTS") == "1"
+
+
+@skipUnless(RUN_DATABASE_TESTS, "Requires a preinitialized PostgreSQL test database")
+class ReleaseTests(MoneyTestBase):
+    def release(self, order_id, api=None):
+        return (api or self.haul_api).post(
+            f"/api/movers/v3/deliveries/{order_id}/release/"
+        )
+
+    def chosen(self, days):
+        order_id = self.paid_order(days=days)
+        response = self.haul_api.post(f"/api/movers/open-deliveries/{order_id}/choose/")
+        self.assertEqual(response.status_code, 201, response.data)
+        return order_id
+
+    def open_ids(self):
+        return [
+            item["order_id"]
+            for item in self.rival_api.get("/api/movers/open-deliveries/").data
+        ]
+
+    def test_releasing_early_reopens_without_a_strike(self):
+        order_id = self.chosen(days=3)
+        trip_id = self.plan([order_id]).data["trip_id"]
+        response = self.release(order_id)
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data["strike"], False)
+        self.assertFalse(Strike.objects.exists())
+        self.assertIn(order_id, self.open_ids())
+        # Its Planned Trip had nothing else on it, so the Carrier is free.
+        self.assertFalse(DeliveryTrip.objects.filter(pk=trip_id).exists())
+        self.assertEqual(self.plan([self.chosen_order()]).status_code, 201)
+        for user in (self.buyer, self.farmer):
+            self.assertTrue(
+                Notification.objects.filter(
+                    user=user, kind="delivery.released"
+                ).exists()
+            )
+        # Another Mover can now choose it.
+        response = self.rival_api.post(
+            f"/api/movers/open-deliveries/{order_id}/choose/"
+        )
+        self.assertEqual(response.status_code, 201)
+
+    def test_releasing_late_records_a_strike(self):
+        order_id = self.chosen(days=1)
+        response = self.release(order_id)
+        self.assertEqual(response.data["strike"], True)
+        strike = Strike.objects.get()
+        self.assertEqual(
+            (strike.mover_id, strike.order_id, strike.reason),
+            (self.haul.pk, order_id, "late_release"),
+        )
+        self.assertIsNone(strike.recorded_by)
+        self.assertIn(order_id, self.open_ids())
+
+    def test_only_unpicked_deliveries_you_chose_can_be_released(self):
+        order_id = self.chosen(days=3)
+        self.assertEqual(self.release(order_id, api=self.rival_api).status_code, 404)
+        self.plan([order_id])
+        self.mover_step(order_id, "picked-up")
+        self.assertEqual(self.release(order_id).status_code, 409)
+
+    def test_staff_record_a_no_show(self):
+        order_id = self.chosen(days=3)
+        response = self.staff_post(
+            action="no_show", order_id=order_id, note="Never came"
+        )
+        self.assertEqual(response.status_code, 302)
+        strike = Strike.objects.get()
+        self.assertEqual(strike.reason, "no_show")
+        self.assertEqual(strike.recorded_by, self.staff)
+        self.assertIsNotNone(Delivery.objects.get(order_id=order_id).released_at)
+        self.assertIn(order_id, self.open_ids())
+        self.assertTrue(
+            AuditLog.objects.filter(action_type="MOVER_NO_SHOW_STRIKE").exists()
+        )
+        page = self.page.get(PAGE)
+        self.assertContains(page, "Haul Co")
+        self.assertContains(page, "Did not show up at the Farm")
+        # Nothing to record once nobody holds the Delivery.
+        self.staff_post(action="no_show", order_id=order_id)
+        self.assertEqual(Strike.objects.count(), 1)
+
+
+@skipUnless(RUN_DATABASE_TESTS, "Requires a preinitialized PostgreSQL test database")
+class UnclaimedTests(MoneyTestBase):
+    def age(self, order_id, hours):
+        OrderStatusChange.objects.filter(order_id=order_id, status="paid").update(
+            changed_at=timezone.now() - timedelta(hours=hours)
+        )
+
+    @override_settings(STAFF_ALERT_EMAILS=["ops@example.com"])
+    def test_staff_are_alerted_once_after_48_hours(self):
+        old, fresh = self.paid_order(), self.paid_order()
+        self.age(old, 49)
+        self.assertEqual(alert_unclaimed(), 1)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn(f"Order #{old}", mail.outbox[0].body)
+        self.assertNotIn(f"Order #{fresh}", mail.outbox[0].body)
+        self.assertEqual(alert_unclaimed(), 0)
+        page = self.page.get(PAGE)
+        self.assertContains(page, f"#{old}")
+        # Chosen, then released: the 48 hours start again.
+        self.haul_api.post(f"/api/movers/open-deliveries/{old}/choose/")
+        self.assertEqual(alert_unclaimed(), 0)
+        self.haul_api.post(f"/api/movers/v3/deliveries/{old}/release/")
+        self.assertEqual(alert_unclaimed(), 0)
+
+    def offered(self):
+        order_id = self.paid_order(days=1)
+        tomorrow = timezone.now() + timedelta(days=1)
+        self.assertEqual(offer_unclaimed_choice(now=timezone.now()), 0)
+        self.assertEqual(offer_unclaimed_choice(now=tomorrow), 1)
+        self.assertEqual(offer_unclaimed_choice(now=tomorrow), 0)
+        return order_id
+
+    def choose(self, order_id, choice):
+        with self.captureOnCommitCallbacks(execute=True):
+            return self.buyer_api.post(
+                f"/api/businesses/v3/orders/{order_id}/unclaimed-choice/",
+                {"choice": choice},
+                format="json",
+            )
+
+    def test_buyer_switches_to_pickup_with_the_fee_refunded(self):
+        order_id = self.offered()
+        self.assertTrue(
+            Notification.objects.filter(
+                user=self.buyer, kind="delivery.unclaimed"
+            ).exists()
+        )
+        fee = self.terms(order_id).delivery_fee
+        response = self.choose(order_id, "buyer_pickup")
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data["fulfilment"], "buyer_pickup")
+        self.assertEqual(response.data["delivery_fee"], 0)
+        self.assertEqual(Refund.objects.get(order_id=order_id).amount, fee)
+        terms = self.terms(order_id)
+        self.assertEqual(
+            terms.order.total_payment, terms.quantity_kg * terms.agreed_price_per_kg
+        )
+        self.assertNotIn(
+            order_id,
+            [
+                i["order_id"]
+                for i in self.haul_api.get("/api/movers/open-deliveries/").data
+            ],
+        )
+        # The Farmer completes it when the Buyer collects.
+        with self.captureOnCommitCallbacks(execute=True):
+            done = self.farmer_api.post(f"/api/farmers/v3/orders/{order_id}/picked-up/")
+        self.assertEqual(done.data["status"], "completed")
+
+    def test_buyer_takes_a_full_refund(self):
+        order_id = self.offered()
+        response = self.choose(order_id, "refund")
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data["status"], "cancelled")
+        payment = Payment.objects.get(order_id=order_id)
+        self.assertEqual(Refund.objects.get(order_id=order_id).amount, payment.amount)
+        # The Farmer's Payout went out at Payment, so they now owe it.
+        self.assertTrue(OwedAmount.objects.filter(order_id=order_id).exists())
+        change = self.terms(order_id).order.status_changes.last()
+        self.assertEqual(
+            (change.status, change.changed_by_role), ("cancelled", "buyer")
+        )
+
+    def test_the_choice_needs_an_offer_and_no_mover(self):
+        def choice_open(order_id):
+            url = f"/api/businesses/v3/orders/{order_id}/"
+            return self.buyer_api.get(url).data["unclaimed_choice_open"]
+
+        not_offered = self.paid_order()
+        self.assertFalse(choice_open(not_offered))
+        self.assertEqual(self.choose(not_offered, "refund").status_code, 409)
+        order_id = self.offered()
+        self.assertTrue(choice_open(order_id))
+        self.haul_api.post(f"/api/movers/open-deliveries/{order_id}/choose/")
+        self.assertFalse(choice_open(order_id))
+        response = self.choose(order_id, "refund")
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(
+            response.data["detail"], "A Mover has since chosen this Delivery."
+        )
+        self.assertEqual(self.choose(order_id, "maybe").status_code, 400)

@@ -10,6 +10,8 @@ from rest_framework_simplejwt.serializers import TokenRefreshSerializer
 from rest_framework_simplejwt.settings import api_settings
 
 from shared.models import User
+from shared.registration import PHONE_IN_USE_MESSAGE, phone_number_in_use
+from shared.verification_codes import CODE_INPUT_MAX_LENGTH, normalize_code
 
 from .tokens import FarmerRefreshToken, token_matches_password
 
@@ -97,7 +99,13 @@ class FarmerCodeRequestSerializer(serializers.Serializer):
 
 class FarmerCodeRecoverySerializer(serializers.Serializer):
     phone_number = serializers.CharField(max_length=255)
-    verification_code = serializers.CharField(max_length=8, write_only=True)
+    verification_code = serializers.CharField(
+        max_length=CODE_INPUT_MAX_LENGTH, write_only=True
+    )
+
+    def validate_verification_code(self, value):
+        # Farmer codes are always hashed, so typing differences can be undone.
+        return normalize_code(value)
 
 
 class FarmerTokenRefreshSerializer(TokenRefreshSerializer):
@@ -166,6 +174,7 @@ class FarmerRegistrationSerializer(serializers.Serializer):
     language = serializers.CharField(required=False, allow_blank=True)
     preferred_language = serializers.CharField(required=False, allow_blank=True)
     onboarding_status = serializers.CharField(required=False, allow_blank=True)
+
     payment_method = serializers.CharField(required=False, allow_blank=True)
     preferred_payment_method = serializers.CharField(required=False, allow_blank=True)
     municipality_city = serializers.CharField(required=False, allow_blank=True)
@@ -181,6 +190,11 @@ class FarmerRegistrationSerializer(serializers.Serializer):
     document_2 = serializers.CharField(required=False, allow_blank=True)
     document_3 = serializers.CharField(required=False, allow_blank=True)
     document_4 = serializers.CharField(required=False, allow_blank=True)
+
+    def validate_phonenumber(self, value):
+        if phone_number_in_use(value):
+            raise serializers.ValidationError(PHONE_IN_USE_MESSAGE)
+        return value
 
     def validate_farm_size(self, value):
         try:
@@ -271,49 +285,3 @@ class FarmerRegistrationSerializer(serializers.Serializer):
             document_type_names + default_document_types[len(document_type_names) :]
         )[:4]
         return attrs
-
-
-class FarmerDashboardRegistrationSerializer(FarmerRegistrationSerializer):
-    language = serializers.RegexField(
-        r"^[1-9][0-9]*$", required=False, allow_blank=True
-    )
-    preferred_language = serializers.RegexField(
-        r"^[1-9][0-9]*$", required=False, allow_blank=True
-    )
-    payment_method = serializers.RegexField(
-        r"^[1-9][0-9]*$", required=False, allow_blank=True
-    )
-    preferred_payment_method = serializers.RegexField(
-        r"^[1-9][0-9]*$", required=False, allow_blank=True
-    )
-
-    def validate_username(self, value):
-        users = User.objects.filter(username__iexact=value)
-        if self.instance is not None:
-            users = users.exclude(user_id=self.instance.user_id)
-        if users.exists():
-            raise serializers.ValidationError("This username is already in use.")
-        return value
-
-    def validate(self, attrs):
-        document_types = attrs.get("document_types")
-        if document_types is None:
-            document_types = attrs.get("document_type")
-        if (
-            not isinstance(document_types, list)
-            or len(document_types) < 4
-            or any(not str(value).strip() for value in document_types[:4])
-        ):
-            raise serializers.ValidationError(
-                {"document_types": ["Select a type for each of the four documents."]}
-            )
-        return super().validate(attrs)
-
-
-class FarmerDashboardUpdateSerializer(FarmerDashboardRegistrationSerializer):
-    password = serializers.CharField(
-        required=False,
-        allow_blank=True,
-        trim_whitespace=False,
-        write_only=True,
-    )

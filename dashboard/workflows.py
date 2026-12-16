@@ -1,18 +1,10 @@
 from django.db import transaction
 
-from businesses.models import BulkBuyer
-from logistics.models import Vehicle
+from movers.models import Vehicle
 from shared.audit import log_staff_audit_change
 
 STATUS_WORKFLOWS = {
-    "businesses": {
-        "model": BulkBuyer,
-        "id_field": "business_id",
-        "status_field": "is_verified",
-        "allowed_values": {0, 1, 2},
-        "target_table": "BULK_BUYERS",
-    },
-    "logistics": {
+    "movers": {
         "model": Vehicle,
         "id_field": "vehicle_id",
         "status_field": "current_health_status",

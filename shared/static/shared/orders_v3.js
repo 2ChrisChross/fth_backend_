@@ -1,0 +1,203 @@
+(() => {
+    "use strict";
+    // v3 Order screens shared by the Buyer and Farmer portals: labels, which
+    // actions an Order allows right now, the status steps, the Order card and
+    // the arrival-photo upload. The server checks every action again; these
+    // rules only decide which buttons to show.
+    const HOUR = 3600 * 1000;
+    const STATUS = {
+        proposed: "Proposed",
+        accepted: "Accepted",
+        declined: "Declined",
+        withdrawn: "Withdrawn",
+        lapsed: "Lapsed",
+        paid: "Paid",
+        picked_up: "Picked up",
+        arrived: "Arrived",
+        completed: "Completed",
+        cancelled: "Cancelled",
+    };
+    const FULFILMENT = {buyer_pickup: "Buyer Pickup", farmer_delivers: "The Farmer delivers", mover: "A Mover delivers"};
+    const BY = {buyer: "Buyer", farmer: "Farmer", mover: "Mover", staff: "Staff", system: "Automatic"};
+    const ENDED = ["declined", "withdrawn", "lapsed", "cancelled"];
+    const ACTIVE = ["proposed", "accepted", "paid", "picked_up", "arrived"];
+    const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
+
+    const time = (value) => (value ? new Date(value).getTime() : NaN);
+    const peso = (value) => `₱${Number(value || 0).toLocaleString("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
+    const kg = (value) => `${Number(value || 0).toLocaleString("en-US", {maximumFractionDigits: 2})} kg`;
+    const when = (value) => (value ? new Date(value).toLocaleString() : "");
+
+    // An Accepted Order must be paid within 24 hours of acceptance.
+    function payBy(order) {
+        const accepted = time(order.accepted_at);
+        return Number.isNaN(accepted) ? null : new Date(accepted + 24 * HOUR);
+    }
+
+    function buyerActions(order, now = Date.now()) {
+        const actions = [];
+        if (order.status === "proposed") actions.push("withdraw");
+        if (order.status === "accepted") {
+            const deadline = payBy(order);
+            if (!deadline || now < deadline.getTime()) actions.push("pay");
+            actions.push("withdraw");
+        }
+        if (order.status === "paid" && order.unclaimed_choice_open) actions.push("unclaimed");
+        if (order.status === "arrived" && order.confirm_by && !order.problem_reported_at && now < time(order.confirm_by)) {
+            actions.push("confirm", "report");
+        }
+        if (order.has_arrival_photo) actions.push("photo");
+        return actions;
+    }
+
+    function farmerActions(order) {
+        const actions = [];
+        if (order.status === "proposed") actions.push("accept", "decline");
+        if (order.status === "paid" && order.fulfilment === "farmer_delivers") actions.push("picked_up");
+        if (order.status === "paid" && order.fulfilment === "buyer_pickup") actions.push("collected");
+        if (order.status === "picked_up" && order.fulfilment === "farmer_delivers") actions.push("arrived");
+        if (order.has_arrival_photo) actions.push("photo");
+        return actions;
+    }
+
+    // The path an Order takes; a Buyer Pickup has no Arrived step.
+    function steps(order) {
+        const path = ["proposed", "accepted", "paid", "picked_up", "arrived", "completed"]
+            .filter((status) => status !== "arrived" || order.fulfilment !== "buyer_pickup");
+        if (ENDED.includes(order.status)) {
+            const reached = new Set((order.history || []).map((item) => item.status));
+            return path.filter((status) => reached.has(status)).map((status) => ({status, label: STATUS[status], state: "done"}))
+                .concat([{status: order.status, label: STATUS[order.status], state: "ended"}]);
+        }
+        const current = path.indexOf(order.status);
+        return path.map((status, index) => ({
+            status,
+            label: STATUS[status],
+            state: index < current || order.status === "completed" ? "done" : index === current ? "current" : "todo",
+        }));
+    }
+
+    // One sentence about what happens next, for the viewer's role.
+    function nextStep(order, role, now = Date.now()) {
+        const buyer = role === "buyer";
+        switch (order.status) {
+        case "proposed":
+            return buyer ? "Waiting for the Farmer to accept and set a Pickup Date." : "Accept with a Pickup Date, or decline.";
+        case "accepted": {
+            const deadline = payBy(order);
+            if (deadline && now >= deadline.getTime()) return "The 24 hours to pay have passed; this Order is lapsing.";
+            const by = deadline ? ` by ${deadline.toLocaleString()}` : " within 24 hours";
+            return buyer ? `Pay ${peso(order.total)}${by}, or the Order lapses.` : `Waiting for the Buyer to pay${by}.`;
+        }
+        case "paid":
+            if (order.fulfilment === "buyer_pickup") return buyer ? `Collect the produce at the Farm on ${order.pickup_date}.` : `The Buyer collects on ${order.pickup_date}. Mark it collected when they come.`;
+            if (order.fulfilment === "farmer_delivers") return buyer ? `The Farmer delivers on ${order.pickup_date}.` : `Deliver on ${order.pickup_date}. Mark it picked up when you set off.`;
+            if (order.unclaimed_choice_open) return "No Mover chose this delivery. Choose a full refund, or collect it yourself and get the Delivery Fee back.";
+            return order.mover ? `${order.mover.name} will carry it on ${order.pickup_date}.` : `Waiting for a Mover to choose this delivery (Pickup Date ${order.pickup_date}).`;
+        case "picked_up":
+            return order.fulfilment === "farmer_delivers" && !buyer ? "Mark it arrived with a photo at the business." : "On the way.";
+        case "arrived":
+            if (order.problem_reported_at) return "A problem was reported. Staff will settle it.";
+            if (order.confirm_by) return buyer ? `Confirm it, or report a problem, by ${when(order.confirm_by)}. Otherwise it completes by itself.` : `The Buyer has until ${when(order.confirm_by)} to confirm or report a problem.`;
+            return "Arrived.";
+        case "completed":
+            return "Completed.";
+        case "declined":
+            return order.decline_reason ? `Declined: ${order.decline_reason}` : "Declined by the Farmer.";
+        case "withdrawn":
+            return "Withdrawn by the Buyer.";
+        case "lapsed":
+            return "Not paid within 24 hours.";
+        case "cancelled": {
+            const last = (order.history || []).filter((item) => item.status === "cancelled").pop();
+            return last && last.note ? `Cancelled: ${last.note}` : "Cancelled.";
+        }
+        default:
+            return "";
+        }
+    }
+
+    function node(tag, text, className) {
+        const element = document.createElement(tag);
+        if (text !== undefined && text !== null) element.textContent = text;
+        if (className) element.className = className;
+        return element;
+    }
+
+    // actions: [{label, run, kind: "primary" | "danger" | undefined}]; run may
+    // be async; onError receives anything it throws.
+    function card(order, {role, actions = [], onError = () => {}} = {}) {
+        const article = node("article", undefined, "panel order-card");
+        const head = node("div", undefined, "order-head");
+        head.append(
+            node("h2", `Order #${order.order_id} · ${order.crop_name || order.listing_title || "Crop"}`),
+            node("span", STATUS[order.status] || order.status, `order-pill is-${ENDED.includes(order.status) ? "ended" : order.status}`),
+        );
+        article.append(head);
+        const list = node("ol", undefined, "order-steps");
+        steps(order).forEach((step) => list.append(node("li", step.label, `is-${step.state}`)));
+        article.append(list);
+        const facts = node("dl", undefined, "order-facts");
+        const fact = (label, value) => { if (value) facts.append(node("dt", label), node("dd", value)); };
+        fact("Quantity", `${kg(order.quantity_kg)}${order.is_preorder ? " (Preorder)" : ""}`);
+        fact("Agreed price", `${peso(order.agreed_price_per_kg)}/kg${Number(order.agreed_price_per_kg) !== Number(order.listing_price_per_kg) ? ` (listed at ${peso(order.listing_price_per_kg)})` : ""}`);
+        fact("Produce", peso(order.produce_total));
+        if (order.fulfilment !== "buyer_pickup") fact("Delivery Fee", `${peso(order.delivery_fee)}${order.distance_km !== null && order.distance_km !== undefined ? ` · ${order.distance_km} km` : ""}`);
+        fact("Total", peso(order.total));
+        fact("How", FULFILMENT[order.fulfilment] || order.fulfilment);
+        if (order.mover) fact("Mover", order.mover.name);
+        fact("Pickup Date", order.pickup_date);
+        article.append(facts);
+        if (order.route_attribution) article.append(node("p", `Road distance ${order.route_attribution}`, "muted order-attribution"));
+        const next = nextStep(order, role);
+        if (next) article.append(node("p", next, `order-next${ACTIVE.includes(order.status) ? " is-active" : ""}`));
+        if (order.problem_note) article.append(node("p", `Problem reported: ${order.problem_note}`, "order-problem"));
+        if (actions.length) {
+            const row = node("div", undefined, "buyer-actions");
+            actions.forEach((action) => {
+                const button = node("button", action.label, action.kind === "primary" ? "primary small" : `secondary small${action.kind === "danger" ? " danger" : ""}`);
+                button.type = "button";
+                button.addEventListener("click", async () => {
+                    button.disabled = true;
+                    try { await action.run(); } catch (error) { onError(error); } finally { button.disabled = false; }
+                });
+                row.append(button);
+            });
+            article.append(row);
+        }
+        if (order.history && order.history.length) {
+            const details = node("details", undefined, "order-history");
+            details.append(node("summary", "History"));
+            const items = node("ul");
+            order.history.forEach((item) => {
+                items.append(node("li", `${when(item.at)} · ${STATUS[item.status] || item.status} · ${BY[item.by] || item.by || ""}${item.note ? ` · ${item.note}` : ""}`));
+            });
+            details.append(items);
+            article.append(details);
+        }
+        return article;
+    }
+
+    function pickImage() {
+        return new Promise((resolve) => {
+            const input = document.createElement("input");
+            input.type = "file"; input.accept = IMAGE_TYPES.join(","); input.capture = "environment";
+            input.addEventListener("change", () => resolve(input.files[0] || null));
+            input.click();
+        });
+    }
+
+    // Ask for an upload slot, PUT the photo to storage, and return the
+    // upload token to send with "arrived". api(url, options) must throw on
+    // an error response and return the parsed body otherwise.
+    async function uploadArrivalPhoto(api, slotUrl, file) {
+        if (!file) return null;
+        if (!IMAGE_TYPES.includes(file.type)) throw new Error("Choose a JPG, PNG or WebP photo.");
+        const slot = await api(slotUrl, {method: "POST", body: JSON.stringify({content_type: file.type, size: file.size})});
+        const sent = await fetch(slot.upload_url, {method: "PUT", headers: slot.upload_headers, body: file});
+        if (!sent.ok) throw new Error("The photo could not be uploaded. Try again.");
+        return slot.upload_token;
+    }
+
+    window.ordersV3 = {STATUS, FULFILMENT, ENDED, ACTIVE, peso, kg, when, payBy, buyerActions, farmerActions, steps, nextStep, card, pickImage, uploadArrivalPhoto};
+})();

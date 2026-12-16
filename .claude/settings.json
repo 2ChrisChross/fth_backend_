@@ -1,0 +1,19 @@
+{
+  "permissions": {
+    "allow": [
+      "WebFetch(domain:help.gcash.com)",
+      "WebFetch(domain:www.grantthornton.com.ph)",
+      "WebFetch(domain:insightplus.bakermckenzie.com)",
+      "WebFetch(domain:developers.google.com)",
+      "WebFetch(domain:www.mapbox.com)",
+      "WebFetch(domain:download.geofabrik.de)",
+      "WebFetch(domain:docs.mapbox.com)",
+      "WebFetch(domain:github.com)",
+      "WebFetch(domain:wiki.openstreetmap.org)",
+      "Bash(FTH_DATABASE_TESTS=1 timeout 1500 .venv/Scripts/python.exe manage.py test --keepdb)",
+      "Bash(.venv/Scripts/python.exe -)",
+      "Bash(.venv/Scripts/python.exe -c \"import django,os;os.environ.setdefault\\('DJANGO_SETTINGS_MODULE','fth_backend.settings'\\);os.environ['DEBUG']='true';django.setup\\(\\);import farmers.views, farmers.workflows, shared.code_workflows;print\\('ok'\\)\")",
+      "Bash(.venv/Scripts/python.exe -m ruff check shared farmers)"
+    ]
+  }
+}

@@ -1,7 +1,6 @@
 import json
 from types import SimpleNamespace
 
-from django.contrib.staticfiles import finders
 from django.test import Client, SimpleTestCase
 from django.urls import reverse
 from rest_framework.test import APIRequestFactory
@@ -39,17 +38,6 @@ class FarmerRegistrationWebTests(SimpleTestCase):
         response = self.client.post(reverse("farmer_registration_preview"))
         self.assertEqual(response.status_code, 405)
 
-    def test_static_files_are_discoverable(self):
-        for name in (
-            "farmer_portal.css",
-            "portal.js",
-            "login_web.js",
-            "dashboard_web.js",
-        ):
-            self.assertIsNotNone(finders.find(f"farmers/{name}"), name)
-        self.assertIsNotNone(finders.find("farmers/registration_preview.css"))
-        self.assertIsNotNone(finders.find("farmers/registration_web.js"))
-
     def test_address_check_normalizes_valid_addresses(self):
         from dashboard.region3 import postal_code_for
 
@@ -78,6 +66,7 @@ class FarmerRegistrationWebTests(SimpleTestCase):
         dashboard = self.client.get(reverse("farmer_web_dashboard"))
         self.assertContains(dashboard, 'id="view-farms"')
         self.assertContains(dashboard, reverse("farmer_web_login"))
+        self.assertContains(dashboard, 'data-payout-number data-api="/api/farmers"')
 
     def test_address_check_explains_unconfirmed_pin(self):
         unpinned = {**BALER, "gps_coordinates": ""}

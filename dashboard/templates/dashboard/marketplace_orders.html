@@ -1,0 +1,140 @@
+{% extends "dashboard/base.html" %}
+{% block title %}Marketplace Orders | FTH Dashboard{% endblock %}
+{% block page_title %}Marketplace Orders{% endblock %}
+{% block content %}
+{% for message in messages %}<div class="messages {{ message.tags }}">{{ message }}</div>{% endfor %}
+<p><a href="{% url 'dashboard_marketplace_order_list' %}">Browse all Marketplace Orders &rarr;</a> Search every Order, open one for its full history and money, and act on it there.</p>
+
+<h2>Reported problems</h2>
+<p>When an Order arrives, the Buyer has 24 hours to confirm it or report a problem. Arrived Orders with no report complete by themselves. Orders with a reported problem wait here: review the Buyer's note and the arrival photo, talk with the parties, then complete the Order (the carrier is paid its Delivery Fee) or cancel it below.</p>
+<table>
+    <thead><tr><th>Order</th><th>Produce</th><th>Buyer</th><th>Farmer</th><th>Carried by</th><th>Arrived</th><th>Reported</th><th>Buyer's note</th><th>Photo</th><th>Action</th></tr></thead>
+    <tbody>
+    {% for row in problems %}
+        <tr>
+            <td><a href="{% url 'dashboard_marketplace_order_detail' row.terms.order_id %}">#{{ row.terms.order_id }}</a></td>
+            <td>{{ row.terms.quantity_kg }} kg of {{ row.crop }}</td>
+            <td>{{ row.terms.order.buyer.username }}</td>
+            <td>{{ row.terms.farmer.username }}</td>
+            <td>{{ row.carrier.username|default:"-" }} ({{ row.terms.get_fulfilment_display }})</td>
+            <td>{{ row.terms.arrived_at|date:"Y-m-d H:i" }}</td>
+            <td>{{ row.terms.problem_reported_at|date:"Y-m-d H:i" }}</td>
+            <td>{{ row.terms.problem_note }}</td>
+            <td>{% if row.photo_url %}<a href="{{ row.photo_url }}" target="_blank" rel="noopener">View</a>{% else %}-{% endif %}</td>
+            <td><form method="post">{% csrf_token %}<input type="hidden" name="order_id" value="{{ row.terms.order_id }}"><input type="hidden" name="action" value="complete"><label>Note <input name="note" maxlength="255"></label> <button type="submit">Complete order</button></form></td>
+        </tr>
+    {% empty %}
+        <tr><td colspan="10">No reported problems.</td></tr>
+    {% endfor %}
+    </tbody>
+</table>
+
+<h2>Cancel an Order</h2>
+<p>After Payment, only Staff can cancel an Order (Paid, Picked Up or Arrived), at the Buyer's or the Farmer's request.</p>
+<ul>
+    <li><strong>The Farmer can't supply:</strong> the Buyer gets a full refund. Whatever the Farmer was already paid is taken out of their next Payouts; a Payout not yet sent is cancelled.</li>
+    <li><strong>The Buyer changed their mind:</strong> only the Delivery Fee is refunded, and only if nobody has picked the produce up yet. The Farmer keeps their Payout.</li>
+</ul>
+<p>Stock held for the Order goes back to the Crop if it is cancelled before pickup. The Buyer, Farmer and any Mover are notified, and the cancellation is audited.</p>
+<form method="post">{% csrf_token %}<input type="hidden" name="action" value="cancel">
+    <label>Order # <input name="order_id" type="number" min="1" required></label>
+    <label>Who asked <select name="requested_by" required>{% for value, label in requesters %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></label>
+    <label>Reason <input name="note" maxlength="255" required></label>
+    <button type="submit" onclick="return confirm('Cancel this Order and refund it under the rules above?')">Cancel order</button>
+</form>
+
+<h2>Refunds</h2>
+<h3>Failed</h3>
+<table>
+    <thead><tr><th>Refund</th><th>Order</th><th>Buyer</th><th>Amount</th><th>Reason</th><th>Error</th><th>Action</th></tr></thead>
+    <tbody>
+    {% for refund in refunds_attention %}
+        <tr><td>#{{ refund.pk }}</td><td>#{{ refund.order_id }}</td><td>{{ refund.payment.payer.username }}</td><td>₱{{ refund.amount }}</td><td>{{ refund.reason }}</td><td>{{ refund.failure_reason|default:"-" }} (attempt {{ refund.attempts }})</td>
+        <td><form method="post">{% csrf_token %}<input type="hidden" name="action" value="retry_refund"><input type="hidden" name="refund_id" value="{{ refund.pk }}"><button type="submit">Retry</button></form></td></tr>
+    {% empty %}
+        <tr><td colspan="7">None.</td></tr>
+    {% endfor %}
+    </tbody>
+</table>
+<h3>Payments that arrived too late</h3>
+<p>Money that arrived for an Order that had already lapsed or been withdrawn.</p>
+<table>
+    <thead><tr><th>Payment</th><th>Order</th><th>Buyer</th><th>Amount</th><th>Paid</th><th>Action</th></tr></thead>
+    <tbody>
+    {% for payment in late_payments %}
+        <tr><td>#{{ payment.pk }}</td><td>#{{ payment.order_id }}</td><td>{{ payment.payer.username }}</td><td>₱{{ payment.amount }}</td><td>{{ payment.paid_at|date:"Y-m-d H:i" }}</td>
+        <td><form method="post">{% csrf_token %}<input type="hidden" name="action" value="refund_payment"><input type="hidden" name="payment_id" value="{{ payment.pk }}"><button type="submit">Refund in full</button></form></td></tr>
+    {% empty %}
+        <tr><td colspan="6">None.</td></tr>
+    {% endfor %}
+    </tbody>
+</table>
+<h3>Recent</h3>
+<table>
+    <thead><tr><th>Refund</th><th>Order</th><th>Buyer</th><th>Amount</th><th>Reason</th><th>Status</th><th>Requested</th></tr></thead>
+    <tbody>
+    {% for refund in refunds_recent %}
+        <tr><td>#{{ refund.pk }}</td><td>#{{ refund.order_id }}</td><td>{{ refund.payment.payer.username }}</td><td>₱{{ refund.amount }}</td><td>{{ refund.reason }}</td><td>{{ refund.get_status_display }}</td><td>{{ refund.created_at|date:"Y-m-d H:i" }}</td></tr>
+    {% empty %}
+        <tr><td colspan="7">None.</td></tr>
+    {% endfor %}
+    </tbody>
+</table>
+
+<h2>Amounts owed</h2>
+<p>What Farmers must give back for Orders cancelled after their Payout went out. It is taken out of their next Payouts automatically. Outstanding: ₱{{ owed_total }}.</p>
+<table>
+    <thead><tr><th>Farmer</th><th>Order</th><th>Owed</th><th>Settled</th><th>Remaining</th><th>Since</th></tr></thead>
+    <tbody>
+    {% for item in owed %}
+        <tr><td>{{ item.user.username }}</td><td>#{{ item.order_id }}</td><td>₱{{ item.amount }}</td><td>₱{{ item.settled }}</td><td>₱{{ item.remaining }}</td><td>{{ item.created_at|date:"Y-m-d" }}</td></tr>
+    {% empty %}
+        <tr><td colspan="6">Nothing is owed.</td></tr>
+    {% endfor %}
+    </tbody>
+</table>
+
+<h2>Open Deliveries unclaimed for 48 hours</h2>
+<p>Paid Deliveries no Mover has chosen for 48 hours (since payment, or since a Mover released them). If one is still unclaimed on its Pickup Date, the Buyer is asked to choose a full refund or to collect it themselves with the Delivery Fee refunded.</p>
+<table>
+    <thead><tr><th>Order</th><th>Produce</th><th>Buyer</th><th>Farmer</th><th>Pickup Date</th><th>Open since</th><th>Buyer asked</th></tr></thead>
+    <tbody>
+    {% for row in unclaimed %}
+        <tr><td><a href="{% url 'dashboard_marketplace_order_detail' row.terms.order_id %}">#{{ row.terms.order_id }}</a></td><td>{{ row.terms.quantity_kg }} kg of {{ row.crop }}</td><td>{{ row.terms.order.buyer.username }}</td><td>{{ row.terms.farmer.username }}</td><td>{{ row.terms.pickup_date }}</td><td>{{ row.terms.open_since|date:"Y-m-d H:i" }}</td><td>{{ row.terms.unclaimed_offered_at|date:"Y-m-d H:i"|default:"Not yet" }}</td></tr>
+    {% empty %}
+        <tr><td colspan="7">None.</td></tr>
+    {% endfor %}
+    </tbody>
+</table>
+
+<h2>Mover Strikes</h2>
+<p>A Strike is recorded when a Mover releases a Delivery less than 24 hours before its Pickup Date, or does not show up at the Farm. Use them to judge which Movers to trust.</p>
+<table>
+    <thead><tr><th>Mover</th><th>Strikes</th><th>Latest</th></tr></thead>
+    <tbody>
+    {% for mover in movers %}
+        <tr><td>{{ mover.mover_name }}</td><td>{{ mover.strike_count }}</td><td>{{ mover.last_strike|date:"Y-m-d H:i" }}</td></tr>
+    {% empty %}
+        <tr><td colspan="3">No Strikes.</td></tr>
+    {% endfor %}
+    </tbody>
+</table>
+<h3>Record a no-show</h3>
+<p>The Mover who chose this Delivery did not come to the Farm. This records a Strike and reopens the Delivery for other Movers.</p>
+<form method="post">{% csrf_token %}<input type="hidden" name="action" value="no_show">
+    <label>Order # <input name="order_id" type="number" min="1" required></label>
+    <label>Note <input name="note" maxlength="255"></label>
+    <button type="submit">Record no-show</button>
+</form>
+<h3>Recent Strikes</h3>
+<table>
+    <thead><tr><th>When</th><th>Mover</th><th>Order</th><th>Reason</th><th>Note</th><th>Recorded by</th></tr></thead>
+    <tbody>
+    {% for strike in strikes %}
+        <tr><td>{{ strike.created_at|date:"Y-m-d H:i" }}</td><td>{{ strike.mover.mover_name }}</td><td>{% if strike.order_id %}#{{ strike.order_id }}{% else %}-{% endif %}</td><td>{{ strike.get_reason_display }}</td><td>{{ strike.note|default:"-" }}</td><td>{{ strike.recorded_by.username|default:"Automatic" }}</td></tr>
+    {% empty %}
+        <tr><td colspan="6">None.</td></tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% endblock %}

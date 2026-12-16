@@ -20,7 +20,7 @@
     {% endif %}
     {% for issued_code in issued_codes %}
         <div class="messages warning" role="alert">
-            <strong>Mail this one-time code for {% if issued_code.kind == 'farmers' %}farmer{% elif issued_code.kind == 'businesses' %}bulk buyer{% else %}logistics{% endif %} request #{{ issued_code.request_id }}:</strong> {{ issued_code.code }}
+            <strong>Mail this one-time code for {% if issued_code.kind == 'farmers' %}farmer{% elif issued_code.kind == 'businesses' %}bulk buyer{% else %}Mover Manager{% endif %} request #{{ issued_code.request_id }}:</strong> {{ issued_code.code }}
             <span>Expires {{ issued_code.expires_at }}.</span>
         </div>
     {% endfor %}
@@ -32,7 +32,7 @@
                 <option value="all" {% if selected_type == 'all' %}selected{% endif %}>All</option>
                 <option value="farmers" {% if selected_type == 'farmers' %}selected{% endif %}>Farmer</option>
                 <option value="businesses" {% if selected_type == 'businesses' %}selected{% endif %}>Bulk buyer</option>
-                <option value="logistics" {% if selected_type == 'logistics' %}selected{% endif %}>Logistics</option>
+                <option value="movers" {% if selected_type == 'movers' %}selected{% endif %}>Movers</option>
             </select>
         </label>
         <label for="status">Status
@@ -59,7 +59,7 @@
                 {% for item in code_requests %}
                     <tr>
                         <td>{{ item.requested_at|date:"Y-m-d H:i" }}</td>
-                        <td>{% if item.queue_kind == 'farmers' %}Farmer{% elif item.queue_kind == 'businesses' %}Bulk buyer{% else %}Logistics{% endif %}</td>
+                        <td>{% if item.queue_kind == 'farmers' %}Farmer{% elif item.queue_kind == 'businesses' %}Bulk buyer{% else %}Mover Manager{% endif %}</td>
                         <td>
                             {% if item.queue_kind == 'farmers' and can_view_farmer_detail %}
                                 <a href="{% url 'dashboard_code_request_detail' item.request_id %}">{{ item.user.first_name }} {{ item.user.last_name }}</a>

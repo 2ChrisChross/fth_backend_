@@ -1,0 +1,294 @@
+"""Ticket 17: GCash Payments through our payment layer and the Xendit sandbox.
+No test calls the real gateway."""
+
+import json
+import os
+from datetime import timedelta
+from decimal import Decimal
+from io import BytesIO
+from unittest import skipUnless
+from unittest.mock import patch
+
+from django.test import SimpleTestCase, override_settings
+from django.utils import timezone
+
+from businesses.models import OrderStatusChange, OrderTerms
+from businesses.order_flow import lapse_due_orders
+from businesses.test_orders_v3 import OrderFlowTestBase
+from payments.gateway import Charge, GatewayError, PaymentsUnavailable, get_gateway
+from payments.models import Payment
+from payments.xendit import XenditGateway, parse_charge_event, verify_callback
+from shared.models import Notification
+
+RUN_DATABASE_TESTS = os.environ.get("FTH_DATABASE_TESTS") == "1"
+SANDBOX = {
+    "XENDIT_SECRET_KEY": "xnd_development_test",
+    "XENDIT_CALLBACK_TOKEN": "callback-secret",
+    "PAYMENTS_LIVE_MODE": False,
+}
+WEBHOOK = "/api/payments/xendit/webhook/"
+
+
+class GatewayConfigurationTests(SimpleTestCase):
+    @override_settings(XENDIT_SECRET_KEY="")
+    def test_no_key_means_no_payments(self):
+        with self.assertRaises(PaymentsUnavailable):
+            get_gateway()
+
+    @override_settings(XENDIT_SECRET_KEY="xnd_production_abc", PAYMENTS_LIVE_MODE=False)
+    def test_a_live_key_needs_live_mode_switched_on(self):
+        with self.assertRaisesMessage(PaymentsUnavailable, "Live payments"):
+            get_gateway()
+        with override_settings(PAYMENTS_LIVE_MODE=True):
+            self.assertIsInstance(get_gateway(), XenditGateway)
+
+    @override_settings(**SANDBOX)
+    def test_sandbox_key_works_without_live_mode(self):
+        self.assertIsInstance(get_gateway(), XenditGateway)
+
+
+class XenditClientTests(SimpleTestCase):
+    def test_gcash_charge_request_and_checkout_url(self):
+        sent = {}
+
+        class Reply(BytesIO):
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        def fake_urlopen(request, timeout):
+            sent["url"] = request.full_url
+            sent["headers"] = dict(request.header_items())
+            sent["body"] = json.loads(request.data)
+            return Reply(
+                json.dumps(
+                    {
+                        "id": "ewc_123",
+                        "actions": {"mobile_web_checkout_url": "https://pay.example/1"},
+                    }
+                ).encode()
+            )
+
+        with patch("payments.xendit.urllib.request.urlopen", fake_urlopen):
+            charge = XenditGateway(
+                "xnd_development_k", "https://api.x/"
+            ).create_gcash_charge(
+                "fth-order-1-a", Decimal("629.00"), "https://ok", "https://no"
+            )
+        self.assertEqual(charge, Charge("ewc_123", "https://pay.example/1"))
+        self.assertEqual(sent["url"], "https://api.x/ewallets/charges")
+        self.assertEqual(sent["body"]["channel_code"], "PH_GCASH")
+        self.assertEqual(sent["body"]["amount"], 629.0)
+        self.assertEqual(sent["body"]["currency"], "PHP")
+        self.assertEqual(sent["headers"]["Idempotency-key"], "fth-order-1-a")
+        self.assertTrue(sent["headers"]["Authorization"].startswith("Basic "))
+
+    def test_gateway_failures_become_gateway_errors(self):
+        import urllib.error
+
+        with patch(
+            "payments.xendit.urllib.request.urlopen",
+            side_effect=urllib.error.URLError("down"),
+        ):
+            with self.assertRaises(GatewayError):
+                XenditGateway("k", "https://api.x").create_gcash_charge(
+                    "r", Decimal("1"), "a", "b"
+                )
+
+    @override_settings(XENDIT_CALLBACK_TOKEN="secret")
+    def test_callback_token_must_match(self):
+        self.assertTrue(verify_callback({"x-callback-token": "secret"}))
+        self.assertFalse(verify_callback({"x-callback-token": "wrong"}))
+        self.assertFalse(verify_callback({}))
+        with override_settings(XENDIT_CALLBACK_TOKEN=""):
+            self.assertFalse(verify_callback({"x-callback-token": ""}))
+
+    def test_charge_events_are_parsed(self):
+        event = parse_charge_event(
+            {"webhook-id": "wh_1"},
+            {
+                "event": "ewallet.capture",
+                "data": {
+                    "id": "ewc_1",
+                    "reference_id": "fth-order-1-a",
+                    "status": "SUCCEEDED",
+                    "charge_amount": 629,
+                    "currency": "PHP",
+                },
+            },
+        )
+        self.assertEqual(event.status, "succeeded")
+        self.assertEqual(event.amount, Decimal("629"))
+        self.assertEqual(event.event_id, "wh_1")
+        self.assertIsNone(parse_charge_event({}, {"event": "payout.done"}))
+
+
+@skipUnless(RUN_DATABASE_TESTS, "Requires a preinitialized PostgreSQL test database")
+@override_settings(**SANDBOX)
+class PaymentFlowTests(OrderFlowTestBase):
+    def setUp(self):
+        super().setUp()
+        self.charges = []
+
+        def fake_charge(gateway, reference_id, amount, success_url, failure_url):
+            self.charges.append((reference_id, amount, success_url))
+            return Charge(f"ewc_{len(self.charges)}", "https://checkout.example/gcash")
+
+        creator = patch.object(XenditGateway, "create_gcash_charge", fake_charge)
+        creator.start()
+        self.addCleanup(creator.stop)
+
+    def accepted_order(self):
+        order_id = self.propose(quantity="10.00", price="35.00").data["order_id"]
+        self.assertEqual(self.accept(order_id).status_code, 200)
+        return order_id
+
+    def pay(self, order_id, client=None):
+        return (client or self.buyer_api).post(
+            f"/api/businesses/v3/orders/{order_id}/pay/"
+        )
+
+    def confirm(
+        self,
+        payment,
+        status="SUCCEEDED",
+        amount=None,
+        webhook_id="wh_1",
+        token="callback-secret",
+    ):
+        body = {
+            "event": "ewallet.capture",
+            "data": {
+                "id": payment.gateway_reference,
+                "reference_id": payment.reference_id,
+                "status": status,
+                "charge_amount": float(amount or payment.amount),
+                "currency": "PHP",
+            },
+        }
+        return self.client.post(
+            WEBHOOK,
+            data=json.dumps(body),
+            content_type="application/json",
+            headers={"x-callback-token": token, "webhook-id": webhook_id},
+        )
+
+    def status(self, order_id):
+        return OrderTerms.objects.get(order_id=order_id).status
+
+    def test_buyer_starts_one_gcash_payment_for_the_full_total(self):
+        order_id = self.accepted_order()
+        response = self.pay(order_id)
+        self.assertEqual(response.status_code, 201, response.data)
+        # 10 kg x ₱35 + Delivery Fee (49 + 6 x 30 km) = 350 + 229.
+        self.assertEqual(response.data["amount"], Decimal("579.00"))
+        self.assertEqual(
+            response.data["checkout_url"], "https://checkout.example/gcash"
+        )
+        self.assertIn("payment=success", self.charges[0][2])
+        again = self.pay(order_id)
+        self.assertEqual(again.status_code, 200)
+        self.assertEqual(again.data["payment_id"], response.data["payment_id"])
+        self.assertEqual(len(self.charges), 1)
+        detail = self.buyer_api.get(f"/api/businesses/v3/orders/{order_id}/").data
+        self.assertEqual(detail["payment"]["status"], "pending")
+
+    def test_only_the_buyers_own_accepted_order_can_be_paid(self):
+        proposed = self.propose().data["order_id"]
+        self.assertEqual(self.pay(proposed).status_code, 409)
+        order_id = self.accepted_order()
+        other = self.login("businesses", self.other_buyer)
+        self.assertEqual(self.pay(order_id, client=other).status_code, 404)
+        OrderTerms.objects.filter(order_id=order_id).update(
+            accepted_at=timezone.now() - timedelta(hours=25)
+        )
+        late = self.pay(order_id)
+        self.assertEqual(late.status_code, 409)
+        self.assertIn("24 hours", late.data["detail"])
+        self.assertEqual(self.charges, [])
+
+    @override_settings(XENDIT_SECRET_KEY="")
+    def test_unconfigured_payments_answer_503(self):
+        self.assertEqual(self.pay(self.accepted_order()).status_code, 503)
+
+    def test_confirmation_marks_the_order_paid_exactly_once(self):
+        order_id = self.accepted_order()
+        self.pay(order_id)
+        payment = Payment.objects.get(order_id=order_id)
+        self.assertEqual(self.confirm(payment).data["outcome"], "paid")
+        self.assertEqual(self.status(order_id), "paid")
+        self.assertEqual(self.confirm(payment).data["outcome"], "duplicate")
+        self.assertEqual(
+            self.confirm(payment, webhook_id="wh_2").data["outcome"], "already"
+        )
+        self.assertEqual(
+            OrderStatusChange.objects.filter(order_id=order_id, status="paid").count(),
+            1,
+        )
+        for user in (self.farmer, self.buyer):
+            self.assertEqual(
+                Notification.objects.filter(user=user, kind="order.paid").count(), 1
+            )
+        self.assertEqual(self.pay(order_id).status_code, 409)
+        # Lapsing never touches a Paid Order.
+        OrderTerms.objects.filter(order_id=order_id).update(
+            accepted_at=timezone.now() - timedelta(hours=30)
+        )
+        self.assertEqual(lapse_due_orders(), 0)
+        self.assertEqual(self.status(order_id), "paid")
+
+    def test_confirmations_with_a_bad_token_or_amount_are_rejected(self):
+        order_id = self.accepted_order()
+        self.pay(order_id)
+        payment = Payment.objects.get(order_id=order_id)
+        self.assertEqual(self.confirm(payment, token="forged").status_code, 401)
+        self.assertEqual(
+            self.confirm(payment, amount=Decimal("1.00"), webhook_id="wh_x").data[
+                "outcome"
+            ],
+            "mismatch",
+        )
+        self.assertEqual(self.status(order_id), "accepted")
+
+    def test_a_failed_payment_leaves_the_order_accepted_so_it_can_lapse(self):
+        order_id = self.accepted_order()
+        self.pay(order_id)
+        payment = Payment.objects.get(order_id=order_id)
+        self.assertEqual(
+            self.confirm(payment, status="FAILED").data["outcome"], "failed"
+        )
+        self.assertEqual(self.status(order_id), "accepted")
+        # The Buyer can try again with a new charge.
+        self.assertEqual(self.pay(order_id).status_code, 201)
+        OrderTerms.objects.filter(order_id=order_id).update(
+            accepted_at=timezone.now() - timedelta(hours=25)
+        )
+        self.assertEqual(lapse_due_orders(), 1)
+        self.assertEqual(self.pay(order_id).status_code, 409)
+
+    def test_money_arriving_after_a_lapse_is_flagged_for_refund(self):
+        order_id = self.accepted_order()
+        self.pay(order_id)
+        payment = Payment.objects.get(order_id=order_id)
+        OrderTerms.objects.filter(order_id=order_id).update(
+            accepted_at=timezone.now() - timedelta(hours=25)
+        )
+        lapse_due_orders()
+        self.assertEqual(self.confirm(payment).data["outcome"], "refund")
+        payment.refresh_from_db()
+        self.assertTrue(payment.needs_refund)
+        self.assertEqual(payment.status, "succeeded")
+        self.assertEqual(self.status(order_id), "lapsed")
+
+    def test_gateway_errors_answer_502_and_can_be_retried(self):
+        order_id = self.accepted_order()
+        with patch.object(
+            XenditGateway,
+            "create_gcash_charge",
+            side_effect=GatewayError("The payment gateway is unavailable."),
+        ):
+            self.assertEqual(self.pay(order_id).status_code, 502)
+        self.assertEqual(Payment.objects.get(order_id=order_id).status, "failed")
+        self.assertEqual(self.pay(order_id).status_code, 201)

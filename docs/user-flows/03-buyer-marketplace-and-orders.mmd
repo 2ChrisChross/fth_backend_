@@ -1,0 +1,45 @@
+---
+title: 03 Buyer - Marketplace and Orders
+---
+flowchart TD
+    HOME(["Verified Buyer on the dashboard"]) --> MKT["Marketplace: Listings and Preorders<br/>with growth photos"]
+    MKT --> MSG_F["Message the Farmer"]
+    MKT --> PROPOSE["Order or Preorder:<br/>quantity, your price per kg,<br/>delivery or Buyer Pickup"]
+    PROPOSE --> QUOTE{"Live quote"}
+    QUOTE -->|"Delivery"| FEE["Produce + Delivery Fee<br/>(Rate Card band x road distance)"]
+    QUOTE -->|"Buyer Pickup"| NOFEE["Produce only, no Delivery Fee"]
+    QUOTE -->|"Fee cannot be worked out<br/>or over the weight limit"| FEE_ERR["Error shown: choose Buyer Pickup<br/>or try later"] --> PROPOSE
+    FEE & NOFEE --> SEND["Propose (one idempotency key:<br/>a retry never places two Orders)"]
+    SEND -->|"Outcome unknown"| RETRY["Retry pending proposal"] --> SEND
+    SEND --> PROPOSED["Order PROPOSED<br/>nothing held, Farmer notified"]
+
+    PROPOSED -->|"Withdraw"| WITHDRAWN(["WITHDRAWN"])
+    PROPOSED -->|"Farmer declines"| DECLINED(["DECLINED with reason"])
+    PROPOSED -->|"Farmer accepts and sets the Pickup Date"| ACCEPTED["Order ACCEPTED<br/>stock held, Delivery Fee fixed"]
+
+    ACCEPTED -->|"Withdraw"| WITHDRAWN
+    ACCEPTED -->|"Not paid within 24 hours"| LAPSED(["LAPSED, stock released"])
+    ACCEPTED --> PAY["Pay with GCash: full total"]
+    PAY --> GCASH["Xendit checkout page"]
+    GCASH -->|"Failed"| PAY
+    GCASH -->|"Success"| BACK["Back on Orders:<br/>Paid once GCash confirms"]
+    BACK --> PAID["Order PAID"]
+
+    PAID --> HOW{"Who carries it?"}
+    HOW -->|"Buyer Pickup"| COLLECT["Collect at the Farm on the Pickup Date"] --> FARMER_MARKS["Farmer marks it collected"] --> COMPLETED
+    HOW -->|"The Farmer"| FARMER_CARRIES["Farmer picks up, then arrives with a photo"]
+    HOW -->|"A Mover"| OPEN["Open Delivery: waiting for a Mover"]
+    OPEN -->|"A Mover chooses it"| MOVER_CARRIES["Mover named on the Order:<br/>Message Mover"] --> MOVER_TRIP["Mover picks up, then arrives with a photo"]
+    OPEN -->|"Nobody by the Pickup Date"| CHOICE{"Choose refund or pickup"}
+    CHOICE -->|"I'll collect it"| SWITCH["Becomes Buyer Pickup,<br/>Delivery Fee refunded"] --> COLLECT
+    CHOICE -->|"Full refund"| CANCELLED(["CANCELLED, everything refunded"])
+
+    FARMER_CARRIES & MOVER_TRIP --> ARRIVED["Order ARRIVED<br/>view the arrival photo"]
+    ARRIVED --> CHECK{"Within 24 hours"}
+    CHECK -->|"Confirm it arrived well"| COMPLETED(["COMPLETED: carrier is paid"])
+    CHECK -->|"Do nothing"| AUTO["Completes by itself after 24 hours"] --> COMPLETED
+    CHECK -->|"Report a problem with a note"| PROBLEM["Waits for Staff"]
+    PROBLEM -->|"Staff complete it"| COMPLETED
+    PROBLEM -->|"Staff cancel it"| CANCELLED
+
+    PAID & ARRIVED -.->|"Staff cancel at your or the Farmer's request"| CANCELLED

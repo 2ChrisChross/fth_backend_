@@ -1,0 +1,169 @@
+"""Open Deliveries (ticket 20).
+
+A Paid v3 Order that neither the Buyer (Buyer Pickup) nor the Farmer carries
+is an Open Delivery. Movers see where and when, without full addresses, and
+choose one; it then belongs to that Mover alone. The v1/v2 flow, where the
+Buyer picks a delivery company, is unchanged.
+"""
+
+from django.db import IntegrityError, transaction
+from django.db.models import Exists, OuterRef
+from rest_framework.response import Response
+
+from businesses.delivery_fees import business_address, pickup_address
+from businesses.models import OrderTerms
+from businesses.order_flow import OrderFlowError, crop_label, locked_terms
+from businesses.orders_v3 import flow_error_response
+from shared.notifications import Kind, notify
+from shared.pagination import paginated_response
+
+from .models import Delivery
+from .operations import MoverView, address_data, company_for
+
+TAKEN = "Another Mover has already chosen this Delivery."
+# Statuses in which a chosen Delivery is still the Mover's to carry.
+ACTIVE_STATUSES = (
+    OrderTerms.Status.PAID,
+    OrderTerms.Status.PICKED_UP,
+    OrderTerms.Status.ARRIVED,
+)
+
+
+def active_claims():
+    return Delivery.objects.filter(
+        order_id=OuterRef("order_id"), released_at__isnull=True
+    )
+
+
+def open_deliveries():
+    return (
+        OrderTerms.objects.filter(
+            status=OrderTerms.Status.PAID,
+            fulfilment=OrderTerms.Fulfilment.MOVER,
+            order__deleted_at__isnull=True,
+        )
+        .annotate(claimed=Exists(active_claims()))
+        .filter(claimed=False)
+        .select_related(
+            "order__buyer",
+            "listing__calendar__pickup_address",
+            "crop__farm__address",
+            "crop__crop_type",
+        )
+    )
+
+
+def area(address):
+    """Town and province only: full addresses are shown once a Mover chooses."""
+    if address is None:
+        return None
+    return {
+        "barangay": address.barangay,
+        "municipality_city": address.municipality_city,
+        "province": address.province,
+    }
+
+
+def open_delivery_data(terms):
+    return {
+        "order_id": terms.order_id,
+        "pickup_date": terms.pickup_date,
+        "pickup_area": area(pickup_address(terms.listing)),
+        "dropoff_area": area(business_address(terms.order.buyer)),
+        "crop_name": crop_label(terms),
+        "weight_kg": terms.quantity_kg,
+        "distance_km": terms.distance_km,
+        "delivery_fee": terms.delivery_fee,
+    }
+
+
+def chosen_delivery_data(delivery):
+    terms = delivery.order.terms
+    return open_delivery_data(terms) | {
+        "delivery_id": delivery.pk,
+        "status": terms.status,
+        "trip_id": delivery.trip_id,
+        "claimed_at": delivery.claimed_at,
+        "pickup_address": address_data(pickup_address(terms.listing)),
+        "dropoff_address": address_data(business_address(terms.order.buyer)),
+        "buyer_id": terms.order.buyer_id,
+        "farmer_id": terms.farmer_id,
+    }
+
+
+@transaction.atomic
+def claim(mover, user, order_id):
+    """Give the Open Delivery to this Mover. Raises OrderFlowError if it isn't
+    open (any more)."""
+    terms = locked_terms(order_id)
+    if (
+        terms.status != OrderTerms.Status.PAID
+        or terms.fulfilment != OrderTerms.Fulfilment.MOVER
+    ):
+        raise OrderFlowError("This is not an Open Delivery.", status_code=404)
+    if Delivery.objects.filter(order_id=order_id, released_at__isnull=True).exists():
+        raise OrderFlowError(TAKEN)
+    try:
+        with transaction.atomic():
+            delivery = Delivery.objects.create(
+                order_id=order_id, mover=mover, claimed_by=user
+            )
+    except IntegrityError:
+        raise OrderFlowError(TAKEN) from None
+    title = f"{mover.mover_name} will carry Order #{order_id}"
+    body = (
+        f"{mover.mover_name} chose the delivery of {terms.quantity_kg} kg of "
+        f"{crop_label(terms)}. Pickup Date: {terms.pickup_date}."
+    )
+    data = {"order_id": order_id, "version": 3}
+    notify(terms.order.buyer, Kind.DELIVERY_CLAIMED, title, body, data)
+    notify(terms.farmer, Kind.DELIVERY_CLAIMED, title, body, data)
+    return delivery
+
+
+def chosen_by(mover):
+    return (
+        Delivery.objects.filter(
+            mover=mover,
+            released_at__isnull=True,
+            order__terms__status__in=ACTIVE_STATUSES,
+        )
+        .select_related(
+            "order__terms__listing__calendar__pickup_address",
+            "order__terms__crop__farm__address",
+            "order__terms__crop__crop_type",
+            "order__buyer",
+        )
+        .order_by("order__terms__pickup_date", "delivery_id")
+    )
+
+
+class OpenDeliveriesView(MoverView):
+    def get(self, request):
+        company_for(request.user)
+        return paginated_response(
+            request,
+            open_deliveries().order_by("pickup_date", "order_id"),
+            lambda page: [open_delivery_data(terms) for terms in page],
+        )
+
+
+class ClaimDeliveryView(MoverView):
+    def post(self, request, order_id):
+        mover = company_for(request.user)
+        try:
+            delivery = claim(mover, request.user, order_id)
+        except OrderFlowError as error:
+            return flow_error_response(error)
+        delivery = chosen_by(mover).get(pk=delivery.pk)
+        return Response(chosen_delivery_data(delivery), status=201)
+
+
+class ChosenDeliveriesView(MoverView):
+    def get(self, request):
+        mover = company_for(request.user)
+        return paginated_response(
+            request,
+            chosen_by(mover),
+            lambda page: [chosen_delivery_data(delivery) for delivery in page],
+        )

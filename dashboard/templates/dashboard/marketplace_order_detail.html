@@ -1,0 +1,116 @@
+{% extends "dashboard/base.html" %}
+{% block title %}Order #{{ terms.order_id }} | FTH Dashboard{% endblock %}
+{% block page_title %}Order #{{ terms.order_id }}{% endblock %}
+{% block content %}
+{% for message in messages %}<div class="messages {{ message.tags }}">{{ message }}</div>{% endfor %}
+<p><a href="{% url 'dashboard_marketplace_order_list' %}">&larr; All Marketplace Orders</a></p>
+
+<h2>Order</h2>
+<table>
+    <tbody>
+        <tr><th>Status</th><td>{{ terms.get_status_display }}{% if terms.problem_reported_at %} · problem reported {{ terms.problem_reported_at|date:"Y-m-d H:i" }}{% endif %}</td></tr>
+        <tr><th>Produce</th><td>{{ terms.quantity_kg }} kg of {{ crop }}{% if terms.is_preorder %} (Preorder){% endif %} · Listing #{{ terms.listing_id }} "{{ terms.listing.listing_title }}"</td></tr>
+        <tr><th>Buyer</th><td>{{ terms.order.buyer.username }} (#{{ terms.order.buyer_id }})</td></tr>
+        <tr><th>Farmer</th><td>{{ terms.farmer.username }} (#{{ terms.farmer_id }})</td></tr>
+        <tr><th>Carried by</th><td>{{ terms.get_fulfilment_display }}{% if carrier %} · {{ carrier.username }}{% endif %}</td></tr>
+        <tr><th>Agreed price</th><td>₱{{ terms.agreed_price_per_kg }}/kg (listed at ₱{{ terms.listing.listing_price_per_kg }})</td></tr>
+        <tr><th>Delivery Fee</th><td>₱{{ terms.delivery_fee }}{% if terms.distance_km is not None %} · {{ terms.distance_km }} km{% endif %}</td></tr>
+        <tr><th>Total</th><td>₱{{ total }}</td></tr>
+        <tr><th>Pickup Date</th><td>{{ terms.pickup_date|default:"Not set" }}</td></tr>
+        {% if terms.decline_reason %}<tr><th>Decline reason</th><td>{{ terms.decline_reason }}</td></tr>{% endif %}
+        {% if terms.problem_note %}<tr><th>Buyer's problem</th><td>{{ terms.problem_note }}</td></tr>{% endif %}
+        <tr><th>Arrival photo</th><td>{% if photo_url %}<a href="{{ photo_url }}" target="_blank" rel="noopener">View</a>{% else %}-{% endif %}</td></tr>
+    </tbody>
+</table>
+
+<h2>Actions</h2>
+{% if can_complete %}
+<form method="post">{% csrf_token %}<input type="hidden" name="order_id" value="{{ terms.order_id }}"><input type="hidden" name="action" value="complete">
+    <label>Note <input name="note" maxlength="255"></label>
+    <button type="submit">Complete order (the carrier is paid)</button>
+</form>
+{% endif %}
+{% if can_no_show %}
+<form method="post">{% csrf_token %}<input type="hidden" name="order_id" value="{{ terms.order_id }}"><input type="hidden" name="action" value="no_show">
+    <label>Note <input name="note" maxlength="255"></label>
+    <button type="submit" onclick="return confirm('Record a no-show Strike and reopen this Delivery for other Movers?')">Record Mover no-show</button>
+</form>
+{% endif %}
+{% if can_cancel %}
+<form method="post">{% csrf_token %}<input type="hidden" name="order_id" value="{{ terms.order_id }}"><input type="hidden" name="action" value="cancel">
+    <label>Who asked <select name="requested_by" required>{% for value, label in requesters %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></label>
+    <label>Reason <input name="note" maxlength="255" required></label>
+    <button type="submit" onclick="return confirm('Cancel this Order and refund it under the cancellation rules?')">Cancel order</button>
+</form>
+<p>The Farmer can't supply: full refund, and what the Farmer was paid becomes owed. The Buyer changed their mind: only the Delivery Fee is refunded, and only before pickup.</p>
+{% endif %}
+{% if not can_complete and not can_no_show and not can_cancel %}<p>No Staff action is open for an Order in this status.</p>{% endif %}
+
+<h2>History</h2>
+<table>
+    <thead><tr><th>When</th><th>Status</th><th>By</th><th>Note</th></tr></thead>
+    <tbody>
+    {% for change in history %}
+        <tr><td>{{ change.changed_at|date:"Y-m-d H:i" }}</td><td>{{ change.get_status_display }}</td><td>{{ change.get_changed_by_role_display }}{% if change.changed_by %} ({{ change.changed_by.username }}){% endif %}</td><td>{{ change.note|default:"-" }}</td></tr>
+    {% empty %}
+        <tr><td colspan="4">No history.</td></tr>
+    {% endfor %}
+    </tbody>
+</table>
+
+<h2>Mover</h2>
+<table>
+    <thead><tr><th>Mover</th><th>Chosen</th><th>Released</th><th>Trip</th></tr></thead>
+    <tbody>
+    {% for delivery in deliveries %}
+        <tr><td>{{ delivery.mover.mover_name }}</td><td>{{ delivery.claimed_at|date:"Y-m-d H:i" }}{% if delivery.claimed_by %} by {{ delivery.claimed_by.username }}{% endif %}</td><td>{{ delivery.released_at|date:"Y-m-d H:i"|default:"-" }}</td><td>{% if delivery.trip_id %}#{{ delivery.trip_id }}{% else %}-{% endif %}</td></tr>
+    {% empty %}
+        <tr><td colspan="4">No Mover has chosen this Order.</td></tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% if strikes %}
+<h3>Strikes on this Order</h3>
+<ul>{% for strike in strikes %}<li>{{ strike.created_at|date:"Y-m-d H:i" }} · {{ strike.mover.mover_name }} · {{ strike.get_reason_display }}{% if strike.note %} · {{ strike.note }}{% endif %}</li>{% endfor %}</ul>
+{% endif %}
+
+<h2>Money</h2>
+<h3>Payments</h3>
+<table>
+    <thead><tr><th>Payment</th><th>Amount</th><th>Status</th><th>Reference</th><th>Paid</th><th>Note</th></tr></thead>
+    <tbody>
+    {% for payment in payments %}
+        <tr><td>#{{ payment.pk }}</td><td>₱{{ payment.amount }}</td><td>{{ payment.get_status_display }}</td><td>{{ payment.reference_id }}</td><td>{{ payment.paid_at|date:"Y-m-d H:i"|default:"-" }}</td><td>{% if payment.needs_refund %}Arrived too late; refund it from Marketplace Orders.{% else %}{{ payment.failure_reason|default:"-" }}{% endif %}</td></tr>
+    {% empty %}
+        <tr><td colspan="6">No Payments.</td></tr>
+    {% endfor %}
+    </tbody>
+</table>
+<h3>Payouts</h3>
+<table>
+    <thead><tr><th>Payout</th><th>Kind</th><th>Recipient</th><th>Amount</th><th>Owed taken out</th><th>Status</th></tr></thead>
+    <tbody>
+    {% for payout in payouts %}
+        <tr><td>#{{ payout.pk }}</td><td>{{ payout.get_kind_display }}</td><td>{{ payout.recipient.username }}</td><td>₱{{ payout.amount }}</td><td>₱{{ payout.deducted }}</td><td>{{ payout.get_status_display }}{% if payout.failure_reason %} · {{ payout.failure_reason }}{% endif %}</td></tr>
+    {% empty %}
+        <tr><td colspan="6">No Payouts.</td></tr>
+    {% endfor %}
+    </tbody>
+</table>
+<h3>Refunds</h3>
+<table>
+    <thead><tr><th>Refund</th><th>Amount</th><th>Reason</th><th>Status</th><th>Action</th></tr></thead>
+    <tbody>
+    {% for refund in refunds %}
+        <tr><td>#{{ refund.pk }}</td><td>₱{{ refund.amount }}</td><td>{{ refund.reason }}</td><td>{{ refund.get_status_display }}{% if refund.failure_reason %} · {{ refund.failure_reason }}{% endif %}</td>
+        <td>{% if refund.status == 'failed' %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="retry_refund"><input type="hidden" name="refund_id" value="{{ refund.pk }}"><button type="submit">Retry</button></form>{% else %}-{% endif %}</td></tr>
+    {% empty %}
+        <tr><td colspan="5">No Refunds.</td></tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% if owed %}
+<h3>Owed by the Farmer</h3>
+<ul>{% for item in owed %}<li>{{ item.user.username }}: ₱{{ item.amount }}, ₱{{ item.settled }} settled</li>{% endfor %}</ul>
+{% endif %}
+{% endblock %}

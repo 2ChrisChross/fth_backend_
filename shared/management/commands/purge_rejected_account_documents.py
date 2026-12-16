@@ -1,4 +1,4 @@
-"""Delete private documents of buyer/logistics applicants rejected long ago.
+"""Delete private documents of buyer/movers applicants rejected long ago.
 
 For each account whose latest review request was rejected more than --days
 ago (and that is not verified), delete its R2 registration documents, clear
@@ -20,24 +20,29 @@ from shared.account_documents import document_set_for
 from shared.audit import log_staff_audit_change
 from shared.models import AccountCodeRequest, AuditLog, ElectronicDocument, User
 
-KINDS = ("businesses", "logistics")
+KINDS = ("businesses", "movers")
+# Scheduled jobs written before ticket 06 may still pass the old kind.
+LEGACY_KINDS = {"logistics": "movers"}
 
 
 class Command(BaseCommand):
-    help = "Purge buyer and logistics documents after N days of rejection."
+    help = "Purge buyer and movers documents after N days of rejection."
     fixed_kind = None
 
     def add_arguments(self, parser):
         parser.add_argument("--days", type=int, default=90)
         parser.add_argument("--dry-run", action="store_true")
         if self.fixed_kind is None:
-            parser.add_argument("--kind", choices=KINDS + ("all",), default="all")
+            parser.add_argument(
+                "--kind", choices=KINDS + tuple(LEGACY_KINDS) + ("all",), default="all"
+            )
 
     def handle(self, *args, **options):
         days = options["days"]
         if days < 1:
             raise CommandError("--days must be at least 1.")
         kind_option = self.fixed_kind or options.get("kind", "all")
+        kind_option = LEGACY_KINDS.get(kind_option, kind_option)
         kinds = KINDS if kind_option == "all" else (kind_option,)
         cutoff = timezone.now() - timedelta(days=days)
         deleted = failed = 0

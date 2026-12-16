@@ -1,0 +1,157 @@
+"""Starting Payments and applying gateway confirmations (ticket 17)."""
+
+import logging
+import uuid
+
+from django.db import transaction
+from django.utils import timezone
+
+from businesses.models import OrderTerms
+from businesses.order_flow import (
+    OrderFlowError,
+    check_payable,
+    locked_terms,
+    mark_paid,
+    payment_total,
+)
+
+from .events import first_time
+from .gateway import GatewayError, get_gateway
+from .models import Payment
+
+logger = logging.getLogger(__name__)
+
+
+def live_payment(order_id):
+    return (
+        Payment.objects.filter(
+            order_id=order_id,
+            status__in=(Payment.Status.PENDING, Payment.Status.SUCCEEDED),
+        )
+        .order_by("-payment_id")
+        .first()
+    )
+
+
+def start_payment(buyer, order_id, success_url, failure_url):
+    """Return (payment, created) for a GCash Payment of the Buyer's Order.
+
+    A Payment already waiting at the gateway is returned again rather than
+    charging twice. Raises OrderFlowError or GatewayError.
+    """
+    gateway = get_gateway()  # PaymentsUnavailable before touching anything
+    with transaction.atomic():
+        terms = locked_terms(order_id, order__buyer=buyer)
+        existing = live_payment(order_id)
+        if existing and existing.status == Payment.Status.SUCCEEDED:
+            raise OrderFlowError("This Order is already paid.")
+        check_payable(terms)
+        if existing and existing.checkout_url:
+            return existing, False
+        if existing:
+            # A start that never reached the gateway (it crashed); retire it.
+            existing.status = Payment.Status.FAILED
+            existing.failure_reason = "Abandoned before reaching the gateway."
+            existing.save(update_fields=["status", "failure_reason", "updated_at"])
+        payment = Payment.objects.create(
+            order_id=order_id,
+            payer=buyer,
+            amount=payment_total(terms),
+            gateway=gateway.name,
+            reference_id=f"fth-order-{order_id}-{uuid.uuid4().hex[:12]}",
+        )
+    # Talk to the gateway outside the transaction so no row stays locked
+    # while we wait on the network.
+    try:
+        charge = gateway.create_gcash_charge(
+            payment.reference_id, payment.amount, success_url, failure_url
+        )
+    except GatewayError as error:
+        payment.status = Payment.Status.FAILED
+        payment.failure_reason = str(error)[:255]
+        payment.save(update_fields=["status", "failure_reason", "updated_at"])
+        raise
+    payment.gateway_reference = charge.gateway_reference
+    payment.checkout_url = charge.checkout_url
+    payment.save(update_fields=["gateway_reference", "checkout_url", "updated_at"])
+    return payment, True
+
+
+def apply_charge_event(event, gateway_name, payload):
+    """Apply one verified gateway confirmation. Returns a short outcome string.
+
+    Each event is stored once (by its id), so a confirmation that arrives
+    twice changes nothing the second time.
+    """
+    with transaction.atomic():
+        found = Payment.objects.filter(
+            reference_id=event.reference_id, gateway=gateway_name
+        ).first()
+        if found is None:
+            logger.warning("Gateway event for unknown payment %s", event.reference_id)
+            return "unknown"
+        if not first_time(gateway_name, event.event_id, event.event_type, payload):
+            return "duplicate"
+        # Same lock order as start_payment: the Order first, then the Payment.
+        locked_terms(found.order_id)
+        payment = Payment.objects.select_for_update().get(pk=found.pk)
+        if payment.gateway_reference and (
+            payment.gateway_reference != event.gateway_reference
+        ):
+            logger.warning("Gateway reference mismatch on payment %s", payment.pk)
+            return "mismatch"
+        if event.status == "failed":
+            if payment.status == Payment.Status.PENDING:
+                payment.status = Payment.Status.FAILED
+                payment.failure_reason = event.failure_reason or "Payment failed."
+                payment.save(update_fields=["status", "failure_reason", "updated_at"])
+            return "failed"
+        if event.status != "succeeded":
+            return "ignored"
+        if event.amount != payment.amount or event.currency != payment.currency:
+            logger.error(
+                "Payment %s confirmed for %s %s, expected %s %s",
+                payment.pk,
+                event.amount,
+                event.currency,
+                payment.amount,
+                payment.currency,
+            )
+            return "mismatch"
+        if payment.status == Payment.Status.SUCCEEDED:
+            return "already"
+        payment.status = Payment.Status.SUCCEEDED
+        payment.paid_at = timezone.now()
+        payment.gateway_reference = event.gateway_reference
+        try:
+            with transaction.atomic():
+                if mark_paid(payment.order_id, payment.reference_id):
+                    from .payouts import schedule_farmer_payout
+
+                    schedule_farmer_payout(payment.order_id)
+        except OrderFlowError:
+            # Paid at the gateway after the Order lapsed or was withdrawn.
+            payment.needs_refund = True
+            logger.error("Payment %s arrived for an unpayable Order", payment.pk)
+        payment.save()
+        return "refund" if payment.needs_refund else "paid"
+
+
+def payment_data(payment):
+    if payment is None:
+        return None
+    return {
+        "payment_id": payment.pk,
+        "status": payment.status,
+        "amount": payment.amount,
+        "currency": payment.currency,
+        "method": payment.method,
+        "checkout_url": payment.checkout_url
+        if payment.status == Payment.Status.PENDING
+        else None,
+        "paid_at": payment.paid_at,
+    }
+
+
+def order_is_v3(order_id):
+    return OrderTerms.objects.filter(order_id=order_id).exists()

@@ -103,7 +103,8 @@ INSTALLED_APPS = [
     "shared.apps.SharedConfig",
     "farmers",
     "businesses",
-    "logistics",
+    "movers",
+    "payments",
 ]
 
 MIDDLEWARE = [
@@ -115,6 +116,7 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "shared.middleware.DeprecatedLogisticsApiMiddleware",
 ]
 
 ROOT_URLCONF = "fth_backend.urls"
@@ -228,6 +230,13 @@ else:
             "BACKEND": "django.core.mail.backends.console.EmailBackend",
         },
     }
+# Staff who are emailed operational alerts, such as Open Deliveries no Mover
+# has chosen for 48 hours (comma-separated). Empty: the dashboard only.
+STAFF_ALERT_EMAILS = [
+    address.strip()
+    for address in os.environ.get("STAFF_ALERT_EMAILS", "").split(",")
+    if address.strip()
+]
 DEFAULT_FROM_EMAIL = os.environ.get(
     "DEFAULT_FROM_EMAIL", "Farm to Home <no-reply@farmtohome.invalid>"
 )
@@ -290,3 +299,23 @@ SIMPLE_JWT = {
     "USER_ID_FIELD": "user_id",
     "USER_ID_CLAIM": "user_id",
 }
+
+# Road distance for Delivery Fees (ADR 0003, shared/routing.py). Without a key,
+# quoting a Delivery Fee fails with "Road distance is not configured."
+OPENROUTESERVICE_API_KEY = os.environ.get("OPENROUTESERVICE_API_KEY", "")
+OPENROUTESERVICE_URL = os.environ.get("OPENROUTESERVICE_URL", "")
+
+# Payments (ticket 17, ADR 0002). Buyers pay through Xendit's GCash e-wallet
+# charges. Only Xendit test keys (xnd_development_...) work unless
+# PAYMENTS_LIVE_MODE is set, which must wait for the legal opinion (ticket 16).
+PAYMENTS_GATEWAY = os.environ.get("PAYMENTS_GATEWAY", "xendit").strip()
+XENDIT_SECRET_KEY = os.environ.get("XENDIT_SECRET_KEY", "").strip()
+XENDIT_CALLBACK_TOKEN = os.environ.get("XENDIT_CALLBACK_TOKEN", "").strip()
+XENDIT_API_URL = os.environ.get("XENDIT_API_URL", "https://api.xendit.co").strip()
+PAYMENTS_LIVE_MODE = os.environ.get("PAYMENTS_LIVE_MODE", "").strip().lower() in (
+    "1",
+    "true",
+    "yes",
+)
+# Where the gateway sends the Buyer back; defaults to the Buyer web dashboard.
+PAYMENT_RETURN_URL = os.environ.get("PAYMENT_RETURN_URL", "").strip()

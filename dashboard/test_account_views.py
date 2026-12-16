@@ -92,10 +92,10 @@ class AccountCodeDashboardTests(SimpleTestCase):
             {"request_id": "7", "action": "reject", "reason": " missing "},
             perms,
         )
-        response = account_code_requests(request, "logistics")
+        response = account_code_requests(request, "movers")
         self.assertEqual(response.status_code, 302)
         self.assertEqual(
-            get_object.call_args.kwargs, {"request_id": 7, "kind": "logistics"}
+            get_object.call_args.kwargs, {"request_id": 7, "kind": "movers"}
         )
         review.assert_called_once_with(
             7, request.user, "reject", "missing", request=request
@@ -177,7 +177,7 @@ class AccountCodeDashboardTests(SimpleTestCase):
             data={"status": "invalid"},
             permissions={"farmers.view_farmer_code_requests"},
         )
-        response = account_code_requests(request, "logistics")
+        response = account_code_requests(request, "movers")
         self.assertContains(response, "Select a valid status filter.")
         objects.filter.assert_not_called()
 
@@ -193,7 +193,7 @@ class AccountCodeDashboardTests(SimpleTestCase):
                 "farmers.issue_farmer_codes",
             },
         )
-        account_code_requests(request, "logistics")
+        account_code_requests(request, "movers")
         mailed.assert_called_once_with(9, request.user, request=request)
 
     @patch("dashboard.account_views.AuditLog.objects")
@@ -309,7 +309,7 @@ class AccountCodeDashboardTests(SimpleTestCase):
                 request = self.request(
                     "post", {"action": "manual_verify", "reason": "checked"}, perms
                 )
-                response = account_code_request_detail(request, "logistics", 3)
+                response = account_code_request_detail(request, "movers", 3)
                 self.assertEqual(response.status_code, 302)
                 self.assertIn(str(error), [str(item) for item in request._messages])
 

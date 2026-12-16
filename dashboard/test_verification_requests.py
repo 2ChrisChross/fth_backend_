@@ -15,14 +15,12 @@ class CombinedVerificationQueueTests(TestCase):
         self.client.force_login(self.staff)
         farmer = User.objects.create(first_name="Farmer", last_name="Applicant")
         buyer = User.objects.create(first_name="Buyer", last_name="Applicant")
-        logistics = User.objects.create(first_name="Logistics", last_name="Applicant")
+        movers = User.objects.create(first_name="Mover", last_name="Applicant")
         self.farmer = FarmerCodeRequest.objects.create(
             user=farmer, purpose=FarmerCodeRequest.Purpose.RECOVERY
         )
         self.buyer = AccountCodeRequest.objects.create(user=buyer, kind="businesses")
-        self.logistics = AccountCodeRequest.objects.create(
-            user=logistics, kind="logistics"
-        )
+        self.movers = AccountCodeRequest.objects.create(user=movers, kind="movers")
         self.url = reverse("dashboard_verification_requests")
 
     def test_all_types_filters_status_and_farmer_scope(self):
@@ -35,20 +33,20 @@ class CombinedVerificationQueueTests(TestCase):
         for value in (
             "Farmer Applicant",
             "Buyer Applicant",
-            "Logistics Applicant",
+            "Mover Applicant",
             "Account recovery",
         ):
             self.assertContains(response, value)
         for kind, expected, excluded in (
-            ("farmers", "Farmer Applicant", ("Buyer Applicant", "Logistics Applicant")),
+            ("farmers", "Farmer Applicant", ("Buyer Applicant", "Mover Applicant")),
             (
                 "businesses",
                 "Buyer Applicant",
-                ("Farmer Applicant", "Logistics Applicant"),
+                ("Farmer Applicant", "Mover Applicant"),
             ),
             (
-                "logistics",
-                "Logistics Applicant",
+                "movers",
+                "Mover Applicant",
                 ("Farmer Applicant", "Buyer Applicant"),
             ),
         ):
@@ -62,7 +60,7 @@ class CombinedVerificationQueueTests(TestCase):
         response = self.client.get(self.url, {"status": "approved"})
         self.assertContains(response, "Buyer Applicant")
         self.assertNotContains(response, "Farmer Applicant")
-        self.assertNotContains(response, "Logistics Applicant")
+        self.assertNotContains(response, "Mover Applicant")
         response = self.client.get(self.url, {"farmer_id": self.farmer.user_id})
         self.assertContains(response, "Farmer Applicant")
         self.assertNotContains(response, "Buyer Applicant")
@@ -114,7 +112,7 @@ class CombinedVerificationQueueTests(TestCase):
             "kind": "businesses",
         }
         session.save()
-        response = self.client.get(self.url, {"type": "logistics"})
+        response = self.client.get(self.url, {"type": "movers"})
         self.assertContains(response, "FARMCODE")
         self.assertContains(response, "BUYERCODE")
         response = self.client.get(self.url)
@@ -160,4 +158,4 @@ class CombinedVerificationQueueTests(TestCase):
         keys = {(item.queue_kind, item.pk) for item in [*first_items, *second_items]}
         self.assertEqual(len(keys), 53)
         self.assertIn(("businesses", self.buyer.pk), keys)
-        self.assertIn(("logistics", self.logistics.pk), keys)
+        self.assertIn(("movers", self.movers.pk), keys)

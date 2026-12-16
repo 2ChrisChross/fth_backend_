@@ -50,7 +50,6 @@ def create_buyer(data, role_id, request):
         user=user,
         address=business_address,
         business_name=data["business_name"],
-        is_verified=0,
         date_time_created=timezone.now(),
     )
     create_registration_documents(user, data["documents"])

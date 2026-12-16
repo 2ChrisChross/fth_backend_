@@ -1,4 +1,5 @@
 from django.db import models
+from django.utils import timezone
 
 
 class BulkBuyer(models.Model):
@@ -20,7 +21,6 @@ class BulkBuyer(models.Model):
     business_name = models.CharField(max_length=255, null=True, blank=True)
     business_type = models.BigIntegerField(null=True, blank=True)
     registration_number = models.CharField(max_length=255, null=True, blank=True)
-    is_verified = models.SmallIntegerField(null=True, blank=True)
     date_time_created = models.DateTimeField(null=True, blank=True)
     date_time_deleted = models.DateTimeField(null=True, blank=True)
 
@@ -79,3 +79,188 @@ class BuyerDocumentUpload(models.Model):
     document = models.OneToOneField(
         "api.ElectronicDocument", on_delete=models.SET_NULL, null=True
     )
+
+
+class OrderTerms(models.Model):
+    """The v3 terms of an Order (see GLOSSARY.md: Order, Agreed Price,
+    Order Status, Pickup Date).
+
+    A Buyer proposes a quantity from a Listing at an Agreed Price. Nothing is
+    held until the Farmer accepts and sets the Pickup Date; stock is then held
+    until the Order is withdrawn, lapses or is cancelled. v1/v2 Orders have no
+    OrderTerms and keep working through OrderReservation.
+    """
+
+    class Status(models.TextChoices):
+        PROPOSED = "proposed", "Proposed"
+        ACCEPTED = "accepted", "Accepted"
+        PAID = "paid", "Paid"
+        PICKED_UP = "picked_up", "Picked Up"
+        ARRIVED = "arrived", "Arrived"
+        COMPLETED = "completed", "Completed"
+        DECLINED = "declined", "Declined"
+        WITHDRAWN = "withdrawn", "Withdrawn"
+        LAPSED = "lapsed", "Lapsed"
+        CANCELLED = "cancelled", "Cancelled"
+
+    order = models.OneToOneField(
+        "api.Order", on_delete=models.CASCADE, related_name="terms"
+    )
+    listing = models.ForeignKey(
+        "farmers.MarketplaceListing",
+        on_delete=models.PROTECT,
+        related_name="order_terms",
+    )
+    crop = models.ForeignKey(
+        "farmers.Crop", on_delete=models.PROTECT, related_name="order_terms"
+    )
+    farmer = models.ForeignKey(
+        "api.User", on_delete=models.PROTECT, related_name="farmer_order_terms"
+    )
+    quantity_kg = models.DecimalField(max_digits=12, decimal_places=2)
+    agreed_price_per_kg = models.DecimalField(max_digits=12, decimal_places=2)
+    status = models.CharField(
+        max_length=16, choices=Status.choices, default=Status.PROPOSED
+    )
+    pickup_date = models.DateField(null=True, blank=True)
+    stock_held = models.BooleanField(default=False)
+    # An Order on a Crop not yet harvested, taken against the expected harvest.
+    is_preorder = models.BooleanField(default=False)
+
+    class Fulfilment(models.TextChoices):
+        BUYER_PICKUP = "buyer_pickup", "Buyer Pickup"
+        FARMER_DELIVERS = "farmer_delivers", "The Farmer delivers"
+        MOVER = "mover", "A Mover delivers"
+
+    # Who carries the Order, fixed when it is proposed (ticket 12).
+    fulfilment = models.CharField(
+        max_length=16, choices=Fulfilment.choices, default=Fulfilment.MOVER
+    )
+    # Road distance (km) and Delivery Fee, quoted at proposal and fixed when
+    # the Farmer accepts (ticket 15). Both empty for a Buyer Pickup.
+    distance_km = models.DecimalField(
+        max_digits=10, decimal_places=2, null=True, blank=True
+    )
+    delivery_fee = models.DecimalField(
+        max_digits=12, decimal_places=2, default=0, db_default=0
+    )
+    proposed_at = models.DateTimeField(default=timezone.now)
+    accepted_at = models.DateTimeField(null=True, blank=True)
+    decline_reason = models.CharField(max_length=255, blank=True, default="")
+    # Delivery progress (ticket 21): set by whoever carries the Order.
+    picked_up_at = models.DateTimeField(null=True, blank=True)
+    arrived_at = models.DateTimeField(null=True, blank=True)
+    arrival_photo_key = models.CharField(max_length=255, blank=True)
+    # Completion (ticket 22): the Buyer confirms, reports a problem, or says
+    # nothing for 24 hours after arrival.
+    completed_at = models.DateTimeField(null=True, blank=True)
+    problem_reported_at = models.DateTimeField(null=True, blank=True)
+    problem_note = models.CharField(max_length=1000, blank=True)
+    # Unclaimed Open Deliveries (ticket 23): when Staff were last alerted
+    # that nobody chose it for 48 hours, and when the Buyer was offered a
+    # refund or Buyer Pickup on the Pickup Date.
+    unclaimed_alerted_at = models.DateTimeField(null=True, blank=True)
+    unclaimed_offered_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "ORDER_TERMS"
+        permissions = [
+            (
+                "manage_orders",
+                "Can review reported Order problems and complete or cancel v3 Orders",
+            )
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(quantity_kg__gt=0),
+                name="order_terms_quantity_positive",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(agreed_price_per_kg__gte=0),
+                name="order_terms_price_nonnegative",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    status__in=[
+                        "proposed",
+                        "accepted",
+                        "paid",
+                        "picked_up",
+                        "arrived",
+                        "completed",
+                        "declined",
+                        "withdrawn",
+                        "lapsed",
+                        "cancelled",
+                    ]
+                ),
+                name="order_terms_status_valid",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(accepted_at__isnull=True)
+                | models.Q(pickup_date__isnull=False),
+                name="order_terms_accepted_has_pickup_date",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["farmer", "status"], name="order_terms_farmer_idx"),
+            models.Index(fields=["status", "accepted_at"], name="order_terms_due_idx"),
+        ]
+
+
+class OrderStatusChange(models.Model):
+    """One change of Order Status, and who made it."""
+
+    class Role(models.TextChoices):
+        BUYER = "buyer", "Buyer"
+        FARMER = "farmer", "Farmer"
+        MOVER = "mover", "Mover"
+        STAFF = "staff", "Staff"
+        SYSTEM = "system", "System"
+
+    order = models.ForeignKey(
+        "api.Order", on_delete=models.CASCADE, related_name="status_changes"
+    )
+    status = models.CharField(max_length=16, choices=OrderTerms.Status.choices)
+    changed_by = models.ForeignKey(
+        "api.User",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    changed_by_role = models.CharField(max_length=16, choices=Role.choices)
+    note = models.CharField(max_length=255, blank=True, default="")
+    changed_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        db_table = "ORDER_STATUS_CHANGES"
+        ordering = ("changed_at", "id")
+
+
+class RateCardBand(models.Model):
+    """One weight band of the Rate Card (ADR 0004): an Order up to
+    ``max_weight_kg`` costs ``base_fee + per_km_rate x road distance`` to carry.
+
+    Staff edit the bands on the dashboard; Movers never set their own rates.
+    """
+
+    max_weight_kg = models.DecimalField(max_digits=10, decimal_places=2, unique=True)
+    base_fee = models.DecimalField(max_digits=10, decimal_places=2)
+    per_km_rate = models.DecimalField(max_digits=10, decimal_places=2)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "RATE_CARD_BANDS"
+        ordering = ("max_weight_kg",)
+        permissions = [("manage_rate_card", "Can edit the Delivery Fee Rate Card")]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(max_weight_kg__gt=0),
+                name="rate_band_weight_positive",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(base_fee__gte=0, per_km_rate__gte=0),
+                name="rate_band_fees_nonnegative",
+            ),
+        ]

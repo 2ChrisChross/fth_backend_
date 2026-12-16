@@ -1,6 +1,6 @@
 (() => {
     "use strict";
-    // In-app notification inbox shared by the farmer, buyer and logistics
+    // In-app notification inbox shared by the farmer, buyer and movers
     // dashboards. Needs window.portal (the page's portal.js). The panel loads
     // when #notifications is shown; the unread badge refreshes every minute.
     const root = document.querySelector("[data-notifications-root]");
@@ -33,7 +33,8 @@
         open.addEventListener("click", async () => {
             try {
                 if (!item.read_at) { await api(`${base}${item.notification_id}/read/`, {method: "POST", body: "{}"}); item.read_at = true; entry.classList.remove("unread"); refreshCount(); }
-                const target = routes[item.kind.split(".")[0]];
+                // A full kind ("delivery.assigned") wins over its prefix ("delivery").
+                const target = routes[item.kind] || routes[item.kind.split(".")[0]];
                 if (target) location.hash = target;
             } catch (error) { status.textContent = error.message; }
         });

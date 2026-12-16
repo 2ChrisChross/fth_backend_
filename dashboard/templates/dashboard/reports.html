@@ -106,9 +106,9 @@
                         <small>{{ summary.verified_farmers }} registered · {{ summary.pending_farmers }} pending · {{ summary.rejected_farmers }} rejected</small>
                     </div>
                     <div class="stat-card">
-                        <span class="label">Logistics</span>
-                        <strong>{{ summary.logistics }}</strong>
-                        <small>{{ summary.healthy_logistics }} healthy · {{ summary.pending_logistics }} pending · {{ summary.maintenance_logistics }} maintenance · {{ summary.disabled_logistics }} disabled</small>
+                        <span class="label">Mover vehicles</span>
+                        <strong>{{ summary.movers }}</strong>
+                        <small>{{ summary.healthy_movers }} healthy · {{ summary.pending_movers }} pending · {{ summary.maintenance_movers }} maintenance · {{ summary.disabled_movers }} disabled</small>
                     </div>
                     <div class="stat-card">
                         <span class="label">Bulk Buyers</span>
@@ -117,7 +117,7 @@
                     </div>
                     <div class="stat-card">
                         <span class="label">Pending verification</span>
-                        <strong>{{ summary.pending_farmers|add:summary.pending_bulk_buyers|add:summary.pending_logistics }}</strong>
+                        <strong>{{ summary.pending_farmers|add:summary.pending_bulk_buyers|add:summary.pending_movers }}</strong>
                         <small>Combined pending records</small>
                     </div>
                 </div>

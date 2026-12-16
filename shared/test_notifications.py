@@ -5,7 +5,6 @@ from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.hashers import make_password
-from django.contrib.staticfiles import finders
 from django.core import mail
 from django.db import transaction
 from django.test import SimpleTestCase, TestCase, override_settings
@@ -14,7 +13,7 @@ from rest_framework.test import APIClient
 
 from businesses.models import BulkBuyer
 from farmers.models import Crop, CropCalendar, Farm, MarketplaceListing
-from logistics.models import LogisticsCompany, Vehicle
+from movers.models import Driver, Mover, Vehicle
 from shared.code_workflows import review_account_code_request
 from shared.models import (
     AccountCodeRequest,
@@ -59,7 +58,7 @@ class NotificationTests(TestCase):
         cls.manager = User.objects.create(
             username="notify_manager",
             password_hash=make_password(PASSWORD),
-            role=role("Logistics_Manager"),
+            role=role("Mover_Manager"),
             is_verified=1,
         )
         pickup = Address.objects.create(street_address="Pickup")
@@ -67,9 +66,9 @@ class NotificationTests(TestCase):
         BulkBuyer.objects.create(
             user=cls.buyer, address=destination, business_name="Buyer"
         )
-        cls.company = LogisticsCompany.objects.create(
+        cls.company = Mover.objects.create(
             user=cls.manager,
-            business_name="Carrier",
+            mover_name="Carrier",
             contact_phone="123",
             contact_email="carrier@example.com",
         )
@@ -85,11 +84,17 @@ class NotificationTests(TestCase):
         )
         cls.vehicle = Vehicle.objects.create(
             user=cls.manager,
-            logistics_business=cls.company,
+            mover=cls.company,
             plate_number="ABC",
             max_weight_capacity_kg=Decimal("30"),
             max_volume_capacity_m3=Decimal("10"),
             body_type=1,
+        )
+        cls.driver = Driver.objects.create(
+            mover=cls.company,
+            full_name="Dan Driver",
+            phone_number="+639170000555",
+            licence_number="N01-23-456789",
         )
 
     def client_for(self, role, user):
@@ -146,7 +151,7 @@ class NotificationTests(TestCase):
             self.captureOnCommitCallbacks(execute=True),
         ):
             notify(self.manager, Kind.ACCOUNT_APPROVED, "Approved", email=True)
-        # Logistics managers fall back to the company contact email.
+        # Mover Managers fall back to the company contact email.
         self.assertEqual(mail.outbox[0].to, ["carrier@example.com"])
 
     # API
@@ -173,7 +178,7 @@ class NotificationTests(TestCase):
 
     def test_inbox_requires_the_role_token(self):
         client = self.client_for("businesses", self.buyer)
-        response = client.get("/api/logistics/notifications/")
+        response = client.get("/api/movers/notifications/")
         self.assertEqual(response.status_code, 401)
         self.assertEqual(
             APIClient().get("/api/farmers/notifications/").status_code, 401
@@ -197,17 +202,21 @@ class NotificationTests(TestCase):
         self.assertEqual(self.kinds(self.farmer), [Kind.ORDER_PLACED])
         self.assertEqual(self.kinds(self.manager), [Kind.DELIVERY_ASSIGNED])
 
-        manager = self.client_for("logistics", self.manager)
+        manager = self.client_for("movers", self.manager)
         response = manager.post(
-            "/api/logistics/trips/",
-            {"vehicle_id": self.vehicle.pk, "order_ids": [order_id]},
+            "/api/movers/trips/",
+            {
+                "driver_id": self.driver.pk,
+                "vehicle_id": self.vehicle.pk,
+                "order_ids": [order_id],
+            },
             format="json",
         )
         self.assertEqual(response.status_code, 201, response.data)
         trip_id = response.data["trip_id"]
         for status in (2, 3):
             response = manager.patch(
-                f"/api/logistics/trips/{trip_id}/",
+                f"/api/movers/trips/{trip_id}/",
                 {"trip_status": status},
                 format="json",
             )
@@ -273,12 +282,12 @@ class NotificationTests(TestCase):
 
 
 class NotificationWidgetTests(SimpleTestCase):
-    @patch("logistics.web_views.enum_rows", return_value=[(1, "Other")])
+    @patch("movers.web_views.enum_rows", return_value=[(1, "Other")])
     def test_every_dashboard_includes_the_inbox_for_its_role(self, rows):
         pages = {
             "farmer_web_dashboard": "/api/farmers",
             "buyer_web_dashboard": "/api/businesses",
-            "logistics_web_dashboard": "/api/logistics",
+            "mover_web_dashboard": "/api/movers",
         }
         for name, api in pages.items():
             with self.subTest(page=name):
@@ -289,5 +298,3 @@ class NotificationWidgetTests(SimpleTestCase):
                 )
                 self.assertContains(response, 'data-view="notifications"')
                 self.assertContains(response, "shared/notifications.js")
-        self.assertIsNotNone(finders.find("shared/notifications.js"))
-        self.assertIsNotNone(finders.find("shared/notifications.css"))

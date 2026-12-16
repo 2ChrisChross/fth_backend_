@@ -1,8 +1,8 @@
 -- REVIEW BEFORE RUNNING IN PGADMIN.
 --
--- Creates 10 farmers (each with one farm), 10 bulk buyers, and 10 logistics
+-- Creates 10 farmers (each with one farm), 10 bulk buyers, and 10 Movers
 -- companies (each with one vehicle). Each group has five pending and five
--- verified records. Logistics vehicles have matching pending/healthy statuses.
+-- verified records. Mover vehicles have matching pending/healthy statuses.
 -- All names, usernames, addresses, companies, and vehicle plates are marked
 -- as TEST. The addresses use valid Region III locality names, but their street
 -- lines are placeholders, not actual locations. No GPS coordinates are added.
@@ -94,7 +94,7 @@ BEGIN
     EXECUTE format(
         'SELECT %I FROM "ENUMERATED_VALUES" WHERE lower("type") = $1 AND lower("value") = $2',
         enum_column
-    ) INTO STRICT logistics_role USING 'role', 'logistics_manager';
+    ) INTO STRICT logistics_role USING 'role', 'mover_manager';
     EXECUTE format(
         'SELECT %I FROM "ENUMERATED_VALUES" WHERE lower("type") = $1 AND lower("value") = $2',
         enum_column
@@ -105,7 +105,7 @@ BEGIN
     END IF;
     IF farmer_role = buyer_role OR farmer_role = logistics_role
        OR buyer_role = logistics_role THEN
-        RAISE EXCEPTION 'Farmer, buyer, and logistics roles must be distinct';
+        RAISE EXCEPTION 'Farmer, buyer, and Mover roles must be distinct';
     END IF;
 
     FOREACH kind IN ARRAY ARRAY['farmer', 'buyer', 'logistics'] LOOP
@@ -144,7 +144,7 @@ BEGIN
                 province_name, 'Philippines',
                 CASE kind WHEN 'farmer' THEN 'farm'
                           WHEN 'buyer' THEN 'business'
-                          ELSE 'logistics_business' END
+                          ELSE 'mover' END
             ) RETURNING "address_id" INTO organization_address_id;
 
             INSERT INTO "USERS" (
@@ -165,27 +165,26 @@ BEGIN
                 new_entity_id := new_user_id;
             ELSIF kind = 'buyer' THEN
                 INSERT INTO "BULK_BUYERS" (
-                    "user_id", "address_id", "business_name", "is_verified",
-                    "date_time_created"
+                    "user_id", "address_id", "business_name", "date_time_created"
                 ) VALUES (
                     new_user_id, organization_address_id,
-                    'TEST BULK BUYER ' || lpad(i::text, 2, '0'), verified, now()
+                    'TEST BULK BUYER ' || lpad(i::text, 2, '0'), now()
                 ) RETURNING "business_id" INTO new_entity_id;
                 audit_table := 'BULK_BUYERS';
             ELSE
-                INSERT INTO "LOGISTICS_COMPANIES" (
-                    "user_id", "address_id", "business_name", "contact_phone",
-                    "contact_email", "is_verified", "date_time_created"
+                INSERT INTO "MOVERS" (
+                    "user_id", "address_id", "mover_name", "contact_phone",
+                    "contact_email", "date_time_created"
                 ) VALUES (
                     new_user_id, organization_address_id,
                     'TEST LOGISTICS COMPANY ' || lpad(i::text, 2, '0'),
                     'TEST ONLY - NO PHONE',
                     'fth-demo-logistics-' || lpad(i::text, 2, '0') || '@example.invalid',
-                    verified, now()
-                ) RETURNING "logistics_business_id" INTO new_company_id;
+                    now()
+                ) RETURNING "mover_id" INTO new_company_id;
                 new_plate := 'FTH-DEMO-20261118-' || lpad(i::text, 2, '0');
                 INSERT INTO "VEHICLES" (
-                    "user_id", "logistics_business_id", "truck_model", "plate_number",
+                    "user_id", "mover_id", "truck_model", "plate_number",
                     "max_weight_capacity_kg", "max_volume_capacity_m3", "body_type",
                     "is_refrigerated", "current_health_status"
                 ) VALUES (
@@ -205,7 +204,7 @@ BEGIN
             );
         END LOOP;
     END LOOP;
-    RAISE NOTICE 'Created 10 test farmers, 10 test buyers, and 10 test logistics companies.';
+    RAISE NOTICE 'Created 10 test farmers, 10 test buyers, and 10 test Movers.';
 END
 $seed$;
 

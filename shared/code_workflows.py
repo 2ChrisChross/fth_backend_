@@ -6,16 +6,23 @@ from django.utils import timezone
 from django.utils.crypto import constant_time_compare, get_random_string
 
 from shared.audit import log_staff_audit_change
-from shared.models import AccountCodeRequest, PhoneNumber, User
+from shared.models import AccountCodeRequest, EmailAddress, PhoneNumber, User
 from shared.notifications import notify_review, notify_verified
 from shared.phones import phone_lookup_values
 from shared.registration import resolve_enum_order_id
+from shared.verification_codes import CODE_ALPHABET, CODE_LENGTH, normalize_code
 
 CODE_LIFETIME = timedelta(days=14)
 ROLE_BY_KIND = {
     AccountCodeRequest.Kind.BUSINESSES: "Bulk_Buyer",
-    AccountCodeRequest.Kind.LOGISTICS: "Logistics_Manager",
+    AccountCodeRequest.Kind.MOVERS: "Mover_Manager",
 }
+
+
+def mark_contacts_verified(user):
+    """Being Verified covers the whole Account: every phone and email it holds."""
+    PhoneNumber.objects.filter(user=user).update(is_verified=1)
+    EmailAddress.objects.filter(user=user).update(is_verified=1)
 
 
 class AccountWorkflowValidationError(Exception):
@@ -110,7 +117,7 @@ def issue_account_code(request_id, staff_user, request=None):
         ):
             raise AccountWorkflowConflict("The account is not eligible for this code.")
         previous = _snapshot(code_request)
-        code = get_random_string(8, allowed_chars="ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
+        code = get_random_string(CODE_LENGTH, allowed_chars=CODE_ALPHABET)
         issued_at = timezone.now()
         expires_at = issued_at + CODE_LIFETIME
         user.verification_code = make_password(code)
@@ -200,7 +207,7 @@ def manually_verify_account(request_id, staff_user, reason, request=None):
                 "verification_code_expires_at",
             ]
         )
-        PhoneNumber.objects.filter(user=user).update(is_verified=1)
+        mark_contacts_verified(user)
         AccountCodeRequest.objects.filter(
             user=user,
             kind=code_request.kind,
@@ -235,6 +242,7 @@ def verify_account_code(phone_number, code, kind):
     role_id = resolve_enum_order_id("role", ROLE_BY_KIND[kind])
     if not phone_number or not code or role_id is None:
         return False
+    hashed_code = normalize_code(code)
     user_ids = (
         User.objects.filter(
             role=role_id,
@@ -256,6 +264,7 @@ def verify_account_code(phone_number, code, kind):
                     if user.is_verified != 1:
                         user.is_verified = 1
                         user.save(update_fields=["is_verified"])
+                        mark_contacts_verified(user)
                         notify_verified(user)
                     return True
                 continue
@@ -275,7 +284,7 @@ def verify_account_code(phone_number, code, kind):
                 or user.verification_code_purpose != "verification"
                 or not user.verification_code_expires_at
                 or user.verification_code_expires_at <= now
-                or not check_password(code, user.verification_code or "")
+                or not check_password(hashed_code, user.verification_code or "")
             ):
                 continue
             user.is_verified = 1
@@ -292,7 +301,7 @@ def verify_account_code(phone_number, code, kind):
             )
             code_request.status = AccountCodeRequest.Status.COMPLETED
             code_request.save(update_fields=["status"])
-            PhoneNumber.objects.filter(user=user).update(is_verified=1)
+            mark_contacts_verified(user)
             notify_verified(user)
             return True
     return False

@@ -1,0 +1,59 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const test = require("node:test");
+const vm = require("node:vm");
+
+const source = fs.readFileSync(path.join(__dirname, "static", "shared", "orders_v3.js"), "utf8");
+const context = {window: {}};
+vm.runInNewContext(source, context);
+const orders = context.window.ordersV3;
+const HOUR = 3600 * 1000;
+const NOW = Date.parse("2026-12-16T10:00:00Z");
+const at = (hours) => new Date(NOW + hours * HOUR).toISOString();
+const order = (fields) => ({status: "proposed", fulfilment: "mover", history: [], has_arrival_photo: false, ...fields});
+const plain = (value) => JSON.parse(JSON.stringify(value));
+
+test("the Buyer pays an Accepted Order only within 24 hours", () => {
+    assert.deepEqual(plain(orders.buyerActions(order({status: "proposed"}), NOW)), ["withdraw"]);
+    assert.deepEqual(plain(orders.buyerActions(order({status: "accepted", accepted_at: at(-23)}), NOW)), ["pay", "withdraw"]);
+    assert.deepEqual(plain(orders.buyerActions(order({status: "accepted", accepted_at: at(-25)}), NOW)), ["withdraw"]);
+});
+
+test("the Buyer confirms or reports only before confirm_by, and once", () => {
+    const arrived = order({status: "arrived", confirm_by: at(5), has_arrival_photo: true});
+    assert.deepEqual(plain(orders.buyerActions(arrived, NOW)), ["confirm", "report", "photo"]);
+    assert.deepEqual(plain(orders.buyerActions({...arrived, confirm_by: at(-1)}, NOW)), ["photo"]);
+    assert.deepEqual(plain(orders.buyerActions({...arrived, confirm_by: null, problem_reported_at: at(-1)}, NOW)), ["photo"]);
+});
+
+test("the unclaimed choice shows only when the server says it is open", () => {
+    assert.deepEqual(plain(orders.buyerActions(order({status: "paid"}), NOW)), []);
+    assert.deepEqual(plain(orders.buyerActions(order({status: "paid", unclaimed_choice_open: true}), NOW)), ["unclaimed"]);
+});
+
+test("the Farmer marks only the Orders they carry", () => {
+    assert.deepEqual(plain(orders.farmerActions(order({status: "proposed"}))), ["accept", "decline"]);
+    assert.deepEqual(plain(orders.farmerActions(order({status: "paid"}))), []);
+    assert.deepEqual(plain(orders.farmerActions(order({status: "paid", fulfilment: "farmer_delivers"}))), ["picked_up"]);
+    assert.deepEqual(plain(orders.farmerActions(order({status: "paid", fulfilment: "buyer_pickup"}))), ["collected"]);
+    assert.deepEqual(plain(orders.farmerActions(order({status: "picked_up", fulfilment: "farmer_delivers"}))), ["arrived"]);
+    assert.deepEqual(plain(orders.farmerActions(order({status: "picked_up"}))), []);
+});
+
+test("steps follow the Order, without Arrived for a Buyer Pickup", () => {
+    const states = (fields) => plain(orders.steps(order(fields))).map((step) => `${step.status}:${step.state}`);
+    assert.deepEqual(states({status: "paid"}), ["proposed:done", "accepted:done", "paid:current", "picked_up:todo", "arrived:todo", "completed:todo"]);
+    assert.deepEqual(states({status: "completed", fulfilment: "buyer_pickup"}), ["proposed:done", "accepted:done", "paid:done", "picked_up:done", "completed:done"]);
+    const history = [{status: "proposed"}, {status: "accepted"}, {status: "lapsed"}];
+    assert.deepEqual(states({status: "lapsed", history}), ["proposed:done", "accepted:done", "lapsed:ended"]);
+});
+
+test("the next step names the deadline and the reasons", () => {
+    assert.match(orders.nextStep(order({status: "arrived", confirm_by: at(5)}), "buyer", NOW), /^Confirm it, or report a problem, by /);
+    assert.equal(orders.nextStep(order({status: "declined", decline_reason: "Sold out"}), "buyer"), "Declined: Sold out");
+    const cancelled = order({status: "cancelled", history: [{status: "cancelled", note: "Hail"}]});
+    assert.equal(orders.nextStep(cancelled, "farmer"), "Cancelled: Hail");
+    assert.match(orders.nextStep(order({status: "paid", mover: {name: "Haul"}, pickup_date: "2026-12-20"}), "buyer"), /^Haul will carry it/);
+    assert.equal(orders.peso(4915), "₱4,915.00");
+});

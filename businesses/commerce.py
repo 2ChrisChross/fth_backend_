@@ -14,7 +14,7 @@ from rest_framework.views import APIView
 
 from farmers import r2
 from farmers.models import Crop, MarketplaceListing
-from logistics.models import DeliveryAssignment, LogisticsCompany
+from movers.models import DeliveryAssignment, Mover
 from shared.account_api import BuyerAuthentication
 from shared.models import Order, OrderItem, User
 from shared.notifications import notify_order_cancelled, notify_order_placed
@@ -119,7 +119,7 @@ def listing_data(listing, farmer_role):
 ORDER_RELATED = (
     "reservation__crop__farm",
     "reservation__crop__crop_type",
-    "delivery_assignment__company__user",
+    "delivery_assignment__mover__user",
 )
 
 
@@ -134,7 +134,7 @@ def order_data(order):
     assignment = order_assignment(order)
     crop = order.reservation.crop
     farm = crop.farm
-    manager = assignment.company.user if assignment else None
+    manager = assignment.mover.user if assignment else None
     return {
         "order_id": order.order_id,
         "total_payment": order.total_payment,
@@ -142,7 +142,7 @@ def order_data(order):
         "order_status": order.order_status,
         "reservation_status": order.reservation.status,
         "created_at": order.created_at,
-        "delivery_company_id": assignment.company_id if assignment else None,
+        "delivery_company_id": assignment.mover_id if assignment else None,
         "trip_id": assignment.trip_id if assignment else None,
         "crop_name": crop.crop_type.crop_name if crop.crop_type else None,
         "farm_name": farm.farm_name if farm else None,
@@ -182,20 +182,22 @@ class ListingsView(BuyerView):
 
 class DeliveryCompaniesView(BuyerView):
     def get(self, request):
-        role_id = resolve_enum_order_id("role", "Logistics_Manager")
+        role_id = resolve_enum_order_id("role", "Mover_Manager")
         if role_id is None:
-            return Response({"detail": "Logistics role is not configured."}, status=503)
-        companies = LogisticsCompany.objects.filter(
+            return Response({"detail": "Mover role is not configured."}, status=503)
+        companies = Mover.objects.filter(
             date_time_deleted__isnull=True,
             user__deleted_at__isnull=True,
             user__is_verified=1,
             user__role=role_id,
-        ).order_by("logistics_business_id")
+        ).order_by("mover_id")
         return Response(
             [
                 {
                     "company_id": company.pk,
-                    "business_name": company.business_name,
+                    "mover_name": company.mover_name,
+                    # Deprecated: the pre-rename key, kept for older clients.
+                    "business_name": company.mover_name,
                     "manager_id": company.user_id,
                 }
                 for company in companies
@@ -307,12 +309,12 @@ class OrdersView(BuyerView):
             company = None
             destination = None
             if data.get("delivery_company_id") is not None:
-                role_id = resolve_enum_order_id("role", "Logistics_Manager")
+                role_id = resolve_enum_order_id("role", "Mover_Manager")
                 if role_id is None:
                     return Response(
-                        {"detail": "Logistics role is not configured."}, status=503
+                        {"detail": "Mover role is not configured."}, status=503
                     )
-                company = LogisticsCompany.objects.filter(
+                company = Mover.objects.filter(
                     pk=data["delivery_company_id"],
                     date_time_deleted__isnull=True,
                     user__deleted_at__isnull=True,
@@ -362,7 +364,7 @@ class OrdersView(BuyerView):
             crop.available_stock_kg -= data["quantity_kg"]
             crop.save(update_fields=["available_stock_kg"])
             if company is not None:
-                DeliveryAssignment.objects.create(order=order, company=company)
+                DeliveryAssignment.objects.create(order=order, mover=company)
             if self.protected_order:
                 OrderRequest.objects.create(
                     buyer=request.user,
@@ -417,6 +419,6 @@ class OrderCancelView(BuyerView):
             reservation.order.updated_at = timezone.now()
             reservation.order.save(update_fields=["updated_at"])
             notify_order_cancelled(
-                reservation.order, assignment.company if assignment else None
+                reservation.order, assignment.mover if assignment else None
             )
         return Response(order_data(reservation.order))

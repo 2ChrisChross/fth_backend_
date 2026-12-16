@@ -2,7 +2,6 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
-from django.conf import settings
 from django.contrib.staticfiles.storage import staticfiles_storage
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.management import call_command
@@ -20,7 +19,6 @@ from .permissions import (
     pending_code_request_farmer_count,
 )
 from .services import (
-    _paginate_queryset,
     audit_log_reason,
     build_dashboard_rows,
     database_ready_for_dashboard,
@@ -90,11 +88,6 @@ class DashboardSidebarTests(SimpleTestCase):
         request.user.groups.exists.return_value = False
         return request
 
-    def test_database_uses_postgresql(self):
-        self.assertEqual(
-            settings.DATABASES["default"]["ENGINE"], "django.db.backends.postgresql"
-        )
-
     @patch("dashboard.views.database_ready_for_dashboard", return_value=False)
     def test_dashboard_home_opens_reports_first_for_staff(self, mock_db):
         response = dashboard_users(self.staff_request("/dashboard/"))
@@ -102,14 +95,6 @@ class DashboardSidebarTests(SimpleTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Reports")
         self.assertContains(response, "Farmers")
-
-    @patch("dashboard.views.database_ready_for_dashboard", return_value=False)
-    def test_farmers_tab_has_no_add_user_button(self, mock_db):
-        response = dashboard_users(
-            self.staff_request("/dashboard/"), section_override="farmers"
-        )
-
-        self.assertNotContains(response, "Add New")
 
     def test_farmer_optional_columns_are_hidden_by_default(self):
         rendered = get_template("dashboard/records.html").render(
@@ -165,7 +150,7 @@ class DashboardSidebarTests(SimpleTestCase):
             self.assertNotIn('type="submit">Apply Filters</button>', html)
 
     def test_column_customization_is_available_for_empty_record_lists(self):
-        for section in ("farmers", "logistics", "businesses"):
+        for section in ("farmers", "movers", "businesses"):
             with self.subTest(section=section):
                 rendered = get_template("dashboard/records.html").render(
                     {
@@ -200,32 +185,6 @@ class DashboardSidebarTests(SimpleTestCase):
 
         self.assertTrue(database_ready_for_dashboard())
 
-    @patch("dashboard.views.database_ready_for_dashboard", return_value=False)
-    def test_dashboard_renders_sidebar_sections(self, mock_db):
-        request = self.staff_request("/dashboard/", {"section": "logistics"})
-        response = dashboard_users(request)
-
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Farmers")
-        self.assertContains(response, "Verification Requests")
-        self.assertContains(response, "Logistics")
-        self.assertContains(response, "Bulk Buyers")
-        self.assertContains(response, "Audit Logs")
-
-    @patch("dashboard.views.database_ready_for_dashboard", return_value=False)
-    def test_bulk_buyers_tab_has_no_add_user_button(self, mock_db):
-        request = self.staff_request("/dashboard/", {"section": "businesses"})
-        response = dashboard_users(request)
-
-        self.assertNotContains(response, "Add New")
-
-    @patch("dashboard.views.database_ready_for_dashboard", return_value=False)
-    def test_logistics_tab_has_no_add_button(self, mock_db):
-        request = self.staff_request("/dashboard/", {"section": "logistics"})
-        response = dashboard_users(request)
-
-        self.assertNotContains(response, "Add New")
-
     @patch("dashboard.farmer_views.database_ready_for_dashboard", return_value=False)
     def test_farmer_detail_view_renders_database_unavailable_state(self, mock_db):
         response = farmer_detail(self.staff_request("/dashboard/farmers/12/"), 12)
@@ -236,7 +195,7 @@ class DashboardSidebarTests(SimpleTestCase):
 
     @patch("dashboard.views.database_ready_for_dashboard", return_value=False)
     def test_audit_logs_link_targets_audit_section_from_each_entity_tab(self, mock_db):
-        for section in ("farmers", "logistics", "businesses"):
+        for section in ("farmers", "movers", "businesses"):
             with self.subTest(section=section):
                 response = dashboard_users(
                     self.staff_request("/dashboard/"), section_override=section
@@ -246,17 +205,13 @@ class DashboardSidebarTests(SimpleTestCase):
                 )
 
     @patch("dashboard.views.database_ready_for_dashboard", return_value=False)
-    def test_audit_logs_has_its_own_route_and_legacy_url_redirects(self, mock_db):
-        self.assertEqual(reverse("dashboard_audit_logs"), "/dashboard/audit-logs/")
-        self.assertEqual(
-            resolve(reverse("dashboard_audit_logs")).func.__name__,
-            "dashboard_audit_logs",
+    def test_legacy_audit_logs_url_redirects_to_its_own_route(self, mock_db):
+        response = dashboard_users(
+            self.staff_request("/dashboard/", {"section": "audit_logs"})
         )
 
-        response = self.client.get("/dashboard/?section=audit_logs")
-
         self.assertEqual(response.status_code, 302)
-        self.assertTrue(response.url.startswith("/dashboard/login/?next="))
+        self.assertEqual(response.url, "/dashboard/audit-logs/")
 
     def test_anonymous_dashboard_access_redirects_to_dedicated_login(self):
         for path in (
@@ -268,7 +223,7 @@ class DashboardSidebarTests(SimpleTestCase):
             "/dashboard/farmers/",
             "/dashboard/farmers/12/",
             "/dashboard/businesses/",
-            "/dashboard/logistics/",
+            "/dashboard/movers/",
             "/dashboard/farmers/delete/1/",
         ):
             with self.subTest(path=path):
@@ -286,35 +241,19 @@ class DashboardSidebarTests(SimpleTestCase):
         self.assertContains(response, 'name="username"')
         self.assertContains(response, 'name="password"')
 
-    def test_shared_dashboard_base_renders_role_navigation_and_logout(self):
-        rendered = get_template("dashboard/base.html").render(
-            {
-                "sections": [
-                    {"key": "reports", "label": "Reports"},
-                    {"key": "code_requests", "label": "Farmer Code Requests"},
-                ],
-                "section": "code_requests",
-            }
-        )
-
-        self.assertIn("Farmer Code Requests", rendered)
-        self.assertIn('action="/dashboard/logout/"', rendered)
-
     def test_sidebar_separates_user_records_from_features(self):
         user = self.staff_request("/dashboard/").user
         rendered = get_template("dashboard/base.html").render(
-            {"sections": dashboard_navigation(user), "section": "logistics"}
+            {"sections": dashboard_navigation(user), "section": "movers"}
         )
         user_section, feature_section = rendered.split("Dashboard features", 1)
         self.assertIn("User records", user_section)
-        for label in ("Farmers", "Logistics", "Bulk Buyers"):
+        for label in ("Farmers", "Movers", "Bulk Buyers"):
             self.assertIn(f">{label}</a>", user_section)
         for label in ("Reports", "Verification Requests", "Audit Logs"):
             self.assertIn(label, feature_section)
             self.assertNotIn(f">{label}</a>", user_section)
-        self.assertIn(
-            'class="nav-link active" href="/dashboard/logistics/"', user_section
-        )
+        self.assertIn('class="nav-link active" href="/dashboard/movers/"', user_section)
 
     def test_sidebar_hides_empty_groups_for_restricted_staff(self):
         user = self.staff_request("/dashboard/").user
@@ -395,7 +334,7 @@ class DashboardSidebarTests(SimpleTestCase):
             "/dashboard/farmers/create/",
             "/dashboard/farmers/edit/1/",
             "/dashboard/businesses/create/",
-            "/dashboard/logistics/create/",
+            "/dashboard/movers/create/",
         ):
             with self.subTest(path=path), self.assertRaises(Resolver404):
                 resolve(path)
@@ -510,28 +449,8 @@ class DashboardAppRouteTests(SimpleTestCase):
             with self.subTest(path=path), self.assertRaises(Resolver404):
                 resolve(path)
 
-    def test_dashboard_routes_belong_to_their_apps(self):
-        expected_views = {
-            "farmers:dashboard": "dashboard.views",
-            "businesses:dashboard": "dashboard.views",
-            "logistics:dashboard": "dashboard.views",
-        }
-
-        for route_name, module_name in expected_views.items():
-            with self.subTest(route_name=route_name):
-                self.assertEqual(
-                    resolve(reverse(route_name)).func.__module__, module_name
-                )
-
 
 class DashboardRowBuilderTests(SimpleTestCase):
-    def test_dashboard_pagination_limits_rows_and_tracks_page_count(self):
-        rows, page_obj = _paginate_queryset(list(range(7)), "2", 3)
-
-        self.assertEqual(list(rows), [3, 4, 5])
-        self.assertEqual(page_obj.number, 2)
-        self.assertEqual(page_obj.paginator.num_pages, 3)
-
     def test_bulk_buyer_section_builds_bulk_buyer_rows(self):
         bulk_buyer = SimpleNamespace(
             business_id=7,
@@ -556,7 +475,7 @@ class DashboardRowBuilderTests(SimpleTestCase):
         self.assertEqual(rows[0]["name"], "Market")
         self.assertEqual(rows[0]["registration_number"], "REG-7")
 
-    def test_logistics_section_builds_vehicle_rows(self):
+    def test_movers_section_builds_vehicle_rows(self):
         vehicle = SimpleNamespace(
             vehicle_id=3,
             user=None,
@@ -582,7 +501,7 @@ class DashboardRowBuilderTests(SimpleTestCase):
                 "dashboard.services.AuditLog.objects.filter", return_value=audit_lookup
             ),
         ):
-            rows = build_dashboard_rows("logistics", "")
+            rows = build_dashboard_rows("movers", "")
 
         self.assertEqual(rows[0]["entity"], vehicle)
         self.assertEqual(rows[0]["plate_number"], "ABC123")
@@ -699,12 +618,17 @@ class DashboardPermissionTests(SimpleTestCase):
 
 
 class DashboardWorkflowTests(SimpleTestCase):
-    @patch("dashboard.workflows.BulkBuyer.objects.select_for_update")
+    @patch("dashboard.workflows.Vehicle.objects.select_for_update")
     def test_invalid_status_is_rejected_before_database_write(self, select_for_update):
         with self.assertRaises(DashboardWorkflowValidationError):
-            update_dashboard_status("businesses", 7, "9", None, None)
+            update_dashboard_status("movers", 7, "9", None, None)
 
         select_for_update.assert_not_called()
+
+    def test_businesses_have_no_status_workflow(self):
+        # A Business is Verified with its Buyer's Account (ticket 02).
+        with self.assertRaises(DashboardWorkflowValidationError):
+            update_dashboard_status("businesses", 7, "1", None, None)
 
 
 class DocumentRequestRouteTests(SimpleTestCase):

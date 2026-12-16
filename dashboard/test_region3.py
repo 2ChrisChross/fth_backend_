@@ -149,7 +149,7 @@ class Region3SimulatorTests(SimpleTestCase):
     def test_registration_rejects_bad_address_before_calling_api(self, check, register):
         for section, organization in (
             ("businesses", "business_address"),
-            ("logistics", "company_address"),
+            ("movers", "company_address"),
         ):
             with self.subTest(section=section):
                 request = self.factory.post(

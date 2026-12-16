@@ -1,0 +1,97 @@
+"""Delivery Fees from the Rate Card (ADR 0004) and road distance (ADR 0003).
+
+Fee = base fee + per-km rate x road distance, using the smallest weight band
+that fits the Order. A Buyer Pickup has no Delivery Fee.
+"""
+
+from decimal import ROUND_HALF_UP, Decimal
+
+from shared.routing import ATTRIBUTION, RoutingError, road_distance_km
+
+from .models import RateCardBand
+
+CENT = Decimal("0.01")
+
+
+class DeliveryFeeError(Exception):
+    """No Delivery Fee can be quoted; the message is safe to show users."""
+
+    def __init__(self, message, status_code=400):
+        super().__init__(message)
+        self.message = message
+        self.status_code = status_code
+
+
+def band_for(weight_kg):
+    band = (
+        RateCardBand.objects.filter(max_weight_kg__gte=weight_kg)
+        .order_by("max_weight_kg")
+        .first()
+    )
+    if band is None:
+        heaviest = RateCardBand.objects.order_by("-max_weight_kg").first()
+        limit = f" over {heaviest.max_weight_kg.normalize():,f} kg" if heaviest else ""
+        raise DeliveryFeeError(
+            f"Orders{limit} cannot be delivered; choose Buyer Pickup instead."
+        )
+    return band
+
+
+def fee_for(weight_kg, distance_km):
+    band = band_for(weight_kg)
+    fee = band.base_fee + band.per_km_rate * distance_km
+    return fee.quantize(CENT, rounding=ROUND_HALF_UP), band
+
+
+def pickup_address(listing):
+    """Where produce is collected: the Listing calendar's pickup address, else
+    the Farm's."""
+    calendar = listing.calendar
+    return (calendar.pickup_address if calendar else None) or (
+        listing.crop.farm.address if listing.crop.farm_id else None
+    )
+
+
+def business_address(buyer):
+    """Where produce is delivered: the Buyer's first Business address."""
+    business = (
+        buyer.businesses.filter(date_time_deleted__isnull=True, address__isnull=False)
+        .select_related("address")
+        .order_by("business_id")
+        .first()
+    )
+    return business.address if business else None
+
+
+def pickup_gps(listing):
+    address = pickup_address(listing)
+    return address.gps_coordinates if address else None
+
+
+def business_gps(buyer):
+    address = business_address(buyer)
+    return address.gps_coordinates if address else None
+
+
+def distance_for(listing, buyer):
+    try:
+        return road_distance_km(pickup_gps(listing), business_gps(buyer))
+    except RoutingError as exc:
+        unavailable = "not configured" in str(exc) or "unavailable" in str(exc)
+        raise DeliveryFeeError(
+            f"Delivery Fee cannot be worked out: {exc}",
+            status_code=503 if unavailable else 400,
+        ) from exc
+
+
+def quote(listing, buyer, quantity_kg, delivered):
+    """{"distance_km", "delivery_fee"} for a quantity from a Listing."""
+    if not delivered:
+        return {"distance_km": None, "delivery_fee": Decimal("0.00")}
+    band_for(quantity_kg)  # refuse oversized Orders before calling the router
+    distance = distance_for(listing, buyer)
+    fee, _ = fee_for(quantity_kg, distance)
+    return {"distance_km": distance, "delivery_fee": fee}
+
+
+__all__ = ["ATTRIBUTION", "DeliveryFeeError", "fee_for", "quote"]

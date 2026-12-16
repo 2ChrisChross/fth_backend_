@@ -10,7 +10,7 @@ from rest_framework.test import APIClient
 
 from businesses.models import BulkBuyer
 from farmers.models import Crop, CropCalendar, CropType, Farm, MarketplaceListing
-from logistics.models import LogisticsCompany, Vehicle
+from movers.models import Driver, Mover, Vehicle
 from shared.code_workflows import (
     AccountWorkflowConflict,
     AccountWorkflowValidationError,
@@ -26,14 +26,14 @@ RUN_DATABASE_TESTS = os.environ.get("FTH_DATABASE_TESTS") == "1"
 
 
 @skipUnless(RUN_DATABASE_TESTS, "Requires a preinitialized PostgreSQL test database")
-class BuyerLogisticsWorkflowTests(TestCase):
+class BuyerMoverWorkflowTests(TestCase):
     databases = {"default"} if RUN_DATABASE_TESTS else set()
 
     @classmethod
     def setUpTestData(cls):
         cls.password = "TestPassword!482"
         buyer_role = resolve_enum_order_id("role", "Bulk_Buyer")
-        logistics_role = resolve_enum_order_id("role", "Logistics_Manager")
+        mover_role = resolve_enum_order_id("role", "Mover_Manager")
         cls.buyer = User.objects.create(
             username="workflow_buyer",
             password_hash=make_password(cls.password),
@@ -43,13 +43,13 @@ class BuyerLogisticsWorkflowTests(TestCase):
         cls.manager = User.objects.create(
             username="workflow_manager",
             password_hash=make_password(cls.password),
-            role=logistics_role,
+            role=mover_role,
             is_verified=1,
         )
         cls.other = User.objects.create(
             username="workflow_other",
             password_hash=make_password(cls.password),
-            role=logistics_role,
+            role=mover_role,
             is_verified=1,
         )
         pickup = Address.objects.create(street_address="Pickup")
@@ -57,15 +57,15 @@ class BuyerLogisticsWorkflowTests(TestCase):
         BulkBuyer.objects.create(
             user=cls.buyer, address=destination, business_name="Buyer"
         )
-        cls.company = LogisticsCompany.objects.create(
+        cls.company = Mover.objects.create(
             user=cls.manager,
-            business_name="Carrier",
+            mover_name="Carrier",
             contact_phone="123",
             contact_email="carrier@example.com",
         )
-        LogisticsCompany.objects.create(
+        Mover.objects.create(
             user=cls.other,
-            business_name="Other",
+            mover_name="Other",
             contact_phone="456",
             contact_email="other@example.com",
         )
@@ -81,11 +81,17 @@ class BuyerLogisticsWorkflowTests(TestCase):
         )
         cls.vehicle = Vehicle.objects.create(
             user=cls.manager,
-            logistics_business=cls.company,
+            mover=cls.company,
             plate_number="ABC",
             max_weight_capacity_kg=Decimal("30"),
             max_volume_capacity_m3=Decimal("10"),
             body_type=1,
+        )
+        cls.driver = Driver.objects.create(
+            mover=cls.company,
+            full_name="Dan Driver",
+            phone_number="+639170000555",
+            licence_number="N01-23-456789",
         )
 
     def login(self, role, username):
@@ -140,7 +146,7 @@ class BuyerLogisticsWorkflowTests(TestCase):
 
     def test_orders_reserve_and_restore_stock_and_isolate_roles(self):
         buyer, _ = self.login("businesses", "workflow_buyer")
-        self.assertEqual(buyer.get("/api/logistics/vehicles/").status_code, 401)
+        self.assertEqual(buyer.get("/api/movers/vehicles/").status_code, 401)
         response = buyer.post(
             "/api/businesses/orders/",
             {"listing_id": self.listing.pk, "quantity_kg": "101"},
@@ -222,8 +228,8 @@ class BuyerLogisticsWorkflowTests(TestCase):
 
     def test_assigned_delivery_requires_company_and_sequential_transitions(self):
         buyer, _ = self.login("businesses", "workflow_buyer")
-        manager, _ = self.login("logistics", "workflow_manager")
-        other, _ = self.login("logistics", "workflow_other")
+        manager, _ = self.login("movers", "workflow_manager")
+        other, _ = self.login("movers", "workflow_other")
         response = buyer.post(
             "/api/businesses/orders/",
             {
@@ -235,21 +241,25 @@ class BuyerLogisticsWorkflowTests(TestCase):
         )
         self.assertEqual(response.status_code, 201, response.data)
         order_id = response.data["order_id"]
-        self.assertEqual(other.get("/api/logistics/deliveries/").data, [])
+        self.assertEqual(other.get("/api/movers/deliveries/").data, [])
         self.assertEqual(
-            manager.get("/api/logistics/deliveries/").data[0]["destination_address"][
+            manager.get("/api/movers/deliveries/").data[0]["destination_address"][
                 "street_address"
             ],
             "Destination",
         )
-        payload = {"vehicle_id": self.vehicle.pk, "order_ids": [order_id]}
+        payload = {
+            "driver_id": self.driver.pk,
+            "vehicle_id": self.vehicle.pk,
+            "order_ids": [order_id],
+        }
         self.assertEqual(
-            other.post("/api/logistics/trips/", payload, format="json").status_code, 404
+            other.post("/api/movers/trips/", payload, format="json").status_code, 404
         )
-        response = manager.post("/api/logistics/trips/", payload, format="json")
+        response = manager.post("/api/movers/trips/", payload, format="json")
         self.assertEqual(response.status_code, 201, response.data)
-        trip_url = f"/api/logistics/trips/{response.data['trip_id']}/"
-        vehicle_url = f"/api/logistics/vehicles/{self.vehicle.pk}/"
+        trip_url = f"/api/movers/trips/{response.data['trip_id']}/"
+        vehicle_url = f"/api/movers/vehicles/{self.vehicle.pk}/"
         self.assertEqual(
             manager.patch(
                 vehicle_url, {"plate_number": "NEW"}, format="json"
@@ -321,7 +331,7 @@ class BuyerLogisticsWorkflowTests(TestCase):
 
     def test_trip_rejects_over_capacity_and_duplicate_orders(self):
         buyer, _ = self.login("businesses", "workflow_buyer")
-        manager, _ = self.login("logistics", "workflow_manager")
+        manager, _ = self.login("movers", "workflow_manager")
         order = buyer.post(
             "/api/businesses/orders/",
             {
@@ -334,24 +344,32 @@ class BuyerLogisticsWorkflowTests(TestCase):
         self.assertEqual(order.status_code, 201, order.data)
         order_id = order.data["order_id"]
         response = manager.post(
-            "/api/logistics/trips/",
-            {"vehicle_id": self.vehicle.pk, "order_ids": [order_id]},
+            "/api/movers/trips/",
+            {
+                "driver_id": self.driver.pk,
+                "vehicle_id": self.vehicle.pk,
+                "order_ids": [order_id],
+            },
             format="json",
         )
         self.assertEqual(response.status_code, 400)
         response = manager.post(
-            "/api/logistics/trips/",
-            {"vehicle_id": self.vehicle.pk, "order_ids": [order_id, order_id]},
+            "/api/movers/trips/",
+            {
+                "driver_id": self.driver.pk,
+                "vehicle_id": self.vehicle.pk,
+                "order_ids": [order_id, order_id],
+            },
             format="json",
         )
         self.assertEqual(response.status_code, 400)
         self.assertIsNone(buyer.get("/api/businesses/orders/").data[0]["trip_id"])
 
     def test_vehicle_management_is_restricted_to_the_owning_company(self):
-        manager, _ = self.login("logistics", "workflow_manager")
-        other, _ = self.login("logistics", "workflow_other")
+        manager, _ = self.login("movers", "workflow_manager")
+        other, _ = self.login("movers", "workflow_other")
         response = manager.post(
-            "/api/logistics/vehicles/",
+            "/api/movers/vehicles/",
             {
                 "truck_model": "Lorry",
                 "plate_number": "NEW-123",
@@ -363,7 +381,7 @@ class BuyerLogisticsWorkflowTests(TestCase):
             format="json",
         )
         self.assertEqual(response.status_code, 201, response.data)
-        url = f"/api/logistics/vehicles/{response.data['vehicle_id']}/"
+        url = f"/api/movers/vehicles/{response.data['vehicle_id']}/"
         self.assertEqual(
             other.patch(url, {"plate_number": "STOLEN"}, format="json").status_code, 404
         )
@@ -456,9 +474,9 @@ class BuyerLogisticsWorkflowTests(TestCase):
         self.assertEqual(response.status_code, 200, response.data)
 
     @override_settings(DEBUG=True, ENABLE_LOCAL_SIMULATOR=True)
-    def test_local_logistics_simulator_uses_registration_and_verification(self):
+    def test_local_movers_simulator_uses_registration_and_verification(self):
         staff = get_user_model().objects.create_superuser(
-            username="logistics_simulator_staff", password="LocalStaff!482"
+            username="movers_simulator_staff", password="LocalStaff!482"
         )
         client = APIClient()
         client.force_login(staff)
@@ -484,8 +502,8 @@ class BuyerLogisticsWorkflowTests(TestCase):
             )
         ]
         payload = {
-            "username": "simulator_logistics",
-            "password": "SampleLogistics!482",
+            "username": "simulator_movers",
+            "password": "SampleMover!482",
             "first_name": "Test",
             "last_name": "Manager",
             "date_of_birth": "2000-01-01",
@@ -493,7 +511,7 @@ class BuyerLogisticsWorkflowTests(TestCase):
             "company_name": "Test Carrier",
             "company_phone": "5550124",
             "company_email": "carrier@example.com",
-            "role": "Logistics_Manager",
+            "role": "Mover_Manager",
             "personal_address": address,
             "company_address": address,
             "documents": documents,
@@ -507,7 +525,7 @@ class BuyerLogisticsWorkflowTests(TestCase):
             },
         }
         response = client.post(
-            "/dashboard/local-test/logistics/register/", payload, format="json"
+            "/dashboard/local-test/movers/register/", payload, format="json"
         )
         self.assertEqual(response.status_code, 201, response.content)
         self.assertEqual(
@@ -518,10 +536,10 @@ class BuyerLogisticsWorkflowTests(TestCase):
         )
         self.assertNotIn("verification_code", response.json())
         code_request, code = self.review_and_mail(
-            client, staff, payload["username"], payload["phone_number"], "logistics"
+            client, staff, payload["username"], payload["phone_number"], "movers"
         )
         response = client.post(
-            "/api/logistics/verify-code/",
+            "/api/movers/verify-code/",
             {"phone_number": payload["phone_number"], "verification_code": code},
             format="json",
         )
@@ -530,13 +548,13 @@ class BuyerLogisticsWorkflowTests(TestCase):
         code_request.refresh_from_db()
         self.assertEqual(code_request.status, AccountCodeRequest.Status.COMPLETED)
         response = client.post(
-            "/api/logistics/login/",
+            "/api/movers/login/",
             {"username": payload["username"], "password": payload["password"]},
             format="json",
         )
         self.assertEqual(response.status_code, 200, response.data)
 
-    def test_expired_code_can_be_requested_again_and_legacy_code_still_works(self):
+    def test_expired_code_can_be_requested_again(self):
         staff = get_user_model().objects.create_superuser(
             username="review_staff", password="LocalStaff!482"
         )
@@ -588,21 +606,6 @@ class BuyerLogisticsWorkflowTests(TestCase):
             ).count(),
             1,
         )
-        legacy = User.objects.create(
-            username="legacy_buyer",
-            role=resolve_enum_order_id("role", "Bulk_Buyer"),
-            is_verified=0,
-            verification_code="LEGACY01",
-        )
-        PhoneNumber.objects.create(user=legacy, mobile_number="5551001")
-        self.assertTrue(
-            client.post(
-                verify_url,
-                {"phone_number": "5551001", "verification_code": "LEGACY01"},
-                format="json",
-            ).data["valid"]
-        )
-        self.assertFalse(AccountCodeRequest.objects.filter(user=legacy).exists())
 
     def test_manual_verification_requires_reason_and_invalidates_issued_code(self):
         staff = get_user_model().objects.create_superuser(
@@ -610,7 +613,7 @@ class BuyerLogisticsWorkflowTests(TestCase):
         )
         for kind, role in (
             ("businesses", "Bulk_Buyer"),
-            ("logistics", "Logistics_Manager"),
+            ("movers", "Mover_Manager"),
         ):
             with self.subTest(kind=kind):
                 user = User.objects.create(
@@ -648,15 +651,15 @@ class BuyerLogisticsWorkflowTests(TestCase):
             username="rejection_staff", password="LocalStaff!482"
         )
         user = User.objects.create(
-            username="rejected_logistics",
+            username="rejected_movers",
             password_hash=make_password("Password!482"),
-            role=resolve_enum_order_id("role", "Logistics_Manager"),
+            role=resolve_enum_order_id("role", "Mover_Manager"),
             is_verified=0,
         )
-        code_request = AccountCodeRequest.objects.create(user=user, kind="logistics")
+        code_request = AccountCodeRequest.objects.create(user=user, kind="movers")
         review_account_code_request(code_request.pk, staff, "reject", "Unreadable ID")
         response = APIClient().post(
-            "/api/logistics/code-requests/",
+            "/api/movers/code-requests/",
             {"username": user.username, "password": "Password!482"},
             format="json",
         )

@@ -16,6 +16,7 @@ from shared.pagination import paginated_response
 
 from . import r2
 from .authentication import FarmerJWTAuthentication
+from .crop_stages import STAGE_KEYS, stage_key, stage_orderings
 from .models import (
     Crop,
     CropCalendar,
@@ -134,6 +135,7 @@ class CropListingInput(serializers.Serializer):
         max_digits=12, decimal_places=2, min_value=Decimal("0")
     )
     is_active = serializers.BooleanField()
+    farmer_delivers = serializers.BooleanField(default=False)
 
     def validate(self, attrs):
         if "crop_id" in attrs:
@@ -168,6 +170,7 @@ class CropListingUpdate(serializers.Serializer):
         max_digits=12, decimal_places=2, min_value=Decimal("0"), required=False
     )
     is_active = serializers.BooleanField(required=False)
+    farmer_delivers = serializers.BooleanField(required=False)
 
 
 class ListingOperatingExpenseSerializer(serializers.ModelSerializer):
@@ -244,6 +247,10 @@ class ListingCalendarSerializer(serializers.ModelSerializer):
         decimal_places=2,
         min_value=Decimal("0"),
     )
+    # The Crop Stage the Farmer plans or reports; never worked out from dates.
+    crop_stage = serializers.ChoiceField(
+        choices=STAGE_KEYS, required=False, allow_null=True, write_only=True
+    )
 
     class Meta:
         model = CropCalendar
@@ -260,10 +267,26 @@ class ListingCalendarSerializer(serializers.ModelSerializer):
             "actual_harvested_kg",
             "preorder_lead_time_days",
             "delivery_date",
+            "crop_stage",
         )
         read_only_fields = ("calendar_id",)
 
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        data["crop_stage"] = stage_key(instance.calendar_status)
+        return data
+
+    def validate_crop_stage(self, value):
+        if value is None:
+            return None
+        ordering = stage_orderings().get(value)
+        if ordering is None:
+            raise serializers.ValidationError("Crop stages are not configured.")
+        return ordering
+
     def validate(self, attrs):
+        if "crop_stage" in attrs:
+            attrs["calendar_status"] = attrs.pop("crop_stage")
         for stage in ("land_preparation", "planting", "harvesting"):
             start_field, end_field = f"{stage}_start", f"{stage}_end"
             start = attrs.get(start_field, getattr(self.instance, start_field, None))
@@ -301,6 +324,7 @@ def farmer_listing_data(listing):
         "available_stock_kg": crop.available_stock_kg,
         "price_per_kg": listing.listing_price_per_kg,
         "is_active": listing.is_active == 1,
+        "farmer_delivers": listing.farmer_delivers,
         "calendar_id": listing.calendar_id,
         "image_url": crop_image_url(crop),
     }
@@ -515,7 +539,14 @@ class ListingCalendarView(FarmerView):
             or calendar.order_items.exists()
         ):
             serializer.instance = copy_calendar(calendar)
-        saved = serializer.save(calendar_status=None)
+        # A schedule edit keeps the Farmer's reported Crop Stage (ticket 07).
+        saved = serializer.save()
+        if "calendar_status" in serializer.validated_data:
+            # Ready for Delivery releases this Crop's Preorder Payouts (ticket 19).
+            from payments.payouts import release_ready_preorders
+
+            crop_id = listing.crop_id
+            transaction.on_commit(lambda: release_ready_preorders(crop_id))
         if listing.calendar_id != saved.pk:
             listing.calendar = saved
             listing.save(update_fields=["calendar"])
@@ -586,6 +617,7 @@ class FarmerListingsView(FarmerView):
             listing_title=data["title"],
             listing_price_per_kg=data["price_per_kg"],
             is_active=int(data["is_active"]),
+            farmer_delivers=data["farmer_delivers"],
             created_at=timezone.now(),
         )
         return Response(farmer_listing_data(listing), status=201)
@@ -613,6 +645,8 @@ class FarmerListingDetailView(FarmerView):
             listing.listing_title = data["title"]
         if "is_active" in data:
             listing.is_active = int(data["is_active"])
+        if "farmer_delivers" in data:
+            listing.farmer_delivers = data["farmer_delivers"]
         crop.save()
         listing.save()
         listing.crop = crop

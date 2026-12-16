@@ -34,7 +34,7 @@ INSERT INTO demo_cleanup_tables VALUES
     ('ADDRESSES', 'address_id'),
     ('FARMS', 'farm_id'),
     ('BULK_BUYERS', 'business_id'),
-    ('LOGISTICS_COMPANIES', 'logistics_business_id'),
+    ('MOVERS', 'mover_id'),
     ('VEHICLES', 'vehicle_id'),
     ('AUDIT_LOGS', 'log_id');
 
@@ -74,13 +74,13 @@ FROM (VALUES
     ('BULK_BUYERS', 'address_id', 'ADDRESSES', 'address_id'),
     ('businesses_orderreservation', 'pickup_address_id', 'ADDRESSES', 'address_id'),
     ('businesses_orderreservation', 'destination_address_id', 'ADDRESSES', 'address_id'),
-    ('LOGISTICS_COMPANIES', 'user_id', 'USERS', 'user_id'),
-    ('LOGISTICS_COMPANIES', 'address_id', 'ADDRESSES', 'address_id'),
+    ('MOVERS', 'user_id', 'USERS', 'user_id'),
+    ('MOVERS', 'address_id', 'ADDRESSES', 'address_id'),
     ('VEHICLES', 'user_id', 'USERS', 'user_id'),
-    ('VEHICLES', 'logistics_business_id', 'LOGISTICS_COMPANIES', 'logistics_business_id'),
+    ('VEHICLES', 'mover_id', 'MOVERS', 'mover_id'),
     ('DELIVERY_TRIPS', 'driver_id', 'USERS', 'user_id'),
     ('DELIVERY_TRIPS', 'vehicle_id', 'VEHICLES', 'vehicle_id'),
-    ('logistics_deliveryassignment', 'company_id', 'LOGISTICS_COMPANIES', 'logistics_business_id'),
+    ('logistics_deliveryassignment', 'mover_id', 'MOVERS', 'mover_id'),
     ('VEHICLE_STATUS_HISTORY', 'vehicle_id', 'VEHICLES', 'vehicle_id')
 ) AS links(child_table, child_column, parent_table, parent_column);
 
@@ -200,33 +200,33 @@ BEGIN
       AND a."address_type" = 'business';
 
     INSERT INTO demo_cleanup_targets
-    SELECT 'LOGISTICS_COMPANIES', c."logistics_business_id"
-    FROM "LOGISTICS_COMPANIES" c
+    SELECT 'MOVERS', c."mover_id"
+    FROM "MOVERS" c
     JOIN "USERS" u ON u."user_id" = c."user_id"
     JOIN demo_cleanup_targets t ON t.table_name = 'USERS' AND t.id = u."user_id"
     JOIN "ADDRESSES" a ON a."address_id" = c."address_id"
     WHERE u."username" LIKE 'fth_demo_20261118_logistics_%'
-      AND c."business_name" = 'TEST LOGISTICS COMPANY ' || right(u."username", 2)
+      AND c."mover_name" = 'TEST LOGISTICS COMPANY ' || right(u."username", 2)
       AND c."contact_phone" = 'TEST ONLY - NO PHONE'
       AND c."contact_email" = 'fth-demo-logistics-' || right(u."username", 2) || '@example.invalid'
       AND a."street_address" = 'TEST ONLY - NOT A REAL STREET'
-      AND a."address_type" = 'logistics_business';
+      AND a."address_type" = 'mover';
 
     INSERT INTO demo_cleanup_targets
     SELECT 'VEHICLES', v."vehicle_id"
     FROM "VEHICLES" v
     JOIN "USERS" u ON u."user_id" = v."user_id"
     JOIN demo_cleanup_targets t ON t.table_name = 'USERS' AND t.id = u."user_id"
-    JOIN demo_cleanup_targets company ON company.table_name = 'LOGISTICS_COMPANIES'
-                                     AND company.id = v."logistics_business_id"
-    JOIN "LOGISTICS_COMPANIES" c ON c."logistics_business_id" = company.id
+    JOIN demo_cleanup_targets company ON company.table_name = 'MOVERS'
+                                     AND company.id = v."mover_id"
+    JOIN "MOVERS" c ON c."mover_id" = company.id
                                AND c."user_id" = u."user_id"
     WHERE u."username" LIKE 'fth_demo_20261118_logistics_%'
       AND v."plate_number" = 'FTH-DEMO-20261118-' || right(u."username", 2)
       AND v."truck_model" = 'TEST VEHICLE';
 
     FOR item IN SELECT unnest(ARRAY['FARMS', 'BULK_BUYERS',
-                                  'LOGISTICS_COMPANIES', 'VEHICLES']) AS table_name LOOP
+                                  'MOVERS', 'VEHICLES']) AS table_name LOOP
         SELECT count(*) INTO number_found FROM demo_cleanup_targets
         WHERE table_name = item.table_name;
         IF number_found <> 10 THEN
@@ -247,8 +247,8 @@ BEGIN
                 ON x.table_name = 'BULK_BUYERS' AND x.id = b."business_id"
                 WHERE b."user_id" = u."user_id") <> 1)
            OR (u."username" LIKE 'fth_demo_20261118_logistics_%' AND
-               ((SELECT count(*) FROM "LOGISTICS_COMPANIES" c JOIN demo_cleanup_targets x
-                 ON x.table_name = 'LOGISTICS_COMPANIES' AND x.id = c."logistics_business_id"
+               ((SELECT count(*) FROM "MOVERS" c JOIN demo_cleanup_targets x
+                 ON x.table_name = 'MOVERS' AND x.id = c."mover_id"
                  WHERE c."user_id" = u."user_id") <> 1
                 OR (SELECT count(*) FROM "VEHICLES" v JOIN demo_cleanup_targets x
                     ON x.table_name = 'VEHICLES' AND x.id = v."vehicle_id"
@@ -271,9 +271,9 @@ BEGIN
           SELECT b."address_id" FROM "BULK_BUYERS" b
           JOIN demo_cleanup_targets t ON t.table_name = 'BULK_BUYERS' AND t.id = b."business_id"
           UNION
-          SELECT c."address_id" FROM "LOGISTICS_COMPANIES" c
-          JOIN demo_cleanup_targets t ON t.table_name = 'LOGISTICS_COMPANIES'
-                                     AND t.id = c."logistics_business_id"
+          SELECT c."address_id" FROM "MOVERS" c
+          JOIN demo_cleanup_targets t ON t.table_name = 'MOVERS'
+                                     AND t.id = c."mover_id"
       );
     IF (SELECT count(*) FROM demo_cleanup_targets WHERE table_name = 'ADDRESSES') <> 60 THEN
         RAISE EXCEPTION 'Expected 60 distinct original placeholder addresses; inspect before cleanup';
@@ -337,7 +337,7 @@ BEGIN
         JOIN demo_cleanup_targets t ON t.id = a."target_id"
             AND (t.table_name = a."target_table"
                  OR (t.table_name = 'BULK_BUYERS' AND a."target_table" = 'BUSINESSES')
-                 OR (t.table_name = 'LOGISTICS_COMPANIES' AND a."target_table" = 'LOGISTICS_BUSINESSES'))
+                 OR (t.table_name = 'MOVERS' AND a."target_table" IN ('LOGISTICS_BUSINESSES', 'LOGISTICS_COMPANIES')))
         WHERE NOT EXISTS (
             SELECT 1 FROM demo_cleanup_targets owned
             WHERE owned.table_name = 'AUDIT_LOGS' AND owned.id = a."log_id"
@@ -354,8 +354,8 @@ BEGIN
         (SELECT id FROM demo_cleanup_targets WHERE table_name = 'FARMS');
     DELETE FROM "BULK_BUYERS" WHERE "business_id" IN
         (SELECT id FROM demo_cleanup_targets WHERE table_name = 'BULK_BUYERS');
-    DELETE FROM "LOGISTICS_COMPANIES" WHERE "logistics_business_id" IN
-        (SELECT id FROM demo_cleanup_targets WHERE table_name = 'LOGISTICS_COMPANIES');
+    DELETE FROM "MOVERS" WHERE "mover_id" IN
+        (SELECT id FROM demo_cleanup_targets WHERE table_name = 'MOVERS');
     DELETE FROM "USERS" WHERE "user_id" IN
         (SELECT id FROM demo_cleanup_targets WHERE table_name = 'USERS');
     DELETE FROM "ADDRESSES" WHERE "address_id" IN

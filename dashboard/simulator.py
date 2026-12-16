@@ -27,7 +27,7 @@ from farmers.marketplace import (
 )
 from farmers.views import farmer_profile
 from farmers.views import register_user as register_farmer
-from logistics.views import register as register_logistics
+from movers.views import register as register_mover
 from shared.models import User
 from shared.registration import resolve_enum_order_id
 
@@ -98,7 +98,7 @@ def simulator_allowed(request):
 
 
 def check_simulator(request, section):
-    if section not in ("farmers", "businesses", "logistics") or not (
+    if section not in ("farmers", "businesses", "movers") or not (
         simulator_allowed(request)
     ):
         raise Http404
@@ -116,7 +116,7 @@ def simulator_page(request, section):
             "section_title": {
                 "farmers": "Farmers",
                 "businesses": "Bulk Buyers",
-                "logistics": "Logistics",
+                "movers": "Movers",
             }[section],
             "sections": dashboard_navigation(request.user),
             "live_simulator": settings.ENABLE_LIVE_SIMULATOR,
@@ -311,7 +311,7 @@ def simulator_register(request, section):
     view = {
         "farmers": register_farmer,
         "businesses": register_buyer,
-        "logistics": register_logistics,
+        "movers": register_mover,
     }[section]
     response = view(request)
     if response.status_code != 201:

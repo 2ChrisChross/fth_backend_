@@ -1,6 +1,6 @@
 """Bulk-buyer V2 registration with private R2 documents.
 
-The upload, storage and reapplication logic is shared with logistics in
+The upload, storage and reapplication logic is shared with movers in
 shared/account_documents.py; this module supplies the buyer specifics.
 """
 

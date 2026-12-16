@@ -1,0 +1,129 @@
+from django.urls import path
+
+from payments.my_payouts import MyPayoutsView
+from shared.account_api import (
+    CodeRequestView,
+    LoginView,
+    LogoutView,
+    MoverAuthentication,
+    ProfileView,
+    RefreshView,
+)
+from shared.conversation_urls import conversation_patterns
+from shared.notification_api import notification_patterns
+from shared.payout_numbers import PayoutNumberView
+
+from . import registration_v2
+from .open_deliveries import (
+    ChosenDeliveriesView,
+    ClaimDeliveryView,
+    OpenDeliveriesView,
+)
+from .operations import (
+    DeliveriesView,
+    DriverDetailView,
+    DriversView,
+    TripDetailView,
+    TripsView,
+    VehicleDetailView,
+    VehiclesView,
+)
+from .strikes import StrikesView
+from .trips_v3 import (
+    DeliveryArrivedView,
+    DeliveryPhotoSlotView,
+    DeliveryPhotoView,
+    DeliveryPickedUpView,
+    DeliveryReleaseView,
+    TripsV3View,
+)
+from .views import register, verify_code
+
+app_name = "movers_api"
+
+urlpatterns = [
+    path("register/", register, name="register"),
+    path(
+        "v2/register/upload-urls/",
+        registration_v2.upload_slots,
+        name="register_v2_upload_urls",
+    ),
+    path("v2/register/", registration_v2.register, name="register_v2"),
+    path("v2/reapply/", registration_v2.reapply, name="reapply_v2"),
+    path("verify-code/", verify_code, name="verify_code"),
+    path("code-requests/", CodeRequestView.as_view(kind="movers"), name="code_request"),
+    path("login/", LoginView.as_view(role="Mover_Manager"), name="login"),
+    path(
+        "token/refresh/",
+        RefreshView.as_view(role="Mover_Manager"),
+        name="token_refresh",
+    ),
+    path(
+        "logout/",
+        LogoutView.as_view(authentication_classes=[MoverAuthentication]),
+        name="logout",
+    ),
+    path(
+        "me/",
+        ProfileView.as_view(
+            authentication_classes=[MoverAuthentication], role="Mover_Manager"
+        ),
+        name="me",
+    ),
+    path("vehicles/", VehiclesView.as_view(), name="vehicles"),
+    path(
+        "vehicles/<int:vehicle_id>/", VehicleDetailView.as_view(), name="vehicle_detail"
+    ),
+    path(
+        "payout-number/",
+        PayoutNumberView.as_view(authentication_classes=[MoverAuthentication]),
+        name="payout_number",
+    ),
+    path(
+        "payouts/",
+        MyPayoutsView.as_view(authentication_classes=[MoverAuthentication]),
+        name="payouts",
+    ),
+    path("strikes/", StrikesView.as_view(), name="strikes"),
+    path("drivers/", DriversView.as_view(), name="drivers"),
+    path("drivers/<int:driver_id>/", DriverDetailView.as_view(), name="driver_detail"),
+    path("deliveries/", DeliveriesView.as_view(), name="deliveries"),
+    path("open-deliveries/", OpenDeliveriesView.as_view(), name="open_deliveries"),
+    path(
+        "open-deliveries/<int:order_id>/choose/",
+        ClaimDeliveryView.as_view(),
+        name="choose_delivery",
+    ),
+    path("v3/deliveries/", ChosenDeliveriesView.as_view(), name="chosen_deliveries"),
+    path("v3/trips/", TripsV3View.as_view(), name="trips_v3"),
+    path(
+        "v3/deliveries/<int:order_id>/picked-up/",
+        DeliveryPickedUpView.as_view(),
+        name="delivery_picked_up",
+    ),
+    path(
+        "v3/deliveries/<int:order_id>/photo-slot/",
+        DeliveryPhotoSlotView.as_view(),
+        name="delivery_photo_slot",
+    ),
+    path(
+        "v3/deliveries/<int:order_id>/arrived/",
+        DeliveryArrivedView.as_view(),
+        name="delivery_arrived",
+    ),
+    path(
+        "v3/deliveries/<int:order_id>/photo/",
+        DeliveryPhotoView.as_view(),
+        name="delivery_photo",
+    ),
+    path(
+        "v3/deliveries/<int:order_id>/release/",
+        DeliveryReleaseView.as_view(),
+        name="delivery_release",
+    ),
+    path("trips/", TripsView.as_view(), name="trips"),
+    path("trips/<int:trip_id>/", TripDetailView.as_view(), name="trip_detail"),
+]
+
+urlpatterns += conversation_patterns(MoverAuthentication)
+urlpatterns += notification_patterns(MoverAuthentication)

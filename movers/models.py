@@ -1,0 +1,320 @@
+from django.conf import settings
+from django.db import models
+
+MOVER_MANAGER_ROLE = "Mover_Manager"
+# Registration still accepts the pre-rename role value from older clients.
+LEGACY_MOVER_ROLE = "Logistics_Manager"
+MOVER_ADDRESS_TYPE = "mover"
+
+
+class Mover(models.Model):
+    """A company that carries Orders (glossary: Mover), run by a Mover Manager."""
+
+    mover_id = models.AutoField(primary_key=True)
+    user = models.OneToOneField(
+        "api.User",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="mover",
+    )
+    address = models.ForeignKey(
+        "api.Address",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="movers",
+    )
+    mover_name = models.CharField(max_length=255)
+    contact_phone = models.CharField(max_length=255)
+    contact_email = models.CharField(max_length=255)
+    date_time_created = models.DateTimeField(null=True, blank=True)
+    date_time_deleted = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        managed = True
+        db_table = "MOVERS"
+        verbose_name = "mover"
+        verbose_name_plural = "movers"
+
+
+class Vehicle(models.Model):
+    vehicle_id = models.AutoField(primary_key=True)
+    user = models.ForeignKey(
+        "api.User",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="vehicles",
+    )
+    mover = models.ForeignKey(
+        "Mover",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="vehicles",
+    )
+    truck_model = models.CharField(max_length=255, null=True, blank=True)
+    plate_number = models.CharField(max_length=255, null=True, blank=True)
+    max_weight_capacity_kg = models.DecimalField(
+        max_digits=10, decimal_places=2, null=True, blank=True
+    )
+    max_volume_capacity_m3 = models.DecimalField(
+        max_digits=10, decimal_places=2, null=True, blank=True
+    )
+    body_type = models.BigIntegerField(null=True, blank=True)
+    is_refrigerated = models.SmallIntegerField(default=0)
+    is_air_conditioned = models.SmallIntegerField(null=True, blank=True)
+    fuel_consumption_liters_per_100km = models.SmallIntegerField(null=True, blank=True)
+    total_distance_meters = models.BigIntegerField(null=True, blank=True)
+    current_health_status = models.BigIntegerField(null=True, blank=True)
+    deleted_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        managed = True
+        db_table = "VEHICLES"
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(max_weight_capacity_kg__gt=0),
+                name="vehicle_weight_capacity_positive",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(max_volume_capacity_m3__gt=0),
+                name="vehicle_volume_capacity_positive",
+            ),
+        ]
+
+
+class Driver(models.Model):
+    """Someone who drives for a Mover (ticket 08). Drivers are records kept by
+    the Mover Manager, not Accounts: they cannot sign in."""
+
+    driver_id = models.AutoField(primary_key=True)
+    mover = models.ForeignKey("Mover", on_delete=models.PROTECT, related_name="drivers")
+    full_name = models.CharField(max_length=255)
+    phone_number = models.CharField(max_length=32)
+    licence_number = models.CharField(max_length=64)
+    licence_expiry = models.DateField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    deleted_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "DRIVERS"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["mover", "licence_number"],
+                condition=models.Q(deleted_at__isnull=True),
+                name="uq_driver_licence_per_mover",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(full_name=""), name="driver_name_present"
+            ),
+        ]
+
+
+TRIP_IN_PROGRESS = (1, 2)  # Planned, In transit
+
+
+class DeliveryTrip(models.Model):
+    """A Trip: one Carrier (a Driver with a Vehicle) carrying Deliveries."""
+
+    trip_id = models.AutoField(primary_key=True)
+    # The Mover Manager who planned the Trip. Before ticket 08 this column was
+    # the Trip's "driver"; Trips from then have planned_by set and no Driver.
+    planned_by = models.ForeignKey(
+        "api.User",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="planned_trips",
+    )
+    driver = models.ForeignKey(
+        "Driver",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="trips",
+    )
+    vehicle = models.ForeignKey(
+        "Vehicle",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="delivery_trips",
+    )
+    weight_utilization_pct = models.DecimalField(
+        max_digits=5, decimal_places=2, null=True, blank=True
+    )
+    volume_utilization_pct = models.DecimalField(
+        max_digits=5, decimal_places=2, null=True, blank=True
+    )
+    eta = models.DateTimeField(null=True, blank=True)
+    current_delivery_target = models.CharField(max_length=255, null=True, blank=True)
+    trip_status = models.BigIntegerField(null=True, blank=True)
+
+    class Meta:
+        managed = True
+        db_table = "DELIVERY_TRIPS"
+        constraints = [
+            # A Driver is on at most one Trip in progress (ticket 08).
+            models.UniqueConstraint(
+                fields=["driver"],
+                condition=models.Q(trip_status__in=TRIP_IN_PROGRESS),
+                name="uq_driver_one_trip_in_progress",
+            ),
+        ]
+
+
+class TripManifest(models.Model):
+    manifest_id = models.AutoField(primary_key=True)
+    trip = models.ForeignKey(
+        "DeliveryTrip",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="manifests",
+    )
+    order = models.ForeignKey(
+        "api.Order",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="trip_manifests",
+    )
+    dropoff_sequence = models.SmallIntegerField(null=True, blank=True)
+
+    class Meta:
+        managed = True
+        db_table = "TRIP_MANIFESTS"
+
+
+class DeliveryAssignment(models.Model):
+    order = models.OneToOneField(
+        "api.Order", on_delete=models.CASCADE, related_name="delivery_assignment"
+    )
+    mover = models.ForeignKey(
+        "Mover", on_delete=models.PROTECT, related_name="assignments"
+    )
+    trip = models.ForeignKey(
+        "DeliveryTrip",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="assignments",
+    )
+
+
+class VehicleStatusHistory(models.Model):
+    history_id = models.AutoField(primary_key=True)
+    vehicle = models.ForeignKey(
+        "Vehicle",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="status_history",
+    )
+    trip = models.ForeignKey(
+        "DeliveryTrip",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="vehicle_status_history",
+    )
+    status_changed_to = models.BigIntegerField(null=True, blank=True)
+    issue_type = models.CharField(max_length=255, null=True, blank=True)
+    component_location = models.CharField(max_length=255, null=True, blank=True)
+    description = models.TextField(null=True, blank=True)
+    photo_url = models.CharField(max_length=500, null=True, blank=True)
+    start_date = models.DateTimeField(null=True, blank=True)
+    end_date = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        managed = True
+        db_table = "VEHICLE_STATUS_HISTORY"
+
+
+class MoverDocumentUpload(models.Model):
+    """Records each pending R2 upload claimed by a Mover registration.
+
+    The unique upload_key stops one upload token being used twice.
+    """
+
+    upload_key = models.CharField(max_length=255, unique=True)
+    document = models.OneToOneField(
+        "api.ElectronicDocument", on_delete=models.SET_NULL, null=True
+    )
+
+
+class Delivery(models.Model):
+    """A Mover's claim on an Open Delivery (ticket 20): a Paid v3 Order that
+    neither the Buyer nor the Farmer carries. One active claim per Order;
+    a released claim (ticket 23) keeps its row for the record."""
+
+    delivery_id = models.AutoField(primary_key=True)
+    order = models.ForeignKey(
+        "api.Order", on_delete=models.PROTECT, related_name="deliveries"
+    )
+    mover = models.ForeignKey(
+        "Mover", on_delete=models.PROTECT, related_name="deliveries"
+    )
+    claimed_by = models.ForeignKey(
+        "api.User",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="claimed_deliveries",
+    )
+    claimed_at = models.DateTimeField(auto_now_add=True)
+    released_at = models.DateTimeField(null=True, blank=True)
+    trip = models.ForeignKey(
+        "DeliveryTrip",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="deliveries",
+    )
+
+    class Meta:
+        db_table = "DELIVERIES"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["order"],
+                condition=models.Q(released_at__isnull=True),
+                name="uq_one_active_delivery_per_order",
+            )
+        ]
+
+
+class Strike(models.Model):
+    """A mark against a Mover (ticket 23): releasing a Delivery less than 24
+    hours before its Pickup Date, or not showing up at the Farm. Staff use
+    Strikes to judge which Movers to trust."""
+
+    class Reason(models.TextChoices):
+        LATE_RELEASE = "late_release", "Released within 24 hours of the Pickup Date"
+        NO_SHOW = "no_show", "Did not show up at the Farm"
+
+    strike_id = models.AutoField(primary_key=True)
+    mover = models.ForeignKey(Mover, on_delete=models.PROTECT, related_name="strikes")
+    order = models.ForeignKey(
+        "api.Order",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="strikes",
+    )
+    reason = models.CharField(max_length=20, choices=Reason.choices)
+    note = models.CharField(max_length=255, blank=True)
+    # The Staff member who recorded a no-show; empty for automatic Strikes.
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="recorded_strikes",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "STRIKES"
+        ordering = ("-created_at", "-strike_id")

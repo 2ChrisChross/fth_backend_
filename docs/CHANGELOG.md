@@ -27,6 +27,369 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-17 — Buyers pay on receipt (design only, docs only)
+**What:** A design interview on ticket 25 changed when the Buyer pays in v3.
+- The Payment is now requested at Arrived (Picked Up for a Buyer Pickup), and paying confirms receipt. A reported problem is settled by Staff first.
+- Payouts come only from what the Buyer pays. Buyers now get Strikes, and v3 has no refunds.
+- Recorded in [ADR 0005](adr/0005-buyers-pay-on-receipt.md), with a pointer from ADR 0002.
+- GLOSSARY.md updated: Payment, Payout, Order Status (new lifecycle; Lapsed redefined; Unpaid added), Open Delivery, Strike, Preorder.
+- The decisions are recorded on `.scratch/marketplace-redesign/issues/25-buyer-pays-on-receipt.md`.
+
+The v3 code still implements paying first. Build tickets come next.
+**Why:** the code review of 2026-12-16 found that refunds before arrival kept landing on whoever had already been paid. The worst case was a Farmer charged when no Mover chose the Delivery.
+**Migrations:** none. **API impact:** none yet; v3 Orders will change when built.
+**Files:** GLOSSARY.md, docs/adr/0002 and 0005.
+
+### 2026-12-16 — Tests for six untested rules
+**What:** added tests (no app code changed):
+- A Buyer can't withdraw a Paid Order (`businesses/test_cancellation.py`).
+- Staff in a group without `businesses.manage_orders` can't cancel, record a
+  no-show or refund from either Marketplace Orders page
+  (`dashboard/test_marketplace_order_pages.py`).
+- Another Buyer or Farmer gets 404 on an Order's detail; another Farmer
+  can't decline it (404); an Accepted Order can't be declined (409)
+  (`businesses/test_orders_v3.py`).
+- A Mover with no Payout number gets their Delivery Fee once they add one
+  (`businesses/test_completion.py`).
+- A Farmer's mailed recovery code signs them in, once
+  (`shared/test_account_rules.py`).
+**Why:** gaps found in the test review.
+**Migrations:** none
+**API impact:** none
+**Config/ops:** none
+**Files:** the five test files above.
+
+### 2026-12-16 — Test suite review and user-flow diagrams
+**What:**
+- **Test review:** every test was checked against the spec, tickets,
+  glossary, ADRs and docs. None asserts behaviour the redesign dropped; the
+  v1/v2 order, `/api/logistics/` alias and legacy-code tests stay on purpose.
+  Removed 21 tests that duplicated another test or checked nothing of ours:
+  - **dashboard:** the PostgreSQL-engine constant, three "no Add New button"
+    checks (the no-create-routes test covers the rule), a sidebar and a
+    logout check duplicated by fuller tests, a route-module check, a test of
+    Django's paginator, and a duplicate simulator title-link test.
+  - **farmers:** two tests of `FarmerDashboardRegistrationSerializer` /
+    `FarmerDashboardUpdateSerializer`, which nothing used (both serializers
+    deleted from `farmers/serializers.py`), a `fresh_tokens` test covered by
+    the password-change view test, and a static-files check.
+  - **shared:** a check that long-removed message URLs give 404, and two
+    file-exists lines.
+  - **businesses:** a `db_table` constant check and a DRF "field required"
+    message check; trimmed a legacy-code block covered more strictly by
+    `shared/test_account_rules.py`.
+  - **movers:** two route-module checks (the `/api/logistics/` alias test
+    resolves every route), two DRF-message checks, and a static-files check.
+- **Rewritten:** the audit-logs legacy URL test now signs in, so it reaches
+  the redirect it was meant to test.
+- **Added:** `StaticReferenceTests`: every `{% static %}` file referenced by
+  any template must exist (replaces the three static-files checks and covers
+  every page).
+- **User flows:** `docs/user-flows/`, one Mermaid diagram per module
+  (accounts, Farmer listings, Buyer orders, Farmer orders, Mover deliveries,
+  money, Staff dashboard, messaging, v1/v2 reservations, scheduled job) plus
+  an overview.
+**Why:** the user asked for unnecessary tests to be removed, and for user
+flows of every module.
+**Migrations:** none
+**API impact:** none
+**Config/ops:** none
+**Files:** the test files above, `farmers/serializers.py`, `shared/tests.py`,
+`docs/user-flows/*`.
+
+### 2026-12-16 — v3 Order screens in every portal, and Staff Order pages
+**What:**
+- **Buyer portal:** the Marketplace now lists `v3/listings/` (with Preorders
+  and "Farmer delivers" badges) and proposes v3 Orders: quantity, Agreed Price
+  (defaults to the Listing price), delivery or Buyer Pickup, and a live quote
+  from `quote/` (Delivery Fee, road distance, attribution, or the fee error).
+  The idempotency key is kept until the outcome is known (Retry pending
+  proposal). Orders shows v3 Orders as cards (status steps, facts, what happens
+  next, history) with filters and the actions the Order allows: Pay with GCash
+  (to `checkout_url`), Withdraw, Arrival photo, Confirm, Report a problem
+  (note), the unclaimed-Delivery choice, and messaging the Farmer and Mover.
+  Returning from GCash (`?payment=…&order=…`) shows a message. Earlier v1/v2
+  reservations are listed underneath; the web portal no longer places them.
+- **Farmer portal:** new **Orders** view (filters, with "Needs you" first):
+  Accept (Pickup Date; within the harvest window for a Preorder), Decline
+  (reason), Picked up, Arrived (take photo), Buyer collected, arrival photo,
+  messaging. Home shows real earnings, active sales and Payouts (with any
+  amount owed). Each crop card says who delivers its Orders, with a toggle
+  (`farmer_delivers`).
+- **Mover portal:** Profile shows Delivery Fee Payouts and the Mover's
+  Strikes; Open deliveries is the default view.
+- **Staff dashboard:** **All Marketplace Orders** (search and filters) and an
+  **Order** page with history, Mover claims, Strikes, Payments, Payouts,
+  Refunds, amounts owed, the arrival photo and the actions open for the Order.
+- **Notifications:** routes may name a full kind (`delivery.assigned`) before
+  its prefix; Order notifications open the Orders view in the Buyer and Farmer
+  portals and My deliveries for Movers.
+**Why:** the v3 flow was API-only for Buyers and Farmers, and Staff could act
+on an Order only by typing its number.
+**Migrations:** none
+**API impact:** new `GET /api/farmers/payouts/`, `GET /api/movers/payouts/`
+(own Payouts, totals, amounts owed) and `GET /api/movers/strikes/`. v3 Order
+data gains `mover` (`{name, user_id}` or `null`); the Buyer's gains
+`unclaimed_choice_open`. Additive only; no mobile-app change required.
+**Config/ops:** none.
+**Files:** `shared/static/shared/orders_v3.{js,css}`,
+`shared/test_orders_v3.js` (added to CI), `businesses/templates/businesses/dashboard.html`,
+`businesses/static/businesses/dashboard.js`, `farmers/static/farmers/orders_web.js`,
+`farmers/templates/farmers/dashboard.html`, `farmers/static/farmers/dashboard_web.js`,
+`movers/templates/movers/dashboard.html`, `movers/static/movers/dashboard.js`,
+`shared/static/shared/notifications.js`, `payments/my_payouts.py`,
+`movers/strikes.py`, `businesses/order_flow.py`, `businesses/orders_v3.py`,
+`dashboard/marketplace_order_views.py` and its two templates, tests in
+`payments/test_my_payouts.py` and `dashboard/test_marketplace_order_pages.py`.
+
+### 2026-12-15 — Marketplace redesign: Payments, Payouts, Open Deliveries, completion and refunds
+**What:** tickets 08 and 17–24 of `.scratch/marketplace-redesign/`, and fixes
+found while documenting tickets 01–15.
+- **Drivers and Carriers (08):** Mover Managers keep **Drivers** (not
+  Accounts): `GET|POST /api/movers/drivers/`, `GET|PATCH|DELETE
+  drivers/<id>/` (soft delete, 409 while on a Trip; licence numbers stored
+  upper-case and unique per Mover). Every Trip needs a `driver_id` with its
+  `vehicle_id` (the **Carrier**); a Driver or Vehicle on a Trip in progress
+  gives 409, backed by the index `uq_driver_one_trip_in_progress`. Trip
+  responses gain `driver_name` and `planned_by`; `driver_id` is now the Driver
+  record. Mover portal: Drivers tab and a Driver select.
+- **Payout number (18):** `GET|PUT /api/farmers/payout-number/` and
+  `/api/movers/payout-number/`: one GCash number per Farmer or Mover Manager.
+  The first is set at once; a change waits for Staff (202) on the new
+  **Payout Numbers** dashboard page (permission
+  `api.review_payout_number_changes`, audited
+  `PAYOUT_NUMBER_APPROVED` / `_REJECTED`). New kinds `payout_number.*`
+  (emailed). Both portals' Profile has a Payout number panel.
+- **Payments (17):** new `payments` app (ADR 0002); only `payments/xendit.py`
+  knows Xendit. `POST /api/businesses/v3/orders/<id>/pay/` starts one GCash
+  charge for the full total and returns `checkout_url` (a pending Payment is
+  returned again, never charged twice). `POST /api/payments/xendit/webhook/`
+  accepts only requests with our `x-callback-token`, stores each event once,
+  and makes the Order **Paid** exactly once (`order.paid`). Money for a lapsed
+  or withdrawn Order is flagged `needs_refund`. Buyer v3 order data gains
+  `payment`. Live keys are refused unless `PAYMENTS_LIVE_MODE` is set.
+- **Farmer Payouts (19):** when a Payment clears, the Farmer's share
+  (quantity × Agreed Price) is sent to their Payout number; a Preorder's waits
+  until the Crop is Ready for Delivery; with no number it is held and the
+  Farmer notified (`payout.needs_number`). Each attempt has its own reference
+  (`fth-payout-<id>-<n>`, also the idempotency key); the gateway is called
+  after commit; `payout.*` webhooks settle it (`payout.sent`). New
+  **Payouts** dashboard page (permission `payments.manage_payouts`, Retry
+  audited as `PAYOUT_RETRIED`).
+- **Open Deliveries (20):** `GET /api/movers/open-deliveries/` (Paid,
+  Mover-carried v3 Orders nobody chose, area only),
+  `POST open-deliveries/<order_id>/choose/` (one winner, index
+  `uq_one_active_delivery_per_order`, `delivery.claimed`) and
+  `GET /api/movers/v3/deliveries/` (full addresses). New table `DELIVERIES`.
+- **v3 Trips, Picked Up and Arrived (21):** `POST /api/movers/v3/trips/`
+  puts chosen Paid Deliveries on one Carrier within the weight cap;
+  `v3/deliveries/<id>/picked-up/`, `photo-slot/`, `arrived/` (photo
+  required, stored at `deliveries/<order_id>/…`) and `photo/`. The Trip is
+  In transit at the first pickup and Completed when all have arrived. Farmers
+  do the same for Farmer-delivered Orders under `/api/farmers/v3/orders/<id>/`;
+  Buyers get `GET v3/orders/<id>/arrival-photo/`. `trip_data` gains `flow`.
+  Mover portal: Open deliveries and My deliveries views.
+- **Completion (22):** `POST /api/businesses/v3/orders/<id>/confirm/` and
+  `report-problem/` (`note`) within 24 hours of arrival; silence completes
+  it. Buyer Pickups complete when the Farmer calls `picked-up/`. On
+  Completed, the **Delivery Fee Payout** goes to the Mover or the Farmer who
+  carried it. New **Marketplace Orders** dashboard page (permission
+  `businesses.manage_orders`) with reported problems and Complete order
+  (`ORDER_COMPLETED_BY_STAFF`).
+- **Releases, Strikes, unclaimed (23):**
+  `POST /api/movers/v3/deliveries/<id>/release/` reopens a Delivery; less than
+  24 hours before the Pickup Date it records a **Strike** (`STRIKES`). Staff
+  record no-shows (`MOVER_NO_SHOW_STRIKE`). Open Deliveries unclaimed for 48
+  hours are listed and emailed to `STAFF_ALERT_EMAILS`; on the Pickup Date
+  the Buyer chooses `POST v3/orders/<id>/unclaimed-choice/` (`refund` or
+  `buyer_pickup`). Mover portal: Give back button.
+- **Cancellations and refunds (24):** Staff cancel Paid, Picked Up or Arrived
+  Orders on Marketplace Orders. "Farmer can't supply": full refund, and a
+  Farmer Payout already sent becomes an **amount owed** (`OWED_AMOUNTS`,
+  deducted from later Payouts) or, if unsent, is cancelled. "Buyer changed
+  their mind": the Delivery Fee only, before pickup. Refunds (`REFUNDS`,
+  `fth-refund-<id>-<n>`) go through the gateway after commit; failed ones can
+  be retried (`REFUND_RETRIED`) and late Payments refunded in full.
+- **`process_order_deadlines`** now also completes due arrivals, alerts and
+  offers for unclaimed Deliveries, and sends or resends refunds and Payouts.
+- **New notification kinds:** `order.paid`, `order.picked_up`,
+  `order.arrived`, `order.problem`, `order.completed`, `delivery.claimed`,
+  `delivery.released`, `delivery.unclaimed`, `refund.sent`,
+  `payout.needs_number`, `payout.sent`, `payout_number.requested`,
+  `payout_number.approved`, `payout_number.rejected`; `order.cancelled` now
+  also covers v3.
+- **Fixes:** v3 `propose()` is one transaction that locks the Buyer's row
+  first; a retry with a known idempotency key returns the original Order even
+  after the Listing closed; the Mover upload-token signing prefix is back to
+  `logistics_registration:` so tokens issued before a deploy still work; the
+  oversize message says "Orders over 5,000 kg cannot be delivered; choose
+  Buyer Pickup instead."
+**Why:** complete the v3 marketplace in GLOSSARY.md and ADR 0002: Farm to
+Home collects each Payment, pays Farmers and carriers out of it, and Movers
+choose Open Deliveries instead of Buyers picking a company.
+**Migrations:** logistics.0009_drivers_and_carriers (renames
+`DELIVERY_TRIPS.driver_id` to `planned_by_id`, adds `DRIVERS`),
+0010_open_deliveries, 0011_strikes; api.0023_payout_numbers;
+payments.0001_payments, 0002_payouts, 0003_refunds_and_owed;
+businesses.0014_delivery_progress, 0015_order_completion,
+0016_unclaimed_deliveries.
+**API impact:** ⚠ **breaking for Mover clients:** `POST /api/movers/trips/`
+needs `driver_id` (400 without it), and `driver_id` in Trip responses is now
+the Driver record (the manager is `planned_by`). Everything else is new
+endpoints and fields (above). The Farmer and Buyer web portals have no v3
+screens yet; the flow is API-only for them.
+**Config/ops:**
+- Set `XENDIT_SECRET_KEY` (a **test** key, `xnd_development_…`) and
+  `XENDIT_CALLBACK_TOKEN`; optional `XENDIT_API_URL`, `PAYMENTS_GATEWAY`,
+  `PAYMENT_RETURN_URL`. Leave `PAYMENTS_LIVE_MODE` off until the legal
+  opinion (ticket 16).
+- Register `https://<host>/api/payments/xendit/webhook/` in the Xendit
+  dashboard for e-wallet, Payout and refund callbacks.
+- ⚠ Check the Xendit field names (charges, Payouts v2, e-wallet refunds and
+  their webhooks) and GCash partial refunds in the sandbox before go-live.
+- Optional `STAFF_ALERT_EMAILS` (comma-separated).
+- The `process_order_deadlines` cron **every 15 minutes** is now essential.
+- Grant `api.review_payout_number_changes`, `payments.manage_payouts` and
+  `businesses.manage_orders` to the right Staff (no group has them).
+- CI tests the `payments` app.
+- **Fixes after review (same day):** webhook events are now remembered in
+  the same transaction that applies them, and an event about an unknown
+  Payment, Payout or refund returns 409 without being remembered, so
+  Xendit's retry is applied (a refund confirmation could otherwise be lost if
+  it beat the save of the refund id). Mover "picked up"/"arrived" re-check,
+  under the Order lock, that the Mover still holds the Delivery (a Staff
+  no-show at the same moment could otherwise leave a Picked Up Order with no
+  Delivery). Switching an unclaimed Delivery to Buyer Pickup now lowers
+  `ORDERS.total_payment` too.
+**Files:** payments/ (new), businesses/order_flow.py, orders_v3.py,
+completion.py, cancellation.py, arrival_photos.py,
+management/commands/process_order_deadlines.py; farmers/orders_v3.py,
+crop_stages.py, marketplace.py; movers/models.py, operations.py,
+open_deliveries.py, trips_v3.py, trip_progress.py, releases.py, the Mover
+portal; shared/payout_numbers.py, models.py, notifications.py;
+dashboard/payout_numbers.py, payouts.py, marketplace_orders.py, permissions.py,
+urls.py and templates; fth_backend/settings.py, urls.py;
+.github/workflows/ci.yml; and the docs (API_GUIDE, ARCHITECTURE, WALKTHROUGH,
+CODEBASE_GUIDE, ADMIN_GUIDE, README).
+
+### 2026-12-15 — Marketplace redesign: Movers, v3 Orders, Delivery Fees
+**What:** tickets 01–07, 09–13 and 15 of `.scratch/marketplace-redesign/`.
+- **Verification (01–03):** Verification Codes are accepted in lowercase and
+  with spaces or dashes (new `shared/verification_codes.py`); legacy
+  plain-text codes still need an exact match. Verified now covers the whole
+  Account: every verification path marks all phones **and emails** verified,
+  and the separate `is_verified` flags on Businesses and Movers are gone (the
+  dashboard's Bulk Buyers status is read-only, from the Account; posting it
+  gives 403). Registration (all roles, V1 and V2) refuses a phone number held
+  by another active Account; `audit_data_integrity` lists shared numbers.
+- **Mover rename (04–06):** the Mover API is `/api/movers/`;
+  `/api/logistics/` stays as a deprecated alias with `Deprecation: true` and a
+  `Link: <…>; rel="successor-version"` header. The package `logistics/` is now
+  `movers/` (`MoverAuthentication`, `Mover`, `MoverDocumentUpload`, …), with
+  the Django app label kept as `logistics`. Table `LOGISTICS_COMPANIES` is now
+  `MOVERS` (`mover_id`, `mover_name`); the role is `Mover_Manager` (same
+  ordering, so no Account changes; registration still accepts
+  `Logistics_Manager`). JSON keys are unchanged, and Mover responses add
+  `mover_name`. The Mover portal moved to `/users/frontend_access/movers/`
+  (old paths 301-redirect), the dashboard section to `/dashboard/movers/`, and
+  code requests to `/dashboard/account-code-requests/movers/`. Throttle scopes
+  are `movers_register_v2` / `movers_upload_v2`; the audit action is
+  `MOVER_DOCUMENT_REPLACED`; `purge_rejected_account_documents --kind
+  logistics` still works. The R2 folder `logistics/` is unchanged.
+- **Crop Stage (07):** the stage is what the Farmer reports with the new
+  `crop_stage` field on `listings/<id>/calendar/` (GET/PATCH); nothing works
+  it out from dates, and date edits keep it. The dashboard shows "Not
+  reported" when unset. New `farmers/crop_stages.py`.
+- **v3 Orders (09–12):** new endpoints `GET /api/businesses/v3/listings/`,
+  `GET|POST /api/businesses/v3/orders/`, `GET v3/orders/<id>/`,
+  `POST v3/orders/<id>/withdraw/`, and for Farmers `GET /api/farmers/v3/orders/`,
+  `GET v3/orders/<id>/`, `POST …/accept/` (`pickup_date`) and `POST …/decline/`
+  (`reason`). A Buyer proposes at an Agreed Price (idempotent); stock is held
+  only when the Farmer accepts; unpaid Accepted Orders lapse after 24 hours.
+  Preorders on unharvested Crops (up to 80% of the expected quantity, Pickup
+  Date in the harvest window). Listings gain `farmer_delivers`; proposals take
+  `delivery_choice` (`delivery` / `buyer_pickup`) and record `fulfilment`. All
+  status changes go through `businesses/order_flow.py`. New notification kinds
+  `order.proposed`, `order.accepted`, `order.declined`, `order.withdrawn`,
+  `order.lapsed`. v1/v2 orders are unchanged and never show v3 Orders.
+- **Delivery Fees (13, 15):** road distance from OpenRouteService
+  (`shared/routing.py`, cached 7 days, never guessed); fee = base + per-km ×
+  distance from the Rate Card (`RATE_CARD_BANDS`, seeded with the ADR 0004
+  rates); `GET /api/businesses/v3/listings/<id>/quote/` shows the total before
+  proposing; the fee is fixed when the Farmer accepts; Buyer Pickup has none.
+  New Staff page `/dashboard/rate-card/` (permission
+  `businesses.manage_rate_card`, audited).
+**Why:** align the code with GLOSSARY.md and ADRs 0003–0004, and start the
+propose/accept Order flow that Payments and Deliveries will build on.
+**Migrations:** businesses.0008_remove_business_verified_flag,
+0009_order_terms_v3, 0010_order_terms_preorder, 0011_who_carries_the_order,
+0012_rate_card_and_delivery_fee, 0013_seed_rate_card;
+logistics.0007_remove_mover_verified_flag, 0008_mover_names (renames only,
+reversible); farmers.0015_who_carries_the_order;
+api.0022_mover_kinds. ⚠ businesses.0008 and logistics.0007 **delete** the old
+verified flag values. ⚠ The local dev database was 16 migrations behind when
+this was written: run `python manage.py migrate`.
+**API impact:** new v3 endpoints (above); new `crop_stage` and
+`farmer_delivers` fields; codes accepted case- and dash-insensitively; new 400
+for a phone already in use. Mobile apps should move from `/api/logistics/` to
+`/api/movers/` and read `mover_name`; nothing breaks if they don't yet.
+**Config/ops:**
+- Set `OPENROUTESERVICE_API_KEY` (free at openrouteservice.org). Without it,
+  Delivery quotes and proposals return 503; Buyer Pickup still works.
+  `OPENROUTESERVICE_URL` is optional.
+- Add a Render cron job **every 15 minutes**: `python manage.py
+  process_order_deadlines`.
+- Run `migrate`. Grant `businesses.manage_rate_card` to the staff who keep the
+  Rate Card (no group has it).
+- Anyone signed in to the Mover web portal must sign in once more (session
+  keys changed from `fth_logistics_*` to `fth_movers_*`).
+- CI now tests `movers` and runs `movers/test_*.js`.
+**Files:** shared/verification_codes.py, shared/code_workflows.py,
+shared/registration.py, shared/middleware.py, shared/routing.py,
+shared/notifications.py, movers/ (was logistics/), farmers/crop_stages.py,
+farmers/orders_v3.py, farmers/marketplace.py, businesses/order_flow.py,
+businesses/orders_v3.py, businesses/delivery_fees.py,
+businesses/management/commands/process_order_deadlines.py,
+dashboard/rate_card.py, dashboard/services.py, dashboard/workflows.py,
+fth_backend/settings.py, fth_backend/urls.py, the portals, SQL seed scripts,
+.github/workflows/ci.yml, and the docs (API_GUIDE, ARCHITECTURE,
+WALKTHROUGH, CODEBASE_GUIDE, ADMIN_GUIDE, README).
+
+### 2026-12-15 — Domain glossary and design decisions (docs only)
+**What:** Added [GLOSSARY.md](../GLOSSARY.md), the agreed language for
+Accounts, verification, Orders, Payments and Deliveries, and four ADRs in
+[docs/adr/](adr/):
+- 0001: Verification Codes are mailed on paper.
+- 0002: Farm to Home collects each Payment and splits it into Payouts.
+- 0003: road distance comes from OpenRouteService.
+- 0004: Delivery Fees come from a Staff-maintained Rate Card, with pricing
+  sources.
+
+These describe the target design. Payments, Delivery Fees, Open Deliveries and
+the Order Status flow are not built yet, and "logistics" is still the name in
+code until the planned rename to "movers".
+**Why:** a design interview settled terms and rules before implementation.
+**Migrations:** none. **API impact:** none yet.
+**Files:** GLOSSARY.md, docs/adr/0001–0004.
+
+### 2026-12-14 — Agent skills replaced (tooling only)
+**What:**
+- Removed the six Claude Code project skills in `.claude/skills/`
+  (`fth-update-docs`, `fth-verify`, `fth-add-endpoint`, `fth-migration`,
+  `fth-r2-upload`, `fth-review`). They stay in git history.
+- Added general engineering skills from `mattpocock/skills` in
+  `.agents/skills/`, pinned in `skills-lock.json`.
+- Added [AGENTS.md](../AGENTS.md) (agent setup) and a one-line `CLAUDE.md`
+  that imports it, plus [docs/agents/](agents/): issues are local markdown
+  under `.scratch/<feature>/`, the five default triage labels go on each
+  issue's `Status:` line, and domain docs use one root `GLOSSARY.md` and
+  `docs/adr/` (created when first needed).
+- WALKTHROUGH.md and API_GUIDE.md no longer point to the removed skills.
+**Why:** switch to the shared skill set; configured with its setup skill.
+**Migrations:** none. **API impact:** none.
+**Files:** AGENTS.md, CLAUDE.md, docs/agents/*, .agents/skills/,
+skills-lock.json, docs/WALKTHROUGH.md, API_GUIDE.md.
+
 ### 2026-12-08 — Phase 6: walkthrough
 **What:** Added [WALKTHROUGH.md](WALKTHROUGH.md): code map, one request traced
 end to end, core ideas, local setup, recipes for common changes, operations,

@@ -3,7 +3,7 @@
 
     const SQUARE_METERS = {hectare: 10000, square_meter: 1, square_yard: 0.83612736};
     const UNIT_NAMES = {hectare: "ha", square_meter: "m²", square_yard: "sq yd"};
-    const VIEWS = ["home", "farms", "messages", "notifications", "profile"];
+    const VIEWS = ["home", "farms", "orders", "messages", "notifications", "profile"];
     const CALENDAR_DATES = [
         "land_preparation_start", "land_preparation_end",
         "planting_start", "planting_end",
@@ -81,7 +81,7 @@
         if (!orders.data.length) contacts.append(node("p", "No order contacts yet."));
         orders.data.forEach((order) => {
             const row = node("p", `Order #${order.order_id} `);
-            [[order.buyer_id, "Message buyer"], [order.delivery_manager_id, "Message logistics"]].forEach(([id, label]) => {
+            [[order.buyer_id, "Message buyer"], [order.delivery_manager_id, "Message Mover"]].forEach(([id, label]) => {
                 if (!id) return;
                 const button = node("button", label, "secondary small");
                 button.type = "button";
@@ -115,8 +115,18 @@
         return formatDate(start || end);
     }
 
+    const CROP_STAGE_LABELS = {
+        land_preparation: "Land preparation",
+        planting: "Planting",
+        growing: "Growing",
+        harvesting: "Harvesting",
+        packing: "Packing",
+        ready_for_delivery: "Ready for delivery",
+        delivered: "Delivered",
+    };
+
     function hasCalendar(calendar) {
-        return Boolean(calendar) && CALENDAR_DATES.some((field) => calendar[field]);
+        return Boolean(calendar) && (CALENDAR_DATES.some((field) => calendar[field]) || Boolean(calendar.crop_stage));
     }
 
     function calendarSummary(calendar) {
@@ -133,6 +143,7 @@
             rows.push(["Expected quantity", `${Number(calendar.expected_quantity_kg).toLocaleString("en-US")} kg`]);
         }
         if (calendar.delivery_date) rows.push(["Delivery", formatDate(calendar.delivery_date)]);
+        if (calendar.crop_stage) rows.push(["Crop stage", CROP_STAGE_LABELS[calendar.crop_stage] || calendar.crop_stage]);
         rows.forEach(([label, value]) => {
             const cell = node("div");
             cell.append(node("dt", label), node("dd", value));
@@ -320,6 +331,7 @@
         } else {
             card.append(node("p", "No crop calendar yet.", "muted"));
         }
+        card.append(node("p", listing.farmer_delivers ? "Delivered orders: you deliver them yourself." : "Delivered orders: a Mover carries them.", "muted"));
         card.append(priceSuggestion(listing));
         const row = node("div", null, "button-row");
         row.append(
@@ -330,6 +342,17 @@
                 () => changePhoto(`/api/farmers/v2/crops/${listing.crop_id}/photo/`, "crop_photo")),
             actionButton("Growth photos", "secondary small", () => openPhotosDialog(listing)),
         );
+        // Who carries delivered v3 Orders on this Listing: the Farmer, or a Mover.
+        row.append(actionButton(listing.farmer_delivers ? "Let Movers deliver" : "I'll deliver myself", "secondary small", async () => {
+            const next = !listing.farmer_delivers;
+            const question = next
+                ? "Deliver this crop's orders yourself? New orders that choose delivery will be yours to carry, and you earn their Delivery Fee."
+                : "Let Movers deliver this crop's new orders?";
+            if (!window.confirm(question)) return;
+            const result = await portal.api(`/api/farmers/listings/${listing.listing_id}/`, {method: "PATCH", body: JSON.stringify({farmer_delivers: next})});
+            if (!result.ok) return showBanner(failure(result));
+            await reloadFarmData();
+        }));
         if (listing.image_url) {
             row.append(actionButton("Remove crop photo", "secondary small danger",
                 () => removePhoto(`/api/farmers/v2/crops/${listing.crop_id}/photo/`)));
@@ -418,7 +441,7 @@
         setResult(calendarForm, "", true);
         document.getElementById("calendar-title").textContent = `Calendar for ${listing.crop_name || listing.title}`;
         if (calendar) {
-            [...CALENDAR_DATES, "packing_duration_days", "expected_quantity_kg"].forEach((field) => {
+            [...CALENDAR_DATES, "packing_duration_days", "expected_quantity_kg", "crop_stage"].forEach((field) => {
                 calendarForm.elements[field].value = calendar[field] ?? "";
             });
         }
@@ -765,8 +788,9 @@
         CALENDAR_DATES.forEach((field) => { body[field] = e[field].value || null; });
         body.packing_duration_days = e.packing_duration_days.value === "" ? null : Number(e.packing_duration_days.value);
         body.expected_quantity_kg = e.expected_quantity_kg.value === "" ? null : e.expected_quantity_kg.value;
-        if (!CALENDAR_DATES.some((field) => body[field])) {
-            return setResult(calendarForm, "Enter at least one date.", false);
+        body.crop_stage = e.crop_stage.value || null;
+        if (!CALENDAR_DATES.some((field) => body[field]) && !body.crop_stage) {
+            return setResult(calendarForm, "Enter at least one date or a crop stage.", false);
         }
         for (const stage of ["land_preparation", "planting", "harvesting"]) {
             const start = body[`${stage}_start`];

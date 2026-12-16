@@ -1,0 +1,50 @@
+{% extends "dashboard/base.html" %}
+{% block title %}Payout Numbers | FTH Dashboard{% endblock %}
+{% block page_title %}Payout number changes{% endblock %}
+{% block content %}
+{% for message in messages %}<div class="messages {{ message.tags }}">{{ message }}</div>{% endfor %}
+<p>Farmers and Mover Managers set their first GCash Payout number themselves. Changing it needs your approval: until you approve, Payouts keep going to the current number. Check the change with the Account holder (for example by calling the phone number on their Account) before approving. Every decision is recorded in the audit log and the Account is notified.</p>
+<h2>Waiting for review</h2>
+<table>
+    <thead><tr><th>Account</th><th>Current number</th><th>New number</th><th>Requested</th><th>Decision</th></tr></thead>
+    <tbody>
+    {% for change in pending %}
+        <tr>
+            <td>{{ change.user.first_name }} {{ change.user.last_name }} ({{ change.user.username }})</td>
+            <td>{{ change.old_number }}</td>
+            <td>{{ change.new_number }}</td>
+            <td>{{ change.requested_at|date:"Y-m-d H:i" }}</td>
+            <td>
+                <form method="post">
+                    {% csrf_token %}
+                    <input type="hidden" name="change_id" value="{{ change.pk }}">
+                    <input name="reason" maxlength="500" placeholder="Reason (needed to reject)" aria-label="Reason">
+                    <button name="action" value="approve" type="submit">Approve</button>
+                    <button name="action" value="reject" type="submit">Reject</button>
+                </form>
+            </td>
+        </tr>
+    {% empty %}
+        <tr><td colspan="5">No changes are waiting.</td></tr>
+    {% endfor %}
+    </tbody>
+</table>
+<h2>Recent decisions</h2>
+<table>
+    <thead><tr><th>Account</th><th>From</th><th>To</th><th>Outcome</th><th>By</th><th>Reason</th></tr></thead>
+    <tbody>
+    {% for change in recent %}
+        <tr>
+            <td>{{ change.user.username }}</td>
+            <td>{{ change.old_number }}</td>
+            <td>{{ change.new_number }}</td>
+            <td>{{ change.get_status_display }}</td>
+            <td>{{ change.reviewed_by.username|default:"-" }}</td>
+            <td>{{ change.review_reason|default:"-" }}</td>
+        </tr>
+    {% empty %}
+        <tr><td colspan="6">None yet.</td></tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% endblock %}

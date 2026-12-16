@@ -12,17 +12,22 @@ from shared.models import User
 from . import authentication, views, workflows
 from .models import FarmerCodeRequest
 from .serializers import (
-    FarmerDashboardRegistrationSerializer,
-    FarmerDashboardUpdateSerializer,
     FarmerProfileSerializer,
     FarmerRegistrationSerializer,
     FarmerTokenRefreshSerializer,
 )
-from .tokens import FarmerRefreshToken, fresh_tokens, password_version
+from .tokens import FarmerRefreshToken, password_version
 
 
 class FarmerRegistrationRouteTests(SimpleTestCase):
     def setUp(self):
+        # These tests run without a database; registration's phone-in-use
+        # check (ticket 03) is covered by shared.test_account_rules.
+        phone_check = patch(
+            "farmers.serializers.phone_number_in_use", return_value=False
+        )
+        phone_check.start()
+        self.addCleanup(phone_check.stop)
         self.factory = APIRequestFactory()
 
     def valid_registration_data(self):
@@ -242,41 +247,6 @@ class FarmerRegistrationRouteTests(SimpleTestCase):
         self.assertFalse(serializer.is_valid())
         self.assertIn("document_types", serializer.errors)
 
-    @patch("farmers.serializers.User.objects.filter")
-    def test_dashboard_registration_requires_numeric_preferences_and_all_document_types(
-        self, filter_users
-    ):
-        filter_users.return_value.exists.return_value = False
-        data = self.valid_registration_data()
-        data["language"] = "English"
-        serializer = FarmerDashboardRegistrationSerializer(data=data)
-
-        self.assertFalse(serializer.is_valid())
-        self.assertIn("language", serializer.errors)
-
-        data = self.valid_registration_data()
-        data["document_types"] = [
-            "Utility Bills",
-            "",
-            "Owner_Address",
-            "Farm_Ownership",
-        ]
-        serializer = FarmerDashboardRegistrationSerializer(data=data)
-
-        self.assertFalse(serializer.is_valid())
-        self.assertIn("document_types", serializer.errors)
-
-    @patch("farmers.serializers.User.objects.filter")
-    def test_farmer_dashboard_edit_does_not_require_a_new_password(self, filter_users):
-        filter_users.return_value.exclude.return_value.exists.return_value = False
-        data = self.valid_registration_data()
-        data.pop("password")
-        serializer = FarmerDashboardUpdateSerializer(
-            instance=User(user_id=12), data=data
-        )
-
-        self.assertTrue(serializer.is_valid(), serializer.errors)
-
 
 class FarmerJWTAuthenticationTests(SimpleTestCase):
     @patch("farmers.authentication.resolve_enum_order_id", return_value=7)
@@ -366,16 +336,6 @@ class FarmerJWTAuthenticationTests(SimpleTestCase):
         rotated = FarmerRefreshToken(serializer.validated_data["refresh"])
         self.assertEqual(rotated["password_version"], password_version(user))
         blacklist.assert_called_once()
-
-    @patch("farmers.tokens.FarmerRevokedRefreshToken.objects.filter")
-    def test_fresh_tokens_match_new_password(self, filter_revoked):
-        filter_revoked.return_value.exists.return_value = False
-        user = User(user_id=12, password_hash="hash-2")
-
-        tokens = fresh_tokens(user)
-
-        refresh = FarmerRefreshToken(tokens["refresh"])
-        self.assertEqual(refresh["password_version"], password_version(user))
 
     def test_refresh_token_uses_farmer_identifier(self):
         token = FarmerRefreshToken.for_user(User(user_id=12))

@@ -51,12 +51,20 @@
                     <a class="nav-link {% if section == item.key %}active{% endif %}" href="{% url 'farmers:dashboard' %}">{{ item.label }}</a>
                 {% elif item.key == 'code_requests' %}
                     <a class="nav-link {% if section == item.key %}active{% endif %}" href="{% url 'dashboard_verification_requests' %}">{{ item.label }}{% if item.badge %}<span class="nav-badge" title="Accounts with pending reviews">{{ item.badge }}</span>{% endif %}</a>
-                {% elif item.key == 'logistics' %}
-                    <a class="nav-link {% if section == item.key %}active{% endif %}" href="{% url 'logistics:dashboard' %}">{{ item.label }}</a>
+                {% elif item.key == 'movers' %}
+                    <a class="nav-link {% if section == item.key %}active{% endif %}" href="{% url 'movers:dashboard' %}">{{ item.label }}</a>
                 {% elif item.key == 'businesses' %}
                     <a class="nav-link {% if section == item.key %}active{% endif %}" href="{% url 'businesses:dashboard' %}">{{ item.label }}</a>
                 {% elif item.key == 'audit_logs' %}
                     <a class="nav-link {% if section == item.key %}active{% endif %}" href="{% url 'dashboard_audit_logs' %}">{{ item.label }}</a>
+                {% elif item.key == 'rate_card' %}
+                    <a class="nav-link {% if section == item.key %}active{% endif %}" href="{% url 'dashboard_rate_card' %}">{{ item.label }}</a>
+                {% elif item.key == 'payouts' %}
+                    <a class="nav-link {% if section == item.key %}active{% endif %}" href="{% url 'dashboard_payouts' %}">{{ item.label }}</a>
+                {% elif item.key == 'marketplace_orders' %}
+                    <a class="nav-link {% if section == item.key %}active{% endif %}" href="{% url 'dashboard_marketplace_orders' %}">{{ item.label }}</a>
+                {% elif item.key == 'payout_numbers' %}
+                    <a class="nav-link {% if section == item.key %}active{% endif %}" href="{% url 'dashboard_payout_numbers' %}">{{ item.label }}</a>
                 {% endif %}
             {% endfor %}
                 </div>
