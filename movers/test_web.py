@@ -40,6 +40,13 @@ class MoverWebPortalTests(SimpleTestCase):
         self.assertContains(response, 'id="strike-list"')
         self.assertContains(response, "shared/orders_v3.css")
 
+    def test_dashboard_loads_the_road_distance_credit_before_its_script(self, rows):
+        html = self.client.get(reverse("mover_web_dashboard")).content.decode()
+        self.assertIn("shared/orders_v3.js", html)
+        self.assertLess(
+            html.index("shared/orders_v3.js"), html.index("movers/dashboard.js")
+        )
+
     def test_dashboard_lets_the_manager_keep_drivers_and_pick_one_per_trip(self, rows):
         response = self.client.get(reverse("mover_web_dashboard"))
         self.assertContains(response, 'id="driver-form"')

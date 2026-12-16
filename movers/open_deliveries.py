@@ -16,6 +16,7 @@ from businesses.order_flow import OrderFlowError, crop_label, locked_terms
 from businesses.orders_v3 import flow_error_response
 from shared.notifications import Kind, notify
 from shared.pagination import paginated_response
+from shared.routing import ATTRIBUTION
 
 from .models import Delivery
 from .operations import MoverView, address_data, company_for
@@ -74,6 +75,7 @@ def open_delivery_data(terms):
         "weight_kg": terms.quantity_kg,
         "distance_km": terms.distance_km,
         "delivery_fee": terms.delivery_fee,
+        "route_attribution": ATTRIBUTION if terms.distance_km is not None else None,
     }
 
 

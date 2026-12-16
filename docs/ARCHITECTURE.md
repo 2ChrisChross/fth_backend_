@@ -722,7 +722,9 @@ guesses: a missing key, an unreachable service, a bad or missing pin or no
 route raises `RoutingError`. The fee code turns "not configured" and
 "unavailable" into 503 and the rest into 400. Wherever a distance is shown,
 `route_attribution` carries "© OpenStreetMap contributors", as the licence
-requires.
+requires: on the Buyer's quote, the Buyer's and Farmer's Order, the Mover's
+Open and chosen Deliveries and v3 Trips. The portals show it beside the
+distance (`ordersV3.roadDistance()` in `shared/orders_v3.js`).
 
 **Rate Card** (`RATE_CARD_BANDS`, `RateCardBand`): maximum weight (unique),
 base fee and per-km rate. Migration `businesses.0013` seeds the ADR 0004
@@ -934,8 +936,9 @@ migrations keep the words `claim` and `unclaimed`.
 
 - **Open Delivery** (`open_deliveries()`): a Paid v3 Order with
   `fulfilment = mover`, not deleted, with no active `DELIVERIES` row. Movers
-  see the Pickup Date, crop, weight, distance and Delivery Fee, but only the
-  **area** (barangay, city, province) of each end until they choose it.
+  see the Pickup Date, crop, weight, road distance (with
+  `route_attribution`) and Delivery Fee, but only the **area** (barangay,
+  city, province) of each end until they choose it.
 - **Choosing** (`choose`): lock the Order, check it is still open, then insert
   a `DELIVERIES` row (`movers.Delivery`: order, mover, `chosen_by`,
   `chosen_at`, `released_at`, `trip`). The partial unique constraint
@@ -946,7 +949,8 @@ migrations keep the words `claim` and `unclaimed`.
   unreleased, Paid Deliveries that are on no Trip yet, from any Farms to any
   Buyers, on one Carrier, within the Vehicle's **weight cap only** (Orders
   carry no volume). Links each Delivery to the Trip and writes manifests.
-  `trip_data` shows `flow: "v3"`.
+  `trip_data` shows `flow: "v3"` and `route_attribution` (`null` on v1
+  Trips).
 - **Progress** ([movers/trip_progress.py](../movers/trip_progress.py)): each
   Delivery is marked Picked Up (it must be on a Trip) and Arrived (with a
   photo) on its own, through `order_flow`. In the same transaction
@@ -1177,7 +1181,7 @@ These are browser test clients built on the same JSON API the mobile app uses.
 |---|---|---|
 | Farmer (`/users/frontend_access/farmers/`) | `""` (V2 registration), `login/`, `dashboard/` (home with earnings, active sales and Payouts; farms, where each crop says whether the Farmer delivers, with a toggle; **Orders** (v3) with filters, Accept (Pickup Date; a Preorder's is limited to the harvest window), Decline (reason), Picked up, Arrived (take photo), Buyer collected, arrival photo and messaging; messages; profile with the Payout number panel), `address-check/` (POST), `map/…` (public tiles, glyphs, assets, lookup) | [farmers/static/farmers/](../farmers/static/farmers/); the Orders page and Home money are in `orders_web.js`. Tokens are stored under `fth_access` and `fth_refresh`. |
 | Buyer (`/users/frontend_access/businesses/`) | `""` (V2 registration), `login/` (login, verify, request code, reapply), `dashboard/` (**Marketplace** from `v3/listings/`, with Preorders and a Propose dialog: quantity, Agreed Price, delivery or Buyer Pickup, and a live quote; **Orders** (v3) with filters, Pay with GCash, Withdraw, Arrival photo, Confirm, Report a problem, the unchosen-Delivery choice and messaging, plus earlier v1/v2 reservations; messages; profile) | [businesses/static/businesses/](../businesses/static/businesses/). Tokens are stored under `fth_buyer_access` and `fth_buyer_refresh`. A proposal's idempotency key is kept in `sessionStorage` until the outcome is known (Retry pending proposal). The web portal no longer places v1/v2 reservations; those endpoints stay for the mobile apps. The gateway returns Buyers here with `?payment=…&order=…`, which shows a message and opens Orders. |
-| Mover (`/users/frontend_access/movers/`; the old `…/logistics/…` paths redirect here with 301) | `""` (V2 registration with Mover, first vehicle and 7 documents), `login/` (sign in, verify, request code, reapply), `dashboard/` (**Open deliveries** with Choose; **My deliveries** with "Put deliveries on a trip", Picked up, Arrived (take photo), View photo, Give back (warns about a Strike) and messaging; v1 deliveries with trip planning; trips (start/complete for v1 Trips only); vehicles; **Drivers**; messages; profile with Payouts, the Payout number panel and Strikes; Open deliveries is the default view) | [movers/static/movers/](../movers/static/movers/), pages in [movers/web_views.py](../movers/web_views.py) (they embed the body-type list). Reuses the buyer `portal.js` and `login.js`, configured by `data-api` (`/api/movers`)/`data-storage`/`data-home` on `<body>`. Tokens are stored under `fth_movers_access` and `fth_movers_refresh` (was `fth_logistics_*`, so signed-in users had to sign in again once). |
+| Mover (`/users/frontend_access/movers/`; the old `…/logistics/…` paths redirect here with 301) | `""` (V2 registration with Mover, first vehicle and 7 documents), `login/` (sign in, verify, request code, reapply), `dashboard/` (**Open deliveries** with Choose; **My deliveries** with "Put deliveries on a trip", Picked up, Arrived (take photo), View photo, Give back (warns about a Strike) and messaging; v1 deliveries with trip planning; trips (start/complete for v1 Trips only); vehicles; **Drivers**; messages; profile with Payouts, the Payout number panel and Strikes; Open deliveries is the default view) | [movers/static/movers/](../movers/static/movers/), pages in [movers/web_views.py](../movers/web_views.py) (they embed the body-type list). Open deliveries, My deliveries and v3 Trips show the road distance with "© OpenStreetMap contributors" (`roadDistance()` from the shared `orders_v3.js`, which the dashboard loads). Reuses the buyer `portal.js` and `login.js`, configured by `data-api` (`/api/movers`)/`data-storage`/`data-home` on `<body>`. Tokens are stored under `fth_movers_access` and `fth_movers_refresh` (was `fth_logistics_*`, so signed-in users had to sign in again once). |
 
 Portal pages do no server-side authentication. The protected data comes from
 the JWT-protected API.
