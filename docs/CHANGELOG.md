@@ -38,6 +38,41 @@ and risks".
 **Config/ops:** run `migrate`.
 **Files:** `movers/models.py`, `movers/trip_progress.py`, `movers/operations.py`, `movers/migrations/0012_trip_soft_delete.py`, tests in `movers/test_releases.py`, `businesses/test_cancellation.py`.
 
+### 2026-12-17 — Preorders take their stock at harvest (ticket 26)
+**What:** when the Farmer enters or edits a Crop's stock, its accepted
+Preorders are taken from that stock first, so ordinary Orders can only buy
+what is left (100 kg expected, 80 kg preordered, 100 kg entered: 20 kg left,
+not 100).
+- Each Preorder is taken once (`ORDER_TERMS.preorder_taken_kg`), even when the
+  stock is edited again or two edits happen at once (the Preorders are locked
+  before the Crop).
+- A harvest smaller than the Preorders sets stock to zero, alerts the Farmer
+  (`preorder.short`) and emails `STAFF_ALERT_EMAILS` to settle the shortfall
+  by hand. A later stock entry finishes the short Preorders first.
+- A Preorder accepted after the harvest takes its stock at acceptance (409 if
+  there is not enough).
+- Withdrawing, lapsing or cancelling a Preorder before pickup returns exactly
+  what it took.
+**Why:** the review of ticket 11 found a Crop could be sold twice: Preorders
+held no stock once the harvest came in.
+**Migrations:** `businesses/0017_preorder_taken_kg` (new column, default 0,
+and a check that it stays between 0 and the quantity).
+**API impact:** `PATCH /api/farmers/listings/{id}/` returns the stock left
+after Preorders; new notification kind `preorder.short`. No request or
+response shape changed.
+**Files:** `businesses/order_flow.py` (`enter_stock`, `waiting_preorders`,
+`alert_preorder_shortfall`, `release_stock`, `accept`), `businesses/models.py`,
+`farmers/marketplace.py`, `shared/notifications.py`,
+`businesses/test_preorder_stock.py`.
+
+### 2026-12-17 — Arrival photos aren't left behind when Arrived fails (ticket 29)
+**What:** `POST /api/movers/v3/deliveries/<id>/arrived/` and `/api/farmers/v3/orders/<id>/arrived/` copy the photo to its Delivery key and then mark the Order Arrived through `businesses.arrival_photos.arrive_with_photo()`. If marking Arrived fails after the copy (for example another request marked it first), the copy is deleted and the pending upload is kept; on success the pending upload is deleted, as before. `store_photo()` is gone.
+**Why:** the 2026-12-16 review found the copy stayed in storage with nothing pointing to it when Arrived failed (fth-r2-upload: on any failure, delete the copies made).
+**Migrations:** none.
+**API impact:** after a failed `arrived/`, the same `photo` token can be sent again while valid (1 hour); before, the uploaded file was already gone. Responses are unchanged. No mobile action needed.
+**Config/ops:** none.
+**Files:** `businesses/arrival_photos.py`, `movers/trips_v3.py`, `farmers/orders_v3.py`, tests in `movers/test_trips_v3.py`.
+
 ### 2026-12-17 — Money stays Decimal and rounds half-up (ticket 27)
 **What:**
 - `GET /api/farmers/payouts/` and `/api/movers/payouts/` return amounts, deductions and totals as Decimals rounded half-up to 0.01 instead of floats.

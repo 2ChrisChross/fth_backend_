@@ -25,6 +25,9 @@ class FakeStorage:
     def __init__(self, test):
         self.tokens = {}
         self.copied = []
+        self.deleted = []
+        # Runs after each copy, to simulate something happening meanwhile.
+        self.after_copy = None
         for name in (
             "create_image_slot",
             "read_upload_token",
@@ -61,9 +64,11 @@ class FakeStorage:
 
     def copy_object(self, source, destination, **kwargs):
         self.copied.append(destination)
+        if self.after_copy:
+            self.after_copy()
 
     def delete_object(self, key):
-        pass
+        self.deleted.append(key)
 
     def safe_view_url(self, key):
         return f"https://storage.test/view/{key}"
@@ -152,6 +157,12 @@ class TripsV3TestBase(OrderFlowTestBase):
     def status(self, order_id):
         return OrderTerms.objects.get(order_id=order_id).status
 
+    def arrive_elsewhere_during_the_copy(self, order_id):
+        """Another request marks the Order Arrived while the photo is copied."""
+        self.storage.after_copy = lambda: OrderTerms.objects.filter(
+            order_id=order_id
+        ).update(status=OrderTerms.Status.ARRIVED)
+
 
 @skipUnless(RUN_DATABASE_TESTS, "Requires a preinitialized PostgreSQL test database")
 class TripsV3Tests(TripsV3TestBase):
@@ -224,6 +235,35 @@ class TripsV3Tests(TripsV3TestBase):
         # The Carrier is free again.
         self.assertEqual(self.plan([self.chosen_order()]).status_code, 201)
 
+    def test_a_failed_arrived_deletes_the_copied_photo(self):
+        order_id = self.chosen_order()
+        self.plan([order_id])
+        self.mover_step(order_id, "picked-up")
+        self.arrive_elsewhere_during_the_copy(order_id)
+
+        response = self.arrive(order_id)
+
+        self.assertEqual(response.status_code, 409, response.data)
+        self.assertEqual(len(self.storage.copied), 1)
+        self.assertIn(self.storage.copied[0], self.storage.deleted)
+        # The upload itself is kept, so the token can be sent again.
+        self.assertNotIn("pending/token-1.jpg", self.storage.deleted)
+        self.assertEqual(
+            OrderTerms.objects.get(order_id=order_id).arrival_photo_key, ""
+        )
+
+    def test_a_successful_arrived_keeps_the_photo(self):
+        order_id = self.chosen_order()
+        self.plan([order_id])
+        self.mover_step(order_id, "picked-up")
+
+        self.assertEqual(self.arrive(order_id).status_code, 200)
+
+        key = OrderTerms.objects.get(order_id=order_id).arrival_photo_key
+        self.assertEqual(self.storage.copied, [key])
+        self.assertNotIn(key, self.storage.deleted)
+        self.assertEqual(self.storage.deleted, ["pending/token-1.jpg"])
+
     def test_everyone_on_the_order_can_view_the_photo(self):
         order_id = self.chosen_order()
         self.plan([order_id])
@@ -281,6 +321,46 @@ class TripsV3Tests(TripsV3TestBase):
         self.assertEqual(response.data["status"], "arrived")
         change = OrderTerms.objects.get(order_id=order_id).order.status_changes.last()
         self.assertEqual(change.changed_by_role, "farmer")
+
+    def farmer_picked_up_order(self):
+        MarketplaceListing.objects.filter(pk=self.listing.pk).update(
+            farmer_delivers=True
+        )
+        order_id = self.paid_order()
+        self.farmer_api.post(f"/api/farmers/v3/orders/{order_id}/picked-up/")
+        return order_id
+
+    def farmer_arrive(self, order_id):
+        base = "/api/farmers/v3/orders"
+        token = self.photo_token(self.farmer_api, base, order_id)
+        return self.farmer_api.post(
+            f"{base}/{order_id}/arrived/", {"photo": token}, format="json"
+        )
+
+    def test_a_failed_farmer_arrived_deletes_the_copied_photo(self):
+        order_id = self.farmer_picked_up_order()
+        self.arrive_elsewhere_during_the_copy(order_id)
+
+        response = self.farmer_arrive(order_id)
+
+        self.assertEqual(response.status_code, 409, response.data)
+        self.assertEqual(len(self.storage.copied), 1)
+        self.assertIn(self.storage.copied[0], self.storage.deleted)
+        # The upload itself is kept, so the token can be sent again.
+        self.assertNotIn("pending/token-1.jpg", self.storage.deleted)
+        self.assertEqual(
+            OrderTerms.objects.get(order_id=order_id).arrival_photo_key, ""
+        )
+
+    def test_a_successful_farmer_arrived_keeps_the_photo(self):
+        order_id = self.farmer_picked_up_order()
+
+        self.assertEqual(self.farmer_arrive(order_id).status_code, 200)
+
+        key = OrderTerms.objects.get(order_id=order_id).arrival_photo_key
+        self.assertEqual(self.storage.copied, [key])
+        self.assertNotIn(key, self.storage.deleted)
+        self.assertEqual(self.storage.deleted, ["pending/token-1.jpg"])
 
     def test_the_farmer_cannot_mark_mover_orders(self):
         order_id = self.chosen_order()

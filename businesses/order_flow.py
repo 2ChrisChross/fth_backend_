@@ -4,15 +4,20 @@ Proposed -> Accepted -> Paid -> Picked Up -> Arrived -> Completed, or it ends
 Declined (Farmer), Withdrawn (Buyer, before paying), Lapsed (unpaid 24 hours
 after acceptance) or Cancelled (Staff, after Payment). See GLOSSARY.md.
 
-Stock is held only from acceptance. Each function locks the rows it changes,
-records the change in OrderStatusChange and notifies the other party.
+Stock is held only from acceptance. A Preorder has no stock to hold until
+the Farmer enters the harvest; then it takes its quantity first (ticket 26).
+Each function locks the rows it changes (an Order before its Crop), records
+the change in OrderStatusChange and notifies the other party.
 """
 
 import hashlib
 import json
+import logging
 from datetime import timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
+from django.conf import settings
+from django.core.mail import send_mail
 from django.db import transaction
 from django.db.models import F, Q, Sum
 from django.utils import timezone
@@ -24,6 +29,7 @@ from shared.notifications import Kind, notify
 from .delivery_fees import ATTRIBUTION, DeliveryFeeError, fee_for, quote
 from .models import OrderRequest, OrderStatusChange, OrderTerms
 
+logger = logging.getLogger(__name__)
 Status = OrderTerms.Status
 Role = OrderStatusChange.Role
 MAX_TOTAL = Decimal("10000000000")
@@ -189,6 +195,13 @@ def hold_stock(terms):
     crop.available_stock_kg -= terms.quantity_kg
     crop.save(update_fields=["available_stock_kg"])
     terms.stock_held = True
+    if terms.is_preorder:
+        terms.preorder_taken_kg = terms.quantity_kg
+
+
+def is_harvested(crop):
+    """True once the Farmer has entered harvested stock for the Crop."""
+    return bool(crop.available_stock_kg and crop.available_stock_kg > 0)
 
 
 def commit_preorder(terms, pickup_date):
@@ -221,14 +234,108 @@ def commit_preorder(terms, pickup_date):
 
 
 def release_stock(terms):
-    """Return held stock to the Crop. Safe to call when nothing is held."""
+    """Return held stock to the Crop. Safe to call when nothing is held.
+
+    A Preorder returns only what was taken from the harvest for it, which is
+    less than its quantity when the harvest fell short (ticket 26).
+    """
     if not terms.stock_held:
         return
+    held = terms.preorder_taken_kg if terms.is_preorder else terms.quantity_kg
     crop = Crop.objects.select_for_update().get(pk=terms.crop_id)
     if crop.available_stock_kg is not None:
-        crop.available_stock_kg += terms.quantity_kg
+        crop.available_stock_kg += held
         crop.save(update_fields=["available_stock_kg"])
     terms.stock_held = False
+    terms.preorder_taken_kg = Decimal("0")
+    terms.save(update_fields=["stock_held", "preorder_taken_kg"])
+
+
+def waiting_preorders(crop_id):
+    """Lock the Crop's accepted Preorders whose stock is not fully taken yet,
+    oldest acceptance first. Orders are always locked before their Crop."""
+    return list(
+        OrderTerms.objects.select_for_update(of=("self",))
+        .select_related("crop__crop_type", "listing", "farmer")
+        .filter(
+            crop_id=crop_id,
+            is_preorder=True,
+            status__in=COMMITTED_STATUSES,
+            preorder_taken_kg__lt=F("quantity_kg"),
+        )
+        .order_by("accepted_at", "order_id")
+    )
+
+
+def enter_stock(crop_id, stock_kg):
+    """Set a Crop's stock as the Farmer enters it, then take its accepted
+    Preorders from it first (ticket 26). Call inside a transaction.
+
+    Each Preorder takes at most its own quantity, so entering or editing stock
+    again never takes it twice. If the harvest is smaller than the Preorders,
+    stock goes to zero and the Farmer and Staff are alerted to settle the
+    shortfall by hand. Returns the locked Crop.
+    """
+    waiting = waiting_preorders(crop_id)
+    crop = Crop.objects.select_for_update().get(pk=crop_id)
+    crop.available_stock_kg = stock_kg
+    short = []
+    if is_harvested(crop):
+        for terms in waiting:
+            taken = min(
+                terms.quantity_kg - terms.preorder_taken_kg, crop.available_stock_kg
+            )
+            if taken > 0:
+                crop.available_stock_kg -= taken
+                terms.preorder_taken_kg += taken
+                terms.stock_held = True
+                terms.save(update_fields=["preorder_taken_kg", "stock_held"])
+            if terms.preorder_taken_kg < terms.quantity_kg:
+                short.append(terms)
+    crop.save(update_fields=["available_stock_kg"])
+    if short:
+        alert_preorder_shortfall(short)
+    return crop
+
+
+def alert_preorder_shortfall(short):
+    """Tell the Farmer, and email Staff, which Preorders the harvest can't cover."""
+    lines = [
+        f"- Order #{terms.order_id}: {terms.quantity_kg - terms.preorder_taken_kg} "
+        f"kg short of {terms.quantity_kg} kg"
+        for terms in short
+    ]
+    first = short[0]
+    title = f"Harvest of {crop_label(first)} is short of its Preorders"
+    body = (
+        "The stock you entered does not cover your accepted Preorders:\n"
+        + "\n".join(lines)
+        + "\nFarm to Home Staff will contact you to settle the shortfall."
+    )
+    notify(
+        first.farmer,
+        Kind.PREORDER_SHORT,
+        title,
+        body,
+        {"crop_id": first.crop_id, "order_ids": [t.order_id for t in short]},
+    )
+    recipients = getattr(settings, "STAFF_ALERT_EMAILS", [])
+    if not recipients:
+        return
+    staff_body = (
+        f"Crop #{first.crop_id} ({crop_label(first)}) was harvested short of its "
+        "accepted Preorders. Its stock is now zero.\n\n"
+        + "\n".join(lines)
+        + "\n\nSettle the shortfall with the Farmer and Buyers by hand."
+    )
+
+    def send():
+        try:
+            send_mail(title, staff_body, settings.DEFAULT_FROM_EMAIL, recipients)
+        except Exception:
+            logger.exception("Could not email Staff about a Preorder shortfall")
+
+    transaction.on_commit(send)
 
 
 def fulfilment_for(listing, delivery_choice):
@@ -366,6 +473,9 @@ def accept(farmer, order_id, pickup_date):
         raise OrderFlowError("Only a proposed Order can be accepted.")
     if terms.is_preorder:
         commit_preorder(terms, pickup_date)
+        # Proposed before the harvest but accepted after it: take its stock now.
+        if is_harvested(Crop.objects.get(pk=terms.crop_id)):
+            hold_stock(terms)
     else:
         hold_stock(terms)
     fix_delivery_fee(terms)
@@ -378,6 +488,7 @@ def accept(farmer, order_id, pickup_date):
             "pickup_date",
             "accepted_at",
             "stock_held",
+            "preorder_taken_kg",
             "delivery_fee",
         ]
     )
