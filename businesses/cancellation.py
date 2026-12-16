@@ -19,17 +19,22 @@ Payouts, and whoever already carried the Order earns nothing for it.
 """
 
 from django.db import transaction
-from django.utils import timezone
 
-from movers.models import Delivery
-from movers.trip_progress import leave_trip
+from movers.releases import active_delivery
+from movers.trip_progress import mark_released
 from payments.models import Payment
 from shared.notifications import Kind
 
 from .models import BuyerStrike, OrderStatusChange, OrderTerms
 from .order_audit import BY_STAFF, audit_order_ended
-from .order_flow import OrderFlowError, _notify, crop_label, locked_terms, record
-from .order_flow import release_stock as return_stock
+from .order_flow import (
+    OrderFlowError,
+    crop_label,
+    locked_terms,
+    notify_order,
+    record,
+    release_stock,
+)
 from .strikes import strike_buyer
 
 Status = OrderTerms.Status
@@ -73,17 +78,10 @@ def flag_cleared_payments(order_id):
 
 def release_delivery(terms):
     """Free the Mover's Delivery; returns the Mover's user, or None."""
-    delivery = (
-        Delivery.objects.select_for_update(of=("self",))
-        .select_related("mover__user")
-        .filter(order_id=terms.order_id, released_at__isnull=True)
-        .first()
-    )
+    delivery = active_delivery(terms.order_id)
     if delivery is None:
         return None
-    leave_trip(delivery)
-    delivery.released_at = timezone.now()
-    delivery.save(update_fields=["released_at"])
+    mark_released(delivery)
     return delivery.mover.user
 
 
@@ -111,7 +109,7 @@ def cancel(
     flag_cleared_payments(order_id)
     before = terms.status
     if before in BEFORE_PICKUP:
-        return_stock(terms)
+        release_stock(terms)
     mover_user = release_delivery(terms)
     record(terms, Status.CANCELLED, by, role, note)
     terms.save(update_fields=["status", "stock_held"])
@@ -136,11 +134,11 @@ def cancel(
     buyer_body = body + " Nothing was paid, so nothing is owed."
     if buyer_strike is not None:
         buyer_body += " Staff recorded a Strike against you for this cancellation."
-    _notify(terms.order.buyer, Kind.ORDER_CANCELLED, title, buyer_body, terms)
-    _notify(terms.farmer, Kind.ORDER_CANCELLED, title, body, terms)
+    notify_order(terms.order.buyer, Kind.ORDER_CANCELLED, title, buyer_body, terms)
+    notify_order(terms.farmer, Kind.ORDER_CANCELLED, title, body, terms)
     if mover_user is not None:
         mover_body = body + " You no longer carry it."
         if before not in BEFORE_PICKUP:
             mover_body = body + " You no longer carry it, and no Delivery Fee is paid."
-        _notify(mover_user, Kind.ORDER_CANCELLED, title, mover_body, terms)
+        notify_order(mover_user, Kind.ORDER_CANCELLED, title, mover_body, terms)
     return terms, buyer_strike

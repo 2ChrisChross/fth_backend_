@@ -9,7 +9,12 @@ from unittest.mock import patch
 from django.core.cache import cache
 from django.test import SimpleTestCase, override_settings
 
-from shared.routing import RoutingError, parse_gps, road_distance_km
+from shared.routing import (
+    RoutingError,
+    RoutingUnavailable,
+    parse_gps,
+    road_distance_km,
+)
 
 FARM = "15.1450, 120.5887"
 BUSINESS = "14.5995, 120.9842"
@@ -55,11 +60,11 @@ class RoadDistanceTests(SimpleTestCase):
 
     def test_failures_are_clear_errors_never_a_distance(self):
         cases = {
-            "unavailable": urllib.error.URLError("down"),
-            "no route": fake_response({"routes": []}),
-            "garbage": fake_response({"error": "x"}),
+            "unavailable": (urllib.error.URLError("down"), RoutingUnavailable),
+            "no route": (fake_response({"routes": []}), RoutingError),
+            "garbage": (fake_response({"error": "x"}), RoutingError),
         }
-        for name, outcome in cases.items():
+        for name, (outcome, error) in cases.items():
             with (
                 self.subTest(name),
                 patch(
@@ -69,8 +74,10 @@ class RoadDistanceTests(SimpleTestCase):
                 ),
             ):
                 cache.clear()
-                with self.assertRaises(RoutingError):
+                with self.assertRaises(error) as raised:
                     road_distance_km(FARM, BUSINESS)
+                if error is RoutingError:
+                    self.assertNotIsInstance(raised.exception, RoutingUnavailable)
 
     def test_missing_or_bad_pins_are_rejected(self):
         for value in (None, "", "15.1", "abc, def", "95, 120", "15, 200"):
@@ -79,5 +86,5 @@ class RoadDistanceTests(SimpleTestCase):
 
     @override_settings(OPENROUTESERVICE_API_KEY="")
     def test_missing_key_is_reported(self):
-        with self.assertRaisesMessage(RoutingError, "not configured"):
+        with self.assertRaisesMessage(RoutingUnavailable, "not configured"):
             road_distance_km(FARM, BUSINESS)

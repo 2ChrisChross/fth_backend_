@@ -819,8 +819,9 @@ ADR 0004):
 OpenRouteService (driving-car, 10 s timeout) and returns km to 2 decimals. The
 result is cached for **7 days** per pair of pins in the shared cache. It never
 guesses: a missing key, an unreachable service, a bad or missing pin or no
-route raises `RoutingError`. The fee code turns "not configured" and
-"unavailable" into 503 and the rest into 400. Wherever a distance is shown,
+route raises `RoutingError`. A missing key or an unreachable service raises
+its subclass `RoutingUnavailable`, which the fee code turns into 503; the rest
+are 400. Wherever a distance is shown,
 `route_attribution` carries "© OpenStreetMap contributors", as the licence
 requires: on the Buyer's quote, the Buyer's and Farmer's Order, the Mover's
 Open and chosen Deliveries and v3 Trips. The portals show it beside the
@@ -955,8 +956,10 @@ Order's page (`payments.service.mark_sorted`, locked, audited
   Up) requests the Buyer's Payment. **Arrived needs a photo**
   ([businesses/arrival_photos.py](../businesses/arrival_photos.py), §8),
   viewable by the Buyer, the Farmer and whoever carried the Order through
-  short-lived links.
-  `arrive_with_photo()` copies the photo to its Delivery key, then runs the Arrived
+  short-lived links. Both Arrived views go through `arrived_refusal()`
+  (checks the token and that the Order is Picked Up, maps photo errors to
+  400/503), which calls
+  `arrive_with_photo()`. It copies the photo to its Delivery key, then runs the Arrived
   step of whoever carried it (Mover: `mark_arrived` and the Trip update in one
   transaction; Farmer: `mark_arrived`). If that step fails, the copy is
   deleted and the pending upload kept, so the token can be sent again; on
@@ -1078,7 +1081,9 @@ migrations keep the words `claim` and `unclaimed`.
   `chosen_at`, `released_at`, `trip`). The partial unique constraint
   `uq_one_active_delivery_per_order` (one row with `released_at IS NULL` per
   Order) makes sure only one Mover wins; the loser gets 409. Buyer and Farmer
-  get `delivery.chosen`.
+  get `delivery.chosen`. `Delivery.objects.active()` is the not-released
+  filter everywhere; `releases.active_delivery(order_id)` locks the Order's
+  active Delivery.
 - **v3 Trips** (`POST v3/trips/`, `TripsV3View`): the Mover's own chosen,
   unreleased, Accepted Deliveries that are on no Trip yet, from any Farms to any
   Buyers, on one Carrier, within the Vehicle's **weight cap only** (Orders
@@ -1091,7 +1096,10 @@ migrations keep the words `claim` and `unclaimed`.
   `advance_trip` locks the Trip and sets it **In transit** at the first
   pickup and **Completed** once every Delivery still on it is Arrived or
   Completed, which frees the Carrier. `leave_trip` takes a Delivery off its
-  Trip (release, cancellation); a Planned Trip left empty is **removed**:
+  Trip, and `mark_released` (leave the Trip, set `released_at`) is the one
+  way a Delivery is released, by a Mover, a no-show or a cancellation. Trip
+  status numbers (`TRIP_PLANNED`, `TRIP_IN_TRANSIT`, `TRIP_COMPLETED`) live
+  in `movers/models.py`. A Planned Trip left empty is **removed**:
   soft-deleted with `DELIVERY_TRIPS.deleted_at` (ticket 31), so its Carrier
   and planner stay on record. A removed Trip is left out of `GET trips/` and
   no longer holds its Driver or Vehicle.
@@ -1257,7 +1265,7 @@ a Notifications view, an unread badge that refreshes every minute, and
 click-through to the related view (`data-routes`; a full kind such as
 `delivery.assigned` wins over its prefix `delivery`). The v3 `order.*`,
 `delivery.chosen/released/unchosen` kinds carry
-`{"order_id": n, "version": 3}` in `data`. Order and Delivery notifications open
+`{"order_id": n, "version": 3}` in `data` (`order_flow.notify_order`). Order and Delivery notifications open
 Orders (Buyer and Farmer) or My deliveries (Mover; v1 `delivery.assigned` and
 `order.placed` open Deliveries). `payout_number.*` notifications open Profile;
 `payout.*` open Home (Farmer) or Profile (Mover).

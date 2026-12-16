@@ -527,9 +527,9 @@ class RateCardAndDeliveryFeeTests(OrderFlowTestBase):
         )
 
     def test_routing_failures_are_reported_not_guessed(self):
-        from shared.routing import RoutingError
+        from shared.routing import RoutingError, RoutingUnavailable
 
-        self.road_distance.side_effect = RoutingError(
+        self.road_distance.side_effect = RoutingUnavailable(
             "Road distance is unavailable right now."
         )
         self.assertEqual(self.quote(quantity_kg="10").status_code, 503)

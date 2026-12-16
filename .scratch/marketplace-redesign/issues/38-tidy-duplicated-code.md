@@ -13,8 +13,16 @@
 
 **Status:** ready-for-agent
 
-- [ ] Each item is either fixed or marked here as not worth doing.
-- [ ] Behaviour is unchanged, and the full test suite passes.
+- [x] Each item is either fixed or marked here as not worth doing.
+- [x] Behaviour is unchanged, and the full test suite passes.
 
 ## Comments
 - 2026-12-17 (user): Approved: fix what's still worth fixing after 41 and 47. Mark anything that no longer applies as not worth doing.
+- 2026-12-17 (implementer, branch `ticket-38`): All seven still applied after 39-47; all fixed, no behaviour change, 507 tests pass. Details in CHANGES.md "Ticket 38".
+  - Arrived views: shared `arrival_photos.arrived_refusal` (the views keep their lookup, `arrive(key)` and success body).
+  - Releasing: `trip_progress.mark_released`, used by `releases._release` and `cancellation.release_delivery` (which now uses `releases.active_delivery`).
+  - Not-released query: `Delivery.objects.active()` in order_flow, open_deliveries, releases, trips_v3 and trip_progress. Not done in `completion.who_carried` (ticket 44 is rewriting completion): switch it after 44 merges.
+  - Trip status numbers in `movers/models.py`; `money()` only in `order_flow`. `shared.notifications.TRIP_MESSAGES` still keys on 1/2/3 (shared doesn't import movers at module level): not worth doing.
+  - Delivery Fee errors: `routing.RoutingUnavailable`, checked by type.
+  - `BUYER_PICKUP` is the Fulfilment value; the unchosen answers are `order_flow.CANCEL`/`UNCHOSEN_CHOICES`.
+  - `release_stock` imported by its name; `_notify` is public as `notify_order`. `_notify` stays as an alias so `completion.py` and tickets 37/44 merge cleanly. Follow-up after 37 and 44: switch them to `notify_order` and drop the alias.

@@ -1440,6 +1440,26 @@ Six tests for rules that had none. All pass on the existing code; no app code ch
 - `dashboard/test_marketplace_order_pages.py`, `movers/test_releases.py`: Refund/OwedAmount assertions removed; the permission test tries `payment_sorted`.
 - `payments/test_payment_window.py` (ticket 43, after the merge): money clearing after Close as Unpaid expects outcome `flagged`.
 
+## Ticket 38: Tidy the duplicated code
+
+**Behaviour:** none changed (refactor). Each review item, on the code after tickets 39-47:
+- **Arrived views** (still near-copies): `businesses.arrival_photos.arrived_refusal(user, order_id, status, data, mark_arrived)` checks the token and that the Order is Picked Up, runs `arrive_with_photo` and turns photo errors into 400/503; it returns a refusal or `None`. `FarmerOrderV3ArrivedView` and `DeliveryArrivedView` keep only their own lookup, `arrive(key)` and success body; an `OrderFlowError` is still answered by the view (`flow_error_response` lives in `orders_v3`, which imports `arrival_photos`).
+- **Releasing a Delivery** (still twice): `movers.trip_progress.mark_released(delivery)` (leave the Trip, set `released_at`, save), used by `releases._release` and `cancellation.release_delivery`. Cancellation now finds the Delivery with `releases.active_delivery`, which selects `mover__user` (its callers read `delivery.mover.user`).
+- **Not-released query** (now about a dozen places): `Delivery.objects.active()` (`DeliveryQuerySet`, no migration) in `order_flow.mover_data`, `open_deliveries` (3), `releases` (2), `trips_v3` (3) and `trip_progress.advance_trip`. Left: `completion.who_carried` (ticket 44 is rewriting completion), `trips_v3.carried_by` (an OrderTerms lookup across the relation) and the dashboard's in-memory filter on prefetched rows.
+- **Trip status numbers**: `TRIP_PLANNED`, `TRIP_IN_TRANSIT`, `TRIP_COMPLETED` in `movers/models.py` (beside `TRIP_IN_PROGRESS`, now built from them); `operations.py` and `trip_progress.py` import them as `PLANNED`/`IN_TRANSIT`/`COMPLETED`. `shared.notifications.TRIP_MESSAGES` still keys on 1/2/3: `shared` imports no `movers` code at module level.
+- **Money rounding**: `payments/my_payouts.py` imports `businesses.order_flow.money`, which now takes an int too (`Decimal(value)`).
+- **Delivery Fee errors**: `shared.routing.RoutingUnavailable(RoutingError)` for a missing key or unreachable service; `delivery_fees.distance_for` checks `isinstance` for its 503 instead of searching the message.
+- **`BUYER_PICKUP`**: `order_flow.BUYER_PICKUP = OrderTerms.Fulfilment.BUYER_PICKUP.value`. `movers/releases.py`'s own `CANCEL, BUYER_PICKUP` strings and the serializer's literal `("cancel", "buyer_pickup")` are now `order_flow.CANCEL` and `UNCHOSEN_CHOICES`. `farmers/orders_v3.BUYER_PICKUP` was already an alias of the Fulfilment value: kept.
+- **Imports**: cancellation imports `release_stock` by its name. `order_flow._notify` is now `notify_order`, used by `order_flow`, `cancellation`, `lapses`, `payment_window` and `movers/releases`. `_notify = notify_order` stays as an alias for `completion.py` and in-flight tickets 37 and 44; drop it, and switch `completion.py`, once those merge.
+
+**Migrations:** none (`makemigrations --check` clean; the custom manager isn't serialised).
+
+**Files:** `businesses/arrival_photos.py`, `businesses/cancellation.py`, `businesses/delivery_fees.py`, `businesses/lapses.py`, `businesses/order_flow.py`, `businesses/orders_v3.py`, `businesses/payment_window.py`, `farmers/orders_v3.py`, `movers/models.py`, `movers/open_deliveries.py`, `movers/operations.py`, `movers/releases.py`, `movers/trip_progress.py`, `movers/trips_v3.py`, `payments/my_payouts.py`, `shared/routing.py`. Docs: docs/ARCHITECTURE.md (road distance, arrival photos, §11 Deliveries and Trips, notifications), docs/CHANGELOG.md.
+
+**Tests:**
+- `shared/test_routing.py`: an unreachable service and a missing key raise `RoutingUnavailable`; no route or a garbage answer raise a plain `RoutingError`.
+- `businesses/test_orders_v3.py`: the routing-failure test's fake router raises `RoutingUnavailable` (what the real one raises) for the 503 case.
+
 ## Ticket 37: Every cancellation is audited and locks in order
 
 **Behaviour:**

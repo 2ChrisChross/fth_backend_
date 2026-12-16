@@ -35,9 +35,7 @@ ACTIVE_STATUSES = (
 
 
 def active_deliveries():
-    return Delivery.objects.filter(
-        order_id=OuterRef("order_id"), released_at__isnull=True
-    )
+    return Delivery.objects.active().filter(order_id=OuterRef("order_id"))
 
 
 def open_deliveries():
@@ -107,7 +105,7 @@ def choose(mover, user, order_id):
         or terms.fulfilment != OrderTerms.Fulfilment.MOVER
     ):
         raise OrderFlowError("This is not an Open Delivery.", status_code=404)
-    if Delivery.objects.filter(order_id=order_id, released_at__isnull=True).exists():
+    if Delivery.objects.active().filter(order_id=order_id).exists():
         raise OrderFlowError(TAKEN)
     try:
         with transaction.atomic():
@@ -129,11 +127,8 @@ def choose(mover, user, order_id):
 
 def deliveries_chosen_by(mover):
     return (
-        Delivery.objects.filter(
-            mover=mover,
-            released_at__isnull=True,
-            order__terms__status__in=ACTIVE_STATUSES,
-        )
+        Delivery.objects.active()
+        .filter(mover=mover, order__terms__status__in=ACTIVE_STATUSES)
         .select_related(
             "order__terms__listing__calendar__pickup_address",
             "order__terms__crop__farm__address",

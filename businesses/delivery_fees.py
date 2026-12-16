@@ -6,7 +6,12 @@ that fits the Order. A Buyer Pickup has no Delivery Fee.
 
 from decimal import ROUND_HALF_UP, Decimal
 
-from shared.routing import ATTRIBUTION, RoutingError, road_distance_km
+from shared.routing import (
+    ATTRIBUTION,
+    RoutingError,
+    RoutingUnavailable,
+    road_distance_km,
+)
 
 from .models import RateCardBand
 
@@ -77,10 +82,9 @@ def distance_for(listing, buyer):
     try:
         return road_distance_km(pickup_gps(listing), business_gps(buyer))
     except RoutingError as exc:
-        unavailable = "not configured" in str(exc) or "unavailable" in str(exc)
         raise DeliveryFeeError(
             f"Delivery Fee cannot be worked out: {exc}",
-            status_code=503 if unavailable else 400,
+            status_code=503 if isinstance(exc, RoutingUnavailable) else 400,
         ) from exc
 
 

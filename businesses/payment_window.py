@@ -30,11 +30,11 @@ from .order_flow import (
     PAYMENT_WINDOW,
     TERMS_RELATED,
     OrderFlowError,
-    _notify,
     awaiting_payment,
     awaiting_status,
     crop_label,
     locked_terms,
+    notify_order,
     payment_total,
     record,
 )
@@ -91,7 +91,7 @@ def remind_due_payments(now=None):
         terms.payment_reminded_at = now
         terms.save(update_fields=["payment_reminded_at"])
         pay_by = timezone.localtime(terms.payment_requested_at + PAYMENT_WINDOW)
-        _notify(
+        notify_order(
             terms.order.buyer,
             Kind.ORDER_PAYMENT_REMINDER,
             f"Pay for Order #{terms.order_id} by {pay_by:%Y-%m-%d %H:%M}",
@@ -118,7 +118,7 @@ def flag_overdue_payments(now=None):
         terms.payment_overdue_at = now
         terms.save(update_fields=["payment_overdue_at"])
         strike_buyer(terms, BuyerStrike.Reason.LATE_PAYMENT)
-        _notify(
+        notify_order(
             terms.order.buyer,
             Kind.ORDER_PAYMENT_OVERDUE,
             f"Payment for Order #{terms.order_id} is overdue",
@@ -207,7 +207,7 @@ def close_unpaid(order_id, staff_user, note="", request=None):
         f"The Buyer never paid for the {terms.quantity_kg} kg of "
         f"{crop_label(terms)}, so Farm to Home closed the Order as Unpaid."
     )
-    _notify(
+    notify_order(
         terms.order.buyer,
         Kind.ORDER_UNPAID,
         title,
@@ -219,5 +219,7 @@ def close_unpaid(order_id, staff_user, note="", request=None):
     if carried_by is not None and carried_by.pk != terms.farmer_id:
         recipients.append(carried_by)
     for user in recipients:
-        _notify(user, Kind.ORDER_UNPAID, title, body + " No Payout is made.", terms)
+        notify_order(
+            user, Kind.ORDER_UNPAID, title, body + " No Payout is made.", terms
+        )
     return terms

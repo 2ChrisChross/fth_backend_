@@ -59,6 +59,40 @@ cancelling locked Deliveries and Trips before Payments.
 `businesses/orders_v3.py`, `businesses/cancellation.py`,
 `businesses/payment_window.py`, `businesses/lapses.py`, `movers/releases.py`,
 `payments/service.py`, `businesses/test_order_endings_audited.py` (new).
+### 2026-12-17 — Tidy duplicated code (ticket 38)
+**What:** Refactor only; behaviour unchanged.
+- One "Arrived" handler for Movers and Farmers:
+  `businesses.arrival_photos.arrived_refusal`.
+- One way to release a Delivery: `movers.trip_progress.mark_released`
+  (cancellation and `movers/releases.py`); cancellation finds the Delivery
+  with `releases.active_delivery`.
+- `Delivery.objects.active()` replaces the repeated `released_at__isnull=True`
+  filter (`completion.who_carried` keeps its own until ticket 44 lands).
+- Trip status numbers are defined once in `movers/models.py`
+  (`TRIP_PLANNED`, `TRIP_IN_TRANSIT`, `TRIP_COMPLETED`); `money()` once in
+  `businesses/order_flow.py` (`payments/my_payouts.py` imports it).
+- `shared.routing.RoutingUnavailable` (a `RoutingError`) marks a missing key
+  or an unreachable service; the Delivery Fee code checks the type, not the
+  message, for its 503.
+- `order_flow.BUYER_PICKUP` is the Fulfilment value; the unchosen answers are
+  `order_flow.CANCEL` / `UNCHOSEN_CHOICES`, used by `movers/releases.py` and
+  the Buyer's unchosen-choice serializer.
+- `order_flow._notify` is public as `notify_order`; `_notify` stays as an
+  alias for `completion.py` and in-flight tickets 37 and 44. Cancellation
+  imports `release_stock` under its own name.
+**Why:** Review findings from 2026-12-16 (duplicated code, string matching on
+error messages, private helpers imported across modules).
+**Migrations:** none
+**API impact:** none
+**Config/ops:** none
+**Files:** `businesses/arrival_photos.py`, `businesses/cancellation.py`,
+`businesses/delivery_fees.py`, `businesses/lapses.py`,
+`businesses/order_flow.py`, `businesses/orders_v3.py`,
+`businesses/payment_window.py`, `farmers/orders_v3.py`, `movers/models.py`,
+`movers/open_deliveries.py`, `movers/operations.py`, `movers/releases.py`,
+`movers/trip_progress.py`, `movers/trips_v3.py`, `payments/my_payouts.py`,
+`shared/routing.py`; tests `shared/test_routing.py`,
+`businesses/test_orders_v3.py`.
 
 ### 2026-12-17 — Remove refunds and amounts owed (ticket 47)
 **What:**

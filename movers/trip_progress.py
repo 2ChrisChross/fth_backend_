@@ -12,9 +12,11 @@ from django.utils import timezone
 
 from businesses.models import OrderTerms
 
+from .models import TRIP_COMPLETED as COMPLETED
+from .models import TRIP_IN_TRANSIT as IN_TRANSIT
+from .models import TRIP_PLANNED as PLANNED
 from .models import DeliveryTrip, TripManifest
 
-PLANNED, IN_TRANSIT, COMPLETED = 1, 2, 3
 DONE = (OrderTerms.Status.ARRIVED, OrderTerms.Status.COMPLETED)
 
 
@@ -22,9 +24,7 @@ def advance_trip(trip_id):
     """In transit at the first pickup; Completed when everything arrived."""
     trip = DeliveryTrip.objects.select_for_update().get(pk=trip_id)
     statuses = list(
-        trip.deliveries.filter(released_at__isnull=True).values_list(
-            "order__terms__status", flat=True
-        )
+        trip.deliveries.active().values_list("order__terms__status", flat=True)
     )
     if not statuses:
         if trip.trip_status == PLANNED:
@@ -48,3 +48,11 @@ def leave_trip(delivery):
     delivery.trip = None
     delivery.save(update_fields=["trip"])
     advance_trip(trip_id)
+
+
+def mark_released(delivery):
+    """Release a not-yet-picked-up Delivery: it leaves its Trip, and its Order
+    is free for another Mover (or none, once cancelled)."""
+    leave_trip(delivery)
+    delivery.released_at = timezone.now()
+    delivery.save(update_fields=["released_at"])

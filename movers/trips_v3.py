@@ -16,15 +16,13 @@ from rest_framework import serializers
 from rest_framework.response import Response
 
 from businesses.arrival_photos import (
-    ArrivedInput,
-    arrive_with_photo,
+    arrived_refusal,
     photo_slot_response,
     photo_url_response,
 )
 from businesses.models import OrderStatusChange, OrderTerms
 from businesses.order_flow import OrderFlowError, mark_arrived, mark_picked_up
 from businesses.orders_v3 import flow_error_response
-from farmers import r2
 from shared.throttles import ArrivalPhotoThrottle
 
 from .models import Delivery, DeliveryTrip, TripManifest
@@ -60,11 +58,11 @@ class TripsV3View(MoverView):
             except CarrierBusy as busy:
                 return Response({"detail": str(busy)}, status=409)
             deliveries = list(
-                Delivery.objects.select_for_update(of=("self",))
+                Delivery.objects.active()
+                .select_for_update(of=("self",))
                 .filter(
                     mover=company,
                     order_id__in=data["order_ids"],
-                    released_at__isnull=True,
                     trip__isnull=True,
                     order__terms__status=OrderTerms.Status.ACCEPTED,
                 )
@@ -121,9 +119,8 @@ def carried_by(company):
 def trip_under_lock(company, order_id):
     """The Delivery's Trip, read after the Order is locked."""
     trip_id = (
-        Delivery.objects.filter(
-            order_id=order_id, mover=company, released_at__isnull=True
-        )
+        Delivery.objects.active()
+        .filter(order_id=order_id, mover=company)
         .values_list("trip_id", flat=True)
         .first()
     )
@@ -167,12 +164,6 @@ class DeliveryArrivedView(MoverView):
     def post(self, request, order_id):
         company = company_for(request.user)
         delivery = my_delivery(company, order_id)
-        serializer = ArrivedInput(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        if delivery.order.terms.status != OrderTerms.Status.PICKED_UP:
-            return Response(
-                {"detail": "Only a Picked Up Order can be marked Arrived."}, status=409
-            )
 
         def arrive(key):
             with transaction.atomic():
@@ -180,25 +171,26 @@ class DeliveryArrivedView(MoverView):
                 advance_trip(trip_under_lock(company, order_id))
 
         try:
-            arrive_with_photo(
-                request.user, order_id, serializer.validated_data["photo"], arrive
+            refusal = arrived_refusal(
+                request.user,
+                order_id,
+                delivery.order.terms.status,
+                request.data,
+                arrive,
             )
-        except r2.UploadError as error:
-            return Response({"photo": [str(error)]}, status=400)
-        except r2.R2NotConfigured:
-            return Response({"detail": "Photo storage is unavailable."}, status=503)
         except OrderFlowError as error:
             return flow_error_response(error)
+        if refusal is not None:
+            return refusal
         return Response(chosen_delivery_data(my_delivery(company, order_id)))
 
 
 class DeliveryPhotoView(MoverView):
     def get(self, request, order_id):
         delivery = get_object_or_404(
-            Delivery.objects.select_related("order__terms"),
+            Delivery.objects.active().select_related("order__terms"),
             mover=company_for(request.user),
             order_id=order_id,
-            released_at__isnull=True,
         )
         return photo_url_response(delivery.order.terms)
 

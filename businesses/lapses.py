@@ -22,9 +22,9 @@ from .models import BuyerStrike, OrderStatusChange, OrderTerms
 from .order_audit import BY_SYSTEM, audit_order_ended
 from .order_flow import (
     OrderFlowError,
-    _notify,
     crop_label,
     locked_terms,
+    notify_order,
     record,
     release_stock,
 )
@@ -81,7 +81,7 @@ def _lapse(terms):
     )
     title = f"Order #{terms.order_id} lapsed"
     what = f"{terms.quantity_kg} kg of {crop_label(terms)}"
-    _notify(
+    notify_order(
         terms.order.buyer,
         Kind.ORDER_LAPSED,
         title,
@@ -90,7 +90,7 @@ def _lapse(terms):
         "nothing is owed.",
         terms,
     )
-    _notify(
+    notify_order(
         terms.farmer,
         Kind.ORDER_LAPSED,
         title,
