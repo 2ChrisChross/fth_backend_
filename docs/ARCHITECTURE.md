@@ -883,7 +883,11 @@ v1/v2 deliveries and Trips), [movers/open_deliveries.py](../movers/open_deliveri
 the Mover Manager's `Mover` (table `MOVERS`).
 
 - **Vehicles:** CRUD with soft delete. A vehicle cannot be edited or deleted
-  while it has a planned or in-transit trip.
+  while it has a planned or in-transit trip. Each has a weight cap
+  (`max_weight_capacity_kg`) and a volume cap (`max_volume_capacity_m3`).
+  **Only the weight cap is enforced** (ticket 33): Trips refuse Orders that
+  pass it. The volume cap is information only, because produce and Orders
+  carry no volume.
 - **Drivers** (`DRIVERS`, ticket 08): records the Mover Manager keeps (name,
   phone, licence number stored upper-case and unique among the Mover's current
   Drivers, optional expiry). They are not Accounts. Soft delete, refused while
@@ -1527,8 +1531,10 @@ changelog) when it is fixed.
 12. **Deprecated names still served:** the `/api/logistics/` prefix and the
     `business_name` key in Mover responses. Remove them once the mobile app
     uses `/api/movers/` and `mover_name`.
-13. **Trips check weight only.** v1 and v3 Trips ignore the Vehicle's volume
-    cap; v3 Orders carry no volume.
+13. **Trips check weight only (decided, ticket 33).** v1 and v3 Trips ignore
+    the Vehicle's volume cap, which is information only; Orders carry no
+    volume. Revisit (give each Crop a volume per kg) if Movers report full
+    vehicles below their weight cap.
 14. **Day boundaries are UTC.** `TIME_ZONE` is UTC, so the Pickup Date checks,
     the late-release Strike cut-off and the Pickup Date offer start each day
     at 08:00 Philippine time.

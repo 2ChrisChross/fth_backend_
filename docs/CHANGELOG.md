@@ -27,6 +27,19 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-17 — Trips check the Vehicle's weight cap only (ticket 33)
+**What:** decision recorded, no code change. A Trip is held to the Vehicle's
+weight cap only; `max_volume_capacity_m3` is information only, because Orders
+carry no volume. Ticket 21 no longer asks for a volume check.
+**Why:** the 2026-12-16 review found ticket 21 asked for both caps while only
+weight was built. Revisit if Movers report full vehicles below their weight
+cap.
+**Migrations:** none
+**API impact:** none; the Vehicle field tables in API_GUIDE.md now say the
+volume cap is not enforced.
+**Config/ops:** none
+**Files:** docs/ARCHITECTURE.md, API_GUIDE.md, GLOSSARY.md
+
 ### 2026-12-17 — Preorders take their stock at harvest (ticket 26)
 **What:** when the Farmer enters or edits a Crop's stock, its accepted
 Preorders are taken from that stock first, so ordinary Orders can only buy

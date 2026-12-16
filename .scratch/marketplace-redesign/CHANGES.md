@@ -1049,3 +1049,13 @@ Six tests for rules that had none. All pass on the existing code; no app code ch
 **Tests** (`movers/test_trips_v3.py`; `FakeStorage` now records deletions and can run a hook after a copy):
 - `test_a_failed_arrived_deletes_the_copied_photo` and `test_a_failed_farmer_arrived_deletes_the_copied_photo`: another request marks the Order Arrived while the photo is copied; the response is 409, the copy is deleted, the pending upload is not, and the Order has no photo key.
 - `test_a_successful_arrived_keeps_the_photo` and `test_a_successful_farmer_arrived_keeps_the_photo`: the Order points at the one copy, which is not deleted; only the pending upload is.
+
+## Ticket 33: Trips and the Vehicle's volume cap
+
+**Behaviour:** none changed. Decided (b): Trips (v1 and v3) check the Vehicle's weight cap only, as they already did. A Vehicle's `max_volume_capacity_m3` is still required and validated on registration and `vehicles/`, but it is information only; Orders carry no volume. Ticket 21 now asks for the weight cap only.
+
+**Migrations:** none.
+
+**Files:** `.scratch/marketplace-redesign/issues/21-trips.md`; docs/ARCHITECTURE.md (§11 Vehicles, §20 item 13), API_GUIDE.md (registration and `vehicles/` field tables, known-behaviour list), GLOSSARY.md (Vehicle), docs/CHANGELOG.md.
+
+**Tests:** none added; behaviour is unchanged. `movers/test_trips_v3.py` `test_trip_checks_weight_ownership_and_carrier` still covers the weight cap.
