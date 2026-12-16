@@ -1,7 +1,8 @@
 """Open Deliveries (ticket 20).
 
-A Paid v3 Order that neither the Buyer (Buyer Pickup) nor the Farmer carries
-is an Open Delivery. Movers see where and when, without full addresses, and
+An Accepted v3 Order that neither the Buyer (Buyer Pickup) nor the Farmer
+carries is an Open Delivery at once: the Buyer pays only once it has arrived
+(ticket 40, ADR 0005). Movers see where and when, without full addresses, and
 choose one; it then belongs to that Mover alone. The v1/v2 flow, where the
 Buyer picks a delivery company, is unchanged.
 """
@@ -24,7 +25,7 @@ from .operations import MoverView, address_data, company_for
 TAKEN = "Another Mover has already chosen this Delivery."
 # Statuses in which a chosen Delivery is still the Mover's to carry.
 ACTIVE_STATUSES = (
-    OrderTerms.Status.PAID,
+    OrderTerms.Status.ACCEPTED,
     OrderTerms.Status.PICKED_UP,
     OrderTerms.Status.ARRIVED,
 )
@@ -39,7 +40,7 @@ def active_deliveries():
 def open_deliveries():
     return (
         OrderTerms.objects.filter(
-            status=OrderTerms.Status.PAID,
+            status=OrderTerms.Status.ACCEPTED,
             fulfilment=OrderTerms.Fulfilment.MOVER,
             order__deleted_at__isnull=True,
         )
@@ -99,7 +100,7 @@ def choose(mover, user, order_id):
     open (any more)."""
     terms = locked_terms(order_id)
     if (
-        terms.status != OrderTerms.Status.PAID
+        terms.status != OrderTerms.Status.ACCEPTED
         or terms.fulfilment != OrderTerms.Fulfilment.MOVER
     ):
         raise OrderFlowError("This is not an Open Delivery.", status_code=404)

@@ -15,7 +15,7 @@ from django.utils import timezone
 
 from businesses.cancellation import Requester, cancel
 from businesses.models import OrderTerms
-from businesses.order_flow import enter_stock, mark_paid
+from businesses.order_flow import enter_stock
 from businesses.test_orders_v3 import RUN_DATABASE_TESTS, OrderFlowTestBase
 from farmers.models import Crop, CropCalendar, CropType, Farm, MarketplaceListing
 from shared.models import Address, Notification, Order, User
@@ -137,7 +137,6 @@ class PreorderStockTests(OrderFlowTestBase):
     def test_a_cancelled_preorder_returns_its_stock_to_the_crop(self):
         order_id = self.accepted_preorder("50.00")
         self.enter_stock("100.00")
-        mark_paid(order_id, "test-payment")
         cancel(order_id, Requester.FARMER, "Hail damage")
         self.assertEqual(self.harvested_stock(), Decimal("100.00"))
 

@@ -7,6 +7,28 @@ Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`
 unless an entry names another. Mover apps use `/api/movers/` (see
 "The Mover API is `/api/movers/`" below).
 
+## Delivered Orders are paid on arrival (2026-12-17, ticket 40)
+
+The Buyer no longer pays before pickup. For an Order you deliver yourself
+(`fulfilment: "farmer_delivers"`), `POST v3/orders/<id>/picked-up/` now takes
+an **Accepted** Order (`409` `"Only an Accepted Order can be marked Picked
+Up."` otherwise): show "Picked up" on Accepted Orders you deliver. `POST
+v3/orders/<id>/arrived/` sets `payment_requested_at` and asks the Buyer to
+pay; the Order turns `completed` by itself once the Buyer's Payment clears,
+and then your produce Payout and, as you carried it, the Delivery Fee Payout
+go out. Show "Waiting for the Buyer's Payment" on Arrived Orders. No Order
+becomes `paid` any more, `confirm_by` stays `null`, an Accepted Order no
+longer lapses, and `order.paid` is no longer sent.
+
+**Mover apps** (`/api/movers/`): Open Deliveries are Accepted Orders, and
+chosen Deliveries have `status: "accepted"` (not `"paid"`) until picked up.
+`v3/trips/`, `v3/deliveries/<id>/picked-up/` and `release/` take Accepted
+Deliveries (the Trip error now reads `"Each order must be a Delivery you
+chose that is not picked up or on a Trip yet."`). After Arrived, the Buyer is
+asked to pay; the Delivery Fee Payout follows their Payment. A Buyer may
+withdraw an Accepted Order you chose: it leaves your list and Trip, and you
+get `order.withdrawn`.
+
 ## A Buyer Pickup is paid at pickup (2026-12-17, ticket 39)
 
 `POST v3/orders/<id>/picked-up/` on a Buyer Pickup (`fulfilment:

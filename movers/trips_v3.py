@@ -2,7 +2,8 @@
 
 A Mover Manager puts chosen Deliveries (from any Farms, for any Buyers) on a
 Trip with one Carrier, within the Vehicle's weight cap. Each Delivery then
-moves Paid -> Picked Up -> Arrived on its own; Arrived needs a photo. The Trip
+moves Accepted -> Picked Up -> Arrived on its own; Arrived needs a photo and
+requests the Buyer's Payment (ticket 40). The Trip
 is In transit from the first pickup and Completed once every Delivery on it
 has arrived, which frees its Driver and Vehicle.
 """
@@ -65,7 +66,7 @@ class TripsV3View(MoverView):
                     order_id__in=data["order_ids"],
                     released_at__isnull=True,
                     trip__isnull=True,
-                    order__terms__status=OrderTerms.Status.PAID,
+                    order__terms__status=OrderTerms.Status.ACCEPTED,
                 )
                 .select_related("order__terms")
             )
@@ -73,8 +74,8 @@ class TripsV3View(MoverView):
                 raise serializers.ValidationError(
                     {
                         "order_ids": [
-                            "Each order must be a Paid Delivery you chose that "
-                            "is not on a Trip yet."
+                            "Each order must be a Delivery you chose that is "
+                            "not picked up or on a Trip yet."
                         ]
                     }
                 )

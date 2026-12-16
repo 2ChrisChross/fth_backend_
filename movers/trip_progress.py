@@ -34,7 +34,7 @@ def advance_trip(trip_id):
         trip.trip_status = COMPLETED
     elif all(status in DONE for status in statuses):
         trip.trip_status = COMPLETED
-    elif any(status != OrderTerms.Status.PAID for status in statuses):
+    elif any(status != OrderTerms.Status.ACCEPTED for status in statuses):
         trip.trip_status = IN_TRANSIT
     trip.save(update_fields=["trip_status"])
 

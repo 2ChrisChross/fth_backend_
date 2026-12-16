@@ -1,4 +1,6 @@
-"""Ticket 19: Farmer Payouts. No test calls the real gateway."""
+"""Ticket 19: Farmer Payouts. No test calls the real gateway. Orders here
+are Buyer Pickups paid at pickup (ticket 39), so the Farmer's Payout is the
+only one."""
 
 import json
 import os
@@ -69,10 +71,21 @@ class FarmerPayoutTests(OrderFlowTestBase):
                 },
             )
 
+    def accepted_pickup(self):
+        order_id = self.propose(
+            quantity="10.00", price="35.00", delivery_choice="buyer_pickup"
+        ).data["order_id"]
+        self.assertEqual(self.accept(order_id).status_code, 200)
+        return order_id
+
     def paid_order(self, order_id=None):
+        """Collected and paid for: the Payment clears and the Order completes."""
         if order_id is None:
-            order_id = self.propose(quantity="10.00", price="35.00").data["order_id"]
-            self.assertEqual(self.accept(order_id).status_code, 200)
+            order_id = self.accepted_pickup()
+        picked_up = self.farmer_api.post(
+            f"/api/farmers/v3/orders/{order_id}/picked-up/"
+        )
+        self.assertEqual(picked_up.status_code, 200, picked_up.data)
         self.assertEqual(
             self.buyer_api.post(
                 f"/api/businesses/v3/orders/{order_id}/pay/"
@@ -159,7 +172,9 @@ class FarmerPayoutTests(OrderFlowTestBase):
         self.assertEqual(payout.status, "sent")
         self.assertEqual(self.sent[0][2], "+639171234567")
 
-    def test_a_preorder_payout_waits_for_ready_for_delivery(self):
+    def test_a_preorder_paid_first_waits_for_ready_for_delivery(self):
+        # Only an Order paid first waits; one paid on receipt doesn't
+        # (payments/test_pay_on_arrival.py). Ticket 41 removes the wait.
         self.give_number()
         today = timezone.localdate()
         crop = Crop.objects.create(farm=self.crop.farm, crop_type=self.crop.crop_type)
@@ -193,7 +208,7 @@ class FarmerPayoutTests(OrderFlowTestBase):
             format="json",
         )
         self.assertEqual(accepted.status_code, 200, accepted.data)
-        self.paid_order(order_id)
+        self.pay_first(order_id)
         payout = Payout.objects.get(order_id=order_id)
         self.assertEqual(payout.status, "waiting")
         process_payouts()
@@ -245,8 +260,7 @@ class FarmerPayoutTests(OrderFlowTestBase):
     def test_interrupted_and_unconfigured_sends_are_picked_up_later(self):
         self.give_number()
         with override_settings(XENDIT_SECRET_KEY=""):
-            order_id = self.propose(quantity="10.00", price="35.00").data["order_id"]
-            self.accept(order_id)
+            order_id = self.accepted_pickup()
         order_id = self.paid_order(order_id)
         payout = Payout.objects.get(order_id=order_id)
         # Simulate a crash after the attempt was recorded but before the

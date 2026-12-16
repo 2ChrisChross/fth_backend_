@@ -27,6 +27,58 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-17 — Delivered Orders are paid for on arrival (ticket 40)
+**What:** the rest of paying on receipt (ADR 0005), for Orders a Mover or the
+Farmer carries. No v3 Order is paid before pickup any more.
+- An Accepted Order a Mover carries is an **Open Delivery** at once; Movers
+  choose it, put it on a Trip, release it, and Staff record no-shows, all
+  while it is Accepted (these used to need Paid).
+- The Mover, or the Farmer who delivers, marks an **Accepted** Order Picked
+  Up with no Payment. **Arrived** (with the photo) sets
+  `payment_requested_at` and sends the Buyer `order.payment_requested` for
+  produce plus Delivery Fee, instead of `order.arrived`.
+- The Buyer can `pay/` a delivered Order only while it is Arrived and no
+  problem is reported. When the Payment clears it becomes **Completed**
+  exactly once (recorded by `system`), and the Farmer's Payout and the
+  Delivery Fee Payout to whoever carried it are scheduled once each, in that
+  transaction. A Preorder's Payout goes out at once too.
+- Paying is the confirmation of receipt: `confirm/` refuses an Order whose
+  Payment was requested, `confirm_by` stays `null`, and the deadlines command
+  no longer completes Arrived Orders or lapses Accepted ones. Staff
+  completing a reported problem on an unpaid Order send no Payouts.
+- Withdrawing an Accepted Order releases a Delivery a Mover chose (it leaves
+  its Trip, and the Mover gets `order.withdrawn`). Staff can cancel Accepted
+  Orders; with nothing paid, nothing is refunded or owed. The unchosen
+  Delivery choice is now cancel (still sent as `"refund"`) or Buyer Pickup
+  with no Delivery Fee, and moves no money.
+- Portals: the Buyer sees Pay (and Report a problem) on an Arrived Order and
+  no Pay on an Accepted one; the Farmer sees "Picked up" on an Accepted Order
+  they deliver; the Mover portal acts on Accepted Deliveries. Steps leave out
+  Paid unless an Order was paid first. Dashboard copy updated.
+- Left in place for ticket 41: the Paid status, `lapse_due_orders` (now
+  returns 0), the confirm endpoint and the 24-hour completion (both only for
+  Orders paid first), the Preorder Payout wait. Refunds and amounts owed stay
+  for tickets 45-47.
+**Why:** ADR 0005 / ticket 25: the Buyer pays once the produce reaches them.
+**Migrations:** none.
+**API impact:** Mover `open-deliveries/`, `choose/`, `v3/deliveries/`,
+`v3/trips/`, `picked-up/` and `release/` work on Accepted Orders (chosen
+Delivery `status` is `accepted`, not `paid`). Farmer `picked-up/` on a
+Farmer-delivered Order takes an Accepted Order. `arrived/` (Mover and Farmer)
+sets `payment_requested_at`. Buyer `pay/` takes an Arrived delivered Order
+(409 before; new messages), `confirm/` answers 409 for Orders paid on
+receipt, `withdraw/` frees a chosen Delivery. `order.paid`, `order.arrived`
+and `order.lapsed` are no longer sent. v1/v2 unchanged.
+**Config/ops:** none.
+**Files:** `businesses/order_flow.py`, `businesses/completion.py`,
+`businesses/cancellation.py`, `businesses/orders_v3.py`,
+`movers/open_deliveries.py`, `movers/trips_v3.py`, `movers/trip_progress.py`,
+`movers/releases.py`, `movers/models.py` (docstring),
+`dashboard/marketplace_order_views.py` and templates,
+`businesses/management/commands/process_order_deadlines.py`,
+`payments/payouts.py` (docstring), portal JS and templates,
+`payments/test_pay_on_arrival.py` and reworked tests.
+
 ### 2026-12-17 — A Buyer Pickup is paid for at pickup (ticket 39)
 **What:** the first slice of paying on receipt (ADR 0005), for Buyer Pickup
 Orders only. Delivered Orders still pay first until ticket 40.

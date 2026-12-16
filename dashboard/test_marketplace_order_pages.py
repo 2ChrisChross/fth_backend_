@@ -58,14 +58,16 @@ class MarketplaceOrderPagesTests(MoneyTestBase):
         page = self.page.get(detail(order_id))
         self.assertEqual(page.status_code, 200)
         self.assertContains(page, self.haul.mover_name)
-        self.assertContains(page, "Farmer Payout")
+        # Nothing is paid before arrival (ticket 40).
+        self.assertContains(page, "No Payments.")
+        self.assertContains(page, "No Payouts.")
         self.assertContains(page, "Record Mover no-show")
         self.assertContains(page, "Cancel order")
         self.assertNotContains(page, "Complete order")
         self.assertEqual(self.page.get(detail(999999)).status_code, 404)
 
     def test_actions_on_the_detail_page_come_back_to_it(self):
-        order_id = self.paid_order()
+        order_id = self.accepted_order()
         with self.captureOnCommitCallbacks(execute=True):
             response = self.page.post(
                 detail(order_id),
@@ -80,8 +82,7 @@ class MarketplaceOrderPagesTests(MoneyTestBase):
         self.assertEqual(self.terms(order_id).status, "cancelled")
         page = self.page.get(detail(order_id))
         self.assertContains(page, "Changed plans")
-        refund = Refund.objects.get(order_id=order_id)
-        self.assertContains(page, f"#{refund.pk}")
+        self.assertFalse(Refund.objects.filter(order_id=order_id).exists())
         self.assertContains(page, "No Staff action is open")
 
     def test_the_pages_need_the_manage_orders_permission(self):
@@ -95,7 +96,7 @@ class MarketplaceOrderPagesTests(MoneyTestBase):
         self.assertNotEqual(client.get(LIST).status_code, 200)
         self.assertNotEqual(client.get(detail(1)).status_code, 200)
         # Nor can they act on an Order from either page.
-        order_id = self.paid_order()
+        order_id = self.accepted_order()
         actions = (
             {"action": "cancel", "requested_by": "buyer", "note": "By phone"},
             {"action": "no_show", "note": "Never came"},
@@ -106,6 +107,6 @@ class MarketplaceOrderPagesTests(MoneyTestBase):
                 with self.subTest(page=page, action=data["action"]):
                     with self.captureOnCommitCallbacks(execute=True):
                         client.post(page, {"order_id": order_id, **data})
-        self.assertEqual(self.terms(order_id).status, "paid")
+        self.assertEqual(self.terms(order_id).status, "accepted")
         self.assertFalse(Refund.objects.filter(order_id=order_id).exists())
         self.assertEqual(self.refunds_sent, [])

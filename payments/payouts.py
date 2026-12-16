@@ -40,8 +40,8 @@ STALE_SENDING = timedelta(minutes=10)
 
 def schedule_farmer_payout(order_id):
     """Create the Farmer's Payout once the Buyer's Payment clears. Call inside
-    the transaction that made the Order Paid (or, for a Buyer Pickup paid at
-    pickup, Completed); sending happens after commit.
+    the transaction that completed the Order on that Payment (tickets 39-40);
+    sending happens after commit.
 
     A Preorder paid first waits for the Crop to be Ready for Delivery; one
     paid on receipt does not, as the Buyer already has the produce."""

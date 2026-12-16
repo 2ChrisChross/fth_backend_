@@ -8,7 +8,6 @@ from unittest.mock import patch
 from django.contrib.auth.hashers import make_password
 
 from businesses.models import OrderTerms
-from businesses.order_flow import mark_paid
 from businesses.test_orders_v3 import PASSWORD, OrderFlowTestBase
 from farmers import r2
 from farmers.models import MarketplaceListing
@@ -112,14 +111,16 @@ class TripsV3TestBase(OrderFlowTestBase):
         self.rival_api = self.login("movers", self.rival.user)
         self.storage = FakeStorage(self)
 
-    def paid_order(self, quantity="10.00", **propose):
-        order_id = self.propose(quantity=quantity, **propose).data["order_id"]
-        self.assertEqual(self.accept(order_id).status_code, 200)
-        mark_paid(order_id, "test-payment")
+    def accepted_order(self, quantity="10.00", days=3, **propose):
+        """An Accepted Order: nothing is paid until it arrives (ticket 40)."""
+        response = self.propose(quantity=quantity, **propose)
+        self.assertEqual(response.status_code, 201, response.data)
+        order_id = response.data["order_id"]
+        self.assertEqual(self.accept(order_id, days=days).status_code, 200)
         return order_id
 
     def chosen_order(self, quantity="10.00"):
-        order_id = self.paid_order(quantity)
+        order_id = self.accepted_order(quantity)
         response = self.haul_api.post(f"/api/movers/open-deliveries/{order_id}/choose/")
         self.assertEqual(response.status_code, 201, response.data)
         return order_id
@@ -190,8 +191,8 @@ class TripsV3Tests(TripsV3TestBase):
         heavy = self.chosen_order("20.00")
         light = self.chosen_order("10.00")
         self.assertEqual(self.plan([heavy, light]).status_code, 400)
-        # Orders the Mover didn't choose, or that aren't Paid, can't go on.
-        other = self.paid_order()
+        # Orders the Mover didn't choose can't go on.
+        other = self.accepted_order()
         self.assertEqual(self.plan([other]).status_code, 400)
         self.assertEqual(self.plan([heavy], api=self.rival_api).status_code, 404)
         self.assertEqual(self.plan([heavy]).status_code, 201)
@@ -226,8 +227,11 @@ class TripsV3Tests(TripsV3TestBase):
         self.assertTrue(terms.arrival_photo_key.startswith(f"deliveries/{first}/"))
         self.assertIsNotNone(terms.picked_up_at)
         self.assertIsNotNone(terms.arrived_at)
+        # Arrived asks the Buyer to pay (ticket 40).
         self.assertTrue(
-            Notification.objects.filter(user=self.buyer, kind="order.arrived").exists()
+            Notification.objects.filter(
+                user=self.buyer, kind="order.payment_requested"
+            ).exists()
         )
         # One Delivery is still out, so the Trip is still In transit.
         self.assertEqual(DeliveryTrip.objects.get(pk=trip_id).trip_status, 2)
@@ -311,7 +315,7 @@ class TripsV3Tests(TripsV3TestBase):
         MarketplaceListing.objects.filter(pk=self.listing.pk).update(
             farmer_delivers=True
         )
-        order_id = self.paid_order()
+        order_id = self.accepted_order()
         base = "/api/farmers/v3/orders"
         response = self.farmer_api.post(f"{base}/{order_id}/picked-up/")
         self.assertEqual(response.status_code, 200, response.data)
@@ -329,7 +333,7 @@ class TripsV3Tests(TripsV3TestBase):
         MarketplaceListing.objects.filter(pk=self.listing.pk).update(
             farmer_delivers=True
         )
-        order_id = self.paid_order()
+        order_id = self.accepted_order()
         self.farmer_api.post(f"/api/farmers/v3/orders/{order_id}/picked-up/")
         return order_id
 
@@ -369,4 +373,4 @@ class TripsV3Tests(TripsV3TestBase):
         order_id = self.chosen_order()
         response = self.farmer_api.post(f"/api/farmers/v3/orders/{order_id}/picked-up/")
         self.assertEqual(response.status_code, 404)
-        self.assertEqual(self.status(order_id), OrderTerms.Status.PAID)
+        self.assertEqual(self.status(order_id), OrderTerms.Status.ACCEPTED)

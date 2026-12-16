@@ -70,10 +70,10 @@ def buyer_order_data(terms):
     from payments.service import live_payment, payment_data
 
     data = terms_data(terms)
-    # On the Pickup Date of a Delivery no Mover chose, the Buyer may choose a
-    # refund or Buyer Pickup (ticket 23); this says the choice is open.
+    # On the Pickup Date of a Delivery no Mover chose, the Buyer may cancel
+    # or switch to Buyer Pickup (ticket 23); this says the choice is open.
     data["unchosen_choice_open"] = bool(
-        terms.status == OrderTerms.Status.PAID
+        terms.status == OrderTerms.Status.ACCEPTED
         and terms.fulfilment == OrderTerms.Fulfilment.MOVER
         and terms.unchosen_offered_at
         and data["mover"] is None
@@ -252,7 +252,8 @@ class UnchosenChoiceSerializer(serializers.Serializer):
 
 class OrderV3UnchosenChoiceView(BuyerView):
     """POST {choice}: no Mover chose the Delivery by its Pickup Date, so the
-    Buyer takes a full refund or collects it with the Delivery Fee refunded."""
+    Buyer cancels it ("refund") or collects it with no Delivery Fee. Nothing
+    has been paid yet (ticket 40), so neither moves money."""
 
     def post(self, request, order_id):
         from movers.releases import choose_after_unchosen

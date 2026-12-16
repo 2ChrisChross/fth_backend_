@@ -1242,3 +1242,34 @@ Six tests for rules that had none. All pass on the existing code; no app code ch
 - `businesses/test_completion.py`: the Buyer Pickup test now covers a Paid Buyer Pickup (switched from a Delivery) completing on `picked-up/`.
 - `movers/test_open_deliveries.py`: the Buyer Pickup in two tests is no longer paid first (it can't be).
 - `shared/test_orders_v3.js`: new test for the Buyer Pickup buttons, steps and next steps; the completed Buyer Pickup steps no longer show Paid.
+
+## Ticket 40: Delivered Orders are paid for on arrival
+
+**Behaviour:** the rest of paying on receipt (ADR 0005), for Orders a Mover or the Farmer carries. Reuses ticket 39's Payment request (`payment_requested_at`, `order.payment_requested`) and completion on payment. No v3 Order is paid before pickup any more.
+- **Accepting** asks for nothing; the Buyer's `order.accepted` says they pay once it has arrived. A Mover's Order is an **Open Delivery** at once: `open_deliveries()`, `choose()`, the chosen list, `v3/trips/`, Trip progress (`advance_trip`), `release/`, Staff no-shows and the unchosen alert/offer all use Accepted where they used Paid. `with_open_since` counts from acceptance.
+- **Picked Up:** `mark_picked_up()` takes an Accepted Order (Paid still allowed for the dead paid-first path).
+- **Arrived** (`mark_arrived()`, with the photo) sets `arrived_at` and `payment_requested_at` and sends the Buyer `order.payment_requested` for produce plus Delivery Fee (instead of `order.arrived`).
+- **`pay/`:** a delivered Order only while Arrived with no reported problem (409 `"A delivered Order is paid once it has arrived."` / `"You reported a problem with this Order; Staff will settle it before you pay."`). The 24-hour-after-acceptance check is gone (`payment_due_by`, `PAYMENT_WINDOW` removed).
+- **The Payment clears:** `mark_paid()` completes an Arrived delivered Order (or a Picked Up Buyer Pickup) once via `completion.complete()`, which schedules the Delivery Fee Payout to whoever carried it; `apply_charge_event` schedules the Farmer's Payout in the same transaction. `mark_paid()` no longer makes anything Paid: money for any other state is flagged `needs_refund`. A Preorder's Payout doesn't wait (status is Completed, not Paid).
+- **Paying is the confirmation:** `confirm()` refuses an Order with `payment_requested_at` (409 `"Paying for this Order confirms you received it."`), `terms_data` gives it no `confirm_by`, `complete_due_arrivals()` skips it, `lapse_due_orders()` returns 0. `complete(..., paid=False)` from `staff_complete` on an unpaid Order schedules no Delivery Fee Payout (ADR 0005: Payouts only from what the Buyer paid).
+- **Withdraw** releases a chosen Delivery (leaves its Trip) and tells the Mover (`order.withdrawn`), so no Delivery is left on a withdrawn Order. Ticket 42 adds the Strike rules.
+- **Cancellation:** Staff can cancel Accepted Orders (stock returned); with no Payment nothing is refunded or owed, and the Buyer is told "Nothing was paid, so nothing is owed." The unchosen choice is cancel (still `"refund"`) or Buyer Pickup with no Delivery Fee; neither moves money. Ticket 45/46 rework these.
+- **Portals:** `shared/orders_v3.js`: Pay and Report on an Arrived Order with `payment_requested_at` (Report only within 24 hours of arrival; neither once a problem is reported or the Payment succeeded); no Pay on Accepted; `payBy` removed; Farmer "Picked up" on an Accepted Order they deliver; steps show Paid only if the Order was paid first; new next-step texts. Mover portal acts on `accepted`. Buyer, Farmer, Mover and Staff dashboard copy updated (no "24 hours to pay", no refunds on unchosen).
+- **Left for ticket 41:** the Paid status, `lapse_due_orders`, `confirm/` and `complete_due_arrivals` (now only for Orders paid first, which nothing creates), the Preorder Payout wait, `collect_buyer_pickup`'s Paid path, `order.paid`/`order.arrived`/`order.lapsed` kinds.
+
+**Migrations:** none.
+
+**Files:**
+- `businesses/order_flow.py`: `accept` (text), `withdraw`, `check_payable`, `mark_paid`, `mark_picked_up`, `mark_arrived`, `lapse_due_orders`, `terms_data` (`confirm_by`), module docstring.
+- `businesses/completion.py`: `complete(paid=...)`, `confirm`, `staff_complete`, `complete_due_arrivals`, docstring.
+- `businesses/cancellation.py` (`CANCELLABLE`, stock, messages), `businesses/orders_v3.py` (`unchosen_choice_open`).
+- `movers/open_deliveries.py`, `movers/trips_v3.py`, `movers/trip_progress.py`, `movers/releases.py`, `movers/models.py` (docstring).
+- `dashboard/marketplace_order_views.py` (`can_no_show`), dashboard templates, `businesses/management/commands/process_order_deadlines.py`, `payments/payouts.py` (docstring).
+- Portals: `shared/static/shared/orders_v3.js`, `businesses/static/businesses/dashboard.js`, `farmers/static/farmers/orders_web.js`, `movers/static/movers/dashboard.js`, and the Buyer, Farmer and Mover dashboard templates.
+- Docs: API_GUIDE.md, docs/ARCHITECTURE.md (gap 15 now lists what is dead but not deleted), docs/CHANGELOG.md, farmers/MOBILE_API_CHANGELOG.md.
+
+**Tests:**
+- New `payments/test_pay_on_arrival.py` (8): an Accepted Order is an Open Delivery a Mover chooses with no Payment; chosen, Picked Up and Arrived with no Payment, Arrived requests ₱579 (produce + fee) and notifies the Buyer; the Buyer can pay only once Arrived; a cleared Payment completes once and sends the Farmer's ₱350 and the Mover's ₱229 once each, repeats change nothing; the Farmer who delivers earns the Delivery Fee; a delivered Preorder's Payout doesn't wait for the Crop stage; nothing lapses, auto-completes or confirms before the Buyer pays; withdrawing frees a chosen Delivery and its Trip.
+- `OrderFlowTestBase.pay_first()` forges the old pay-first state (Paid, cleared Payment, Farmer Payout) for the tests of refunds, amounts owed and the Preorder wait that tickets 41/45-47 remove.
+- Reworked for the new flow: `movers/test_trips_v3.py` (`accepted_order`, `order.payment_requested`), `movers/test_open_deliveries.py`, `movers/test_releases.py` (unchosen: cancel or pickup, no refund), `businesses/test_completion.py` (Payment completes; no auto-completion; Staff completion pays no one), `businesses/test_cancellation.py` (new test: cancelling an Accepted Delivery moves no money; refund tests use `paid_first_order`), `businesses/test_orders_v3.py` (nothing lapses), `businesses/test_preorder_stock.py`, `payments/tests.py` (Arrived Orders), `payments/test_payouts.py` (Buyer Pickups paid at pickup), `payments/test_my_payouts.py`, `dashboard/test_marketplace_order_pages.py`; `payments/test_pay_at_pickup.py` drops "Delivered Orders still pay first".
+- `shared/test_orders_v3.js`: new test for Pay/Report on Arrived, no Pay on Accepted, steps without Paid and the next steps; the Farmer's and unchosen tests use Accepted.

@@ -1,4 +1,5 @@
-"""Ticket 23: releases, Strikes and unchosen Deliveries."""
+"""Ticket 23: releases, Strikes and unchosen Deliveries. Since ticket 40 a
+Delivery is open from acceptance and nothing is paid before arrival."""
 
 import os
 from datetime import timedelta
@@ -26,7 +27,7 @@ class ReleaseTests(MoneyTestBase):
         )
 
     def chosen(self, days):
-        order_id = self.paid_order(days=days)
+        order_id = self.accepted_order(days=days)
         response = self.haul_api.post(f"/api/movers/open-deliveries/{order_id}/choose/")
         self.assertEqual(response.status_code, 201, response.data)
         return order_id
@@ -113,13 +114,13 @@ class ReleaseTests(MoneyTestBase):
 @skipUnless(RUN_DATABASE_TESTS, "Requires a preinitialized PostgreSQL test database")
 class UnchosenTests(MoneyTestBase):
     def age(self, order_id, hours):
-        OrderStatusChange.objects.filter(order_id=order_id, status="paid").update(
+        OrderStatusChange.objects.filter(order_id=order_id, status="accepted").update(
             changed_at=timezone.now() - timedelta(hours=hours)
         )
 
     @override_settings(STAFF_ALERT_EMAILS=["ops@example.com"])
     def test_staff_are_alerted_once_after_48_hours(self):
-        old, fresh = self.paid_order(), self.paid_order()
+        old, fresh = self.accepted_order(), self.accepted_order()
         self.age(old, 49)
         self.assertEqual(alert_unchosen(), 1)
         self.assertEqual(len(mail.outbox), 1)
@@ -135,7 +136,7 @@ class UnchosenTests(MoneyTestBase):
         self.assertEqual(alert_unchosen(), 0)
 
     def offered(self):
-        order_id = self.paid_order(days=1)
+        order_id = self.accepted_order(days=1)
         tomorrow = timezone.now() + timedelta(days=1)
         self.assertEqual(offer_unchosen_choice(now=timezone.now()), 0)
         self.assertEqual(offer_unchosen_choice(now=tomorrow), 1)
@@ -150,19 +151,16 @@ class UnchosenTests(MoneyTestBase):
                 format="json",
             )
 
-    def test_buyer_switches_to_pickup_with_the_fee_refunded(self):
+    def test_buyer_switches_to_pickup_and_owes_no_delivery_fee(self):
         order_id = self.offered()
-        self.assertTrue(
-            Notification.objects.filter(
-                user=self.buyer, kind="delivery.unchosen"
-            ).exists()
-        )
-        fee = self.terms(order_id).delivery_fee
+        offer = Notification.objects.get(user=self.buyer, kind="delivery.unchosen")
+        self.assertNotIn("refund", offer.body)
         response = self.choose(order_id, "buyer_pickup")
         self.assertEqual(response.status_code, 200, response.data)
         self.assertEqual(response.data["fulfilment"], "buyer_pickup")
         self.assertEqual(response.data["delivery_fee"], 0)
-        self.assertEqual(Refund.objects.get(order_id=order_id).amount, fee)
+        self.assertEqual(response.data["total"], response.data["produce_total"])
+        self.assertFalse(Refund.objects.exists())
         terms = self.terms(order_id)
         self.assertEqual(
             terms.order.total_payment, terms.quantity_kg * terms.agreed_price_per_kg
@@ -174,20 +172,21 @@ class UnchosenTests(MoneyTestBase):
                 for i in self.haul_api.get("/api/movers/open-deliveries/").data
             ],
         )
-        # The Farmer completes it when the Buyer collects.
-        with self.captureOnCommitCallbacks(execute=True):
-            done = self.farmer_api.post(f"/api/farmers/v3/orders/{order_id}/picked-up/")
-        self.assertEqual(done.data["status"], "completed")
+        # The Buyer is asked to pay for the produce once they collect it.
+        done = self.farmer_api.post(f"/api/farmers/v3/orders/{order_id}/picked-up/")
+        self.assertEqual(done.data["status"], "picked_up")
+        self.assertIsNotNone(done.data["payment_requested_at"])
 
-    def test_buyer_takes_a_full_refund(self):
+    def test_buyer_cancels_and_no_money_moves(self):
         order_id = self.offered()
+        stock = self.stock()
         response = self.choose(order_id, "refund")
         self.assertEqual(response.status_code, 200, response.data)
         self.assertEqual(response.data["status"], "cancelled")
-        payment = Payment.objects.get(order_id=order_id)
-        self.assertEqual(Refund.objects.get(order_id=order_id).amount, payment.amount)
-        # The Farmer's Payout went out at Payment, so they now owe it.
-        self.assertTrue(OwedAmount.objects.filter(order_id=order_id).exists())
+        self.assertEqual(self.stock(), stock + self.terms(order_id).quantity_kg)
+        self.assertFalse(Payment.objects.filter(order_id=order_id).exists())
+        self.assertFalse(Refund.objects.exists())
+        self.assertFalse(OwedAmount.objects.exists())
         change = self.terms(order_id).order.status_changes.last()
         self.assertEqual(
             (change.status, change.changed_by_role), ("cancelled", "buyer")
@@ -198,7 +197,7 @@ class UnchosenTests(MoneyTestBase):
             url = f"/api/businesses/v3/orders/{order_id}/"
             return self.buyer_api.get(url).data["unchosen_choice_open"]
 
-        not_offered = self.paid_order()
+        not_offered = self.accepted_order()
         self.assertFalse(choice_open(not_offered))
         self.assertEqual(self.choose(not_offered, "refund").status_code, 409)
         order_id = self.offered()

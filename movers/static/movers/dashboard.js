@@ -18,7 +18,7 @@
     const chosenBox = document.getElementById("chosen-deliveries");
     const v3TripForm = document.getElementById("v3-trip-form");
     const v3Selected = new Set();
-    const ORDER_STATUS = {paid: "Paid · waiting for pickup", picked_up: "Picked up", arrived: "Arrived", completed: "Completed"};
+    const ORDER_STATUS = {accepted: "Accepted · waiting for pickup", picked_up: "Picked up", arrived: "Arrived", completed: "Completed"};
     const roadDistance = (item) => window.ordersV3.roadDistance(item) || "Road distance unknown";
     const area = (item) => item ? [item.barangay, item.municipality_city, item.province].filter(Boolean).join(", ") : "Not set";
     let profile, vehicles = [], drivers = [];
@@ -140,7 +140,7 @@
     async function loadChosen() {
         const items = await api(`${API}/v3/deliveries/`);
         chosenBox.replaceChildren();
-        const ready = new Set(items.filter((item) => item.status === "paid" && !item.trip_id).map((item) => item.order_id));
+        const ready = new Set(items.filter((item) => item.status === "accepted" && !item.trip_id).map((item) => item.order_id));
         [...v3Selected].forEach((id) => { if (!ready.has(id)) v3Selected.delete(id); });
         updateV3Selection();
         if (!items.length) chosenBox.append(node("p", "You haven't chosen any deliveries yet. See Open deliveries."));
@@ -157,13 +157,13 @@
                 pick.append(box, document.createTextNode("Add to trip"));
                 actions.append(pick);
             }
-            if (item.status === "paid" && item.trip_id) actions.append(button("Picked up", async () => {
+            if (item.status === "accepted" && item.trip_id) actions.append(button("Picked up", async () => {
                 if (!confirm(`Mark Order #${item.order_id} picked up at the farm?`)) return;
                 await api(`${API}/v3/deliveries/${item.order_id}/picked-up/`, {method: "POST"});
                 await loadChosen();
             }));
             if (item.status === "picked_up") actions.append(button("Arrived (take photo)", () => arrived(item)));
-            if (item.status === "paid") actions.append(button("Give back", async () => {
+            if (item.status === "accepted") actions.append(button("Give back", async () => {
                 const late = item.pickup_date && Date.now() >= new Date(`${item.pickup_date}T00:00:00`).getTime() - 24 * 3600 * 1000;
                 if (!confirm(`Give Order #${item.order_id} back so another Mover can choose it?${late ? " It is less than 24 hours before the Pickup Date, so this records a Strike against you." : ""}`)) return;
                 const result = await api(`${API}/v3/deliveries/${item.order_id}/release/`, {method: "POST"});

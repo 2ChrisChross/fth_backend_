@@ -6,7 +6,7 @@
 <p><a href="{% url 'dashboard_marketplace_order_list' %}">Browse all Marketplace Orders &rarr;</a> Search every Order, open one for its full history and money, and act on it there.</p>
 
 <h2>Reported problems</h2>
-<p>When an Order arrives, the Buyer has 24 hours to confirm it or report a problem. Arrived Orders with no report complete by themselves. Orders with a reported problem wait here: review the Buyer's note and the arrival photo, talk with the parties, then complete the Order (whoever carried it is paid the Delivery Fee) or cancel it below.</p>
+<p>When an Order arrives, the Buyer is asked to pay; paying confirms they received it and completes the Order. Instead of paying, they can report a problem within 24 hours, which pauses their Payment. Orders with a reported problem wait here: review the Buyer's note and the arrival photo, talk with the parties, then complete the Order or cancel it below. Completing an Order the Buyer has not paid for sends no Payouts: Farm to Home pays out only what the Buyer paid.</p>
 <table>
     <thead><tr><th>Order</th><th>Produce</th><th>Buyer</th><th>Farmer</th><th>Carried by</th><th>Arrived</th><th>Reported</th><th>Buyer's note</th><th>Photo</th><th>Action</th></tr></thead>
     <tbody>
@@ -30,7 +30,8 @@
 </table>
 
 <h2>Cancel an Order</h2>
-<p>After Payment, only Staff can cancel an Order (Paid, Picked Up or Arrived), at the Buyer's or the Farmer's request.</p>
+<p>Once the Farmer accepts, only Staff can cancel an Order (Accepted, Picked Up or Arrived), at the Buyer's or the Farmer's request. The Buyer pays on arrival, so an Order cancelled before it is paid moves no money.</p>
+<p>An Order the Buyer paid for before pickup (the old flow) is refunded under these rules:</p>
 <ul>
     <li><strong>The Farmer can't supply:</strong> the Buyer gets a full refund. Whatever the Farmer was already paid is taken out of their next Payouts; a Payout not yet sent is cancelled.</li>
     <li><strong>The Buyer changed their mind:</strong> only the Delivery Fee is refunded, and only if nobody has picked the produce up yet. The Farmer keeps their Payout.</li>
