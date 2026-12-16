@@ -1679,7 +1679,7 @@ New accounts are created unverified (`is_verified = 0`). Registration also creat
 | model | string | yes | max 255 (stored as `truck_model`) |
 | plate_number | string | yes | max 255 |
 | max_weight_capacity_kg | decimal | yes | ≥ 0.01, max 10 digits, 2 decimal places |
-| max_volume_capacity_m3 | decimal | yes | ≥ 0.01, max 10 digits, 2 decimal places |
+| max_volume_capacity_m3 | decimal | yes | ≥ 0.01, max 10 digits, 2 decimal places. Information only: Trips check the weight cap, not volume |
 | body_type | string | yes | max 255. The **enum value name** from `ENUMERATED_VALUES` type `body_type`, case-insensitive (e.g. `"Other"`). Unknown name → `400 {"vehicle": {"body_type": ["Select a valid body type."]}}` |
 | is_refrigerated | **JSON boolean** | yes | `true`/`false` only; `0`/`1`/`"true"` → `"Must be a JSON boolean."` |
 
@@ -1804,7 +1804,7 @@ All vehicle endpoints need **Mover JWT (Bearer)**, have no throttle, and are sco
 | truck_model | string | required on POST | max 255, not blank/null |
 | plate_number | string | required on POST | max 255, not blank/null (no uniqueness check) |
 | max_weight_capacity_kg | decimal | required on POST | must be > 0; max 10 digits, 2 dp; **string in responses** |
-| max_volume_capacity_m3 | decimal | required on POST | must be > 0; max 10 digits, 2 dp; string in responses |
+| max_volume_capacity_m3 | decimal | required on POST | must be > 0; max 10 digits, 2 dp; string in responses. **Information only:** no Trip checks it (Orders carry no volume); only `max_weight_capacity_kg` limits a Trip |
 | body_type | **integer** | required on POST | the enum **ordering integer** (`ENUMERATED_VALUES.ordering`/legacy `order_id` for type `body_type`), **not** the value name; must be configured, else `"Select a configured body type."` |
 | is_refrigerated | **integer 0/1** | optional (default 0) | `0` or `1` (`"Use 0 or 1."`); JSON `true`/`false` is rejected as not an integer |
 | is_air_conditioned | integer/null | optional | `0`, `1` or `null` |
@@ -2426,8 +2426,9 @@ or that may be worth changing. Fixed items are removed from this list.
   role.
 - **Upload-slot errors** differ in shape: `v2/uploads/` returns
   `{"detail": [msg]}`, the document endpoints a plain string.
-- **Trips** (v1 and v3) check weight capacity only, not volume. v3 Orders
-  carry no volume.
+- **Trips** (v1 and v3) check weight capacity only, not volume. This is
+  deliberate (ticket 33): Orders carry no volume, so a Vehicle's
+  `max_volume_capacity_m3` is information only.
 - **v3 responses without `payment`:** `POST v3/orders/` and `withdraw/` return
   the v3 order object without the Buyer's `payment` field; the other Buyer v3
   endpoints include it.

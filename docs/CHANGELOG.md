@@ -60,6 +60,65 @@ Buyer Pickup (409) and accepts a Picked Up one. New notification kind
 `businesses/static/businesses/dashboard.js`,
 `farmers/static/farmers/orders_web.js`, `payments/test_pay_at_pickup.py`.
 
+### 2026-12-17 — The mobile API changelog catches up (ticket 36, docs only)
+**What:** `farmers/MOBILE_API_CHANGELOG.md` now records the redesign's
+mobile-visible changes, each dated and saying what the app must change:
+- V1 and V2 `register/` answer `400` on `phonenumber` for a number another
+  active Account holds (2026-12-15); Verification Codes may be lowercase.
+- Editing a calendar keeps the reported stage (`calendar_status`); new
+  `crop_stage` on `listings/<id>/calendar/` (2026-12-15).
+- New `farmer_delivers` (boolean) on listings (2026-12-15).
+- New `payout-number/` (2026-12-15), `payouts/` (2026-12-16) and the Farmer's
+  v3 Orders, with the v3 Order object's field names and types after tickets
+  27 and 32.
+- The Mover API is `/api/movers/`; `/api/logistics/` is deprecated. The
+  older entries (password change, notifications, Mover V2 registration,
+  pagination, messaging) now point to `/api/movers/`, so nothing sends clients
+  to the old prefix. Undated 2026-12-17 headings got their date, and the
+  ticket 32 entry moved up with them.
+**Why:** the 2026-12-16 review found the redesign had not updated the mobile
+changelog, which the project rules require for every Farmer API change.
+**Migrations:** none. **API impact:** none (docs only).
+**Files:** `farmers/MOBILE_API_CHANGELOG.md`, `docs/ARCHITECTURE.md`.
+
+### 2026-12-17 — Own Payout lists and user-flow diagrams kept (ticket 35)
+**What:** decision recorded, no code change. The Farmer and Mover Manager
+own-Payout lists (`GET /api/farmers/payouts/`, `GET /api/movers/payouts/`)
+and the diagrams in `docs/user-flows/` stay, and the marketplace spec now
+records them. Late-Payment refunds are not kept; ticket 47 removes them.
+**Why:** the 2026-12-16 review found them built with no ticket asking for
+them.
+**Migrations:** none
+**API impact:** none
+**Config/ops:** none
+**Files:** docs/ARCHITECTURE.md, `.scratch/marketplace-redesign/spec.md`
+
+### 2026-12-17 — Three "logistics" names kept on purpose (ticket 34)
+**What:** decision recorded, no code change. The Mover app's Django label
+`logistics`, the legacy role value `Logistics_Manager` (still accepted by
+Mover registration) and the `logistics/` R2 folder for Mover documents stay.
+ARCHITECTURE.md §4 lists them as deliberate exceptions to the Mover rename.
+**Why:** each protects existing data (migration history, content types and
+permissions; older mobile apps; stored files and upload tokens), and none is
+visible to users.
+**Migrations:** none
+**API impact:** none
+**Config/ops:** none
+**Files:** docs/ARCHITECTURE.md
+
+### 2026-12-17 — Trips check the Vehicle's weight cap only (ticket 33)
+**What:** decision recorded, no code change. A Trip is held to the Vehicle's
+weight cap only; `max_volume_capacity_m3` is information only, because Orders
+carry no volume. Ticket 21 no longer asks for a volume check.
+**Why:** the 2026-12-16 review found ticket 21 asked for both caps while only
+weight was built. Revisit if Movers report full vehicles below their weight
+cap.
+**Migrations:** none
+**API impact:** none; the Vehicle field tables in API_GUIDE.md now say the
+volume cap is not enforced.
+**Config/ops:** none
+**Files:** docs/ARCHITECTURE.md, API_GUIDE.md, GLOSSARY.md
+
 ### 2026-12-17 — Preorders take their stock at harvest (ticket 26)
 **What:** when the Farmer enters or edits a Crop's stock, its accepted
 Preorders are taken from that stock first, so ordinary Orders can only buy

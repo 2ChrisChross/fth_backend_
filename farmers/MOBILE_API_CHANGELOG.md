@@ -1,8 +1,11 @@
-# Mobile API changelog (web farmer portal work)
+# Mobile API changelog
 
-Changes made while building the web farmer portal. Most V1 endpoints continue
+Every API change a mobile app has to know about, newest first. Each entry
+says when it changed and what the app must do. Most V1 endpoints continue
 to work; the legacy one-way messaging endpoints have been removed as noted below.
-Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`.
+Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`
+unless an entry names another. Mover apps use `/api/movers/` (see
+"The Mover API is `/api/movers/`" below).
 
 ## A Buyer Pickup is paid at pickup (2026-12-17, ticket 39)
 
@@ -31,7 +34,7 @@ stock becomes `0.00` and the Farmer gets a new notification kind,
 `preorder.short` (`data`: `{"crop_id": int, "order_ids": [int, ...]}`);
 Staff are told too. Request and response shapes are unchanged.
 
-## A failed Arrived keeps the uploaded photo (`v3/orders/<id>/arrived/`)
+## A failed Arrived keeps the uploaded photo (`v3/orders/<id>/arrived/`, 2026-12-17)
 
 If `POST v3/orders/<id>/arrived/` fails after the photo was checked (for
 example `409` because the Order was already marked Arrived), the server now
@@ -39,7 +42,7 @@ deletes its own copy and keeps your uploaded file. You can send the same
 `photo` token again while it is valid (1 hour) instead of uploading again.
 Responses are unchanged; no app change is needed.
 
-## Arrival photo rate limit (v3)
+## Arrival photo rate limit (v3, 2026-12-17)
 
 `POST v3/orders/<id>/photo-slot/` and `POST v3/orders/<id>/arrived/` share a
 limit of 120 requests per hour per Account (`arrival_photo`). Past it they
@@ -47,7 +50,7 @@ answer `429`; show "too many attempts, try again later" and do not retry
 automatically. Mover Managers have the same limit on
 `/api/movers/v3/deliveries/<id>/photo-slot/` and `.../arrived/`.
 
-## Payout amounts are Decimals (farmers and movers `payouts/`)
+## Payout amounts are Decimals (farmers and movers `payouts/`, 2026-12-17)
 
 `GET /api/farmers/payouts/` and `GET /api/movers/payouts/` used to build
 `amount`, `deducted`, `settled`, `remaining` and the three totals from floats.
@@ -55,15 +58,197 @@ They are now Decimals rounded half-up to 0.01, the same as the v3 Order's
 money fields. The JSON is unchanged: they are still **numbers** (`4200.0`).
 Keep parsing them as numbers; no app change is needed.
 
-## Password change returns new tokens (buyer, logistics)
+## v3 Delivery notification kinds use the glossary's words (ticket 32, 2026-12-17)
 
-`PATCH /api/businesses/me/` and `PATCH /api/logistics/me/` with
+v3 isn't released yet. If you have started on v3 Orders, a Farmer's inbox
+now uses these kinds:
+
+- `delivery.chosen` (was `delivery.claimed`): a Mover chose the Delivery.
+- `delivery.unchosen` (was `delivery.unclaimed`): no Mover chose it by the
+  Pickup Date, or the Buyer switched it to Buyer Pickup.
+
+Notifications already stored are rewritten by migration
+`api 0024_delivery_chosen_kinds`. The v1/v2 kinds are unchanged. No field of the
+Farmer's v3 Order object was renamed (the Mover's `claimed_at` and the
+Buyer's `unclaimed_choice_open` were).
+
+## Your own Payouts: `payouts/` (new, 2026-12-16)
+
+`GET payouts/` (Farmer JWT, read-only) lists the Farmer's newest 200 Payouts
+and what they owe. Mover Managers have the same endpoint at
+`GET /api/movers/payouts/` (Delivery Fee Payouts).
+
+```json
+{"paid_out_total": 4200.0, "upcoming_total": 715.0, "owed_total": 0.0, "owed": [],
+ "payouts": [{"payout_id": 3, "order_id": 140, "kind": "farmer", "kind_label": "Farmer Payout",
+              "amount": 4200.0, "deducted": 0.0, "currency": "PHP", "status": "succeeded",
+              "status_label": "Paid out", "created_at": "…", "completed_at": "…"}]}
+```
+
+- Money values (`amount`, `deducted`, the three totals, and `owed` items'
+  `amount`, `settled`, `remaining`) are JSON **numbers** (Decimals rounded
+  half-up to 0.01 since 2026-12-17; see above). `payout_id` and `order_id`
+  are integers; `created_at` and `completed_at` are ISO 8601 (`completed_at`
+  may be `null`).
+- `kind` is `farmer` or `delivery_fee`. `status` is `waiting` (a Preorder
+  waiting for the harvest), `no_number`, `pending`, `sending`, `sent`,
+  `succeeded`, `failed` or `cancelled`. Show `kind_label` and `status_label`
+  as they come.
+- `owed` items are `{order_id, amount, settled, remaining, created_at}`:
+  amounts the Farmer owes after Staff cancelled an Order they were already
+  paid for. They are taken out of later Payouts (`deducted`).
+
+**App change:** optional. Show it on the Farmer's earnings or profile screen.
+
+## Payout number: `payout-number/` (new, 2026-12-15)
+
+Every Payout goes to the Farmer's one GCash Payout number. Without one, the
+Farmer's Payouts are held (`no_number`) and they get `payout.needs_number`.
+
+- `GET payout-number/` →
+  `{"gcash_number": "+639171234567" or null, "pending_change": {"gcash_number", "requested_at"} or null}`.
+- `PUT payout-number/` `{"gcash_number": "0917 123 4567"}` (string, max 32,
+  any PH mobile spelling; stored as `+639XXXXXXXXX`). The response is the
+  object above plus `outcome`:
+  - `200` `"set"`: the first number takes effect at once and held Payouts are sent.
+  - `202` `"requested"` (with `detail`): a different number waits for Staff.
+    Payouts keep going to the current number until Staff approve it.
+  - `200` `"unchanged"`: the current number was sent again; any waiting
+    request is withdrawn.
+  - `400` `{"gcash_number": ["Enter a GCash mobile number, such as 0917 123 4567."]}`.
+- New notification kinds: `payout_number.requested`, `payout_number.approved`,
+  `payout_number.rejected` (all `data: {}`, also emailed), and
+  `payout.needs_number`, `payout.sent` (`data: {"order_id": int}`). Open
+  Profile for them.
+
+Mover Managers have the same endpoint at `/api/movers/payout-number/`.
+
+**App change:** add a Payout number screen. Treat `202` as success and show
+`pending_change` until Staff decide.
+
+## v3 Orders for Farmers (new, 2026-12-15; `mover` added 2026-12-16)
+
+A new Order flow in which a Buyer proposes an Order at an Agreed Price and the
+Farmer accepts or declines it. v1 `orders/` is unchanged, and v3 Orders never
+appear in it. The full flow, statuses and errors are under "Orders (v3)" in
+[API_GUIDE.md](../API_GUIDE.md#orders-v3).
+
+| Endpoint | Body | What it does |
+|---|---|---|
+| `GET v3/orders/` | `?status=` (optional), paginated (opt-in) | Orders on your Listings, newest first |
+| `GET v3/orders/<id>/` | | One Order, with its history |
+| `POST v3/orders/<id>/accept/` | `{"pickup_date": "YYYY-MM-DD"}` | Proposed → Accepted; stock is held (not for a Preorder before the harvest); the Buyer has 24 hours to pay |
+| `POST v3/orders/<id>/decline/` | `{"reason": "…"}` (optional, max 255) | Proposed → Declined |
+| `POST v3/orders/<id>/picked-up/` | none | Farmer delivers: Paid → Picked Up. Buyer Pickup: collected, straight to Completed |
+| `POST v3/orders/<id>/photo-slot/` | `{"content_type", "size"}` | Upload slot for the arrival photo (JPEG, PNG or WebP, 5 MB) |
+| `POST v3/orders/<id>/arrived/` | `{"photo": "<upload_token>"}` (required) | Farmer delivers: Picked Up → Arrived |
+| `GET v3/orders/<id>/photo/` | | `{"url"}`, valid 5 minutes |
+
+`status` values: `proposed`, `accepted`, `paid`, `picked_up`, `arrived`,
+`completed`, `declined`, `withdrawn`, `lapsed`, `cancelled`. The last four
+endpoints are only for Orders the Farmer carries (`picked-up/` also for Buyer
+Pickups); Orders a Mover carries give `404` there.
+
+**v3 Order object** (built by hand, so decimals are JSON **numbers**):
+
+| Field | Type |
+|---|---|
+| `order_id`, `listing_id`, `crop_id`, `buyer_id`, `farmer_id` | integer |
+| `version` | integer, always `3` |
+| `status` | string, one of the values above |
+| `listing_title`, `crop_name` | string |
+| `is_preorder`, `has_arrival_photo` | boolean |
+| `fulfilment` | `buyer_pickup`, `farmer_delivers` or `mover` (fixed at proposal) |
+| `listing_price_per_kg`, `quantity_kg`, `agreed_price_per_kg`, `produce_total`, `delivery_fee`, `total` | number |
+| `distance_km` | number, or `null` for a Buyer Pickup |
+| `route_attribution` | `"© OpenStreetMap contributors"` whenever `distance_km` is set, else `null`; show it next to the distance |
+| `pickup_date` | `YYYY-MM-DD`, `null` until accepted |
+| `proposed_at`, `accepted_at`, `picked_up_at`, `arrived_at`, `confirm_by`, `problem_reported_at`, `completed_at` | ISO 8601 datetime or `null` |
+| `decline_reason`, `problem_note` | string or `null` |
+| `mover` | `{"name": string, "user_id": integer}` while a Mover holds the Delivery, else `null` (added 2026-12-16) |
+| `history` | `[{"status", "by", "at", "note"}]`, oldest first; `by` is `buyer`, `farmer`, `mover`, `staff` or `system` |
+
+New notification kinds a Farmer receives (`data` is
+`{"order_id": int, "version": 3}`): `order.proposed`, `order.withdrawn`,
+`order.lapsed`, `order.paid`, `order.problem`, `order.completed`,
+`delivery.chosen`, `delivery.released`, `delivery.unchosen`; `order.cancelled`
+now also comes for v3 Orders (with `"version": 3`). Use `version` to open the
+v3 Order screen.
+
+**App change:** none for existing screens. To support v3, add the screens
+above; until then Farmers answer v3 proposals on the web portal.
+
+## Listings: `farmer_delivers` (new field, 2026-12-15)
+
+`farmer_delivers` (boolean) is a new field on the listing object returned by
+`listings/` and `listings/<id>/`. `POST listings/` accepts it (optional,
+default `false`) and `PATCH listings/<id>/` changes it. `true` means the
+Farmer carries delivered v3 Orders from this Listing themselves; otherwise a
+Mover does. Changing it does not affect Orders already proposed.
+
+**App change:** none required (the field is additive and defaults to
+`false`). Offer a "Farmer delivers" switch on the listing form if the app
+supports v3 Orders.
+
+## Calendars: `crop_stage`, and editing a schedule keeps it (2026-12-15)
+
+- New field `crop_stage` on `GET` and `PATCH listings/<id>/calendar/`: a
+  string, one of `land_preparation`, `planting`, `growing`, `harvesting`,
+  `packing`, `ready_for_delivery`, `delivered`, or `null` (not reported).
+  Send `null` to clear it. An unknown value gives
+  `400 {"crop_stage": ["\"x\" is not a valid choice."]}`.
+- **Behaviour change:** editing schedule dates or quantities no longer resets
+  the stored stage (`calendar_status`). Before, every `PATCH` wiped it. The
+  stage now changes only when `crop_stage` is sent.
+- The stage is what the Farmer reports; nothing works it out from the dates
+  any more. Setting `ready_for_delivery` (or `delivered`) releases Payouts on
+  that Crop's Preorders.
+
+**App change:** show the stage and let the Farmer set it. If the app relied
+on a schedule edit to clear the stage, send `"crop_stage": null` instead.
+
+## Registration refuses a phone number already in use (2026-12-15)
+
+V1 `register/` (and `v2/register/`) used to accept a phone number that
+another Account already held. They now answer
+`400 {"phonenumber": ["This phone number is already used by another account."]}`
+when an active Account holds the number in any spelling (`0917…`, `+63917…`,
+with spaces). Numbers held only by deleted Accounts can be reused. Buyer and
+Mover registration do the same on `phone_number`.
+
+**App change:** show the message on the phone field, and point the Farmer to
+account recovery (`code-requests/`, then `recover/`) instead of registering
+again.
+
+In the same release, `verify-code/` and `recover/` accept Verification Codes
+in lowercase or with spaces or dashes (up to 32 characters). No app change is
+needed; the app may stop upper-casing the code itself.
+
+## The Mover API is `/api/movers/`; `/api/logistics/` is deprecated (2026-12-15)
+
+Every Mover endpoint now answers under **`/api/movers/`**, with the same
+paths, tokens, request bodies and JSON keys (`company_id`, `business_name`,
+`delivery_company_id`). The old prefix is a deprecated alias that will be
+removed: each of its responses carries `Deprecation: true` and
+`Link: </api/movers/…>; rel="successor-version"`. Mover responses also gain
+`mover_name`, and the Mover Manager role is now called `Mover_Manager`
+(registration still accepts `Logistics_Manager`).
+
+**App change (Mover apps):** change the base URL to `/api/movers/`. Existing
+tokens keep working. Also note the breaking change from the same redesign:
+`POST /api/movers/trips/` now needs `driver_id` (one of the Mover's Drivers,
+`GET /api/movers/drivers/`) and gives `400` without it. See the Mover API in
+[API_GUIDE.md](../API_GUIDE.md#mover-api-apimovers).
+
+## Password change returns new tokens (Buyer, Mover)
+
+`PATCH /api/businesses/me/` and `PATCH /api/movers/me/` with
 `new_password` now include `"access"` and `"refresh"` in the response. Save
 them: every older token stops working. (The farmer endpoints already did this.)
 
 ## Notifications (new, all roles)
 
-Every role's API (`/api/farmers/`, `/api/businesses/`, `/api/logistics/`) now
+Every role's API (`/api/farmers/`, `/api/businesses/`, `/api/movers/`) now
 has an in-app inbox:
 
 - `GET notifications/` newest first (`?unread=1`, `?limit=`/`?offset=`).
@@ -79,21 +264,9 @@ Kinds: `account.approved`, `account.rejected`, `account.verified`,
 `message.received`. Use the prefix before the dot to choose the screen to
 open. There is no push yet.
 
-## v3 Delivery notification kinds use the glossary's words (ticket 32)
+## Mover V2 registration (new)
 
-v3 isn't released yet. If you have started on v3 Orders, a Farmer's inbox
-now uses these kinds:
-
-- `delivery.chosen` (was `delivery.claimed`): a Mover chose the Delivery.
-- `delivery.unchosen` (was `delivery.unclaimed`): no Mover chose it by the
-  Pickup Date, or the Buyer switched it to Buyer Pickup.
-
-Notifications already stored are rewritten by migration
-`api 0024_delivery_chosen_kinds`. The v1/v2 kinds are unchanged.
-
-## Logistics V2 registration (new)
-
-`/api/logistics/` now has the same private-document flow as buyers:
+The Mover API (`/api/movers/`) now has the same private-document flow as buyers:
 
 1. `POST v2/register/upload-urls/` with `{"files": [{doc_type, content_type,
    size}, …]}` for all seven types: `ltfrb_franchise_for_trucking`,
@@ -124,7 +297,7 @@ List endpoints accept `?limit=N` (1–100) and `?offset=M`, and then return
 return the same plain array as before.
 
 The endpoints are: farmer `farms/`, `crops/`, `listings/` and `orders/`; buyer
-`listings/` and `orders/`; logistics `vehicles/`, `deliveries/` and `trips/`;
+`listings/` and `orders/`; Mover `vehicles/`, `deliveries/` and `trips/`;
 and `conversations/`. New app versions should always send `limit` and follow
 `next`.
 
@@ -145,10 +318,10 @@ logistics 0005 integrity checks).
 See [API_GUIDE.md](../API_GUIDE.md) for private
 buyer registration uploads, reapplication after document purge, retry-safe
 orders, and two-way conversations across all three roles. The old farmer
-`GET messages/` and buyer/logistics `POST farmer-messages/` endpoints have been
+`GET messages/` and Buyer/Mover `POST farmer-messages/` endpoints have been
 removed; their stored records are retained, not migrated into conversations.
 Farmer and buyer web dashboards now include Messages;
-the logistics messaging interfaces are APIs for the mobile team. Schedule the
+the Mover messaging interfaces are APIs for the mobile team. Schedule the
 document retention command described there.
 
 Optional private mock buyers use `mock-buyers/` and are disabled unless

@@ -12,9 +12,10 @@ Suggested: (b) for v3, and revisit if Movers report full vehicles below their we
 
 **Status:** ready-for-agent
 
-- [ ] The choice is recorded on this ticket and in ticket 21.
+- [x] The choice is recorded on this ticket and in ticket 21.
 - [ ] If (a): Orders have a volume, a Trip refuses a Delivery that would pass either cap, and tests cover both caps.
-- [ ] If (b): `docs/ARCHITECTURE.md` and the Vehicle's API docs say volume isn't enforced.
+- [x] If (b): `docs/ARCHITECTURE.md` and the Vehicle's API docs say volume isn't enforced.
 
 ## Comments
 - 2026-12-17 (user): Decided (b): Trips check weight only. Remove volume from ticket 21 and document that volume is not enforced.
+- 2026-12-17 (Claude): Implemented (b). Ticket 21 now asks for the weight cap only and records the decision. `docs/ARCHITECTURE.md` (§11 Vehicles, §20 item 13), `API_GUIDE.md` (both Vehicle field tables and the known-behaviour list) and the glossary's Vehicle entry say the volume cap is information only. No code or test change: Trips already checked weight only. Details under "Ticket 33" in `.scratch/marketplace-redesign/CHANGES.md`.

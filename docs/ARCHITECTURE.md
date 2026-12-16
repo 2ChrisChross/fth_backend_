@@ -10,11 +10,14 @@
 Related references (more detail, not repeated here):
 [WALKTHROUGH.md](WALKTHROUGH.md) (guided tour and change recipes),
 [API_GUIDE.md](../API_GUIDE.md) (every endpoint: auth, request, response, errors),
-[farmers/MOBILE_API_CHANGELOG.md](../farmers/MOBILE_API_CHANGELOG.md),
+[farmers/MOBILE_API_CHANGELOG.md](../farmers/MOBILE_API_CHANGELOG.md)
+(every API change the mobile apps must know about, dated, with the app change
+needed),
 [dashboard/ADMIN_GUIDE.md](../dashboard/ADMIN_GUIDE.md) (staff operations),
 [CODEBASE_GUIDE.md](../CODEBASE_GUIDE.md) (database review and backlog),
 [GLOSSARY.md](../GLOSSARY.md) (domain terms), [adr/](adr/) (design decisions) and
-[user-flows/](user-flows/) (one Mermaid user-flow diagram per module).
+[user-flows/](user-flows/) (one Mermaid user-flow diagram per module; kept by
+ticket 35, so update the matching diagram when a flow changes).
 
 ---
 
@@ -214,14 +217,33 @@ Required on Render:
 | [dashboard/](../dashboard/) | Staff UI, permissions, verification queue, reports, message reports, filters, the Rate Card (`rate_card.py`), Payout Numbers (`payout_numbers.py`), Payouts (`payouts.py`) and Marketplace Orders (`marketplace_orders.py`) pages, Region III validation, map data serving, simulators |
 | [database_migrations/](../database_migrations/) | Historical raw SQL schema and local seeds. **Not** general upgrade scripts. |
 
-**Why `movers/` has the app label `logistics`.** The package was renamed from
-`logistics/` to `movers/` (ticket 06), but `MoversConfig.label` stays
-`"logistics"`. The label is part of the database's identity: Django's
-migration history, content types, permissions and the
-`logistics_deliveryassignment` / `logistics_moverdocumentupload` table names
-all use it. Changing it would mean hand-editing Django's bookkeeping tables
-for no visible gain. So `makemigrations logistics`, `"logistics.Vehicle"`
-and `logistics.0008` are correct even though the folder is `movers/`.
+**Deliberate "logistics" names (ticket 34).** Ticket 06 renamed Logistics to
+Mover everywhere users can see it. Three names keep the old word on purpose,
+because each protects existing data and none is visible to users:
+
+1. **The app label `logistics`.** The package was renamed from `logistics/`
+   to `movers/`, but `MoversConfig.label` stays `"logistics"`. The label is
+   part of the database's identity: Django's migration history, content
+   types, permissions and the `logistics_deliveryassignment` /
+   `logistics_moverdocumentupload` table names all use it. Changing it would
+   mean hand-editing Django's bookkeeping tables. So `makemigrations
+   logistics`, `"logistics.Vehicle"` and `logistics.0008` are correct even
+   though the folder is `movers/`.
+2. **The role name `Logistics_Manager`.** The role row itself is
+   `Mover_Manager` (renamed by `logistics.0008`; Accounts store the role's
+   ordering, 3, which did not change). The old name stays as
+   `movers.models.LEGACY_MOVER_ROLE`: Mover registration still accepts it from
+   older mobile apps and saves `Mover_Manager`, and `api.0010` seeded it.
+   Refusing it would break registration in apps not yet updated.
+3. **The R2 folder `logistics/<uid>/documents/`.** Mover registration
+   documents are still stored there (`MOVER_DOCUMENTS.folder`), and the
+   upload-token signing prefix stays `logistics_registration:`. Existing files
+   live under that folder, and the purge of rejected applicants' documents
+   finds them by prefix; tokens issued before a deploy stay valid.
+
+Other uses of the word are the deprecated `/api/logistics/` alias and the old
+portal redirect (§5), past migrations, the old `--kind logistics` purge option
+and audit history (§16), and the changelog's history.
 
 Module conventions inside apps:
 
@@ -840,6 +862,11 @@ cancelled (the Order was cancelled before it went out)
 - References are `fth-payout-<id>-<attempt>`. The recipient's current Payout
   number is copied onto each attempt. A `payout.*` webhook moves `sending` or
   `sent` to `succeeded` (`payout.sent` to the recipient) or `failed`.
+- **Own Payout lists** ([payments/my_payouts.py](../payments/my_payouts.py),
+  kept by ticket 35 though no ticket asked for them): `GET
+  /api/farmers/payouts/` and `GET /api/movers/payouts/` show the caller their
+  own newest 200 Payouts, the paid-out and upcoming totals, and what they
+  owe. Read-only.
 - **Deductions:** before a Payout's first attempt, the recipient's outstanding
   `OWED_AMOUNTS` (oldest first) are taken out of it; `deducted` records how
   much and the description says so. A Payout used up entirely is marked Paid
@@ -924,7 +951,11 @@ one no Mover has chosen is **unchosen** (`unchosen_alerted_at`,
 migrations keep the words `claim` and `unclaimed`.
 
 - **Vehicles:** CRUD with soft delete. A vehicle cannot be edited or deleted
-  while it has a planned or in-transit trip.
+  while it has a planned or in-transit trip. Each has a weight cap
+  (`max_weight_capacity_kg`) and a volume cap (`max_volume_capacity_m3`).
+  **Only the weight cap is enforced** (ticket 33): Trips refuse Orders that
+  pass it. The volume cap is information only, because produce and Orders
+  carry no volume.
 - **Drivers** (`DRIVERS`, ticket 08): records the Mover Manager keeps (name,
   phone, licence number stored upper-case and unique among the Mover's current
   Drivers, optional expiry). They are not Accounts. Soft delete, refused while
@@ -1576,8 +1607,10 @@ changelog) when it is fixed.
 12. **Deprecated names still served:** the `/api/logistics/` prefix and the
     `business_name` key in Mover responses. Remove them once the mobile app
     uses `/api/movers/` and `mover_name`.
-13. **Trips check weight only.** v1 and v3 Trips ignore the Vehicle's volume
-    cap; v3 Orders carry no volume.
+13. **Trips check weight only (decided, ticket 33).** v1 and v3 Trips ignore
+    the Vehicle's volume cap, which is information only; Orders carry no
+    volume. Revisit (give each Crop a volume per kg) if Movers report full
+    vehicles below their weight cap.
 14. **Day boundaries are UTC.** `TIME_ZONE` is UTC, so the Pickup Date checks,
     the late-release Strike cut-off and the Pickup Date offer start each day
     at 08:00 Philippine time.
