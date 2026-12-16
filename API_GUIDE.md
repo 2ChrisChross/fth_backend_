@@ -1381,7 +1381,7 @@ deliveries. Staff browse every Order at `/dashboard/marketplace-orders/all/`.
 | `accepted` | Farmer (`accept/`) | Pickup Date set, stock held (not for a Preorder), Delivery Fee fixed. Nothing is owed yet. A Mover-carried Order is an Open Delivery. |
 | `declined` | Farmer (`decline/`) | Ends the Order. |
 | `withdrawn` | Buyer (`withdraw/`), from `proposed` or `accepted` | Ends the Order; held stock and any Delivery a Mover chose are released. |
-| `lapsed` | System (`process_order_deadlines`), from `accepted` | A Buyer Pickup the Buyer didn't collect within 3 days after its Pickup Date (ticket 45). Ends the Order; held stock goes back to the Crop and the Buyer gets an `uncollected_pickup` Strike. Nothing was paid, so nothing is owed. Older Orders may show `lapsed` from ticket 10's unpaid lapse. |
+| `lapsed` | System (`process_order_deadlines`), from `accepted` | A Buyer Pickup the Buyer didn't collect within 3 days after its Pickup Date (ticket 45). Ends the Order; held stock goes back to the Crop and the Buyer gets an `uncollected_pickup` Strike. Audited as `ORDER_LAPSED` (ticket 37). Nothing was paid, so nothing is owed. Older Orders may show `lapsed` from ticket 10's unpaid lapse. |
 | `picked_up` | Mover or Farmer (`picked-up/`) | The produce left the Farm. For a Buyer Pickup, the Buyer collected it and is asked to pay (`payment_requested_at`). |
 | `arrived` | Mover or Farmer (`arrived/`, with a photo) | The produce reached the Business, and the Buyer is asked to pay (`payment_requested_at`). They pay, or report a problem within 24 hours. |
 | `completed` | System, when the Buyer's Payment clears (an Arrived Order, or a Picked Up Buyer Pickup); Staff (a reported problem) | The Farmer's Payout and the Delivery Fee Payout (to whoever carried it) are sent. Staff completing an unpaid Order send no Payouts. |
@@ -1539,7 +1539,7 @@ Withdraw a Proposed or Accepted Order (anything before Picked Up). Held stock go
 - **Auth:** Buyer JWT (Bearer)
 - **Request:** no body.
 - **Response:** 200 v3 order object (`status: "withdrawn"`) plus `"strike": true/false`.
-- **Effect:** held stock goes back to the Crop. A Delivery a Mover already chose is released (and leaves its Trip); that Mover gets `order.withdrawn` too.
+- **Effect:** held stock goes back to the Crop. A Delivery a Mover already chose is released (and leaves its Trip); that Mover gets `order.withdrawn` too. Audited as `ORDER_WITHDRAWN_BY_BUYER` (ticket 37).
 - **Strike (ticket 42):** withdrawing is free while the Order is Proposed, and once Accepted until **24 hours before the start of the Pickup Date** (midnight in the server's `TIME_ZONE`, UTC). Later, it records a **Buyer Strike** (`late_withdrawal`) and the response says `"strike": true`. The Buyer's order object gives the cut-off as `withdraw_free_until`.
 - **Errors:** 401. 404 `{"detail": "Order not found."}`. 409 `{"detail": "Only a Proposed or Accepted Order can be withdrawn."}` (already declined, withdrawn, lapsed, Picked Up or further on).
 
@@ -1568,8 +1568,8 @@ Report a problem within 24 hours of arrival, instead of paying. The Order **stay
 The Buyer's answer when no Mover chose an Accepted Delivery by its Pickup Date. Nothing has been paid yet (ADR 0005), so neither choice moves money (ticket 45). On that date `process_order_deadlines` sends the Buyer a `delivery.unchosen` notification (once per Order); this endpoint answers it.
 - **Auth:** Buyer JWT (Bearer)
 - **Request:** `choice` (required): `"cancel"` or `"buyer_pickup"`. (`"refund"`, its name before ticket 45, is now refused with 400.)
-  - **`buyer_pickup`:** the Order becomes a Buyer Pickup (`fulfilment: "buyer_pickup"`, `delivery_fee: 0`, `distance_km: null`), so the Buyer no longer owes the Delivery Fee, and it leaves the Open Deliveries. The Farmer is told to mark it Picked Up when the Buyer comes, which asks the Buyer to pay for the produce (ticket 39). Like any Buyer Pickup it lapses with a Strike if not collected within 3 days after its Pickup Date.
-  - **`cancel`:** the Order is **Cancelled** (by `buyer`, note `"No Mover chose the Delivery; the Buyer cancelled it"`); held stock goes back to the Crop and the Buyer and Farmer get `order.cancelled`. It is free: no Strike, as it isn't the Buyer's fault. Nothing is refunded and the Farmer owes nothing, as nothing was paid.
+  - **`buyer_pickup`:** the Order becomes a Buyer Pickup (`fulfilment: "buyer_pickup"`, `delivery_fee: 0`, `distance_km: null`), so the Buyer no longer owes the Delivery Fee, and it leaves the Open Deliveries. Audited as `ORDER_SWITCHED_TO_BUYER_PICKUP` (ticket 37). The Farmer is told to mark it Picked Up when the Buyer comes, which asks the Buyer to pay for the produce (ticket 39). Like any Buyer Pickup it lapses with a Strike if not collected within 3 days after its Pickup Date.
+  - **`cancel`:** the Order is **Cancelled** (by `buyer`, note `"No Mover chose the Delivery; the Buyer cancelled it"`); held stock goes back to the Crop and the Buyer and Farmer get `order.cancelled`. It is free: no Strike, as it isn't the Buyer's fault. Audited as `ORDER_CANCELLED_BY_BUYER` (ticket 37). Nothing is refunded and the Farmer owes nothing, as nothing was paid.
 - **Response:** 200 v3 order object with `payment`.
 - **Errors:** 400 `{"choice": [...]}`. 401. 404 `{"detail": "Order not found."}`. 409 `{"detail": "This Order has no cancel or Buyer Pickup choice."}` (no offer was made, or the Order is not an Accepted Mover Delivery). 409 `{"detail": "A Mover has since chosen this Delivery."}`.
 

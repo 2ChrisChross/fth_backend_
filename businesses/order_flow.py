@@ -34,6 +34,7 @@ from shared.notifications import Kind, notify
 
 from .delivery_fees import ATTRIBUTION, DeliveryFeeError, fee_for, quote
 from .models import BuyerStrike, OrderRequest, OrderStatusChange, OrderTerms
+from .order_audit import BY_BUYER, audit_order_ended
 from .strikes import is_late, strike_buyer
 
 logger = logging.getLogger(__name__)
@@ -550,19 +551,20 @@ def decline(farmer, order_id, reason=""):
 
 
 @transaction.atomic
-def withdraw(buyer, order_id):
+def withdraw(buyer, order_id, request=None):
     """The Buyer withdraws an Order before pickup; any held stock is
     released, and so is a Delivery a Mover already chose (ticket 40: an
     Accepted Order is open to Movers at once).
 
     It is free while Proposed, and once Accepted until 24 hours before the
-    Pickup Date; later it gives the Buyer a Strike (ticket 42). Returns the
-    Strike, or None."""
+    Pickup Date; later it gives the Buyer a Strike (ticket 42). Audited as
+    the Buyer's doing (ticket 37). Returns the Strike, or None."""
     from .cancellation import release_delivery  # cancellation builds on this
 
     terms = locked_terms(order_id, order__buyer=buyer)
     if terms.status not in (Status.PROPOSED, Status.ACCEPTED):
         raise OrderFlowError("Only a Proposed or Accepted Order can be withdrawn.")
+    before = terms.status
     strike = None
     if terms.status == Status.ACCEPTED and is_late(terms):
         strike = strike_buyer(terms, BuyerStrike.Reason.LATE_WITHDRAWAL)
@@ -570,6 +572,14 @@ def withdraw(buyer, order_id):
     mover_user = release_delivery(terms)
     record(terms, Status.WITHDRAWN, buyer, Role.BUYER)
     terms.save(update_fields=["status", "stock_held"])
+    audit_order_ended(
+        terms,
+        "ORDER_WITHDRAWN_BY_BUYER",
+        before,
+        BY_BUYER,
+        request=request,
+        strike=strike is not None,
+    )
     title = f"Order #{terms.order_id} withdrawn"
     body = (
         f"The Buyer withdrew their order of {terms.quantity_kg} kg of "

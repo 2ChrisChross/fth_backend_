@@ -1,0 +1,41 @@
+"""The audit entry for an Order that ends early (ticket 37).
+
+Every way a v3 Order ends before it is Completed is audited, whoever or
+whatever caused it: Staff (cancelling, closing as Unpaid), the Buyer
+(withdrawing, cancelling an unchosen Delivery) or the system (a Buyer Pickup
+that lapsed uncollected). v3 moves no money when an Order ends (ADR 0005), so
+there is no refund to audit.
+
+Call it inside the transaction holding the Order's lock, after the Order
+Status is set, so the entry and the change commit together.
+"""
+
+from shared.audit import log_staff_audit_change
+
+BY_STAFF, BY_BUYER, BY_SYSTEM = "staff", "buyer", "system"
+
+
+def audit_order_ended(
+    terms,
+    action_type,
+    before,
+    caused_by,
+    staff_user=None,
+    request=None,
+    **details,
+):
+    """Audit ``terms`` moving from ``before`` to its new Order Status.
+
+    The entry names the Buyer's Account, says what caused it (``caused_by``:
+    ``staff``, ``buyer`` or ``system``) and, for Staff, which Staff member.
+    ``details`` are added to the new values."""
+    return log_staff_audit_change(
+        staff_user=staff_user,
+        user=terms.order.buyer,
+        action_type=action_type,
+        target_table="ORDER_TERMS",
+        target_id=terms.order_id,
+        old_values={"status": before},
+        new_values={"status": terms.status, "caused_by": caused_by, **details},
+        request=request,
+    )

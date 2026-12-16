@@ -1439,3 +1439,29 @@ Six tests for rules that had none. All pass on the existing code; no app code ch
 - `payments/test_my_payouts.py`: the Payout list has only `paid_out_total`, `upcoming_total` and `payouts`, no `deducted`, from a Payout paid on arrival.
 - `dashboard/test_marketplace_order_pages.py`, `movers/test_releases.py`: Refund/OwedAmount assertions removed; the permission test tries `payment_sorted`.
 - `payments/test_payment_window.py` (ticket 43, after the merge): money clearing after Close as Unpaid expects outcome `flagged`.
+
+## Ticket 37: Every cancellation is audited and locks in order
+
+**Behaviour:**
+- **Every early end of an Order is audited**, by one helper: `businesses/order_audit.py` `audit_order_ended(terms, action_type, before, caused_by, staff_user=None, request=None, **details)`. Target `ORDER_TERMS` and the Order's id, `user` the Buyer, old and new status, and `caused_by` (`BY_STAFF`, `BY_BUYER`, `BY_SYSTEM`), written inside the transaction holding the Order's lock.
+  - Staff cancel (`cancellation.cancel`): `ORDER_CANCELLED_BY_STAFF` with `staff_user`, `requested_by`, `strike`, `note`; now written every time (it skipped the entry when called without a Staff member).
+  - Buyer withdraw (`order_flow.withdraw`): new `ORDER_WITHDRAWN_BY_BUYER` with `strike`.
+  - Unchosen-Delivery cancel (`movers.releases._cancel_unchosen`): new `ORDER_CANCELLED_BY_BUYER` with the reason "No Mover chose the Delivery".
+  - Lapsed (`lapses._lapse`): new `ORDER_LAPSED`, `caused_by: "system"`, with the reason and `strike`.
+  - Unpaid (`payment_window.close_unpaid`): `ORDER_CLOSED_UNPAID_BY_STAFF` with `staff_user` and `note`, plus `caused_by`.
+  - Staff settling a Payment (`payments.service.mark_sorted`): `PAYMENT_SORTED_BY_STAFF` (target `PAYMENTS`) adds `caused_by` and `order_id`.
+  - The unchosen Delivery switched to Buyer Pickup (named in the ticket, not an ending): new `ORDER_SWITCHED_TO_BUYER_PICKUP` with old and new `fulfilment` and `delivery_fee`.
+- `withdraw()` and `choose_after_unchosen()` take an optional `request` (the views pass it) so the entry has the Buyer's IP.
+- **Refunds:** none exist after ticket 47, so the "every refund" criterion applies to nothing.
+- **Lock order:** ticket 46's rewrite already locks the Order, then its Payments (`flag_cleared_payments`), its Crop, its Delivery, then its Trip; a test now pins it. docs/ARCHITECTURE.md "Lock order" adds the Crop's place.
+- Not audited: the Farmer's Decline (a refusal of a proposal, not an early end; it is in the Order's history), and `staff_complete` (ticket 44 is reworking it; it is already audited).
+
+**Migrations:** none.
+
+**Files:**
+- New: `businesses/order_audit.py`, `businesses/test_order_endings_audited.py`.
+- Changed: `businesses/cancellation.py`, `businesses/order_flow.py`, `businesses/orders_v3.py`, `businesses/payment_window.py`, `businesses/lapses.py`, `movers/releases.py`, `payments/service.py`.
+- Docs: API_GUIDE.md (withdraw, unchosen-choice, `lapsed`), docs/ARCHITECTURE.md (withdraw, lapse, cancellation, Lock order, §11 unchosen, §16 audit), docs/CHANGELOG.md, dashboard/ADMIN_GUIDE.md. No Farmer API change, so no mobile changelog entry.
+
+**Tests:**
+- New `businesses/test_order_endings_audited.py` (8): one entry each, with the Buyer, Staff member (or none) and `caused_by`, for a late withdrawal, the unchosen-Delivery cancel, the switch to Buyer Pickup, a lapse through `process_order_deadlines`, a Staff cancel with a Strike, Close as Unpaid, and Mark sorted out; and cancelling a chosen Delivery on a Trip with a cleared Payment locks `ORDER_TERMS`, `PAYMENTS`, `DELIVERIES`, `DELIVERY_TRIPS` in that order (it fails if `flag_cleared_payments` moves after `release_delivery`).
