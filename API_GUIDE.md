@@ -1935,7 +1935,7 @@ Lists **v1/v2** orders assigned to the caller's Mover (`DeliveryAssignment`), or
 `driver_id` is the **Driver record** (`null` for Trips made before Drivers existed) and `driver_name` its name. `planned_by` is the Mover Manager's user id. (**Changed:** before Drivers, `driver_id` held the Mover Manager's user id; that value is now `planned_by`.) `flow` is `"v3"` when the Trip carries chosen v3 Deliveries, else `"v1"`. `order_ids` are in drop-off sequence (the order given at creation). `weight_utilization_pct` is a number (2 dp). `eta` may be `null`.
 
 #### GET /api/movers/trips/
-Lists trips that contain at least one of the Mover's v1 assignments or v3 Deliveries, newest first (`-trip_id`).
+Lists trips that contain at least one of the Mover's v1 assignments or v3 Deliveries, newest first (`-trip_id`). Removed Trips (a Planned v3 Trip whose Deliveries all left it) are not listed.
 - **Auth:** Mover JWT (Bearer)
 - **Response:** `200 [trip, ...]`. **Supports opt-in pagination.**
 - **Errors:** `401`, `404` (no Mover), `400` bad pagination params.
@@ -2066,7 +2066,7 @@ A short-lived (5 minute) link to the arrival photo of a Delivery the caller's Mo
 - **Errors:** `401`; `404` (not your Delivery, or released) or `404 {"detail": "No arrival photo yet."}`; `503`.
 
 #### POST /api/movers/v3/deliveries/{order_id}/release/
-Give back a chosen Delivery that is still **Paid** (not picked up). It becomes an Open Delivery again for every Mover and leaves its Trip; a Planned Trip left empty is deleted, freeing its Carrier. The Buyer and the Farmer get `delivery.released`.
+Give back a chosen Delivery that is still **Paid** (not picked up). It becomes an Open Delivery again for every Mover and leaves its Trip; a Planned Trip left empty is removed (kept on record but no longer listed by `GET /api/movers/trips/`), freeing its Carrier. The Buyer and the Farmer get `delivery.released`.
 - **Strike:** releasing **less than 24 hours before the start of the Pickup Date** records a **Strike** (`late_release`) against the Mover. Earlier releases are free. "Start of the Pickup Date" is midnight in the server's `TIME_ZONE`, which is UTC (08:00 Philippine time), so the cut-off is 08:00 Philippine time on the day before the Pickup Date.
 - **Auth:** Mover JWT (Bearer)
 - **Request:** no body.
