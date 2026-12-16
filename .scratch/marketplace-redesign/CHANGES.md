@@ -1162,6 +1162,43 @@ Six tests for rules that had none. All pass on the existing code; no app code ch
 
 ---
 
+## Ticket 33: Trips and the Vehicle's volume cap
+
+**Behaviour:** none changed. Decided (b): Trips (v1 and v3) check the Vehicle's weight cap only, as they already did. A Vehicle's `max_volume_capacity_m3` is still required and validated on registration and `vehicles/`, but it is information only; Orders carry no volume. Ticket 21 now asks for the weight cap only.
+
+**Migrations:** none.
+
+**Files:** `.scratch/marketplace-redesign/issues/21-trips.md`; docs/ARCHITECTURE.md (§11 Vehicles, §20 item 13), API_GUIDE.md (registration and `vehicles/` field tables, known-behaviour list), GLOSSARY.md (Vehicle), docs/CHANGELOG.md.
+
+**Tests:** none added; behaviour is unchanged. `movers/test_trips_v3.py` `test_trip_checks_weight_ownership_and_carrier` still covers the weight cap.
+
+## Ticket 34: The "logistics" names that remain
+
+**Behaviour:** none changed. Decided (a): three names keep "logistics" as deliberate exceptions to ticket 06's rename:
+- the Mover app's Django label `logistics` (`MoversConfig.label`): migration history, content types, permissions and two table names depend on it;
+- the role name `Logistics_Manager`: the role row is already `Mover_Manager` (`logistics.0008`), but Mover registration still accepts the old value from older apps (`LEGACY_MOVER_ROLE`) and saves `Mover_Manager`;
+- the R2 folder `logistics/<uid>/documents/` for Mover documents, with the upload-token signing prefix `logistics_registration:`: existing files live there and the purge finds them by prefix.
+
+**Migrations:** none.
+
+**Files:** `.scratch/marketplace-redesign/issues/06-mover-in-code-and-docs.md`; docs/ARCHITECTURE.md (§4 "Deliberate logistics names", replacing the paragraph on the app label), docs/CHANGELOG.md.
+
+**Tests:** none added; behaviour is unchanged. `movers/tests.py` (`Logistics_Manager` saved as `Mover_Manager`) and `movers/test_registration_v2.py` (documents stored under `logistics/<uid>/documents/`) already pin two of the three.
+
+## Ticket 35: Extras no ticket asked for
+
+**Behaviour:** none changed. Decided:
+- **Kept:** the own-Payout lists (`GET /api/farmers/payouts/`, `GET /api/movers/payouts/`, `payments/my_payouts.py`) and the user-flow diagrams in `docs/user-flows/`. Both are now recorded in `spec.md` ("Built beyond the tickets (kept)") and in `docs/ARCHITECTURE.md`.
+- **Not kept:** late-Payment refunds. They are left in place here; ticket 47 removes them with the rest of the refunds.
+
+**Migrations:** none.
+
+**Files:** `.scratch/marketplace-redesign/spec.md`; docs/ARCHITECTURE.md (related references, §10 Payouts), docs/CHANGELOG.md.
+
+**Tests:** none added; behaviour is unchanged. `payments/test_my_payouts.py` already covers the own-Payout lists.
+
+---
+
 ## Ticket 36: The mobile API changelog catches up
 
 **Behaviour:** docs only; no code changed. `farmers/MOBILE_API_CHANGELOG.md` now has a dated entry, with what the mobile app must change, for each item the 2026-12-16 review found missing:

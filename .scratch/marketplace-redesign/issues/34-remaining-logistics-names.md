@@ -15,9 +15,10 @@ Suggested: (a). Each one protects existing data, and none is visible to users.
 
 **Status:** ready-for-agent
 
-- [ ] The choice is recorded on this ticket and in ticket 06.
-- [ ] If (a): `docs/ARCHITECTURE.md` lists the three names as deliberate exceptions, with the reason.
+- [x] The choice is recorded on this ticket and in ticket 06.
+- [x] If (a): `docs/ARCHITECTURE.md` lists the three names as deliberate exceptions, with the reason.
 - [ ] If (b): each rename has a migration that keeps existing data, tokens and files working, with tests.
 
 ## Comments
 - 2026-12-17 (user): Decided (a): keep the three names and document them as deliberate exceptions.
+- 2026-12-17 (Claude): Implemented (a). Ticket 06 now names the three exceptions. `docs/ARCHITECTURE.md` §4 "Deliberate logistics names" lists them with their reasons (it replaces the paragraph on the app label). One correction to the ticket's wording: the stored role row is already `Mover_Manager` (`logistics.0008`; Accounts store the ordering, so tokens were never affected). What remains is the legacy value `Logistics_Manager` that Mover registration still accepts from older apps, so that is what the exception covers. The R2 exception also covers the upload-token signing prefix `logistics_registration:`. No code or test change. Details under "Ticket 34" in `.scratch/marketplace-redesign/CHANGES.md`.
