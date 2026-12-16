@@ -27,6 +27,9 @@
     const peso = (value) => `₱${Number(value || 0).toLocaleString("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
     const kg = (value) => `${Number(value || 0).toLocaleString("en-US", {maximumFractionDigits: 2})} kg`;
     const when = (value) => (value ? new Date(value).toLocaleString() : "");
+    // Road distances come from OpenStreetMap data, which must be credited
+    // wherever one is shown (ticket 13).
+    const roadDistance = (item) => (item.distance_km === null || item.distance_km === undefined ? null : `${Number(item.distance_km).toLocaleString("en-US", {maximumFractionDigits: 2})} km by road (${item.route_attribution})`);
 
     // An Accepted Order must be paid within 24 hours of acceptance.
     function payBy(order) {
@@ -199,5 +202,5 @@
         return slot.upload_token;
     }
 
-    window.ordersV3 = {STATUS, FULFILMENT, ENDED, ACTIVE, peso, kg, when, payBy, buyerActions, farmerActions, steps, nextStep, card, pickImage, uploadArrivalPhoto};
+    window.ordersV3 = {STATUS, FULFILMENT, ENDED, ACTIVE, peso, kg, when, roadDistance, payBy, buyerActions, farmerActions, steps, nextStep, card, pickImage, uploadArrivalPhoto};
 })();

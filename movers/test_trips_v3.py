@@ -171,6 +171,9 @@ class TripsV3Tests(TripsV3TestBase):
         response = self.plan([second, first])
         self.assertEqual(response.status_code, 201, response.data)
         self.assertEqual(response.data["flow"], "v3")
+        self.assertEqual(
+            response.data["route_attribution"], "© OpenStreetMap contributors"
+        )
         self.assertEqual(response.data["order_ids"], [second, first])
         self.assertEqual(response.data["driver_name"], "Dan")
         self.assertEqual(response.data["weight_utilization_pct"], Decimal("80.00"))

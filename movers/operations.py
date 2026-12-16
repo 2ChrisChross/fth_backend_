@@ -16,6 +16,7 @@ from shared.enums import enum_rows
 from shared.notifications import notify_trip
 from shared.pagination import paginated_response
 from shared.phones import normalize_phone
+from shared.routing import ATTRIBUTION
 
 from .models import (
     DeliveryAssignment,
@@ -159,16 +160,19 @@ def company_for(user):
 
 
 def trip_data(trip):
+    # "v3" Trips carry chosen Deliveries and move on their own as each
+    # Delivery is picked up and arrives; "v1" Trips are started and completed
+    # by hand.
+    flow = "v3" if trip.deliveries.exists() else "v1"
     return {
         "trip_id": trip.pk,
         "vehicle_id": trip.vehicle_id,
         "driver_id": trip.driver_id,
         "driver_name": trip.driver.full_name if trip.driver_id else None,
         "planned_by": trip.planned_by_id,
-        # "v3" Trips carry chosen Deliveries and move on their own as each
-        # Delivery is picked up and arrives; "v1" Trips are started and
-        # completed by hand.
-        "flow": "v3" if trip.deliveries.exists() else "v1",
+        "flow": flow,
+        # v3 Deliveries are priced by road distance from OpenStreetMap data.
+        "route_attribution": ATTRIBUTION if flow == "v3" else None,
         "trip_status": trip.trip_status,
         "eta": trip.eta,
         "weight_utilization_pct": trip.weight_utilization_pct,

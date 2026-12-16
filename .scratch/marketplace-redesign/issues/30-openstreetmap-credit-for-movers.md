@@ -6,8 +6,10 @@
 
 **Status:** ready-for-agent
 
-- [ ] Open Delivery responses carry the same route attribution field as the Buyer and Farmer responses.
-- [ ] The Mover portal shows "© OpenStreetMap contributors" wherever it shows a route or road distance, including on Trips.
-- [ ] A test checks the attribution in the Open Delivery response.
+- [x] Open Delivery responses carry the same route attribution field as the Buyer and Farmer responses.
+- [x] The Mover portal shows "© OpenStreetMap contributors" wherever it shows a route or road distance, including on Trips.
+- [x] A test checks the attribution in the Open Delivery response.
 
 ## Comments
+
+- 2026-12-17 (implementer, branch `ticket-30`): Open and chosen Delivery objects carry `route_attribution` like the Buyer and Farmer Orders; v3 Trips carry it too (`null` on v1 Trips). The Mover portal shows "km by road (© OpenStreetMap contributors)" on Open deliveries and My deliveries, and the credit under each v3 Trip's route, via `ordersV3.roadDistance()`. Tests: `movers/test_open_deliveries.py`, `movers/test_trips_v3.py`, `movers/test_web.py`, `shared/test_orders_v3.js`. No migrations.

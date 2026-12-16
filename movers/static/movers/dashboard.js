@@ -19,6 +19,7 @@
     const v3TripForm = document.getElementById("v3-trip-form");
     const v3Selected = new Set();
     const ORDER_STATUS = {paid: "Paid · waiting for pickup", picked_up: "Picked up", arrived: "Arrived", completed: "Completed"};
+    const roadDistance = (item) => window.ordersV3.roadDistance(item) || "Road distance unknown";
     const area = (item) => item ? [item.barangay, item.municipality_city, item.province].filter(Boolean).join(", ") : "Not set";
     let profile, vehicles = [], drivers = [];
     const node = (tag, text, cls) => { const element = document.createElement(tag); if (text !== undefined) element.textContent = text; if (cls) element.className = cls; return element; };
@@ -109,7 +110,7 @@
             const card = node("article", undefined, "panel");
             card.append(node("h2", `Order #${item.order_id} · ${item.crop_name} · ${item.weight_kg} kg`));
             card.append(node("p", `From: ${area(item.pickup_area)}`), node("p", `To: ${area(item.dropoff_area)}`));
-            card.append(node("p", `Pickup date: ${item.pickup_date || "Not set"} · ${item.distance_km ?? "?"} km · Delivery Fee ₱${item.delivery_fee ?? "?"}`));
+            card.append(node("p", `Pickup date: ${item.pickup_date || "Not set"} · ${roadDistance(item)} · Delivery Fee ₱${item.delivery_fee ?? "?"}`));
             const actions = node("div", undefined, "buyer-actions");
             actions.append(button("Choose this delivery", async () => {
                 if (!confirm(`Choose Order #${item.order_id}? You commit to delivering it on its pickup date.`)) return;
@@ -147,7 +148,7 @@
             const card = node("article", undefined, "panel");
             card.append(node("h2", `Order #${item.order_id} · ${item.crop_name} · ${item.weight_kg} kg`), node("span", ORDER_STATUS[item.status] || item.status, item.status === "arrived" || item.status === "completed" ? "status-pill done" : "status-pill"));
             card.append(node("p", `Pick up: ${place(item.pickup_address)}`), node("p", `Drop off: ${place(item.dropoff_address)}`));
-            card.append(node("p", `Pickup date: ${item.pickup_date || "Not set"} · Delivery Fee ₱${item.delivery_fee ?? "?"}${item.trip_id ? ` · Trip #${item.trip_id}` : ""}`));
+            card.append(node("p", `Pickup date: ${item.pickup_date || "Not set"} · ${roadDistance(item)} · Delivery Fee ₱${item.delivery_fee ?? "?"}${item.trip_id ? ` · Trip #${item.trip_id}` : ""}`));
             const actions = node("div", undefined, "buyer-actions");
             if (ready.has(item.order_id)) {
                 const pick = node("label", undefined, "pick");
@@ -188,6 +189,7 @@
             card.append(node("h2", `Trip #${trip.trip_id}`), node("span", TRIP_STATUS[trip.trip_status] || "Unknown", trip.trip_status === 3 ? "status-pill done" : "status-pill"));
             card.append(node("p", `Driver: ${trip.driver_name || "Not recorded"} · Vehicle: ${vehicle ? `${vehicle.truck_model} (${vehicle.plate_number})` : `#${trip.vehicle_id}`} · load ${trip.weight_utilization_pct ?? "?"}%`));
             card.append(node("p", `Drop-off order: #${trip.order_ids.join(" → #")}${trip.eta ? ` · ETA ${new Date(trip.eta).toLocaleString()}` : ""}`));
+            if (trip.route_attribution) card.append(node("p", `Road distances ${trip.route_attribution}`, "muted order-attribution"));
             const actions = node("div", undefined, "buyer-actions");
             const move = (status, label, question) => actions.append(button(label, async () => {
                 if (!confirm(question)) return;
