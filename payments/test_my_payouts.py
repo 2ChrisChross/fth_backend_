@@ -20,7 +20,9 @@ class MyPayoutsTests(MoneyTestBase):
         self.assertEqual(empty.data["owed_total"], Decimal("0.00"))
         self.assertIsInstance(empty.data["paid_out_total"], Decimal)
 
-        order_id = self.paid_order()
+        # Paid first, so it can be cancelled into an amount owed (until
+        # tickets 46-47 remove amounts owed).
+        order_id = self.paid_first_order()
         payout = Payout.objects.get(order_id=order_id, kind="farmer")
         data = self.farmer_api.get("/api/farmers/payouts/").data
         self.assertEqual(len(data["payouts"]), 1)
@@ -54,7 +56,7 @@ class MyPayoutsTests(MoneyTestBase):
         self.assertEqual(mover["payouts"], [])
 
     def test_buyer_and_farmer_see_who_carries_the_order(self):
-        order_id = self.paid_order()
+        order_id = self.accepted_order()
         buyer_url = f"/api/businesses/v3/orders/{order_id}/"
         farmer_url = f"/api/farmers/v3/orders/{order_id}/"
         self.assertIsNone(self.buyer_api.get(buyer_url).data["mover"])

@@ -1,8 +1,10 @@
-"""Cancelling a Paid v3 Order (tickets 23-24).
+"""Cancelling an Accepted v3 Order, or one on its way (tickets 23-24).
 
-After Payment only Staff cancel an Order (at the Buyer's or Farmer's request),
-except that the Buyer of an Open Delivery nobody chose by its Pickup Date may
-take a full refund. The refund follows the agreed rules:
+Once accepted, only Staff cancel an Order (at the Buyer's or Farmer's
+request), except that the Buyer of an Open Delivery nobody chose by its
+Pickup Date may cancel it. Since ticket 40 nothing is paid before arrival, so
+most cancellations have nothing to refund (ticket 46 reworks this); for an
+Order with a Payment, the refund follows the agreed rules:
 
 - The Farmer can't supply (or no Mover came): the Buyer gets everything back.
   What the Farmer was already paid becomes an amount owed, taken out of their
@@ -32,7 +34,7 @@ from .order_flow import release_stock as return_stock
 
 Status = OrderTerms.Status
 Role = OrderStatusChange.Role
-CANCELLABLE = (Status.PAID, Status.PICKED_UP, Status.ARRIVED)
+CANCELLABLE = (Status.ACCEPTED, Status.PAID, Status.PICKED_UP, Status.ARRIVED)
 
 
 class Requester:
@@ -104,17 +106,17 @@ def cancel(
     request=None,
     **filters,
 ):
-    """Cancel a Paid, Picked Up or Arrived Order and refund per the rules.
-    Returns (terms, refund or None)."""
+    """Cancel an Accepted, Picked Up or Arrived Order and refund per the
+    rules. Returns (terms, refund or None)."""
     terms = locked_terms(order_id, **filters)
     if terms.status not in CANCELLABLE:
         raise OrderFlowError(
-            "Only a Paid, Picked Up or Arrived Order can be cancelled."
+            "Only an Accepted, Picked Up or Arrived Order can be cancelled."
         )
     payment = paid_payment(order_id)
     amount = refund_amount(terms, requested_by, payment)
     before = terms.status
-    if before == Status.PAID:
+    if before in (Status.ACCEPTED, Status.PAID):
         return_stock(terms)
     if requested_by != Requester.BUYER:
         settle_farmer_payout(terms)
@@ -147,14 +149,15 @@ def cancel(
         )
     title = f"Order #{order_id} cancelled"
     body = f"The order of {terms.quantity_kg} kg of {crop_label(terms)} was cancelled."
-    buyer_body = body + (
-        f" ₱{amount} will be refunded to your GCash."
-        if refund
-        else " No refund is due under the cancellation rules."
-    )
+    if refund:
+        buyer_body = body + f" ₱{amount} will be refunded to your GCash."
+    elif payment:
+        buyer_body = body + " No refund is due under the cancellation rules."
+    else:
+        buyer_body = body + " Nothing was paid, so nothing is owed."
     _notify(terms.order.buyer, Kind.ORDER_CANCELLED, title, buyer_body, terms)
     farmer_body = body
-    if requested_by != Requester.BUYER:
+    if requested_by != Requester.BUYER and payment:
         farmer_body += (
             " Any Payout you received for it will be taken out of your next Payouts."
         )

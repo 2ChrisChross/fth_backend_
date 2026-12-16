@@ -133,7 +133,7 @@ def marketplace_order_detail(request, order_id):
             "can_complete": terms.status == OrderTerms.Status.ARRIVED
             and terms.problem_reported_at is not None,
             "can_cancel": terms.status in CANCELLABLE,
-            "can_no_show": terms.status == OrderTerms.Status.PAID
+            "can_no_show": terms.status == OrderTerms.Status.ACCEPTED
             and active_delivery is not None,
             "requesters": Requester.CHOICES,
             "sections": dashboard_navigation(request.user),

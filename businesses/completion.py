@@ -1,11 +1,15 @@
-"""Completion (ticket 22).
+"""Completion (tickets 22, 39 and 40).
 
-An Arrived Order becomes Completed when the Buyer confirms it, or by itself 24
-hours after arrival if the Buyer reported no problem. A reported problem stops
-the clock: the Order waits on the Staff dashboard until Staff complete it (or,
-from ticket 24, cancel it). A Buyer Pickup completes when its Payment clears
-after the Farmer marks it Picked Up (ticket 39). On Completed, the Delivery
-Fee Payout goes to whoever carried the Order: the Mover, or the Farmer.
+Every v3 Order is paid on receipt (ADR 0005): a delivered Order completes
+when the Buyer's Payment clears after it Arrived (ticket 40), and a Buyer
+Pickup when it clears after the Farmer marks it Picked Up (ticket 39). On
+Completed, the Delivery Fee Payout goes to whoever carried the Order: the
+Mover, or the Farmer.
+
+A reported problem pauses the Payment: the Order waits on the Staff dashboard
+until Staff complete it (with no Payment, so nobody is paid) or cancel it.
+The Buyer's confirm step and the completion 24 hours after arrival remain
+only for an Order paid first; ticket 41 removes them.
 """
 
 from django.db import transaction
@@ -47,14 +51,16 @@ def who_carried(terms):
     return None
 
 
-def complete(terms, by, role, note=""):
-    """Make a locked Order Completed and pay whoever carried it. Call in a
+def complete(terms, by, role, note="", paid=True):
+    """Make a locked Order Completed and pay whoever carried it, if the Buyer
+    paid (ADR 0005: Payouts come only from what the Buyer paid). Call in a
     transaction."""
     record(terms, Status.COMPLETED, by, role, note)
     terms.completed_at = timezone.now()
     terms.save(update_fields=["status", "completed_at"])
     carried_by = who_carried(terms)
-    schedule_delivery_fee_payout(terms, carried_by)
+    if paid:
+        schedule_delivery_fee_payout(terms, carried_by)
     title = f"Order #{terms.order_id} completed"
     body = f"The order of {terms.quantity_kg} kg of {crop_label(terms)} is complete."
     recipients = [terms.order.buyer, terms.farmer]
@@ -75,6 +81,8 @@ def confirm(buyer, order_id):
         raise OrderFlowError(
             "You reported a problem with this Order; Staff will resolve it."
         )
+    if terms.payment_requested_at:
+        raise OrderFlowError("Paying for this Order confirms you received it.")
     return complete(terms, buyer, Role.BUYER, "Confirmed by the Buyer")
 
 
@@ -158,12 +166,21 @@ def staff_complete(order_id, staff_user, note="", request=None):
         request=request,
     )
     # Staff are dashboard accounts, not marketplace users: the audit log
-    # records who; the Order history records the role.
-    return complete(terms, None, Role.STAFF, note or "Completed by Staff")
+    # records who; the Order history records the role. An Order paid on
+    # arrival was never paid, so nobody is paid out (ticket 44 settles it).
+    return complete(
+        terms,
+        None,
+        Role.STAFF,
+        note or "Completed by Staff",
+        paid=not terms.payment_requested_at,
+    )
 
 
 def complete_due_arrivals(now=None):
-    """Complete every Arrived Order 24 hours old with no reported problem.
+    """Complete every Arrived Order paid first, 24 hours old with no reported
+    problem. An Order paid on arrival (ticket 40) completes only when its
+    Payment clears, so this skips it.
 
     Like the lapse sweep, each Order is locked with SKIP LOCKED in its own
     transaction, so concurrent runs never complete (or pay) one twice.
@@ -172,6 +189,7 @@ def complete_due_arrivals(now=None):
     due_filter = {
         "status": Status.ARRIVED,
         "problem_reported_at__isnull": True,
+        "payment_requested_at__isnull": True,
         "arrived_at__lte": now - CONFIRM_WINDOW,
     }
     due = OrderTerms.objects.filter(**due_filter).values_list("order_id", flat=True)

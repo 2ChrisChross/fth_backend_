@@ -119,6 +119,35 @@ class OrderFlowTestBase(TestCase):
         self.crop.refresh_from_db()
         return self.crop.available_stock_kg
 
+    def pay_first(self, order_id):
+        """Put an Accepted Order in the state the old pay-first flow left it:
+        Paid, with a cleared Payment and the Farmer's Payout scheduled. Since
+        tickets 39-40 nothing reaches this through the API; tests of refunds
+        and amounts owed use it until tickets 46-47 remove those."""
+        from django.db import transaction
+
+        from businesses.order_flow import locked_terms, payment_total, record
+        from payments.models import Payment
+        from payments.payouts import schedule_farmer_payout
+        from payments.xendit import NAME
+
+        with self.captureOnCommitCallbacks(execute=True), transaction.atomic():
+            terms = locked_terms(order_id, status=OrderTerms.Status.ACCEPTED)
+            Payment.objects.create(
+                order_id=order_id,
+                payer_id=terms.order.buyer_id,
+                amount=payment_total(terms),
+                gateway=NAME,
+                reference_id=f"fth-order-{order_id}-paidfirst",
+                gateway_reference=f"ewc_paidfirst_{order_id}",
+                status=Payment.Status.SUCCEEDED,
+                paid_at=timezone.now(),
+            )
+            record(terms, OrderTerms.Status.PAID, None, OrderStatusChange.Role.SYSTEM)
+            terms.save(update_fields=["status"])
+            schedule_farmer_payout(order_id)
+        return order_id
+
 
 @skipUnless(RUN_DATABASE_TESTS, "Requires a preinitialized PostgreSQL test database")
 class ProposedOrderTests(OrderFlowTestBase):
@@ -285,15 +314,8 @@ class ProposedOrderTests(OrderFlowTestBase):
 
 @skipUnless(RUN_DATABASE_TESTS, "Requires a preinitialized PostgreSQL test database")
 class LapseTests(OrderFlowTestBase):
-    """Ticket 10: unpaid Orders lapse 24 hours after acceptance."""
-
-    def accepted_hours_ago(self, hours, quantity="10.00"):
-        order_id = self.propose(quantity=quantity).data["order_id"]
-        self.assertEqual(self.accept(order_id).status_code, 200)
-        OrderTerms.objects.filter(order_id=order_id).update(
-            accepted_at=timezone.now() - timedelta(hours=hours)
-        )
-        return order_id
+    """Ticket 10's lapse of Orders unpaid 24 hours after acceptance is gone:
+    the Buyer pays on receipt (tickets 39-40, ADR 0005)."""
 
     def run_command(self):
         from io import StringIO
@@ -304,35 +326,16 @@ class LapseTests(OrderFlowTestBase):
         call_command("process_order_deadlines", stdout=out)
         return out.getvalue()
 
-    def test_unpaid_order_lapses_once_and_releases_its_stock(self):
-        due = self.accepted_hours_ago(25, quantity="30.00")
-        fresh = self.accepted_hours_ago(23, quantity="5.00")
-        proposed = self.propose().data["order_id"]
-        self.assertEqual(self.stock(), Decimal("65"))
-        self.assertIn("Lapsed 1 unpaid order(s).", self.run_command())
+    def test_an_accepted_order_owes_nothing_so_it_never_lapses_unpaid(self):
+        order_id = self.propose(quantity="30.00").data["order_id"]
+        self.assertEqual(self.accept(order_id).status_code, 200)
+        OrderTerms.objects.filter(order_id=order_id).update(
+            accepted_at=timezone.now() - timedelta(hours=30)
+        )
         self.assertIn("Lapsed 0 unpaid order(s).", self.run_command())
-        statuses = dict(
-            OrderTerms.objects.filter(order_id__in=[due, fresh, proposed]).values_list(
-                "order_id", "status"
-            )
-        )
-        self.assertEqual(
-            statuses, {due: "lapsed", fresh: "accepted", proposed: "proposed"}
-        )
-        self.assertEqual(self.stock(), Decimal("95"))
-        for user in (self.buyer, self.farmer):
-            self.assertTrue(
-                Notification.objects.filter(user=user, kind="order.lapsed").exists()
-            )
-        change = OrderStatusChange.objects.get(order_id=due, status="lapsed")
-        self.assertEqual(change.changed_by_role, "system")
-        self.assertIsNone(change.changed_by)
-
-    def test_a_lapsed_order_cannot_be_withdrawn(self):
-        due = self.accepted_hours_ago(30)
-        self.run_command()
-        response = self.buyer_api.post(f"/api/businesses/v3/orders/{due}/withdraw/")
-        self.assertEqual(response.status_code, 409)
+        self.assertEqual(OrderTerms.objects.get(order_id=order_id).status, "accepted")
+        self.assertEqual(self.stock(), Decimal("70"))
+        self.assertFalse(Notification.objects.filter(kind="order.lapsed").exists())
 
 
 @skipUnless(RUN_DATABASE_TESTS, "Requires a preinitialized PostgreSQL test database")

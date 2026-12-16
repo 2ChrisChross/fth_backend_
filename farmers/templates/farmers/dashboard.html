@@ -46,7 +46,7 @@
             </div>
             <article class="panel" id="payouts-panel">
                 <div class="panel-head"><h2>Payouts</h2><a href="#profile" class="secondary small">Payout number</a></div>
-                <p class="muted">When a Buyer pays, your share of the produce is sent to your GCash Payout number. For Orders you deliver yourself, the Delivery Fee follows when the Order completes.</p>
+                <p class="muted">When a Buyer pays (once they have the produce), the Order completes and your share of the produce is sent to your GCash Payout number. For Orders you deliver yourself, the Delivery Fee is sent too.</p>
                 <div class="money-grid" id="payout-totals"></div>
                 <p class="order-problem" id="owed-note" hidden></p>
                 <div id="payout-list"></div>
@@ -68,7 +68,7 @@
         </section>
 
         <section id="view-orders" data-panel="orders" hidden>
-            <header><h1>Orders</h1><p class="muted">Buyers propose orders at a price they offer. Accept with a Pickup Date (the Buyer then has 24 hours to pay) or decline. For orders you deliver, mark them picked up when you set off and arrived with a photo at the business.</p></header>
+            <header><h1>Orders</h1><p class="muted">Buyers propose orders at a price they offer. Accept with a Pickup Date or decline; the Buyer pays once they have the produce, and your Payout follows their Payment. For orders you deliver, mark them picked up when you set off and arrived with a photo at the business.</p></header>
             <div class="order-filters" id="order-filters" role="group" aria-label="Show orders"><button type="button" data-filter="todo" class="active">Needs you</button><button type="button" data-filter="active">In progress</button><button type="button" data-filter="completed">Completed</button><button type="button" data-filter="ended">Ended</button><button type="button" data-filter="all">All</button></div>
             <div id="farmer-orders" class="order-list"></div>
         </section>

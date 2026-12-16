@@ -118,7 +118,7 @@
         const quote = response.data;
         const lines = [`Produce: ${orders.kg(quote.quantity_kg)} × ${orders.peso(quote.agreed_price_per_kg)} = ${orders.peso(quote.produce_total)}`];
         if (quote.fulfilment !== "buyer_pickup") lines.push(`Delivery Fee: ${orders.peso(quote.delivery_fee)} (${quote.distance_km} km by road, ${quote.route_attribution})`);
-        lines.push(`Total to pay ${quote.fulfilment === "buyer_pickup" ? "once you have collected it" : "once accepted"}: ${orders.peso(quote.total)}`);
+        lines.push(`Total to pay ${quote.fulfilment === "buyer_pickup" ? "once you have collected it" : "once it has arrived"}: ${orders.peso(quote.total)}`);
         quoteBox.replaceChildren(...lines.flatMap((line, index) => (index ? [document.createElement("br"), line] : [line])));
     }
     orderForm.addEventListener("input", () => { clearTimeout(quoteTimer); quoteTimer = setTimeout(() => refreshQuote().catch(showError), 400); });
@@ -185,7 +185,7 @@
                 await post(`${base}/confirm/`); await reload();
             }},
             report: {label: "Report a problem", kind: "danger", run: () => openDialog(reportDialog, reportForm, order)},
-            unchosen: {label: "Choose refund or pickup", kind: "primary", run: () => openDialog(unchosenDialog, unchosenForm, order)},
+            unchosen: {label: "Cancel or collect it", kind: "primary", run: () => openDialog(unchosenDialog, unchosenForm, order)},
             photo: {label: "Arrival photo", run: async () => {
                 const photo = await api(`${base}/arrival-photo/`);
                 window.open(photo.url, "_blank", "noopener");
@@ -212,7 +212,7 @@
             const choice = unchosenForm.elements.choice.value;
             await post(`${V3}/orders/${currentOrder.order_id}/unchosen-choice/`, {choice});
             unchosenDialog.close();
-            showInfo(choice === "refund" ? `Order #${currentOrder.order_id} is cancelled; your full refund is on its way.` : `Order #${currentOrder.order_id} is now a Buyer Pickup; the Delivery Fee is being refunded.`);
+            showInfo(choice === "refund" ? `Order #${currentOrder.order_id} is cancelled. Nothing was paid, so nothing is owed.` : `Order #${currentOrder.order_id} is now a Buyer Pickup with no Delivery Fee. Pay for the produce when you collect it.`);
             await loadOrders();
         } catch (error) { unchosenForm.querySelector("[data-result]").textContent = error.message; }
     });

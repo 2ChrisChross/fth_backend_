@@ -27,7 +27,7 @@
 {% if can_complete %}
 <form method="post">{% csrf_token %}<input type="hidden" name="order_id" value="{{ terms.order_id }}"><input type="hidden" name="action" value="complete">
     <label>Note <input name="note" maxlength="255"></label>
-    <button type="submit">Complete order (whoever carried it is paid)</button>
+    <button type="submit">Complete order{% if terms.payment_requested_at %} (unpaid: no Payouts){% else %} (whoever carried it is paid){% endif %}</button>
 </form>
 {% endif %}
 {% if can_no_show %}
@@ -42,7 +42,7 @@
     <label>Reason <input name="note" maxlength="255" required></label>
     <button type="submit" onclick="return confirm('Cancel this Order and refund it under the cancellation rules?')">Cancel order</button>
 </form>
-<p>The Farmer can't supply: full refund, and what the Farmer was paid becomes owed. The Buyer changed their mind: only the Delivery Fee is refunded, and only before pickup.</p>
+<p>Nothing is paid before arrival, so cancelling an unpaid Order moves no money. For an Order paid before pickup (the old flow): the Farmer can't supply means a full refund, and what the Farmer was paid becomes owed; the Buyer changing their mind refunds only the Delivery Fee, and only before pickup.</p>
 {% endif %}
 {% if not can_complete and not can_no_show and not can_cancel %}<p>No Staff action is open for an Order in this status.</p>{% endif %}
 

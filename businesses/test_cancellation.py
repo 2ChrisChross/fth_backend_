@@ -1,5 +1,10 @@
 """Ticket 24: Staff cancellations, Refunds and amounts owed. No test calls
-the real gateway."""
+the real gateway.
+
+Since ticket 40 nothing is paid before arrival, so cancelling an Accepted or
+Picked Up Order moves no money. Refunds and amounts owed are tested on Orders
+put in the old pay-first state (``paid_first_order``) until tickets 46-47
+remove them."""
 
 import json
 import os
@@ -80,29 +85,9 @@ class MoneyTestBase(TripsV3TestBase):
                 },
             )
 
-    def paid_order(self, quantity="10.00", days=3, **propose):
-        """Propose, accept and pay for real (the Farmer is paid on Payment)."""
-        order_id = self.propose(quantity=quantity, **propose).data["order_id"]
-        self.assertEqual(self.accept(order_id, days=days).status_code, 200)
-        self.assertEqual(
-            self.buyer_api.post(
-                f"/api/businesses/v3/orders/{order_id}/pay/"
-            ).status_code,
-            201,
-        )
-        payment = Payment.objects.get(order_id=order_id)
-        body = {
-            "event": "ewallet.capture",
-            "data": {
-                "id": payment.gateway_reference,
-                "reference_id": payment.reference_id,
-                "status": "SUCCEEDED",
-                "charge_amount": float(payment.amount),
-                "currency": "PHP",
-            },
-        }
-        self.assertEqual(self.webhook(body, f"pay_{order_id}").data["outcome"], "paid")
-        return order_id
+    def paid_first_order(self, quantity="10.00", days=3, **propose):
+        """An Order in the old pay-first state: Paid, Farmer paid out."""
+        return self.pay_first(self.accepted_order(quantity, days, **propose))
 
     def staff_post(self, **data):
         with self.captureOnCommitCallbacks(execute=True):
@@ -122,13 +107,10 @@ class MoneyTestBase(TripsV3TestBase):
 
 @skipUnless(RUN_DATABASE_TESTS, "Requires a preinitialized PostgreSQL test database")
 class CancellationTests(MoneyTestBase):
-    def test_farmer_cant_supply_refunds_everything_and_the_farmer_owes(self):
+    def test_cancelling_an_accepted_delivery_moves_no_money(self):
         stock_before_order = self.stock()
         order_id = self.chosen_order()
         trip_id = self.plan([order_id]).data["trip_id"]
-        payment = Payment.objects.get(order_id=order_id)
-        farmer_payout = Payout.objects.get(order_id=order_id, kind="farmer")
-        self.assertEqual(farmer_payout.status, "sent")
 
         response = self.cancel(order_id, "farmer", "Hail destroyed the crop")
         self.assertEqual(response.status_code, 302)
@@ -136,16 +118,9 @@ class CancellationTests(MoneyTestBase):
         self.assertEqual(terms.status, "cancelled")
         self.assertFalse(terms.stock_held)
         self.assertEqual(self.stock(), stock_before_order)
-        refund = Refund.objects.get(order_id=order_id)
-        self.assertEqual(refund.amount, payment.amount)
-        self.assertEqual(refund.status, "sent")
-        self.assertEqual(
-            self.refunds_sent,
-            [(payment.gateway_reference, refund.reference_id, refund.amount)],
-        )
-        owed = OwedAmount.objects.get(order_id=order_id)
-        self.assertEqual(owed.user_id, self.farmer.pk)
-        self.assertEqual(owed.amount, farmer_payout.amount)
+        self.assertFalse(Refund.objects.filter(order_id=order_id).exists())
+        self.assertFalse(OwedAmount.objects.exists())
+        self.assertFalse(Payout.objects.filter(order_id=order_id).exists())
         # The Mover's Delivery is released and its emptied Planned Trip is
         # removed: kept on record, but out of the Mover's Trip list.
         self.assertIsNotNone(Delivery.objects.get(order_id=order_id).released_at)
@@ -156,9 +131,32 @@ class CancellationTests(MoneyTestBase):
             self.assertTrue(
                 Notification.objects.filter(user=user, kind="order.cancelled").exists()
             )
+        buyer_note = Notification.objects.get(user=self.buyer, kind="order.cancelled")
+        self.assertIn("Nothing was paid", buyer_note.body)
+        farmer_note = Notification.objects.get(user=self.farmer, kind="order.cancelled")
+        self.assertNotIn("Payout", farmer_note.body)
         audit = AuditLog.objects.get(action_type="ORDER_CANCELLED_BY_STAFF")
         self.assertEqual(audit.target_id, order_id)
         self.assertIn('"requested_by": "farmer"', audit.new_values)
+
+    def test_farmer_cant_supply_refunds_everything_and_the_farmer_owes(self):
+        order_id = self.paid_first_order()
+        payment = Payment.objects.get(order_id=order_id)
+        farmer_payout = Payout.objects.get(order_id=order_id, kind="farmer")
+        self.assertEqual(farmer_payout.status, "sent")
+
+        self.cancel(order_id, "farmer", "Hail destroyed the crop")
+        self.assertEqual(self.terms(order_id).status, "cancelled")
+        refund = Refund.objects.get(order_id=order_id)
+        self.assertEqual(refund.amount, payment.amount)
+        self.assertEqual(refund.status, "sent")
+        self.assertEqual(
+            self.refunds_sent,
+            [(payment.gateway_reference, refund.reference_id, refund.amount)],
+        )
+        owed = OwedAmount.objects.get(order_id=order_id)
+        self.assertEqual(owed.user_id, self.farmer.pk)
+        self.assertEqual(owed.amount, farmer_payout.amount)
         page = self.page.get(PAGE)
         self.assertContains(page, f"₱{owed.amount}")
 
@@ -176,7 +174,7 @@ class CancellationTests(MoneyTestBase):
         )
 
     def test_buyer_changing_their_mind_gets_only_the_delivery_fee_before_pickup(self):
-        order_id = self.paid_order()
+        order_id = self.paid_first_order()
         self.cancel(order_id, "buyer")
         refund = Refund.objects.get(order_id=order_id)
         self.assertEqual(refund.amount, self.terms(order_id).delivery_fee)
@@ -198,19 +196,19 @@ class CancellationTests(MoneyTestBase):
 
     def test_an_unsent_farmer_payout_is_cancelled_instead_of_owed(self):
         PayoutAccount.objects.filter(user=self.farmer).delete()
-        order_id = self.paid_order()
+        order_id = self.paid_first_order()
         self.assertEqual(Payout.objects.get(order_id=order_id).status, "no_number")
         self.cancel(order_id, "farmer")
         self.assertEqual(Payout.objects.get(order_id=order_id).status, "cancelled")
         self.assertFalse(OwedAmount.objects.exists())
 
     def test_owed_amounts_come_out_of_the_next_payouts(self):
-        first = self.paid_order()
+        first = self.paid_first_order()
         self.cancel(first, "farmer")
         owed = OwedAmount.objects.get()
         self.assertEqual(owed.amount, Decimal("350.00"))
         # A smaller Order is swallowed whole by the debt; nothing is sent.
-        small = self.paid_order(quantity="4.00")
+        small = self.paid_first_order(quantity="4.00")
         payout = Payout.objects.get(order_id=small, kind="farmer")
         self.assertEqual(payout.status, "succeeded")
         self.assertEqual(
@@ -218,7 +216,7 @@ class CancellationTests(MoneyTestBase):
         )
         # The next one pays the rest of the debt and sends the remainder.
         sent_before = len(self.payouts_sent)
-        big = self.paid_order(quantity="10.00")
+        big = self.paid_first_order(quantity="10.00")
         payout = Payout.objects.get(order_id=big, kind="farmer")
         self.assertEqual(
             (payout.amount, payout.deducted), (Decimal("140.00"), Decimal("210.00"))
@@ -228,7 +226,7 @@ class CancellationTests(MoneyTestBase):
         self.assertEqual(owed.remaining, 0)
 
     def test_a_payout_failing_after_cancellation_is_not_owed(self):
-        order_id = self.paid_order()
+        order_id = self.paid_first_order()
         payout = Payout.objects.get(order_id=order_id, kind="farmer")
         self.cancel(order_id, "farmer")
         self.assertTrue(OwedAmount.objects.filter(order_id=order_id).exists())
@@ -247,7 +245,7 @@ class CancellationTests(MoneyTestBase):
 
     def test_failed_refunds_are_retried_by_staff(self):
         self.refund_error = "The payment gateway refused the request."
-        order_id = self.paid_order()
+        order_id = self.paid_first_order()
         self.cancel(order_id, "farmer")
         refund = Refund.objects.get(order_id=order_id)
         self.assertEqual(refund.status, "failed")
@@ -260,7 +258,7 @@ class CancellationTests(MoneyTestBase):
         self.assertTrue(AuditLog.objects.filter(action_type="REFUND_RETRIED").exists())
 
     def test_late_payments_are_refunded_from_the_dashboard(self):
-        order_id = self.paid_order()
+        order_id = self.paid_first_order()
         payment = Payment.objects.get(order_id=order_id)
         Payment.objects.filter(pk=payment.pk).update(needs_refund=True)
         self.staff_post(action="refund_payment", payment_id=payment.pk)
@@ -269,7 +267,7 @@ class CancellationTests(MoneyTestBase):
         self.assertEqual(Refund.objects.get(payment=payment).amount, payment.amount)
 
     def test_a_paid_order_cannot_be_withdrawn(self):
-        order_id = self.paid_order()
+        order_id = self.paid_first_order()
         response = self.buyer_api.post(
             f"/api/businesses/v3/orders/{order_id}/withdraw/"
         )
@@ -293,18 +291,19 @@ class CancellationTests(MoneyTestBase):
         self.cancel(order_id, "farmer")
         self.assertEqual(self.terms(order_id).status, "cancelled")
         self.assertNotContains(self.page.get(PAGE), "Rotten")
-        # Completed, unpaid and unknown Orders can't; nor without a reason.
-        unpaid = self.propose().data["order_id"]
-        for target in (order_id, unpaid, 999999):
+        # Cancelled, Proposed and unknown Orders can't; nor without a reason.
+        proposed = self.propose().data["order_id"]
+        for target in (order_id, proposed, 999999):
             self.cancel(target, "farmer")
-        self.assertEqual(self.terms(unpaid).status, "proposed")
-        paid = self.paid_order()
-        self.cancel(paid, "farmer", note="")
-        self.assertEqual(self.terms(paid).status, "paid")
-        self.assertEqual(Refund.objects.filter(order_id=order_id).count(), 1)
+        self.assertEqual(self.terms(proposed).status, "proposed")
+        accepted = self.accepted_order()
+        self.cancel(accepted, "farmer", note="")
+        self.assertEqual(self.terms(accepted).status, "accepted")
+        # Nothing was paid, so nothing is refunded.
+        self.assertFalse(Refund.objects.exists())
 
     def test_a_refund_confirmation_that_beats_our_record_is_retried(self):
-        order_id = self.paid_order()
+        order_id = self.paid_first_order()
         self.cancel(order_id, "farmer")
         refund = Refund.objects.get(order_id=order_id)
         saved = refund.gateway_reference

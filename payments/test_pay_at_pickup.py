@@ -191,22 +191,6 @@ class BuyerPickupPaysAtPickupTests(OrderFlowTestBase):
         self.assertEqual(self.detail(order_id)["status"], "accepted")
         self.assertEqual(self.picked_up(order_id).status_code, 200)
 
-    def test_delivered_orders_still_pay_first(self):
-        order_id = self.propose().data["order_id"]
-        self.accept(order_id)
-        accepted = Notification.objects.filter(
-            user=self.buyer, kind="order.accepted"
-        ).get()
-        self.assertIn("within 24 hours", accepted.body)
-        # 10 kg x ₱35 + Delivery Fee (49 + 6 x 30 km) = 350 + 229.
-        response = self.pay(order_id)
-        self.assertEqual(response.status_code, 201, response.data)
-        self.assertEqual(response.data["amount"], Decimal("579.00"))
-        self.assertEqual(self.picked_up(order_id).status_code, 404)
-        self.clear(Payment.objects.get(order_id=order_id))
-        self.assertEqual(self.detail(order_id)["status"], "paid")
-        self.assertIsNone(self.detail(order_id)["payment_requested_at"])
-
     def test_a_preorder_collected_and_paid_does_not_wait_for_the_crop_stage(self):
         today = timezone.localdate()
         crop = Crop.objects.create(farm=self.crop.farm, crop_type=self.crop.crop_type)

@@ -1,11 +1,13 @@
 """The v3 Order flow: every change of Order Status goes through this module.
 
-Proposed -> Accepted -> Paid -> Picked Up -> Arrived -> Completed for a
-Delivery, which still pays first. A Buyer Pickup pays on receipt (ticket 39,
-ADR 0005): Proposed -> Accepted -> Picked Up (Payment requested) -> Completed
-when the Payment clears. An Order may instead end Declined (Farmer),
-Withdrawn (Buyer, before pickup), Lapsed (a Delivery unpaid 24 hours after
-acceptance) or Cancelled (Staff). See GLOSSARY.md.
+The Buyer pays on receipt (ADR 0005). A delivered Order (a Mover's or the
+Farmer's) goes Proposed -> Accepted -> Picked Up -> Arrived (Payment
+requested, ticket 40) -> Completed when the Payment clears. A Buyer Pickup
+goes Proposed -> Accepted -> Picked Up (Payment requested, ticket 39) ->
+Completed. An Order may instead end Declined (Farmer), Withdrawn (Buyer,
+before pickup) or Cancelled (Staff). See GLOSSARY.md. What is left of paying
+first (the Paid status, Lapsed for an unpaid Order) is dead until ticket 41
+removes it.
 
 Stock is held only from acceptance. A Preorder has no stock to hold until
 the Farmer enters the harvest; then it takes its quantity first (ticket 26).
@@ -41,8 +43,6 @@ CENT = Decimal("0.01")
 DELIVERY = "delivery"
 BUYER_PICKUP = "buyer_pickup"
 DELIVERY_CHOICES = (DELIVERY, BUYER_PICKUP)
-# The Buyer must pay within this long after the Farmer accepts (ticket 10).
-PAYMENT_WINDOW = timedelta(hours=24)
 # How long the Buyer has after arrival to confirm or report a problem.
 CONFIRM_WINDOW = timedelta(hours=24)
 # Accepted Preorders on one Crop may take at most this share of the Farmer's
@@ -495,14 +495,15 @@ def accept(farmer, order_id, pickup_date):
             "delivery_fee",
         ]
     )
+    # Paid on receipt (tickets 39-40): nothing is owed until it is collected
+    # or has arrived.
     if terms.fulfilment == OrderTerms.Fulfilment.BUYER_PICKUP:
-        # Paid on receipt (ticket 39): nothing is owed until it is collected.
         to_pay = (
             f"Collect it at the Farm; you pay ₱{payment_total(terms)} once you "
             "have collected it."
         )
     else:
-        to_pay = f"Pay ₱{payment_total(terms)} within 24 hours to keep it."
+        to_pay = f"You pay ₱{payment_total(terms)} once it has arrived."
     _notify(
         terms.order.buyer,
         Kind.ORDER_ACCEPTED,
@@ -540,32 +541,37 @@ def decline(farmer, order_id, reason=""):
 
 @transaction.atomic
 def withdraw(buyer, order_id):
-    """The Buyer withdraws an Order before paying; any held stock is released."""
+    """The Buyer withdraws an Order before pickup; any held stock is
+    released, and so is a Delivery a Mover already chose (ticket 40: an
+    Accepted Order is open to Movers at once)."""
+    from .cancellation import release_delivery  # cancellation builds on this
+
     terms = locked_terms(order_id, order__buyer=buyer)
     if terms.status not in (Status.PROPOSED, Status.ACCEPTED):
         raise OrderFlowError("Only an unpaid Order can be withdrawn.")
     release_stock(terms)
+    mover_user = release_delivery(terms)
     record(terms, Status.WITHDRAWN, buyer, Role.BUYER)
     terms.save(update_fields=["status", "stock_held"])
-    _notify(
-        terms.farmer,
-        Kind.ORDER_WITHDRAWN,
-        f"Order #{terms.order_id} withdrawn",
+    title = f"Order #{terms.order_id} withdrawn"
+    body = (
         f"The Buyer withdrew their order of {terms.quantity_kg} kg of "
-        f"{crop_label(terms)}.",
-        terms,
+        f"{crop_label(terms)}."
     )
+    _notify(terms.farmer, Kind.ORDER_WITHDRAWN, title, body, terms)
+    if mover_user is not None:
+        _notify(
+            mover_user,
+            Kind.ORDER_WITHDRAWN,
+            title,
+            body + " You no longer carry it.",
+            terms,
+        )
     return terms
 
 
-def payment_due_by(terms):
-    """When an Accepted Order lapses if it is still unpaid."""
-    return terms.accepted_at + PAYMENT_WINDOW if terms.accepted_at else None
-
-
-def check_payable(terms, now=None):
+def check_payable(terms):
     """Raise OrderFlowError unless the Buyer can pay this Order now."""
-    now = now or timezone.now()
     if terms.status == Status.PAID:
         raise OrderFlowError("This Order is already paid.")
     if terms.fulfilment == OrderTerms.Fulfilment.BUYER_PICKUP:
@@ -576,11 +582,13 @@ def check_payable(terms, now=None):
                 "Farmer has marked it Picked Up."
             )
         return
-    if terms.status != Status.ACCEPTED:
-        raise OrderFlowError("Only an Accepted Order can be paid.")
-    if payment_due_by(terms) <= now:
+    # A delivered Order is paid on arrival (ticket 40).
+    if terms.status != Status.ARRIVED:
+        raise OrderFlowError("A delivered Order is paid once it has arrived.")
+    if terms.problem_reported_at:
         raise OrderFlowError(
-            "The 24 hours to pay this Order have passed, so it has lapsed."
+            "You reported a problem with this Order; Staff will settle it before "
+            "you pay."
         )
 
 
@@ -588,53 +596,38 @@ def check_payable(terms, now=None):
 def mark_paid(order_id, payment_reference):
     """The gateway confirmed the Payment, exactly once per Order.
 
-    A Picked Up Buyer Pickup is paid on receipt (ticket 39): it becomes
-    Completed. A Delivery still pays first: Accepted becomes Paid.
+    Every v3 Order is paid on receipt (tickets 39-40, ADR 0005): a Picked Up
+    Buyer Pickup, or an Arrived Delivery, becomes Completed, which pays
+    whoever carried it. The caller then schedules the Farmer's Payout.
 
     Returns True if the Order changed, False if it was already Paid. Raises
-    OrderFlowError if the Order can no longer be paid (it lapsed or was
-    withdrawn first); the caller flags the money for a refund.
+    OrderFlowError if the Order can't be paid (any more); the caller flags
+    the money for a refund.
     """
     terms = locked_terms(order_id)
     if terms.status == Status.PAID:
         return False
-    if terms.fulfilment == OrderTerms.Fulfilment.BUYER_PICKUP:
-        if terms.status != Status.PICKED_UP:
-            raise OrderFlowError(f"Order is {terms.get_status_display()}, not payable.")
-        from .completion import complete  # completion builds on this module
-
-        complete(terms, None, Role.SYSTEM, f"Paid: Payment {payment_reference}")
-        return True
-    if terms.status != Status.ACCEPTED:
+    awaiting = (
+        Status.PICKED_UP
+        if terms.fulfilment == OrderTerms.Fulfilment.BUYER_PICKUP
+        else Status.ARRIVED
+    )
+    if terms.status != awaiting or not terms.payment_requested_at:
         raise OrderFlowError(f"Order is {terms.get_status_display()}, not payable.")
-    record(terms, Status.PAID, None, Role.SYSTEM, f"Payment {payment_reference}")
-    terms.save(update_fields=["status"])
-    title = f"Order #{terms.order_id} paid"
-    _notify(
-        terms.farmer,
-        Kind.ORDER_PAID,
-        title,
-        f"The Buyer paid for {terms.quantity_kg} kg of {crop_label(terms)}. "
-        f"Pickup Date: {terms.pickup_date}.",
-        terms,
-    )
-    _notify(
-        terms.order.buyer,
-        Kind.ORDER_PAID,
-        title,
-        f"We received your Payment of ₱{payment_total(terms)}.",
-        terms,
-    )
+    from .completion import complete  # completion builds on this module
+
+    complete(terms, None, Role.SYSTEM, f"Paid: Payment {payment_reference}")
     return True
 
 
 @transaction.atomic
 def mark_picked_up(order_id, by, role, **filters):
     """Whoever carries the Order collected the produce at the Farm:
-    Paid -> Picked Up."""
+    Accepted -> Picked Up, with nothing paid yet (ticket 40). Paid -> Picked
+    Up is left only for an Order paid first (ticket 41 removes it)."""
     terms = locked_terms(order_id, **filters)
-    if terms.status != Status.PAID:
-        raise OrderFlowError("Only a Paid Order can be marked Picked Up.")
+    if terms.status not in (Status.ACCEPTED, Status.PAID):
+        raise OrderFlowError("Only an Accepted Order can be marked Picked Up.")
     record(terms, Status.PICKED_UP, by, role)
     terms.picked_up_at = timezone.now()
     terms.save(update_fields=["status", "picked_up_at"])
@@ -650,22 +643,34 @@ def mark_picked_up(order_id, by, role, **filters):
 
 @transaction.atomic
 def mark_arrived(order_id, by, role, photo_key, **filters):
-    """The produce reached the Business, with a photo: Picked Up -> Arrived."""
+    """The produce reached the Business, with a photo: Picked Up -> Arrived.
+
+    This requests the Buyer's Payment, produce plus Delivery Fee (ticket 40,
+    ADR 0005); paying is their confirmation of receipt.
+    """
     terms = locked_terms(order_id, **filters)
     if terms.status != Status.PICKED_UP:
         raise OrderFlowError("Only a Picked Up Order can be marked Arrived.")
     if not photo_key:
         raise OrderFlowError("A photo of the delivery is required.", 400, "photo")
     record(terms, Status.ARRIVED, by, role)
-    terms.arrived_at = timezone.now()
+    terms.arrived_at = terms.payment_requested_at = timezone.now()
     terms.arrival_photo_key = photo_key
-    terms.save(update_fields=["status", "arrived_at", "arrival_photo_key"])
+    terms.save(
+        update_fields=[
+            "status",
+            "arrived_at",
+            "arrival_photo_key",
+            "payment_requested_at",
+        ]
+    )
     _notify(
         terms.order.buyer,
-        Kind.ORDER_ARRIVED,
-        f"Order #{terms.order_id} arrived",
+        Kind.ORDER_PAYMENT_REQUESTED,
+        f"Order #{terms.order_id} arrived: pay for it",
         f"Your {terms.quantity_kg} kg of {crop_label(terms)} was delivered. "
-        "Confirm it, or report a problem, within 24 hours.",
+        f"Pay ₱{payment_total(terms)} with GCash from your Orders, or report a "
+        "problem.",
         terms,
     )
     return terms
@@ -695,42 +700,11 @@ def fix_delivery_fee(terms):
 
 
 def lapse_due_orders(now=None):
-    """Lapse every Accepted Order still unpaid PAYMENT_WINDOW after acceptance.
-
-    A Buyer Pickup owes nothing until it is collected (ticket 39), so it never
-    lapses unpaid. Each Order is handled in its own transaction and locked
-    with SKIP LOCKED, so two runs at once never lapse (or release stock for)
-    the same Order twice. Returns the number of Orders lapsed.
-    """
-    now = now or timezone.now()
-    due_filter = {"status": Status.ACCEPTED, "accepted_at__lte": now - PAYMENT_WINDOW}
-    pays_first = OrderTerms.objects.exclude(
-        fulfilment=OrderTerms.Fulfilment.BUYER_PICKUP
-    )
-    due = pays_first.filter(**due_filter).values_list("order_id", flat=True)
-    lapsed = 0
-    for order_id in list(due):
-        with transaction.atomic():
-            terms = (
-                pays_first.select_for_update(of=("self",), skip_locked=True)
-                .select_related("crop__crop_type", "listing", "order__buyer", "farmer")
-                .filter(order_id=order_id, **due_filter)
-                .first()
-            )
-            if terms is None:
-                continue
-            release_stock(terms)
-            record(terms, Status.LAPSED, None, Role.SYSTEM, "Not paid within 24 hours")
-            terms.save(update_fields=["status", "stock_held"])
-            title = f"Order #{terms.order_id} lapsed"
-            body = (
-                f"The order of {terms.quantity_kg} kg of {crop_label(terms)} was "
-                "not paid within 24 hours of acceptance, so its stock was released."
-            )
-            _notify(terms.order.buyer, Kind.ORDER_LAPSED, title, body, terms)
-            _notify(terms.farmer, Kind.ORDER_LAPSED, title, body, terms)
-            lapsed += 1
-    return lapsed
+    """Nothing lapses unpaid any more: every v3 Order is paid on receipt
+    (tickets 39-40, ADR 0005), so an Accepted Order owes nothing yet. Kept
+    for the scheduled command until ticket 41 removes it; ticket 45 gives
+    Lapsed its new meaning. Returns the number of Orders lapsed (0)."""
+    return 0
 
 
 def mover_data(terms):
@@ -783,7 +757,11 @@ def terms_data(terms):
         "payment_requested_at": terms.payment_requested_at,
         "confirm_by": (
             terms.arrived_at + CONFIRM_WINDOW
-            if terms.status == Status.ARRIVED and not terms.problem_reported_at
+            # Only an Order paid first is confirmed; one paid on arrival
+            # (ticket 40) is completed by its Payment.
+            if terms.status == Status.ARRIVED
+            and not terms.problem_reported_at
+            and not terms.payment_requested_at
             else None
         ),
         "problem_reported_at": terms.problem_reported_at,

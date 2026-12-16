@@ -11,7 +11,7 @@
     const declineDialog = document.getElementById("decline-dialog");
     const declineForm = document.getElementById("decline-form");
     const needsYou = (order) => order.status === "proposed"
-        || (order.status === "paid" && order.fulfilment === "farmer_delivers")
+        || (["accepted", "paid"].includes(order.status) && order.fulfilment === "farmer_delivers")
         // A Buyer Pickup is marked collected whether or not it was paid first (ticket 39).
         || (["accepted", "paid"].includes(order.status) && order.fulfilment === "buyer_pickup")
         || (order.status === "picked_up" && order.fulfilment === "farmer_delivers");
@@ -96,7 +96,7 @@
         if (!file) return;
         const token = await orders.uploadArrivalPhoto(api, `${API}/v3/orders/${order.order_id}/photo-slot/`, file);
         await post(`${API}/v3/orders/${order.order_id}/arrived/`, {photo: token});
-        showInfo(`Order #${order.order_id} marked arrived. The Buyer has 24 hours to confirm or report a problem.`);
+        showInfo(`Order #${order.order_id} marked arrived. The Buyer is asked to pay; your Payouts follow their Payment.`);
         await refresh();
     }
 
