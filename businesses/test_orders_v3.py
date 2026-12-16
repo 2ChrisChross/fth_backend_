@@ -1,6 +1,7 @@
 """v3 Order flow (ticket 09): propose at an Agreed Price; the Farmer accepts or
 declines; the Buyer can withdraw before paying."""
 
+import json
 import os
 import uuid
 from datetime import timedelta
@@ -635,6 +636,57 @@ class RateCardDashboardTests(TestCase):
         medium.refresh_from_db()
         self.assertEqual(small.max_weight_kg, Decimal("300.00"))
         self.assertEqual(medium.max_weight_kg, Decimal("20.00"))
+
+    def test_values_round_half_up_to_the_centavo(self):
+        small = RateCardBand.objects.get(max_weight_kg=20)
+        self.client.post(
+            self.url,
+            self.form(
+                **{
+                    f"band_{small.pk}_base_fee": "49.125",
+                    f"band_{small.pk}_per_km_rate": "7.005",
+                }
+            ),
+        )
+        small.refresh_from_db()
+        self.assertEqual(small.base_fee, Decimal("49.13"))
+        self.assertEqual(small.per_km_rate, Decimal("7.01"))
+
+    def test_a_save_locks_the_bands_and_audits_what_it_replaced(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        from shared.models import AuditLog
+
+        small = RateCardBand.objects.get(max_weight_kg=20)
+        stale_page = self.form()
+        # Another Staff saves a new base fee after this page was opened.
+        RateCardBand.objects.filter(pk=small.pk).update(base_fee=Decimal("60.00"))
+        stale_page[f"band_{small.pk}_per_km_rate"] = "9"
+        with CaptureQueriesContext(connection) as queries:
+            self.client.post(self.url, stale_page)
+
+        sql = [query["sql"] for query in queries.captured_queries]
+        begin = next(i for i, q in enumerate(sql) if q.startswith("SAVEPOINT"))
+        locked = [
+            i
+            for i, q in enumerate(sql)
+            if 'FROM "RATE_CARD_BANDS"' in q and "FOR UPDATE" in q
+        ]
+        self.assertTrue(locked, "the bands are read with a row lock")
+        self.assertGreater(locked[0], begin, "the lock is taken inside the save")
+        unlocked = [
+            q for q in sql if 'FROM "RATE_CARD_BANDS"' in q and "FOR UPDATE" not in q
+        ]
+        self.assertEqual(unlocked, [], "every read the save relies on is locked")
+
+        entry = AuditLog.objects.get(
+            action_type="RATE_CARD_BAND_UPDATED", target_id=small.pk
+        )
+        before, after = json.loads(entry.old_values), json.loads(entry.new_values)
+        self.assertEqual(before["base_fee"], "60.00")
+        self.assertEqual(before["per_km_rate"], "6.00")
+        self.assertEqual(after["per_km_rate"], "9.00")
 
     def test_invalid_rate_cards_are_refused(self):
         small = RateCardBand.objects.get(max_weight_kg=20)

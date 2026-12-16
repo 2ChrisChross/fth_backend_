@@ -4,6 +4,14 @@ Changes made while building the web farmer portal. Most V1 endpoints continue
 to work; the legacy one-way messaging endpoints have been removed as noted below.
 Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`.
 
+## Payout amounts are Decimals (farmers and movers `payouts/`)
+
+`GET /api/farmers/payouts/` and `GET /api/movers/payouts/` used to build
+`amount`, `deducted`, `settled`, `remaining` and the three totals from floats.
+They are now Decimals rounded half-up to 0.01, the same as the v3 Order's
+money fields. The JSON is unchanged: they are still **numbers** (`4200.0`).
+Keep parsing them as numbers; no app change is needed.
+
 ## Password change returns new tokens (buyer, logistics)
 
 `PATCH /api/businesses/me/` and `PATCH /api/logistics/me/` with

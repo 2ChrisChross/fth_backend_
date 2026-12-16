@@ -27,6 +27,18 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-17 — Money stays Decimal and rounds half-up (ticket 27)
+**What:**
+- `GET /api/farmers/payouts/` and `/api/movers/payouts/` return amounts, deductions and totals as Decimals rounded half-up to 0.01 instead of floats.
+- Amounts sent to Xendit (charges, Payouts, refunds) are the stored Decimal written exactly into the JSON body; a float amount is refused with `TypeError`.
+- The Staff Rate Card rounds half-up (`49.125` → `49.13`, was `49.12`).
+- A Rate Card save locks the bands (`select_for_update`) inside its transaction, so concurrent saves take turns and the audit "before" values are what was actually replaced.
+**Why:** the 2026-12-16 review found these breaking the money rules (Decimal, never float; half-up; row locks inside a transaction).
+**Migrations:** none.
+**API impact:** Payout list values are Decimals server-side; DRF still writes them as JSON numbers, so the wire format is unchanged. No mobile action needed.
+**Config/ops:** none.
+**Files:** `payments/my_payouts.py`, `payments/xendit.py`, `dashboard/rate_card.py`, tests in `payments/test_my_payouts.py`, `payments/tests.py`, `businesses/test_orders_v3.py`.
+
 ### 2026-12-17 — Buyers pay on receipt (design only, docs only)
 **What:** A design interview on ticket 25 changed when the Buyer pays in v3.
 - The Payment is now requested at Arrived (Picked Up for a Buyer Pickup), and paying confirms receipt. A reported problem is settled by Staff first.
