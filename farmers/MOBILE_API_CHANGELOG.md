@@ -16,6 +16,14 @@ stock becomes `0.00` and the Farmer gets a new notification kind,
 `preorder.short` (`data`: `{"crop_id": int, "order_ids": [int, ...]}`);
 Staff are told too. Request and response shapes are unchanged.
 
+## A failed Arrived keeps the uploaded photo (`v3/orders/<id>/arrived/`)
+
+If `POST v3/orders/<id>/arrived/` fails after the photo was checked (for
+example `409` because the Order was already marked Arrived), the server now
+deletes its own copy and keeps your uploaded file. You can send the same
+`photo` token again while it is valid (1 hour) instead of uploading again.
+Responses are unchanged; no app change is needed.
+
 ## Payout amounts are Decimals (farmers and movers `payouts/`)
 
 `GET /api/farmers/payouts/` and `GET /api/movers/payouts/` used to build

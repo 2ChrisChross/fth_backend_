@@ -874,7 +874,7 @@ An upload slot for the arrival photo ([File uploads](#file-uploads-cloudflare-r2
 Picked Up → **Arrived**. **A photo is required.**
 - **Auth:** Farmer JWT (Bearer)
 - **Request:** `photo` (string, required): the `upload_token` from `photo-slot/`, after the file was `PUT` to R2.
-- **Effect:** the server checks the token was issued for this Order and this user and is an image, verifies the object, and moves it to private storage at `deliveries/<order_id>/<uuid>.<ext>`. The Buyer gets `order.arrived` ("confirm or report a problem within 24 hours"), and `confirm_by` is set.
+- **Effect:** the server checks the token was issued for this Order and this user and is an image, verifies the object, and moves it to private storage at `deliveries/<order_id>/<uuid>.<ext>`. If marking the Order Arrived then fails (for example a `409` because it was already marked), that copy is deleted and the uploaded file is kept, so the same `photo` token can be sent again while it is valid (1 hour). The Buyer gets `order.arrived` ("confirm or report a problem within 24 hours"), and `confirm_by` is set.
 - **Response:** `200` v3 order object (`status: "arrived"`, `has_arrival_photo: true`).
 - **Errors:** `400` `{"photo": ["This field is required."]}`; `400` `{"photo": ["Upload token is invalid or expired."]}` / `["This photo upload is not for this Order."]` / an object-check message; `401`; `404`; `409` `{"detail": "Only a Picked Up Order can be marked Arrived."}`; `503` photo storage unavailable.
 
