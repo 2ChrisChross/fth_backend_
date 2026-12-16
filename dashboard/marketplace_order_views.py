@@ -1,7 +1,8 @@
 """Staff browse every v3 marketplace Order and open one to see everything
 about it: its history, Payments, Payouts, Refunds, the Mover that chose it and the
 arrival photo. The actions on the detail page are the ones on the Marketplace
-Orders page (complete, cancel, no-show), applied to this Order."""
+Orders page (complete, cancel, close as Unpaid,
+no-show), applied to this Order."""
 
 from django.contrib import messages
 from django.core.paginator import Paginator
@@ -12,7 +13,12 @@ from django.views.decorators.cache import never_cache
 from businesses.cancellation import CANCELLABLE, Requester
 from businesses.completion import who_carried
 from businesses.models import BuyerStrike, OrderTerms
-from businesses.order_flow import OrderFlowError, crop_label, payment_total
+from businesses.order_flow import (
+    OrderFlowError,
+    awaiting_status,
+    crop_label,
+    payment_total,
+)
 from farmers import r2
 from movers.models import Delivery, Strike
 from payments.models import OwedAmount, Payment, Payout, Refund
@@ -23,7 +29,7 @@ from .permissions import dashboard_navigation, dashboard_permission_required
 PAGE_SIZE = 50
 GROUPS = {
     "active": ("proposed", "accepted", "paid", "picked_up", "arrived"),
-    "ended": ("declined", "withdrawn", "lapsed", "cancelled"),
+    "ended": ("declined", "withdrawn", "lapsed", "cancelled", "unpaid"),
 }
 
 
@@ -136,6 +142,10 @@ def marketplace_order_detail(request, order_id):
             "can_complete": terms.status == OrderTerms.Status.ARRIVED
             and terms.problem_reported_at is not None,
             "can_cancel": terms.status in CANCELLABLE,
+            # Ticket 43: an Order unpaid 24 hours after the Payment request.
+            "can_close_unpaid": terms.status == awaiting_status(terms)
+            and terms.payment_overdue_at is not None
+            and terms.problem_reported_at is None,
             "can_no_show": terms.status == OrderTerms.Status.ACCEPTED
             and active_delivery is not None,
             "requesters": Requester.CHOICES,

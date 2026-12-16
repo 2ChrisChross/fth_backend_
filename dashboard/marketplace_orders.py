@@ -5,6 +5,8 @@
 - Ticket 23: Open Deliveries nobody chose for 48 hours; Movers' Strikes, and
   recording a no-show.
 - Ticket 42: Buyers' Strikes.
+- Ticket 43: Orders whose Buyer did not pay within 24 hours, to chase or
+  close as Unpaid.
 - Ticket 24: cancelling a Paid, Picked Up or Arrived Order at the Buyer's or
   Farmer's request; Refunds (retry failed ones, refund money that arrived too
   late); amounts Farmers owe.
@@ -20,7 +22,8 @@ from django.views.decorators.cache import never_cache
 from businesses.cancellation import Requester, cancel
 from businesses.completion import staff_complete, who_carried
 from businesses.models import BulkBuyer, BuyerStrike, OrderTerms
-from businesses.order_flow import OrderFlowError, crop_label
+from businesses.order_flow import OrderFlowError, crop_label, payment_total
+from businesses.payment_window import close_unpaid, overdue_orders
 from farmers import r2
 from movers.models import Mover, Strike
 from movers.releases import long_unchosen, record_no_show
@@ -104,6 +107,9 @@ def handle_post(request):
             )
             refunded = f"₱{refund.amount} is being refunded" if refund else "No refund"
             return f"Order #{order_id} is cancelled. {refunded}."
+        if action == "close_unpaid" and order_id:
+            close_unpaid(order_id, request.user, note, request=request)
+            return f"Order #{order_id} is closed as Unpaid. Nobody is paid."
         if action == "no_show" and order_id:
             record_no_show(order_id, request.user, note, request=request)
             return f"No-show Strike recorded; Order #{order_id} is open again."
@@ -156,6 +162,14 @@ def marketplace_orders(request):
         "dashboard/marketplace_orders.html",
         {
             "problems": problem_rows(),
+            "overdue": [
+                {
+                    "terms": terms,
+                    "crop": crop_label(terms),
+                    "total": payment_total(terms),
+                }
+                for terms in overdue_orders()
+            ],
             "requesters": Requester.CHOICES,
             "unchosen": unchosen,
             "refunds_attention": refunds.filter(status=Refund.Status.FAILED),

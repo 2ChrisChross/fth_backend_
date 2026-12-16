@@ -197,8 +197,8 @@ Required on Render:
   the rate-limit cache table.
 - A daily cron job running `python manage.py run_daily_maintenance`.
 - A cron job **every 15 minutes** running
-  `python manage.py process_order_deadlines` (lapses, completions, unchosen
-  Deliveries, refunds and Payouts, §16; the daily job is not frequent enough).
+  `python manage.py process_order_deadlines` (lapses, completions, payment
+  reminders and overdue Payments, unchosen Deliveries, refunds and Payouts, §16; the daily job is not frequent enough).
 - `OPENROUTESERVICE_API_KEY` for Delivery Fees.
 - `XENDIT_SECRET_KEY` (test key) and `XENDIT_CALLBACK_TOKEN` for Payments, and
   the webhook URL `https://<host>/api/payments/xendit/webhook/` registered in
@@ -625,14 +625,17 @@ Order): Listing, Crop, Farmer, quantity, Agreed Price, Order Status, Pickup
 Date, `stock_held`, `is_preorder`, `preorder_taken_kg`, `fulfilment`, `distance_km`,
 `delivery_fee`, `decline_reason`, the progress timestamps (`picked_up_at`,
 `arrived_at`, `completed_at`), `payment_requested_at` (when the Buyer was
-asked to pay on receipt; ticket 39), `arrival_photo_key`, `problem_reported_at` /
+asked to pay on receipt; ticket 39), `payment_reminded_at` /
+`payment_overdue_at` (the payment window; ticket 43), `arrival_photo_key`, `problem_reported_at` /
 `problem_note`, and `unchosen_alerted_at` / `unchosen_offered_at`. Every
 status change is written to **`ORDER_STATUS_CHANGES`** with who made it
 (`buyer`, `farmer`, `mover`, `staff` or `system`) and an optional note.
 
 The Order data both sides see (`terms_data` in `order_flow.py`) includes
 `mover` (name and Manager user id while a Mover holds the Delivery, so the
-portals can offer "Message Mover"; one extra query per Mover-carried Order).
+portals can offer "Message Mover"; one extra query per Mover-carried Order),
+`pay_by` (when the 24 hours to pay run out, while the Buyer is asked to pay)
+and `payment_overdue_at` (ticket 43).
 The Buyer's adds `payment`, `withdraw_free_until` (ticket 42) and `unchosen_choice_open` (the Pickup Date
 choice of ticket 23 is open).
 
@@ -650,9 +653,11 @@ stateDiagram-v2
     accepted --> cancelled: Staff, or the Buyer when no Mover chose it
     picked_up --> cancelled: Staff
     arrived --> cancelled: Staff (e.g. a reported problem)
+    arrived --> unpaid: Staff, once the Payment is overdue
+    picked_up --> unpaid: Staff, once a Buyer Pickup's Payment is overdue
 ```
 
-Declined, Withdrawn, Lapsed, Completed and Cancelled are final. The Paid
+Declined, Withdrawn, Lapsed, Completed, Cancelled and Unpaid are final. The Paid
 status and Lapsed-for-unpaid are left from paying first: nothing reaches them
 since ticket 40, and ticket 41 removes them (ticket 45 gives Lapsed its new
 meaning).
@@ -718,6 +723,26 @@ field).
   `complete_due_arrivals()` skips it. A reported problem pauses the Payment;
   Staff completing it on the dashboard send no Payouts, as nothing was paid
   (ticket 44 adds settling).
+- **The payment window** (ticket 43,
+  [businesses/payment_window.py](../businesses/payment_window.py)): the Buyer
+  has 24 hours (`PAYMENT_WINDOW`) from `payment_requested_at` to pay.
+  `awaiting_payment()` is every Order asked to pay and not yet paid (Arrived,
+  or a Picked Up Buyer Pickup, with no reported problem: a problem pauses
+  the window). `process_order_deadlines` runs two sweeps, each locking one
+  Order at a time with `SKIP LOCKED` and stamping it, so a second run does
+  nothing: `remind_due_payments()` sends `order.payment_reminder` once, 4
+  hours before the end (`payment_reminded_at`); `flag_overdue_payments()`,
+  once they run out, sets `payment_overdue_at`, records a `late_payment`
+  Buyer Strike, sends the Buyer `order.payment_overdue` and emails Staff
+  (`STAFF_ALERT_EMAILS`) one line per newly overdue Order. The Order stays
+  Arrived (or Picked Up) and a late Payment completes it as usual. While a
+  Buyer has such an Order (`has_overdue_payment()`), `propose` answers 409.
+  Staff may then `close_unpaid()` it (dashboard, audited
+  `ORDER_CLOSED_UNPAID_BY_STAFF`): it becomes **Unpaid**, `check_payable()`
+  refuses it, money that clears later is flagged `needs_refund`, and nobody
+  is paid. Closing is refused while a Payment the Buyer started in the last
+  hour (`PAYMENT_IN_PROGRESS`) is pending. A closed Order no longer blocks
+  proposing; the Strike stays for Staff to judge the Account.
 - **Lapse:** nothing lapses unpaid any more. `lapse_due_orders()` returns 0
   until ticket 41 removes it. `python manage.py process_order_deadlines` runs
   the other deadlines and must be scheduled **every 15 minutes**.
@@ -1052,11 +1077,12 @@ migrations keep the words `claim` and `unclaimed`.
   staff_user)` inside the Order's locked transaction. A unique constraint on
   (Order, reason) and `get_or_create` make each rule record at most one
   Strike per Order, so a scheduled command that runs twice is safe. The one
-  rule today is `late_withdrawal`: `withdraw()` on an Accepted Order once
+  rules today are `late_withdrawal`: `withdraw()` on an Accepted Order once
   `is_late()` (the same 24-hours-before-the-Pickup-Date cut-off as a Mover's
-  late release, shared from `businesses/strikes.py`). Not paying in time
-  (ticket 43), an uncollected Buyer Pickup (ticket 45) and Staff's choice on
-  cancelling (ticket 46) are to add their reasons the same way. The Buyer's
+  late release, shared from `businesses/strikes.py`); and `late_payment`:
+  not paying within 24 hours of the Payment request (ticket 43). An
+  uncollected Buyer Pickup (ticket 45) and Staff's choice on cancelling
+  (ticket 46) are to add their reasons the same way. The Buyer's
   order object carries the cut-off as `withdraw_free_until`, and the Buyer
   portal warns before a withdrawal that records a Strike.
 - **Unchosen Deliveries:** an Open Delivery counts as open from its
@@ -1151,6 +1177,9 @@ sequenceDiagram
 | `preorder.short` | Farmer (Staff are emailed) | Stock entered for a Crop does not cover its accepted Preorders | no |
 | `order.paid` | Buyer and Farmer | Not sent since ticket 40 (the Payment completes the Order) | no |
 | `order.payment_requested` | Buyer | A delivered Order Arrived, or a Buyer Pickup was collected: pay now (tickets 39-40) | no |
+| `order.payment_reminder` | Buyer | 4 hours before the 24 hours to pay run out (ticket 43) | no |
+| `order.payment_overdue` | Buyer (Staff are emailed) | The 24 hours to pay ran out: a Strike, and no new Orders until they pay (ticket 43) | no |
+| `order.unpaid` | Buyer, Farmer and whoever carried it | Staff closed an overdue Order as Unpaid; nobody is paid (ticket 43) | no |
 | `order.picked_up` | Buyer | A delivered Order was Picked Up | no |
 | `order.problem` | Farmer and the Mover who carried it | Buyer reports a problem | no |
 | `order.completed` | Buyer, Farmer and the Mover who carried it | Order Completed | no |
@@ -1249,7 +1278,9 @@ no group includes, declared on the models they guard:
 - **Marketplace Orders** (`/dashboard/marketplace-orders/`,
   [dashboard/marketplace_orders.py](../dashboard/marketplace_orders.py)):
   reported problems with the Buyer's note and arrival photo (**Complete
-  order**); **Cancel an Order** (Order #, who asked, reason); refunds (failed
+  order**); **Overdue Payments** (Orders unpaid 24 hours after the Payment
+  request, with what the Buyer owes and **Close as Unpaid**, ticket 43);
+  **Cancel an Order** (Order #, who asked, reason); refunds (failed
   ones with **Retry**, audited `REFUND_RETRIED`; late Payments with **Refund in
   full**; the 50 latest); amounts owed and their total; Open Deliveries no
   Mover has chosen for 48 hours; Mover Strikes (per-Mover count, the 50 latest) and
@@ -1262,8 +1293,8 @@ no group includes, declared on the models they guard:
   (status or status group, who carries it, problem reported), 50 a page. The
   Order page shows the terms, history (with who), the Mover that chose it, Mover and Buyer Strikes,
   Payments, Payouts, Refunds, amounts owed and the arrival photo, and offers
-  only the Staff actions open for its status (complete, no-show, cancel, retry
-  a failed refund) through the Marketplace Orders handler. Same permission.
+  only the Staff actions open for its status (complete, close as Unpaid,
+  no-show, cancel, retry a failed refund) through the Marketplace Orders handler. Same permission.
 - Delete user: **hard-deletes** the `USERS` row after writing an audit snapshot.
 
 ## 14. Web portals
@@ -1336,12 +1367,15 @@ checks every action again.
   2. completes Arrived Orders paid first, 24 hours old with no reported
      problem (`complete_due_arrivals`); one paid on arrival completes only
      when its Payment clears, so nothing reaches this now;
-  3. emails Staff about Open Deliveries no Mover has chosen for 48 hours
+  3. reminds Buyers 4 hours before their 24 hours to pay run out
+     (`remind_due_payments`) and, when they run out, records a Buyer Strike
+     and emails Staff once per Order (`flag_overdue_payments`, ticket 43);
+  4. emails Staff about Open Deliveries no Mover has chosen for 48 hours
      (`alert_unchosen`) and, on the Pickup Date, offers the Buyer of a
      still-unchosen Delivery cancelling or Buyer Pickup
      (`offer_unchosen_choice`);
-  4. sends pending refunds and resends interrupted ones (`process_refunds`);
-  5. releases Preorder Payouts whose Crop is ready and Payouts whose recipient
+  5. sends pending refunds and resends interrupted ones (`process_refunds`);
+  6. releases Preorder Payouts whose Crop is ready and Payouts whose recipient
      now has a number, sends pending Payouts, and resends attempts stuck in
      `sending` for 10 minutes with the same reference (`process_payouts`).
      With payments unconfigured, Payouts and refunds simply stay pending.
@@ -1354,7 +1388,8 @@ checks every action again.
   `LOGISTICS_DOCUMENT_REPLACED`; history is not rewritten),
   `RATE_CARD_BAND_UPDATED` / `_CREATED` / `_DELETED`,
   `PAYOUT_NUMBER_APPROVED` / `_REJECTED`, `PAYOUT_RETRIED`,
-  `ORDER_COMPLETED_BY_STAFF`, `ORDER_CANCELLED_BY_STAFF`, `REFUND_RETRIED` and
+  `ORDER_COMPLETED_BY_STAFF`, `ORDER_CANCELLED_BY_STAFF`,
+  `ORDER_CLOSED_UNPAID_BY_STAFF`, `REFUND_RETRIED` and
   `MOVER_NO_SHOW_STRIKE`.
 
 ## 17. Data model
@@ -1528,7 +1563,7 @@ Latest migration per app:
 |---|---|
 | shared/api | `0024_delivery_chosen_kinds` |
 | farmers | `0015_who_carries_the_order` |
-| businesses | `0018_unchosen_deliveries` |
+| businesses | `0021_payment_window_and_unpaid` |
 | logistics (package `movers/`) | `0013_trip_soft_delete` |
 | payments | `0003_refunds_and_owed` |
 
@@ -1665,6 +1700,6 @@ changelog) when it is fixed.
     yet deleted: the Paid status, the lapse of unpaid Orders, the Buyer's
     confirm step and the 24-hour completion, the Preorder Payout wait
     (ticket 41), and refunds and amounts owed (tickets 45-47). Still to come:
-    the payment window and Unpaid (ticket 43), settling a problem at arrival
-    (ticket 44). Buyer Strikes exist (ticket 42) but only for late withdrawals
-    so far; the other reasons come with tickets 43, 45 and 46.
+    settling a problem at arrival (ticket 44). Buyer Strikes exist for late
+    withdrawals (ticket 42) and late Payments (ticket 43); the other reasons
+    come with tickets 45 and 46.

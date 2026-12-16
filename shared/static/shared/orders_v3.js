@@ -16,10 +16,11 @@
         arrived: "Arrived",
         completed: "Completed",
         cancelled: "Cancelled",
+        unpaid: "Unpaid",
     };
     const FULFILMENT = {buyer_pickup: "Buyer Pickup", farmer_delivers: "The Farmer delivers", mover: "A Mover delivers"};
     const BY = {buyer: "Buyer", farmer: "Farmer", mover: "Mover", staff: "Staff", system: "Automatic"};
-    const ENDED = ["declined", "withdrawn", "lapsed", "cancelled"];
+    const ENDED = ["declined", "withdrawn", "lapsed", "cancelled", "unpaid"];
     const ACTIVE = ["proposed", "accepted", "paid", "picked_up", "arrived"];
     const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
@@ -37,6 +38,11 @@
     const paid = (order) => Boolean(order.payment && order.payment.status === "succeeded");
     // Asked to pay, with no problem reported and the Payment not yet cleared.
     const owes = (order) => Boolean(order.payment_requested_at) && !order.problem_reported_at && !paid(order);
+    // The Buyer has 24 hours to pay (ticket 43); past them the Payment is
+    // overdue until it is made, and the Buyer can't propose new Orders.
+    const overdue = (order) => Boolean(order.payment_overdue_at) && owes(order);
+    const payBy = (order) => (order.pay_by ? ` by ${when(order.pay_by)}` : "");
+    const overdueText = (order, buyer) => (buyer ? `Your Payment of ${peso(order.total)} is overdue. Pay now; until you do, you can't propose new Orders.` : "The Buyer's Payment is overdue; Farm to Home Staff are chasing it.");
     // A problem can be reported for 24 hours after arrival.
     const canReport = (order, now) => !order.problem_reported_at && now < time(order.arrived_at) + 24 * HOUR;
 
@@ -109,13 +115,15 @@
             if (order.unchosen_choice_open) return "No Mover chose this delivery. Choose a full refund, or collect it yourself and get the Delivery Fee back.";
             return order.mover ? `${order.mover.name} will carry it on ${order.pickup_date}.` : `Waiting for a Mover to choose this delivery (Pickup Date ${order.pickup_date}).`;
         case "picked_up":
-            if (pickup(order)) return buyer ? `You collected it. Pay ${peso(order.total)} to complete the Order.` : "The Buyer collected it. Waiting for their Payment; your Payout follows.";
+            if (pickup(order) && overdue(order)) return overdueText(order, buyer);
+            if (pickup(order)) return buyer ? `You collected it. Pay ${peso(order.total)}${payBy(order)} to complete the Order.` : "The Buyer collected it. Waiting for their Payment; your Payout follows.";
             return order.fulfilment === "farmer_delivers" && !buyer ? "Mark it arrived with a photo at the business." : "On the way.";
         case "arrived":
             if (order.problem_reported_at) return "A problem was reported. Staff will settle it.";
             if (order.payment_requested_at) {
                 if (paid(order)) return "Payment received.";
-                return buyer ? `It arrived. Pay ${peso(order.total)} to complete the Order, or report a problem.` : "Arrived. Waiting for the Buyer's Payment; Payouts follow.";
+                if (overdue(order)) return overdueText(order, buyer);
+                return buyer ? `It arrived. Pay ${peso(order.total)}${payBy(order)} to complete the Order, or report a problem.` : "Arrived. Waiting for the Buyer's Payment; Payouts follow.";
             }
             if (order.confirm_by) return buyer ? `Confirm it, or report a problem, by ${when(order.confirm_by)}. Otherwise it completes by itself.` : `The Buyer has until ${when(order.confirm_by)} to confirm or report a problem.`;
             return "Arrived.";
@@ -127,6 +135,8 @@
             return "Withdrawn by the Buyer.";
         case "lapsed":
             return "Not paid within 24 hours.";
+        case "unpaid":
+            return "Closed as Unpaid: the Buyer never paid, so nobody was paid.";
         case "cancelled": {
             const last = (order.history || []).filter((item) => item.status === "cancelled").pop();
             return last && last.note ? `Cancelled: ${last.note}` : "Cancelled.";

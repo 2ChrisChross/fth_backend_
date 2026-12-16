@@ -27,6 +27,47 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-17 — The payment window, overdue Orders and Unpaid (ticket 43)
+**What:** the Buyer has 24 hours from the Payment request (Arrived, or a
+Buyer Pickup's Picked Up) to pay.
+- `process_order_deadlines` reminds the Buyer once, 4 hours before the 24
+  hours run out (`order.payment_reminder`).
+- When they run out (`payment_overdue_at` is set): the Buyer gets one
+  `late_payment` Strike and `order.payment_overdue`, and Staff get one email
+  (`STAFF_ALERT_EMAILS`) per Order. Each Order is locked and stamped, so a
+  second run changes nothing. A reported problem pauses the window.
+- The Order stays Arrived (or Picked Up) and can still be paid; a late
+  Payment completes it and sends the Payouts as usual.
+- While a Buyer has an overdue, unpaid Order, `POST v3/orders/` is refused
+  (409 `"Your Payment for an earlier Order is overdue. Pay for it before
+  proposing a new Order."`). Paying it lifts this.
+- **Unpaid**, a new final Order Status: Staff close an overdue Order as
+  Unpaid from Marketplace Orders (new "Overdue Payments" table) or the
+  Order's page. Audited (`ORDER_CLOSED_UNPAID_BY_STAFF`); Buyer, Farmer and
+  carrier get `order.unpaid`. It can't be paid after that (`pay/` 409), and
+  nobody is paid. Refused while a Payment the Buyer started in the last hour
+  is pending. Money that clears later is flagged `needs_refund` as before.
+  A closed Order no longer stops the Buyer proposing.
+- v3 order objects (Buyer and Farmer) add `pay_by` and `payment_overdue_at`.
+  The portals show "Pay … by …", the overdue warning and Unpaid.
+**Why:** ticket 43 / ADR 0005: with pay on receipt, a Buyer who never pays
+leaves the Farmer and Mover unpaid, so not paying must have consequences and
+Staff need a way to close the Order.
+**Migrations:** `businesses.0021_payment_window_and_unpaid` (two nullable
+columns, the `unpaid` status and the `late_payment` Strike reason).
+**API impact:** Buyer and Farmer v3 order objects add `pay_by` and
+`payment_overdue_at`; status may be `unpaid`; new notification kinds
+`order.payment_reminder`, `order.payment_overdue`, `order.unpaid`; Buyer
+`v3/orders/` can answer 409 for an overdue Buyer. v1/v2 unchanged.
+**Config/ops:** none new; the alert uses `STAFF_ALERT_EMAILS` and the
+existing `process_order_deadlines` schedule (every 15 minutes).
+**Files:** `businesses/payment_window.py` (new), `businesses/models.py`,
+`businesses/order_flow.py`, `businesses/management/commands/process_order_deadlines.py`,
+`shared/notifications.py`, `dashboard/marketplace_orders.py`,
+`dashboard/marketplace_order_views.py` and their templates,
+`shared/static/shared/orders_v3.js`; tests `payments/test_payment_window.py`,
+`shared/test_orders_v3.js`.
+
 ### 2026-12-17 — Buyer Strikes, starting with withdrawals (ticket 42)
 **What:** a **Strike** can now be recorded against a Buyer as well as a
 Mover.

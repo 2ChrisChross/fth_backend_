@@ -29,6 +29,28 @@
     </tbody>
 </table>
 
+<h2>Overdue Payments</h2>
+<p>The Buyer has 24 hours from the Payment request (when the Order arrived, or a Buyer Pickup was collected) to pay, and is reminded 4 hours before they run out. These Buyers did not pay in time: each got a Strike, can't propose new Orders until they pay, and Staff were emailed once per Order. Chase the Buyer; a late Payment still completes the Order and pays everyone. If they never pay, close the Order as Unpaid: it can't be paid after that, and nobody is paid.</p>
+<table>
+    <thead><tr><th>Order</th><th>Produce</th><th>Buyer</th><th>Farmer</th><th>Owes</th><th>Asked to pay</th><th>Overdue since</th><th>Action</th></tr></thead>
+    <tbody>
+    {% for row in overdue %}
+        <tr>
+            <td><a href="{% url 'dashboard_marketplace_order_detail' row.terms.order_id %}">#{{ row.terms.order_id }}</a></td>
+            <td>{{ row.terms.quantity_kg }} kg of {{ row.crop }}</td>
+            <td>{{ row.terms.order.buyer.username }}</td>
+            <td>{{ row.terms.farmer.username }}</td>
+            <td>₱{{ row.total }}</td>
+            <td>{{ row.terms.payment_requested_at|date:"Y-m-d H:i" }}</td>
+            <td>{{ row.terms.payment_overdue_at|date:"Y-m-d H:i" }}</td>
+            <td><form method="post">{% csrf_token %}<input type="hidden" name="order_id" value="{{ row.terms.order_id }}"><input type="hidden" name="action" value="close_unpaid"><label>Note <input name="note" maxlength="255"></label> <button type="submit" onclick="return confirm('Close this Order as Unpaid? It can no longer be paid, and nobody is paid.')">Close as Unpaid</button></form></td>
+        </tr>
+    {% empty %}
+        <tr><td colspan="8">No overdue Payments.</td></tr>
+    {% endfor %}
+    </tbody>
+</table>
+
 <h2>Cancel an Order</h2>
 <p>Once the Farmer accepts, only Staff can cancel an Order (Accepted, Picked Up or Arrived), at the Buyer's or the Farmer's request. The Buyer pays on arrival, so an Order cancelled before it is paid moves no money.</p>
 <p>An Order the Buyer paid for before pickup (the old flow) is refunded under these rules:</p>
@@ -140,7 +162,7 @@
 </table>
 
 <h2>Buyer Strikes</h2>
-<p>A Strike is recorded when a Buyer withdraws an Order less than 24 hours before its Pickup Date. Use them to judge which Buyers to trust and when to suspend an Account.</p>
+<p>A Strike is recorded when a Buyer withdraws an Order less than 24 hours before its Pickup Date, or does not pay within 24 hours of the Payment request. Use them to judge which Buyers to trust and when to suspend an Account.</p>
 <table>
     <thead><tr><th>Buyer</th><th>Business</th><th>Strikes</th><th>Latest</th></tr></thead>
     <tbody>

@@ -1353,7 +1353,11 @@ Mover that chose it as an **Open Delivery** (open from acceptance); when it
 **arrives** the Buyer is asked to pay through GCash (ticket 40). A **Buyer
 Pickup** is paid once the Farmer marks it Picked Up (ticket 39). Paying is the
 Buyer's confirmation of receipt and completes the Order; instead of paying,
-the Buyer can report a problem within 24 hours of arrival. The Farmer's side is
+the Buyer can report a problem within 24 hours of arrival. The Buyer has **24
+hours** from the Payment request to pay and is reminded 4 hours before they
+run out; after that the Payment is **overdue**: the Buyer gets a Strike and
+can't propose new Orders until they pay, and Staff may close the Order as
+**Unpaid** (ticket 43). The Farmer's side is
 under [`/api/farmers/v3/orders/`](#get-apifarmersv3orders) and the Mover's
 under [`/api/movers/open-deliveries/`](#open-deliveries). Code:
 `businesses/orders_v3.py`, `farmers/orders_v3.py`, `businesses/completion.py`,
@@ -1382,6 +1386,7 @@ deliveries. Staff browse every Order at `/dashboard/marketplace-orders/all/`.
 | `arrived` | Mover or Farmer (`arrived/`, with a photo) | The produce reached the Business, and the Buyer is asked to pay (`payment_requested_at`). They pay, or report a problem within 24 hours. |
 | `completed` | System, when the Buyer's Payment clears (an Arrived Order, or a Picked Up Buyer Pickup); Staff (a reported problem) | The Farmer's Payout and the Delivery Fee Payout (to whoever carried it) are sent. Staff completing an unpaid Order send no Payouts. |
 | `cancelled` | Staff (Accepted, Picked Up or Arrived Orders), or the Buyer cancelling an unchosen Delivery | Nothing was paid, so nothing is refunded (see [Marketplace Orders](#web-pages-dashboard-and-health-check)). |
+| `unpaid` | Staff, from `arrived` (or `picked_up` for a Buyer Pickup) once the Payment is overdue (ticket 43) | Ends the Order: the Buyer never paid. It can't be paid any more and nobody is paid. |
 
 **Who carries it** (`fulfilment`, fixed when the Order is proposed):
 `buyer_pickup` (the Buyer chose Buyer Pickup), `farmer_delivers` (the Listing
@@ -1439,6 +1444,7 @@ returned by every v3 order endpoint for both the Buyer and the Farmer:
  "pickup_date": "2026-12-20", "proposed_at": "2026-12-15T02:00:00Z",
  "accepted_at": "2026-12-15T03:10:00Z", "decline_reason": null,
  "picked_up_at": null, "arrived_at": null, "has_arrival_photo": false,
+ "payment_requested_at": null, "pay_by": null, "payment_overdue_at": null,
  "confirm_by": null, "problem_reported_at": null, "problem_note": null,
  "completed_at": null, "mover": null,
  "history": [{"status": "proposed", "by": "buyer", "at": "2026-12-15T02:00:00Z", "note": null},
@@ -1446,6 +1452,8 @@ returned by every v3 order endpoint for both the Buyer and the Farmer:
 ```
 - `produce_total` = `quantity_kg × agreed_price_per_kg`; `total` = `produce_total + delivery_fee` (the Payment due; for a Buyer Pickup, `produce_total` only). `ORDERS.total_payment` holds the same total.
 - `payment_requested_at` is when the Buyer was asked to pay once the produce reached them: the Arrived time of a delivered Order (ticket 40), or a Buyer Pickup's Picked Up time (ticket 39). `null` until then.
+- `pay_by` is `payment_requested_at` + 24 hours while the Buyer is being asked to pay (Arrived, or a Picked Up Buyer Pickup, with no reported problem); otherwise `null` (ticket 43). The Buyer gets `order.payment_reminder` 4 hours before it.
+- `payment_overdue_at` is when the 24 hours ran out without a Payment (the Buyer got a `late_payment` Strike and `order.payment_overdue`; Staff were emailed); `null` before. It stays set after a late Payment.
 - `distance_km` and `route_attribution` are `null` and `delivery_fee` is `0` for a Buyer Pickup.
 - `confirm_by` is `null` for every Order paid on receipt (paying is the confirmation). It is `arrived_at` + 24 hours only for an Arrived Order paid first under the old flow, which no Order reaches any more (ticket 41 removes the field). `problem_reported_at` / `problem_note` are set by `report-problem/`. The arrival photo's storage key is never returned; use the photo endpoints.
 - `mover` is `{"name": "<Mover name>", "user_id": <Mover Manager's user id>}` while a Mover holds the Order's Delivery (`fulfilment: "mover"`, chosen and not released), so the Buyer and Farmer can message them; otherwise `null`.
@@ -1517,7 +1525,7 @@ Propose an Order. It starts **Proposed**, holds no stock, and the Farmer gets an
 
 - **Idempotency:** keys are scoped per Buyer and stored with a SHA-256 fingerprint of `listing_id`, `quantity_kg`, `agreed_price_per_kg` and `delivery_choice`. The same key with the same payload returns **200** with the current state of the first Order, even if the Listing has since left the v3 feed; the same key with a different payload gives **409**. The key is stored only when an Order is created. The whole proposal is one transaction that locks the Buyer's row first, so two retries at the same moment cannot both create an Order.
 - **Response:** 201 v3 order object (new), or 200 (idempotent replay).
-- **Errors:** 400 field validation (`idempotency_key` must be a UUID, `delivery_choice` a valid choice). 400 `{"listing_id": ["Listing is not available."]}`. 400 `{"quantity_kg": ["The Listing does not have that much stock."]}`. 400 `{"quantity_kg": ["Preorders on this Crop are limited to 80% of the expected harvest; that much is not available."]}`. 400 `{"quantity_kg": ["Order total is too large."]}` (total ≥ 10,000,000,000). 400/503 Delivery Fee errors (table above, under `delivery_choice`). 409 `{"detail": "This request key was already used for a different order."}`. 401.
+- **Errors:** 400 field validation (`idempotency_key` must be a UUID, `delivery_choice` a valid choice). 400 `{"listing_id": ["Listing is not available."]}`. 400 `{"quantity_kg": ["The Listing does not have that much stock."]}`. 400 `{"quantity_kg": ["Preorders on this Crop are limited to 80% of the expected harvest; that much is not available."]}`. 400 `{"quantity_kg": ["Order total is too large."]}` (total ≥ 10,000,000,000). 400/503 Delivery Fee errors (table above, under `delivery_choice`). 409 `{"detail": "This request key was already used for a different order."}`. 409 `{"detail": "Your Payment for an earlier Order is overdue. Pay for it before proposing a new Order."}` while one of the Buyer's Orders is unpaid 24 hours after its Payment request (ticket 43; paying it, or Staff closing it as Unpaid, lifts this; an idempotent replay is still answered). 401.
 
 #### GET /api/businesses/v3/orders/{order_id}/
 One of the Buyer's v3 Orders, with its full status history.
@@ -1540,7 +1548,7 @@ Start **one GCash Payment** for an **Arrived** delivered Order (ticket 40) or a 
 - **Request:** no body.
 - **Response:** **201** payment object (above) with `status: "pending"` and `checkout_url`. Calling again while that Payment is still pending returns **the same Payment with 200**; no second charge is made. After a failed Payment, calling again starts a new one.
 - **Return address:** after paying, the gateway sends the Buyer to the Buyer web dashboard with `?payment=success&order=<id>` or `?payment=failed&order=<id>`. The server's `PAYMENT_RETURN_URL` setting replaces the dashboard address (for example with a mobile deep link); the same two parameters are appended.
-- **Errors:** 401. 404 `{"detail": "Order not found."}` (not yours). 409 `{"detail": "This Order is already paid."}`; 409 `{"detail": "A delivered Order is paid once it has arrived."}`; 409 `{"detail": "You reported a problem with this Order; Staff will settle it before you pay."}`; 409 `{"detail": "A Buyer Pickup is paid once you have collected it and the Farmer has marked it Picked Up."}`. 502 `{"detail": "The payment gateway refused the request."}` / `"The payment gateway is unavailable."` / `"The payment gateway gave no checkout page."` (the Payment is marked failed; try again). 503 `{"detail": "Payments are not configured."}`, or `"Live payments are switched off. …"` when a live Xendit key is set without `PAYMENTS_LIVE_MODE`. The 503 checks run before the Order is looked up.
+- **Errors:** 401. 404 `{"detail": "Order not found."}` (not yours). 409 `{"detail": "This Order is already paid."}`; 409 `{"detail": "A delivered Order is paid once it has arrived."}`; 409 `{"detail": "You reported a problem with this Order; Staff will settle it before you pay."}`; 409 `{"detail": "A Buyer Pickup is paid once you have collected it and the Farmer has marked it Picked Up."}`; 409 `{"detail": "Staff closed this Order as Unpaid; it can no longer be paid."}`. An overdue Order (past `pay_by`) can still be paid, and paying completes it as usual. 502 `{"detail": "The payment gateway refused the request."}` / `"The payment gateway is unavailable."` / `"The payment gateway gave no checkout page."` (the Payment is marked failed; try again). 503 `{"detail": "Payments are not configured."}`, or `"Live payments are switched off. …"` when a live Xendit key is set without `PAYMENTS_LIVE_MODE`. The 503 checks run before the Order is looked up.
 
 #### GET /api/businesses/v3/orders/{order_id}/arrival-photo/
 A short-lived (5 minute) link to the photo taken when the Order arrived.
@@ -2308,6 +2316,9 @@ Mark every unread notification as read.
 | `order.withdrawn` | Farmer, and the Mover who chose it | `{"order_id": int, "version": 3}` | the Buyer withdraws a Proposed or Accepted Order | no |
 | `order.lapsed` | Buyer and Farmer | `{"order_id": int, "version": 3}` | not sent since ticket 40: nothing lapses unpaid | no |
 | `order.payment_requested` | Buyer | `{"order_id": int, "version": 3}` | a delivered Order is marked Arrived (produce plus Delivery Fee; ticket 40), or the Farmer marks a Buyer Pickup Picked Up (produce only; ticket 39). The body gives the amount to pay | no |
+| `order.payment_reminder` | Buyer | `{"order_id": int, "version": 3}` | 4 hours before the 24 hours to pay run out, once per Order (ticket 43) | no |
+| `order.payment_overdue` | Buyer | `{"order_id": int, "version": 3}` | the 24 hours to pay ran out: a Strike was recorded and the Buyer can't propose new Orders until they pay (ticket 43) | no |
+| `order.unpaid` | Buyer, Farmer and whoever carried it | `{"order_id": int, "version": 3}` | Staff closed an overdue Order as Unpaid; it can't be paid and no Payout is made (ticket 43) | no |
 | `preorder.short` | Farmer | `{"crop_id": int, "order_ids": [int, ...]}` (the short Preorders) | the stock entered for a Crop does not cover its accepted Preorders; stock is set to 0 and Staff are emailed. Body lists each short Order and by how many kg | no |
 | `order.paid` | Buyer and Farmer | `{"order_id": int, "version": 3}` | not sent since ticket 40: the Payment completes the Order (`order.completed`) | no |
 | `order.picked_up` | Buyer | `{"order_id": int, "version": 3}` | the Mover or Farmer marks it Picked Up | no |
@@ -2378,7 +2389,7 @@ These routes are not part of the JSON API. Portal pages are static shells: the M
 | `/dashboard/rate-card/` | GET/POST | **Rate Card**: edit, add and delete the Delivery Fee weight bands (max weight, base fee, per-km rate). Each change is audited as `RATE_CARD_BAND_UPDATED` / `_CREATED` / `_DELETED` with old and new values. Rejects negative fees, non-numbers, duplicate weights, weights of 1,000,000 kg or more, and an empty card; two weights can be swapped in one save. Changes apply to new quotes and to Orders not yet accepted | Staff + `businesses.manage_rate_card` |
 | `/dashboard/payout-numbers/` | GET/POST | **Payout Numbers**: changes waiting for review and the last 50 decisions. POST `change_id` + `action` (`approve`, or `reject` with a required `reason`). Audited as `PAYOUT_NUMBER_APPROVED` / `_REJECTED`; the Account is notified | Staff + `api.review_payout_number_changes` |
 | `/dashboard/payouts/` | GET/POST | **Payouts**: failed Payouts and Payouts with no number (needs attention), Payments to refund, Preorder Payouts waiting for the harvest, Payouts being sent, the 50 latest paid out. POST `payout_id` retries a failed Payout with a new reference (audited `PAYOUT_RETRIED`) | Staff + `payments.manage_payouts` |
-| `/dashboard/marketplace-orders/` | GET/POST | **Marketplace Orders** (v3): reported problems (Complete order, audited `ORDER_COMPLETED_BY_STAFF`), Cancel an Order (`ORDER_CANCELLED_BY_STAFF`), refunds (retry failed, audited `REFUND_RETRIED`; refund late Payments in full), amounts owed, Open Deliveries no Mover has chosen for 48 hours, Mover Strikes and Record a no-show (`MOVER_NO_SHOW_STRIKE`), Buyer Strikes (per-Buyer count with their Business, and the 50 latest). POST `action` = `complete`, `cancel` (`order_id`, `requested_by` = `farmer`/`buyer`, `note` required), `no_show`, `retry_refund` (`refund_id`) or `refund_payment` (`payment_id`) | Staff + `businesses.manage_orders` |
+| `/dashboard/marketplace-orders/` | GET/POST | **Marketplace Orders** (v3): reported problems (Complete order, audited `ORDER_COMPLETED_BY_STAFF`), Overdue Payments (Orders unpaid 24 hours after the Payment request; Close as Unpaid, audited `ORDER_CLOSED_UNPAID_BY_STAFF`, refused while a Payment started in the last hour is pending), Cancel an Order (`ORDER_CANCELLED_BY_STAFF`), refunds (retry failed, audited `REFUND_RETRIED`; refund late Payments in full), amounts owed, Open Deliveries no Mover has chosen for 48 hours, Mover Strikes and Record a no-show (`MOVER_NO_SHOW_STRIKE`), Buyer Strikes (per-Buyer count with their Business, and the 50 latest). POST `action` = `complete`, `close_unpaid` (`order_id`, optional `note`), `cancel` (`order_id`, `requested_by` = `farmer`/`buyer`, `note` required), `no_show`, `retry_refund` (`refund_id`) or `refund_payment` (`payment_id`) | Staff + `businesses.manage_orders` |
 | `/dashboard/marketplace-orders/all/` | GET | **All Marketplace Orders**: every v3 Order, newest first, 50 a page. Filters: `q` (Order #, or part of the Buyer's or Farmer's username), `status` (`all`, `active`, `ended` or one status), `fulfilment`, `problem=1` | Staff + `businesses.manage_orders` |
 | `/dashboard/marketplace-orders/<order_id>/` | GET/POST | **One Order**: terms, history, the Mover that chose it, Mover and Buyer Strikes, Payments, Payouts, Refunds, amounts owed and the arrival photo. POST takes the same actions as Marketplace Orders and returns to this page; only the actions open for the Order's status are shown. `404` for an unknown Order | Staff + `businesses.manage_orders` |
 | `/dashboard/local-test/<section>/` | GET | Simulator page (`farmers`/`businesses`/`movers`) | Simulator gate (below), else 404 |
