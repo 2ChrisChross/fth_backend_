@@ -1059,3 +1059,16 @@ Six tests for rules that had none. All pass on the existing code; no app code ch
 **Files:** `.scratch/marketplace-redesign/issues/21-trips.md`; docs/ARCHITECTURE.md (§11 Vehicles, §20 item 13), API_GUIDE.md (registration and `vehicles/` field tables, known-behaviour list), GLOSSARY.md (Vehicle), docs/CHANGELOG.md.
 
 **Tests:** none added; behaviour is unchanged. `movers/test_trips_v3.py` `test_trip_checks_weight_ownership_and_carrier` still covers the weight cap.
+
+## Ticket 34: The "logistics" names that remain
+
+**Behaviour:** none changed. Decided (a): three names keep "logistics" as deliberate exceptions to ticket 06's rename:
+- the Mover app's Django label `logistics` (`MoversConfig.label`): migration history, content types, permissions and two table names depend on it;
+- the role name `Logistics_Manager`: the role row is already `Mover_Manager` (`logistics.0008`), but Mover registration still accepts the old value from older apps (`LEGACY_MOVER_ROLE`) and saves `Mover_Manager`;
+- the R2 folder `logistics/<uid>/documents/` for Mover documents, with the upload-token signing prefix `logistics_registration:`: existing files live there and the purge finds them by prefix.
+
+**Migrations:** none.
+
+**Files:** `.scratch/marketplace-redesign/issues/06-mover-in-code-and-docs.md`; docs/ARCHITECTURE.md (§4 "Deliberate logistics names", replacing the paragraph on the app label), docs/CHANGELOG.md.
+
+**Tests:** none added; behaviour is unchanged. `movers/tests.py` (`Logistics_Manager` saved as `Mover_Manager`) and `movers/test_registration_v2.py` (documents stored under `logistics/<uid>/documents/`) already pin two of the three.

@@ -214,14 +214,33 @@ Required on Render:
 | [dashboard/](../dashboard/) | Staff UI, permissions, verification queue, reports, message reports, filters, the Rate Card (`rate_card.py`), Payout Numbers (`payout_numbers.py`), Payouts (`payouts.py`) and Marketplace Orders (`marketplace_orders.py`) pages, Region III validation, map data serving, simulators |
 | [database_migrations/](../database_migrations/) | Historical raw SQL schema and local seeds. **Not** general upgrade scripts. |
 
-**Why `movers/` has the app label `logistics`.** The package was renamed from
-`logistics/` to `movers/` (ticket 06), but `MoversConfig.label` stays
-`"logistics"`. The label is part of the database's identity: Django's
-migration history, content types, permissions and the
-`logistics_deliveryassignment` / `logistics_moverdocumentupload` table names
-all use it. Changing it would mean hand-editing Django's bookkeeping tables
-for no visible gain. So `makemigrations logistics`, `"logistics.Vehicle"`
-and `logistics.0008` are correct even though the folder is `movers/`.
+**Deliberate "logistics" names (ticket 34).** Ticket 06 renamed Logistics to
+Mover everywhere users can see it. Three names keep the old word on purpose,
+because each protects existing data and none is visible to users:
+
+1. **The app label `logistics`.** The package was renamed from `logistics/`
+   to `movers/`, but `MoversConfig.label` stays `"logistics"`. The label is
+   part of the database's identity: Django's migration history, content
+   types, permissions and the `logistics_deliveryassignment` /
+   `logistics_moverdocumentupload` table names all use it. Changing it would
+   mean hand-editing Django's bookkeeping tables. So `makemigrations
+   logistics`, `"logistics.Vehicle"` and `logistics.0008` are correct even
+   though the folder is `movers/`.
+2. **The role name `Logistics_Manager`.** The role row itself is
+   `Mover_Manager` (renamed by `logistics.0008`; Accounts store the role's
+   ordering, 3, which did not change). The old name stays as
+   `movers.models.LEGACY_MOVER_ROLE`: Mover registration still accepts it from
+   older mobile apps and saves `Mover_Manager`, and `api.0010` seeded it.
+   Refusing it would break registration in apps not yet updated.
+3. **The R2 folder `logistics/<uid>/documents/`.** Mover registration
+   documents are still stored there (`MOVER_DOCUMENTS.folder`), and the
+   upload-token signing prefix stays `logistics_registration:`. Existing files
+   live under that folder, and the purge of rejected applicants' documents
+   finds them by prefix; tokens issued before a deploy stay valid.
+
+Other uses of the word are the deprecated `/api/logistics/` alias and the old
+portal redirect (§5), past migrations, the old `--kind logistics` purge option
+and audit history (§16), and the changelog's history.
 
 Module conventions inside apps:
 

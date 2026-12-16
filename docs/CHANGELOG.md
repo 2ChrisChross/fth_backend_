@@ -27,6 +27,19 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-17 — Three "logistics" names kept on purpose (ticket 34)
+**What:** decision recorded, no code change. The Mover app's Django label
+`logistics`, the legacy role value `Logistics_Manager` (still accepted by
+Mover registration) and the `logistics/` R2 folder for Mover documents stay.
+ARCHITECTURE.md §4 lists them as deliberate exceptions to the Mover rename.
+**Why:** each protects existing data (migration history, content types and
+permissions; older mobile apps; stored files and upload tokens), and none is
+visible to users.
+**Migrations:** none
+**API impact:** none
+**Config/ops:** none
+**Files:** docs/ARCHITECTURE.md
+
 ### 2026-12-17 — Trips check the Vehicle's weight cap only (ticket 33)
 **What:** decision recorded, no code change. A Trip is held to the Vehicle's
 weight cap only; `max_volume_capacity_m3` is information only, because Orders
