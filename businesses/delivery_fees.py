@@ -57,6 +57,18 @@ def pickup_address(listing):
     )
 
 
+def area(address):
+    """Barangay, town and province only: where a place is, without the
+    street. Buyers see it for each Listing's Farm (UI refresh ticket 08)."""
+    if address is None:
+        return None
+    return {
+        "barangay": address.barangay,
+        "municipality_city": address.municipality_city,
+        "province": address.province,
+    }
+
+
 def business_address(buyer):
     """Where produce is delivered: the Buyer's first Business address."""
     business = (
