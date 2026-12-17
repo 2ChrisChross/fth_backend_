@@ -396,9 +396,10 @@ class AuditLogReasonTests(SimpleTestCase):
         self.assertIn("<th>Reason</th>", rendered)
         self.assertIn("Documents unclear", rendered)
 
+    @patch("dashboard.views.render")
     @patch("dashboard.views.build_dashboard_rows", return_value=([], None))
     @patch("dashboard.views.database_ready_for_dashboard", return_value=True)
-    def test_audit_logs_default_to_newest_first(self, _ready, build_rows):
+    def test_audit_logs_default_to_newest_first(self, _ready, build_rows, _render):
         request = RequestFactory().get("/dashboard/audit-logs/")
         request.user = SimpleNamespace(
             is_active=True,

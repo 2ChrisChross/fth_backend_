@@ -302,15 +302,15 @@ class DashboardFilterTests(TestCase):
             response = self.client.get(
                 reverse("dashboard_audit_logs"),
                 {
-                    "action_type": "update",
-                    "target_type": "buyers",
+                    "action_type": "UPDATE_STATUS",
+                    "target_type": "BULK_BUYERS",
                     "date_from": "2024-05-10",
                     "date_to": "2024-05-10",
                 },
             )
         self.assertEqual(response.context["page_obj"].paginator.count, 2)
-        self.assertContains(response, "action_type=update")
-        self.assertContains(response, "target_type=buyers")
+        self.assertContains(response, "action_type=UPDATE_STATUS")
+        self.assertContains(response, "target_type=BULK_BUYERS")
         self.assertContains(response, "page=2")
 
     def test_invalid_ranges_and_choices_are_visible(self):

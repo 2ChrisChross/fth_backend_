@@ -2,8 +2,9 @@ from django import forms
 
 from farmers.models import CropType, FarmerCodeRequest
 from shared.enums import enum_rows
-from shared.models import Address, Barangay, Municipality, Province
+from shared.models import Address, AuditLog, Barangay, Municipality, Province
 
+from .audit_entries import action_choices, target_choices
 from .lists import VEHICLE_CONDITIONS
 
 
@@ -117,11 +118,18 @@ class DashboardFilterForm(forms.Form):
                     decimal_places=2,
                 )
         if section == "audit_logs":
-            self.fields["action_type"] = forms.CharField(
-                label="Action", required=False, max_length=255
+            self.fields["action_type"] = forms.ChoiceField(
+                label="What happened",
+                required=False,
+                # Read when the form is drawn or checked, not when built.
+                choices=lambda: action_choices(
+                    AuditLog.objects.order_by()
+                    .values_list("action_type", flat=True)
+                    .distinct()
+                ),
             )
-            self.fields["target_type"] = forms.CharField(
-                label="Target table", required=False, max_length=255
+            self.fields["target_type"] = forms.ChoiceField(
+                label="About", required=False, choices=target_choices()
             )
         if section == "verification":
             self.fields["type"] = forms.ChoiceField(

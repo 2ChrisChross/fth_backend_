@@ -21,6 +21,7 @@ from shared.models import (
 )
 from shared.registration import resolve_enum_order_id
 
+from .audit_entries import describe
 from .filters import apply_date_filter, apply_farm_filters
 from .lists import (
     CONDITION_TONES,
@@ -543,14 +544,15 @@ def build_dashboard_rows(
             *order_value("user__last_name", "user__first_name", "created_at")
         )
     else:
-        audit_logs = audit_logs.order_by(*order_value("created_at"))
+        audit_logs = audit_logs.order_by(*order_value("created_at", "log_id"))
     if query:
         audit_logs = audit_logs.filter(
-            Q(action_type__icontains=query)
-            | Q(target_table__icontains=query)
+            Q(action_type__icontains=query.replace(" ", "_"))
+            | Q(target_table__icontains=query.replace(" ", "_"))
             | Q(new_values__icontains=query)
             | Q(user__first_name__icontains=query)
             | Q(user__last_name__icontains=query)
+            | Q(staff_user__username__icontains=query)
         )
 
     if filters.get("action_type"):
@@ -559,29 +561,8 @@ def build_dashboard_rows(
         audit_logs = audit_logs.filter(target_table__icontains=filters["target_type"])
     audit_logs = apply_date_filter(audit_logs, "created_at", filters)
     audit_logs, page_obj = _paginate_queryset(audit_logs, page_number, page_size)
-    rows = [
-        {
-            "id": log.log_id,
-            "entity": log,
-            "name": (
-                log.staff_user.get_username()
-                if log.staff_user
-                else format_person_name(
-                    getattr(log.user, "first_name", None),
-                    getattr(log.user, "middle_name", None),
-                    getattr(log.user, "last_name", None),
-                )
-                if log.user
-                else "System"
-            ),
-            "action": log.action_type or "-",
-            "target": log.target_table or "-",
-            "reason": audit_log_reason(log),
-            "status_label": "Recorded",
-            "status_value": 1,
-            "status_options": [(1, "Recorded")],
-            "created_at": log.created_at,
-        }
-        for log in audit_logs
-    ]
+    audit_logs = list(audit_logs)
+    rows = describe(audit_logs, full_name)
+    for row, log in zip(rows, audit_logs):
+        row["reason"] = audit_log_reason(log)
     return _page_result(rows, page_obj)
