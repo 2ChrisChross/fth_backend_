@@ -1,0 +1,119 @@
+/* The Orders list, look D (UI refresh ticket 06), drawn by orders_list.js.
+   Uses only the shared tokens from look.css, so each portal's accent applies.
+   Phone first: the list fills the screen and an Order opens full screen.
+   From 1024px the chosen Order sits beside the list (orders_list.js uses the
+   same width to choose the first Order for you). */
+
+.fth-orders { display: grid; }
+.fth-orders-list { border: 1px solid var(--fth-line); border-radius: var(--fth-radius-large); background: var(--fth-surface); }
+
+/* ---- Search, with the stage filter behind the arrow at its right ---- */
+.fth-orders-search { position: relative; display: flex; align-items: center; padding: var(--fth-space-3); border-bottom: 1px solid var(--fth-line); }
+.fth-orders-search input { width: 100%; min-height: 48px; padding: 8px 56px 8px 40px; border: 1px solid var(--fth-grey-line); border-radius: var(--fth-radius); background: var(--fth-surface); color: var(--fth-ink); font: inherit; font-size: var(--fth-text); }
+.fth-orders-search input::placeholder { color: var(--fth-muted); opacity: 1; }
+.fth-orders-search-icon { position: absolute; left: 24px; color: var(--fth-muted); pointer-events: none; }
+.fth-orders-drop { position: absolute; right: 14px; display: grid; place-items: center; width: var(--fth-tap); height: var(--fth-tap); padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--fth-muted); cursor: pointer; }
+.fth-orders-drop:hover, .fth-orders-drop[aria-expanded="true"] { background: var(--fth-grey-soft); color: var(--fth-ink); }
+.fth-orders-drop.is-filtered { background: var(--fth-accent); color: #fff; }
+.fth-orders-drop.is-filtered:hover { background: var(--fth-accent-hover); color: #fff; }
+.fth-orders-drop[aria-expanded="true"] svg { transform: rotate(180deg); }
+.fth-orders-menu { position: absolute; z-index: 30; top: calc(100% - 4px); right: var(--fth-space-3); min-width: 240px; margin: 0; padding: 6px; list-style: none; border: 1px solid var(--fth-line); border-radius: var(--fth-radius-large); background: var(--fth-surface); box-shadow: var(--fth-shadow-pop); }
+.fth-orders-menu-item { display: flex; align-items: center; gap: 10px; width: 100%; min-height: var(--fth-tap); padding: 0 10px; border: 0; border-radius: 8px; background: transparent; color: var(--fth-ink); font: inherit; font-size: var(--fth-text); text-align: left; cursor: pointer; }
+.fth-orders-menu-item:hover, .fth-orders-menu-item:focus-visible { background: var(--fth-accent-soft); }
+.fth-orders-menu-label { flex: 1; }
+.fth-orders-menu-check { color: var(--fth-accent); visibility: hidden; }
+.fth-orders-menu-item.is-on { font-weight: 700; }
+.fth-orders-menu-item.is-on .fth-orders-menu-check { visibility: visible; }
+.fth-orders-menu-count { display: inline-grid; place-items: center; min-width: 26px; height: 24px; padding: 0 7px; border-radius: 12px; background: var(--fth-grey-soft); color: var(--fth-ink); font-size: var(--fth-text-small); font-weight: 700; }
+.fth-orders-menu-count.is-you { background: var(--fth-accent); color: #fff; }
+
+/* ---- Rows: crop · kg, # and Farm; headline and total; a small tracker ---- */
+.fth-orders-rows { margin: 0; padding: 0; list-style: none; }
+.fth-orders-rows > li { border-bottom: 1px solid var(--fth-line); }
+.fth-orders-rows > li:last-child { border-bottom: 0; }
+.fth-orders-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "main side" "mini mini"; gap: 4px var(--fth-space-3); width: 100%; min-height: var(--fth-tap); padding: var(--fth-space-3) 14px; border: 0; border-left: 4px solid transparent; background: transparent; color: var(--fth-ink); font: inherit; text-align: left; cursor: pointer; }
+.fth-orders-row:hover { background: var(--fth-grey-soft); }
+.fth-orders-row[aria-current="true"] { border-left-color: var(--fth-accent); background: var(--fth-accent-soft); }
+.fth-orders-row-main { grid-area: main; min-width: 0; }
+.fth-orders-crop { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.fth-orders-sub { display: block; margin: 0; color: var(--fth-muted); font-size: var(--fth-text-small); }
+.fth-orders-row-side { grid-area: side; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; max-width: 52vw; }
+.fth-orders-row-side .fth-badge { white-space: normal; text-align: right; }
+.fth-orders-amount { font-weight: 700; }
+.fth-orders-none { padding: var(--fth-space-4); color: var(--fth-muted); }
+.fth-orders-none p { margin: 0 0 var(--fth-space-2); }
+.fth-orders-rows > .fth-empty { margin: var(--fth-space-3); }
+
+/* The small tracker on a row, and the full one on the open Order: a line of
+   steps, green when done, ringed in the tone for now. */
+.fth-orders-mini { grid-area: mini; display: flex; margin-top: 6px; }
+.fth-orders-mini > span, .fth-orders-track > li { position: relative; flex: 1; display: flex; justify-content: center; }
+.fth-orders-mini > span::before, .fth-orders-track > li::before { content: ""; position: absolute; left: -50%; width: 100%; background: var(--fth-line); }
+.fth-orders-mini > span::before { top: 11px; height: 2px; }
+.fth-orders-mini > span:first-child::before, .fth-orders-track > li:first-child::before { display: none; }
+.fth-orders-mini > .is-done::before, .fth-orders-mini > .is-now::before,
+.fth-orders-track > .is-done::before, .fth-orders-track > .is-now::before { background: var(--fth-green); }
+.fth-orders-mini svg.fth-icon { position: relative; z-index: 1; width: 24px; height: 24px; padding: 4px; border: 2px solid var(--fth-grey-line); border-radius: 50%; background: var(--fth-surface); color: var(--fth-muted); stroke-width: 2.4; }
+.fth-orders-mini .is-done svg.fth-icon { border-color: var(--fth-green); background: var(--fth-green); color: #fff; }
+.fth-orders-mini .is-now svg.fth-icon { border-color: var(--fth-tone); color: var(--fth-tone); box-shadow: 0 0 0 3px var(--fth-tone-soft); }
+.fth-orders-mini .is-off svg.fth-icon { border-style: dashed; }
+.fth-orders-mini.is-ended { opacity: .6; }
+
+/* ---- The open Order ---- */
+.fth-orders-detail { display: none; }
+.fth-orders.has-selection .fth-orders-list { display: none; }
+.fth-orders.has-selection .fth-orders-detail { display: block; }
+.fth-orders-back { margin: 0 0 var(--fth-space-3) -10px; padding: 0 10px; }
+.fth-orders-hero { display: flex; align-items: center; gap: var(--fth-space-4); padding: var(--fth-space-4); border-radius: var(--fth-radius-large); background: var(--fth-tone-soft); }
+.fth-orders-hero p { margin: 0; }
+.fth-orders-hero h2 { margin: 2px 0; font-size: 22px; line-height: 1.25; overflow-wrap: anywhere; }
+.fth-orders-hero h2:focus { outline: none; }
+.fth-orders-hero-icon { display: grid; flex: none; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: var(--fth-surface); color: var(--fth-tone); }
+.fth-orders-hero-icon svg.fth-icon { width: 26px; height: 26px; }
+.fth-orders-state { color: var(--fth-tone); font-size: var(--fth-text-small); font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
+
+.fth-orders-track { display: flex; margin: var(--fth-space-5) 0 var(--fth-space-2); padding: 0; list-style: none; }
+.fth-orders-track > li { flex-direction: column; align-items: center; gap: 4px; color: var(--fth-muted); font-size: var(--fth-text-small); text-align: center; }
+.fth-orders-track > li::before { top: 17px; height: 3px; }
+.fth-orders-node { position: relative; z-index: 1; display: grid; place-items: center; width: 36px; height: 36px; border: 2px solid var(--fth-grey-line); border-radius: 50%; background: var(--fth-surface); color: var(--fth-muted); }
+.fth-orders-node svg.fth-icon { width: 18px; height: 18px; }
+.fth-orders-track > .is-done .fth-orders-node { border-color: var(--fth-green); background: var(--fth-green); color: #fff; }
+.fth-orders-track > .is-now .fth-orders-node { border-color: var(--fth-tone); color: var(--fth-tone); box-shadow: 0 0 0 4px var(--fth-tone-soft); }
+.fth-orders-track > .is-now .fth-orders-step { color: var(--fth-ink); font-weight: 700; }
+.fth-orders-track > .is-off { opacity: .6; }
+.fth-orders-track > .is-off .fth-orders-node { border-style: dashed; }
+.fth-orders-day { min-height: 18px; font-size: var(--fth-text-tiny); }
+
+.fth-orders-next { margin: var(--fth-space-3) 0; padding: var(--fth-space-3) 14px; border-radius: var(--fth-radius); background: var(--fth-grey-soft); }
+.fth-orders-note { margin: var(--fth-space-3) 0; padding: var(--fth-space-3) 14px; border-radius: var(--fth-radius); background: var(--fth-amber-soft); color: #7a2e0e; }
+.fth-orders-actions { margin: var(--fth-space-4) 0; }
+.fth-orders-actions .is-primary { flex: 1 1 100%; }
+
+.fth-orders-grid { display: grid; gap: 0 var(--fth-space-5); }
+.fth-orders-grid h3 { margin: var(--fth-space-4) 0 var(--fth-space-2); font-size: 18px; }
+.fth-orders-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--fth-space-2) var(--fth-space-4); margin: 0; }
+.fth-orders-facts dt { color: var(--fth-muted); }
+.fth-orders-facts dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.fth-orders-timeline { margin: 0; padding: 0 0 0 14px; border-left: 2px solid var(--fth-line); list-style: none; }
+.fth-orders-timeline li { margin: 0 0 10px; }
+.fth-orders-timeline span { display: block; color: var(--fth-muted); font-size: var(--fth-text-small); }
+.fth-orders-credit { margin: var(--fth-space-4) 0 0; color: var(--fth-muted); font-size: var(--fth-text-small); }
+
+/* A page around the list (class fth-orders-page, the list's box
+   fth-orders-mount) hides everything else while an Order is open on a phone,
+   so the Order fills the screen. */
+@media (max-width: 1023px) {
+    .fth-orders-page:has(.fth-orders.has-selection) > :not(.fth-orders-mount) { display: none; }
+}
+
+/* ---- Computer: the list on the left, the open Order on the right ---- */
+@media (min-width: 1024px) {
+    .fth-orders { grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); min-height: 70vh; border: 1px solid var(--fth-line); border-radius: var(--fth-radius-large); background: var(--fth-surface); }
+    .fth-orders-list, .fth-orders.has-selection .fth-orders-list { display: block; border: 0; border-right: 1px solid var(--fth-line); border-radius: var(--fth-radius-large) 0 0 var(--fth-radius-large); }
+    .fth-orders-rows { max-height: calc(100vh - 230px); overflow: auto; }
+    .fth-orders-detail { display: block; padding: var(--fth-space-5); }
+    .fth-orders-back { display: none; }
+    .fth-orders-actions .is-primary { flex: 0 1 auto; }
+    .fth-orders-grid { grid-template-columns: 1fr 1fr; }
+    .fth-orders-row-side { max-width: 60%; }
+}

@@ -99,3 +99,4 @@
     .message-history { padding:16px 14px; }
     .message-compose { padding:14px; }
 }
+.buyer-dashboard .fth-earlier { margin-top: var(--fth-space-4); }
