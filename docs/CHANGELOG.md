@@ -27,6 +27,40 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-18 — Staff Accounts and Reports pages (UI refresh ticket 15)
+**What:**
+
+- **Code Requests:** one queue that opens on Waiting for review, with
+  status chips, a type filter and search. Approve and reject happen on the
+  request's own page (reject asks for a reason and confirms); the old
+  per-kind lists redirect to the queue.
+- **Farmers, Buyers, Movers:** one toolbar (search, Sort, status chips,
+  folded filters); Created dates filled from the audit log or the first
+  Code Request; names link to the Account. Movers list one row per Mover
+  with its Vehicles; new Buyer page and Mover page. "Verified" replaces
+  Registered / Approved; "Vehicle condition" replaces Stage; "Buyer"
+  replaces Bulk Buyer.
+- **Farmer page:** Staff look; Delete set apart in red with the shared
+  confirm (old `_delete_dialog.html` removed); document requests in
+  fold-out forms.
+- **Audit log:** entries in plain words, Who and About linked to the
+  Account or Order; filters are lists.
+- **Reports:** only counts that say something, each linking to its list.
+- **Message reports:** table and conversation on the Staff look; flash
+  messages no longer hidden on a report's page.
+
+**Why:** UI refresh ticket 15 (audit findings for the Staff Accounts pages).
+**Migrations:** none
+**API impact:** none (Staff pages only). New Staff routes
+`businesses:detail`, `movers:detail`.
+**Config/ops:** none
+**Files:** `dashboard/lists.py`, `dashboard/audit_entries.py`,
+`dashboard/account_pages.py`, `dashboard/templatetags/staff_dates.py`,
+`dashboard/static/dashboard/accounts.css`, `dashboard/services.py`,
+`dashboard/views.py`, `dashboard/verification_views.py`,
+`dashboard/account_views.py`, `dashboard/message_reports.py`,
+`dashboard/filters.py`, `dashboard/templates/dashboard/*`.
+
 ### 2026-12-18 — Sign-in and step-by-step registration (UI refresh ticket 16)
 **What:** The Farmer, Buyer and Mover sign-in and registration pages move
 onto the shared look. ARCHITECTURE §14 "Sign-in and registration" says how

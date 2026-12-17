@@ -1,92 +1,84 @@
 {% extends "dashboard/base.html" %}
-{% block title %}{{ kind_label }} Application | Staff{% endblock %}
-{% block extra_head %}
-<style>
-    section { margin: 22px 0; }
-    table { width: 100%; max-width: 980px; border-collapse: collapse; background: white; }
-    th, td { padding: 11px; border-bottom: 1px solid #e5e9ef; text-align: left; }
-    th { width: 220px; background: #eef4ff; }
-</style>
-{% endblock %}
-{% block page_title %}{{ kind_label }} Application{% endblock %}
-{% block header_actions %}<a class="button" href="{% url 'dashboard_verification_requests' %}?type={{ kind|urlencode }}">Back to requests</a>{% endblock %}
+{% load static look staff_dates %}
+{% block title %}{{ kind_label }} Code Request | Staff{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'dashboard/accounts.css' %}">{% endblock %}
+{% block page_title %}{{ kind_label }} Code Request{% endblock %}
+{% block header_actions %}<a class="fth-btn is-quiet" href="{% url 'dashboard_verification_requests' %}">{% icon "arrow-left" %}All Code Requests</a>{% endblock %}
 {% block page %}
-    <section>
-        <h2>Account</h2>
-        <table><tbody>
-            <tr><th>Request ID</th><td>{{ code_request.request_id }}</td></tr>
-            <tr><th>Name</th><td>{{ account.first_name }} {{ account.middle_name }} {{ account.last_name }}</td></tr>
-            <tr><th>Username</th><td>{{ account.username|default:"-" }}</td></tr>
-            <tr><th>Phone</th><td>{{ phone.mobile_number|default:"-" }}</td></tr>
-            <tr><th>Email</th><td>{{ email.email_address|default:"-" }}</td></tr>
-            <tr><th>Date of birth</th><td>{{ account.date_of_birth|date:"Y-m-d"|default:"-" }}</td></tr>
-            <tr><th>Personal address</th><td>{% include "dashboard/_account_address.html" with address=account.personal_address only %}</td></tr>
-            {% if account.deleted_at %}<tr><th>Account record</th><td>Deleted</td></tr>{% endif %}
-            <tr><th>Account verified</th><td>{{ account.is_verified|yesno:"Yes,No" }}</td></tr>
-            <tr><th>Purpose</th><td>Account verification</td></tr>
-            <tr><th>Status</th><td>{{ code_request.get_status_display }}</td></tr>
-            <tr><th>Review reason</th><td>{{ code_request.review_reason|default:"-" }}</td></tr>
-            <tr><th>Requested</th><td>{{ code_request.requested_at|date:"Y-m-d H:i" }}</td></tr>
-            <tr><th>Code expires</th><td>{{ code_request.code_expires_at|date:"Y-m-d H:i"|default:"-" }}</td></tr>
-        </tbody></table>
-    </section>
-    <section>
-        <h2>{% if kind == 'businesses' %}Buyer business{% else %}Mover{% endif %}</h2>
-        {% if organization %}
-            <table><tbody>
-                <tr><th>Name</th><td>{% firstof organization.business_name organization.mover_name "-" %}</td></tr>
-                <tr><th>Address</th><td>{% include "dashboard/_account_address.html" with address=organization.address only %}</td></tr>
-                {% if kind == 'movers' %}
-                    <tr><th>Contact phone</th><td>{{ organization.contact_phone|default:"-" }}</td></tr>
-                    <tr><th>Contact email</th><td>{{ organization.contact_email|default:"-" }}</td></tr>
-                {% else %}
-                    <tr><th>Registration number</th><td>{{ organization.registration_number|default:"-" }}</td></tr>
-                    <tr><th>Applicant phone</th><td>{{ phone.mobile_number|default:"-" }}</td></tr>
-                {% endif %}
-            </tbody></table>
-        {% else %}<p>No active {% if kind == 'businesses' %}buyer business{% else %}Mover{% endif %} record available.</p>{% endif %}
-    </section>
+<p class="fth-lead staff-lead">{{ account.first_name }} {{ account.last_name }} · <span class="fth-badge {% if code_request.status == 'rejected' %}tone-danger{% elif code_request.status == 'completed' or code_request.status == 'mailed' %}tone-done{% elif code_request.status == 'expired' %}tone-ended{% else %}tone-wait{% endif %}">{{ code_request.get_status_display }}</span></p>
+
+<h2>Account</h2>
+<dl class="staff-facts">
+    <div><dt>Name</dt><dd>{{ account.first_name }} {{ account.middle_name|default:"" }} {{ account.last_name }}</dd></div>
+    <div><dt>Username</dt><dd>{{ account.username|default:"Not set" }}</dd></div>
+    <div><dt>Phone</dt><dd>{% if phone.mobile_number %}<a href="tel:{{ phone.mobile_number }}">{{ phone.mobile_number }}</a>{% else %}Not given{% endif %}</dd></div>
+    <div><dt>Email</dt><dd>{{ email.email_address|default:"Not given" }}</dd></div>
+    <div><dt>Date of birth</dt><dd>{{ account.date_of_birth|date:"M j, Y"|default:"Not given" }}</dd></div>
+    <div><dt>Home address</dt><dd>{% include "dashboard/_account_address.html" with address=account.personal_address only %}</dd></div>
+    <div><dt>Verified</dt><dd>{% if account.is_verified == 1 %}Verified{% elif account.is_verified == 2 %}Rejected{% else %}Not yet{% endif %}{% if account.deleted_at %} · Account deleted{% endif %}</dd></div>
+    <div><dt>Requested</dt><dd>{{ code_request.requested_at|when }}</dd></div>
+    {% if code_request.review_reason %}<div><dt>Review reason</dt><dd>{{ code_request.review_reason }}</dd></div>{% endif %}
+    {% if code_request.code_expires_at %}<div><dt>Code expires</dt><dd>{{ code_request.code_expires_at|when }}</dd></div>{% endif %}
+</dl>
+
+<h2>{% if kind == 'businesses' %}Business{% else %}Mover{% endif %}</h2>
+{% if organization %}
+<dl class="staff-facts">
+    <div><dt>Name</dt><dd>{% firstof organization.business_name organization.mover_name "Not named" %}</dd></div>
+    <div><dt>Address</dt><dd>{% include "dashboard/_account_address.html" with address=organization.address only %}</dd></div>
     {% if kind == 'movers' %}
-        <section>
-            <h2>Initial active vehicle</h2>
-            {% if vehicle %}
-                <table><tbody>
-                    <tr><th>Model</th><td>{{ vehicle.truck_model|default:"-" }}</td></tr>
-                    <tr><th>Plate number</th><td>{{ vehicle.plate_number|default:"-" }}</td></tr>
-                    <tr><th>Weight capacity (kg)</th><td>{{ vehicle.max_weight_capacity_kg|default_if_none:"-" }}</td></tr>
-                    <tr><th>Volume capacity (m³)</th><td>{{ vehicle.max_volume_capacity_m3|default_if_none:"-" }}</td></tr>
-                    <tr><th>Body type ID</th><td>{{ vehicle.body_type|default_if_none:"-" }}</td></tr>
-                    <tr><th>Refrigerated</th><td>{{ vehicle.is_refrigerated|yesno:"Yes,No,Unknown" }}</td></tr>
-                </tbody></table>
-            {% else %}<p>No active vehicle record available.</p>{% endif %}
-        </section>
+    <div><dt>Contact phone</dt><dd>{{ organization.contact_phone|default:"Not given" }}</dd></div>
+    <div><dt>Contact email</dt><dd>{{ organization.contact_email|default:"Not given" }}</dd></div>
+    {% else %}
+    <div><dt>Registration number</dt><dd>{{ organization.registration_number|default:"Not given" }}</dd></div>
     {% endif %}
-    <section>
-        <h2>Submitted documents</h2>
-        <ul>
-            {% for document in documents %}
-                <li>{% if document.storage_key %}<a href="{% url 'dashboard_account_document' kind code_request.request_id document.doc_id %}" target="_blank" rel="noopener">{{ document.doc_title|default:"Document" }}</a>{% elif document.safe_file_url %}<a href="{{ document.safe_file_url }}" target="_blank" rel="noopener">{{ document.doc_title|default:"Document" }}</a>{% else %}{{ document.doc_title|default:"Document" }} (no safe file link){% endif %}</li>
-            {% empty %}<li>No submitted documents.</li>{% endfor %}
-        </ul>
-    </section>
-    <section>
-        <h2>Staff activity</h2>
-        <ul>
-            {% for event in audit_events %}
-                <li>{{ event.created_at|date:"Y-m-d H:i"|default:"-" }}: {{ event.label }} by {{ event.staff_user__username|default:"Unknown staff" }}</li>
-            {% empty %}<li>No staff activity recorded.</li>{% endfor %}
-        </ul>
-    </section>
-    {% if can_manually_verify and account.is_verified != 1 and not account.deleted_at %}
-        <section>
-            <h2>Manual verification</h2>
-            <form method="post">
-                {% csrf_token %}
-                <input type="hidden" name="action" value="manual_verify">
-                <label for="reason">Reason</label>
-                <input id="reason" name="reason" type="text" required>
-                <button type="submit">Verify account</button>
-            </form>
-        </section>
-    {% endif %}
+</dl>
+{% if organization.pk %}<p><a href="{% if kind == 'businesses' %}{% url 'businesses:detail' organization.pk %}{% else %}{% url 'movers:detail' organization.pk %}{% endif %}">Open the {% if kind == 'businesses' %}Buyer{% else %}Mover{% endif %} page</a></p>{% endif %}
+{% else %}<p class="staff-muted">No {% if kind == 'businesses' %}Business{% else %}Mover{% endif %} on record.</p>{% endif %}
+
+{% if kind == 'movers' %}
+<h2>First Vehicle</h2>
+{% if vehicle %}
+<dl class="staff-facts">
+    <div><dt>Plate number</dt><dd>{{ vehicle.plate_number|default:"Not given" }}</dd></div>
+    <div><dt>Model</dt><dd>{{ vehicle.truck_model|default:"Not given" }}</dd></div>
+    <div><dt>Weight cap</dt><dd>{% if vehicle.max_weight_capacity_kg %}{{ vehicle.max_weight_capacity_kg|floatformat:"-2g" }} kg{% else %}Not given{% endif %}</dd></div>
+    <div><dt>Volume cap</dt><dd>{% if vehicle.max_volume_capacity_m3 %}{{ vehicle.max_volume_capacity_m3|floatformat:"-2g" }} m³{% else %}Not given{% endif %}</dd></div>
+    <div><dt>Refrigerated</dt><dd>{{ vehicle.is_refrigerated|yesno:"Yes,No,Not given" }}</dd></div>
+</dl>
+{% else %}<p class="staff-muted">No Vehicle on record.</p>{% endif %}
+{% endif %}
+
+<h2>Documents</h2>
+<div class="staff-documents">
+    {% for document in documents %}
+    <figure>
+        {% if document.storage_key %}<a class="staff-file" href="{% url 'dashboard_account_document' kind code_request.request_id document.doc_id %}" target="_blank" rel="noopener">{% icon "file-text" %}Open</a>
+        {% elif document.safe_file_url %}<a class="staff-file" href="{{ document.safe_file_url }}" target="_blank" rel="noopener">{% icon "external-link" %}Open</a>
+        {% else %}<span class="staff-file staff-muted">No safe link</span>{% endif %}
+        <figcaption>{{ document.doc_title|default:"Document" }}</figcaption>
+    </figure>
+    {% empty %}<p class="staff-muted">No documents were sent.</p>{% endfor %}
+</div>
+
+{% include "dashboard/_code_request_actions.html" with name=account.first_name|add:" "|add:account.last_name %}
+
+{% if can_manually_verify and account.is_verified != 1 and not account.deleted_at %}
+<details class="staff-by-hand">
+    <summary>Verify by hand</summary>
+    <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="manual_verify">
+        <p>Only when the Account holder can't receive mail. The reason is kept in the audit log.</p>
+        <label class="fth-field">Reason<input name="reason" type="text" required></label>
+        <div class="fth-actions"><button type="submit" data-confirm="Verify {{ account.first_name }} {{ account.last_name }} by hand?" data-confirm-message="The Account becomes Verified without a mailed code." data-confirm-tone="primary">Verify Account</button></div>
+    </form>
+</details>
+{% endif %}
+
+<h2>Staff activity</h2>
+<ul class="staff-plain-list">
+    {% for event in audit_events %}<li>{{ event.label }} by {{ event.staff_user__username|default:"unknown Staff" }} <span class="staff-sub">{{ event.created_at|when }}</span></li>
+    {% empty %}<li class="staff-none">No Staff activity yet.</li>{% endfor %}
+</ul>
 {% endblock %}

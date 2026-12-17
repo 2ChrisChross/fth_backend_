@@ -94,6 +94,7 @@ class DashboardSidebarTests(SimpleTestCase):
                 "sections": [],
                 "rows": [
                     SimpleNamespace(
+                        id=12,
                         name="Juan Dela Cruz",
                         entity=SimpleNamespace(user_id=12),
                         created_at=None,
@@ -108,9 +109,9 @@ class DashboardSidebarTests(SimpleTestCase):
             }
         )
 
-        for key in ("name", "created", "account", "actions"):
+        for key in ("name", "phone", "location", "account", "created"):
             self.assertIn(f'<th data-column="{key}">', rendered)
-        for key in ("phone", "farm_size", "location"):
+        for key in ("farm_size",):
             self.assertIn(f'<th data-column="{key}" hidden>', rendered)
             self.assertIn(f'<td data-column="{key}" hidden>', rendered)
         self.assertNotIn("Farm size</option>", rendered)
@@ -145,7 +146,9 @@ class DashboardSidebarTests(SimpleTestCase):
                 rendered = get_template("dashboard/records.html").render(
                     {
                         "section": section,
-                        "section_title": section.title(),
+                        "section_title": {"businesses": "Buyers"}.get(
+                            section, section.title()
+                        ),
                         "sections": [],
                         "rows": [],
                         "status_filter": "all",
@@ -155,7 +158,7 @@ class DashboardSidebarTests(SimpleTestCase):
                 )
                 self.assertIn(f'data-column-table="{section}"', rendered)
                 self.assertIn("data-column-menu-button", rendered)
-                self.assertIn("No " + section + " match your search.", rendered)
+                self.assertIn("match your search.", rendered)
 
     @patch("dashboard.services.connection.introspection.table_names")
     def test_dashboard_database_readiness_uses_current_model_table_names(
@@ -255,25 +258,21 @@ class DashboardSidebarTests(SimpleTestCase):
             "dashboard/login.html",
             "dashboard/records.html",
             "dashboard/reports.html",
-            "dashboard/farmer_code_requests.html",
+            "dashboard/verification_requests.html",
             "dashboard/farmer_code_request_detail.html",
             "dashboard/farmer_detail.html",
-            "dashboard/_delete_dialog.html",
+            "dashboard/_document_requests.html",
         ):
             with self.subTest(template=template_name):
                 get_template(template_name)
 
-    @patch("dashboard.views.database_ready_for_dashboard", return_value=False)
-    def test_code_request_queue_renders_for_staff(self, mock_db):
+    def test_the_farmer_code_request_list_opens_the_one_queue(self):
         response = farmer_code_requests(
             self.staff_request("/dashboard/farmer-code-requests/")
         )
 
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Farmer Code Requests")
-        self.assertContains(
-            response, "The farmer code-request table is not available yet."
-        )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.url, "/dashboard/verification-requests/?type=farmers")
 
     def test_dashboard_login_rejects_non_staff_accounts(self):
         form = DashboardAuthenticationForm()
@@ -349,12 +348,6 @@ class DashboardSidebarTests(SimpleTestCase):
         self.assertEqual(response.status_code, 302)
         user.delete.assert_called_once_with()
 
-    def test_delete_confirmation_is_a_popup_dialog(self):
-        rendered = get_template("dashboard/_delete_dialog.html").render({})
-
-        self.assertIn("<dialog", rendered)
-        self.assertIn("showModal", rendered)
-
 
 class AuditLogReasonTests(SimpleTestCase):
     def setUp(self):
@@ -397,9 +390,10 @@ class AuditLogReasonTests(SimpleTestCase):
         self.assertIn("<th>Reason</th>", rendered)
         self.assertIn("Documents unclear", rendered)
 
+    @patch("dashboard.views.render")
     @patch("dashboard.views.build_dashboard_rows", return_value=([], None))
     @patch("dashboard.views.database_ready_for_dashboard", return_value=True)
-    def test_audit_logs_default_to_newest_first(self, _ready, build_rows):
+    def test_audit_logs_default_to_newest_first(self, _ready, build_rows, _render):
         request = RequestFactory().get("/dashboard/audit-logs/")
         request.user = SimpleNamespace(
             is_active=True,
@@ -450,37 +444,33 @@ class DashboardRowBuilderTests(SimpleTestCase):
         self.assertEqual(rows[0]["name"], "Market")
         self.assertEqual(rows[0]["registration_number"], "REG-7")
 
-    def test_movers_section_builds_vehicle_rows(self):
+    def test_movers_section_builds_one_row_per_mover(self):
         vehicle = SimpleNamespace(
-            vehicle_id=3,
+            plate_number="ABC123", truck_model="Truck", current_health_status=2
+        )
+        mover = SimpleNamespace(
+            mover_id=3,
+            mover_name="Hauling",
             user=None,
-            plate_number="ABC123",
-            truck_model="Truck",
-            current_health_status=2,
+            active_vehicles=[vehicle],
+            driver_count=2,
             dashboard_created_at=None,
         )
         queryset = MagicMock()
-        queryset.annotate.return_value = queryset
+        for method in ("filter", "select_related", "annotate", "prefetch_related"):
+            getattr(queryset, method).return_value = queryset
         queryset.order_by.return_value = queryset
-        queryset.__iter__.return_value = iter([vehicle])
-        audit_lookup = MagicMock()
-        audit_values = audit_lookup.order_by.return_value.values_list.return_value
-        audit_values.first.return_value = None
+        queryset.__iter__.return_value = iter([mover])
 
-        with (
-            patch(
-                "dashboard.services.Vehicle.objects.select_related",
-                return_value=queryset,
-            ),
-            patch(
-                "dashboard.services.AuditLog.objects.filter", return_value=audit_lookup
-            ),
-        ):
+        with patch("dashboard.services.Mover.objects", queryset):
             rows = build_dashboard_rows("movers", "")
 
-        self.assertEqual(rows[0]["entity"], vehicle)
-        self.assertEqual(rows[0]["plate_number"], "ABC123")
-        self.assertEqual(rows[0]["status_label"], "Maintenance")
+        self.assertEqual(rows[0]["name"], "Hauling")
+        self.assertEqual(rows[0]["driver_count"], 2)
+        self.assertEqual(
+            [(row["plate"], row["condition"]) for row in rows[0]["vehicles"]],
+            [("ABC123", "Maintenance")],
+        )
 
 
 class DashboardPermissionTests(SimpleTestCase):

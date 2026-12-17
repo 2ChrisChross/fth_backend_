@@ -1,107 +1,69 @@
 {% extends "dashboard/base.html" %}
-{% block title %}Farmer Application | Staff{% endblock %}
-{% block extra_head %}
-    <style>
-        main { max-width: 980px; margin: 0 auto; padding: 28px; }
-        section { margin: 22px 0; }
-        table { width: 100%; border-collapse: collapse; background: white; }
-        th, td { padding: 11px; border-bottom: 1px solid #e5e9ef; text-align: left; }
-        th { width: 220px; background: #eef4ff; }
-        a, button { color: #183153; }
-        input, button { padding: 9px 11px; font: inherit; }
-        .documents, .events { padding-left: 20px; }
-        .profile-photo { width: 200px; height: 200px; object-fit: cover; border-radius: 50%; border: 3px solid #e5e9ef; }
-        .document-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
-        .document-gallery figure { margin: 0; padding: 10px; background: white; border: 1px solid #e5e9ef; border-radius: 8px; }
-        .document-gallery img { width: 100%; max-height: 260px; object-fit: contain; background: #f4f6f8; }
-        .document-gallery figcaption { margin-top: 8px; font-size: 13px; }
-        .file-link { display: block; padding: 40px 0; text-align: center; }
-    </style>
-{% endblock %}
-{% block page_title %}Farmer Application{% endblock %}
-{% block header_actions %}
-    <a class="button" href="{% url 'dashboard_verification_requests' %}?type=farmers">Back to requests</a>
-{% endblock %}
+{% load static look staff_dates %}
+{% block title %}Farmer Code Request | Staff{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'dashboard/accounts.css' %}">{% endblock %}
+{% block page_title %}Farmer Code Request{% endblock %}
+{% block header_actions %}<a class="fth-btn is-quiet" href="{% url 'dashboard_verification_requests' %}">{% icon "arrow-left" %}All Code Requests</a>{% endblock %}
 {% block page %}
-    <section>
-        <h2>Farmer</h2>
-        <table>
-            <tbody>
-                <tr><th>Name</th><td>{{ farmer.first_name }} {{ farmer.middle_name }} {{ farmer.last_name }}</td></tr>
-                <tr><th>Username</th><td>{{ farmer.username|default:"-" }}</td></tr>
-                <tr><th>Phone</th><td>{{ phone.mobile_number|default:"-" }}</td></tr>
-                <tr><th>Account verified</th><td>{{ farmer.is_verified|yesno:"Yes,No" }}</td></tr>
-                <tr><th>Request</th><td>{{ code_request.get_purpose_display }} / {{ code_request.get_status_display }}</td></tr>
-                <tr><th>Requested</th><td>{{ code_request.requested_at|date:"Y-m-d H:i" }}</td></tr>
-                <tr><th>Code expires</th><td>{{ code_request.code_expires_at|date:"Y-m-d H:i"|default:"-" }}</td></tr>
-            </tbody>
-        </table>
-    </section>
-    {% if profile_photo %}
-    <section>
-        <h2>Profile photo</h2>
-        {% if profile_photo.is_image %}
-            <a href="{{ profile_photo.view_url }}" target="_blank" rel="noopener"><img class="profile-photo" src="{{ profile_photo.view_url }}" alt="Profile photo of {{ farmer.first_name }} {{ farmer.last_name }}"></a>
-        {% else %}
-            <a href="{{ profile_photo.view_url }}" target="_blank" rel="noopener">Open profile photo</a>
-        {% endif %}
-    </section>
-    {% endif %}
-    <section>
-        <h2>Submitted documents</h2>
-        <div class="document-gallery">
-            {% for document in documents %}
-                <figure>
-                    {% if document.is_image %}
-                        <a href="{{ document.view_url }}" target="_blank" rel="noopener"><img src="{{ document.view_url }}" alt="{{ document.doc_title|default:'Document' }}" loading="lazy"></a>
-                    {% elif document.view_url %}
-                        <a class="file-link" href="{{ document.view_url }}" target="_blank" rel="noopener">Open file</a>
-                    {% else %}
-                        <span class="file-link">No file link</span>
-                    {% endif %}
-                    <figcaption>{{ document.doc_title|default:"Document" }}</figcaption>
-                </figure>
-            {% empty %}
-                <p>No submitted documents.</p>
-            {% endfor %}
-        </div>
-    </section>
-    <section>
-        <h2>Staff activity</h2>
-        <ul class="events">
-            {% for event in audit_events %}
-                <li>{{ event.created_at|date:"Y-m-d H:i" }}: {{ event.get_action_display }}{% if event.staff_user %} by {{ event.staff_user.get_username }}{% endif %}{% if event.reason %} ({{ event.reason }}){% endif %}</li>
-            {% empty %}
-                <li>No staff activity recorded.</li>
-            {% endfor %}
-        </ul>
-    </section>
-    {% if issued_code %}
-        <section>
-            <h2>New verification code</h2>
-            <p><strong>{{ issued_code.code }}</strong> &middot; expires {{ issued_code.expires_at|date:"Y-m-d H:i" }}. Shown only now; the previous code no longer works.</p>
-        </section>
-    {% endif %}
-    {% if can_reissue_code %}
-        <section>
-            <h2>Verification code</h2>
-            <p>Codes are stored hashed and cannot be read back. If the code was mistyped or lost, generate a new one. This invalidates the old code and is recorded in the audit trail.</p>
-            <form method="post">
-                {% csrf_token %}
-                <input type="hidden" name="action" value="reissue_code">
-                <button type="submit">Generate new code</button>
-            </form>
-        </section>
-    {% endif %}
-    {% if can_manually_verify and farmer.is_verified != 1 %}
-        <section>
-            <h2>Manual verification</h2>
-            <form method="post">
-                {% csrf_token %}
-                <label for="reason">Reason</label>
-                <input id="reason" name="reason" type="text" required>
-                <button type="submit">Verify farmer</button>
-            </form>
-        </section>
-    {% endif %}
+<p class="fth-lead staff-lead"><a href="{% url 'farmers:detail' farmer.user_id %}">{{ farmer.first_name }} {{ farmer.last_name }}</a> · {{ code_request.get_purpose_display }} · <span class="fth-badge {% if code_request.status == 'rejected' %}tone-danger{% elif code_request.status == 'completed' or code_request.status == 'mailed' %}tone-done{% elif code_request.status == 'expired' %}tone-ended{% else %}tone-wait{% endif %}">{{ code_request.get_status_display }}</span></p>
+
+<h2>Farmer</h2>
+<dl class="staff-facts">
+    <div><dt>Name</dt><dd>{{ farmer.first_name }} {{ farmer.middle_name|default:"" }} {{ farmer.last_name }}</dd></div>
+    <div><dt>Username</dt><dd>{{ farmer.username|default:"Not set" }}</dd></div>
+    <div><dt>Phone</dt><dd>{% if phone.mobile_number %}<a href="tel:{{ phone.mobile_number }}">{{ phone.mobile_number }}</a>{% else %}Not given{% endif %}</dd></div>
+    <div><dt>Verified</dt><dd>{% if farmer.is_verified == 1 %}Verified{% elif farmer.is_verified == 2 %}Rejected{% else %}Not yet{% endif %}</dd></div>
+    <div><dt>Requested</dt><dd>{{ code_request.requested_at|when }}</dd></div>
+    {% if code_request.review_reason %}<div><dt>Review reason</dt><dd>{{ code_request.review_reason }}</dd></div>{% endif %}
+    {% if code_request.code_expires_at %}<div><dt>Code expires</dt><dd>{{ code_request.code_expires_at|when }}</dd></div>{% endif %}
+</dl>
+
+{% if profile_photo %}
+<h2>Profile photo</h2>
+{% if profile_photo.is_image %}<a href="{{ profile_photo.view_url }}" target="_blank" rel="noopener"><img class="staff-profile-photo" src="{{ profile_photo.view_url }}" alt="Profile photo of {{ farmer.first_name }} {{ farmer.last_name }}"></a>
+{% else %}<a href="{{ profile_photo.view_url }}" target="_blank" rel="noopener">Open profile photo</a>{% endif %}
+{% endif %}
+
+<h2>Documents</h2>
+<div class="staff-documents">
+    {% for document in documents %}
+    <figure>
+        {% if document.is_image %}<a href="{{ document.view_url }}" target="_blank" rel="noopener"><img src="{{ document.view_url }}" alt="{{ document.doc_title|default:'Document' }}" loading="lazy"></a>
+        {% elif document.view_url %}<a class="staff-file" href="{{ document.view_url }}" target="_blank" rel="noopener">{% icon "file-text" %}Open</a>
+        {% else %}<span class="staff-file staff-muted">No file link</span>{% endif %}
+        <figcaption>{{ document.doc_title|default:"Document" }}</figcaption>
+    </figure>
+    {% empty %}<p class="staff-muted">No documents were sent.</p>{% endfor %}
+</div>
+
+{% include "dashboard/_code_request_actions.html" with name=farmer.first_name|add:" "|add:farmer.last_name %}
+
+{% if can_reissue_code %}
+<details class="staff-by-hand">
+    <summary>Code lost or mistyped?</summary>
+    <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="reissue_code">
+        <p>Codes can't be read back. A new code replaces the old one, which stops working; the change is kept in the audit log.</p>
+        <div class="fth-actions"><button type="submit" class="is-danger" data-confirm="Make a new code for {{ farmer.first_name }} {{ farmer.last_name }}?" data-confirm-message="The code already mailed stops working.">New code</button></div>
+    </form>
+</details>
+{% endif %}
+{% if can_manually_verify and farmer.is_verified != 1 %}
+<details class="staff-by-hand">
+    <summary>Verify by hand</summary>
+    <form method="post">
+        {% csrf_token %}
+        <p>Only when the Farmer can't receive mail. The reason is kept in the audit log.</p>
+        <label class="fth-field">Reason<input id="reason" name="reason" type="text" required></label>
+        <div class="fth-actions"><button type="submit" data-confirm="Verify {{ farmer.first_name }} {{ farmer.last_name }} by hand?" data-confirm-message="The Farmer becomes Verified without a mailed code." data-confirm-tone="primary">Verify Farmer</button></div>
+    </form>
+</details>
+{% endif %}
+
+<h2>Staff activity</h2>
+<ul class="staff-plain-list">
+    {% for event in audit_events %}<li>{{ event.get_action_display }}{% if event.staff_user %} by {{ event.staff_user.get_username }}{% endif %}{% if event.reason %} ({{ event.reason }}){% endif %} <span class="staff-sub">{{ event.created_at|when }}</span></li>
+    {% empty %}<li class="staff-none">No Staff activity yet.</li>{% endfor %}
+</ul>
 {% endblock %}

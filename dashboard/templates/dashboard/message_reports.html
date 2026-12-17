@@ -1,13 +1,25 @@
 {% extends "dashboard/base.html" %}
+{% load static look staff_dates %}
 {% block title %}Message reports | Staff{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'dashboard/accounts.css' %}">{% endblock %}
 {% block page_title %}Message reports{% endblock %}
-{% block header_actions %}<a class="button" href="{% url 'dashboard_reports' %}">Back to reports</a>{% endblock %}
 {% block page %}
-<p>Viewing a reported conversation and its images is recorded in the audit log.</p>
-<ul>
-{% for report in reports %}
-  <li><a href="{% url 'dashboard_message_report_detail' report.pk %}">Report #{{ report.pk }}</a> — {{ report.created_at }} — {{ report.reporter.username|default:"Unavailable user" }}</li>
-{% empty %}<li>No message reports.</li>{% endfor %}
-</ul>
-<nav>{% if page.has_previous %}<a href="?page={{ page.previous_page_number }}">Previous</a>{% endif %} Page {{ page.number }} of {{ page.paginator.num_pages }} {% if page.has_next %}<a href="?page={{ page.next_page_number }}">Next</a>{% endif %}</nav>
+<p class="fth-lead staff-lead">Conversations an Account reported. Opening one is kept in the audit log.</p>
+<table class="staff-list">
+    <thead><tr><th>Report</th><th>Reported by</th><th>About</th><th>Reason</th><th>When</th></tr></thead>
+    <tbody>
+    {% for report in reports %}
+    <tr>
+        <td data-label=""><a class="staff-name" href="{% url 'dashboard_message_report_detail' report.pk %}">Report #{{ report.pk }}</a></td>
+        <td>{{ report.reporter_name }}</td>
+        <td>{{ report.reported_name }}</td>
+        <td>{{ report.reason|truncatechars:120 }}</td>
+        <td>{{ report.created_at|when }}</td>
+    </tr>
+    {% empty %}
+    <tr><td colspan="5"><div class="fth-empty">{% icon "flag" %}<h2>No message reports</h2><p>Nobody has reported a conversation.</p></div></td></tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% include "dashboard/_pagination.html" %}
 {% endblock %}

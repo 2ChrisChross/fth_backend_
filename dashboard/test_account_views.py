@@ -43,38 +43,18 @@ class AccountCodeDashboardTests(SimpleTestCase):
         request._messages = FallbackStorage(request)
         return request
 
-    @patch("dashboard.account_views.AccountCodeRequest.objects")
-    def test_queue_scopes_kind_filters_and_paginates(self, objects):
-        phones = MagicMock()
-        phones.all.return_value = [SimpleNamespace(mobile_number="123")]
-        account = SimpleNamespace(
-            first_name="Test", last_name="Buyer", phone_numbers=phones
-        )
-        item = SimpleNamespace(
-            request_id=5,
-            user=account,
-            status="pending_review",
-            get_status_display=lambda: "Pending",
-        )
-        selected = objects.filter.return_value.select_related.return_value
-        prefetched = selected.prefetch_related
-        queryset = prefetched.return_value.order_by.return_value
-        queryset.filter.return_value = [item] * 51
+    def test_opening_the_list_shows_the_one_queue_on_that_kind(self):
         request = self.request(
-            data={"status": "pending_review", "page": "1"},
-            permissions={
-                "farmers.view_farmer_code_requests",
-                "farmers.review_farmer_code_requests",
-                "farmers.view_farmer_applications",
-            },
+            data={"status": "pending_review", "page": "2"},
+            permissions={"farmers.view_farmer_code_requests"},
         )
         response = account_code_requests(request, "businesses")
-        objects.filter.assert_called_once_with(kind="businesses")
-        queryset.filter.assert_called_once_with(status="pending_review")
-        self.assertContains(response, "Account verification")
-        self.assertContains(response, "123")
-        self.assertContains(response, "page=2")
-        self.assertContains(response, "/dashboard/account-code-requests/businesses/5/")
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(
+            response.url,
+            "/dashboard/verification-requests/"
+            "?status=pending_review&page=2&type=businesses",
+        )
 
     @patch("dashboard.account_views.get_object_or_404")
     @patch("dashboard.account_views.review_account_code_request")
@@ -133,8 +113,7 @@ class AccountCodeDashboardTests(SimpleTestCase):
 
     @patch("dashboard.account_views.get_object_or_404")
     @patch("dashboard.account_views.issue_account_code")
-    @patch("dashboard.account_views.AccountCodeRequest.objects")
-    def test_issued_code_is_shown_once_only_to_issuer(self, objects, issue, get_object):
+    def test_an_issued_code_is_kept_for_the_queue_to_show_once(self, issue, get_object):
         get_object.return_value = SimpleNamespace(request_id=7)
         issue.return_value = (
             SimpleNamespace(request_id=7),
@@ -143,41 +122,10 @@ class AccountCodeDashboardTests(SimpleTestCase):
         )
         perms = {"farmers.view_farmer_code_requests", "farmers.issue_farmer_codes"}
         request = self.request("post", {"request_id": "7", "action": "issue"}, perms)
-        account_code_requests(request, "businesses")
-        issue.assert_called_once_with(7, request.user, request=request)
-        selected = objects.filter.return_value.select_related.return_value
-        prefetched = selected.prefetch_related
-        ordered = prefetched.return_value.order_by
-        ordered.return_value = []
-        request.method = "GET"
-        self.assertContains(account_code_requests(request, "businesses"), "SECRET123")
-        self.assertNotContains(
-            account_code_requests(request, "businesses"), "SECRET123"
-        )
-        self.assertNotIn("issued_account_code", request.session)
-
-    @patch("dashboard.account_views.AccountCodeRequest.objects")
-    def test_code_not_disclosed_if_issue_permission_was_removed(self, objects):
-        selected = objects.filter.return_value.select_related.return_value
-        selected.prefetch_related.return_value.order_by.return_value = []
-        request = self.request(permissions={"farmers.view_farmer_code_requests"})
-        request.session["issued_account_code"] = {
-            "kind": "businesses",
-            "code": "SECRET123",
-        }
         response = account_code_requests(request, "businesses")
-        self.assertNotContains(response, "SECRET123")
-        self.assertNotIn("issued_account_code", request.session)
-
-    @patch("dashboard.account_views.AccountCodeRequest.objects")
-    def test_invalid_status_does_not_query_requests(self, objects):
-        request = self.request(
-            data={"status": "invalid"},
-            permissions={"farmers.view_farmer_code_requests"},
-        )
-        response = account_code_requests(request, "movers")
-        self.assertContains(response, "Select a valid status filter.")
-        objects.filter.assert_not_called()
+        issue.assert_called_once_with(7, request.user, request=request)
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(request.session["issued_account_code"]["code"], "SECRET123")
 
     @patch("dashboard.account_views.get_object_or_404")
     @patch("dashboard.account_views.mark_account_code_mailed")
@@ -242,8 +190,8 @@ class AccountCodeDashboardTests(SimpleTestCase):
         )
         self.assertContains(response, "https://example.org/license")
         self.assertNotContains(response, "javascript:alert(1)")
-        self.assertContains(response, "Unsafe (no safe file link)")
-        self.assertContains(response, "Relative (no safe file link)")
+        # Unsafe and Relative have no link to open.
+        self.assertContains(response, "No safe link", count=2)
         docs.filter.assert_called_once_with(date_time_deleted__isnull=True)
         for missing in (
             "farmers.review_farmer_code_requests",

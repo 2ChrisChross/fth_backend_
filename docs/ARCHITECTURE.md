@@ -1486,22 +1486,87 @@ Staff navy.
 - Tickets 14 (Orders and Money) and 15 (Accounts and Reports) rewrite the
   pages' content; their own old `<style>` blocks still apply until then.
 
+### Accounts and Reports pages (UI refresh ticket 15)
+
+Code Requests, Farmers, Buyers, Movers, Reports, Message reports and the
+Audit log are on the Staff look with no `<style>` of their own; their
+page styles are in
+[dashboard/static/dashboard/accounts.css](../dashboard/static/dashboard/accounts.css),
+loaded in `extra_head`.
+
+- **Lists** share one toolbar ([dashboard/lists.py](../dashboard/lists.py)
+  `list_toolbar`, template `_list_toolbar.html`): a search box with one
+  Search button, one Sort, status chips (All, Pending, Verified, Rejected;
+  `status_filter`), and the other filters folded under Filters. Shared
+  pager: `_pagination.html`. Dates read "Today", "Sat, Dec 19" or "Dec 19,
+  2026" (template filters `day`, `clock`, `when` in
+  [dashboard/templatetags/staff_dates.py](../dashboard/templatetags/staff_dates.py),
+  Asia/Manila).
+- **Words:** Verified / Pending / Rejected for an Account
+  (`lists.verified_label`); Vehicle condition Pending / Healthy /
+  Maintenance / Disabled (`lists.VEHICLE_CONDITIONS`); Buyer, not Bulk
+  buyer.
+- **Farmers** (`/dashboard/farmers/`): name (links to the Farmer page),
+  phone, Farm area, Verified, Created (the Account's creation in the audit
+  log, else its first Code Request). Farm size is an optional column.
+- **Buyers** (`/dashboard/businesses/`): one row per Business with its
+  Buyer; Created is the Business's own date, else the audit log, else its
+  first Code Request. Each opens the **Buyer page**
+  (`/dashboard/businesses/<id>/`, `businesses:detail`,
+  [dashboard/account_pages.py](../dashboard/account_pages.py)): Business
+  and Buyer facts, the latest Code Request, Strikes and an Unpaid block.
+- **Movers** (`/dashboard/movers/`): one row per Mover (not per Vehicle)
+  with its Mover Manager, Vehicles (plate and condition), Driver count,
+  Verified and Created. Filter by Vehicle condition (`condition`), body
+  type, refrigeration and capacity: a Mover is listed when one of its
+  Vehicles matches. Each opens the **Mover page**
+  (`/dashboard/movers/<id>/`, `movers:detail`): Mover and Mover Manager
+  facts, Vehicles with a Vehicle condition form each, Drivers, Strikes. A
+  condition change returns to the page it came from (a `next` inside
+  `/dashboard/` only) with "Vehicle condition saved."
+- **Code Requests** (`/dashboard/verification-requests/`): one queue for
+  Farmer, Buyer and Mover Manager requests that opens on **Waiting for
+  review**; chips for each status, a type filter and a name or phone search.
+  A waiting request is reviewed on its own page (Approve; Reject with a
+  reason, confirmed); the list offers only Review, Issue code and Mark
+  mailed. The old per-kind lists (`/dashboard/farmer-code-requests/`,
+  `/dashboard/account-code-requests/<kind>/`) redirect to the queue and
+  still take the POSTs; `?back=detail` returns to the request's page, where
+  an issued code is shown once.
+- **Farmer page:** Information and Farms tabs; Delete is set apart at the
+  bottom in red with the shared confirm; documents are asked for and
+  revoked in fold-out forms (no page dialogs). The Farms tab scrolls with
+  the page.
+- **Audit log** ([dashboard/audit_entries.py](../dashboard/audit_entries.py)
+  `describe`): each entry reads When, Who (Staff username, or the Account
+  linked to its page), What ("Order cancelled by Staff", "Vehicle
+  condition changed") and About, linked to its Order, Account, Vehicle's
+  Mover, Code Request, Message report, Rate Card or Payout numbers. Filters
+  "What happened" and "About" are lists of the actions and tables.
+- **Reports:** Farmers, Buyers and Movers by Verified, Vehicles by
+  condition and waiting Code Requests; each total and part links to its
+  list (`?status_filter=`, `?condition=`). A part of none is left out.
+  Below, the 8 latest audit entries in the same words.
+- **Message reports:** a table of who reported whom and why; a report's
+  page shows the conversation (context `conversation_messages`, so
+  `base.html`'s flash `messages` still show).
+
 ### Pages
 
-- Records lists for Farmers, Bulk Buyers and Movers (`/dashboard/movers/`,
-  was `/dashboard/logistics/`), with filters for location, crop, size, body
-  type, capacity and dates. Lists are paged. A Crop's stage is the one the
-  Farmer reported ("Not reported" / "No calendar" otherwise).
-- Farmer detail: information and farms tabs, document requests, manual verify,
-  delete.
-- Unified verification queue: farmer and account requests together, paged at
-  50.
-- Farmer and account code-request detail pages: review, issue or reissue codes,
+- Lists for Farmers, Buyers and Movers (`/dashboard/movers/`, was
+  `/dashboard/logistics/`), with filters for location, crop, size, body
+  type, capacity and dates; paged. A Crop's stage is the one the Farmer
+  reported ("Not reported" / "No calendar" otherwise). See "Accounts and
+  Reports pages" above.
+- Farmer page: information and farms tabs, document requests, manual
+  verify, delete.
+- Code Requests queue: Farmer and account requests together, paged at 50.
+- Farmer and account Code Request pages: review, issue or reissue codes,
   mark mailed, view documents.
-- Reports, audit logs, and message reports (viewing a report or image is
+- Reports, Audit log and Message reports (viewing a report or image is
   audited). Reports counts a Farmer with no `is_verified` flag, and a Vehicle
-  with no `current_health_status`, as pending, so each breakdown adds up to its
-  total.
+  with no `current_health_status`, as Pending, so each breakdown adds up to
+  its total.
 - Flash messages are printed once, by `base.html`; pages must not print them
   again.
 - Status edits ([dashboard/workflows.py](../dashboard/workflows.py)):

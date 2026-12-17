@@ -25,10 +25,8 @@ class CombinedVerificationQueueTests(TestCase):
 
     def test_all_types_filters_status_and_farmer_scope(self):
         response = self.client.get(self.url)
-        self.assertContains(
-            response,
-            '<noscript><button type="submit">Apply filters</button></noscript>',
-        )
+        # One Search button sends the search and every filter.
+        self.assertContains(response, 'type="submit">Search</button>', count=1)
         # The menu badge counts the three waiting Code Requests.
         self.assertRegex(
             response.content.decode(),
@@ -72,7 +70,7 @@ class CombinedVerificationQueueTests(TestCase):
         self.assertContains(response, f'name="farmer_id" value="{self.farmer.user_id}"')
         response = self.client.get(
             self.url,
-            {"type": "businesses", "farmer_id": self.farmer.user_id},
+            {"type": "businesses", "status": "all", "farmer_id": self.farmer.user_id},
         )
         self.assertContains(response, "Buyer Applicant")
         self.assertNotContains(response, "Farmer Applicant")

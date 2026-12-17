@@ -1,486 +1,102 @@
 {% extends "dashboard/base.html" %}
-{% load static %}
+{% load static look staff_dates %}
+{% comment %}
+The Farmers, Buyers and Movers lists and the Audit log (ticket 15). The
+toolbar is dashboard/_list_toolbar.html; rows come from
+dashboard/services.py build_dashboard_rows.
+{% endcomment %}
 {% block title %}{{ section_title }} | Staff{% endblock %}
-{% block extra_head %}
-    <style>
-        .btn {
-            display: inline-block;
-            padding: 10px 15px;
-            border-radius: 8px;
-            text-decoration: none;
-            border: none;
-            cursor: pointer;
-            font-size: 14px;
-        }
-        .btn-primary {
-            background: #1f6feb;
-            color: white;
-        }
-        .btn-secondary {
-            background: #e7edf8;
-            color: #1a2b4d;
-        }
-        .btn-danger {
-            background: #d9534f;
-            color: white;
-        }
-        .search-form {
-            background: white;
-            padding: 20px;
-            border-radius: 12px;
-            box-shadow: 0 1px 3px rgba(0,0,0,0.08);
-            margin-bottom: 20px;
-        }
-        .search-form form {
-            display: flex;
-            gap: 12px;
-            flex-wrap: wrap;
-            align-items: center;
-        }
-        input, select {
-            padding: 10px 12px;
-            border-radius: 8px;
-            border: 1px solid #d7dfe9;
-            font-size: 14px;
-        }
-        input[type="text"] {
-            min-width: 220px;
-            flex: 1;
-        }
-        table {
-            width: 100%;
-            border-collapse: collapse;
-            background: white;
-            border-radius: 12px;
-            overflow: hidden;
-            box-shadow: 0 1px 3px rgba(0,0,0,0.08);
-        }
-        th, td {
-            text-align: left;
-            padding: 14px 12px;
-            border-bottom: 1px solid #edf1f7;
-            vertical-align: top;
-        }
-        th {
-            background: #eef4ff;
-            color: #183153;
-        }
-        .badge {
-            display: inline-block;
-            padding: 5px 10px;
-            border-radius: 999px;
-            font-size: 12px;
-            background: #edf7ed;
-            color: #1f7a36;
-        }
-        .muted {
-            color: #667085;
-        }
-        .doc-list {
-            list-style: none;
-            padding-left: 0;
-            margin: 0;
-        }
-        .doc-list li {
-            margin-bottom: 6px;
-        }
-        .status-form {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 8px;
-            align-items: center;
-        }
-        .status-form select {
-            min-width: 110px;
-        }
-        .status-chip-row {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 8px;
-            margin: 14px 0 18px;
-        }
-        .status-chip-form {
-            display: inline-block;
-        }
-        .status-chip {
-            display: inline-block;
-            padding: 8px 12px;
-            border-radius: 999px;
-            text-decoration: none;
-            background: #edf3ff;
-            color: #1d4fbf;
-            font-size: 13px;
-            font-weight: 600;
-            border: 1px solid #dfe9ff;
-            cursor: pointer;
-        }
-        .status-chip.active {
-            background: #1d4fbf;
-            color: white;
-            border-color: #1d4fbf;
-        }
-        .empty {
-            padding: 24px;
-            text-align: center;
-            color: #667085;
-            background: white;
-            border-radius: 12px;
-        }
-        .pagination {
-            display: flex;
-            align-items: center;
-            justify-content: flex-end;
-            gap: 12px;
-            margin-top: 16px;
-        }
-        .table-wrap { overflow-x: auto; }
-        .column-toolbar { display: flex; justify-content: flex-end; margin-bottom: 8px; }
-        .column-toolbar [hidden], .column-menu[hidden] { display: none; }
-        .column-menu {
-            position: fixed; z-index: 20; max-height: 80vh; max-width: calc(100vw - 16px); overflow-y: auto;
-            padding: 14px; background: white; border: 1px solid #c7d0dc;
-            border-radius: 8px; box-shadow: 0 4px 16px #0003;
-        }
-        .column-menu label { display: flex; align-items: center; gap: 8px; padding: 4px; }
-        .column-menu input { padding: 0; }
-        .column-menu p { margin: 0 0 8px; }
-        .column-menu .column-warning { color: #a02424; }
-        .columns-ready { table-layout: fixed; min-width: 100%; }
-        .columns-ready th { position: relative; }
-        .columns-ready th, .columns-ready td { overflow-wrap: anywhere; overflow: hidden; }
-        .columns-ready [hidden] { display: none; }
-        .column-resize {
-            position: absolute; right: 0; top: 0; bottom: 0; width: 10px;
-            cursor: col-resize; touch-action: none; box-sizing: border-box;
-            border-right: 2px solid #bac9dc;
-        }
-        .column-resize:hover, .column-resize:focus { background: #1d4fbf55; }
-        @media (max-width: 760px) {
-            .dashboard-shell { display: block; }
-            .sidebar { width: auto; }
-            .nav-section { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
-            .main { padding: 16px; }
-            .topbar { align-items: flex-start; flex-direction: column; }
-            table { min-width: 760px; }
-        }
-    </style>
-{% endblock %}
-{% block page_title %}{% if local_simulator_enabled %}<a href="{% url 'local_simulator' section=section %}" style="color: inherit; text-decoration: none;" title="Open app simulator">{{ section_title }}</a>{% else %}{{ section_title }}{% endif %}{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'dashboard/accounts.css' %}">{% endblock %}
+{% block page_title %}{% if local_simulator_enabled %}<a class="staff-title-link" href="{% url 'local_simulator' section=section %}" title="Open app simulator">{{ section_title }}</a>{% else %}{{ section_title }}{% endif %}{% endblock %}
 {% block page %}
-
-            {% if db_error %}
-                <div class="search-form" style="background: #fff5f5; border: 1px solid #f4c7c7; color: #7a1f1f;">
-                    {{ db_error }}
-                </div>
-            {% else %}
-                <div class="search-form">
-                    <form method="get" data-auto-filter>
-                        <input type="hidden" name="section" value="{{ section }}">
-                        <input type="hidden" name="status_filter" value="{{ status_filter }}">
-                        <input type="text" name="q" value="{{ query }}" placeholder="Search records...">
-
-                        <select name="sort_field">
-                            {% if section == 'farmers' %}
-                                <option value="last_name" {% if sort_field == 'last_name' %}selected{% endif %}>Last name</option>
-                                <option value="verification" {% if sort_field == 'verification' %}selected{% endif %}>Verification stage</option>
-                                <option value="newest" {% if sort_field == 'newest' %}selected{% endif %}>Newest</option>
-                            {% elif section == 'movers' %}
-                                <option value="last_name" {% if sort_field == 'last_name' %}selected{% endif %}>Owner name</option>
-                                <option value="status" {% if sort_field == 'status' %}selected{% endif %}>Health stage</option>
-                                <option value="capacity" {% if sort_field == 'capacity' %}selected{% endif %}>Capacity</option>
-                                <option value="plate_number" {% if sort_field == 'plate_number' %}selected{% endif %}>Plate number</option>
-                            {% elif section == 'businesses' %}
-                                <option value="business_name" {% if sort_field == 'business_name' %}selected{% endif %}>Bulk buyer name</option>
-                                <option value="status" {% if sort_field == 'status' %}selected{% endif %}>Verification stage</option>
-                                <option value="owner" {% if sort_field == 'owner' %}selected{% endif %}>Owner name</option>
-                            {% else %}
-                                <option value="newest" {% if sort_field == 'newest' or sort_field == 'created_at' %}selected{% endif %}>Newest</option>
-                                <option value="action" {% if sort_field == 'action' %}selected{% endif %}>Action type</option>
-                                <option value="user" {% if sort_field == 'user' %}selected{% endif %}>User name</option>
-                            {% endif %}
-                        </select>
-
-                        <select name="sort_dir">
-                            <option value="asc" {% if sort_dir == 'asc' %}selected{% endif %}>Ascending</option>
-                            <option value="desc" {% if sort_dir == 'desc' %}selected{% endif %}>Descending</option>
-                        </select>
-
-                        {% for field in filter_form %}
-                            <label>{{ field.label }} {{ field }} {{ field.errors }}</label>
-                        {% endfor %}
-                        {{ filter_form.non_field_errors }}
-                        <button class="btn btn-secondary" type="submit">Search</button>
-                        {% if section == "farmers" or section == "businesses" %}
-                            <noscript>After changing a province or city, clear dependent selections and press Search to refresh the choices.</noscript>
-                        {% endif %}
-                        <a class="btn btn-secondary" href="{{ dashboard_url }}">Clear</a>
-                    </form>
-                </div>
-
-                {% if filter_error %}<div class="messages error" role="alert">Correct the filter errors above.</div>{% endif %}
-                <div class="status-chip-row">
-                    {% if section == 'farmers' %}
-                        <form class="status-chip-form" method="get">
-                            {% include 'dashboard/_filter_hidden.html' %}
-                            <input type="hidden" name="section" value="{{ section }}">
-                            <input type="hidden" name="q" value="{{ query }}">
-                            <input type="hidden" name="sort_field" value="{{ sort_field }}">
-                            <input type="hidden" name="sort_dir" value="{{ sort_dir }}">
-                            <input type="hidden" name="status_filter" value="all">
-                            <button type="submit" class="status-chip {% if status_filter == 'all' %}active{% endif %}">All</button>
-                        </form>
-                        <form class="status-chip-form" method="get">
-                            {% include 'dashboard/_filter_hidden.html' %}
-                            <input type="hidden" name="section" value="{{ section }}">
-                            <input type="hidden" name="q" value="{{ query }}">
-                            <input type="hidden" name="sort_field" value="{{ sort_field }}">
-                            <input type="hidden" name="sort_dir" value="{{ sort_dir }}">
-                            <input type="hidden" name="status_filter" value="pending">
-                            <button type="submit" class="status-chip {% if status_filter == 'pending' %}active{% endif %}">Pending</button>
-                        </form>
-                        <form class="status-chip-form" method="get">
-                            {% include 'dashboard/_filter_hidden.html' %}
-                            <input type="hidden" name="section" value="{{ section }}">
-                            <input type="hidden" name="q" value="{{ query }}">
-                            <input type="hidden" name="sort_field" value="{{ sort_field }}">
-                            <input type="hidden" name="sort_dir" value="{{ sort_dir }}">
-                            <input type="hidden" name="status_filter" value="verified">
-                            <button type="submit" class="status-chip {% if status_filter == 'verified' %}active{% endif %}">Registered</button>
-                        </form>
-                        <form class="status-chip-form" method="get">
-                            {% include 'dashboard/_filter_hidden.html' %}
-                            <input type="hidden" name="section" value="{{ section }}">
-                            <input type="hidden" name="q" value="{{ query }}">
-                            <input type="hidden" name="sort_field" value="{{ sort_field }}">
-                            <input type="hidden" name="sort_dir" value="{{ sort_dir }}">
-                            <input type="hidden" name="status_filter" value="rejected">
-                            <button type="submit" class="status-chip {% if status_filter == 'rejected' %}active{% endif %}">Rejected</button>
-                        </form>
-                    {% elif section == 'movers' %}
-                        <form class="status-chip-form" method="get">
-                            {% include 'dashboard/_filter_hidden.html' %}
-                            <input type="hidden" name="section" value="{{ section }}">
-                            <input type="hidden" name="q" value="{{ query }}">
-                            <input type="hidden" name="sort_field" value="{{ sort_field }}">
-                            <input type="hidden" name="sort_dir" value="{{ sort_dir }}">
-                            <input type="hidden" name="status_filter" value="all">
-                            <button type="submit" class="status-chip {% if status_filter == 'all' %}active{% endif %}">All</button>
-                        </form>
-                        <form class="status-chip-form" method="get">
-                            {% include 'dashboard/_filter_hidden.html' %}
-                            <input type="hidden" name="section" value="{{ section }}">
-                            <input type="hidden" name="q" value="{{ query }}">
-                            <input type="hidden" name="sort_field" value="{{ sort_field }}">
-                            <input type="hidden" name="sort_dir" value="{{ sort_dir }}">
-                            <input type="hidden" name="status_filter" value="pending">
-                            <button type="submit" class="status-chip {% if status_filter == 'pending' %}active{% endif %}">Pending</button>
-                        </form>
-                        <form class="status-chip-form" method="get">
-                            {% include 'dashboard/_filter_hidden.html' %}
-                            <input type="hidden" name="section" value="{{ section }}">
-                            <input type="hidden" name="q" value="{{ query }}">
-                            <input type="hidden" name="sort_field" value="{{ sort_field }}">
-                            <input type="hidden" name="sort_dir" value="{{ sort_dir }}">
-                            <input type="hidden" name="status_filter" value="healthy">
-                            <button type="submit" class="status-chip {% if status_filter == 'healthy' %}active{% endif %}">Healthy</button>
-                        </form>
-                        <form class="status-chip-form" method="get">
-                            {% include 'dashboard/_filter_hidden.html' %}
-                            <input type="hidden" name="section" value="{{ section }}">
-                            <input type="hidden" name="q" value="{{ query }}">
-                            <input type="hidden" name="sort_field" value="{{ sort_field }}">
-                            <input type="hidden" name="sort_dir" value="{{ sort_dir }}">
-                            <input type="hidden" name="status_filter" value="maintenance">
-                            <button type="submit" class="status-chip {% if status_filter == 'maintenance' %}active{% endif %}">Maintenance</button>
-                        </form>
-                        <form class="status-chip-form" method="get">
-                            {% include 'dashboard/_filter_hidden.html' %}
-                            <input type="hidden" name="section" value="{{ section }}">
-                            <input type="hidden" name="q" value="{{ query }}">
-                            <input type="hidden" name="sort_field" value="{{ sort_field }}">
-                            <input type="hidden" name="sort_dir" value="{{ sort_dir }}">
-                            <input type="hidden" name="status_filter" value="disabled">
-                            <button type="submit" class="status-chip {% if status_filter == 'disabled' %}active{% endif %}">Disabled</button>
-                        </form>
-                    {% elif section == 'businesses' %}
-                        <form class="status-chip-form" method="get">
-                            {% include 'dashboard/_filter_hidden.html' %}
-                            <input type="hidden" name="section" value="{{ section }}">
-                            <input type="hidden" name="q" value="{{ query }}">
-                            <input type="hidden" name="sort_field" value="{{ sort_field }}">
-                            <input type="hidden" name="sort_dir" value="{{ sort_dir }}">
-                            <input type="hidden" name="status_filter" value="all">
-                            <button type="submit" class="status-chip {% if status_filter == 'all' %}active{% endif %}">All</button>
-                        </form>
-                        <form class="status-chip-form" method="get">
-                            {% include 'dashboard/_filter_hidden.html' %}
-                            <input type="hidden" name="section" value="{{ section }}">
-                            <input type="hidden" name="q" value="{{ query }}">
-                            <input type="hidden" name="sort_field" value="{{ sort_field }}">
-                            <input type="hidden" name="sort_dir" value="{{ sort_dir }}">
-                            <input type="hidden" name="status_filter" value="pending">
-                            <button type="submit" class="status-chip {% if status_filter == 'pending' %}active{% endif %}">Pending</button>
-                        </form>
-                        <form class="status-chip-form" method="get">
-                            {% include 'dashboard/_filter_hidden.html' %}
-                            <input type="hidden" name="section" value="{{ section }}">
-                            <input type="hidden" name="q" value="{{ query }}">
-                            <input type="hidden" name="sort_field" value="{{ sort_field }}">
-                            <input type="hidden" name="sort_dir" value="{{ sort_dir }}">
-                            <input type="hidden" name="status_filter" value="approved">
-                            <button type="submit" class="status-chip {% if status_filter == 'approved' %}active{% endif %}">Approved</button>
-                        </form>
-                        <form class="status-chip-form" method="get">
-                            {% include 'dashboard/_filter_hidden.html' %}
-                            <input type="hidden" name="section" value="{{ section }}">
-                            <input type="hidden" name="q" value="{{ query }}">
-                            <input type="hidden" name="sort_field" value="{{ sort_field }}">
-                            <input type="hidden" name="sort_dir" value="{{ sort_dir }}">
-                            <input type="hidden" name="status_filter" value="rejected">
-                            <button type="submit" class="status-chip {% if status_filter == 'rejected' %}active{% endif %}">Rejected</button>
-                        </form>
-                    {% endif %}
-                </div>
-
-                {% if rows or section == 'farmers' or section == 'movers' or section == 'businesses' %}
-                    {% if section != 'audit_logs' %}
-                        <div class="column-toolbar">
-                            <button type="button" class="btn btn-secondary" data-column-menu-button aria-expanded="false" aria-controls="column-menu" hidden>Columns</button>
-                        </div>
-                        <div id="column-menu" class="column-menu" role="dialog" aria-label="Choose columns" hidden>
-                            <p><strong>Show columns</strong></p>
-                            <div data-column-options></div>
-                            <p class="column-warning" data-column-warning role="status" hidden></p>
-                            <button type="button" data-column-reset>Reset columns</button>
-                        </div>
-                    {% endif %}
-                    <div class="table-wrap">
-                    <table {% if section != 'audit_logs' %}data-column-table="{{ section }}"{% endif %}>
-                        <thead>
-                            <tr>
-                                {% if section == 'farmers' %}
-                                    <th data-column="name">Name</th>
-                                    <th data-column="created">Created</th>
-                                    <th data-column="account">Account</th>
-                                    <th data-column="actions">Actions</th>
-                                    <th data-column="phone" hidden>Phone</th>
-                                    <th data-column="farm_size" hidden>First farm size (ha)</th>
-                                    <th data-column="location" hidden>First farm location</th>
-                                {% elif section == 'movers' %}
-                                    <th data-column="driver">Driver</th>
-                                    <th data-column="plate">Plate Number</th>
-                                    <th data-column="vehicle">Vehicle</th>
-                                    <th data-column="created">Created</th>
-                                    <th data-column="stage">Stage</th>
-                                    <th data-column="weight" hidden>Weight capacity (kg)</th>
-                                    <th data-column="volume" hidden>Volume capacity (m3)</th>
-                                    <th data-column="refrigerated" hidden>Refrigerated</th>
-                                {% elif section == 'businesses' %}
-                                    <th data-column="buyer">Bulk Buyer</th>
-                                    <th data-column="owner">Owner</th>
-                                    <th data-column="registration">Registration</th>
-                                    <th data-column="created">Created</th>
-                                    <th data-column="stage">Stage</th>
-                                    <th data-column="address" hidden>Business address</th>
-                                {% else %}
-                                    <th>User</th>
-                                    <th>Action</th>
-                                    <th>Target</th>
-                                    <th>Reason</th>
-                                    <th>Time</th>
-                                {% endif %}
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for row in rows %}
-                                <tr>
-                                    {% if section == 'farmers' %}
-                                        <td data-column="name"><a href="{% url 'farmers:detail' row.entity.user_id %}">{{ row.name }}</a></td>
-                                        <td data-column="created">
-                                            {% if row.created_at %}
-                                                {{ row.created_at|date:"M d, Y" }}
-                                            {% else %}
-                                                -
-                                            {% endif %}
-                                        </td>
-                                        <td data-column="account">
-                                            <span class="badge">{{ row.status_label }}</span>
-                                        </td>
-                                        <td data-column="actions">
-                                            <button type="button" class="btn btn-danger" data-delete-url="{% url 'farmers:delete' row.entity.user_id %}" data-delete-name="{{ row.name }}">Delete</button>
-                                        </td>
-                                        <td data-column="phone" hidden>{{ row.phone|default:"-" }}</td>
-                                        <td data-column="farm_size" hidden>{{ row.farm_size|default_if_none:"-" }}</td>
-                                        <td data-column="location" hidden>{{ row.location|default:"-" }}</td>
-                                    {% elif section == 'movers' %}
-                                        <td data-column="driver">{{ row.name }}</td>
-                                        <td data-column="plate">{{ row.plate_number }}</td>
-                                        <td data-column="vehicle">{{ row.model }}</td>
-                                        <td data-column="created">
-                                            {% if row.created_at %}
-                                                {{ row.created_at|date:"M d, Y" }}
-                                            {% else %}
-                                                -
-                                            {% endif %}
-                                        </td>
-                                        <td data-column="stage">
-                                            <form class="status-form" method="post">
-                                                {% csrf_token %}
-                                                <input type="hidden" name="section" value="{{ section }}">
-                                                <input type="hidden" name="target_id" value="{{ row.id }}">
-                                                <select name="stage">
-                                                    {% for value, label in row.status_options %}
-                                                        <option value="{{ value }}" {% if row.status_value == value %}selected{% endif %}>{{ label }}</option>
-                                                    {% endfor %}
-                                                </select>
-                                                <button class="btn btn-secondary" type="submit">Save</button>
-                                            </form>
-                                        </td>
-                                        <td data-column="weight" hidden>{{ row.entity.max_weight_capacity_kg|default_if_none:"-" }}</td>
-                                        <td data-column="volume" hidden>{{ row.entity.max_volume_capacity_m3|default_if_none:"-" }}</td>
-                                        <td data-column="refrigerated" hidden>{% if row.entity.is_refrigerated == 1 %}Yes{% elif row.entity.is_refrigerated == 0 %}No{% else %}-{% endif %}</td>
-                                    {% elif section == 'businesses' %}
-                                        <td data-column="buyer">{{ row.name }}</td>
-                                        <td data-column="owner">{{ row.owner }}</td>
-                                        <td data-column="registration">{{ row.registration_number }}</td>
-                                        <td data-column="created">
-                                            {% if row.created_at %}
-                                                {{ row.created_at|date:"M d, Y" }}
-                                            {% else %}
-                                                -
-                                            {% endif %}
-                                        </td>
-                                        {# A Business is Verified with its Buyer's Account; Staff verify Accounts through Code Requests. #}
-                                        <td data-column="stage">{{ row.status_label }}</td>
-                                        <td data-column="address" hidden>{% if row.entity.address %}{% with address=row.entity.address %}{% if address.street_address %}{{ address.street_address }}, {% endif %}{% if address.barangay %}{{ address.barangay }}, {% endif %}{% if address.municipality_city %}{{ address.municipality_city }}, {% endif %}{{ address.province|default:"" }}{% endwith %}{% else %}-{% endif %}</td>
-                                    {% else %}
-                                        <td>{{ row.name }}</td>
-                                        <td>{{ row.action }}</td>
-                                        <td>{{ row.target }}</td>
-                                        <td>{{ row.reason|default:"-" }}</td>
-                                        <td>{{ row.created_at }}</td>
-                                    {% endif %}
-                                </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                    </div>
-                {% endif %}
-                {% if not rows %}
-                    <div class="empty">No {{ section }} match your search.</div>
-                {% endif %}
-                {% if page_obj and page_obj.paginator.num_pages > 1 %}
-                    <nav class="pagination" aria-label="Pagination">
-                        <span>Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
-                        {% if page_obj.has_previous %}
-                            <a href="?{% if filter_query %}{{ filter_query }}&amp;{% endif %}page={{ page_obj.previous_page_number }}">Previous</a>
-                        {% endif %}
-                        {% if page_obj.has_next %}
-                            <a href="?{% if filter_query %}{{ filter_query }}&amp;{% endif %}page={{ page_obj.next_page_number }}">Next</a>
-                        {% endif %}
-                    </nav>
-                {% endif %}
-            {% endif %}
-{% if section == 'farmers' %}{% include 'dashboard/_delete_dialog.html' %}{% endif %}
-{% if section == 'farmers' or section == 'movers' or section == 'businesses' %}<script src="{% static 'dashboard/columns.js' %}" defer></script>{% endif %}
+<p class="fth-lead staff-lead">{% if section == 'farmers' %}Every Farmer Account. Open one to see its Farms and documents.{% elif section == 'businesses' %}Every Buyer and their Business.{% elif section == 'movers' %}Every Mover with its Vehicles and Drivers.{% else %}What Staff and Accounts changed, newest first.{% endif %}</p>
+{% if db_error %}
+<div class="staff-message is-error" role="alert">{% icon "circle-alert" %}<span class="staff-message-text">{{ db_error }}</span></div>
+{% else %}
+{% include "dashboard/_list_toolbar.html" %}
+{% if filter_error %}<div class="staff-message is-error" role="alert">{% icon "circle-alert" %}<span class="staff-message-text">Correct the filters marked in red.</span></div>{% endif %}
+{% if section != 'audit_logs' %}
+<div class="column-toolbar">
+    <button type="button" class="fth-btn is-quiet" data-column-menu-button aria-expanded="false" aria-controls="column-menu" hidden>{% icon "settings" %}Columns</button>
+</div>
+<div id="column-menu" class="column-menu" role="dialog" aria-label="Choose columns" hidden>
+    <p><strong>Show columns</strong></p>
+    <div data-column-options></div>
+    <p class="column-warning" data-column-warning role="status" hidden></p>
+    <button type="button" data-column-reset>Reset columns</button>
+</div>
+{% endif %}
+<div class="table-wrap">
+<table class="staff-list"{% if section != 'audit_logs' %} data-column-table="{{ section }}"{% endif %}>
+    <thead>
+        <tr>
+        {% if section == 'farmers' %}
+            <th data-column="name">Farmer</th>
+            <th data-column="phone">Phone</th>
+            <th data-column="location">Farm area</th>
+            <th data-column="account">Verified</th>
+            <th data-column="created">Created</th>
+            <th data-column="farm_size" hidden>First Farm size</th>
+        {% elif section == 'movers' %}
+            <th data-column="mover">Mover</th>
+            <th data-column="vehicles">Vehicles</th>
+            <th data-column="drivers">Drivers</th>
+            <th data-column="account">Verified</th>
+            <th data-column="created">Created</th>
+        {% elif section == 'businesses' %}
+            <th data-column="buyer">Business</th>
+            <th data-column="owner">Buyer</th>
+            <th data-column="account">Verified</th>
+            <th data-column="created">Created</th>
+            <th data-column="registration" hidden>Registration no.</th>
+            <th data-column="address" hidden>Business address</th>
+        {% else %}
+            <th>When</th>
+            <th>Who</th>
+            <th>What</th>
+            <th>About</th>
+            <th>Reason</th>
+        {% endif %}
+        </tr>
+    </thead>
+    <tbody>
+    {% for row in rows %}
+        <tr>
+        {% if section == 'farmers' %}
+            <td data-column="name" data-label=""><a class="staff-name" href="{% url 'farmers:detail' row.id %}">{{ row.name }}</a></td>
+            <td data-column="phone">{% if row.phone and row.phone != '-' %}<a href="tel:{{ row.phone }}">{{ row.phone }}</a>{% else %}<span class="staff-muted">Not given</span>{% endif %}</td>
+            <td data-column="location">{% if row.location and row.location != '-' %}{{ row.location }}{% else %}<span class="staff-muted">No Farm yet</span>{% endif %}</td>
+            <td data-column="account"><span class="fth-badge {{ row.status_tone }}">{{ row.status_label }}</span></td>
+            <td data-column="created">{% if row.created_at %}{{ row.created_at|day }}{% else %}<span class="staff-muted">Not recorded</span>{% endif %}</td>
+            <td data-column="farm_size" hidden>{% if row.farm_size is not None and row.farm_size != '-' %}{{ row.farm_size|floatformat:"-2g" }} ha{% else %}<span class="staff-muted">Not given</span>{% endif %}</td>
+        {% elif section == 'movers' %}
+            <td data-column="mover" data-label=""><a class="staff-name" href="{% url 'movers:detail' row.id %}">{{ row.name }}</a><span class="staff-sub">{{ row.manager_name }}</span></td>
+            <td data-column="vehicles">{% if row.vehicles %}<ul class="staff-vehicles">{% for vehicle in row.vehicles %}<li><span class="staff-plate">{{ vehicle.plate }}</span> <span class="fth-badge {{ vehicle.tone }}">{{ vehicle.condition }}</span></li>{% endfor %}</ul>{% else %}<span class="staff-muted">No Vehicles</span>{% endif %}</td>
+            <td data-column="drivers">{{ row.driver_count }}</td>
+            <td data-column="account"><span class="fth-badge {{ row.status_tone }}">{{ row.status_label }}</span></td>
+            <td data-column="created">{% if row.created_at %}{{ row.created_at|day }}{% else %}<span class="staff-muted">Not recorded</span>{% endif %}</td>
+        {% elif section == 'businesses' %}
+            <td data-column="buyer" data-label=""><a class="staff-name" href="{% url 'businesses:detail' row.id %}">{{ row.name }}</a></td>
+            <td data-column="owner">{{ row.owner }}</td>
+            <td data-column="account"><span class="fth-badge {{ row.status_tone }}">{{ row.status_label }}</span></td>
+            <td data-column="created">{% if row.created_at %}{{ row.created_at|day }}{% else %}<span class="staff-muted">Not recorded</span>{% endif %}</td>
+            <td data-column="registration" hidden>{{ row.registration_number }}</td>
+            <td data-column="address" hidden>{{ row.address|default:"Not given" }}</td>
+        {% else %}
+            <td>{{ row.created_at|when }}</td>
+            <td>{% if row.who_url %}<a href="{{ row.who_url }}">{{ row.name }}</a>{% else %}{{ row.name }}{% endif %}{% if row.who_kind %}<span class="staff-sub">{{ row.who_kind }}</span>{% endif %}</td>
+            <td>{{ row.action }}</td>
+            <td>{% if row.target_url %}<a href="{{ row.target_url }}">{{ row.target }}</a>{% else %}{{ row.target }}{% endif %}</td>
+            <td>{{ row.reason|default:"" }}</td>
+        {% endif %}
+        </tr>
+    {% empty %}
+        <tr><td colspan="6"><div class="fth-empty">{% icon "search" %}<h2>No {{ section_title }} match your search.</h2><p>Try other words, another status, or clear the filters.</p></div></td></tr>
+    {% endfor %}
+    </tbody>
+</table>
+</div>
+{% include "dashboard/_pagination.html" %}
+{% endif %}
+{% if section != 'audit_logs' %}<script src="{% static 'dashboard/columns.js' %}" defer></script>{% endif %}
 {% endblock %}
