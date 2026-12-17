@@ -71,10 +71,11 @@ python -m tools.demo --db fth_demo_t07 --port 8107 serve
 python -m tools.demo --db fth_demo_t07 --port 8107 flows
 ```
 
-The stand-ins can be shared: the first `serve` starts them and later ones use
-them. They stop when the `serve` that started them stops; to keep them
-independent of any one demo, run `python -m tools.demo stand-ins` first. Each
-demo database keeps its photos in its own bucket (`fth-demo-t07`).
+The stand-ins are shared: the first `serve` starts them and later ones use
+them. When the `serve` that runs them stops, another running `serve` starts
+its own within a few seconds, and each `serve` recreates its bucket if it is
+missing. Each demo database keeps its photos in its own bucket
+(`fth-demo-t07`); photos kept by a stand-in that stopped are lost.
 
 ## Safety
 

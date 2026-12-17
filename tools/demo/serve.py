@@ -1,7 +1,7 @@
 """Start the demo: road-distance stand-in, photo storage emulator, website.
 
-The stand-ins run inside this process and stop with it. If another demo already
-runs them on the same ports, this one uses them; they then stop with that demo.
+The stand-ins run inside this process and stop with it. Several demos share
+them: see StandIns.
 """
 
 import json
@@ -48,32 +48,82 @@ class RoadDistance(BaseHTTPRequestHandler):
         pass
 
 
-def start_stand_ins(options):
-    """Start whichever stand-in is not already running; return a stop function."""
-    stops = []
-    if listening(options.road_port):
-        print(f"Road-distance stand-in already on :{options.road_port}")
-    else:
-        road = ThreadingHTTPServer(("127.0.0.1", options.road_port), RoadDistance)
-        threading.Thread(target=road.serve_forever, daemon=True).start()
-        stops.append(road.shutdown)
-        print(f"Road-distance stand-in on :{options.road_port}")
-    if listening(options.storage_port):
-        print(f"Photo storage emulator already on :{options.storage_port}")
-    else:
-        from moto.server import ThreadedMotoServer
+class RoadServer(ThreadingHTTPServer):
+    allow_reuse_address = False  # never share a port with another stand-in
+    daemon_threads = True
 
-        storage = ThreadedMotoServer(ip_address="127.0.0.1", port=options.storage_port)
-        storage.start()
-        stops.append(storage.stop)
-        print(f"Photo storage emulator on :{options.storage_port}")
-    create_bucket(options)
 
-    def stop():
-        for s in stops:
-            s()
+def road_server(port):
+    return RoadServer(("127.0.0.1", port), RoadDistance)
 
-    return stop
+
+def storage_server(port):
+    """The moto S3 emulator (in place of R2) as a server in this process."""
+    from moto.moto_server.werkzeug_app import (
+        DomainDispatcherApplication,
+        MotoRequestHandler,
+        create_backend_app,
+    )
+    from werkzeug.serving import ThreadedWSGIServer
+
+    class StorageServer(ThreadedWSGIServer):
+        allow_reuse_address = False
+
+    class QuietHandler(MotoRequestHandler):
+        def log_request(self, *args):
+            pass  # the website's own log shows what matters
+
+    app = DomainDispatcherApplication(create_backend_app)
+    return StorageServer("127.0.0.1", port, app, handler=QuietHandler)
+
+
+class StandIns:
+    """Keeps the road-distance stand-in, the photo storage emulator and this
+    demo's bucket available. A stand-in another demo runs is used as it is;
+    if that demo stops, this one starts its own within a few seconds."""
+
+    CHECK_EVERY = 3  # seconds
+
+    def __init__(self, options):
+        self.options = options
+        self.servers = []
+        self.stopped = threading.Event()
+
+    def start(self):
+        self.ensure(quiet=False)
+        threading.Thread(target=self.watch, daemon=True).start()
+        return self
+
+    def ensure(self, quiet=True):
+        for name, port, make in (
+            ("Road-distance stand-in", self.options.road_port, road_server),
+            ("Photo storage emulator", self.options.storage_port, storage_server),
+        ):
+            if listening(port):
+                if not quiet:
+                    print(f"{name}: using the one already on :{port}")
+                continue
+            try:
+                server = make(port)
+            except OSError:
+                continue  # another demo took the port first
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            self.servers.append(server)
+            print(f"{name} on :{port}")
+        create_bucket(self.options)
+
+    def watch(self):
+        while not self.stopped.wait(self.CHECK_EVERY):
+            try:
+                self.ensure()
+            except Exception as problem:  # keep watching; the next try may work
+                print(f"Stand-ins: {problem}")
+
+    def stop(self):
+        self.stopped.set()
+        for server in self.servers:
+            server.shutdown()
+            server.server_close()
 
 
 def create_bucket(options):
@@ -87,8 +137,9 @@ def create_bucket(options):
         region_name="us-east-1",
     )
     existing = {b["Name"] for b in s3.list_buckets().get("Buckets", [])}
-    if options.bucket not in existing:
-        s3.create_bucket(Bucket=options.bucket)
+    if options.bucket in existing:
+        return
+    s3.create_bucket(Bucket=options.bucket)
     s3.put_bucket_cors(
         Bucket=options.bucket,
         CORSConfiguration={
@@ -105,18 +156,18 @@ def create_bucket(options):
 
 
 def stand_ins(options):
-    stop = start_stand_ins(options)
+    stand_ins = StandIns(options).start()
     print("Stand-ins running. Press Ctrl+C to stop.")
     try:
         threading.Event().wait()
     except KeyboardInterrupt:
         pass
     finally:
-        stop()
+        stand_ins.stop()
 
 
 def serve(options):
-    stop = start_stand_ins(options)
+    stand_ins = StandIns(options).start()
     other_hosts = [*options.hosts, *os.environ.get("FTH_DEMO_HOSTS", "").split()]
     bind = "0.0.0.0" if other_hosts else "127.0.0.1"
     print(f"Website on {options.origin} (database {options.db})")
@@ -129,4 +180,4 @@ def serve(options):
         server.terminate()
         server.wait()
     finally:
-        stop()
+        stand_ins.stop()
