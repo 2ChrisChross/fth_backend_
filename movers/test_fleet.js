@@ -9,6 +9,8 @@ const vm = require("node:vm");
 const context = {window: {}};
 const load = (file) => vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", file), "utf8"), context);
 load("shared/static/shared/format.js");
+// A stop's state comes from the Order view-model (code review S6).
+load("shared/static/shared/orders_v3.js");
 load("movers/static/movers/fleet.js");
 const fleet = context.window.moverFleet;
 // Plain copies, so deepEqual doesn't trip on the sandbox's prototypes.
@@ -48,8 +50,8 @@ test("a Trip reads as a run sheet: plate, Driver, stops in order with their area
         load: "50 kg of 1,000 kg",
         eta: "",
         stops: [
-            {orderId: 13, title: "Rice · 30 kg", route: "Arayat, Pampanga → Capas, Tarlac", state: "Arrived", tone: "done", href: "#orders/13"},
-            {orderId: 12, title: "Tomato · 20 kg", route: "Arayat, Pampanga → Malolos, Bulacan", state: "Picked up", tone: "you", href: "#orders/12"},
+            {orderId: 13, title: "Rice · 30 kg", route: "Arayat, Pampanga → Capas, Tarlac", state: "Arrived", tone: "wait", href: "#orders/13"},
+            {orderId: 12, title: "Tomato · 20 kg", route: "Arayat, Pampanga → Malolos, Bulacan", state: "Mark it arrived", tone: "you", href: "#orders/12"},
         ],
         older: false,
     });

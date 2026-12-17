@@ -6,6 +6,7 @@
     const VIEWS = ["home", "farms", "orders", "messages", "notifications", "profile"];
     const loginUrl = document.body.dataset.loginUrl;
     const banner = document.getElementById("banner");
+    const {failure, setResult, busy: submitForm} = window.farmerPage;
     const personalForm = document.getElementById("personal-form");
     const phoneForm = document.getElementById("phone-form");
     const passwordForm = document.getElementById("password-form");
@@ -44,12 +45,6 @@
         document.getElementById("verified-tick").hidden = profile.is_verified !== 1;
     }
 
-    function setResult(form, message, ok) {
-        const result = form.querySelector("[data-result]");
-        result.textContent = message;
-        result.className = `form-result ${ok ? "ok" : "error"}`;
-    }
-
     // What the Profile shows comes from profile_view.js (window.farmerProfile).
     function renderProfile() {
         const details = document.getElementById("profile-details");
@@ -65,24 +60,6 @@
         personalForm.elements.middle_name.value = profile.middle_name || "";
         personalForm.elements.last_name.value = profile.last_name || "";
         personalForm.elements.username.value = profile.username || "";
-    }
-
-    async function submitForm(form, work) {
-        const buttons = form.querySelectorAll("button");
-        buttons.forEach((button) => { button.disabled = true; });
-        try {
-            await work();
-        } catch (error) {
-            setResult(form, "Something went wrong reaching the server. Try again.", false);
-        } finally {
-            buttons.forEach((button) => { button.disabled = false; });
-        }
-    }
-
-    function failure(result) {
-        return result.status === 429
-            ? "Too many attempts. Wait a while and try again."
-            : portal.flatten(result.data) || "Could not save your changes.";
     }
 
     personalForm.addEventListener("submit", (event) => {

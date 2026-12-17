@@ -74,3 +74,38 @@ test("a Philippine mobile number reads the way people write it (ticket 07)", () 
     assert.equal(format.phone("+12025550123"), "+12025550123");
     assert.equal(format.phone(null), "");
 });
+
+test("a road distance reads in km with thousands separators (code review S4)", () => {
+    assert.equal(format.distance("12.5"), "12.5 km");
+    assert.equal(format.distance(12), "12 km");
+    assert.equal(format.distance("1234.567"), "1,234.57 km");
+    assert.equal(format.distance(null), "");
+});
+
+test("a plain number has thousands separators and at most two decimals", () => {
+    assert.equal(format.number(2.5), "2.5");
+    assert.equal(format.number("12000"), "12,000");
+    assert.equal(format.number(0.33333), "0.33");
+    assert.equal(format.number(""), "");
+});
+
+test("today is the Philippine calendar day, whatever the device's zone (code review S3)", () => {
+    // 17:30 UTC on Dec 17 is already 01:30 on Dec 18 in the Philippines.
+    assert.equal(format.today(Date.parse("2026-12-17T17:30:00Z")), "2026-12-18");
+    assert.equal(format.today(Date.parse("2026-12-17T15:59:00Z")), "2026-12-17");
+});
+
+test("a long date names the weekday and month in full (code review S2)", () => {
+    assert.equal(format.longDate(NOW), "Thursday, December 17");
+    assert.equal(format.longDate(Date.parse("2026-12-17T17:30:00Z")), "Friday, December 18");
+});
+
+test("a place joins the parts of an address or area that are set (code review S7)", () => {
+    const address = {street_address: "12 Rizal St", barangay: "San Jose", municipality_city: "Arayat", province: "Pampanga"};
+    assert.equal(format.place(address), "12 Rizal St, San Jose, Arayat, Pampanga");
+    assert.equal(format.place({barangay: "San Jose", municipality_city: "", province: "Pampanga"}), "San Jose, Pampanga");
+    // Short: the town and province, or the barangay when neither is set.
+    assert.equal(format.place(address, {short: true}), "Arayat, Pampanga");
+    assert.equal(format.place({barangay: "San Jose"}, {short: true}), "San Jose");
+    assert.equal(format.place(null), "");
+});

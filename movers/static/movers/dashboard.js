@@ -51,7 +51,7 @@
     function notice(text, tone, title = "") {
         const box = node("div", undefined, `mover-notice tone-${tone}`);
         box.setAttribute("role", tone === "danger" ? "alert" : "status");
-        const close = node("button", undefined, "mover-notice-close");
+        const close = node("button", undefined, "fth-close mover-notice-close");
         close.type = "button"; close.setAttribute("aria-label", "Close");
         close.append(look.icon("x"));
         close.addEventListener("click", () => box.remove());
@@ -68,7 +68,7 @@
         box.append(look.icon(iconName), node("h2", title), node("p", text));
         return box;
     }
-    const place = (address) => address ? [address.street_address, address.barangay, address.municipality_city, address.province].filter(Boolean).join(", ") : "Not set";
+    const place = (address) => format.place(address) || "Not set";
     const crop = (item) => item.crop_name || "Crop";
     const peso = (value) => format.money(Number(value || 0));
     const bannerText = document.getElementById("banner-text");
@@ -82,7 +82,7 @@
     const post = (url, body) => api(url, {method: "POST", ...(body ? {body: JSON.stringify(body)} : {})});
 
     // Today's calendar day in Manila, as the API writes Pickup Dates.
-    const today = () => new Intl.DateTimeFormat("en-CA", {timeZone: "Asia/Manila"}).format(new Date());
+    const today = () => format.today();
     // Giving a Delivery back from 24 hours before its Pickup Date brings a
     // Strike. The server's days start at midnight UTC (ARCHITECTURE §20).
     const lateToGiveBack = (item) => Boolean(item.pickup_date) && Date.now() >= Date.parse(`${item.pickup_date}T00:00:00Z`) - DAY;
@@ -115,7 +115,7 @@
         look.select(view);
         if (view === "home") loadHome().catch(showError);
         if (view === "open") loadOpen().then(() => openList.select(orderId)).catch(showError);
-        if (view === "orders") loadMine().then(() => { mineList.select(orderId); sayPending(); }).catch(showError);
+        if (view === "orders") loadMine().then(() => { mineList.select(orderId); sayGone(orderId); sayPending(); }).catch(showError);
         if (view === "deliveries") Promise.all([loadVehicles(), loadDrivers(), loadTripList(), loadDeliveries()]).then(() => { fillPickers(); say(tripForm.querySelector("[data-result]"), cannotPlan()); }).catch(showError);
         if (view === "trips") loadTrips().catch(showError);
         if (view === "drivers") showDrivers().catch(showError);
@@ -130,6 +130,12 @@
         if (view === shownView && view === "open") { openList.select(orderId); return; }
         showView();
     });
+    // A link (a notification) to an Order no longer among the Mover's
+    // deliveries: Mine lists only those still to carry (code review P12).
+    function sayGone(orderId) {
+        if (orderId === null || mine.some((item) => item.order_id === orderId)) return;
+        mineList.notice(null, `Order #${orderId} is no longer among your deliveries: it was completed or ended. A completed Order's Delivery Fee shows among your Payouts on Profile.`, "done");
+    }
     function sayPending() {
         if (!pendingNotice) return;
         mineList.notice(pendingNotice.orderId, pendingNotice.text, pendingNotice.tone);
@@ -155,15 +161,17 @@
         const [items, open] = await Promise.all([api(`${API}/v3/deliveries/`), api(`${API}/open-deliveries/`)]);
         mine = items;
         const now = today();
-        document.getElementById("home-date").textContent = new Intl.DateTimeFormat("en-US", {timeZone: "Asia/Manila", weekday: "long", month: "long", day: "numeric"}).format(new Date());
-        const accepted = items.filter((item) => item.status === "accepted");
+        document.getElementById("home-date").textContent = format.longDate();
+        // Where each Delivery stands comes from the Order view-model (code review S6).
+        const stage = (item) => orders.view(item, "mover").stage;
+        const accepted = items.filter((item) => stage(item) === "accepted");
         const tripLine = (item) => (item.trip_id ? [`On Trip #${item.trip_id}`, "you"] : ["Put it on a Trip first", "wait"]);
         const pickups = accepted.filter((item) => item.pickup_date && item.pickup_date <= now).map((item) => todayItem(item, [
             ...(item.pickup_date < now ? [[`Late: Pickup Date was ${format.date(item.pickup_date)}`, "danger"]] : []),
             tripLine(item),
         ]));
         fill(document.getElementById("home-pickups"), pickups, "Nothing to pick up today.");
-        const onRoad = items.filter((item) => item.status === "picked_up").map((item) => todayItem(item, [["Mark it arrived with a photo", "you"]]));
+        const onRoad = items.filter((item) => stage(item) === "picked_up").map((item) => todayItem(item, [["Mark it arrived with a photo", "you"]]));
         fill(document.getElementById("home-deliveries"), onRoad, "Nothing on the road.");
         const coming = accepted.filter((item) => item.pickup_date > now).slice(0, 5).map((item) => todayItem(item, [[`Pickup ${format.date(item.pickup_date)}`, "ended"], tripLine(item)]));
         document.getElementById("home-coming-card").hidden = !coming.length;
@@ -209,7 +217,7 @@
     function areas(item) {
         const box = node("section", undefined, "mover-where");
         const list = node("dl", undefined, "fth-orders-facts");
-        const area = (value) => (value && [value.barangay, value.municipality_city, value.province].filter(Boolean).join(", ")) || "Not set";
+        const area = (value) => format.place(value) || "Not set";
         list.append(node("dt", "From"), node("dd", area(item.pickup_area)), node("dt", "To"), node("dd", area(item.dropoff_area)));
         box.append(node("h3", "Where"), list, node("p", "The full addresses show once you choose it.", "fth-orders-sub"));
         return box;
@@ -301,7 +309,8 @@
     async function openTripDialog(orderId) {
         await Promise.all([loadDrivers(), loadVehicles(), loadTripList()]);
         fillPickers();
-        const ready = mine.filter((item) => item.status === "accepted" && !item.trip_id);
+        // The Deliveries the view-model offers "Add to trip" for.
+        const ready = mine.filter((item) => orders.view(item, "mover").actions.some((action) => action.key === "add_to_trip"));
         const result = v3TripForm.querySelector("[data-result]");
         result.textContent = cannotPlan();
         tripBoxes = ready.map((item) => {

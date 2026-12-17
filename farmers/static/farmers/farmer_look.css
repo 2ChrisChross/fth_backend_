@@ -12,8 +12,7 @@
 .farmer-banner { display: flex; align-items: flex-start; gap: var(--fth-space-3); margin: 0 0 var(--fth-space-4); padding: var(--fth-space-3) var(--fth-space-4); border: 1px solid var(--fth-red-line); border-radius: var(--fth-radius); background: var(--fth-red-soft); color: var(--fth-red); font-weight: 600; }
 .farmer-banner.is-info { border-color: var(--fth-green-line); background: var(--fth-green-soft); color: var(--fth-green); }
 .farmer-banner > span { flex: 1; padding: 10px 0; }
-.farmer-banner .banner-close { flex: none; min-width: var(--fth-tap); min-height: var(--fth-tap); border: 0; border-radius: var(--fth-radius); background: transparent; color: inherit; font: inherit; font-size: 22px; line-height: 1; cursor: pointer; }
-.farmer-banner .banner-close:hover { background: rgba(0, 0, 0, .06); }
+.farmer-banner .banner-close { font-size: 22px; line-height: 1; }
 
 /* Card headings carry an icon. */
 .farmer-dashboard .fth-card-head h2 { display: flex; align-items: center; gap: var(--fth-space-2); color: var(--fth-ink); font-size: 18px; }

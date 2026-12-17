@@ -4,9 +4,11 @@ const path = require("node:path");
 const test = require("node:test");
 const vm = require("node:vm");
 
-const source = fs.readFileSync(path.join(__dirname, "static", "farmers", "order_wording.js"), "utf8");
+// The wording prints dates through the shared format helper (code review P10).
 const context = {window: {}};
-vm.runInNewContext(source, context);
+for (const file of [path.join(__dirname, "..", "shared", "static", "shared", "format.js"), path.join(__dirname, "static", "farmers", "order_wording.js")]) {
+    vm.runInNewContext(fs.readFileSync(file, "utf8"), context);
+}
 const wording = context.window.farmerOrderWording;
 const order = (fields) => ({order_id: 9, status: "proposed", fulfilment: "mover", is_preorder: false, ...fields});
 
@@ -35,7 +37,7 @@ test("a Preorder's acceptance hint names the harvesting window when it is known"
         "This is a Preorder: no stock is held now. The Pickup Date must fall within your harvesting window.",
     );
     assert.equal(
-        wording.acceptHint(preorder, {harvesting_start: "2027-01-10", harvesting_end: "2027-01-20"}),
-        "This is a Preorder: no stock is held now. The Pickup Date must fall within your harvesting window. Harvest: 2027-01-10 to 2027-01-20.",
+        wording.acceptHint(preorder, {harvesting_start: "2030-01-10", harvesting_end: "2030-01-20"}),
+        "This is a Preorder: no stock is held now. The Pickup Date must fall within your harvesting window. Harvest: Jan 10, 2030 to Jan 20, 2030.",
     );
 });

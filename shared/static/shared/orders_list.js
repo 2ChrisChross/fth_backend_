@@ -9,7 +9,9 @@
 //       role: "buyer",                       // "buyer" | "farmer" | "mover"
 //       actions: (order) => ({pay: {label, run}, withdraw: {label, run}, …}),
 //                                            // run(progress): progress(text) shows what it is
-//                                            // doing and holds the Order's other buttons
+//                                            // doing and holds the Order's other buttons;
+//                                            // optional icon: a Lucide name, instead of the
+//                                            // view-model's icon for that action
 //       onError: (error) => …,               // anything an action's run throws
 //       onSelect: (orderId | null) => …,     // the person opened or left an Order
 //       empty: "No orders yet. …",
@@ -23,6 +25,9 @@
 //   list.notice(orderId, text, tone);  // a closable result next to the Order's
 //                          // buttons (tone "done" or "danger"); with null, or an
 //                          // Order no longer listed, above the rows; text "" clears
+//
+//   fthOrdersList.noticeBox(text, tone, onClose)  // the same closable notice, as an
+//                          // element, for a result next to a form or a card
 //
 // How to use it is in docs/ARCHITECTURE.md §14 "Orders in look D".
 (() => {
@@ -72,6 +77,20 @@
     }
     const icon = (name, className = "") => window.fthLook.icon(name, {className});
     const STATE_WORDS = {done: "done", now: "now", todo: "not yet", off: "did not happen"};
+
+    // A result or error next to what the person did, with a close button
+    // that removes it (and then calls onClose).
+    function noticeBox(text, tone = "done", onClose = () => {}) {
+        const box = node("div", `fth-orders-notice tone-${tone}`);
+        box.setAttribute("role", tone === "danger" ? "alert" : "status");
+        const close = node("button", "fth-close fth-orders-notice-close");
+        close.type = "button";
+        close.setAttribute("aria-label", "Close");
+        close.append(icon("x"));
+        close.addEventListener("click", () => { box.remove(); onClose(); });
+        box.append(icon(tone === "danger" ? "circle-alert" : tone === "wait" ? "clock" : "circle-check"), node("p", "", text), close);
+        return box;
+    }
 
     function create(box, {role, actions = () => ({}), onError = () => {}, onSelect = () => {}, empty = "No orders yet.", groups = null, groupOf = () => null, extra = () => null, noun = "orders"} = {}) {
         let orders = new Map(), views = [], stage = "all", query = "", selected = null, heading = null;
@@ -165,22 +184,12 @@
             return track;
         }
         const sub = (view) => [`#${view.id}`, view.farm, view.route].filter(Boolean).join(" · ");
-        // A result or error next to what the person did, with a close button.
-        function noticeBox(key) {
+        function savedNotice(key) {
             const item = notices.get(key);
-            if (!item) return null;
-            const box = node("div", `fth-orders-notice tone-${item.tone}`);
-            box.setAttribute("role", item.tone === "danger" ? "alert" : "status");
-            const close = node("button", "fth-orders-notice-close");
-            close.type = "button";
-            close.setAttribute("aria-label", "Close");
-            close.append(icon("x"));
-            close.addEventListener("click", () => { notices.delete(key); box.remove(); });
-            box.append(icon(item.tone === "danger" ? "circle-alert" : "circle-check"), node("p", "", item.text), close);
-            return box;
+            return item ? noticeBox(item.text, item.tone, () => notices.delete(key)) : null;
         }
         function drawListNotice() {
-            const box = noticeBox("list");
+            const box = savedNotice("list");
             listNotice.replaceChildren(...(box ? [box] : []));
         }
         function drawRows() {
@@ -231,21 +240,25 @@
         // disables the Order's other buttons too, until it ends (ticket 12).
         function actionButton(action, handler, siblings = () => []) {
             const kind = {primary: " is-primary", danger: " is-danger"}[action.kind] || "";
-            const button = node("button", `fth-btn${kind}`, handler.label);
+            const button = node("button", `fth-btn${kind}`);
             button.type = "button";
+            const name = handler.icon || action.icon;
+            if (name) button.append(icon(name));
+            const label = node("span", "", handler.label);
+            button.append(label);
             button.addEventListener("click", async () => {
                 if (button.disabled) return;
                 button.disabled = true;
                 let held = [];
                 const progress = (text) => {
-                    button.textContent = text;
+                    label.textContent = text;
                     button.setAttribute("aria-busy", "true");
                     if (!held.length) held = siblings().filter((other) => other !== button && !other.disabled);
                     held.forEach((other) => { other.disabled = true; });
                 };
                 try { await handler.run(progress); } catch (error) { onError(error); } finally {
                     button.disabled = false;
-                    if (button.getAttribute("aria-busy")) { button.textContent = handler.label; button.removeAttribute("aria-busy"); }
+                    if (button.getAttribute("aria-busy")) { label.textContent = handler.label; button.removeAttribute("aria-busy"); }
                     held.forEach((other) => { other.disabled = false; });
                 }
             });
@@ -293,7 +306,7 @@
             const buttons = view.actions.filter((action) => handlers[action.key]).map((action) => actionButton(action, handlers[action.key], () => buttons));
             if (buttons.length) { const row = node("div", "fth-actions fth-orders-actions"); row.append(...buttons); detail.append(row); }
             noticeSlot = node("div", "fth-orders-notice-slot");
-            const notice = noticeBox(view.id);
+            const notice = savedNotice(view.id);
             if (notice) noticeSlot.append(notice);
             detail.append(noticeSlot);
             const more = extra(orders.get(view.id), view);
@@ -344,11 +357,11 @@
                 // Only the notice is drawn again, so a button that is still
                 // working stays disabled.
                 drawListNotice();
-                if (key !== "list" && key === selected && noticeSlot) { const box = noticeBox(key); noticeSlot.replaceChildren(...(box ? [box] : [])); }
+                if (key !== "list" && key === selected && noticeSlot) { const box = savedNotice(key); noticeSlot.replaceChildren(...(box ? [box] : [])); }
             },
             get selected() { return selected; },
         };
     }
 
-    window.fthOrdersList = {STAGES, menu, arrange, placeholder, grouped, create};
+    window.fthOrdersList = {STAGES, menu, arrange, placeholder, grouped, create, noticeBox};
 })();

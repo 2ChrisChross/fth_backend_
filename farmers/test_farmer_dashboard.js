@@ -6,7 +6,7 @@ const {loadPage} = require("../shared/fake_page.js");
 
 const SCRIPTS = [
     "shared/static/shared/format.js", "shared/static/shared/orders_v3.js", "shared/static/shared/orders_list.js",
-    "farmers/static/farmers/order_wording.js", "farmers/static/farmers/orders_web.js",
+    "farmers/static/farmers/farmer_page.js", "farmers/static/farmers/order_wording.js", "farmers/static/farmers/orders_web.js",
 ];
 const ORDER = {fulfilment: "mover", farm_name: "Dela Cruz Farm", buyer_id: 7, history: [], is_preorder: false, listing_id: 3};
 const PROPOSED = {...ORDER, order_id: 15, status: "proposed", crop_name: "Cabbage", quantity_kg: "5.00", agreed_price_per_kg: "50.00", produce_total: "250.00", delivery_fee: "120.00", total: "370.00", buyer_record: {completed_orders: 2, strikes: 0}};
@@ -123,6 +123,23 @@ for (const [name, hash, label, pattern] of [
         assert.equal(yes.posts("/picked-up/").length, 1);
     });
 }
+
+test("while the arrival photo uploads, Arrived says so and the Order's other buttons wait (code review P5)", async () => {
+    const {page} = await farmerAt("orders/16", {answer: true});
+    let finish;
+    page.window.ordersV3.pickImage = async () => ({type: "image/jpeg", size: 10});
+    page.window.ordersV3.uploadArrivalPhoto = () => new Promise((resolve) => { finish = resolve; });
+    const arrived = button(page, "farmer-orders", /^Arrived \(take photo\)$/);
+    const other = button(page, "farmer-orders", /^Message Buyer$/);
+    arrived.click();
+    await page.settle();
+    assert.equal(arrived.textContent, "Sending the photo…");
+    assert.equal(arrived.disabled, true);
+    assert.equal(other.disabled, true, "a double tap can't send twice");
+    finish("token");
+    await page.settle();
+    assert.equal(other.disabled, false);
+});
 
 test("Arrived asks first, naming the Order and the photo it needs", async () => {
     const {page, asked, posts} = await farmerAt("orders/16", {answer: false});

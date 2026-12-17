@@ -73,7 +73,6 @@ test("the next step names the deadline and the reasons", () => {
     assert.equal(orders.nextStep(cancelled, "farmer"), "Cancelled: Hail");
     assert.match(orders.nextStep(order({status: "accepted", mover: {name: "Haul"}, pickup_date: "2026-12-20"}), "buyer"), /^Haul will carry it/);
     assert.equal(orders.nextStep(order({status: "accepted", fulfilment: "farmer_delivers", pickup_date: "2026-12-20"}), "farmer", NOW), "Deliver on Sun, Dec 20. Mark it picked up when you set off.");
-    assert.equal(orders.peso(4915), "₱4,915.00");
 });
 
 test("a road distance always credits OpenStreetMap", () => {

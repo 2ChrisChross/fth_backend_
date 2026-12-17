@@ -6,7 +6,7 @@
 {% block body_attrs %} data-api="/api/movers" data-storage="fth_movers" data-login="{% url 'mover_web_login' %}"{% endblock %}
 {% block sidebar_foot %}<button type="button" class="fth-btn is-block" id="signout">{% icon "log-out" %}<span>Sign out</span></button>{% endblock %}
 {% block content %}
-<div id="banner" class="mover-banner" role="alert" hidden><span id="banner-text"></span><button type="button" class="mover-banner-close" id="banner-close" aria-label="Close">{% icon "x" %}</button></div>
+<div id="banner" class="mover-banner" role="alert" hidden><span id="banner-text"></span><button type="button" class="fth-close mover-banner-close" id="banner-close" aria-label="Close">{% icon "x" %}</button></div>
 <section data-panel="home" hidden>
 <header class="fth-page-head"><h1>Today</h1><p class="fth-lead" id="home-date">Your pickups and deliveries for today.</p></header>
 <div class="mover-today">
@@ -68,7 +68,7 @@
 <div class="fth-actions"><button class="fth-btn is-primary">{% icon "plus" %}<span>Add Driver</span></button></div>
 </form></article></section>
 <section data-panel="messages" hidden><header class="fth-page-head"><h1>Messages</h1><p class="fth-lead">Talk with Buyers and Farmers about your Deliveries.</p></header>{% include "shared/messages.html" with message_api="/api/movers" %}</section>
-<section data-panel="notifications" hidden><header class="fth-page-head"><h1>Notifications</h1><p class="fth-lead">New Deliveries, cancellations, messages and account updates.</p></header>{% include "shared/notifications.html" with notification_api="/api/movers" routes='{"delivery.assigned":"deliveries","order.placed":"deliveries","order.completed":"profile","order":"orders/{order_id}","delivery":"orders/{order_id}","trip":"trips","message":"messages","payout_number":"profile","payout":"profile"}' %}</section>
+<section data-panel="notifications" hidden><header class="fth-page-head"><h1>Notifications</h1><p class="fth-lead">New Deliveries, cancellations, messages and account updates.</p></header>{% include "shared/notifications.html" with notification_api="/api/movers" routes='{"delivery.assigned":"deliveries","order.placed":"deliveries","order":"orders/{order_id}","delivery":"orders/{order_id}","trip":"trips","message":"messages","payout_number":"profile","payout":"profile"}' %}</section>
 <section data-panel="profile" hidden>
 <header class="fth-page-head"><h1>Profile</h1><p class="fth-lead">Your Account, your Payouts and your standing.</p></header>
 <article class="fth-card"><div class="fth-card-head"><h2>{% icon "circle-user" %} Your details</h2><button id="edit-profile" type="button" class="fth-btn is-quiet">{% icon "pencil" %}<span>Edit</span></button></div>

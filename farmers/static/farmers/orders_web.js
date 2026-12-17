@@ -8,7 +8,8 @@
     const API = "/api/farmers";
     const orders = window.ordersV3;
     const wording = window.farmerOrderWording;
-    const banner = document.getElementById("banner");
+    const format = window.fthFormat;
+    const {say} = window.farmerPage;
     const acceptDialog = document.getElementById("accept-dialog");
     const acceptForm = document.getElementById("accept-form");
     const declineDialog = document.getElementById("decline-dialog");
@@ -21,17 +22,7 @@
         if (className) element.className = className;
         return element;
     };
-    // The banner says what just happened; its × closes it.
-    function say(message, info) {
-        banner.classList.toggle("is-info", Boolean(info));
-        const close = node("button", "×", "banner-close");
-        close.type = "button";
-        close.setAttribute("aria-label", "Close message");
-        close.addEventListener("click", () => { banner.hidden = true; });
-        banner.replaceChildren(node("span", message), close);
-        banner.hidden = false;
-        if (typeof window.scrollTo === "function") window.scrollTo({top: 0, behavior: "smooth"});
-    }
+    // The banner says what just happened; its × closes it (farmer_page.js).
     const showError = (error) => say(error.message || "Could not reach the server.", false);
     const showInfo = (message) => say(message, true);
     async function api(url, options = {}) {
@@ -40,15 +31,13 @@
         return result.data;
     }
     const post = (url, body = {}) => api(url, {method: "POST", body: JSON.stringify(body)});
-    const today = () => {
-        const now = new Date();
-        return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-    };
+    // Today in the Philippines, whatever the device's zone (code review S3).
+    const today = () => format.today();
     const cropOf = (order) => order.crop_name || order.listing_title || "your crop";
     const named = (order) => `Order #${order.order_id} (${cropOf(order)})`;
-    const summary = (order) => `${named(order)}: ${orders.kg(order.quantity_kg)} at ${orders.peso(order.agreed_price_per_kg)} per kg (${orders.peso(order.produce_total)}). ${orders.FULFILMENT[order.fulfilment] || order.fulfilment}.`;
+    const summary = (order) => `${named(order)}: ${format.weight(order.quantity_kg)} at ${format.money(order.agreed_price_per_kg)} per kg (${format.money(order.produce_total)}). ${orders.FULFILMENT[order.fulfilment] || order.fulfilment}.`;
     // "today", "tomorrow" or "Sun, Dec 20", for the middle of a line.
-    const day = (value) => window.fthFormat.date(value).replace(/^(Today|Tomorrow|Yesterday)$/, (word) => word.toLowerCase());
+    const day = (value) => format.date(value).replace(/^(Today|Tomorrow|Yesterday)$/, (word) => word.toLowerCase());
     const ask = (options) => window.fthLook.confirm({cancelLabel: "Not yet", tone: "primary", ...options});
 
     // ---- Accept and Decline: dialogs with a field each ----
@@ -120,12 +109,16 @@
                 showInfo(`${named(order)} collected. The Buyer is asked to pay.`);
                 await load();
             }},
-            arrived: {label: "Arrived (take photo)", run: async () => {
+            arrived: {label: "Arrived (take photo)", run: async (progress) => {
                 const yes = await ask({title: `Mark ${named(order)} arrived?`, message: "Take a photo of the produce at the business. The Buyer is then asked to pay; your Payout follows their Payment.", confirmLabel: "Take photo"});
                 if (!yes) return;
                 const file = await orders.pickImage();
                 if (!file) return;
+                // The buttons wait until it is done, so a double tap sends
+                // once (code review P5, as the Mover's).
+                progress("Sending the photo…");
                 const token = await orders.uploadArrivalPhoto(api, `${base}/photo-slot/`, file);
+                progress("Marking it arrived…");
                 await post(`${base}/arrived/`, {photo: token});
                 showInfo(`${named(order)} marked arrived. The Buyer is asked to pay; your Payout follows their Payment.`);
                 await load();
@@ -147,10 +140,13 @@
     });
 
     // ---- Home: what needs the Farmer, and their money ----
-    const proposal = (order) => order.status === "proposed";
-    // Accepted Orders the Farmer hands over (to a Mover, to the Buyer, or by
-    // delivering it), and their own deliveries still on the road.
-    const toHandOver = (order) => order.status === "accepted" || (order.status === "picked_up" && order.fulfilment === "farmer_delivers");
+    // From the Order view-model (code review S6): proposals at stage
+    // "proposed"; Accepted Orders the Farmer hands over (to a Mover, to the
+    // Buyer, or by delivering it), and their own deliveries still on the
+    // road (picked up, and the Farmer's move: mark it arrived).
+    const farmerView = (order) => orders.view(order, "farmer");
+    const proposal = (order) => farmerView(order).stage === "proposed";
+    const toHandOver = (order) => { const view = farmerView(order); return view.stage === "accepted" || (view.stage === "picked_up" && view.bucket === "you"); };
     function homeList(id, list, none) {
         const box = document.getElementById(id);
         box.replaceChildren();
@@ -177,7 +173,7 @@
         if (!money) { box.append(node("p", "Your Payouts could not be loaded.", "farmer-home-none")); return; }
         [[money.paid_out_total, "Paid out"], [money.upcoming_total, "On the way"]].forEach(([value, label]) => {
             const total = node("div", undefined, "farmer-home-total");
-            total.append(node("strong", orders.peso(value)), node("span", label));
+            total.append(node("strong", format.money(value)), node("span", label));
             box.append(total);
         });
         if (!money.payouts.length) { list.append(node("li", "No Payouts yet.", "farmer-home-none")); return; }
@@ -187,8 +183,8 @@
             link.href = `#orders/${payout.order_id}`;
             link.append(
                 node("span", `#${payout.order_id} · ${payout.kind === "farmer" ? "Produce" : "Delivery Fee"}`),
-                node("span", orders.peso(payout.amount), "farmer-home-amount"),
-                node("span", `${payout.status_label} · ${window.fthFormat.date(payout.completed_at || payout.created_at)}`, "farmer-home-sub"),
+                node("span", format.money(payout.amount), "farmer-home-amount"),
+                node("span", `${payout.status_label} · ${format.date(payout.completed_at || payout.created_at)}`, "farmer-home-sub"),
             );
             item.append(link);
             list.append(item);

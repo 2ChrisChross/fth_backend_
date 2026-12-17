@@ -5,7 +5,7 @@ const test = require("node:test");
 const {loadPage} = require("../shared/fake_page.js");
 
 const SCRIPTS = [
-    "shared/static/shared/format.js", "farmers/static/farmers/listing_sale.js",
+    "shared/static/shared/format.js", "farmers/static/farmers/farmer_page.js", "farmers/static/farmers/listing_sale.js",
     "farmers/static/farmers/farm_crops.js", "farmers/static/farmers/farms_web.js",
 ];
 const FARM = {

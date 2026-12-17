@@ -46,8 +46,6 @@ body:not([data-legacy="shown"]) [data-menu-key="deliveries"] { display: none; }
 /* ---- What just happened, at the top of the page, with x to close ---- */
 .mover-banner { display: flex; align-items: flex-start; gap: var(--fth-space-2); margin: 0 0 var(--fth-space-4); padding: var(--fth-space-1) var(--fth-space-1) var(--fth-space-1) var(--fth-space-4); border: 1px solid var(--fth-red-line); border-radius: var(--fth-radius); background: var(--fth-red-soft); color: var(--fth-red); font-weight: 600; }
 .mover-banner > span { flex: 1; padding: 10px 0; }
-.mover-banner-close, .mover-notice-close { display: grid; flex: none; place-items: center; width: var(--fth-tap); height: var(--fth-tap); padding: 0; border: 0; border-radius: 8px; background: transparent; color: inherit; cursor: pointer; }
-.mover-banner-close:hover, .mover-notice-close:hover { background: rgba(16, 24, 40, .06); }
 
 /* A result or error next to what was done (a card's buttons, a form) */
 .mover-notice { display: flex; align-items: flex-start; gap: var(--fth-space-2); margin: var(--fth-space-3) 0 0; padding: var(--fth-space-1) var(--fth-space-1) var(--fth-space-1) var(--fth-space-3); border: 1px solid var(--fth-tone); border-radius: var(--fth-radius); background: var(--fth-tone-soft); color: var(--fth-ink); }

@@ -74,13 +74,14 @@ class MoverWebPortalTests(SimpleTestCase):
             self.assertLess(html.index(script), html.index("movers/dashboard.js"))
 
     def test_notifications_about_an_order_open_it_under_mine(self, rows):
-        # Mine lists only Deliveries still to carry; a completed Order's
-        # Delivery Fee shows among the Payouts on the profile.
+        # Every Order notification, "order.completed" too, opens
+        # #orders/<order_id> (code review P12); Mine says where a completed
+        # Order's Delivery Fee shows (the Payouts on the profile).
         html = self.client.get(reverse("mover_web_dashboard")).content.decode()
         routes = json.loads(re.search(r"data-routes='([^']*)'", html).group(1))
         self.assertEqual(routes["order"], "orders/{order_id}")
         self.assertEqual(routes["delivery"], "orders/{order_id}")
-        self.assertEqual(routes["order.completed"], "profile")
+        self.assertNotIn("order.completed", routes)
 
 
 @patch("movers.web_views.enum_rows", return_value=[(1, "Other")])
