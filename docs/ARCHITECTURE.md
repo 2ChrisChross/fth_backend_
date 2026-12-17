@@ -220,6 +220,7 @@ Required on Render:
 | [payments/](../payments/) | Payments and Payouts (ADR 0002; no refunds, ADR 0005). `gateway.py` (what the rest of the code sees: `get_gateway()`, the live-mode guard), `xendit.py` (**the only module that knows Xendit**), `fake_gcash.py` + `fake_gcash_views.py` + `templates/payments/` (Fake GCash, development only), `service.py` (start a Payment, apply charge events, clear a flagged Payment), `payouts.py`, `views.py` (`pay/` and the webhook) |
 | [dashboard/](../dashboard/) | Staff UI, permissions, verification queue, reports, message reports, filters, the Rate Card (`rate_card.py`), Payout Numbers (`payout_numbers.py`), Payouts (`payouts.py`) and Marketplace Orders (`marketplace_orders.py`) pages, Region III validation, map data serving, simulators |
 | [database_migrations/](../database_migrations/) | Historical raw SQL schema and local seeds. **Not** general upgrade scripts. |
+| [tools/demo/](../tools/demo/) | **Development only, never deployed.** The local demo and browser check (`python -m tools.demo`): reset and seed a demo database, serve it with Fake GCash and local stand-ins for road distance and photo storage, Orders in every state, skip-ahead, page screenshots, the 21 scripted flows and the button audit. Own requirements in `tools/demo/requirements.txt` (Playwright, moto). See §19. |
 
 **Deliberate "logistics" names (ticket 34).** Ticket 06 renamed Logistics to
 Mover everywhere users can see it. Three names keep the old word on purpose,
@@ -1806,7 +1807,7 @@ with `THROTTLE_*` environment variables. A limited request gets 429.
 - Checks:
   - `python manage.py check`
   - `python manage.py makemigrations --check --dry-run`
-  - `FTH_DATABASE_TESTS=1 python manage.py test farmers businesses movers payments shared dashboard --keepdb`
+  - `FTH_DATABASE_TESTS=1 python manage.py test farmers businesses movers payments shared dashboard tools --keepdb`
     (the variable includes the integration tests)
   - `node --test farmers/test_*.js dashboard/test_*.js movers/test_*.js shared/test_*.js`
   - `python -m ruff check .` and `python -m ruff format --check .`
@@ -1815,6 +1816,20 @@ with `THROTTLE_*` environment variables. A limited request gets 429.
   pushes to `main`, `fth-web-v2` and `super-fth`, and on pull requests. It
   starts a PostgreSQL 17 service and runs everything above, plus a check that
   production settings refuse to start without `SECRET_KEY`.
+- **Demo and browser check** ([tools/demo/](../tools/demo/README.md),
+  development only). `python -m tools.demo [--db fth_demo…] [--port N]
+  reset | serve | states | skip-ahead | screens | flows | audit`. Every
+  command refuses unless DEBUG is on, the database host is local and the
+  database name starts with `fth_demo` (`tools/demo/safety.py`, tested in
+  `tools/demo/test_safety.py`), so `reset` can never drop a developer's own
+  database. The demo uses Fake GCash, a road-distance stand-in and the moto
+  S3 emulator (one bucket per demo database). Parallel builders each use
+  their own `--db fth_demo_t<NN> --port 81<NN>`. The 21 flows (Mover trip to
+  arrival, Fake GCash pay and decline, Payouts, cancel-or-collect, report and
+  settle, flagged Payment, Close as Unpaid and lift, Farmer expense and
+  photo) are the UI refresh's browser quality bar; they need Playwright from
+  `tools/demo/requirements.txt`, which CI does not install. CI runs only the
+  `tools` unit tests.
 - `shared/tests.py` checks that every `{% static %}` file referenced by a
   template exists (static storage does not fail a render on a missing file).
 - Seed commands (`seed_users`, `seed_farms`) refuse to run against a non-local

@@ -25,11 +25,15 @@ Run the tests:
 
 ```
 python manage.py prepare_test_database        # once, or after schema changes
-FTH_DATABASE_TESTS=1 python manage.py test farmers businesses movers payments shared dashboard --keepdb
+FTH_DATABASE_TESTS=1 python manage.py test farmers businesses movers payments shared dashboard tools --keepdb
 ```
 
 After pulling new code, run `python manage.py migrate` on your local database
 as well.
+
+To see the portals with demo accounts, or to run the browser check (page
+screenshots and 21 scripted flows), use the development-only demo tools: see
+[tools/demo/README.md](tools/demo/README.md).
 
 On Render:
 

@@ -1,0 +1,4 @@
+-r ../../requirements-dev.txt
+# Development only: the demo and browser check (tools/demo). Never deployed.
+playwright==1.66.0
+moto[server]==5.2.7
