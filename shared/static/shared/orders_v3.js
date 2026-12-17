@@ -4,7 +4,6 @@
     // actions an Order allows right now, the status steps, the Order card and
     // the arrival-photo upload. The server checks every action again; these
     // rules only decide which buttons to show.
-    const HOUR = 3600 * 1000;
     const STATUS = {
         proposed: "Proposed",
         accepted: "Accepted",
@@ -46,10 +45,10 @@
     // overdue until it is made, and the Buyer can't propose new Orders.
     const overdue = (order) => Boolean(order.payment_overdue_at) && owes(order);
     const payBy = (order) => (order.pay_by ? ` by ${when(order.pay_by)}` : "");
-    const overdueText = (order, buyer) => (buyer ? `Your Payment of ${peso(order.total)} is overdue. Pay now; until you do, you can't propose new Orders.` : "The Buyer's Payment is overdue; Farm to Home Staff are chasing it.");
-    // Instead of paying, a problem can be reported once, within the 24 hours
-    // to pay (ticket 44).
-    const canReport = (order, now) => owes(order) && !order.problem_reported_at && now < time(order.payment_requested_at) + 24 * HOUR;
+    const overdueText = (order, buyer) => (buyer ? `Your Payment of ${peso(order.total)} is overdue. Pay now, or report a problem; until you pay, you can't propose new Orders.` : "The Buyer's Payment is overdue; Farm to Home Staff are chasing it.");
+    // Instead of paying, a problem can be reported once while the Buyer is
+    // asked to pay, even once it is overdue (ticket 44, decision of 2026-12-17).
+    const canReport = (order) => owes(order) && !order.problem_reported_at;
     const problemText = (order) => (order.problem_reported_at ? `Problem reported${PROBLEM[order.problem_kind] ? ` (${PROBLEM[order.problem_kind]})` : ""}: ${order.problem_note || ""}` : null);
     // What Staff settled a problem at, and which Payout bears the shortfall.
     function settledText(order) {
@@ -63,9 +62,13 @@
     // Withdrawing an Accepted Order from 24 hours before its Pickup Date
     // gives the Buyer a Strike (ticket 42); the server says from when.
     // A Buyer Pickup lapses if not collected within 3 days after its Pickup
-    // Date (ticket 45): the last day to collect it, as YYYY-MM-DD.
+    // Date (ticket 45): the last day to collect it, as YYYY-MM-DD. After a
+    // switch to Buyer Pickup later than the Pickup Date, the 3 days count from
+    // the day of the switch (server days are UTC).
     const COLLECT_WITHIN_DAYS = 3;
     const collectBy = (pickupDate) => new Date(Date.parse(`${pickupDate}T00:00:00Z`) + COLLECT_WITHIN_DAYS * 86400000).toISOString().slice(0, 10);
+    const switchedLate = (order) => Boolean(order.switched_to_pickup_at) && order.switched_to_pickup_at.slice(0, 10) > order.pickup_date;
+    const collectFrom = (order) => (switchedLate(order) ? order.switched_to_pickup_at.slice(0, 10) : order.pickup_date);
     const withdrawGivesStrike = (order, now = Date.now()) => Boolean(order.withdraw_free_until) && now >= time(order.withdraw_free_until);
 
     // The Buyer's record (ticket 48): the Farmer and the Mover are paid only
@@ -80,7 +83,7 @@
         if (order.status === "accepted" && order.unchosen_choice_open) actions.push("unchosen");
         if (order.status === "picked_up" && pickup(order) && !paid(order) && !problemOpen(order)) actions.push("pay");
         if (order.status === "arrived" && owes(order)) actions.push("pay");
-        if (["picked_up", "arrived"].includes(order.status) && canReport(order, now)) actions.push("report");
+        if (["picked_up", "arrived"].includes(order.status) && canReport(order)) actions.push("report");
         if (order.has_arrival_photo) actions.push("photo");
         return actions;
     }
@@ -120,6 +123,10 @@
         case "proposed":
             return buyer ? "Waiting for the Farmer to accept and set a Pickup Date." : "Accept with a Pickup Date, or decline.";
         case "accepted": {
+            if (pickup(order) && switchedLate(order)) {
+                const by = collectBy(collectFrom(order));
+                return buyer ? `Collect the produce at the Farm by ${by}. You pay ${peso(order.total)} once you have collected it. If it isn't collected by then, it lapses and you get a Strike.` : `The Buyer collects by ${by}. Mark it collected when they come.`;
+            }
             if (pickup(order)) return buyer ? `Collect the produce at the Farm on ${order.pickup_date}. You pay ${peso(order.total)} once you have collected it. If it isn't collected by ${collectBy(order.pickup_date)}, it lapses and you get a Strike.` : `The Buyer collects on ${order.pickup_date}. Mark it collected when they come.`;
             const toPay = buyer ? ` You pay ${peso(order.total)} once it has arrived.` : "";
             if (order.fulfilment === "farmer_delivers") return buyer ? `The Farmer delivers on ${order.pickup_date}.${toPay}` : `Deliver on ${order.pickup_date}. Mark it picked up when you set off.`;
@@ -148,9 +155,9 @@
         case "withdrawn":
             return "Withdrawn by the Buyer.";
         case "lapsed":
-            return "Lapsed: not collected within 3 days after the Pickup Date.";
+            return switchedLate(order) ? "Lapsed: not collected within 3 days after switching to Buyer Pickup." : "Lapsed: not collected within 3 days after the Pickup Date.";
         case "unpaid":
-            return "Closed as Unpaid: the Buyer never paid, so nobody was paid.";
+            return buyer ? "Closed as Unpaid: you never paid, so nobody was paid. You can't propose new Orders until Farm to Home lifts the block." : "Closed as Unpaid: the Buyer never paid, so nobody was paid.";
         case "cancelled": {
             const last = (order.history || []).filter((item) => item.status === "cancelled").pop();
             return last && last.note ? `Cancelled: ${last.note}` : "Cancelled.";

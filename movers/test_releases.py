@@ -284,7 +284,9 @@ class UnchosenTests(MoneyTestBase):
         OrderTerms.objects.filter(order_id=order_id).update(
             pickup_date=timezone.localdate() - timedelta(days=10)
         )
-        self.assertEqual(self.choose(order_id, "buyer_pickup").status_code, 200)
+        switched = self.choose(order_id, "buyer_pickup")
+        self.assertEqual(switched.status_code, 200, switched.data)
+        self.assertIsNotNone(switched.data["switched_to_pickup_at"])
 
         self.run_deadlines()
 

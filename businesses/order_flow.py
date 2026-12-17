@@ -872,6 +872,8 @@ def terms_data(terms):
         if terms.problem_settled_at
         else None,
         "completed_at": terms.completed_at,
+        # A late switch to Buyer Pickup counts the 3 days to collect from here.
+        "switched_to_pickup_at": terms.switched_to_pickup_at,
         "mover": mover_data(terms),
         "history": [
             {
