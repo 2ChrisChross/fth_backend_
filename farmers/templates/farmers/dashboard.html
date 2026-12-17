@@ -318,6 +318,8 @@
     <script src="{% static 'shared/notifications.js' %}" defer></script>
     {% if enable_mock_buyers %}<script src="{% static 'farmers/mock_buyers.js' %}" defer></script>{% endif %}
     <script src="{% static 'shared/payout_number.js' %}" defer></script>
+    {# The shared Order wording formats dates and money with format.js (ticket 06). #}
+    <script src="{% static 'shared/format.js' %}" defer></script>
     <script src="{% static 'shared/orders_v3.js' %}" defer></script>
     <script src="{% static 'farmers/listing_sale.js' %}" defer></script>
     <script src="{% static 'farmers/dashboard_web.js' %}" defer></script>
