@@ -27,6 +27,37 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-17 — Demo and browser check in the repo (UI refresh ticket 01)
+**What:** The demo and browser-check tools move from a temporary folder into
+`tools/demo/`, behind one command, `python -m tools.demo`: `reset` (drop,
+schema, migrate, seed the demo accounts), `serve` (road-distance stand-in,
+photo storage emulator, website, with Fake GCash), `states` (Orders in every
+state), `skip-ahead ORDER HOURS`, `screens OUT` (every portal page at 390 and
+1366 px, with `index.json` and `index.html`), `flows` (the 21 scripted flows,
+PASS/FAIL per flow) and `audit OUT` (every button). Every command takes
+`--db` (default `fth_demo`) and `--port` (default 8000), so parallel builders
+each run their own demo. The screenshot command now captures the register
+pages at their real URLs (`/users/frontend_access/<portal>/`). The seeded
+Farm and Buyer addresses name their barangay, town and province (as in the
+Region III localities list), so Open Deliveries show real areas instead of
+"Not set". No app behaviour changes.
+**Why:** Every UI refresh ticket's "done" check needs the demo and the
+browser check; in the temporary folder a reboot could lose them, and they
+had a user's paths and a LAN address built in.
+**Migrations:** none
+**API impact:** none
+**Config/ops:** Development only. `pip install -r tools/demo/requirements.txt`
+(app and dev requirements plus Playwright and moto) and
+`python -m playwright install chromium`; the app's requirements are
+unchanged. The tools refuse to run unless DEBUG is on, the database is local
+and its name starts with `fth_demo`. Extra hosts (e.g. a LAN address for a
+phone) come from `--host` or `FTH_DEMO_HOSTS`. CI also runs the `tools` unit
+tests.
+**Files:** `tools/demo/` (`cli.py`, `safety.py`, `pages.py`, `serve.py`,
+`reset.py`, `seed.py`, `orders.py`, `skip_ahead.py`, `screens.py`,
+`flows.py`, `audit.py`, `README.md`, `requirements.txt`, tests),
+`.github/workflows/ci.yml`, `README.md`
+
 ### 2026-12-17 — Farmer can sell from the website (UI refresh ticket 02)
 **What:**
 - Farms: each crop card has a **For sale** form with the Listing's stock

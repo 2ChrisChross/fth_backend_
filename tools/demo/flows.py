@@ -1,0 +1,329 @@
+"""The 21 scripted browser flows: walk the stateful flows through the real pages
+and check each result on the server. Prints PASS or FAIL per flow; exits 1 if
+any fail, with a screenshot of each failure in OUT."""
+
+import json
+import re
+import tempfile
+from pathlib import Path
+
+from .api import Api
+from .browser import sign_in, sign_in_staff, sync_playwright
+from .orders import JPEG, make_order
+from .pages import PORTALS
+from .skip_ahead import skip_ahead_in_thread
+
+
+def run(options, out=None):
+    origin = options.origin
+    out = Path(out or Path(tempfile.gettempdir()) / f"fth-demo-flows-{options.db}")
+    out.mkdir(parents=True, exist_ok=True)
+    photo = out / "photo.jpg"
+    photo.write_bytes(JPEG)
+    api = Api(origin)
+    report = []
+
+    def make(*args, **kwargs):
+        return make_order(api, *args, **kwargs)
+
+    def check(name, ok, detail="", page=None):
+        report.append(("PASS" if ok else "FAIL", name, detail))
+        print(("PASS " if ok else "FAIL ") + name + (f"  [{detail}]" if detail else ""))
+        if not ok and page:
+            slug = re.sub(r"[^a-z0-9]+", "-", name.lower())[:50]
+            page.screenshot(path=str(out / f"flow-{slug}.png"), full_page=True)
+
+    def portal(browser, kind, user):
+        ctx = browser.new_context(viewport={"width": 1280, "height": 900})
+        page = ctx.new_page()
+        page.errors = []
+        page.on("pageerror", lambda e: page.errors.append(str(e)))
+        page.on(
+            "dialog",
+            lambda d: d.accept("Demo reason") if d.type == "prompt" else d.accept(),
+        )
+        page.on("filechooser", lambda fc: fc.set_files(str(photo)))
+        sign_in(page, origin, PORTALS[kind], user)
+        page.dash = origin + PORTALS[kind].dashboard
+        return page
+
+    def show(page, panel):
+        page.goto(f"{page.dash}#{panel}")
+        page.reload()
+        page.wait_for_timeout(1800)
+
+    def card(page, order_id):
+        title = page.locator("h2", has_text=re.compile(rf"^(Order )?#{order_id} "))
+        return page.locator("article", has=title).first
+
+    def staff(browser):
+        page = browser.new_context().new_page()
+        page.on("dialog", lambda d: d.accept())
+        sign_in_staff(page, origin)
+        return page
+
+    def report_problem(page, target, kind, note):
+        card(page, target).get_by_role("button", name="Report a problem").click()
+        dialog = page.locator("dialog[open]")
+        dialog.locator("select[name=kind]").select_option(kind)
+        dialog.locator("textarea, input[name=note]").first.fill(note)
+        dialog.get_by_role("button", name="Send report").click()
+        page.wait_for_timeout(1500)
+
+    def propose(buyer, key):
+        token = api.login("businesses", buyer)
+        body = {
+            "listing_id": 1,
+            "quantity_kg": "5",
+            "agreed_price_per_kg": "40",
+            "idempotency_key": key,
+        }
+        return api.call("POST", "/api/businesses/v3/orders/", token, body)[0]
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+
+        # 1. Mover: Add to trip -> Create trip -> Picked up -> Arrived (photo)
+        oid = make("chosen")
+        mover = portal(browser, "mover", "demo_mover")
+        show(mover, "chosen")
+        card(mover, oid).get_by_label("Add to trip").check()
+        mover.get_by_role("button", name="Create trip").first.click()
+        mover.wait_for_timeout(2000)
+        check(
+            "Mover: Create trip puts the Delivery on a Trip",
+            "Trip #" in card(mover, oid).inner_text(),
+            page=mover,
+        )
+        card(mover, oid).get_by_role("button", name=re.compile("Picked up")).click()
+        mover.wait_for_timeout(2000)
+        status = api.order(oid)["status"]
+        check("Mover: Picked up", status == "picked_up", status, mover)
+        card(mover, oid).get_by_role("button", name=re.compile("Arrived")).click()
+        mover.wait_for_timeout(3000)
+        status = api.order(oid)["status"]
+        check("Mover: Arrived (take photo)", status == "arrived", status, mover)
+        vehicle_text = mover.locator("select").nth(1).inner_text()
+        check(
+            "Mover: Vehicle names read well",
+            "null" not in vehicle_text,
+            vehicle_text.strip()[:60],
+            mover,
+        )
+
+        # 2. Buyer pays on the Fake GCash page (Pay) and declines another (Decline)
+        buyer = portal(browser, "buyer", "demo_buyer")
+        for action, expected in (("Pay", "succeeded"), ("Decline", None)):
+            target = oid if action == "Pay" else make("arrived")
+            show(buyer, "orders")
+            pay = re.compile("Pay .* with GCash")
+            card(buyer, target).get_by_role("button", name=pay).click()
+            buyer.wait_for_url("**/fake-gcash/**")
+            has_qr = buyer.locator(".qr svg").count() == 1
+            buyer.get_by_role("button", name=re.compile(f"^{action}")).click()
+            buyer.wait_for_timeout(2000)
+            status = (api.order(target).get("payment") or {}).get("status")
+            check(
+                f"Buyer: Fake GCash {action} (QR shown: {has_qr})",
+                status == expected and "/dashboard/" in buyer.url,
+                f"{status} → {buyer.url.split('?')[-1]}",
+                buyer,
+            )
+            shown = buyer.locator("main").inner_text()
+            check(
+                f"Buyer: dashboard says how {action} went",
+                bool(re.search("paid|Payment|not paid|failed", shown, re.I)),
+                page=buyer,
+            )
+        status = api.order(oid)["status"]
+        check("Order completes once paid", status == "completed", status)
+
+        # 3. Fake GCash Payouts page: Received and Failed; Staff retry the failed one
+        st = staff(browser)
+        st.goto(origin + "/api/payments/fake-gcash/payouts/")
+        waiting = st.locator("table").first
+        received = st.get_by_role("button", name="Received")
+        rows = waiting.locator("tr", has=received)
+        count = rows.count()
+        rows.first.get_by_role("button", name="Received").click()
+        st.wait_for_timeout(800)
+        failed = st.get_by_role("button", name="Failed")
+        waiting.locator("tr", has=failed).first.get_by_role(
+            "button", name="Failed"
+        ).click()
+        st.wait_for_timeout(800)
+        finished = st.locator("table").last.inner_text()
+        check(
+            "Fake Payouts: Received and Failed",
+            count == 2 and "Paid out" in finished and "Failed" in finished,
+            f"{count} waiting before",
+            st,
+        )
+        st.goto(origin + "/dashboard/payouts/")
+        retry = st.get_by_role("button", name="Retry")
+        had_retry = retry.count() > 0
+        if had_retry:
+            retry.first.click()
+            st.wait_for_timeout(1000)
+        st.goto(origin + "/api/payments/fake-gcash/payouts/")
+        check(
+            "Staff: Retry a failed Payout",
+            had_retry and st.get_by_role("button", name="Received").count() == 1,
+            f"retry button: {had_retry}",
+            st,
+        )
+
+        # 4. Unchosen Delivery: Buyer chooses Buyer Pickup on one, cancels another
+        buyer2 = portal(browser, "buyer", "demo_buyer2")
+        for choice in ("buyer_pickup", "cancel"):
+            name = f"Buyer: Cancel or collect it ({choice})"
+            target = make("accepted", "demo_buyer2")
+            skip_ahead_in_thread(target, 49)
+            show(buyer2, "orders")
+            buyer2.locator("[data-filter=all]").click()
+            buyer2.wait_for_timeout(800)
+            button = card(buyer2, target).get_by_role(
+                "button", name="Cancel or collect it"
+            )
+            if not button.count():
+                check(name, False, "button not shown", buyer2)
+                continue
+            button.click()
+            buyer2.wait_for_timeout(500)
+            buyer2.locator(f"dialog[open] input[value={choice}]").check()
+            buyer2.locator("dialog[open]").get_by_role(
+                "button", name="Confirm choice"
+            ).click()
+            buyer2.wait_for_timeout(1500)
+            o = api.order(target, "demo_buyer2")
+            if choice == "cancel":
+                ok = o["status"] == "cancelled"
+            else:
+                ok = o["fulfilment"] == "buyer_pickup"
+            check(name, ok, f"{o['status']} / {o['fulfilment']}", buyer2)
+
+        # 5. Report a problem -> Staff settle -> Buyer pays the settled amount
+        target = make("arrived")
+        show(buyer, "orders")
+        report_problem(buyer, target, "short", "5 kg missing")
+        check(
+            "Buyer: Report a problem",
+            bool(api.order(target).get("problem_reported_at")),
+            page=buyer,
+        )
+        st.goto(f"{origin}/dashboard/marketplace-orders/{target}/")
+        form = st.locator("form", has=st.get_by_role("button", name="Settle"))
+        form.locator("input[name=amount]").fill("700.00")
+        form.locator("input[name=farmer_shortfall]").fill("100.00")
+        form.get_by_role("button", name="Settle").click()
+        st.wait_for_timeout(1000)
+        o = api.order(target)
+        check(
+            "Staff: Settle the reported problem",
+            bool(o.get("problem_settled_at")),
+            str(o.get("total")),
+            st,
+        )
+        show(buyer, "orders")
+        pay = card(buyer, target).get_by_role("button", name=re.compile("Pay"))
+        check(
+            "Buyer: pay button shows the settled amount",
+            "700.00" in pay.inner_text(),
+            pay.inner_text(),
+            buyer,
+        )
+
+        # 6. A Payment that clears while a Problem is open is flagged; Staff sort it
+        target = make("arrived")
+        show(buyer, "orders")
+        card(buyer, target).get_by_role(
+            "button", name=re.compile("Pay .* with GCash")
+        ).click()
+        buyer.wait_for_url("**/fake-gcash/**")
+        checkout = buyer.url
+        skip_ahead_in_thread(target, 2)
+        show(buyer, "orders")
+        report_problem(buyer, target, "damaged", "Bruised")
+        buyer.goto(checkout)
+        buyer.get_by_role("button", name=re.compile("^Pay")).click()
+        buyer.wait_for_timeout(1500)
+        st.goto(origin + "/dashboard/marketplace-orders/")
+        sort = st.get_by_role("button", name="Mark sorted out")
+        had = sort.count() > 0
+        if had:
+            notes = st.locator("form", has=sort.first).locator(
+                "input[name=note], textarea"
+            )
+            if notes.count():
+                notes.first.fill("Refunded by hand")
+            sort.first.click()
+            st.wait_for_timeout(1000)
+        check(
+            "Staff: Mark sorted out a flagged Payment",
+            had and st.get_by_role("button", name="Mark sorted out").count() == 0,
+            f"flagged shown: {had}",
+            st,
+        )
+
+        # 7. Unpaid: close, Buyer blocked, Staff lift the block
+        target = make("arrived", "demo_buyer2")
+        skip_ahead_in_thread(target, 25)
+        st.goto(f"{origin}/dashboard/marketplace-orders/{target}/")
+        st.get_by_role("button", name="Close as Unpaid").click()
+        st.wait_for_timeout(1000)
+        blocked = propose("demo_buyer2", "11111111-1111-4111-8111-%012d" % target)
+        check(
+            "Staff: Close as Unpaid blocks the Buyer", blocked >= 400, str(blocked), st
+        )
+        st.goto(f"{origin}/dashboard/marketplace-orders/{target}/")
+        lift = st.get_by_role("button", name="Lift the block")
+        form = st.locator("form", has=lift)
+        form.locator("input[name=note]").fill("Paid in cash")
+        form.get_by_role("button", name="Lift the block").click()
+        st.wait_for_timeout(1000)
+        again = propose("demo_buyer2", "22222222-2222-4222-8222-%012d" % target)
+        check("Staff: Lift the block", again == 201, str(again), st)
+
+        # 8. Farmer: Operating expense and Growth photo with valid values
+        farmer = portal(browser, "farmer", "demo_farmer")
+        show(farmer, "farms")
+        farmer.get_by_role("button", name="Operating expenses").first.click()
+        farmer.wait_for_timeout(1000)
+        d = farmer.locator("dialog[open]")
+        d.locator("[name=tag]").fill("Fertiliser")
+        d.locator("[name=amount]").fill("250")
+        d.get_by_role("button", name="Add expense").click()
+        farmer.wait_for_timeout(1500)
+        text = d.inner_text()
+        check(
+            "Farmer: Add expense",
+            "Expense saved" in text or "Fertiliser" in text,
+            text[-120:].replace("\n", " "),
+            farmer,
+        )
+        farmer.keyboard.press("Escape")
+        farmer.get_by_role("button", name="Growth photos").first.click()
+        farmer.wait_for_timeout(1000)
+        d = farmer.locator("dialog[open]")
+        d.locator("input[type=file]").set_input_files(str(photo))
+        d.get_by_role("button", name="Upload photo").click()
+        farmer.wait_for_timeout(2500)
+        text = d.inner_text()
+        check(
+            "Farmer: Upload growth photo",
+            "No growth photos yet" not in text,
+            text[-150:].replace("\n", " "),
+            farmer,
+        )
+
+        for pg in (mover, buyer, buyer2, farmer):
+            if pg.errors:
+                check("No JavaScript errors", False, "; ".join(pg.errors)[:200])
+        browser.close()
+
+    passed = sum(r[0] == "PASS" for r in report)
+    failed = len(report) - passed
+    print(json.dumps({"pass": passed, "fail": failed}))
+    if failed:
+        print(f"Screenshots of failures: {out}")
+    return 1 if failed else 0

@@ -73,7 +73,7 @@ jobs:
 
       - name: Python tests
         run: >-
-          python manage.py test farmers businesses movers payments shared dashboard
+          python manage.py test farmers businesses movers payments shared dashboard tools
           --keepdb --noinput
 
       - name: Portal JavaScript tests
