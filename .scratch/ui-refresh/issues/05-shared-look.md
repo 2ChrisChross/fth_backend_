@@ -6,7 +6,7 @@
 
 **Blocked by:** 01 (Demo and browser check in the repo)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] The Buyer portal uses the shared frame, with an icon on every menu item and its accent colour; other portals look unchanged
 - [ ] A portal's accent never overrides red on destructive actions
