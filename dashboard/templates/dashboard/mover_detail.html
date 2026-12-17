@@ -1,0 +1,73 @@
+{% extends "dashboard/base.html" %}
+{% load static look staff_dates %}
+{% block title %}{{ mover.mover_name }} | Staff{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'dashboard/accounts.css' %}">{% endblock %}
+{% block page_title %}{{ mover.mover_name|default:"Unnamed Mover" }}{% endblock %}
+{% block header_actions %}<a class="fth-btn is-quiet" href="{% url 'movers:dashboard' %}">{% icon "arrow-left" %}All Movers</a>{% endblock %}
+{% block page %}
+<p class="fth-lead staff-lead">Mover run by {{ account.name|default:"no Mover Manager" }}{% if account %} · <span class="fth-badge {{ account.verified_tone }}">{{ account.verified }}</span>{% endif %}</p>
+
+<h2>Mover</h2>
+<dl class="staff-facts">
+    <div><dt>Contact phone</dt><dd>{% if mover.contact_phone %}<a href="tel:{{ mover.contact_phone }}">{{ mover.contact_phone }}</a>{% else %}Not given{% endif %}</dd></div>
+    <div><dt>Contact email</dt><dd>{{ mover.contact_email|default:"Not given" }}</dd></div>
+    <div><dt>Address</dt><dd>{% include "dashboard/_account_address.html" with address=mover.address only %}</dd></div>
+    <div><dt>Created</dt><dd>{% if mover.date_time_created %}{{ mover.date_time_created|day }}{% else %}Not recorded{% endif %}</dd></div>
+    <div><dt>Payout number</dt><dd>{{ payout_number|default:"None yet" }}</dd></div>
+    <div><dt>Strikes</dt><dd>{{ strike_count }}</dd></div>
+</dl>
+
+{% include "dashboard/_account_facts.html" with heading="Mover Manager" %}
+
+<h2>Vehicles</h2>
+<table>
+    <thead><tr><th>Plate</th><th>Model</th><th>Carries up to</th><th>Refrigerated</th><th>Vehicle condition</th></tr></thead>
+    <tbody>
+    {% for vehicle in vehicles %}
+    <tr>
+        <td data-label=""><span class="staff-name staff-plate">{{ vehicle.plate_number|default:"No plate" }}</span>{% if vehicle.body_label %}<span class="staff-sub">{{ vehicle.body_label }}</span>{% endif %}</td>
+        <td>{{ vehicle.truck_model|default:"Not given" }}</td>
+        <td>{% if vehicle.max_weight_capacity_kg %}{{ vehicle.max_weight_capacity_kg|floatformat:"-2g" }} kg{% else %}Not given{% endif %}{% if vehicle.max_volume_capacity_m3 %}<span class="staff-sub">{{ vehicle.max_volume_capacity_m3|floatformat:"-2g" }} m³</span>{% endif %}</td>
+        <td>{{ vehicle.is_refrigerated|yesno:"Yes,No,Not given" }}</td>
+        <td>
+            <form class="staff-condition" method="post" action="{% url 'movers:dashboard' %}">
+                {% csrf_token %}
+                <input type="hidden" name="section" value="movers">
+                <input type="hidden" name="target_id" value="{{ vehicle.vehicle_id }}">
+                <input type="hidden" name="next" value="{{ request.path }}">
+                <label><span class="fth-sr-only">Vehicle condition of {{ vehicle.plate_number }}</span>
+                    <select name="stage">{% for number, label in conditions %}<option value="{{ number }}"{% if vehicle.condition_value == number %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+                </label>
+                <button type="submit" class="fth-btn">Save</button>
+            </form>
+        </td>
+    </tr>
+    {% empty %}
+    <tr><td colspan="5">No Vehicles yet.</td></tr>
+    {% endfor %}
+    </tbody>
+</table>
+
+<h2>Drivers</h2>
+<table>
+    <thead><tr><th>Driver</th><th>Phone</th><th>Licence</th><th>Licence expires</th></tr></thead>
+    <tbody>
+    {% for driver in drivers %}
+    <tr>
+        <td data-label=""><span class="staff-name">{{ driver.full_name }}</span></td>
+        <td>{% if driver.phone_number %}<a href="tel:{{ driver.phone_number }}">{{ driver.phone_number }}</a>{% else %}Not given{% endif %}</td>
+        <td>{{ driver.licence_number }}</td>
+        <td>{% if driver.licence_expiry %}{{ driver.licence_expiry|day }}{% else %}Not given{% endif %}</td>
+    </tr>
+    {% empty %}
+    <tr><td colspan="4">No Drivers yet.</td></tr>
+    {% endfor %}
+    </tbody>
+</table>
+
+<h2>Strikes</h2>
+<ul class="staff-plain-list">
+    {% for strike in strikes %}<li>{{ strike.get_reason_display }}{% if strike.order_id %} · {% if can_open_orders %}<a href="{% url 'dashboard_marketplace_order_detail' strike.order_id %}">Order #{{ strike.order_id }}</a>{% else %}Order #{{ strike.order_id }}{% endif %}{% endif %}{% if strike.note %} · {{ strike.note }}{% endif %}<span class="staff-sub">{{ strike.created_at|day }}</span></li>
+    {% empty %}<li class="staff-none">No Strikes.</li>{% endfor %}
+</ul>
+{% endblock %}

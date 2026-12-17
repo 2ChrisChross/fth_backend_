@@ -1,8 +1,9 @@
-<form method="post">{% csrf_token %}<input type="hidden" name="order_id" value="{{ terms.order_id }}"><input type="hidden" name="action" value="settle">
-    <p>Full amount ₱{{ full_total }}: produce ₱{{ produce_total }}{% if terms.fulfilment_rules.delivered %}, Delivery Fee ₱{{ terms.delivery_fee }}{% endif %}.</p>
-    <label>The Buyer owes ₱ <input name="amount" type="number" min="0" max="{{ full_total }}" step="0.01" value="{{ full_total }}" required></label>
-    <label>The Farmer's Payout bears ₱ <input name="farmer_shortfall" type="number" min="0" max="{{ produce_total }}" step="0.01" value="0.00" required></label>
-    <span>The Delivery Fee Payout bears the rest of the shortfall.</span>
-    <label>Note <input name="note" maxlength="255"></label>
-    <button type="submit" data-confirm="Settle the problem on Order #{{ terms.order_id }}?" data-confirm-message="The Buyer is asked to pay the amount you set, or the Order completes with no Payouts if it is nothing." data-confirm-tone="primary">Settle</button>
+{% load staff_look %}<form method="post" class="staff-action-form">{% csrf_token %}<input type="hidden" name="order_id" value="{{ terms.order_id }}"><input type="hidden" name="action" value="settle">
+    <p class="staff-action-note">Full amount {{ full_total|peso }}: produce {{ produce_total|peso }}{% if terms.fulfilment_rules.delivered %}, Delivery Fee {{ terms.delivery_fee|peso }}{% endif %}.</p>
+    <div class="staff-fields">
+        <label class="fth-field">The Buyer owes (₱)<input name="amount" type="number" min="0" max="{{ full_total }}" step="0.01" value="{{ full_total }}" inputmode="decimal" required></label>
+        <label class="fth-field">The Farmer's Payout bears (₱)<input name="farmer_shortfall" type="number" min="0" max="{{ produce_total }}" step="0.01" value="0.00" inputmode="decimal" required><span class="fth-hint">The Delivery Fee Payout bears the rest of the shortfall.</span></label>
+        <label class="fth-field">Note<input name="note" maxlength="255"></label>
+    </div>
+    <div class="fth-actions"><button type="submit" class="fth-btn is-primary" data-confirm="Settle the problem on Order #{{ terms.order_id }}?" data-confirm-message="The Buyer is asked to pay the amount you set, or the Order completes with no Payouts if it is nothing." data-confirm-tone="primary">Settle</button></div>
 </form>

@@ -182,6 +182,7 @@ def run(options, out=None):
         had_retry = retry.count() > 0
         if had_retry:
             retry.first.click()
+            confirm_dialog(st)
             st.wait_for_timeout(1000)
         st.goto(origin + "/api/payments/fake-gcash/payouts/")
         check(

@@ -1,229 +1,147 @@
 {% extends "dashboard/base.html" %}
-{% block title %}{% if farmer %}Farmer {{ farmer.username }}{% else %}Farmer Information{% endif %} | Staff{% endblock %}
-{% block extra_head %}
-    <style>
-        .detail-panel { min-height: 70vh; padding: 20px; background: white; }
-        .tabs { display: flex; gap: 6px; border-bottom: 1px solid #d7dfe9; margin-bottom: 20px; }
-        .tab { padding: 11px 15px; color: #42536b; text-decoration: none; border-bottom: 3px solid transparent; }
-        .tab.active { color: #1d4fbf; border-color: #1d4fbf; font-weight: 700; }
-        .info-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 0 24px; }
-        .info-item { padding: 14px 0; border-bottom: 1px solid #e5e9ef; }
-        .info-label { display: block; margin-bottom: 5px; color: #667085; font-size: 13px; }
-        .info-value { overflow-wrap: anywhere; font-weight: 600; }
-        .actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 20px 0; }
-        .actions form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-        .actions input { padding: 9px 10px; }
-        .filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin: 16px 0; }
-        .filters label { display: grid; gap: 5px; color: #42536b; font-size: 13px; }
-        input, select, button { padding: 9px 10px; border: 1px solid #c7d0dc; background: white; color: #183153; font: inherit; }
-        button { cursor: pointer; }
-        .farm-scroll { max-height: 520px; overflow: auto; border: 1px solid #d7dfe9; }
-        table { width: 100%; border-collapse: collapse; }
-        th, td { padding: 12px; border-bottom: 1px solid #e5e9ef; text-align: left; vertical-align: top; }
-        th { position: sticky; top: 0; background: #eef4ff; z-index: 1; }
-        .pagination { display: flex; justify-content: flex-end; align-items: center; gap: 12px; margin-top: 16px; }
-        .empty { padding: 30px; text-align: center; color: #667085; }
-        .crop-row td { background: #f8fafc; padding: 8px 12px 12px 40px; }
-        .crop-table th { position: static; background: #f1f5f9; font-size: 13px; }
-        .stage { display: inline-block; padding: 2px 8px; background: #e7f0ff; color: #1d4fbf; font-size: 13px; font-weight: 600; }
-        .request-list { padding-left: 20px; }
-        @media (max-width: 760px) {
-            .detail-panel { padding: 14px; }
-            .farm-scroll { max-height: 60vh; }
-            .farm-scroll table { min-width: 760px; }
-        }
-        {% if active_view == 'farms' and farms %}
-        .dashboard-shell { height: 100vh; height: 100dvh; }
-        .main { display: flex; flex-direction: column; min-height: min-content; box-sizing: border-box; }
-        .topbar, .messages, .tabs, .filters, .pagination { flex-shrink: 0; }
-        .detail-panel { display: flex; flex-direction: column; flex: 1 1 0; min-height: min-content; box-sizing: border-box; }
-        .farm-scroll { flex: 1 1 0; min-height: 12rem; max-height: none; }
-        @media (max-width: 760px) {
-            .dashboard-shell { display: flex; flex-direction: column; }
-            .sidebar { flex: 0 0 auto; }
-            .main { flex: 1 0 0; }
-        }
-        {% endif %}
-    </style>
-{% endblock %}
-{% block page_title %}{% if farmer %}Information on Farmer {{ farmer.username|default:farmer.user_id }}{% else %}Farmer Information{% endif %}{% endblock %}
-{% block header_actions %}
-    <a class="button" href="{% url 'farmers:dashboard' %}">Go back to Dashboard</a>
-{% endblock %}
+{% load static look staff_dates %}
+{% block title %}{% if farmer %}{{ farmer.first_name }} {{ farmer.last_name }}{% else %}Farmer Information{% endif %} | Staff{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'dashboard/accounts.css' %}">{% endblock %}
+{% block page_title %}{% if farmer %}{{ farmer.first_name }} {{ farmer.last_name }}{% else %}Farmer Information{% endif %}{% endblock %}
+{% block header_actions %}<a class="fth-btn is-quiet" href="{% url 'farmers:dashboard' %}">{% icon "arrow-left" %}All Farmers</a>{% endblock %}
 {% block page %}
-    {% if db_error %}
-        <div class="messages error">{{ db_error }}</div>
-    {% else %}
-        <section class="detail-panel">
-            <nav class="tabs" aria-label="Farmer views">
-                <a class="tab {% if active_view == 'information' %}active{% endif %}" href="?view=information">Farmer Information</a>
-                <a class="tab {% if active_view == 'farms' %}active{% endif %}" href="?view=farms">Farms <span>({{ farm_count }})</span></a>
-            </nav>
+{% if db_error %}
+<div class="staff-message is-error" role="alert">{% icon "circle-alert" %}<span class="staff-message-text">{{ db_error }}</span></div>
+{% else %}
+<p class="fth-lead staff-lead">Farmer · <span class="fth-badge {% if farmer.is_verified == 1 %}tone-done{% elif farmer.is_verified == 2 %}tone-danger{% else %}tone-wait{% endif %}">{% if farmer.is_verified == 1 %}Verified{% elif farmer.is_verified == 2 %}Rejected{% else %}Pending{% endif %}</span></p>
+<nav class="staff-tabs" aria-label="Farmer">
+    <a href="?view=information"{% if active_view == 'information' %} aria-current="page"{% endif %}>{% icon "user" %}Information</a>
+    <a href="?view=farms"{% if active_view == 'farms' %} aria-current="page"{% endif %}>{% icon "sprout" %}Farms ({{ farm_count }})</a>
+</nav>
 
-            {% if active_view == 'information' %}
-                <section aria-label="Farmer information">
-                    <div class="info-grid">
-                        <div class="info-item"><span class="info-label">Username</span><span class="info-value">{{ farmer.username|default:"-" }}</span></div>
-                        <div class="info-item"><span class="info-label">Full Name</span><span class="info-value">{{ farmer.first_name }} {{ farmer.middle_name }} {{ farmer.last_name }}</span></div>
-                        <div class="info-item"><span class="info-label">Phone</span><span class="info-value">{{ phone.mobile_number|default:"-" }}</span></div>
-                        <div class="info-item"><span class="info-label">Account Status</span><span class="info-value">{% if farmer.is_verified == 1 %}Registered{% elif farmer.is_verified == 2 %}Rejected{% else %}Pending Verification{% endif %}</span></div>
-                        <div class="info-item"><span class="info-label">Date of Birth</span><span class="info-value">{{ farmer.date_of_birth|default:"-" }}</span></div>
-                        <div class="info-item"><span class="info-label">Farm Count</span><span class="info-value">{{ farm_count }}</span></div>
-                        <div class="info-item"><span class="info-label">Preferred Language</span><span class="info-value">{{ farmer.preferred_language|default:"-" }}</span></div>
-                        <div class="info-item"><span class="info-label">Preferred Payment Method</span><span class="info-value">{{ farmer.preferred_payment_method|default:"-" }}</span></div>
-                        <div class="info-item"><span class="info-label">Personal Address</span><span class="info-value">{% if personal_address %}{{ personal_address.street_address }}, {{ personal_address.barangay }}, {{ personal_address.municipality_city }}, {{ personal_address.province }} {{ personal_address.postal_code }}{% else %}-{% endif %}</span></div>
-                    </div>
+{% if active_view == 'information' %}
+<dl class="staff-facts">
+    <div><dt>Name</dt><dd>{{ farmer.first_name }} {{ farmer.middle_name|default:"" }} {{ farmer.last_name }}</dd></div>
+    <div><dt>Username</dt><dd>{{ farmer.username|default:"Not set" }}</dd></div>
+    <div><dt>Phone</dt><dd>{% if phone.mobile_number %}<a href="tel:{{ phone.mobile_number }}">{{ phone.mobile_number }}</a>{% else %}Not given{% endif %}</dd></div>
+    <div><dt>Date of birth</dt><dd>{{ farmer.date_of_birth|date:"M j, Y"|default:"Not given" }}</dd></div>
+    <div><dt>Home address</dt><dd>{% if personal_address %}{{ personal_address.street_address }}, {{ personal_address.barangay }}, {{ personal_address.municipality_city }}, {{ personal_address.province }} {{ personal_address.postal_code|default:"" }}{% else %}Not given{% endif %}</dd></div>
+    <div><dt>Language</dt><dd>{{ farmer.preferred_language|default:"Not given" }}</dd></div>
+    <div><dt>Paid by</dt><dd>{{ farmer.preferred_payment_method|default:"Not given" }}</dd></div>
+    <div><dt>Farms</dt><dd>{{ farm_count }}</dd></div>
+</dl>
 
-                    {% if can_view_applications %}
-                        <h2>Registration Documents</h2>
-                        <ul class="request-list">
-                            {% for document in documents %}
-                                <li><a href="{{ document.file_url }}" target="_blank" rel="noopener">{{ document.doc_title|default:"Registration document" }}</a></li>
-                            {% empty %}
-                                <li>No registration documents.</li>
-                            {% endfor %}
-                        </ul>
-                    {% endif %}
+{% if can_view_applications %}
+<h2>Registration documents</h2>
+<ul class="staff-plain-list">
+    {% for document in documents %}<li><a href="{{ document.file_url }}" target="_blank" rel="noopener">{{ document.doc_title|default:"Registration document" }}</a></li>
+    {% empty %}<li class="staff-none">No registration documents.</li>{% endfor %}
+</ul>
+{% endif %}
 
-                    <div class="actions">
-                        {% if can_manage_records %}
-                            <button type="button" class="button btn-danger" data-delete-url="{% url 'farmers:delete' farmer.user_id %}" data-delete-name="{{ farmer.first_name }} {{ farmer.last_name }}">Delete Farmer</button>
-                        {% endif %}
-                        {% if can_view_code_requests %}
-                            <a class="button" href="{% url 'dashboard_verification_requests' %}?type=farmers&amp;farmer_id={{ farmer.user_id }}">View Code Requests</a>
-                        {% endif %}
-                        {% if can_manually_verify and farmer.is_verified != 1 %}
-                            <form method="post">
-                                {% csrf_token %}
-                                <input type="hidden" name="action" value="manual_verify">
-                                <label for="manual-verify-reason">Manual verification reason</label>
-                                <input id="manual-verify-reason" name="reason" required>
-                                <button type="submit">Manually Verify</button>
-                            </form>
-                        {% endif %}
-                    </div>
+<h2>Code Requests</h2>
+<ul class="staff-plain-list">
+    {% for code_request in code_requests %}
+    <li>{% if can_view_applications %}<a href="{% url 'dashboard_code_request_detail' code_request.request_id %}">{{ code_request.get_purpose_display }}</a>{% else %}{{ code_request.get_purpose_display }}{% endif %} · {{ code_request.get_status_display }}<span class="staff-sub">{{ code_request.requested_at|day }}</span></li>
+    {% empty %}<li class="staff-none">No Code Requests.</li>{% endfor %}
+</ul>
+{% if can_view_code_requests %}<p><a href="{% url 'dashboard_verification_requests' %}?type=farmers&amp;status=all&amp;farmer_id={{ farmer.user_id }}">Open them in the Code Requests queue</a></p>{% endif %}
 
-                    {% include 'dashboard/_document_requests.html' %}
+{% if can_manually_verify and farmer.is_verified != 1 %}
+<details class="staff-by-hand">
+    <summary>Verify by hand</summary>
+    <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="manual_verify">
+        <p>Only when the Farmer can't receive mail. The reason is kept in the audit log.</p>
+        <label class="fth-field">Reason<input id="manual-verify-reason" name="reason" required></label>
+        <div class="fth-actions"><button type="submit" data-confirm="Verify {{ farmer.first_name }} {{ farmer.last_name }} by hand?" data-confirm-message="The Farmer becomes Verified without a mailed code." data-confirm-tone="primary">Verify Farmer</button></div>
+    </form>
+</details>
+{% endif %}
 
-                    <h2>Recent Verification Requests</h2>
-                    <ul class="request-list">
-                        {% for code_request in code_requests %}
-                            <li>
-                                {{ code_request.get_purpose_display }}: {{ code_request.get_status_display }}
-                                {% if code_request.requested_at %}({{ code_request.requested_at|date:"Y-m-d" }}){% endif %}
-                                {% if can_view_code_requests %}
-                                    <a href="{% url 'dashboard_verification_requests' %}?type=farmers&amp;farmer_id={{ farmer.user_id }}">Open queue</a>
-                                {% endif %}
-                            </li>
-                        {% empty %}
-                            <li>No code requests.</li>
-                        {% endfor %}
-                    </ul>
-                </section>
-            {% else %}
-                <form class="filters" method="get" data-auto-filter>
-                    <input type="hidden" name="view" value="farms">
-                    <label for="farm-search">Search address
-                        <input id="farm-search" name="farm_search" value="{{ farm_search }}" placeholder="Barangay, municipality, province">
-                    </label>
-                    <label for="farm-status">Farm status
-                        <select id="farm-status" name="farm_status">
-                            <option value="active" {% if farm_status == 'active' %}selected{% endif %}>Active</option>
-                            <option value="archived" {% if farm_status == 'archived' %}selected{% endif %}>Archived</option>
-                            <option value="all" {% if farm_status == 'all' %}selected{% endif %}>All</option>
-                        </select>
-                    </label>
-                    <label for="farm-size">Farm size
-                        <select id="farm-size" name="farm_size">
-                            <option value="all" {% if farm_size_filter == 'all' %}selected{% endif %}>Any size</option>
-                            <option value="under_1" {% if farm_size_filter == 'under_1' %}selected{% endif %}>Under 1 ha</option>
-                            <option value="1_to_10" {% if farm_size_filter == '1_to_10' %}selected{% endif %}>1 to under 10 ha</option>
-                            <option value="10_plus" {% if farm_size_filter == '10_plus' %}selected{% endif %}>10 ha or more</option>
-                        </select>
-                    </label>
-                    <label for="farm-sort">Sort
-                        <select id="farm-sort" name="farm_sort">
-                            <option value="newest" {% if farm_sort == 'newest' %}selected{% endif %}>Newest</option>
-                            <option value="size_desc" {% if farm_sort == 'size_desc' %}selected{% endif %}>Largest first</option>
-                            <option value="size_asc" {% if farm_sort == 'size_asc' %}selected{% endif %}>Smallest first</option>
-                        </select>
-                    </label>
-                    {% for field in filter_form %}
-                        <label>{{ field.label }} {{ field }} {{ field.errors }}</label>
-                    {% endfor %}
-                    <button type="submit">Search</button>
-                    <noscript>After changing a province or city, clear dependent selections and press Search to refresh the choices.</noscript>
-                    <a href="?view=farms">Clear</a>
-                </form>
+{% include 'dashboard/_document_requests.html' %}
 
-                {% if filter_error %}<div class="messages error" role="alert">Correct the filter errors above.</div>{% endif %}
-                {% if farms %}
-                    <div class="farm-scroll" tabindex="0" aria-label="Scrollable list of farms">
-                        <table>
-                            <thead>
-                                <tr>
-                                    <th>Farm ID</th>
-                                    <th>Size</th>
-                                    <th>Address</th>
-                                    <th>Active Crops</th>
-                                    <th>Status</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {% for farm in farms %}
-                                    <tr>
-                                        <td>{{ farm.farm_id }}</td>
-                                        <td>{% if farm.farm_name %}{{ farm.farm_name }}<br>{% endif %}{{ farm.farm_size_hectares|default:"-" }} ha{% if farm.photo_storage_key %}<br><a href="{% url 'dashboard_farmer_photo' 'farm' farm.farm_id %}" target="_blank" rel="noopener">Farm photo</a>{% endif %}</td>
-                                        <td>{% if farm.address %}{{ farm.address.street_address }}, {{ farm.address.barangay }}, {{ farm.address.municipality_city }}, {{ farm.address.province }} {{ farm.address.postal_code }}, {{ farm.address.country }}{% if farm.address.gps_coordinates %} ({{ farm.address.gps_coordinates }}){% endif %}{% else %}-{% endif %}</td>
-                                        <td>{{ farm.active_crop_count }}</td>
-                                        <td>{% if farm.deleted_at %}Archived{% else %}Active{% endif %}</td>
-                                    </tr>
-                                    {% if farm.active_crops %}
-                                        <tr class="crop-row">
-                                            <td colspan="5">
-                                                <table class="crop-table">
-                                                    <thead>
-                                                        <tr><th>Crop</th><th>Batch</th><th>Stock (kg)</th><th>Calendar Stage</th><th>Photos</th></tr>
-                                                    </thead>
-                                                    <tbody>
-                                                        {% for crop in farm.active_crops %}
-                                                            <tr>
-                                                                <td>{{ crop.crop_type.crop_name|default:"-" }}</td>
-                                                                <td>{{ crop.batch_number|default:"-" }}</td>
-                                                                <td>{% if crop.show_stock %}{{ crop.available_stock_kg|default:"-" }}{% else %}-{% endif %}</td>
-                                                                <td><span class="stage">{{ crop.stage }}</span></td>
-                                                                <td>
-                                                                    {% if crop.image_storage_key %}<a href="{% url 'dashboard_farmer_photo' 'crop' crop.crop_id %}" target="_blank" rel="noopener">Crop photo</a>{% endif %}
-                                                                    {% for photo in crop.stage_photos.all %}<a href="{% url 'dashboard_farmer_photo' 'stage' photo.photo_id %}" target="_blank" rel="noopener" title="{{ photo.caption }}">{{ photo.get_stage_display }} {{ photo.taken_on|date:"M j, Y" }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}
-                                                                    {% if not crop.image_storage_key and not crop.stage_photos.all %}-{% endif %}
-                                                                </td>
-                                                            </tr>
-                                                        {% endfor %}
-                                                    </tbody>
-                                                </table>
-                                            </td>
-                                        </tr>
-                                    {% endif %}
-                                {% endfor %}
-                            </tbody>
-                        </table>
-                    </div>
-                    {% if page_obj.paginator.num_pages > 1 %}
-                        <nav class="pagination" aria-label="Farm pagination">
-                            <span>Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
-                            {% if page_obj.has_previous %}
-                                <a href="?{% if filter_query %}{{ filter_query }}&amp;{% endif %}page={{ page_obj.previous_page_number }}">Previous</a>
-                            {% endif %}
-                            {% if page_obj.has_next %}
-                                <a href="?{% if filter_query %}{{ filter_query }}&amp;{% endif %}page={{ page_obj.next_page_number }}">Next</a>
-                            {% endif %}
-                        </nav>
-                    {% endif %}
-                {% else %}
-                    <div class="empty">No farms match these filters.</div>
-                {% endif %}
-            {% endif %}
-        </section>
-    {% endif %}
-{% if can_manage_records %}{% include 'dashboard/_delete_dialog.html' %}{% endif %}
+{% if can_manage_records %}
+<section class="staff-danger-zone" aria-labelledby="danger-zone">
+    <h2 id="danger-zone">Delete this Farmer</h2>
+    <p>Removes the Account and everything on it for good. A copy is kept in the audit log.</p>
+    <form method="post" action="{% url 'farmers:delete' farmer.user_id %}">
+        {% csrf_token %}
+        <button type="submit" class="is-danger" data-confirm="Delete Farmer {{ farmer.first_name }} {{ farmer.last_name }}?" data-confirm-message="This can't be undone." data-confirm-label="Delete Farmer">{% icon "trash-2" %}Delete Farmer</button>
+    </form>
+</section>
+{% endif %}
+
+{% else %}
+<form class="staff-toolbar" method="get" role="search" data-auto-filter>
+    <input type="hidden" name="view" value="farms">
+    <input type="hidden" name="farm_status" value="{{ farm_status }}">
+    <div class="staff-toolbar-row">
+        <label class="staff-search">{% icon "search" %}<span class="fth-sr-only">Search address</span><input type="search" id="farm-search" name="farm_search" value="{{ farm_search }}" placeholder="Search barangay, town or province"></label>
+        <label class="staff-sort"><span>Sort</span>
+            <select id="farm-sort" name="farm_sort">
+                <option value="newest" {% if farm_sort == 'newest' %}selected{% endif %}>Newest first</option>
+                <option value="size_desc" {% if farm_sort == 'size_desc' %}selected{% endif %}>Largest first</option>
+                <option value="size_asc" {% if farm_sort == 'size_asc' %}selected{% endif %}>Smallest first</option>
+            </select>
+        </label>
+        <button type="submit">Search</button>
+    </div>
+    <details class="staff-filters"{% if filter_error %} open{% endif %}>
+        <summary>{% icon "list-filter" %}Filters</summary>
+        <div class="staff-filter-fields">
+            <label class="fth-field">Farm size
+                <select id="farm-size" name="farm_size">
+                    <option value="all" {% if farm_size_filter == 'all' %}selected{% endif %}>Any size</option>
+                    <option value="under_1" {% if farm_size_filter == 'under_1' %}selected{% endif %}>Under 1 ha</option>
+                    <option value="1_to_10" {% if farm_size_filter == '1_to_10' %}selected{% endif %}>1 to under 10 ha</option>
+                    <option value="10_plus" {% if farm_size_filter == '10_plus' %}selected{% endif %}>10 ha or more</option>
+                </select>
+            </label>
+            {% for field in filter_form %}<label class="fth-field">{{ field.label }}{{ field }}{% for error in field.errors %}<span class="fth-error">{{ error }}</span>{% endfor %}</label>{% endfor %}
+        </div>
+        <p class="staff-filter-foot">A changed choice applies at once; press Search after typing. <a href="?view=farms">Clear all</a></p>
+    </details>
+</form>
+<nav class="staff-chips" aria-label="Farm status">
+    <a class="staff-chip" href="?view=farms&amp;farm_status=active"{% if farm_status == 'active' %} aria-current="true"{% endif %}>Active</a>
+    <a class="staff-chip" href="?view=farms&amp;farm_status=archived"{% if farm_status == 'archived' %} aria-current="true"{% endif %}>Archived</a>
+    <a class="staff-chip" href="?view=farms&amp;farm_status=all"{% if farm_status == 'all' %} aria-current="true"{% endif %}>All</a>
+</nav>
+{% if filter_error %}<div class="staff-message is-error" role="alert">{% icon "circle-alert" %}<span class="staff-message-text">Correct the filters marked in red.</span></div>{% endif %}
+{% for farm in farms %}
+<article class="fth-card staff-farm">
+    <div class="fth-card-head">
+        <h2>{% firstof farm.farm_name "Farm" %} <span class="staff-sub">#{{ farm.farm_id }}</span></h2>
+        <span class="fth-badge {% if farm.deleted_at %}tone-ended{% else %}tone-done{% endif %}">{% if farm.deleted_at %}Archived{% else %}Active{% endif %}</span>
+    </div>
+    <dl class="staff-facts">
+        <div><dt>Size</dt><dd>{% if farm.farm_size_hectares %}{{ farm.farm_size_hectares|floatformat:"-2g" }} ha{% else %}Not given{% endif %}</dd></div>
+        <div><dt>Address</dt><dd>{% if farm.address %}{{ farm.address.street_address }}, {{ farm.address.barangay }}, {{ farm.address.municipality_city }}, {{ farm.address.province }} {{ farm.address.postal_code|default:"" }}{% if farm.address.gps_coordinates %}<span class="staff-sub">{{ farm.address.gps_coordinates }}</span>{% endif %}{% else %}Not given{% endif %}</dd></div>
+        <div><dt>Active Crops</dt><dd>{{ farm.active_crop_count }}</dd></div>
+        {% if farm.photo_storage_key %}<div><dt>Photo</dt><dd><a href="{% url 'dashboard_farmer_photo' 'farm' farm.farm_id %}" target="_blank" rel="noopener">Open Farm photo</a></dd></div>{% endif %}
+    </dl>
+    {% if farm.active_crops %}
+    <table>
+        <thead><tr><th>Crop</th><th>Batch</th><th>Stock</th><th>Crop Stage</th><th>Photos</th></tr></thead>
+        <tbody>
+        {% for crop in farm.active_crops %}
+        <tr>
+            <td data-label=""><span class="staff-name">{{ crop.crop_type.crop_name|default:"Unnamed Crop" }}</span></td>
+            <td>{{ crop.batch_number|default:"None" }}</td>
+            <td>{% if crop.show_stock and crop.available_stock_kg is not None %}{{ crop.available_stock_kg|floatformat:"-2g" }} kg{% else %}<span class="staff-muted">Not yet harvested</span>{% endif %}</td>
+            <td><span class="fth-badge tone-you">{{ crop.stage }}</span></td>
+            <td>
+                {% if crop.image_storage_key %}<a href="{% url 'dashboard_farmer_photo' 'crop' crop.crop_id %}" target="_blank" rel="noopener">Crop photo</a>{% endif %}
+                {% for photo in crop.stage_photos.all %}<a href="{% url 'dashboard_farmer_photo' 'stage' photo.photo_id %}" target="_blank" rel="noopener" title="{{ photo.caption }}">{{ photo.get_stage_display }} {{ photo.taken_on|day }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}
+                {% if not crop.image_storage_key and not crop.stage_photos.all %}<span class="staff-muted">None</span>{% endif %}
+            </td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% else %}<p class="staff-muted">No active Crops.</p>{% endif %}
+</article>
+{% empty %}
+<div class="fth-empty">{% icon "sprout" %}<h2>No Farms here</h2><p>No Farms match these filters.</p></div>
+{% endfor %}
+{% include "dashboard/_pagination.html" %}
+{% endif %}
+{% endif %}
 {% endblock %}

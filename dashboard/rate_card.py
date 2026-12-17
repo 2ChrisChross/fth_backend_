@@ -16,6 +16,7 @@ from django.views.decorators.cache import never_cache
 from businesses.models import RateCardBand
 from businesses.order_core import money
 from shared.audit import log_staff_audit_change
+from shared.models import AuditLog
 
 from .frame import staff_frame
 from .permissions import dashboard_permission_required
@@ -26,6 +27,9 @@ MAX_BAND_WEIGHT = 1_000_000
 # Bands whose weight changes are parked here during a save, above any real
 # weight, so swapping two weights never trips the unique constraint.
 PARKING_WEIGHT = 90_000_000
+# The Rate Card page shows what an Order of this road distance would cost in
+# each band, so Staff see what a change means before saving it.
+EXAMPLE_KM = Decimal("10")
 
 
 def snapshot(band):
@@ -65,15 +69,41 @@ def rate_card(request):
         else:
             messages.success(request, "Rate Card saved.")
         return redirect("dashboard_rate_card")
+    bands = list(RateCardBand.objects.order_by("max_weight_kg"))
+    editing = request.GET.get("edit", "")
+    rows = []
+    for index, band in enumerate(bands):
+        rows.append(
+            {
+                "band": band,
+                "lower": bands[index - 1].max_weight_kg if index else None,
+                "example_fee": example_fee(band.base_fee, band.per_km_rate),
+                "editing": str(band.pk) == editing,
+                # The other bands, sent unchanged with this band's form.
+                "others": [other for other in bands if other.pk != band.pk],
+            }
+        )
     return render(
         request,
         "dashboard/rate_card.html",
         {
-            "bands": RateCardBand.objects.order_by("max_weight_kg"),
+            "rows": rows,
+            "bands": bands,
+            "editing": next((row for row in rows if row["editing"]), None),
+            "example_km": EXAMPLE_KM,
+            "last_change": AuditLog.objects.filter(target_table="RATE_CARD_BANDS")
+            .select_related("staff_user")
+            .order_by("-created_at", "-log_id")
+            .first(),
             "frame": staff_frame(request.user, "rate_card"),
             "section": "rate_card",
         },
     )
+
+
+def example_fee(base_fee, per_km_rate):
+    """What an Order of EXAMPLE_KM costs in a band: base + per-km x road km."""
+    return money(base_fee + per_km_rate * EXAMPLE_KM)
 
 
 @transaction.atomic

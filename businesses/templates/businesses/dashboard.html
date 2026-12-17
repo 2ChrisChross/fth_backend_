@@ -1,31 +1,99 @@
 {% extends "shared/frame.html" %}{% load static look %}
-{% block title %}Buyer dashboard{% endblock %}
-{# The old stylesheets still style the page contents until tickets 06-08 move them onto the shared look; ticket 17 removes them. #}
-{% block head %}<link rel="stylesheet" href="{% static 'farmers/farmer_portal.css' %}"><link rel="stylesheet" href="{% static 'businesses/buyer.css' %}"><link rel="stylesheet" href="{% static 'shared/notifications.css' %}"><link rel="stylesheet" href="{% static 'shared/orders_v3.css' %}"><link rel="stylesheet" href="{% static 'shared/orders_list.css' %}">{% endblock %}
+{% block title %}Buyer{% endblock %}
+{# Every panel is on the shared look (UI refresh ticket 08). The old farmer_portal.css and buyer.css are no longer loaded here; ticket 17 deletes them. #}
+{% block head %}<link rel="stylesheet" href="{% static 'shared/notifications.css' %}"><link rel="stylesheet" href="{% static 'shared/orders_list.css' %}"><link rel="stylesheet" href="{% static 'businesses/buyer_look.css' %}">{% endblock %}
 {% block body_class %} buyer-dashboard{% endblock %}
-{% block main_class %} content{% endblock %}
 {% block sidebar_foot %}<button type="button" class="fth-btn is-block" id="signout">{% icon "log-out" %}<span>Sign out</span></button>{% endblock %}
+{% block topbar_actions %}<a class="fth-btn is-quiet buyer-bell" href="#notifications" aria-label="Notifications">{% icon "bell" %}<span class="fth-count" data-notification-count></span></a>{% endblock %}
 {% block content %}
-<p id="banner" class="banner" role="alert" hidden></p>
-<section data-panel="marketplace"><header><h1>Marketplace</h1><p class="muted">Browse crops from farms and propose an order at the price you agree with the Farmer. Crops still growing take Preorders.</p></header><div id="listings" class="buyer-grid"></div></section>
+<div id="banner" class="buyer-banner" role="alert" hidden></div>
+
+<section data-panel="home" hidden>
+<header class="fth-page-head"><h1>Home</h1><p class="fth-lead">What needs you now.</p></header>
+<div id="home-block" class="buyer-alert" role="status" hidden></div>
+<section id="home-pay-section" class="buyer-home-group" aria-labelledby="home-pay-title" hidden><h2 id="home-pay-title">{% icon "wallet" %}<span>To pay</span><span class="fth-count" id="home-pay-count"></span></h2><ul id="home-pay" class="fth-orders-rows buyer-home-list"></ul></section>
+<section id="home-you-section" class="buyer-home-group" aria-labelledby="home-you-title" hidden><h2 id="home-you-title">{% icon "hand" %}<span>Waiting on you</span><span class="fth-count" id="home-you-count"></span></h2><ul id="home-you" class="fth-orders-rows buyer-home-list"></ul></section>
+<div id="home-clear" class="fth-empty" hidden>{% icon "circle-check" %}<h2>Nothing needs you right now</h2><p>Orders to pay and choices to make show up here.</p><a class="fth-btn is-primary" href="#marketplace">{% icon "store" %}<span>Browse the Marketplace</span></a></div>
+<p id="home-more" class="buyer-home-more" hidden></p>
+</section>
+
+<section data-panel="marketplace" hidden>
+<header class="fth-page-head"><h1>Marketplace</h1><p class="fth-lead">Produce from Farms, at a price you propose.</p></header>
+<details class="fth-how"><summary>How this works</summary><p>Propose an Order at the listed price or your own. The Farmer accepts or declines it and sets the Pickup Date. Nothing is held or paid until then, and you pay once you have the produce. A Preorder is for a Crop still growing: it is ready within its harvest dates.</p></details>
+<div class="buyer-market-tools" role="search">
+<label class="buyer-search"><span class="fth-sr-only">Search the Marketplace</span>{% icon "search" %}<input id="market-search" type="search" placeholder="Search crops or Farms" autocomplete="off"></label>
+<label class="fth-field buyer-filter"><span class="fth-sr-only">Crop</span><select id="market-crop"><option value="">All crops</option></select></label>
+<label class="fth-field buyer-filter"><span class="fth-sr-only">Farm</span><select id="market-farm"><option value="">All Farms</option></select></label>
+<label class="fth-field buyer-filter"><span class="fth-sr-only">In stock or Preorder</span><select id="market-kind"><option value="">Any stock</option><option value="stock">In stock</option><option value="preorder">Preorder</option></select></label>
+</div>
+<p id="market-count" class="buyer-market-count" role="status"></p>
+<div id="listings" class="buyer-market-grid"></div>
+</section>
+
 <section data-panel="orders" class="fth-orders-page" hidden>
 <header class="fth-page-head"><h1>Orders</h1><p class="fth-lead">Your Orders, with what needs you first.</p></header>
 <details class="fth-how"><summary>How this works</summary><p>The Farmer accepts your proposal and sets a Pickup Date. You pay through GCash once you have the produce: when it arrives, or when you collect it at the Farm. Paying confirms you received it; if something is wrong, report a problem instead.</p></details>
-<div id="pending" class="fth-card" role="status" hidden><p>An order proposal has an unknown outcome. Retry it safely before proposing again: the same proposal is never placed twice.</p><button id="retry-order" type="button" class="fth-btn is-primary">Retry pending proposal</button></div>
+<div id="pending" class="fth-card" role="status" hidden><p>We could not tell whether your last proposal went through. Retry it: the same proposal is never placed twice.</p><button id="retry-order" type="button" class="fth-btn is-primary">Retry pending proposal</button></div>
 <div id="orders" class="fth-orders-mount"></div>
-<details class="fth-how fth-earlier" id="earlier" hidden><summary>Earlier reservations</summary><p>Reservations made before proposals. Payment for these is arranged outside Farm to Home.</p><div id="earlier-orders" class="fth-earlier-list"></div></details></section>
-<section data-panel="messages" hidden><header><h1>Messages</h1><p class="muted">Stay connected with farmers and delivery partners.</p></header>{% include "shared/messages.html" with message_api="/api/businesses" %}</section>
-<section data-panel="notifications" hidden><header><h1>Notifications</h1><p class="muted">Order, delivery and account updates.</p></header>{% include "shared/notifications.html" with notification_api="/api/businesses" routes='{"order":"orders/{order_id}","trip":"orders","delivery":"orders/{order_id}","message":"messages"}' %}</section>
-<section data-panel="profile" hidden><h1>Profile</h1><article class="panel"><div class="panel-head"><h2>Information</h2><button id="edit-profile" type="button" class="secondary small">Edit</button></div><dl class="details" id="profile-details"></dl><form id="profile-form" class="stack-form" hidden><label>Username<input name="username" required maxlength="150"></label><label>First name<input name="first_name" required maxlength="255"></label><label>Middle name<input name="middle_name" maxlength="255"></label><label>Last name<input name="last_name" required maxlength="255"></label><div><button class="primary">Save</button><button type="button" class="secondary" id="cancel-profile">Cancel</button></div><p data-result role="status"></p></form></article><button type="button" class="primary signout-inline" id="signout-mobile">Sign out</button></section>
+<details class="fth-how fth-earlier" id="earlier" hidden><summary>Earlier reservations</summary><p>From before Orders were proposed. Their payment is arranged outside Farm to Home.</p><div id="earlier-orders" class="fth-earlier-list"></div></details></section>
+
+<section data-panel="messages" hidden><header class="fth-page-head"><h1>Messages</h1><p class="fth-lead">Talk with Farmers and Movers about your Orders.</p></header>{% include "shared/messages.html" with message_api="/api/businesses" %}</section>
+
+<section data-panel="notifications" hidden><header class="fth-page-head"><h1>Notifications</h1><p class="fth-lead">Updates on your Orders and Account.</p></header>{% include "shared/notifications.html" with notification_api="/api/businesses" routes='{"order":"orders/{order_id}","trip":"orders","delivery":"orders/{order_id}","message":"messages"}' %}</section>
+
+<section data-panel="profile" hidden>
+<header class="fth-page-head"><h1>Profile</h1><p class="fth-lead">Your Account and your standing.</p></header>
+<div id="profile-block" class="buyer-alert" role="status" hidden></div>
+<article class="fth-card"><div class="fth-card-head"><h2>Your details</h2><button id="edit-profile" type="button" class="fth-btn is-quiet">{% icon "pencil" %}<span>Edit</span></button></div>
+<dl class="buyer-details" id="profile-details"></dl>
+<form id="profile-form" class="buyer-form" hidden>
+<label class="fth-field">Username<input name="username" required maxlength="150" autocomplete="username"></label>
+<label class="fth-field">First name<input name="first_name" required maxlength="255" autocomplete="given-name"></label>
+<label class="fth-field">Middle name<input name="middle_name" maxlength="255" autocomplete="additional-name"></label>
+<label class="fth-field">Last name<input name="last_name" required maxlength="255" autocomplete="family-name"></label>
+<p class="fth-hint">To change your phone number or Business, contact Farm to Home.</p>
+<p class="buyer-form-error" data-result role="status"></p>
+<div class="fth-actions"><button class="fth-btn is-primary">Save</button><button type="button" class="fth-btn" id="cancel-profile">Cancel</button></div>
+</form></article>
+<article class="fth-card"><div class="fth-card-head"><h2>Strikes</h2><span id="strike-count" class="fth-badge"></span></div>
+<ul id="strike-list" class="buyer-strikes"></ul>
+<details class="fth-how"><summary>How this works</summary><p>A Strike is recorded when you withdraw an Accepted Order less than 24 hours before its Pickup Date, don't pay within 24 hours of being asked, don't collect a Buyer Pickup, or when Staff cancel an Order and give one. Farmers and Movers see how many Strikes you have before they take on your Orders.</p></details>
+</article>
+<button type="button" class="fth-btn is-quiet buyer-signout-phone" id="signout-mobile">{% icon "log-out" %}<span>Sign out</span></button>
+</section>
 {% endblock %}
 {% block dialogs %}
-<dialog id="order-dialog" class="modal"><form id="order-form" class="stack-form"><h2>Propose an order</h2><p id="order-description"></p><p class="muted">Nothing is held or paid yet. The Farmer accepts or declines; you pay once the produce reaches you.</p>
-<label>Quantity (kg)<input name="quantity_kg" type="number" min="0.01" step="0.01" required></label>
-<label>Your price per kg (₱)<input name="agreed_price_per_kg" type="number" min="0" step="0.01" required></label>
-<fieldset class="choice-list"><legend>How it gets to you</legend><label><input type="radio" name="delivery_choice" value="delivery" checked> <span><strong>Delivered</strong><br><span class="muted" id="delivery-who">A Mover carries it to your business, for a Delivery Fee by road distance.</span></span></label><label><input type="radio" name="delivery_choice" value="buyer_pickup"> <span><strong>Buyer Pickup</strong><br><span class="muted">You collect it at the Farm. No Delivery Fee.</span></span></label></fieldset>
-<p id="order-quote" class="order-quote" role="status">Enter a quantity to see the price.</p>
-<p data-result role="status"></p><div class="modal-actions"><button type="button" class="secondary" id="close-order">Cancel</button><button class="primary">Propose order</button></div></form></dialog>
-<dialog id="report-dialog" class="modal"><form id="report-form" class="stack-form"><h2>Report a problem</h2><p class="muted">Report instead of paying. Your 24 hours to pay stop while Farm to Home Staff talk with you, the Farmer and whoever carried it, then settle what you pay, from the full amount to nothing. You then have a fresh 24 hours to pay that.</p><label>What is wrong?<select name="kind" required><option value="">Choose</option><option value="short">Short: less than ordered</option><option value="damaged">Damaged</option><option value="wrong">Wrong produce</option></select></label><label>Tell us more<textarea name="note" required maxlength="1000" rows="4"></textarea></label><p data-result role="status"></p><div class="modal-actions"><button type="button" class="secondary" data-close>Cancel</button><button class="primary">Send report</button></div></form></dialog>
-<dialog id="unchosen-dialog" class="modal"><form id="unchosen-form" class="stack-form"><h2>No Mover chose this delivery</h2><p class="muted">Choose what happens to this Order.</p><div class="choice-list"><label><input type="radio" name="choice" value="buyer_pickup" required> <span><strong>I'll collect it at the Farm</strong><br><span class="muted">You no longer pay the Delivery Fee. The Farmer marks it collected when you come, and you pay for the produce then.</span></span></label><label><input type="radio" name="choice" value="cancel"> <span><strong>Cancel the Order</strong><br><span class="muted">Free, with no Strike: it isn't your fault. Nothing has been paid, so nothing is owed.</span></span></label></div><p data-result role="status"></p><div class="modal-actions"><button type="button" class="secondary" data-close>Not now</button><button class="primary">Confirm choice</button></div></form></dialog>
+<dialog id="order-dialog" class="fth-dialog buyer-dialog" aria-labelledby="order-title"><form id="order-form" class="buyer-form">
+<h2 class="fth-dialog-title" id="order-title">Propose an order</h2>
+<p id="order-description" class="buyer-dialog-lead"></p>
+<label class="fth-field">Quantity (kg)<input name="quantity_kg" type="number" min="0.01" step="0.01" inputmode="decimal" required><span class="fth-hint" id="order-max"></span></label>
+<label class="fth-field">Your price per kg (₱)<input name="agreed_price_per_kg" type="number" min="0" step="0.01" inputmode="decimal" required><span class="fth-hint">The Farmer accepts or declines your price.</span></label>
+<fieldset class="buyer-choices"><legend>How it gets to you</legend>
+<label class="buyer-choice"><input type="radio" name="delivery_choice" value="delivery" checked><span><strong>Delivered</strong><span class="fth-hint" id="delivery-who">A Mover brings it to your Business, for a Delivery Fee by road distance.</span></span></label>
+<label class="buyer-choice"><input type="radio" name="delivery_choice" value="buyer_pickup"><span><strong>Buyer Pickup</strong><span class="fth-hint">You collect it at the Farm. No Delivery Fee.</span></span></label>
+</fieldset>
+<div id="order-quote" class="buyer-receipt" role="status" aria-live="polite"><p class="buyer-receipt-note">Enter a quantity to see the price.</p></div>
+<p class="buyer-form-error" data-result role="status"></p>
+<div class="fth-dialog-actions"><button type="button" class="fth-btn" id="close-order">Cancel</button><button class="fth-btn is-primary">Propose order</button></div>
+</form></dialog>
+<dialog id="report-dialog" class="fth-dialog buyer-dialog" aria-labelledby="report-title"><form id="report-form" class="buyer-form">
+<h2 class="fth-dialog-title" id="report-title">{% icon "flag" %}<span>Report a problem</span></h2>
+<p class="buyer-dialog-lead">Report instead of paying. Staff then settle what you pay.</p>
+<label class="fth-field">What is wrong?<select name="kind" required><option value="">Choose</option><option value="short">Short: less than ordered</option><option value="damaged">Damaged</option><option value="wrong">Wrong produce</option></select></label>
+<label class="fth-field">Tell us more<textarea name="note" required maxlength="1000" rows="4"></textarea></label>
+<details class="fth-how"><summary>How this works</summary><p>Your 24 hours to pay stop while Farm to Home Staff talk with you, the Farmer and whoever carried it. They settle what you pay, from the full amount to nothing. You then have a fresh 24 hours to pay that.</p></details>
+<p class="buyer-form-error" data-result role="status"></p>
+<div class="fth-dialog-actions"><button type="button" class="fth-btn" data-close>Cancel</button><button class="fth-btn is-danger-solid">Send report</button></div>
+</form></dialog>
+<dialog id="unchosen-dialog" class="fth-dialog buyer-dialog" aria-labelledby="unchosen-title"><form id="unchosen-form" class="buyer-form">
+<h2 class="fth-dialog-title" id="unchosen-title">No Mover chose this delivery</h2>
+<p class="buyer-dialog-lead">Choose what happens to this Order.</p>
+<fieldset class="buyer-choices"><legend class="fth-sr-only">Your choice</legend>
+<label class="buyer-choice"><input type="radio" name="choice" value="buyer_pickup" required><span><strong>I'll collect it at the Farm</strong><span class="fth-hint">No Delivery Fee. The Farmer marks it collected when you come, and you pay for the produce then.</span></span></label>
+<label class="buyer-choice"><input type="radio" name="choice" value="cancel"><span><strong>Cancel the Order</strong><span class="fth-hint">Free, with no Strike: it isn't your fault. Nothing has been paid, so nothing is owed.</span></span></label>
+</fieldset>
+<p class="buyer-form-error" data-result role="status"></p>
+<div class="fth-dialog-actions"><button type="button" class="fth-btn" data-close>Not now</button><button class="fth-btn is-primary">Confirm choice</button></div>
+</form></dialog>
 {% endblock %}
-{% block scripts %}<script src="{% static 'businesses/portal.js' %}"></script><script src="{% static 'shared/orders_v3.js' %}"></script><script src="{% static 'shared/orders_list.js' %}"></script><script src="{% static 'shared/messages.js' %}" defer></script><script src="{% static 'shared/notifications.js' %}" defer></script><script src="{% static 'businesses/dashboard.js' %}" defer></script></body></html>{% endblock %}
+{% block scripts %}<script src="{% static 'businesses/portal.js' %}"></script><script src="{% static 'shared/orders_v3.js' %}"></script><script src="{% static 'shared/orders_list.js' %}"></script><script src="{% static 'shared/messages.js' %}" defer></script><script src="{% static 'shared/notifications.js' %}" defer></script><script src="{% static 'businesses/dashboard.js' %}" defer></script>{% endblock %}

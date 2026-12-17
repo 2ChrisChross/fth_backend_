@@ -1,152 +1,125 @@
-{% load static look %}
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Dashboard | Farm to Home</title>
-    <link rel="stylesheet" href="{% static 'farmers/farmer_portal.css' %}">
-    <link rel="stylesheet" href="{% static 'businesses/buyer.css' %}">
-    <link rel="stylesheet" href="{% static 'shared/look.css' %}">
-    <link rel="stylesheet" href="{% static 'shared/notifications.css' %}">
-    <link rel="stylesheet" href="{% static 'shared/orders_v3.css' %}">
-    <link rel="stylesheet" href="{% url 'farmer_web_map_asset' asset='maplibre-gl.css' %}">
-</head>
-<body class="dash" data-login-url="{% url 'farmer_web_login' %}">
-    {# The shared Messages, Notifications and Payout number pieces use the shared look's icons, format helper and dialogs (ticket 07). #}
-    {% icon_sprite %}
-    <aside class="sidebar">
-        <div class="brand">
-            <span class="brand-mark" aria-hidden="true">
-                <svg viewBox="0 0 32 32" fill="none"><path d="M25 6C15 6 8 10 8 18c0 3 2 5 5 5 8 0 12-7 12-17Z" fill="currentColor"/><path d="M7 26c3-7 7-11 13-14" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>
-            </span>
-            <span>Farm <span class="brand-accent">to</span> Home <small>FARMER PORTAL</small></span>
-        </div>
-        <nav class="nav" aria-label="Main">
-            <a href="#home" data-view="home"><svg viewBox="0 0 24 24"><path d="M3 11 12 3l9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Home</span></a>
-            <a href="#farms" data-view="farms"><svg viewBox="0 0 24 24"><path d="M3 20h18M5 20V9l7-5 7 5v11M9 20v-6h6v6"/></svg><span>Farms</span></a>
-            <a href="#orders" data-view="orders"><svg viewBox="0 0 24 24"><path d="M6 4h12l1 4H5zM5 8h14v11a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1z"/><path d="M9 12h6"/></svg><span>Orders</span></a>
-            <a href="#messages" data-view="messages"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5c-1.3 0-2.6-.3-3.7-.8L4 21l1.5-4A8.5 8.5 0 1 1 21 11.5Z"/><path d="M8 11h8M8 14h5"/></svg><span>Messages <span data-unread></span></span></a>
-            <a href="#notifications" data-view="notifications"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span>Notifications <span data-notification-count></span></span></a>
-            <a href="#profile" data-view="profile"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg><span>Profile</span></a>
-        </nav>
-        <button type="button" class="signout" id="signout">Sign out</button>
-    </aside>
+{% extends "shared/frame.html" %}{% load static look %}
+{% block title %}Farmer{% endblock %}
+{# The Farmer portal on the shared frame (UI refresh ticket 09). The old stylesheets still style the Farms page until ticket 10; ticket 17 removes them. #}
+{% block head %}<link rel="stylesheet" href="{% static 'farmers/farmer_portal.css' %}"><link rel="stylesheet" href="{% static 'businesses/buyer.css' %}"><link rel="stylesheet" href="{% static 'shared/notifications.css' %}"><link rel="stylesheet" href="{% static 'shared/orders_list.css' %}"><link rel="stylesheet" href="{% static 'farmers/farmer_look.css' %}"><link rel="stylesheet" href="{% url 'farmer_web_map_asset' asset='maplibre-gl.css' %}">{% endblock %}
+{% block body_class %} farmer-dashboard{% endblock %}
+{% block body_attrs %} data-login-url="{% url 'farmer_web_login' %}"{% endblock %}
+{% block main_class %} content{% endblock %}
+{% block sidebar_foot %}<button type="button" class="fth-btn is-block" id="signout">{% icon "log-out" %}<span>Sign out</span></button>{% endblock %}
+{% block content %}
+<div id="banner" class="farmer-banner" role="alert" hidden></div>
 
-    <main class="content">
-        <p class="banner" id="banner" role="alert" hidden></p>
+<section id="view-home" data-panel="home" hidden>
+    <header class="fth-page-head">
+        <h1>Hello, <span id="greeting-name">Farmer</span> <span class="fth-badge tone-done" id="verified-tick" hidden>{% icon "badge-check" %}Verified</span></h1>
+        <p class="fth-lead">What needs you now.</p>
+    </header>
+    <div class="farmer-home">
+        <article class="fth-card">
+            <div class="fth-card-head"><h2>{% icon "inbox" %}Proposals to accept</h2><a class="fth-btn is-quiet" href="#orders">All orders</a></div>
+            <ul class="farmer-home-list" id="home-proposals" aria-label="Proposals to accept"></ul>
+        </article>
+        <article class="fth-card">
+            <div class="fth-card-head"><h2>{% icon "truck" %}Orders to hand over</h2></div>
+            <ul class="farmer-home-list" id="home-handover" aria-label="Orders to hand over"></ul>
+        </article>
+        <article class="fth-card">
+            <div class="fth-card-head"><h2>{% icon "wallet" %}Your Payouts</h2><a class="fth-btn is-quiet" href="#profile">Payout number</a></div>
+            <p class="fth-lead">Sent to your GCash Payout number once the Buyer pays.</p>
+            <div class="farmer-home-money" id="home-money"></div>
+            <details class="fth-how"><summary>Recent Payouts</summary><ul class="farmer-home-list" id="home-payouts" aria-label="Recent Payouts"></ul></details>
+        </article>
+    </div>
+</section>
 
-        <section id="view-home" data-panel="home" hidden>
-            <header class="greeting">
-                <div>
-                    <p class="muted">Welcome back,</p>
-                    <h1><span id="greeting-name">Farmer</span> <span class="tick" id="verified-tick" hidden title="Verified farmer">&#10003;</span></h1>
-                </div>
-            </header>
-            <div class="stat-grid">
-                <article class="stat"><h2>Earnings</h2><p class="stat-value" id="stat-earnings">&mdash;</p><p class="muted">Paid out to your GCash so far.</p></article>
-                <article class="stat"><h2>Active sales</h2><p class="stat-value" id="stat-active">&mdash;</p><p class="muted" id="stat-active-note">Orders in progress.</p></article>
-            </div>
-            <article class="panel" id="payouts-panel">
-                <div class="panel-head"><h2>Payouts</h2><a href="#profile" class="secondary small">Payout number</a></div>
-                <p class="muted">When a Buyer pays (once they have the produce), the Order completes and your share of the produce is sent to your GCash Payout number. For Orders you deliver yourself, the Delivery Fee is sent too.</p>
-                <div class="money-grid" id="payout-totals"></div>
-                <div id="payout-list"></div>
-            </article>
-            <article class="panel">
-                <h2>My crops</h2>
-                <ul class="list" id="crop-list"></ul>
-                <p class="empty" id="crop-empty" hidden>No crops yet. Add one from the Farms page.</p>
-            </article>
-        </section>
+<section id="view-farms" data-panel="farms" hidden>
+    <header class="page-head">
+        <div><h1>My farms</h1><p class="muted" id="farm-unit-note"></p></div>
+        <button type="button" class="primary small" id="add-farm">+ Add farm</button>
+    </header>
+    <div class="farm-stack" id="farm-list"></div>
+    <p class="empty" id="farm-empty" hidden>No farms found on your account.</p>
+</section>
 
-        <section id="view-farms" data-panel="farms" hidden>
-            <header class="page-head">
-                <div><h1>My farms</h1><p class="muted" id="farm-unit-note"></p></div>
-                <button type="button" class="primary small" id="add-farm">+ Add farm</button>
-            </header>
-            <div class="farm-stack" id="farm-list"></div>
-            <p class="empty" id="farm-empty" hidden>No farms found on your account.</p>
-        </section>
+<section id="view-orders" data-panel="orders" class="fth-orders-page" hidden>
+    <header class="fth-page-head"><h1>Orders</h1><p class="fth-lead">Buyers' proposals and your Orders, with what needs you first.</p></header>
+    <details class="fth-how"><summary>How this works</summary><p>A Buyer proposes an Order at the price they offer. Accept it with a Pickup Date, or decline it. The Buyer pays once they have the produce, and your Payout follows their Payment. For an Order you deliver yourself, mark it picked up when you set off, and arrived with a photo at the business.</p></details>
+    <div id="farmer-orders" class="fth-orders-mount"></div>
+</section>
 
-        <section id="view-orders" data-panel="orders" hidden>
-            <header><h1>Orders</h1><p class="muted">Buyers propose orders at a price they offer. Accept with a Pickup Date or decline; the Buyer pays once they have the produce, and your Payout follows their Payment. For orders you deliver, mark them picked up when you set off and arrived with a photo at the business.</p></header>
-            <div class="order-filters" id="order-filters" role="group" aria-label="Show orders"><button type="button" data-filter="todo" class="active">Needs you</button><button type="button" data-filter="active">In progress</button><button type="button" data-filter="completed">Completed</button><button type="button" data-filter="ended">Ended</button><button type="button" data-filter="all">All</button></div>
-            <div id="farmer-orders" class="order-list"></div>
-        </section>
+<section id="view-notifications" data-panel="notifications" hidden>
+    <header class="fth-page-head"><h1>Notifications</h1><p class="fth-lead">Orders, deliveries, messages and account updates.</p></header>
+    {% include "shared/notifications.html" with notification_api="/api/farmers" routes='{"message":"messages","order":"orders/{order_id}","delivery":"orders/{order_id}","trip":"orders","payout_number":"profile","payout":"home"}' %}
+</section>
 
-        <section id="view-notifications" data-panel="notifications" hidden>
-            <header><h1>Notifications</h1><p class="muted">Orders, deliveries, messages and account updates.</p></header>
-            {% include "shared/notifications.html" with notification_api="/api/farmers" routes='{"message":"messages","order":"orders","delivery":"orders","trip":"home","payout_number":"profile","payout":"home"}' %}
-        </section>
+<section id="view-messages" data-panel="messages" hidden>
+    <header class="fth-page-head"><h1>Messages</h1><p class="fth-lead">Talk with your Buyers and Movers. Start from an Order to say which one.</p></header>
+    {% if enable_mock_buyers %}
+    <details class="panel message-tools" id="mock-buyers">
+        <summary>Manage mock buyers</summary>
+        <p class="muted">Private test accounts. Replies are simulated while this dashboard stays open.</p>
+        <form id="mock-buyer-form" class="stack-form">
+            <label>Mock buyer name<input name="name" maxlength="100" required></label>
+            <button class="primary small" type="submit">Create mock buyer</button>
+        </form>
+        <p id="mock-buyer-status" role="status"></p>
+        <div id="mock-buyer-list"></div>
+    </details>
+    {% endif %}
+    {% include "shared/messages.html" with message_api="/api/farmers" %}
+</section>
 
-        <section id="view-messages" data-panel="messages" hidden>
-            <header><h1>Messages</h1><p class="muted">Stay connected with your buyers and delivery partners.</p></header>
-            {% if enable_mock_buyers %}
-            <details class="panel message-tools" id="mock-buyers">
-                <summary>Manage mock buyers</summary>
-                <p class="muted">Private test accounts. Replies are simulated while this dashboard stays open.</p>
-                <form id="mock-buyer-form" class="stack-form">
-                    <label>Mock buyer name<input name="name" maxlength="100" required></label>
-                    <button class="primary small" type="submit">Create mock buyer</button>
-                </form>
-                <p id="mock-buyer-status" role="status"></p>
-                <div id="mock-buyer-list"></div>
-            </details>
-            {% endif %}
-            <details class="panel message-tools"><summary>Start a conversation from an order</summary><div id="message-contacts"></div></details>
-            {% include "shared/messages.html" with message_api="/api/farmers" %}
-        </section>
-        <section id="view-profile" data-panel="profile" hidden>
-            <header><h1>Profile</h1></header>
-            <article class="panel" data-editable>
-                <div class="panel-head"><h2>Personal information</h2><button type="button" class="secondary small" data-edit>Edit</button></div>
-                <dl class="details" id="profile-details" data-view-mode></dl>
-                <form class="stack-form" id="personal-form" data-edit-mode hidden novalidate>
-                    <label>First name<input name="first_name" type="text" maxlength="255" required autocomplete="given-name"></label>
-                    <label>Middle name <em>Optional</em><input name="middle_name" type="text" maxlength="255" autocomplete="additional-name"></label>
-                    <label>Last name<input name="last_name" type="text" maxlength="255" required autocomplete="family-name"></label>
-                    <label>Username<input name="username" type="text" maxlength="150" required pattern="[A-Za-z0-9_.\-]+" title="Letters, numbers, dots, dashes and underscores only" autocomplete="username"></label>
-                    <div class="modal-actions"><button type="button" class="secondary" data-cancel>Cancel</button><button class="primary" type="submit">Save</button></div>
-                    <p class="form-result" data-result role="status"></p>
-                </form>
-            </article>
+<section id="view-profile" data-panel="profile" hidden>
+    <header class="fth-page-head"><h1>Profile</h1></header>
+    <article class="fth-card" data-editable>
+        <div class="fth-card-head"><h2>Personal information</h2><button type="button" class="fth-btn is-quiet" data-edit>{% icon "pencil" %}Edit</button></div>
+        <dl class="farmer-details" id="profile-details" data-view-mode></dl>
+        <form class="farmer-form" id="personal-form" data-edit-mode hidden novalidate>
+            <label class="fth-field">First name<input name="first_name" type="text" maxlength="255" required autocomplete="given-name"></label>
+            <label class="fth-field">Middle name <span class="fth-hint">Optional</span><input name="middle_name" type="text" maxlength="255" autocomplete="additional-name"></label>
+            <label class="fth-field">Last name<input name="last_name" type="text" maxlength="255" required autocomplete="family-name"></label>
+            <label class="fth-field">Username<input name="username" type="text" maxlength="150" required pattern="[A-Za-z0-9_.\-]+" title="Letters, numbers, dots, dashes and underscores only" autocomplete="username"></label>
+            <div class="fth-actions"><button class="fth-btn is-primary" type="submit">Save</button><button type="button" class="fth-btn" data-cancel>Cancel</button></div>
+            <p class="form-result" data-result role="status"></p>
+        </form>
+    </article>
 
-            <article class="panel" data-editable>
-                <div class="panel-head"><h2>Phone number</h2><button type="button" class="secondary small" data-edit>Edit</button></div>
-                <p class="muted" data-view-mode>Changing your phone number signs you out. Staff will verify the new number and mail you a new code before you can sign in again.</p>
-                <form class="stack-form" id="phone-form" data-edit-mode hidden novalidate>
-                    <label>New phone number<input name="phone_number" type="tel" maxlength="25" required placeholder="+63" autocomplete="tel"></label>
-                    <label>Current password
-                        <span class="password-field"><input name="current_password" type="password" maxlength="128" required autocomplete="current-password"><button type="button" class="toggle-password" data-toggle-password aria-pressed="false">Show</button></span>
-                    </label>
-                    <div class="modal-actions"><button type="button" class="secondary" data-cancel>Cancel</button><button class="primary" type="submit">Save</button></div>
-                    <p class="form-result" data-result role="status"></p>
-                </form>
-            </article>
+    <article class="fth-card" data-editable>
+        <div class="fth-card-head"><h2>Phone number</h2><button type="button" class="fth-btn is-quiet" data-edit>{% icon "pencil" %}Change</button></div>
+        <div data-view-mode><p class="farmer-phone">{% icon "phone" %}<span id="profile-phone">Loading…</span></p></div>
+        <form class="farmer-form" id="phone-form" data-edit-mode hidden novalidate>
+            <p class="fth-hint">Changing it signs you out. Staff check the new number and send you a new Verification Code before you can sign in again.</p>
+            <label class="fth-field">New phone number<input name="phone_number" type="tel" maxlength="25" required placeholder="0917 123 4567" autocomplete="tel"></label>
+            <label class="fth-field">Current password
+                <span class="password-field"><input name="current_password" type="password" maxlength="128" required autocomplete="current-password"><button type="button" class="fth-btn toggle-password" data-toggle-password aria-pressed="false">Show</button></span>
+            </label>
+            <div class="fth-actions"><button class="fth-btn is-primary" type="submit">Save</button><button type="button" class="fth-btn" data-cancel>Cancel</button></div>
+            <p class="form-result" data-result role="status"></p>
+        </form>
+    </article>
 
-            <article class="panel" data-editable>
-                <div class="panel-head"><h2>Password</h2><button type="button" class="secondary small" data-edit>Edit</button></div>
-                <p class="muted" data-view-mode>&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;</p>
-                <form class="stack-form" id="password-form" data-edit-mode hidden novalidate>
-                    <label>Current password
-                        <span class="password-field"><input name="current_password" type="password" maxlength="128" required autocomplete="current-password"><button type="button" class="toggle-password" data-toggle-password aria-pressed="false">Show</button></span>
-                    </label>
-                    <label>New password
-                        <span class="password-field"><input name="new_password" type="password" maxlength="128" required autocomplete="new-password"><button type="button" class="toggle-password" data-toggle-password aria-pressed="false">Show</button></span>
-                    </label>
-                    <label>Confirm new password
-                        <span class="password-field"><input name="confirm_password" type="password" maxlength="128" required autocomplete="new-password"><button type="button" class="toggle-password" data-toggle-password aria-pressed="false">Show</button></span>
-                    </label>
-                    <div class="modal-actions"><button type="button" class="secondary" data-cancel>Cancel</button><button class="primary" type="submit">Save</button></div>
-                    <p class="form-result" data-result role="status"></p>
-                </form>
-            </article>
-            {% include "shared/payout_number.html" with payout_api="/api/farmers" %}
-            <button type="button" class="primary signout-inline" id="signout-profile">Sign out</button>
-        </section>
-    </main>
-
+    <article class="fth-card" data-editable>
+        <div class="fth-card-head"><h2>Password</h2><button type="button" class="fth-btn is-quiet" data-edit>{% icon "pencil" %}Change</button></div>
+        <p class="fth-lead" data-view-mode>Use at least 8 characters.</p>
+        <form class="farmer-form" id="password-form" data-edit-mode hidden novalidate>
+            <label class="fth-field">Current password
+                <span class="password-field"><input name="current_password" type="password" maxlength="128" required autocomplete="current-password"><button type="button" class="fth-btn toggle-password" data-toggle-password aria-pressed="false">Show</button></span>
+            </label>
+            <label class="fth-field">New password
+                <span class="password-field"><input name="new_password" type="password" maxlength="128" required autocomplete="new-password"><button type="button" class="fth-btn toggle-password" data-toggle-password aria-pressed="false">Show</button></span>
+            </label>
+            <label class="fth-field">Confirm new password
+                <span class="password-field"><input name="confirm_password" type="password" maxlength="128" required autocomplete="new-password"><button type="button" class="fth-btn toggle-password" data-toggle-password aria-pressed="false">Show</button></span>
+            </label>
+            <div class="fth-actions"><button class="fth-btn is-primary" type="submit">Save</button><button type="button" class="fth-btn" data-cancel>Cancel</button></div>
+            <p class="form-result" data-result role="status"></p>
+        </form>
+    </article>
+    {% include "shared/payout_number.html" with payout_api="/api/farmers" %}
+    <button type="button" class="fth-btn is-block signout-inline" id="signout-profile">{% icon "log-out" %}<span>Sign out</span></button>
+</section>
+{% endblock %}
+{% block dialogs %}
     <input type="file" id="photo-input" accept="image/jpeg,image/png,image/webp" hidden>
 
     <dialog id="farm-dialog" class="modal wide" data-region3-root
@@ -285,50 +258,44 @@
         </form>
     </dialog>
 
-    <dialog id="accept-dialog" class="modal">
-        <form class="stack-form" id="accept-form" method="dialog" novalidate>
-            <h2>Accept order</h2>
-            <p id="accept-summary"></p>
-            <label>Pickup Date<input name="pickup_date" type="date" required></label>
-            <p class="muted" id="accept-hint"></p>
-            <div class="modal-actions"><button type="button" class="secondary" data-close>Cancel</button><button type="submit" class="primary">Accept</button></div>
-            <p class="form-result" data-result role="status"></p>
+    <dialog id="accept-dialog" class="fth-dialog" aria-labelledby="accept-title">
+        <form id="accept-form" method="dialog" novalidate>
+            <h2 class="fth-dialog-title" id="accept-title">{% icon "inbox" %}Accept this Order</h2>
+            <div class="fth-dialog-body">
+                <p id="accept-summary"></p>
+                <label class="fth-field">Pickup Date<input name="pickup_date" type="date" required aria-describedby="accept-hint"><span class="fth-hint" id="accept-hint"></span></label>
+                <p class="fth-error" data-result role="status"></p>
+            </div>
+            <div class="fth-dialog-actions"><button type="button" class="fth-btn" data-close>Cancel</button><button type="submit" class="fth-btn is-primary">Accept</button></div>
         </form>
     </dialog>
 
-    <dialog id="decline-dialog" class="modal">
-        <form class="stack-form" id="decline-form" method="dialog" novalidate>
-            <h2>Decline order</h2>
-            <p id="decline-summary"></p>
-            <label>Reason <em>Optional, shown to the Buyer</em><input name="reason" type="text" maxlength="255"></label>
-            <div class="modal-actions"><button type="button" class="secondary" data-close>Cancel</button><button type="submit" class="primary">Decline</button></div>
-            <p class="form-result" data-result role="status"></p>
+    <dialog id="decline-dialog" class="fth-dialog is-danger" role="alertdialog" aria-labelledby="decline-title" aria-describedby="decline-summary">
+        <form id="decline-form" method="dialog" novalidate>
+            <h2 class="fth-dialog-title" id="decline-title">{% icon "circle-x" %}Decline this Order?</h2>
+            <div class="fth-dialog-body">
+                <p id="decline-summary"></p>
+                <p>The Order ends and the Buyer is told. It can't be undone.</p>
+                <label class="fth-field">Reason <span class="fth-hint">Optional, shown to the Buyer</span><input name="reason" type="text" maxlength="255"></label>
+                <p class="fth-error" data-result role="status"></p>
+            </div>
+            <div class="fth-dialog-actions"><button type="button" class="fth-btn" data-close>Keep it</button><button type="submit" class="fth-btn is-danger-solid">Decline</button></div>
         </form>
     </dialog>
-
-    <nav class="bottombar" aria-label="Main">
-        <a href="#home" data-view="home"><svg viewBox="0 0 24 24"><path d="M3 11 12 3l9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Home</span></a>
-        <a href="#farms" data-view="farms"><svg viewBox="0 0 24 24"><path d="M3 20h18M5 20V9l7-5 7 5v11M9 20v-6h6v6"/></svg><span>Farms</span></a>
-        <a href="#orders" data-view="orders"><svg viewBox="0 0 24 24"><path d="M6 4h12l1 4H5zM5 8h14v11a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1z"/><path d="M9 12h6"/></svg><span>Orders</span></a>
-        <a href="#messages" data-view="messages"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5c-1.3 0-2.6-.3-3.7-.8L4 21l1.5-4A8.5 8.5 0 1 1 21 11.5Z"/><path d="M8 11h8M8 14h5"/></svg><span>Messages <span data-unread></span></span></a>
-        <a href="#notifications" data-view="notifications"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span>Alerts <span data-notification-count></span></span></a>
-        <a href="#profile" data-view="profile"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg><span>Profile</span></a>
-    </nav>
-    <script src="{% url 'farmer_web_map_asset' asset='maplibre-gl.js' %}" defer></script>
-    <script src="{% static 'dashboard/region3_picker.js' %}" defer></script>
-    <script src="{% static 'farmers/portal.js' %}"></script>
-    <script src="{% static 'shared/format.js' %}"></script>
-    <script src="{% static 'shared/look.js' %}"></script>
-    <script src="{% static 'shared/messages.js' %}" defer></script>
-    <script src="{% static 'shared/notifications.js' %}" defer></script>
-    {% if enable_mock_buyers %}<script src="{% static 'farmers/mock_buyers.js' %}" defer></script>{% endif %}
-    <script src="{% static 'shared/payout_number.js' %}" defer></script>
-    {# The shared Order wording formats dates and money with format.js (ticket 06). #}
-    <script src="{% static 'shared/format.js' %}" defer></script>
-    <script src="{% static 'shared/orders_v3.js' %}" defer></script>
-    <script src="{% static 'farmers/listing_sale.js' %}" defer></script>
-    <script src="{% static 'farmers/dashboard_web.js' %}" defer></script>
-    <script src="{% static 'farmers/order_wording.js' %}" defer></script>
-    <script src="{% static 'farmers/orders_web.js' %}" defer></script>
-</body>
-</html>
+{% endblock %}
+{% block scripts %}
+<script src="{% url 'farmer_web_map_asset' asset='maplibre-gl.js' %}" defer></script>
+<script src="{% static 'dashboard/region3_picker.js' %}" defer></script>
+<script src="{% static 'farmers/portal.js' %}"></script>
+<script src="{% static 'shared/messages.js' %}" defer></script>
+<script src="{% static 'shared/notifications.js' %}" defer></script>
+{% if enable_mock_buyers %}<script src="{% static 'farmers/mock_buyers.js' %}" defer></script>{% endif %}
+<script src="{% static 'shared/payout_number.js' %}" defer></script>
+<script src="{% static 'shared/orders_v3.js' %}" defer></script>
+<script src="{% static 'shared/orders_list.js' %}" defer></script>
+<script src="{% static 'farmers/listing_sale.js' %}" defer></script>
+<script src="{% static 'farmers/profile_view.js' %}" defer></script>
+<script src="{% static 'farmers/dashboard_web.js' %}" defer></script>
+<script src="{% static 'farmers/order_wording.js' %}" defer></script>
+<script src="{% static 'farmers/orders_web.js' %}" defer></script>
+{% endblock %}

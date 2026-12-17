@@ -1,32 +1,79 @@
 {% extends "dashboard/base.html" %}
+{% load static look staff_look %}
 {% block title %}Rate Card | Staff{% endblock %}
-{% block page_title %}Delivery Fee Rate Card{% endblock %}
+{% block page_title %}Rate Card{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'dashboard/orders_money.css' %}">{% endblock %}
 {% block page %}
-<p>An Order uses the smallest band its weight fits in. Delivery Fee = base fee + per-km rate × road distance (OpenStreetMap via OpenRouteService). Orders heavier than the largest band can only be collected by the Buyer.</p>
-<p>Changes apply to new quotes and to Orders not yet accepted by the Farmer; accepted Orders keep their fee. Every change is recorded in the audit log. Starting rates and their sources: <code>docs/adr/0004-delivery-fees-from-a-staff-rate-card.md</code>.</p>
-<form method="post">
-    {% csrf_token %}
-    <table>
-        <thead><tr><th>Up to (kg)</th><th>Base fee (₱)</th><th>Per km (₱)</th><th>Delete</th></tr></thead>
-        <tbody>
-        {% for band in bands %}
-            <tr>
-                <td><input name="band_{{ band.pk }}_max_weight_kg" type="number" min="0.01" step="0.01" value="{{ band.max_weight_kg }}" required aria-label="Maximum weight"></td>
-                <td><input name="band_{{ band.pk }}_base_fee" type="number" min="0" step="0.01" value="{{ band.base_fee }}" required aria-label="Base fee"></td>
-                <td><input name="band_{{ band.pk }}_per_km_rate" type="number" min="0" step="0.01" value="{{ band.per_km_rate }}" required aria-label="Per-km rate"></td>
-                <td><input name="delete_{{ band.pk }}" type="checkbox" aria-label="Delete this band"></td>
-            </tr>
-        {% empty %}
-            <tr><td colspan="4">No bands yet: no Delivery Fee can be quoted until one is added.</td></tr>
-        {% endfor %}
-            <tr>
-                <td><input name="new_max_weight_kg" type="number" min="0.01" step="0.01" placeholder="New band" aria-label="New band maximum weight"></td>
-                <td><input name="new_base_fee" type="number" min="0" step="0.01" aria-label="New band base fee"></td>
-                <td><input name="new_per_km_rate" type="number" min="0" step="0.01" aria-label="New band per-km rate"></td>
-                <td></td>
-            </tr>
-        </tbody>
-    </table>
-    <button type="submit">Save Rate Card</button>
-</form>
+<p class="fth-lead staff-lead">Delivery Fee = base fee + per-km rate × road distance, in the smallest band the Order's weight fits.</p>
+<details class="fth-how">
+    <summary>How this works</summary>
+    <div class="staff-how">
+        <p>Each band covers Orders up to its weight. The road distance runs from the Farm to the Buyer's Business. An Order heavier than the largest band can only be a Buyer Pickup.</p>
+        <p>A change applies to new quotes and to Orders the Farmer hasn't accepted yet; accepted Orders keep their Delivery Fee. Every change is recorded in the audit log.</p>
+    </div>
+</details>
+{% if last_change %}<p class="staff-ref">Last changed {{ last_change.created_at|when }}{% if last_change.staff_user %} by {{ last_change.staff_user.get_username }}{% endif %}.</p>{% endif %}
+
+{% if rows %}
+<table class="staff-rate-card">
+    <thead><tr><th>Order weight</th><th>Base fee</th><th>Per km</th><th>A {{ example_km|floatformat:0 }} km Order</th><th><span class="fth-sr-only">Change</span></th></tr></thead>
+    <tbody>
+    {% for row in rows %}
+        <tr{% if row.editing %} class="is-editing"{% endif %}>
+            <td data-label="Order weight"><strong>{% if row.lower is None %}Up to {{ row.band.max_weight_kg|kg }}{% else %}Over {{ row.lower|kg }}, up to {{ row.band.max_weight_kg|kg }}{% endif %}</strong></td>
+            <td>{{ row.band.base_fee|peso }}</td>
+            <td>{{ row.band.per_km_rate|peso }}</td>
+            <td>{{ row.example_fee|peso }}</td>
+            <td data-label="">
+                <div class="staff-row-actions">
+                    <a class="fth-btn" href="?edit={{ row.band.pk }}#edit">{% icon "pencil" %}Edit</a>
+                    <form method="post">{% csrf_token %}
+                        {% for other in row.others %}<input type="hidden" name="band_{{ other.pk }}_max_weight_kg" value="{{ other.max_weight_kg }}"><input type="hidden" name="band_{{ other.pk }}_base_fee" value="{{ other.base_fee }}"><input type="hidden" name="band_{{ other.pk }}_per_km_rate" value="{{ other.per_km_rate }}">{% endfor %}
+                        <input type="hidden" name="delete_{{ row.band.pk }}" value="on">
+                        <button type="submit" class="fth-btn is-danger" data-confirm="Delete the band {% if row.lower is None %}up to {{ row.band.max_weight_kg|kg }}{% else %}over {{ row.lower|kg }}, up to {{ row.band.max_weight_kg|kg }}{% endif %}?" data-confirm-message="{% if forloop.last %}Orders over {{ row.lower|default:0|kg }} can then only be a Buyer Pickup.{% else %}Orders in it then use the next band up.{% endif %} New quotes and Orders not yet accepted use the new Rate Card." data-confirm-label="Delete band">{% icon "trash-2" %}Delete</button>
+                    </form>
+                </div>
+            </td>
+        </tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<div class="fth-empty">{% icon "scale" %}<h2>No bands yet</h2><p>No Delivery Fee can be quoted until you add one.</p></div>
+{% endif %}
+
+{% if editing %}
+<section id="edit" class="fth-card staff-action" aria-labelledby="edit-title">
+    <h2 id="edit-title">Edit the band up to {{ editing.band.max_weight_kg|kg }}</h2>
+    <form method="post" class="staff-action-form" data-rate-band data-example-km="{{ example_km }}">{% csrf_token %}
+        {% for other in editing.others %}<input type="hidden" name="band_{{ other.pk }}_max_weight_kg" value="{{ other.max_weight_kg }}"><input type="hidden" name="band_{{ other.pk }}_base_fee" value="{{ other.base_fee }}"><input type="hidden" name="band_{{ other.pk }}_per_km_rate" value="{{ other.per_km_rate }}">{% endfor %}
+        <div class="staff-fields">
+            <label class="fth-field">Up to (kg)<input name="band_{{ editing.band.pk }}_max_weight_kg" type="number" min="0.01" step="0.01" value="{{ editing.band.max_weight_kg }}" inputmode="decimal" required data-weight></label>
+            <label class="fth-field">Base fee (₱)<input name="band_{{ editing.band.pk }}_base_fee" type="number" min="0" step="0.01" value="{{ editing.band.base_fee }}" inputmode="decimal" required data-base></label>
+            <label class="fth-field">Per km (₱)<input name="band_{{ editing.band.pk }}_per_km_rate" type="number" min="0" step="0.01" value="{{ editing.band.per_km_rate }}" inputmode="decimal" required data-per-km></label>
+        </div>
+        <p class="staff-action-note" data-example>A {{ example_km|floatformat:0 }} km Order costs {{ editing.example_fee|peso }}.</p>
+        <div class="fth-actions">
+            <button type="submit" class="fth-btn is-primary" data-confirm="Save the band up to {{ editing.band.max_weight_kg|kg }}?" data-confirm-message="A {{ example_km|floatformat:0 }} km Order would cost {{ editing.example_fee|peso }}. New quotes and Orders not yet accepted use it." data-confirm-tone="primary" data-confirm-label="Save band">Save band</button>
+            <a class="fth-btn is-quiet" href="{% url 'dashboard_rate_card' %}">Cancel</a>
+        </div>
+    </form>
+</section>
+{% endif %}
+
+<section class="fth-card staff-action" aria-labelledby="add-title">
+    <h2 id="add-title">Add a band</h2>
+    <form method="post" class="staff-action-form" data-rate-band data-new data-example-km="{{ example_km }}">{% csrf_token %}
+        {% for band in bands %}<input type="hidden" name="band_{{ band.pk }}_max_weight_kg" value="{{ band.max_weight_kg }}"><input type="hidden" name="band_{{ band.pk }}_base_fee" value="{{ band.base_fee }}"><input type="hidden" name="band_{{ band.pk }}_per_km_rate" value="{{ band.per_km_rate }}">{% endfor %}
+        <div class="staff-fields">
+            <label class="fth-field">Up to (kg)<input name="new_max_weight_kg" type="number" min="0.01" step="0.01" inputmode="decimal" required data-weight></label>
+            <label class="fth-field">Base fee (₱)<input name="new_base_fee" type="number" min="0" step="0.01" inputmode="decimal" required data-base></label>
+            <label class="fth-field">Per km (₱)<input name="new_per_km_rate" type="number" min="0" step="0.01" inputmode="decimal" required data-per-km></label>
+        </div>
+        <p class="staff-action-note" data-example>Fill in the band to see what a {{ example_km|floatformat:0 }} km Order would cost.</p>
+        <div class="fth-actions"><button type="submit" class="fth-btn is-primary" data-confirm="Add a band?" data-confirm-message="New quotes and Orders not yet accepted use it." data-confirm-tone="primary" data-confirm-label="Add band">{% icon "plus" %}Add band</button></div>
+    </form>
+</section>
 {% endblock %}
+{% block page_scripts %}<script src="{% static 'dashboard/when.js' %}"></script>
+<script src="{% static 'dashboard/rate_card.js' %}"></script>{% endblock %}

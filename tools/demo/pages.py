@@ -36,7 +36,7 @@ PORTALS = {
     "buyer": _portal(
         "businesses",
         "demo_buyer",
-        ["marketplace", "orders", "messages", "notifications", "profile"],
+        ["home", "marketplace", "orders", "messages", "notifications", "profile"],
     ),
     "farmer": _portal(
         "farmers",

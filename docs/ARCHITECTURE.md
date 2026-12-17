@@ -149,6 +149,7 @@ presigned URL. Django then verifies the object and copies it to a permanent key
 | `ENABLE_LOCAL_SIMULATOR` | settings | `true` enables the loopback-only simulator |
 | `ENABLE_LIVE_SIMULATOR` | settings | `true` enables the simulator on a deployed server |
 | `ENABLE_MOCK_BUYERS` | settings | `true` enables the farmer mock-buyer feature |
+| `CONTACT_PHONE`, `CONTACT_EMAIL` | settings, [shared/account_pages.py](../shared/account_pages.py) | How people reach Farm to Home, shown as tap-to-call and mail links under "Trouble signing in?" on the Farmer, Buyer and Mover sign-in pages. Both default to empty; then the page only says to get in touch. **Set them in production.** |
 | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME`, `R2_ENDPOINT_URL` | [farmers/r2.py](../farmers/r2.py) | If any is missing, R2 features return 503 |
 | `EMAIL_HOST` | settings | Turns on SMTP for the `default` mailer. Without it email is printed to the console and `check --deploy` reports mail.E001. |
 | `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS`, `EMAIL_TIMEOUT` | settings | SMTP options; defaults 587, empty, empty, on, 10 s |
@@ -318,6 +319,7 @@ Root URLconf ([fth_backend/urls.py](../fth_backend/urls.py)), in order:
 
 `register/` (V1), `v2/register/upload-urls/`, `v2/register/`, `v2/reapply/`,
 `verify-code/`, `code-requests/`, `login/`, `token/refresh/`, `logout/`, `me/`,
+`strikes/` (own Strikes and Unpaid blocks; `businesses/standing.py`),
 `listings/`, `delivery-companies/`, `orders/` (GET/POST V1), `v2/orders/`
 (idempotent POST), `orders/<id>/cancel/`, `v3/listings/`,
 `v3/listings/<id>/quote/`, `v3/orders/` (GET/POST), `v3/orders/<id>/`,
@@ -1482,25 +1484,126 @@ Staff navy.
   is sent. Never `window.confirm()`.
 - **Sign-in** (`dashboard/login.html`) is a standalone page on `look.css`
   and `staff.css`.
-- Tickets 14 (Orders and Money) and 15 (Accounts and Reports) rewrite the
-  pages' content; their own old `<style>` blocks still apply until then.
+- Ticket 15 (Accounts and Reports) rewrites those pages' content; their own
+  old `<style>` blocks still apply until then. Ticket 14 rewrote the Orders
+  and Money pages (below).
+
+### Orders and Money pages (UI refresh ticket 14)
+
+Orders, All Orders, one Order, Payouts, Payout numbers and the Rate Card
+share these pieces:
+
+- **Help:** one line under the title (`p.fth-lead.staff-lead`) and under
+  each section (`p.staff-section-lead`), the rules in a closed
+  `details.fth-how`. An empty section is one line (`p.staff-none`), not an
+  empty table.
+- **People** ([dashboard/people.py](../dashboard/people.py)):
+  `people(request.user, accounts)` gives `{user_id: Person(name, username,
+  url, phone)}` in three queries. Templates draw one with
+  `{% load staff_look %}{% person people user %}` (`label=` to show a
+  Mover's name for its Mover Manager's link). The link is the Account's
+  page: `farmers:detail` for a Farmer, otherwise the Account's latest Code
+  Request, or, with none, the Buyers or Movers list searched for their last
+  name; none when the viewer's permissions don't open it.
+- **Formats** ([dashboard/templatetags/staff_look.py](../dashboard/templatetags/staff_look.py)):
+  `|peso` ("₱16,000.00"), `|kg` ("20 kg"), `|when` (a `<time>` reading
+  "Dec 18, 2026, 8:43 PM" in Philippine time, or "Dec 18, 2026" for a
+  date). `when.js` rewrites each with `fthFormat` ("Today, 8:43 PM"), so the
+  relative words still come from the one format helper.
+- **Actions** sit on the Order's page, each in a card that says what it does
+  before its button. The destructive ones (Close as Unpaid, Record Mover
+  no-show, Cancel Order) are grouped under "Close or cancel this Order",
+  red, and confirmed. The Orders page links each queue row to its Order;
+  only **Mark sorted out** stays in its row. The Orders handler still
+  accepts every action, so nothing changed on the server.
+- **Confirmations:** Retry names the amount and the Payout number it goes
+  to; Approve on a Payout number change names the Account and the phone to
+  call; each Rate Card change (Edit, Delete, Add) is its own form, sending
+  the other bands unchanged, and Edit and Add show what a 10 km Order would
+  cost (`rate_card.js`).
+- Page styles: [dashboard/static/dashboard/orders_money.css](../dashboard/static/dashboard/orders_money.css).
+
+### Accounts and Reports pages (UI refresh ticket 15)
+
+Code Requests, Farmers, Buyers, Movers, Reports, Message reports and the
+Audit log are on the Staff look with no `<style>` of their own; their
+page styles are in
+[dashboard/static/dashboard/accounts.css](../dashboard/static/dashboard/accounts.css),
+loaded in `extra_head`.
+
+- **Lists** share one toolbar ([dashboard/lists.py](../dashboard/lists.py)
+  `list_toolbar`, template `_list_toolbar.html`): a search box with one
+  Search button, one Sort, status chips (All, Pending, Verified, Rejected;
+  `status_filter`), and the other filters folded under Filters. Shared
+  pager: `_pagination.html`. Dates read "Today", "Sat, Dec 19" or "Dec 19,
+  2026" (template filters `day`, `clock`, `when` in
+  [dashboard/templatetags/staff_dates.py](../dashboard/templatetags/staff_dates.py),
+  Asia/Manila).
+- **Words:** Verified / Pending / Rejected for an Account
+  (`lists.verified_label`); Vehicle condition Pending / Healthy /
+  Maintenance / Disabled (`lists.VEHICLE_CONDITIONS`); Buyer, not Bulk
+  buyer.
+- **Farmers** (`/dashboard/farmers/`): name (links to the Farmer page),
+  phone, Farm area, Verified, Created (the Account's creation in the audit
+  log, else its first Code Request). Farm size is an optional column.
+- **Buyers** (`/dashboard/businesses/`): one row per Business with its
+  Buyer; Created is the Business's own date, else the audit log, else its
+  first Code Request. Each opens the **Buyer page**
+  (`/dashboard/businesses/<id>/`, `businesses:detail`,
+  [dashboard/account_pages.py](../dashboard/account_pages.py)): Business
+  and Buyer facts, the latest Code Request, Strikes and an Unpaid block.
+- **Movers** (`/dashboard/movers/`): one row per Mover (not per Vehicle)
+  with its Mover Manager, Vehicles (plate and condition), Driver count,
+  Verified and Created. Filter by Vehicle condition (`condition`), body
+  type, refrigeration and capacity: a Mover is listed when one of its
+  Vehicles matches. Each opens the **Mover page**
+  (`/dashboard/movers/<id>/`, `movers:detail`): Mover and Mover Manager
+  facts, Vehicles with a Vehicle condition form each, Drivers, Strikes. A
+  condition change returns to the page it came from (a `next` inside
+  `/dashboard/` only) with "Vehicle condition saved."
+- **Code Requests** (`/dashboard/verification-requests/`): one queue for
+  Farmer, Buyer and Mover Manager requests that opens on **Waiting for
+  review**; chips for each status, a type filter and a name or phone search.
+  A waiting request is reviewed on its own page (Approve; Reject with a
+  reason, confirmed); the list offers only Review, Issue code and Mark
+  mailed. The old per-kind lists (`/dashboard/farmer-code-requests/`,
+  `/dashboard/account-code-requests/<kind>/`) redirect to the queue and
+  still take the POSTs; `?back=detail` returns to the request's page, where
+  an issued code is shown once.
+- **Farmer page:** Information and Farms tabs; Delete is set apart at the
+  bottom in red with the shared confirm; documents are asked for and
+  revoked in fold-out forms (no page dialogs). The Farms tab scrolls with
+  the page.
+- **Audit log** ([dashboard/audit_entries.py](../dashboard/audit_entries.py)
+  `describe`): each entry reads When, Who (Staff username, or the Account
+  linked to its page), What ("Order cancelled by Staff", "Vehicle
+  condition changed") and About, linked to its Order, Account, Vehicle's
+  Mover, Code Request, Message report, Rate Card or Payout numbers. Filters
+  "What happened" and "About" are lists of the actions and tables.
+- **Reports:** Farmers, Buyers and Movers by Verified, Vehicles by
+  condition and waiting Code Requests; each total and part links to its
+  list (`?status_filter=`, `?condition=`). A part of none is left out.
+  Below, the 8 latest audit entries in the same words.
+- **Message reports:** a table of who reported whom and why; a report's
+  page shows the conversation (context `conversation_messages`, so
+  `base.html`'s flash `messages` still show).
 
 ### Pages
 
-- Records lists for Farmers, Bulk Buyers and Movers (`/dashboard/movers/`,
-  was `/dashboard/logistics/`), with filters for location, crop, size, body
-  type, capacity and dates. Lists are paged. A Crop's stage is the one the
-  Farmer reported ("Not reported" / "No calendar" otherwise).
-- Farmer detail: information and farms tabs, document requests, manual verify,
-  delete.
-- Unified verification queue: farmer and account requests together, paged at
-  50.
-- Farmer and account code-request detail pages: review, issue or reissue codes,
+- Lists for Farmers, Buyers and Movers (`/dashboard/movers/`, was
+  `/dashboard/logistics/`), with filters for location, crop, size, body
+  type, capacity and dates; paged. A Crop's stage is the one the Farmer
+  reported ("Not reported" / "No calendar" otherwise). See "Accounts and
+  Reports pages" above.
+- Farmer page: information and farms tabs, document requests, manual
+  verify, delete.
+- Code Requests queue: Farmer and account requests together, paged at 50.
+- Farmer and account Code Request pages: review, issue or reissue codes,
   mark mailed, view documents.
-- Reports, audit logs, and message reports (viewing a report or image is
+- Reports, Audit log and Message reports (viewing a report or image is
   audited). Reports counts a Farmer with no `is_verified` flag, and a Vehicle
-  with no `current_health_status`, as pending, so each breakdown adds up to its
-  total.
+  with no `current_health_status`, as Pending, so each breakdown adds up to
+  its total.
 - Flash messages are printed once, by `base.html`; pages must not print them
   again.
 - Status edits ([dashboard/workflows.py](../dashboard/workflows.py)):
@@ -1508,35 +1611,41 @@ Staff navy.
   owner Account's Verified / Pending / Rejected state, shown read-only;
   posting a status for a Business returns 403.
 - **Rate Card** (`/dashboard/rate-card/`, [dashboard/rate_card.py](../dashboard/rate_card.py),
-  permission `businesses.manage_rate_card`): edit, add and delete bands in one
-  form. It rejects negative fees, non-numbers, duplicate weights, weights of
+  permission `businesses.manage_rate_card`): each band with its weight range
+  and what a 10 km Order costs (`EXAMPLE_KM`), and when the card last
+  changed. Edit (`?edit=<band>`), delete and add are separate confirmed
+  forms; each posts the whole card, so the server saves it in one form as
+  before. It rejects negative fees, non-numbers, duplicate weights, weights of
   1,000,000 kg or more and an empty card, and can swap two bands' weights in
   one save. Each change is audited as `RATE_CARD_BAND_UPDATED`, `_CREATED` or
   `_DELETED` with old and new values. Changes apply to new quotes and to
   Orders not yet accepted.
-- **Payout Numbers** (`/dashboard/payout-numbers/`,
+- **Payout numbers** (`/dashboard/payout-numbers/`,
   [dashboard/payout_numbers.py](../dashboard/payout_numbers.py)): pending
-  Payout number changes and the last 50 decisions. Approve, or reject with a
-  reason; audited as `PAYOUT_NUMBER_APPROVED` / `PAYOUT_NUMBER_REJECTED` and
+  Payout number changes, each with the phone on the Account to call first,
+  and the last 50 decisions. Approve (confirmed), or reject with a reason;
+  audited as `PAYOUT_NUMBER_APPROVED` / `PAYOUT_NUMBER_REJECTED` and
   the Account is notified.
 - **Payouts** (`/dashboard/payouts/`, [dashboard/payouts.py](../dashboard/payouts.py)):
-  failed Payouts (with **Retry**, audited `PAYOUT_RETRIED`) and Payouts with no
-  number, Payments for Staff to sort out (linking to Marketplace Orders), Payouts being
-  sent, the 50 latest paid out.
-- **Marketplace Orders** (`/dashboard/marketplace-orders/`,
+  failed Payouts (with **Retry**, audited `PAYOUT_RETRIED`, which goes to
+  the recipient's current Payout number) and Payouts with no number, Payouts
+  being sent, the 50 latest paid out. A notice counts the Payments to sort
+  out and links to them on Orders.
+- **Orders** (`/dashboard/marketplace-orders/`,
   [dashboard/marketplace_orders.py](../dashboard/marketplace_orders.py)):
   reported problems with the kind, the Buyer's note and arrival photo
-  (**Settle**: what the Buyer owes and what the Farmer's Payout bears,
-  ticket 44); **Overdue Payments** (Orders unpaid 24 hours after the Payment
-  request, with what the Buyer owes and **Close as Unpaid**, ticket 43);
-  **Cancel an Order** (Order #, who asked, reason, whether the
-  Buyer gets a Strike; moves no money); **Payments for Staff to sort out**
-  (flagged `needs_attention`; **Mark sorted out** with a note, audited
-  `PAYMENT_SORTED_BY_STAFF`); Open Deliveries no
-  Mover has chosen for 48 hours; Mover Strikes (per-Mover count, the 50 latest) and
-  **Record a no-show**; Buyer Strikes (per-Buyer count with their Business,
-  the 50 latest).
-- **All Marketplace Orders** (`/dashboard/marketplace-orders/all/`) and **one
+  (settled on the Order: what the Buyer owes and what the Farmer's Payout
+  bears, ticket 44); **Overdue Payments** (Orders unpaid 24 hours after the
+  Payment request, with what the Buyer owes; closed as Unpaid on the Order,
+  ticket 43); **Payments to sort out** (flagged `needs_attention`; **Mark
+  sorted out** with a note, audited `PAYMENT_SORTED_BY_STAFF`); Open
+  Deliveries no Mover has chosen for 48 hours; Mover Strikes (per-Mover
+  count, the 50 latest); Buyer Strikes (per-Buyer count with their
+  Business and whether an Unpaid Order still blocks them, the 50 latest).
+  Staff cancel an Order (who asked, reason, whether the Buyer gets a
+  Strike; moves no money) or record a Mover no-show only on the Order's
+  page; the page has no form to type an Order number.
+- **All Orders** (`/dashboard/marketplace-orders/all/`) and **one
   Order** (`/dashboard/marketplace-orders/<id>/`,
   [dashboard/marketplace_order_views.py](../dashboard/marketplace_order_views.py)):
   every v3 Order with search (Order #, Buyer or Farmer username) and filters
@@ -1555,9 +1664,9 @@ These are browser test clients built on the same JSON API the mobile app uses.
 
 | Portal | Pages | Notes |
 |---|---|---|
-| Farmer (`/users/frontend_access/farmers/`) | `""` (V2 registration), `login/`, `dashboard/` (home with earnings, active sales and Payouts; farms, where each crop says whether the Farmer delivers, with a toggle, and has a **For sale** form for its Listing's stock, price per kg and Listed/Hidden (`PATCH listings/<id>/`, sending only changed fields so unchanged stock is never entered again; checked first by `listing_sale.js`); **Orders** (v3) with filters, Accept (Pickup Date; a Preorder's is limited to the harvest window; the Farmer is told the Buyer pays once they have the produce, wording in `order_wording.js`), Decline (reason), Picked up, Arrived (take photo), Buyer collected, arrival photo and messaging; messages; profile with the Payout number panel), `address-check/` (POST), `map/…` (public tiles, glyphs, assets, lookup) | [farmers/static/farmers/](../farmers/static/farmers/); the Orders page and Home money are in `orders_web.js`. Tokens are stored under `fth_access` and `fth_refresh`. |
-| Buyer (`/users/frontend_access/businesses/`) | `""` (V2 registration), `login/` (login, verify, request code, reapply), `dashboard/` (**Marketplace** from `v3/listings/`, with Preorders and a Propose dialog: quantity, Agreed Price, delivery or Buyer Pickup, and a live quote; **Orders** (v3) in look D (see "Orders in look D" below), with Pay with GCash, Withdraw, Arrival photo, Report a problem, the unchosen-Delivery choice and messaging, plus earlier v1/v2 reservations; `#orders/<order_id>` opens the Orders view with that Order open; messages; profile) | [businesses/static/businesses/](../businesses/static/businesses/). The page sits in the shared frame (menu in [businesses/frame.py](../businesses/frame.py), see "The shared look" below); Withdraw and Cancel reservation ask in the shared confirm dialog. Tokens are stored under `fth_buyer_access` and `fth_buyer_refresh`. A proposal's idempotency key (`ordersV3.idempotencyKey()`: `crypto.randomUUID` where the browser offers it, otherwise a v4 UUID from `crypto.getRandomValues`, since plain `http://` pages on another address have no `randomUUID`) is kept in `sessionStorage` until the outcome is known (Retry pending proposal). The web portal no longer places v1/v2 reservations; those endpoints stay for the mobile apps. The gateway returns Buyers here with `?payment=…&order=…`, which shows a message and opens that Order (`#orders/<order_id>`). |
-| Mover (`/users/frontend_access/movers/`; the old `…/logistics/…` paths redirect here with 301) | `""` (V2 registration with Mover, first vehicle and 7 documents), `login/` (sign in, verify, request code, reapply), `dashboard/` (**Home**, the default view: today's pickups, what is on the road, the next pickups and the number of Open Deliveries, each linking to its Delivery; **Open** (Open Deliveries) and **Mine** (the Mover's own Deliveries) in look D, see "The Mover's pages" below; **Older deliveries** (v1/v2) with trip planning, shown only when the Mover has some; trips (start/complete for v1 Trips only); vehicles; **Drivers** (phone numbers tap-to-call); messages; notifications; profile with Payouts, the Payout number panel and Strikes) | [movers/static/movers/](../movers/static/movers/), pages in [movers/web_views.py](../movers/web_views.py) (they embed the body-type list). The page sits in the shared frame (menu in [movers/frame.py](../movers/frame.py)); every question is asked in the shared confirm dialog. Open Deliveries, Mine and v3 Trips show the road distance with "© OpenStreetMap contributors" (`roadDistance()` from the shared `orders_v3.js`, which the dashboard loads). Reuses the buyer `portal.js` and `login.js`, configured by `data-api` (`/api/movers`)/`data-storage`/`data-home` on `<body>`. Tokens are stored under `fth_movers_access` and `fth_movers_refresh` (was `fth_logistics_*`, so signed-in users had to sign in again once). |
+| Farmer (`/users/frontend_access/farmers/`) | `""` (V2 registration, four steps; see "Sign-in and registration" below), `login/` (sign in; an unverified Farmer is taken to the Verification Code form under "Trouble signing in?"), `dashboard/` (on the shared frame, see "The Farmer portal" below: **Home** with proposals to accept, Orders to hand over and the Farmer's Payouts; farms, where each crop says whether the Farmer delivers, with a toggle, and has a **For sale** form for its Listing's stock, price per kg and Listed/Hidden (`PATCH listings/<id>/`, sending only changed fields so unchanged stock is never entered again; checked first by `listing_sale.js`); **Orders** (v3) in look D, with Accept (Pickup Date; a Preorder's is limited to the harvest window; the Farmer is told the Buyer pays once they have the produce, wording in `order_wording.js`), Decline (reason), Picked up, Arrived (take photo), Buyer collected, arrival photo and messaging; `#orders/<order_id>` opens that Order; messages; profile with the phone number and the Payout number panel), `address-check/` (POST), `map/…` (public tiles, glyphs, assets, lookup) | [farmers/static/farmers/](../farmers/static/farmers/); Home and Orders are in `orders_web.js`, the menu in [farmers/frame.py](../farmers/frame.py). Tokens are stored under `fth_access` and `fth_refresh`. |
+| Buyer (`/users/frontend_access/businesses/`) | `""` (V2 registration, four steps), `login/` (sign in; verify, request code and reapply under "Trouble signing in?"), `dashboard/` (**Home**, the default view: "To pay" and "Waiting on you", each row linking to `#orders/<order_id>`, plus any Unpaid block; **Marketplace** from `v3/listings/`: cards with crop, price per kg, Farm and its town (`farm_area`), a photo or placeholder and one Preorder badge, with search and filters by crop, Farm and in stock vs Preorder worked out in the browser, and a Propose dialog: quantity, Agreed Price, delivery or Buyer Pickup, and a live quote drawn as a receipt (Produce, Delivery Fee, Total, the map credit small); **Orders** (v3) in look D (see "Orders in look D" below), with Pay with GCash, Withdraw, Arrival photo, Report a problem, the unchosen-Delivery choice and messaging, plus earlier v1/v2 reservations; `#orders/<order_id>` opens the Orders view with that Order open; Message Farmer and Message Mover start a conversation naming the Order; messages; notifications (a bell in the phone top bar); profile with details, Strikes and any Unpaid block from `strikes/`) | [businesses/static/businesses/](../businesses/static/businesses/). The page sits in the shared frame (menu in [businesses/frame.py](../businesses/frame.py): Home, Marketplace, Orders, Messages, with Notifications and Profile under More on a phone; see "The shared look" below) and its own styles are in `buyer_look.css`; Withdraw and Cancel reservation ask in the shared confirm dialog. Tokens are stored under `fth_buyer_access` and `fth_buyer_refresh`. A proposal's idempotency key (`ordersV3.idempotencyKey()`: `crypto.randomUUID` where the browser offers it, otherwise a v4 UUID from `crypto.getRandomValues`, since plain `http://` pages on another address have no `randomUUID`) is kept in `sessionStorage` until the outcome is known (Retry pending proposal). The web portal no longer places v1/v2 reservations; those endpoints stay for the mobile apps. The gateway returns Buyers here with `?payment=…&order=…`, which shows a message and opens that Order (`#orders/<order_id>`). |
+| Mover (`/users/frontend_access/movers/`; the old `…/logistics/…` paths redirect here with 301) | `""` (V2 registration, four steps, with the Mover, first Vehicle and 7 documents), `login/` (sign in; verify, request code and reapply under "Trouble signing in?"), `dashboard/` (**Home**, the default view: today's pickups, what is on the road, the next pickups and the number of Open Deliveries, each linking to its Delivery; **Open** (Open Deliveries) and **Mine** (the Mover's own Deliveries) in look D, see "The Mover's pages" below; **Older deliveries** (v1/v2) with trip planning, shown only when the Mover has some; trips (start/complete for v1 Trips only); vehicles; **Drivers** (phone numbers tap-to-call); messages; notifications; profile with Payouts, the Payout number panel and Strikes) | [movers/static/movers/](../movers/static/movers/), pages in [movers/web_views.py](../movers/web_views.py) (they embed the body-type list). The page sits in the shared frame (menu in [movers/frame.py](../movers/frame.py)); every question is asked in the shared confirm dialog. Open Deliveries, Mine and v3 Trips show the road distance with "© OpenStreetMap contributors" (`roadDistance()` from the shared `orders_v3.js`, which the dashboard loads). Reuses the buyer `portal.js` and `login.js`, configured by `data-api` (`/api/movers`)/`data-storage`/`data-home` on `<body>`. Tokens are stored under `fth_movers_access` and `fth_movers_refresh` (was `fth_logistics_*`, so signed-in users had to sign in again once). |
 
 Portal pages do no server-side authentication. The protected data comes from
 the JWT-protected API.
@@ -1568,9 +1677,10 @@ The Order rules for every portal live in
 actions an Order allows (`buyerActions`, `farmerActions`, `moverActions`;
 tested in `shared/test_orders_v3.js`). They only decide which buttons to show;
 the API checks every action again. Screens read them through the Order
-view-model, `ordersV3.view()` (see "Orders in look D" below). The Farmer page
-still draws the older Order cards (`ordersV3.card`, styled by
-`orders_v3.css`) until ticket 09 moves it to look D. `orders_v3.js` formats
+view-model, `ordersV3.view()` (see "Orders in look D" below). The Buyer and
+Farmer pages draw Orders in look D; since ticket 09 no page draws the older
+Order card (`ordersV3.card`, styled by `orders_v3.css`), so ticket 17 can
+remove it. `orders_v3.js` formats
 dates and money with the shared format helper, so a page that loads it loads
 `format.js` first (the frame does).
 
@@ -1653,6 +1763,9 @@ goes back to the foundation owner.
 
    The frame already loads `look.css`, the icon sprite, `format.js` and
    `look.js` (in that order, before `scripts`).
+   On a computer the frame also paints the sidebar's column (white, with
+   its border), so a page taller than the screen shows no gap under the
+   one-screen-tall sticky sidebar, even in a full-page screenshot.
 4. A hash portal calls `fthLook.select(view)` when its view changes. That
    sets `aria-current="page"` on the item in the sidebar, the tabs and More,
    and closes More.
@@ -1796,6 +1909,16 @@ from the viewer's side:
 A Mover's Delivery uses `weight_kg` and `trip_id` where an Order has
 `quantity_kg`; the view reads both.
 
+**The Farmer's own Payout** (ticket 09). For role `"farmer"`, `total` is
+what the Farmer gets, not what the Buyer pays: the produce, plus the
+Delivery Fee when the Farmer delivers, less any shortfall Staff settled. An
+ended Order gets `""`. `details` then read "Buyer pays" for the Buyer's
+total and add "Your Payout": "₱980.00 when the Buyer pays", or for a
+Completed Order "₱980.00 · Paid out" or "· On the way". A page may put the
+Farmer's own Payouts for the Order (rows of `GET /api/farmers/payouts/`) on
+`order.payouts`; their amounts and status are then used. Tested in
+`farmers/test_farmer_order_view.js`.
+
 **The list.**
 
 ```js
@@ -1878,9 +2001,8 @@ list behaves as above.
 `#orders/<order_id>` opens the Orders view with that Order open (full screen
 on a phone), whether the page loads with it or the hash changes to it. A
 notification about an Order links there. Opening or leaving an Order sets the
-hash, so the browser's Back button returns to the list. The Mover page has the
-same link (ticket 11); the Farmer page gets it when ticket 09 moves it onto
-the list.
+hash, so the browser's Back button returns to the list. The Farmer page
+(ticket 09) and the Mover page (ticket 11) have the same link.
 
 ### Messages, Notifications and Payout number (UI refresh ticket 07)
 
@@ -1889,7 +2011,7 @@ pieces every trading portal includes. Each root element carries `class="fth"`
 and the portal's `data-portal` (worked out from the API it is given), so they
 use the tokens, accent and icons even in a portal not yet on the frame. Such a
 portal's page must load `look.css`, `{% icon_sprite %}`, `format.js` and
-`look.js` itself, as the Farmer and Mover dashboards do. Each template links
+`look.js` itself, as the Mover dashboard does. Each template links
 its own stylesheet (`messages.css`, `payout_number.css`); `notifications.css`
 is linked by the portals.
 
@@ -1935,20 +2057,156 @@ through `loadPage({elements: {selector: {dataset: …}}})`), element attributes,
 
 **Where it is used so far.**
 
-- The Buyer portal's frame and every Staff page (§13 "The Staff frame")
-  are on the shared look: sidebar, top bar, bottom tabs, icons and accent.
-  The Buyer's Orders page is in look D (ticket 06).
-- The Buyer's other panels still use the old stylesheets
-  (`farmers/farmer_portal.css`, `businesses/buyer.css`, `orders_v3.css`).
-  They load in the `head` block, with `main_class` " content" so the old
-  `.content` rules apply.
+- The Buyer and Farmer portals' frames and every Staff page (§13 "The Staff
+  frame") are on the shared look: sidebar, top bar, bottom tabs, icons and
+  accent. The Buyer's and Farmer's Orders pages are in look D (tickets 06
+  and 09). Buyer Home, Marketplace, Profile and the dialogs moved in
+  ticket 08, with the Buyer's own styles in `businesses/buyer_look.css`; the
+  Buyer page no longer loads the old stylesheets.
+- The Farmer's Farms page still uses the old stylesheet
+  (`farmers/farmer_portal.css`), loaded in the `head` block with
+  `main_class` " content" so the old `.content` rules apply (ticket 10).
 - The Mover portal is on the frame (ticket 11), with Home, Open and Mine on
   the shared look; Trips, Vehicles, Drivers and Profile keep the old
   stylesheets until ticket 12.
-- The Farmer portal keeps its old frame. Its Messages, Notifications and
-  Payout number already use the shared pieces (ticket 07), and it loads
-  `format.js` for the shared Order wording.
+- The sign-in and registration pages of all three portals use the
+  shared look ("Sign-in and registration" below).
 - Ticket 17 deletes the old stylesheets once every portal has moved.
+
+### The Farmer portal (UI refresh ticket 09)
+
+The Farmer dashboard (`farmers/templates/farmers/dashboard.html`) extends
+`shared/frame.html` with `FARMER_FRAME` from
+[farmers/frame.py](../farmers/frame.py): Home, Orders, Farms and Messages
+as phone tabs, with Notifications and Profile under "More". The Orders item
+has a `data-orders-count` badge.
+
+| File | What it does |
+|---|---|
+| `dashboard_web.js` | Shows the panel the hash names (`#orders/12` is Orders) and calls `fthLook.select`; clears the page's message on a change of view; Farms; Profile forms |
+| `orders_web.js` | Home and Orders. Loads `v3/orders/` and `payouts/`, puts each Order's own Payouts on `order.payouts`, and draws the Orders list (`fthOrdersList`, role `farmer`), the Home lists and the Orders badge |
+| `profile_view.js` | `farmerProfile.rows(profile)` and `phone(profile)`: what Profile shows, "Not on file" for a missing value |
+| `order_wording.js` | What the Farmer is told on accepting (the Buyer pays on receipt) |
+| `farmer_look.css` | Home, Profile and the message banner on the shared tokens; typed text 16 px on every field of the page |
+
+- **Home** lists proposals to accept (oldest first) and Orders to hand
+  over: Accepted ones, soonest Pickup Date first, and the Farmer's own
+  deliveries still on the road. Each row links to `#orders/<order_id>` and
+  shows the view-model's headline and the Farmer's Payout. "Your Payouts"
+  shows Paid out and On the way once, with Recent Payouts in a closed
+  section.
+- **Orders** supply the Farmer's action map. Accept and Decline open
+  `fth-dialog`s with a field (Pickup Date; reason). Decline's button is
+  `is-danger-solid`. Picked up, Buyer collected and Arrived ask first in
+  `fthLook.confirm` (tone primary), naming the Order; Arrived then opens
+  the camera.
+- **Notifications** route Order and Delivery notifications to
+  `orders/{order_id}`.
+- **Profile** shows the phone number formatted in its own card; "Change"
+  opens the form.
+
+Tests: `farmers/test_farmer_dashboard.js` (Home, Orders, deep link and
+dialogs, in `shared/fake_page.js`), `test_farmer_order_view.js`,
+`test_profile_view.js` and `test_farmer_frame.py` (the rendered frame).
+The Farms page (crop cards, Listing form, growth photos, expenses) is
+ticket 10's; it still uses `window.confirm()` for its deletes.
+
+### Sign-in and registration (UI refresh ticket 16)
+
+The pages a person sees before they have an Account. They use the shared
+look's tokens and components (`look.css`, icons) but not the page frame,
+which is for signed-in pages. All three portals share one sign-in layout
+and one four-step registration; each portal supplies only its fields,
+documents and script. The pages send the same data to the same endpoints as
+before (§7).
+
+| Piece | File | What it does |
+|---|---|---|
+| Page context | [shared/account_pages.py](../shared/account_pages.py) | `AccountPage` (a `TemplateView`) and `account_page_context()` add `testing` (= `DEBUG`: the "Testing page" note and PREVIEW show only then) and the contact details (`CONTACT_PHONE`, `CONTACT_EMAIL`). `Document(doc_type, label, counts, why, accept)` describes one registration document. |
+| Styles | [shared/static/shared/account.css](../shared/static/shared/account.css) | Sign-in card, recovery options, the registration layout, progress bar, map pin, document tiles. Loaded after `look.css`. |
+| Show password | [shared/static/shared/account.js](../shared/static/shared/account.js) | The eye button of `shared/_password_input.html`. |
+| Steps | [shared/static/shared/registration.js](../shared/static/shared/registration.js) | `window.fthRegister`: `start(form, {aliases, submit})`, `fieldErrors(data, aliases)`, `passwordRules(password)`, `serverError(body)`. Tested in `shared/test_registration.js`. |
+| Sign-in page | `shared/templates/shared/sign_in.html` | Blocks `portal`, `portal_label`, `sign_in`, `register_url`, `recovery`, `scripts`. Buyer and Mover include `shared/_sign_in_form.html` and `shared/_account_recovery.html` (used by `businesses/login.js`). |
+| Registration page | `shared/templates/shared/registration/base.html` | Blocks `portal`, `portal_label`, `login_url`, `root_attrs`, `eyebrow`, `headline`, `intro`, `main`, `scripts`. Partials: `_progress.html`, `_account.html`, `_address.html`, `_pin.html`, `_documents.html`, `_nav.html`. |
+
+**Sign-in.** Each page is in its portal's colour and shows only Sign in,
+Register and one closed "Trouble signing in?". Inside it:
+
+- **I have a Verification Code**: phone number and code
+  (`verify-code/`). The Farmer page opens it by itself when a sign-in is
+  refused for want of verification, then signs the Farmer in.
+- **My code expired or never arrived** (Buyer, Mover): `code-requests/`.
+- **I need to send my documents again** (Buyer, Mover): upload slots,
+  then `v2/reapply/`.
+- **Contact Farm to Home**, from the settings.
+
+Each form shows its result under its own fields; `?registered=1` and
+`?phone_changed=1` show a notice at the top of the sign-in form.
+
+**Registration.** Four steps: 1 Account, 2 Where you live, 3 the portal's
+own step ("Your farm", "Your business", "Your company" with the first
+Vehicle), 4 Documents. A template fills them like this:
+
+```django
+{% extends "shared/registration/base.html" %}
+{% block main %}{% with business="Your farm" %}
+{% include "shared/registration/_progress.html" %}
+<form id="registration-form" novalidate>{% csrf_token %}
+<section class="fth-reg-step" data-step="1" data-step-title="Account" …>
+  {% include "shared/registration/_account.html" with strict=True %}</section>
+<section class="fth-reg-step" data-step="2" data-step-title="Where you live" … hidden>
+  {% include "shared/registration/_address.html" with prefix="personal_" place="your home" house="required" %}</section>
+…
+{% include "shared/registration/_nav.html" %}
+</form>{% endwith %}{% endblock %}
+```
+
+and its script ends with
+`fthRegister.start(form, {aliases: {phonenumber: "phone_number"}, submit})`.
+
+- **Next** checks only the current step: every field, each map pin of the
+  step (the hidden `<prefix>gps_coordinates` must be set by "Confirm pin")
+  and each document's type and size (10 MB). Errors appear under their
+  fields; the first one gets focus.
+- **The progress bar** (`data-progress`) shows "Step 2 of 4: Where you
+  live", a bar, and on a computer the four numbered steps.
+- **Sending:** `submit(ui)` is the portal's own code: it calls
+  `ui.status(text)` while it works and throws
+  `fthRegister.serverError(body)` when the server says no.
+  `fieldErrors` then puts each message under its field:
+  - `username` goes to `username`;
+  - `personal_address.street_address` goes to `personal_street_address`;
+  - `vehicle.plate_number` goes to `vehicle_plate_number`;
+  - an error about a whole address (`business_address: [...]`) goes to its
+    map pin;
+  - `aliases` renames API fields (the Farmer API's `phonenumber`,
+    `street`, `farm_municipality`…);
+  - `detail` and `non_field_errors` stay at the bottom of the form.
+
+  The page then goes back to the earliest step with an error.
+- **Password rules** shown and ticked as the user types: at least 8
+  characters, not only numbers, not a common password (the last is checked
+  by the server only).
+- **Map pin** (`_pin.html`): the map comes first, then Province, Town or
+  city and Barangay; latitude and longitude sit in a closed "Enter
+  coordinates instead". The markup keeps the hooks of
+  `dashboard/region3_picker.js`, which the simulator and the Farmer
+  dashboard also use; the registration script only rewords its "Pin
+  confirmed: <coordinates>" to plain words. The postal code is filled
+  from the town.
+- **Documents** (`_documents.html`): one tile per `Document`, saying what
+  counts, why Farm to Home needs it, and the file types. The lists are
+  `FARMER_DOCUMENTS` (farmers/web_views.py), `BUYER_DOCUMENTS`
+  (businesses/web_views.py) and `DOCUMENTS` (movers/web_views.py); the
+  Buyer and Mover "send your documents again" forms use the same lists.
+- **A way back:** the top bar always has "Sign in".
+
+`shared/test_account_pages.py` checks the rendered pages: portal colour,
+the four steps and progress bar, the testing note only with `DEBUG`,
+coordinates hidden, each document explained, password rules, the Sign in
+link, the three sign-in choices, the recovery options inside "Trouble
+signing in?", no staff jargon, the show-password button and the contact
+settings.
 
 ## 15. Simulators and map data
 

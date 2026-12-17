@@ -1,5 +1,5 @@
 from django.core.paginator import Paginator
-from django.db.models import CharField, F, Prefetch, Value
+from django.db.models import CharField, F, Prefetch, Q, Value
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.views.decorators.cache import never_cache
@@ -11,6 +11,7 @@ from shared.models import AccountCodeRequest, PhoneNumber
 from .account_views import _table_ready
 from .filters import DashboardFilterForm, apply_date_filter
 from .frame import staff_frame
+from .lists import list_toolbar
 from .permissions import (
     dashboard_permission_required,
     has_dashboard_permission,
@@ -18,6 +19,19 @@ from .permissions import (
 from .services import DASHBOARD_PAGE_SIZE, database_ready_for_dashboard
 
 REQUEST_TYPES = {"all", "farmers", "businesses", "movers"}
+# The status chips, in the order a request moves through them. The queue
+# opens on the requests waiting for review, as the menu badge counts them.
+STATUS_CHIPS = (
+    ("pending_review", "Waiting for review"),
+    ("approved", "Code to issue"),
+    ("code_issued", "Code to mail"),
+    ("mailed", "Mailed"),
+    ("completed", "Completed"),
+    ("rejected", "Rejected"),
+    ("expired", "Expired"),
+    ("all", "All"),
+)
+KIND_LABELS = {"farmers": "Farmer", "businesses": "Buyer", "movers": "Mover Manager"}
 
 
 def return_to_unified_queue(request):
@@ -32,6 +46,7 @@ def return_to_unified_queue(request):
             "farmer_id",
             "page",
             "purpose",
+            "q",
             "date_from",
             "date_to",
         }:
@@ -40,14 +55,27 @@ def return_to_unified_queue(request):
     return redirect(f"{url}?{params.urlencode()}" if params else url)
 
 
+def open_unified_queue(request, kind):
+    """The one Code Requests queue, showing one kind of Account and keeping
+    the old per-kind lists' filters (ticket 15)."""
+    params = request.GET.copy()
+    params.pop("queue", None)
+    params.pop("back", None)
+    params["type"] = kind
+    return redirect(
+        f"{reverse('dashboard_verification_requests')}?{params.urlencode()}"
+    )
+
+
 @never_cache
 @require_GET
 @dashboard_permission_required("farmers.view_farmer_code_requests")
 def verification_requests(request):
-    selected_type = request.GET.get(
-        "type", "farmers" if request.GET.get("farmer_id") else "all"
+    selected_type = request.GET.get("type") or (
+        "farmers" if request.GET.get("farmer_id") else "all"
     )
-    selected_status = request.GET.get("status", "all")
+    selected_status = request.GET.get("status") or "pending_review"
+    query = (request.GET.get("q") or "").strip()
     farmer_id = request.GET.get("farmer_id", "").strip()
     filter_form = DashboardFilterForm("verification", request.GET)
     if selected_type != "farmers":
@@ -71,6 +99,15 @@ def verification_requests(request):
         "can_view_farmer_detail": can_view_applications,
         "can_view_account_detail": can_review and can_view_applications,
         "filter_form": filter_form,
+        "toolbar": list_toolbar(
+            request,
+            search_label="Search name or phone",
+            status_param="status",
+            status=selected_status,
+            status_options=STATUS_CHIPS,
+            filter_form=filter_form,
+            hidden=("farmer_id",) if farmer_id else (),
+        ),
     }
     if not database_ready_for_dashboard() or not _table_ready():
         context["error"] = (
@@ -115,6 +152,19 @@ def verification_requests(request):
         accounts = accounts.filter(status=selected_status)
     if farmer_id:
         farmers = farmers.filter(user_id=int(farmer_id))
+    if query:
+        match = (
+            Q(user__first_name__icontains=query)
+            | Q(user__last_name__icontains=query)
+            | Q(user__username__icontains=query)
+            | Q(user__phone_numbers__mobile_number__icontains=query)
+        )
+        farmers = farmers.filter(
+            request_id__in=FarmerCodeRequest.objects.filter(match).values("pk")
+        )
+        accounts = accounts.filter(
+            request_id__in=AccountCodeRequest.objects.filter(match).values("pk")
+        )
     if selected_type in ("businesses", "movers"):
         accounts = accounts.filter(kind=selected_type)
 
@@ -166,6 +216,7 @@ def verification_requests(request):
         if item is None:
             continue
         item.queue_kind = kind
+        item.kind_label = KIND_LABELS[kind]
         phone = next(iter(item.user.phone_numbers.all()), None)
         item.phone_number = phone.mobile_number if phone else None
         items.append(item)

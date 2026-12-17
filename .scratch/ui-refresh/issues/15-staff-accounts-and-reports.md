@@ -6,7 +6,7 @@
 
 **Blocked by:** 13 (Staff frame and "Needs attention" home)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] The Movers list has one row per Mover, named, with its Vehicles
 - [ ] No "Bulk Buyer", "Registered"/"Approved" for Verified, or "Stage" for Vehicle condition

@@ -1,6 +1,5 @@
 from datetime import datetime
 from datetime import timezone as datetime_timezone
-from decimal import Decimal
 from html import unescape
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
@@ -12,7 +11,7 @@ from django.utils import timezone
 
 from businesses.models import BulkBuyer
 from farmers.models import Crop, CropType, Farm, FarmerCodeRequest
-from movers.models import Vehicle
+from movers.models import Mover, Vehicle
 from shared.models import (
     AccountCodeRequest,
     Address,
@@ -244,23 +243,26 @@ class DashboardFilterTests(TestCase):
             {"section": "businesses", "target_id": buyer.pk, "stage": "1"},
         )
         self.assertEqual(response.status_code, 403)
-        vehicle = Vehicle.objects.create(
+        # Movers are listed by Mover, matched by their Vehicles (ticket 15).
+        mover = Mover.objects.create(
+            mover_name="Match", contact_phone="1", date_time_created=self.created
+        )
+        other = Mover.objects.create(
+            mover_name="Other", contact_phone="2", date_time_created=self.created
+        )
+        Vehicle.objects.create(
+            mover=mover,
             plate_number="MATCH",
             body_type=1,
             is_refrigerated=1,
             max_weight_capacity_kg=1000,
         )
         Vehicle.objects.create(
+            mover=other,
             plate_number="OTHER",
             body_type=1,
             is_refrigerated=0,
             max_weight_capacity_kg=1000,
-        )
-        AuditLog.objects.create(
-            target_table="VEHICLES",
-            target_id=vehicle.pk,
-            action_type="CREATE",
-            created_at=self.created,
         )
         response = self.client.get(
             reverse("movers:dashboard"),
@@ -272,28 +274,16 @@ class DashboardFilterTests(TestCase):
                 "date_to": "2024-05-10",
             },
         )
-        self.assertEqual([row["id"] for row in response.context["rows"]], [vehicle.pk])
+        self.assertEqual([row["id"] for row in response.context["rows"]], [mover.pk])
 
     def test_optional_column_values_appear_for_each_record_type(self):
         PhoneNumber.objects.create(user=self.farmer, mobile_number="09123456789")
         farmer = self.client.get(reverse("farmers:dashboard"))
-        self.assertContains(farmer, 'data-column="phone" hidden>09123456789')
-        self.assertContains(farmer, 'data-column="farm_size" hidden>2.00')
         self.assertContains(
-            farmer, 'data-column="location" hidden>San Juan, Arayat, Pampanga'
+            farmer, 'data-column="phone"><a href="tel:09123456789">09123456789</a>'
         )
-
-        Vehicle.objects.create(
-            plate_number="CAPACITY",
-            # Capacities must be positive (vehicle_weight_capacity_positive).
-            max_weight_capacity_kg=Decimal("0.50"),
-            max_volume_capacity_m3=5,
-            is_refrigerated=1,
-        )
-        movers = self.client.get(reverse("movers:dashboard"))
-        self.assertContains(movers, 'data-column="weight" hidden>0.50')
-        self.assertContains(movers, 'data-column="volume" hidden>5.00')
-        self.assertContains(movers, 'data-column="refrigerated" hidden>Yes')
+        self.assertContains(farmer, 'data-column="farm_size" hidden>2 ha')
+        self.assertContains(farmer, 'data-column="location">San Juan, Arayat, Pampanga')
 
         BulkBuyer.objects.create(business_name="Buyer", address=self.address)
         buyers = self.client.get(reverse("businesses:dashboard"))
@@ -312,15 +302,15 @@ class DashboardFilterTests(TestCase):
             response = self.client.get(
                 reverse("dashboard_audit_logs"),
                 {
-                    "action_type": "update",
-                    "target_type": "buyers",
+                    "action_type": "UPDATE_STATUS",
+                    "target_type": "BULK_BUYERS",
                     "date_from": "2024-05-10",
                     "date_to": "2024-05-10",
                 },
             )
         self.assertEqual(response.context["page_obj"].paginator.count, 2)
-        self.assertContains(response, "action_type=update")
-        self.assertContains(response, "target_type=buyers")
+        self.assertContains(response, "action_type=UPDATE_STATUS")
+        self.assertContains(response, "target_type=BULK_BUYERS")
         self.assertContains(response, "page=2")
 
     def test_invalid_ranges_and_choices_are_visible(self):
@@ -333,7 +323,7 @@ class DashboardFilterTests(TestCase):
                 response = self.client.get(reverse(route), params)
                 self.assertEqual(response.status_code, 400)
                 self.assertContains(
-                    response, "Correct the filter errors", status_code=400
+                    response, "Correct the filters marked in red", status_code=400
                 )
 
     def test_pending_includes_unknown_status_and_rejected_labels_are_correct(self):
@@ -347,13 +337,15 @@ class DashboardFilterTests(TestCase):
             business_name="Rejected buyer",
             user=User.objects.create(first_name="Rejected owner", is_verified=2),
         )
-        vehicle = Vehicle.objects.create(
-            plate_number="UNKNOWN", current_health_status=None
+        mover = Mover.objects.create(
+            mover_name="Unknown Mover",
+            contact_phone="1",
+            user=User.objects.create(first_name="Unknown manager", is_verified=None),
         )
         for route, expected in (
             ("farmers:dashboard", unknown.pk),
             ("businesses:dashboard", buyer.pk),
-            ("movers:dashboard", vehicle.pk),
+            ("movers:dashboard", mover.pk),
         ):
             response = self.client.get(reverse(route), {"status_filter": "pending"})
             self.assertIn(expected, [row["id"] for row in response.context["rows"]])
@@ -397,8 +389,11 @@ class DashboardFilterTests(TestCase):
 
     def test_verification_pagination_and_form_action_preserve_filters(self):
         for _ in range(2):
+            # Approved, so the queue offers Issue code on each row.
             FarmerCodeRequest.objects.create(
-                user=self.farmer, purpose=FarmerCodeRequest.Purpose.RECOVERY
+                user=self.farmer,
+                purpose=FarmerCodeRequest.Purpose.RECOVERY,
+                status=FarmerCodeRequest.Status.APPROVED,
             )
         today = timezone.localdate().isoformat()
         with patch("dashboard.verification_views.DASHBOARD_PAGE_SIZE", 1):
@@ -406,12 +401,14 @@ class DashboardFilterTests(TestCase):
                 reverse("dashboard_verification_requests"),
                 {
                     "type": "farmers",
+                    "status": "approved",
                     "purpose": "recovery",
                     "date_from": today,
                 },
             )
         html = unescape(response.content.decode())
         self.assertEqual(response.context["page_obj"].paginator.count, 2)
-        self.assertIn(f"purpose=recovery&date_from={today}&page=2", html)
-        self.assertIn(f"purpose=recovery&date_from={today}&page=1&queue=unified", html)
+        query = f"status=approved&purpose=recovery&date_from={today}"
+        self.assertIn(f"{query}&page=2", html)
+        self.assertIn(f"{query}&page=1&queue=unified", html)
         self.assertIn(reverse("dashboard_code_requests") + "?", html)

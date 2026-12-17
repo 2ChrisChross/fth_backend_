@@ -6,7 +6,7 @@
 
 **Blocked by:** 06 (Orders in look D), 07 (Shared Messages, Notifications and Payout number)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] The Buyer portal opens on its home, which lists Orders to pay and Orders waiting on the Buyer, each linking to the Order
 - [ ] Marketplace search and filters work and keep working with no photos

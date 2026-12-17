@@ -1,0 +1,81 @@
+/* Staff Orders and Money pages (UI refresh ticket 14): Orders, All Orders,
+   one Order, Payouts, Payout numbers and the Rate Card. Loaded after
+   staff.css, which already styles plain tables, fields and buttons; these
+   rules only lay out what those pages add. */
+
+/* ---- Sections: a heading, one line, then a table or "none" ---- */
+.fth-staff .staff-section { margin: 0 0 var(--fth-space-5); }
+.fth-staff .fth-main h2 .fth-count { margin-left: var(--fth-space-2); vertical-align: 2px; }
+.fth-staff .fth-main .staff-section-lead { margin: calc(-1 * var(--fth-space-2)) 0 var(--fth-space-3); color: var(--fth-muted); }
+.fth-staff .fth-main .staff-none { display: flex; align-items: center; gap: var(--fth-space-2); margin: 0 0 var(--fth-space-4); color: var(--fth-muted); }
+.fth-staff .fth-main .staff-none > svg.fth-icon { color: var(--fth-green); }
+.fth-staff .fth-main .staff-ref { display: block; color: var(--fth-muted); font-size: var(--fth-text-small); font-weight: 400; }
+.fth-staff .fth-main p.staff-ref { margin: 0 0 var(--fth-space-3); }
+.fth-staff .fth-main .staff-how ul { margin: var(--fth-space-2) 0 0; padding-left: 1.2em; }
+.fth-staff .fth-main .staff-how li + li { margin-top: var(--fth-space-2); }
+.fth-staff .fth-main .staff-how p { margin: 0 0 var(--fth-space-2); }
+.fth-staff .fth-main .staff-more { margin: 0 0 var(--fth-space-4); }
+.fth-staff .fth-main .staff-list { margin: 0 0 var(--fth-space-4); padding-left: 1.2em; }
+.fth-staff .fth-main .staff-notice { display: flex; align-items: flex-start; gap: var(--fth-space-2); max-width: none; padding: var(--fth-space-3) var(--fth-space-4); border: 1px solid var(--fth-amber-line); border-radius: var(--fth-radius); background: var(--fth-amber-soft); }
+.fth-staff .fth-main .staff-notice > svg.fth-icon { flex: none; margin-top: 2px; color: var(--fth-amber); }
+
+/* A note and its button in one table cell. */
+.fth-staff .fth-main .staff-inline-form { display: flex; flex-wrap: wrap; gap: var(--fth-space-2); }
+.fth-staff .fth-main .staff-inline-form input:not([type="hidden"]) { flex: 1 1 12em; min-width: 0; }
+
+/* ---- Action cards: what it does, then the fields, then the button ---- */
+.fth-staff .fth-main .staff-action h2, .fth-staff .fth-main .staff-action h3 { margin: 0 0 var(--fth-space-2); font-size: 18px; }
+.fth-staff .fth-main .staff-action-why { margin: 0 0 var(--fth-space-3); }
+.fth-staff .fth-main .staff-action-form { margin: 0; }
+.fth-staff .fth-main .staff-action-form .fth-actions { margin-top: var(--fth-space-3); }
+.fth-staff .fth-main .staff-action-note { margin: 0 0 var(--fth-space-3); color: var(--fth-muted); }
+.fth-staff .fth-main .staff-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--fth-space-3); margin: 0 0 var(--fth-space-3); }
+.fth-staff .fth-main .staff-check { display: flex; align-items: center; min-height: var(--fth-tap); margin: 0; }
+.fth-staff .fth-main .staff-danger-zone { margin: var(--fth-space-5) 0; padding-top: var(--fth-space-2); border-top: 2px solid var(--fth-red-line); }
+.fth-staff .fth-main .staff-danger-zone > h2 { margin-top: var(--fth-space-3); color: var(--fth-red); }
+.fth-staff .fth-main .staff-danger-zone .staff-action { border-left: 4px solid var(--fth-red-line); }
+
+/* ---- One Order: its headline ---- */
+.fth-staff .staff-order-head { display: grid; gap: var(--fth-space-1); margin: 0 0 var(--fth-space-4); padding: var(--fth-space-4); border: 1px solid var(--fth-line); border-left: 4px solid var(--fth-tone, var(--fth-grey)); border-radius: var(--fth-radius-large); background: var(--fth-surface); }
+.fth-staff .fth-main .staff-order-head p { margin: 0; }
+.fth-staff .staff-order-status { display: flex; flex-wrap: wrap; gap: var(--fth-space-2); }
+.fth-staff .staff-order-what { font-size: 18px; }
+.fth-staff .fth-main .staff-facts th { width: 11rem; }
+
+/* ---- All Orders: the search bar ---- */
+.fth-staff .fth-main .staff-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--fth-space-3); margin: 0 0 var(--fth-space-4); padding: var(--fth-space-3) var(--fth-space-4); border: 1px solid var(--fth-line); border-radius: var(--fth-radius-large); background: var(--fth-surface); }
+.fth-staff .fth-main .staff-toolbar .fth-field { flex: 1 1 10rem; }
+.fth-staff .fth-main .staff-toolbar .staff-toolbar-search { flex: 3 1 16rem; }
+
+/* ---- Rate Card ---- */
+.fth-staff .fth-main .staff-row-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--fth-space-2); }
+.fth-staff .fth-main .staff-row-actions form { margin: 0; }
+.fth-staff .fth-main .staff-rate-card tr.is-editing > td { background: var(--fth-accent-soft); }
+.fth-staff .fth-main .staff-rate-card td:nth-child(n+2):nth-child(-n+4) { font-variant-numeric: tabular-nums; }
+
+/* ---- Payout numbers: one card per change ---- */
+.fth-staff .staff-changes { display: grid; gap: var(--fth-space-3); margin: 0 0 var(--fth-space-4); padding: 0; list-style: none; }
+.fth-staff .fth-main .staff-change { display: grid; grid-template-columns: minmax(10rem, 1fr) 2fr auto; align-items: start; gap: var(--fth-space-4); margin: 0; }
+.fth-staff .fth-main .staff-change h3 { margin: 0; font-size: 18px; }
+.fth-staff .fth-main .staff-change-numbers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--fth-space-3); margin: 0; }
+.fth-staff .fth-main .staff-change-numbers dt { color: var(--fth-muted); font-size: var(--fth-text-tiny); font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.fth-staff .fth-main .staff-change-numbers dd { margin: 2px 0 0; overflow-wrap: anywhere; }
+.fth-staff .fth-main .staff-call { display: inline-flex; align-items: center; gap: var(--fth-space-1); min-height: var(--fth-tap); font-weight: 700; }
+.fth-staff .fth-main .staff-change-actions { display: grid; justify-items: end; gap: var(--fth-space-2); }
+.fth-staff .fth-main .staff-reject { margin: 0; }
+.fth-staff .fth-main details.staff-reject > summary { justify-content: flex-end; color: var(--fth-red); }
+.fth-staff .fth-main .staff-reject[open] { min-width: min(20rem, 80vw); }
+
+@media (max-width: 899px) {
+    .fth-staff .fth-main .staff-change { grid-template-columns: 1fr; }
+    .fth-staff .fth-main .staff-change-actions { justify-items: stretch; }
+    .fth-staff .fth-main details.staff-reject > summary { justify-content: flex-start; }
+}
+
+@media (max-width: 719px) {
+    .fth-staff .fth-main .staff-change-numbers { grid-template-columns: 1fr; }
+    .fth-staff .fth-main .staff-row-actions { justify-content: flex-start; }
+    .fth-staff .fth-main .staff-facts th { width: auto; }
+    .fth-staff .fth-main .staff-toolbar { padding: var(--fth-space-3); }
+    .fth-staff .fth-main .staff-toolbar .fth-btn { flex: 1 1 100%; }
+}

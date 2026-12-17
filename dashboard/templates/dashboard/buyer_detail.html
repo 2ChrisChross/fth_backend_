@@ -1,0 +1,32 @@
+{% extends "dashboard/base.html" %}
+{% load static look staff_dates %}
+{% block title %}{{ business.business_name|default:"Buyer" }} | Staff{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'dashboard/accounts.css' %}">{% endblock %}
+{% block page_title %}{{ business.business_name|default:"Unnamed Business" }}{% endblock %}
+{% block header_actions %}<a class="fth-btn is-quiet" href="{% url 'businesses:dashboard' %}">{% icon "arrow-left" %}All Buyers</a>{% endblock %}
+{% block page %}
+<p class="fth-lead staff-lead">Business of {{ account.name|default:"no Buyer" }}{% if account %} · <span class="fth-badge {{ account.verified_tone }}">{{ account.verified }}</span>{% endif %}</p>
+
+{% if unpaid_blocks %}
+<div class="staff-message is-error" role="status">
+    {% icon "ban" %}
+    <span class="staff-message-text">Blocked from proposing Orders: an Order was closed as Unpaid ({% for terms in unpaid_blocks %}{% if can_open_orders %}<a href="{% url 'dashboard_marketplace_order_detail' terms.order_id %}">Order #{{ terms.order_id }}</a>{% else %}Order #{{ terms.order_id }}{% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}). Staff lift the block on the Order's page.</span>
+</div>
+{% endif %}
+
+<h2>Business</h2>
+<dl class="staff-facts">
+    <div><dt>Registration no.</dt><dd>{{ business.registration_number|default:"Not given" }}</dd></div>
+    <div><dt>Address</dt><dd>{% include "dashboard/_account_address.html" with address=business.address only %}</dd></div>
+    <div><dt>Created</dt><dd>{% if business.date_time_created %}{{ business.date_time_created|day }}{% else %}Not recorded{% endif %}</dd></div>
+    <div><dt>Strikes</dt><dd>{{ strike_count }}</dd></div>
+</dl>
+
+{% include "dashboard/_account_facts.html" with heading="Buyer" %}
+
+<h2>Strikes</h2>
+<ul class="staff-plain-list">
+    {% for strike in strikes %}<li>{{ strike.get_reason_display }} · {% if can_open_orders %}<a href="{% url 'dashboard_marketplace_order_detail' strike.order_id %}">Order #{{ strike.order_id }}</a>{% else %}Order #{{ strike.order_id }}{% endif %}{% if strike.note %} · {{ strike.note }}{% endif %}<span class="staff-sub">{{ strike.created_at|day }}</span></li>
+    {% empty %}<li class="staff-none">No Strikes.</li>{% endfor %}
+</ul>
+{% endblock %}

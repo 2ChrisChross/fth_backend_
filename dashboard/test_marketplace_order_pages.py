@@ -38,7 +38,7 @@ class PortalPagesTests(TestCase):
         page = self.client.get(reverse("farmer_web_dashboard"))
         self.assertContains(page, 'data-panel="orders"')
         self.assertContains(page, 'id="accept-dialog"')
-        self.assertContains(page, 'id="payout-list"')
+        self.assertContains(page, 'id="home-payouts"')
         self.assertContains(page, "farmers/orders_web.js")
 
 
@@ -64,7 +64,7 @@ class MarketplaceOrderPagesTests(MoneyTestBase):
         self.assertContains(page, "No Payments.")
         self.assertContains(page, "No Payouts.")
         self.assertContains(page, "Record Mover no-show")
-        self.assertContains(page, "Cancel order")
+        self.assertContains(page, "Cancel Order")
         self.assertNotContains(page, "Settle the reported problem")
         self.assertEqual(self.page.get(detail(999999)).status_code, 404)
 

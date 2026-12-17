@@ -13,7 +13,7 @@ from django.views.decorators.cache import never_cache
 
 from businesses.cancellation import CANCELLABLE, Requester
 from businesses.completion import who_carried
-from businesses.models import BuyerStrike, OrderTerms
+from businesses.models import BulkBuyer, BuyerStrike, OrderTerms
 from businesses.order_core import (
     OrderFlowError,
     crop_label,
@@ -33,12 +33,29 @@ from .marketplace_orders import (
     handle_post,
     open_problems,
 )
+from .people import people
 from .permissions import (
     dashboard_permission_required,
     has_dashboard_permission,
 )
 
 PAGE_SIZE = 50
+# The badge tone of each Order Status on Staff pages: in progress waits on
+# someone (amber), Completed is done (green), Unpaid is red, the rest ended.
+STATUS_TONES = {
+    "proposed": "wait",
+    "accepted": "wait",
+    "picked_up": "wait",
+    "arrived": "wait",
+    "completed": "done",
+    "unpaid": "danger",
+}
+
+
+def status_tone(terms):
+    return STATUS_TONES.get(terms.status, "ended")
+
+
 GROUPS = {
     "active": ("proposed", "accepted", "picked_up", "arrived"),
     "ended": ("declined", "withdrawn", "lapsed", "cancelled", "unpaid"),
@@ -76,8 +93,19 @@ def marketplace_order_list(request):
     page = Paginator(filtered_terms(request.GET), PAGE_SIZE).get_page(
         request.GET.get("page")
     )
+    open_problem_ids = set(
+        open_problems()
+        .filter(order_id__in=[terms.order_id for terms in page])
+        .values_list("order_id", flat=True)
+    )
     rows = [
-        {"terms": terms, "crop": crop_label(terms), "total": payment_total(terms)}
+        {
+            "terms": terms,
+            "crop": crop_label(terms),
+            "total": payment_total(terms),
+            "tone": status_tone(terms),
+            "problem": terms.order_id in open_problem_ids,
+        }
         for terms in page
     ]
     keep = request.GET.copy()
@@ -87,6 +115,11 @@ def marketplace_order_list(request):
         "dashboard/marketplace_order_list.html",
         {
             "rows": rows,
+            "people": people(
+                request.user,
+                [row["terms"].order.buyer for row in rows]
+                + [row["terms"].farmer for row in rows],
+            ),
             "page_obj": page,
             "query_string": keep.urlencode(),
             "statuses": OrderTerms.Status.choices,
@@ -118,10 +151,33 @@ def marketplace_order_detail(request, order_id):
         ),
         order_id=order_id,
     )
-    deliveries = Delivery.objects.filter(order_id=order_id).select_related(
-        "mover", "trip", "chosen_by"
+    deliveries = list(
+        Delivery.objects.filter(order_id=order_id).select_related(
+            "mover__user", "trip", "chosen_by"
+        )
     )
     active_delivery = next((d for d in deliveries if d.released_at is None), None)
+    carried_by = who_carried(terms)
+    payouts = list(
+        Payout.objects.filter(order_id=order_id)
+        .select_related("recipient")
+        .order_by("payout_id")
+    )
+    strikes = list(
+        Strike.objects.filter(order_id=order_id).select_related(
+            "mover__user", "recorded_by"
+        )
+    )
+    accounts = [terms.order.buyer, terms.farmer, carried_by]
+    accounts += [payout.recipient for payout in payouts]
+    accounts += [delivery.mover.user for delivery in deliveries]
+    business = (
+        BulkBuyer.objects.filter(
+            user_id=terms.order.buyer_id, date_time_deleted__isnull=True
+        )
+        .order_by("business_id")
+        .first()
+    )
     return render(
         request,
         "dashboard/marketplace_order_detail.html",
@@ -131,18 +187,18 @@ def marketplace_order_detail(request, order_id):
             "total": payment_total(terms),
             "full_total": full_total(terms),
             "produce_total": produce_total(terms),
-            "carried_by": who_carried(terms),
+            "carried_by": carried_by,
+            "mover": active_delivery.mover if active_delivery else None,
+            "business": business,
+            "tone": status_tone(terms),
+            "people": people(request.user, accounts),
             "history": terms.order.status_changes.select_related("changed_by"),
             "payments": Payment.objects.filter(order_id=order_id).order_by(
                 "payment_id"
             ),
-            "payouts": Payout.objects.filter(order_id=order_id)
-            .select_related("recipient")
-            .order_by("payout_id"),
+            "payouts": payouts,
             "deliveries": deliveries,
-            "strikes": Strike.objects.filter(order_id=order_id).select_related(
-                "mover", "recorded_by"
-            ),
+            "strikes": strikes,
             "buyer_strikes": BuyerStrike.objects.filter(
                 order_id=order_id
             ).select_related("recorded_by"),

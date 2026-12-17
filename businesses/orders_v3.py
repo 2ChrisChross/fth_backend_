@@ -16,7 +16,7 @@ from shared.registration import resolve_enum_order_id
 
 from .arrival_photos import photo_url_response
 from .commerce import BuyerView, listing_data
-from .delivery_fees import ATTRIBUTION, DeliveryFeeError, quote
+from .delivery_fees import ATTRIBUTION, DeliveryFeeError, area, pickup_address, quote
 from .models import OrderTerms
 from .order_core import OrderFlowError, money
 from .order_flow import (
@@ -105,6 +105,8 @@ def listing_v3_data(listing, farmer_role):
             "preorder_available_kg": preorder_room(listing) if preorder else None,
             "harvesting_start": calendar.harvesting_start,
             "harvesting_end": calendar.harvesting_end,
+            # Where the produce is collected, without the street (ticket 08).
+            "farm_area": area(pickup_address(listing)),
         }
     )
     return data

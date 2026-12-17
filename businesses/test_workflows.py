@@ -126,8 +126,9 @@ class BuyerMoverWorkflowTests(TestCase):
         )
         self.assertEqual(response.status_code, 302)
         code = client.session["issued_account_code"]["code"]
-        self.assertContains(client.get(queue_url), code)
-        self.assertNotContains(client.get(queue_url), code)
+        # The one Code Requests queue shows the code once (ticket 15).
+        self.assertContains(client.get(queue_url, follow=True), code)
+        self.assertNotContains(client.get(queue_url, follow=True), code)
         user.refresh_from_db()
         self.assertNotEqual(user.verification_code, code)
         before_mailing = client.post(

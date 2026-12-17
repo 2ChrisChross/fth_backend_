@@ -1,0 +1,53 @@
+{% load look staff_dates %}{% comment %}
+The next step on a Code Request's own page (ticket 15): review it after
+seeing the Account and documents, then issue and mail the code. The forms
+post to the queue's handlers with ?back=detail, which return here.
+Needs code_request, action_url, can_review, can_issue, issued_code, name.
+{% endcomment %}<section class="staff-section staff-decide" aria-labelledby="next-step">
+    <h2 id="next-step">Next step</h2>
+    {% if issued_code %}
+    <div class="staff-message is-warning staff-code" role="alert">
+        {% icon "key-round" %}
+        <span class="staff-message-text"><strong>Mail this Verification Code:</strong> <code class="staff-code-value">{{ issued_code.code }}</code>{% if issued_code.expires_at %} It expires {{ issued_code.expires_at|when }}.{% endif %} It is shown only once.</span>
+    </div>
+    {% endif %}
+    {% if code_request.status == 'pending_review' %}
+        {% if can_review %}
+        <p>Check the details and documents above, then decide.</p>
+        <form method="post" action="{{ action_url }}">
+            {% csrf_token %}
+            <input type="hidden" name="request_id" value="{{ code_request.request_id }}">
+            <div class="fth-actions"><button type="submit" name="action" value="approve" class="fth-btn is-primary">{% icon "check" %}Approve</button></div>
+        </form>
+        <form method="post" action="{{ action_url }}">
+            {% csrf_token %}
+            <input type="hidden" name="request_id" value="{{ code_request.request_id }}">
+            <label class="fth-field">Reason for rejecting
+                <textarea name="reason" rows="2" required></textarea>
+                <span class="fth-hint">The Account holder is told this reason.</span>
+            </label>
+            <div class="fth-actions"><button type="submit" name="action" value="reject" class="fth-btn is-danger" data-confirm="Reject the Code Request from {{ name }}?" data-confirm-message="They are not sent a Verification Code and must apply again.">{% icon "circle-x" %}Reject</button></div>
+        </form>
+        {% else %}<p class="staff-muted">Waiting for a Staff member who reviews Code Requests.</p>{% endif %}
+    {% elif code_request.status == 'approved' %}
+        {% if can_issue %}
+        <form method="post" action="{{ action_url }}">
+            {% csrf_token %}
+            <input type="hidden" name="request_id" value="{{ code_request.request_id }}">
+            <p>Approved. Issue the Verification Code, then mail it on paper.</p>
+            <div class="fth-actions"><button type="submit" name="action" value="issue" class="fth-btn is-primary">{% icon "key-round" %}Issue code</button></div>
+        </form>
+        {% else %}<p class="staff-muted">Approved. Waiting for a Staff member who issues codes.</p>{% endif %}
+    {% elif code_request.status == 'code_issued' %}
+        {% if can_issue %}
+        <form method="post" action="{{ action_url }}">
+            {% csrf_token %}
+            <input type="hidden" name="request_id" value="{{ code_request.request_id }}">
+            <p>Code issued{% if code_request.code_expires_at %}; it expires {{ code_request.code_expires_at|when }}{% endif %}. Mark it mailed once the letter is sent.</p>
+            <div class="fth-actions"><button type="submit" name="action" value="mark_mailed" class="fth-btn is-primary">{% icon "mail" %}Mark mailed</button></div>
+        </form>
+        {% else %}<p class="staff-muted">Code issued. Waiting to be mailed.</p>{% endif %}
+    {% else %}
+        <p class="staff-muted">{{ code_request.get_status_display }}. Nothing to do.</p>
+    {% endif %}
+</section>

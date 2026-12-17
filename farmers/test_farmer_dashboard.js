@@ -1,0 +1,135 @@
+// The Farmer's Home and Orders pages (UI refresh ticket 09), run in the fake
+// page from shared/fake_page.js.
+const assert = require("node:assert/strict");
+const test = require("node:test");
+const {loadPage} = require("../shared/fake_page.js");
+
+const SCRIPTS = [
+    "shared/static/shared/format.js", "shared/static/shared/orders_v3.js", "shared/static/shared/orders_list.js",
+    "farmers/static/farmers/order_wording.js", "farmers/static/farmers/orders_web.js",
+];
+const ORDER = {fulfilment: "mover", farm_name: "Dela Cruz Farm", buyer_id: 7, history: [], is_preorder: false, listing_id: 3};
+const PROPOSED = {...ORDER, order_id: 15, status: "proposed", crop_name: "Cabbage", quantity_kg: "5.00", agreed_price_per_kg: "50.00", produce_total: "250.00", delivery_fee: "120.00", total: "370.00", buyer_record: {completed_orders: 2, strikes: 0}};
+const PICKUP = {...ORDER, order_id: 12, status: "accepted", fulfilment: "buyer_pickup", crop_name: "Tomato", quantity_kg: "20.00", agreed_price_per_kg: "40.00", produce_total: "800.00", delivery_fee: "0.00", total: "800.00", pickup_date: "2026-12-19"};
+const DELIVERS = {...ORDER, order_id: 14, status: "accepted", fulfilment: "farmer_delivers", crop_name: "Eggplant", quantity_kg: "10.00", agreed_price_per_kg: "60.00", produce_total: "600.00", delivery_fee: "150.00", total: "750.00", pickup_date: "2026-12-20"};
+const ON_THE_ROAD = {...DELIVERS, order_id: 16, status: "picked_up"};
+const DONE = {...ORDER, order_id: 9, status: "completed", crop_name: "Okra", quantity_kg: "25.00", agreed_price_per_kg: "40.00", produce_total: "1000.00", delivery_fee: "180.00", total: "1180.00", pickup_date: "2026-12-10"};
+const MONEY = {
+    paid_out_total: "20000.00", upcoming_total: "800.00",
+    payouts: [{payout_id: 1, order_id: 9, kind: "farmer", kind_label: "Farmer", amount: "1000.00", status: "succeeded", status_label: "Paid out", created_at: "2026-12-10T03:00:00Z", completed_at: "2026-12-10T04:00:00Z"}],
+};
+
+async function farmerAt(hash, {items = [PROPOSED, PICKUP, DELIVERS, ON_THE_ROAD, DONE], answer = true} = {}) {
+    const asked = [];
+    const page = loadPage({
+        scripts: SCRIPTS,
+        hash,
+        body: {api: "/api/farmers"},
+        look: {confirm: async (options) => { asked.push(options); return answer; }},
+        api: async (url, options) => {
+            if (url === "/api/farmers/v3/orders/") return {data: items};
+            if (url === "/api/farmers/payouts/") return {data: MONEY};
+            if (options.method === "POST") return {data: {}};
+            return {data: {}};
+        },
+    });
+    await page.settle();
+    return {page, asked, posts: (path) => page.requests.filter((request) => request.method === "POST" && request.url.endsWith(path))};
+}
+const button = (page, id, label) => page.find(id, label).find((node) => node.tagName === "BUTTON");
+
+test("a link to orders/<order_id> opens the Orders page with that Order open", async () => {
+    const {page} = await farmerAt("orders/12");
+    assert.equal(page.find("farmer-orders", /^Order #12 from Dela Cruz Farm$/).length, 1);
+    assert.equal(page.find("farmer-orders", /^Order #15 from/).length, 0);
+    assert.ok(button(page, "farmer-orders", /^All orders$/), "a phone has a way back to the list");
+});
+
+test("each Order row shows what the Farmer gets, and the open Order the Buyer's record", async () => {
+    const {page} = await farmerAt("orders/15");
+    const row = page.find("farmer-orders", /^Cabbage · 5 kg/).find((node) => node.tagName === "BUTTON");
+    assert.match(row.textContent, /₱250\.00/, "the row shows the produce");
+    assert.doesNotMatch(row.textContent, /₱370\.00/, "not the Buyer's total with the Delivery Fee");
+    assert.equal(page.find("farmer-orders", /^2 Completed Orders · No Strikes$/).length, 1);
+    assert.equal(page.find("farmer-orders", /^₱250\.00 when the Buyer pays$/).length, 1);
+});
+
+test("Home lists proposals to accept and Orders to hand over, each linking to the Order", async () => {
+    const {page} = await farmerAt("home");
+    const links = (id) => page.find(id, /./).filter((node) => node.tagName === "A").map((node) => node.href);
+    assert.deepEqual(links("home-proposals"), ["#orders/15"]);
+    assert.deepEqual(links("home-handover"), ["#orders/12", "#orders/14", "#orders/16"]);
+    assert.equal(page.find("home-proposals", /^Accept or decline$/).length, 1);
+    assert.equal(page.find("home-handover", /^Buyer collects [^₱]+$/).length, 1);
+    assert.equal(page.find("home-handover", /^#12 · Pickup (today|tomorrow|[A-Z][a-z]{2}, [A-Z][a-z]{2} \d+(, \d{4})?)$/).length, 1, "a relative day is lower case mid-line");
+});
+
+test("Home says so when nothing needs the Farmer", async () => {
+    const {page} = await farmerAt("home", {items: [DONE]});
+    const items = (id, pattern) => page.find(id, pattern).filter((node) => node.tagName === "LI");
+    assert.equal(items("home-proposals", /^No proposals waiting\.$/).length, 1);
+    assert.equal(items("home-handover", /^Nothing to hand over\.$/).length, 1);
+});
+
+test("Home shows the money once: Paid out and On the way", async () => {
+    const {page} = await farmerAt("home");
+    assert.equal(page.find("home-money", /^₱20,000\.00$/).length, 1);
+    assert.equal(page.find("home-money", /^₱800\.00$/).length, 1);
+    assert.equal(page.find("home-money", /^Paid out$/).length, 1);
+    assert.equal(page.find("home-money", /^On the way$/).length, 1);
+});
+
+test("Accept opens the Pickup Date dialog and tells the Farmer the Buyer pays on receipt", async () => {
+    const {page, posts} = await farmerAt("orders/15");
+    button(page, "farmer-orders", /^Accept$/).click();
+    await page.settle();
+    assert.equal(page.byId("accept-dialog").open, true);
+    assert.equal(page.byId("accept-summary").textContent, "Order #15 (Cabbage): 5 kg at ₱50.00 per kg (₱250.00). A Mover delivers.");
+    page.byId("accept-form").elements.pickup_date.value = "2026-12-20";
+    await page.byId("accept-form").listeners.submit[0]({preventDefault() {}});
+    await page.settle();
+    assert.equal(posts("/accept/").length, 1);
+    assert.equal(page.find("banner", /^Order #15 accepted\. The Buyer pays once they have the produce\.$/).length, 1);
+    assert.ok(button(page, "banner", /^×$/), "the message can be closed");
+});
+
+test("Decline opens its own dialog and declines only when sent", async () => {
+    const {page, posts} = await farmerAt("orders/15");
+    button(page, "farmer-orders", /^Decline$/).click();
+    await page.settle();
+    assert.equal(page.byId("decline-dialog").open, true);
+    assert.equal(posts("/decline/").length, 0);
+    await page.byId("decline-form").listeners.submit[0]({preventDefault() {}});
+    await page.settle();
+    assert.equal(posts("/decline/").length, 1);
+});
+
+for (const [name, hash, label, pattern] of [
+    ["Picked up", "orders/14", /^Picked up: I'm setting off$/, /Order #14/],
+    ["Buyer collected", "orders/12", /^Buyer collected it$/, /Order #12/],
+]) {
+    test(`${name} asks in a proper dialog that names the Order, and acts only when confirmed`, async () => {
+        const no = await farmerAt(hash, {answer: false});
+        button(no.page, "farmer-orders", label).click();
+        await no.page.settle();
+        assert.equal(no.asked.length, 1);
+        assert.match(no.asked[0].title, pattern);
+        assert.equal(no.asked[0].tone, "primary");
+        assert.equal(no.posts("/picked-up/").length, 0);
+
+        const yes = await farmerAt(hash, {answer: true});
+        button(yes.page, "farmer-orders", label).click();
+        await yes.page.settle();
+        assert.equal(yes.posts("/picked-up/").length, 1);
+    });
+}
+
+test("Arrived asks first, naming the Order and the photo it needs", async () => {
+    const {page, asked, posts} = await farmerAt("orders/16", {answer: false});
+    button(page, "farmer-orders", /^Arrived \(take photo\)$/).click();
+    await page.settle();
+    assert.equal(asked.length, 1);
+    assert.match(asked[0].title, /Order #16/);
+    assert.match(asked[0].message, /photo/);
+    assert.equal(posts("/arrived/").length, 0);
+});

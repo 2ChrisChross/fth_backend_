@@ -81,6 +81,274 @@ overlapping delivery tabs, no "today" view and native `confirm()` dialogs.
 `shared/fake_page.js`, `tools/demo/flows.py`, `tools/demo/pages.py`; tests in
 `movers/test_dashboard.js`, `movers/test_web.py`, `shared/test_order_view.js`,
 `shared/test_orders_list.js`.
+### 2026-12-18 — Staff Accounts and Reports pages (UI refresh ticket 15)
+**What:**
+
+- **Code Requests:** one queue that opens on Waiting for review, with
+  status chips, a type filter and search. Approve and reject happen on the
+  request's own page (reject asks for a reason and confirms); the old
+  per-kind lists redirect to the queue.
+- **Farmers, Buyers, Movers:** one toolbar (search, Sort, status chips,
+  folded filters); Created dates filled from the audit log or the first
+  Code Request; names link to the Account. Movers list one row per Mover
+  with its Vehicles; new Buyer page and Mover page. "Verified" replaces
+  Registered / Approved; "Vehicle condition" replaces Stage; "Buyer"
+  replaces Bulk Buyer.
+- **Farmer page:** Staff look; Delete set apart in red with the shared
+  confirm (old `_delete_dialog.html` removed); document requests in
+  fold-out forms.
+- **Audit log:** entries in plain words, Who and About linked to the
+  Account or Order; filters are lists.
+- **Reports:** only counts that say something, each linking to its list.
+- **Message reports:** table and conversation on the Staff look; flash
+  messages no longer hidden on a report's page.
+
+**Why:** UI refresh ticket 15 (audit findings for the Staff Accounts pages).
+**Migrations:** none
+**API impact:** none (Staff pages only). New Staff routes
+`businesses:detail`, `movers:detail`.
+**Config/ops:** none
+**Files:** `dashboard/lists.py`, `dashboard/audit_entries.py`,
+`dashboard/account_pages.py`, `dashboard/templatetags/staff_dates.py`,
+`dashboard/static/dashboard/accounts.css`, `dashboard/services.py`,
+`dashboard/views.py`, `dashboard/verification_views.py`,
+`dashboard/account_views.py`, `dashboard/message_reports.py`,
+`dashboard/filters.py`, `dashboard/templates/dashboard/*`.
+
+### 2026-12-18 — Staff Orders and Money pages (UI refresh ticket 14)
+**What:** Orders, All Orders, one Order, Payouts, Payout numbers and the
+Rate Card are rebuilt on the Staff look. Screens only: every POST and rule
+is unchanged.
+
+- **Short help:** one line under each title and each section; the rules
+  are under a closed "How this works". About 1,400 words of policy text
+  are gone, with the developer wording ("v3", "Xendit dashboard", the ADR
+  path, "OpenRouteService"). "Marketplace Orders" is now "Orders" and the
+  list "All Orders".
+- **Orders** (`/dashboard/marketplace-orders/`) is a set of queues:
+  reported problems, overdue Payments, Payments to sort out (with **Mark
+  sorted out**), Open Deliveries no Mover chose, Mover and Buyer Strikes
+  (the latest 50 of each behind "Recent …"). The hand-typed **Cancel an
+  Order** and **Record a no-show** forms are gone; both stay on the
+  Order's page. Settle and Close as Unpaid also moved there: each row
+  links to its Order. Buyer Strikes say whether an Unpaid Order still
+  blocks the Buyer, linking to it.
+- **One Order:** a headline (status badge, produce, total, who buys from
+  whom), then the actions. Each says what it does before its button.
+  Close as Unpaid, Record Mover no-show and Cancel Order sit under "Close
+  or cancel this Order", red and confirmed. "Who asked" starts empty, not
+  on "The Farmer asked". The Buyer and Farmer show their phone numbers,
+  and the Mover is named by its Mover name.
+- **People by name, linked to their Account** (`dashboard/people.py`,
+  `{% person people user %}`): a Farmer's page is the Farmer record; a
+  Buyer's or Mover Manager's is their latest Code Request, or the Buyers or
+  Movers list searched for their last name. Shown only if the viewer's
+  permissions open it. Every Order number links to the Order.
+- **Formats:** amounts read "₱16,000.00", weights "20 kg", and dates
+  "Dec 18, 2026, 8:43 PM" in Philippine time from the server, rewritten as
+  "Today, 8:43 PM" or "Wed, Dec 16" by the shared format helper
+  (`dashboard/templatetags/staff_look.py`, `dashboard/static/dashboard/when.js`).
+- **Payouts:** "Needs attention", "Being sent" and "Recently paid out",
+  with empty sections as one line. **Retry** asks first, naming the amount
+  and the Payout number it goes to. Payments to sort out are no longer
+  listed here: a notice links to them on Orders.
+- **Payout numbers:** one card per change with the phone to call, the
+  current and the new number. **Approve** asks "Approve the new Payout
+  number for …?" with the phone to call. **Reject** opens its own form
+  with a required reason.
+- **Rate Card:** each band shows its weight range ("Over 20 kg, up to
+  300 kg") and what a 10 km Order costs. Edit, Delete and Add are separate
+  forms, each confirmed; Edit and Add show the example fee as Staff type
+  (`rate_card.js`) and in the confirmation. Shows when it last changed.
+- **Demo flows:** "Staff: Retry a failed Payout" answers the new dialog.
+
+**Why:** The audit's Staff findings 10–13: a wall of policy text,
+hand-typed Order numbers, usernames instead of people, unconfirmed Approve,
+Retry and Rate Card deletes, and explanations after their buttons.
+**Migrations:** none
+**API impact:** none
+**Config/ops:** none
+**Files:** `dashboard/{marketplace_orders,marketplace_order_views,payouts,payout_numbers,rate_card,people}.py`,
+`dashboard/templatetags/staff_look.py`,
+`dashboard/templates/dashboard/{marketplace_orders,marketplace_order_list,marketplace_order_detail,settle_problem_form,payouts,payout_numbers,rate_card}.html`,
+`dashboard/static/dashboard/{orders_money.css,when.js,rate_card.js}`,
+`tools/demo/flows.py`; tests `dashboard/test_orders_and_money_pages.py`,
+`dashboard/test_orders_money.js`, and wording in
+`businesses/test_{buyer_strikes,cancellation,orders_v3}.py`,
+`dashboard/test_marketplace_order_pages.py`.
+
+### 2026-12-18 — Farmer portal: shared frame, "what needs you" Home, Orders in look D, Profile (UI refresh ticket 09)
+**What:** The Farmer portal moves onto the shared page frame (ARCHITECTURE
+§14 "The Farmer portal").
+
+- **Frame:** green accent and Lucide icons. The menu is in
+  `farmers/frame.py`: Home, Orders, Farms, Messages, then Notifications and
+  Profile. On a phone the first four are bottom tabs and the last two sit
+  under "More". The Orders item counts the Orders that need the Farmer.
+  "Alerts" and the old sidebar and bottom bar are gone.
+- **Home:** lists proposals to accept and Orders to hand over (Accepted
+  ones, and the Farmer's own deliveries still on the road). Each row links to
+  `#orders/<order_id>`. The money shows once: Paid out and On the way, with
+  Recent Payouts behind a closed section. "Earnings", "Active sales" and
+  "My crops" are gone from Home.
+- **Orders:** the shared look-D list (ticket 06) from the Farmer's side.
+  `#orders/<order_id>` opens an Order; Order and Delivery notifications link
+  there. Each Order shows the Buyer's record and the Farmer's own Payout.
+  - Accept and Decline are `fth-dialog`s; Decline's button is red.
+  - Picked up, Buyer collected and Arrived (take photo) ask first in
+    `fthLook.confirm`, naming the Order.
+  - The page's message has a × to close it and clears on a change of view.
+- **Order view-model (shared, additive, Farmer role only):** a row's amount
+  is the Farmer's own Payout, and Details gain "Your Payout" ("₱980.00 when
+  the Buyer pays", "₱980.00 · Paid out"). "Total" reads "Buyer pays". The
+  Payout is the produce, plus the Delivery Fee when the Farmer delivers,
+  less any settled shortfall; an ended Order shows none. A page may put the
+  Farmer's own Payouts (`GET payouts/`) on `order.payouts` for their status.
+  The Buyer's and Mover's views are unchanged.
+- **Profile:** the phone number, formatted, in its own card, with "Change"
+  opening the form. Personal details say "Not on file" instead of "-".
+  Forms use the shared fields (16 px text, 44 px tall). Sign out is a plain
+  button.
+- **Messages:** the "Start a conversation from an order" list is gone;
+  Message Buyer and Message Mover are on each Order.
+- **Demo:** the demo Farmer has a phone number, as registration requires.
+
+**Why:** The audit found no "what needs you" Home, earnings shown twice,
+the Buyer's total (with the Mover's Delivery Fee) shown as if the Farmer's,
+native `confirm()` for Order steps, a green Decline button, "Phone -" on
+Profile, 11–12 px form text and "Alerts" vs "Notifications".
+**Migrations:** none
+**API impact:** none
+**Config/ops:** none
+**Files:** `farmers/frame.py`, `farmers/web_urls.py`,
+`farmers/templates/farmers/dashboard.html`,
+`farmers/static/farmers/orders_web.js`, `dashboard_web.js`,
+`profile_view.js` (new), `farmer_look.css` (new),
+`shared/static/shared/orders_v3.js`, `tools/demo/seed.py`; tests
+`farmers/test_farmer_dashboard.js`, `test_farmer_order_view.js`,
+`test_profile_view.js`, `test_farmer_frame.py`, `tools/demo/test_seed.py`
+
+### 2026-12-18 — Buyer portal on the shared look: Home, Marketplace, Profile (UI refresh ticket 08)
+**What:** The rest of the Buyer portal moves onto the shared look.
+
+- **Home** (new, the default view): "To pay" lists the Orders with a Pay
+  button; "Waiting on you" lists the other Orders whose next move is the
+  Buyer's (the no-Mover choice, a Buyer Pickup to collect). Each row links
+  to `#orders/<order_id>`. With nothing to do it says so and points to the
+  Marketplace; a count line links to the other Orders in progress. An
+  Unpaid block shows here in red.
+- **Menu:** Home, Marketplace, Orders, Messages, Notifications, Profile. On
+  a phone Notifications and Profile go under More, and the top bar has a
+  bell with the unread count.
+- **Marketplace:** cards lead with the crop, the price per kg large, the Farm
+  and its town and province, then stock or the Preorder's harvest dates.
+  "Preorder" shows once, as a badge. A card without a photo (or whose photo
+  fails to load) shows a placeholder. Search (crop, Farm, town) and filters
+  by crop, by Farm, and in stock vs Preorder work in the browser, with a
+  "2 of 3 Listings" count and a "No Listings match" state with "Show all
+  Listings".
+- **Propose dialog:** the price is a receipt: Produce (kg × price), Delivery
+  Fee (km by road), Total with when it is paid; the OpenStreetMap credit is
+  small text under it. Buyer Pickup has no Delivery Fee line.
+- **Profile:** the Buyer's details, their Strikes (reason, day, link to the
+  Order; "No Strikes" in green) with a closed "How this works", and any
+  Unpaid block. Phone and Business are read-only, with a hint to contact
+  Farm to Home. Sign out on a phone is a quiet button.
+- **Orders:** "Message Farmer" and "Message Mover" pass the Order to
+  `messaging.start`, so the conversation starts with "Order #12 (Tomato): "
+  (also on earlier reservations).
+- **Messages, Notifications, Report, No-Mover dialogs:** one-line intros on
+  the shared look; Report keeps its rules in "How this works" and its send
+  button is red.
+- Results and errors show in one closable line at the top.
+- The dashboard no longer loads `farmers/farmer_portal.css`,
+  `businesses/buyer.css` or `shared/orders_v3.css`; the files stay until
+  ticket 17. The Buyer's own styles are in `businesses/buyer_look.css`.
+- **Shared frame (additive):** on a computer the frame paints the sidebar's
+  column, so a page taller than the screen has no white gap under the
+  sidebar in full-page screenshots (`look.css`).
+
+**Why:** The audit's Buyer findings: no home, a Marketplace with no search
+or filters and an inverted card hierarchy, a prose price breakdown, a
+Profile without Strikes or the Unpaid block, and the old stylesheets.
+**Migrations:** none
+**API impact:** additive: `GET /api/businesses/strikes/` (own Strikes and
+`unpaid_blocks`) and `farm_area` on each `v3/listings/` item. Recorded in
+`farmers/MOBILE_API_CHANGELOG.md`.
+**Config/ops:** none. The demo's Buyer screenshots now include Home.
+**Files:** `businesses/templates/businesses/dashboard.html`,
+`businesses/static/businesses/{dashboard.js,buyer_look.css}`,
+`businesses/frame.py`, `businesses/standing.py`, `businesses/orders_v3.py`,
+`businesses/delivery_fees.py`, `businesses/order_flow.py`,
+`shared/static/shared/look.css`, `tools/demo/pages.py`; tests in
+`businesses/test_buyer_dashboard.js`, `businesses/test_buyer_standing.py`,
+`shared/test_look.py`.
+### 2026-12-18 — Sign-in and step-by-step registration (UI refresh ticket 16)
+**What:** The Farmer, Buyer and Mover sign-in and registration pages move
+onto the shared look. ARCHITECTURE §14 "Sign-in and registration" says how
+they fit together.
+
+- **Sign-in**, in each portal's colour:
+  - only Sign in, Register and one closed "Trouble signing in?";
+  - inside it, in plain words: "I have a Verification Code", "My code
+    expired or never arrived" and "I need to send my documents again"
+    (Buyer, Mover), plus "Contact Farm to Home";
+  - each form's result appears under its fields;
+  - a show-password button.
+
+  The Farmer page now offers the Verification Code form up front as well
+  as after a refused sign-in. A refused Buyer or Mover sign-in points to
+  "Trouble signing in?".
+- **Registration:** one four-step layout for all three portals:
+  1. Account.
+  2. Where you live.
+  3. Your farm, business or company (with the Mover's first Vehicle).
+  4. Documents.
+
+  It has:
+  - a progress bar that follows the step;
+  - Next checks only the current step;
+  - server errors shown under the field they name, and the page returns
+    to that step;
+  - password rules ticked as you type;
+  - each document saying what counts and why it is needed;
+  - the map first, with latitude and longitude behind "Enter coordinates
+    instead";
+  - the pin status in plain words;
+  - "Sign in" always in the top bar.
+
+  The "Testing page" note and PREVIEW show only with `DEBUG` on (they now
+  also appear on the Buyer and Mover pages in development).
+- **Words:** "Buyer" (no "bulk buyer"), "Verification Code", "Verified";
+  no "purged", "mailed code" or "if eligible". The Mover's "Truck model" is
+  now "Make and model", since a Mover may use a motorbike.
+- **Same data, same endpoints:** each portal's script still sends the
+  same body to the same API as before.
+
+**Why:** The audit found:
+- a 4,759 px one-page registration;
+- a progress bar that never moved;
+- 11 px form text;
+- errors flattened into one line;
+- three equal recovery links in back-office words;
+- a green login on the Buyer and Mover portals.
+
+**Migrations:** none
+**API impact:** none
+**Config/ops:** new optional env vars `CONTACT_PHONE` and `CONTACT_EMAIL`,
+shown under "Contact Farm to Home". Set them in production; without them the
+page only says to get in touch.
+**Files:**
+- `shared/account_pages.py`;
+- `shared/static/shared/{account.css,account.js,registration.js}`;
+- `shared/templates/shared/{sign_in.html,_sign_in_form.html,_account_recovery.html,_password_input.html,_contact.html}`;
+- `shared/templates/shared/registration/`;
+- the three portals' `login.html` and registration templates, and their
+  `login_web.js`/`login.js` and registration scripts;
+- `businesses/web_views.py` (new), `farmers/web_views.py`,
+  `movers/web_views.py` (document explanations);
+- removed `farmers/static/farmers/registration_preview.css`;
+- tests `shared/test_account_pages.py`, `shared/test_registration.js`.
 
 ### 2026-12-18 — Orders in look D: Order view-model, shared Orders list, Buyer Orders page (UI refresh ticket 06)
 **What:** The Buyer Orders page is rebuilt in look D, the design chosen in

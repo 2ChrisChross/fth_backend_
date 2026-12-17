@@ -2,16 +2,24 @@ from django.urls import path
 from django.views.generic import TemplateView
 
 from businesses.frame import BUYER_FRAME
+from businesses.web_views import BUYER_DOCUMENTS
+from shared.account_pages import AccountPage
 
 urlpatterns = [
     path(
         "",
-        TemplateView.as_view(template_name="businesses/register.html"),
+        AccountPage.as_view(
+            template_name="businesses/register.html",
+            extra_context={"documents": BUYER_DOCUMENTS},
+        ),
         name="buyer_web_register",
     ),
     path(
         "login/",
-        TemplateView.as_view(template_name="businesses/login.html"),
+        AccountPage.as_view(
+            template_name="businesses/login.html",
+            extra_context={"documents": BUYER_DOCUMENTS},
+        ),
         name="buyer_web_login",
     ),
     path(

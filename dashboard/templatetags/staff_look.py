@@ -1,0 +1,108 @@
+"""Display tags for the Staff Orders and Money pages (UI refresh ticket 14).
+
+``{% load staff_look %}``, then:
+
+- ``{{ amount|peso }}``: "₱16,000.00" ("-₱50.00" when negative);
+- ``{{ quantity|kg }}``: "20 kg", "20.5 kg", "1,200 kg";
+- ``{{ moment|when }}``: a ``<time>`` reading "Dec 18, 2026, 8:43 PM" in
+  Philippine time; ``{{ day|when }}`` for a date reads "Dec 18, 2026".
+  dashboard/when.js turns it into "Today, 8:43 PM" or "Thu, Dec 17" with the
+  shared format helper (fthFormat), the one place relative words live;
+- ``{% person people user %}``: the Account's name, linked to its Account
+  page when there is one (dashboard/people.py). ``label=`` shows another
+  name, such as a Mover's, for the same link.
+
+They give the same text as the shared format helper's absolute forms.
+"""
+
+import datetime
+from decimal import Decimal, InvalidOperation
+from zoneinfo import ZoneInfo
+
+from django import template
+from django.utils.html import format_html
+
+register = template.Library()
+
+MANILA = ZoneInfo("Asia/Manila")
+
+
+def _decimal(value):
+    if value is None or value == "":
+        return None
+    try:
+        number = Decimal(str(value))
+    except InvalidOperation:
+        return None
+    return number if number.is_finite() else None
+
+
+@register.filter
+def peso(value):
+    number = _decimal(value)
+    if number is None:
+        return ""
+    sign = "-" if number < 0 else ""
+    return f"{sign}₱{abs(number):,.2f}"
+
+
+@register.filter
+def kg(value):
+    number = _decimal(value)
+    if number is None:
+        return ""
+    text = f"{number:,.2f}"
+    if text.endswith(".00"):
+        text = text[:-3]
+    elif text.endswith("0"):
+        text = text[:-1]
+    return f"{text} kg"
+
+
+def _clock(moment):
+    hour = moment.hour % 12 or 12
+    return f"{hour}:{moment.minute:02d} {'AM' if moment.hour < 12 else 'PM'}"
+
+
+def _day(day):
+    return f"{day:%b} {day.day}, {day.year}"
+
+
+@register.filter
+def when(value):
+    if not value:
+        return ""
+    if isinstance(value, datetime.datetime):
+        if value.tzinfo is None:
+            value = value.replace(tzinfo=datetime.timezone.utc)
+        local = value.astimezone(MANILA)
+        return format_html(
+            '<time datetime="{}" data-format="dateTime">{}, {}</time>',
+            value.isoformat(),
+            _day(local),
+            _clock(local),
+        )
+    if isinstance(value, datetime.date):
+        return format_html(
+            '<time datetime="{}" data-format="date">{}</time>',
+            value.isoformat(),
+            _day(value),
+        )
+    return value
+
+
+@register.simple_tag
+def person(people, user, label=""):
+    if user is None:
+        return format_html("{}", label or "-")
+    found = people.get(user.pk) if people else None
+    name = label or (found.name if found else user.username or f"Account #{user.pk}")
+    if found and found.url:
+        return format_html('<a href="{}">{}</a>', found.url, name)
+    return format_html("{}", name)
+
+
+@register.filter
+def lookup(mapping, key):
+    """``{% with found=people|lookup:user_id %}``: one entry of a dict."""
+    return mapping.get(key) if mapping else None

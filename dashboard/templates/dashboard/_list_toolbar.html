@@ -1,0 +1,40 @@
+{% load look %}{% comment %}
+The toolbar every Staff Accounts list shares (dashboard/lists.py): search,
+sort and the status chips always visible, the other filters behind "Filters".
+{% endcomment %}<form class="staff-toolbar" method="get" role="search" data-auto-filter>
+    {% if toolbar.status %}<input type="hidden" name="{{ toolbar.status_param }}" value="{{ toolbar.status }}">{% endif %}
+    {% for name, value in toolbar.hidden %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+    <div class="staff-toolbar-row">
+        <label class="staff-search">
+            {% icon "search" %}
+            <span class="fth-sr-only">{{ toolbar.search_label }}</span>
+            <input type="search" name="q" value="{{ toolbar.query }}" placeholder="{{ toolbar.search_label }}">
+        </label>
+        {% if toolbar.sort_options %}
+        <label class="staff-sort">
+            <span>Sort</span>
+            <select name="sort">
+                {% for value, label in toolbar.sort_options %}<option value="{{ value }}"{% if toolbar.sort == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select>
+        </label>
+        {% endif %}
+        <button type="submit">Search</button>
+    </div>
+    {% if toolbar.filter_form %}
+    <details class="staff-filters"{% if toolbar.filter_form.errors %} open{% endif %}>
+        <summary>{% icon "list-filter" %}Filters{% if toolbar.active_filters %} <span class="fth-count">{{ toolbar.active_filters }}</span>{% endif %}</summary>
+        <div class="staff-filter-fields">
+            {% for field in toolbar.filter_form %}
+            <label class="fth-field">{{ field.label }}{{ field }}{% for error in field.errors %}<span class="fth-error">{{ error }}</span>{% endfor %}</label>
+            {% endfor %}
+        </div>
+        {% for error in toolbar.filter_form.non_field_errors %}<p class="fth-error">{{ error }}</p>{% endfor %}
+        <p class="staff-filter-foot">A changed choice applies at once; press Search after typing. <a href="{{ toolbar.clear_url }}">Clear all</a></p>
+    </details>
+    {% endif %}
+</form>
+{% if toolbar.chips %}
+<nav class="staff-chips" aria-label="Status">
+    {% for chip in toolbar.chips %}<a class="staff-chip" href="{{ chip.url }}"{% if chip.active %} aria-current="true"{% endif %}>{{ chip.label }}</a>{% endfor %}
+</nav>
+{% endif %}

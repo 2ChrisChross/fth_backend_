@@ -12,9 +12,41 @@ from dashboard.map_data import (
     map_tile_response,
 )
 from dashboard.region3 import ADDRESS_FIELDS, postal_code_for, validate_address
+from shared.account_pages import NATIONAL_ID, PHOTO, Document
 from shared.throttles import plain_view_rate_limited, too_many_requests
 
 ADDRESS_NAMES = ("personal_address", "farm_address")
+
+# The documents a Farmer sends with the registration (farmers/registration_v2.py
+# DOCUMENT_TYPES), as the registration page explains them.
+FARMER_DOCUMENTS = (
+    Document(
+        "Profile_Photo",
+        "Photo of you",
+        "A clear, recent photo of your face.",
+        "Lets our team match you to your ID.",
+        PHOTO,
+    ),
+    Document("Valid_ID", "Valid ID", *NATIONAL_ID),
+    Document(
+        "Owner_Address",
+        "Proof of your home address",
+        "A barangay certificate or any official paper with your name and home address.",
+        "We post your Verification Code to this address.",
+    ),
+    Document(
+        "Utility Bills",
+        "Utility bill",
+        "A recent electricity or water bill for your home.",
+        "Shows you live at the address you gave.",
+    ),
+    Document(
+        "Farm_Ownership",
+        "Farm ownership or lease",
+        "A land title, tax declaration, or lease or tenancy agreement for the farm.",
+        "Shows you may farm this land.",
+    ),
+)
 
 
 @never_cache

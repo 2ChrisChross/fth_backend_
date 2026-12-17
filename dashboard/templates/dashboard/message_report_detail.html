@@ -1,17 +1,25 @@
 {% extends "dashboard/base.html" %}
-{% block title %}Message report | Staff{% endblock %}
+{% load static look staff_dates %}
+{% block title %}Message report #{{ report.pk }} | Staff{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'dashboard/accounts.css' %}">{% endblock %}
 {% block page_title %}Message report #{{ report.pk }}{% endblock %}
-{% block header_actions %}<a class="button" href="{% url 'dashboard_message_reports' %}">Back to message reports</a>{% endblock %}
+{% block header_actions %}<a class="fth-btn is-quiet" href="{% url 'dashboard_message_reports' %}">{% icon "arrow-left" %}All message reports</a>{% endblock %}
 {% block page %}
-<p>Reported by {{ report.reporter.username|default:"Unavailable user" }} on {{ report.created_at }}</p>
-<p>Reason: {{ report.reason }}</p>
+<p class="fth-lead staff-lead">{{ report.reporter_name }} reported their conversation with {{ report.reported_name }}, {{ report.created_at|when }}.</p>
+<dl class="staff-facts">
+    <div><dt>Reason</dt><dd>{{ report.reason|linebreaksbr }}</dd></div>
+</dl>
 <h2>Conversation</h2>
-{% for message in messages %}
-<article>
-  <h3>{{ message.sender.username|default:"Unavailable user" }} — {{ message.created_at }}</h3>
-  <p>{{ message.body|linebreaksbr }}</p>
-  {% for image in message.images.all %}<a href="{% url 'dashboard_message_report_image' report.pk image.pk %}" target="_blank" rel="noopener">View image</a>{% endfor %}
-</article>
-{% empty %}<p>No messages.</p>{% endfor %}
-<nav>{% if page.has_previous %}<a href="?page={{ page.previous_page_number }}">Previous</a>{% endif %} Page {{ page.number }} of {{ page.paginator.num_pages }} {% if page.has_next %}<a href="?page={{ page.next_page_number }}">Next</a>{% endif %}</nav>
+<ol class="staff-chat">
+    {% for message in conversation_messages %}
+    <li{% if message.sender_id == report.reporter_id %} class="is-reporter"{% endif %}>
+        <div class="staff-chat-head"><span>{% if message.sender %}{{ message.sender.first_name }} {{ message.sender.last_name }}{% else %}A deleted Account{% endif %}</span><time datetime="{{ message.created_at|date:'c' }}">{{ message.created_at|when }}</time></div>
+        {% if message.body %}<p>{{ message.body|linebreaksbr }}</p>{% endif %}
+        {% for image in message.images.all %}<a class="fth-btn is-quiet" href="{% url 'dashboard_message_report_image' report.pk image.pk %}" target="_blank" rel="noopener">{% icon "image" %}View image</a>{% endfor %}
+    </li>
+    {% empty %}
+    <li>No messages.</li>
+    {% endfor %}
+</ol>
+{% include "dashboard/_pagination.html" %}
 {% endblock %}

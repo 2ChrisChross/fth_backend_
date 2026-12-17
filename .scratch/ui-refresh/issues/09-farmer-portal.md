@@ -6,7 +6,7 @@
 
 **Blocked by:** 06 (Orders in look D), 07 (Shared Messages, Notifications and Payout number)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] The Farmer portal uses the shared frame; on a phone at most five bottom tabs, labels unclipped
 - [ ] Home lists proposals to accept and Orders to hand over, each linking to the Order

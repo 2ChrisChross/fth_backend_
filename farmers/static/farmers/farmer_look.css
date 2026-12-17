@@ -1,0 +1,62 @@
+/* The Farmer portal on the shared look (UI refresh ticket 09): Home, Profile
+   and the page's message banner. Built on the tokens in shared/look.css; the
+   Farms page still uses farmer_portal.css until ticket 10. */
+
+/* Typed text is never under 16px, so phones don't zoom into a field
+   (the old Farms forms set `font: inherit` on 12px labels). */
+.farmer-dashboard input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+.farmer-dashboard select,
+.farmer-dashboard textarea { font-size: var(--fth-text); }
+
+/* The message banner: what just happened, with × to close it. */
+.farmer-banner { display: flex; align-items: flex-start; gap: var(--fth-space-3); margin: 0 0 var(--fth-space-4); padding: var(--fth-space-3) var(--fth-space-4); border: 1px solid var(--fth-red-line); border-radius: var(--fth-radius); background: var(--fth-red-soft); color: var(--fth-red); font-weight: 600; }
+.farmer-banner.is-info { border-color: var(--fth-green-line); background: var(--fth-green-soft); color: var(--fth-green); }
+.farmer-banner > span { flex: 1; padding: 10px 0; }
+.farmer-banner .banner-close { flex: none; min-width: var(--fth-tap); min-height: var(--fth-tap); border: 0; border-radius: var(--fth-radius); background: transparent; color: inherit; font: inherit; font-size: 22px; line-height: 1; cursor: pointer; }
+.farmer-banner .banner-close:hover { background: rgba(0, 0, 0, .06); }
+
+/* Card headings carry an icon. */
+.farmer-dashboard .fth-card-head h2 { display: flex; align-items: center; gap: var(--fth-space-2); color: var(--fth-ink); font-size: 18px; }
+.farmer-dashboard .fth-card-head h2 svg.fth-icon { color: var(--fth-accent); }
+.farmer-dashboard .fth-page-head h1 { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fth-space-2); }
+.farmer-dashboard .fth-page-head .fth-badge { font-size: var(--fth-text-small); letter-spacing: 0; }
+
+/* Home: what needs the Farmer, then their Payouts. */
+.farmer-home { display: grid; gap: 0 var(--fth-space-4); }
+@media (min-width: 1024px) { .farmer-home { grid-template-columns: 1fr 1fr; } .farmer-home > :last-child { grid-column: 1 / -1; } }
+.farmer-home .fth-card > .fth-lead { margin: 0 0 var(--fth-space-3); }
+.farmer-home-list { display: grid; gap: var(--fth-space-2); margin: 0; padding: 0; list-style: none; }
+.farmer-home-none { padding: var(--fth-space-3) 0; color: var(--fth-muted); }
+.farmer-home-row, .farmer-home-payout { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--fth-space-1) var(--fth-space-3); min-height: var(--fth-tap); padding: var(--fth-space-3); border: 1px solid var(--fth-line); border-left: 4px solid var(--fth-tone, var(--fth-line)); border-radius: var(--fth-radius); background: var(--fth-surface); color: var(--fth-ink); text-decoration: none; }
+.farmer-home-row:hover, .farmer-home-payout:hover { background: var(--fth-accent-soft); }
+.farmer-home-main { display: grid; min-width: 0; }
+.farmer-home-title { font-weight: 700; }
+.farmer-home-sub { color: var(--fth-muted); font-size: var(--fth-text-small); }
+.farmer-home-side { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--fth-space-2); }
+.farmer-home-amount { font-weight: 700; white-space: nowrap; }
+.farmer-home-payout .farmer-home-sub { flex-basis: 100%; }
+.farmer-home-money { display: grid; grid-template-columns: 1fr 1fr; gap: var(--fth-space-3); margin: 0 0 var(--fth-space-4); }
+.farmer-home-total { display: grid; padding: var(--fth-space-3) var(--fth-space-4); border-radius: var(--fth-radius); background: var(--fth-accent-soft); }
+.farmer-home-total strong { font-size: 22px; line-height: 1.3; }
+.farmer-home-total span { color: var(--fth-muted); font-size: var(--fth-text-small); font-weight: 600; }
+.farmer-home .fth-how { margin: 0; }
+.farmer-home .fth-how .farmer-home-list { padding-top: 0; }
+
+/* Profile */
+.farmer-details { display: grid; grid-template-columns: max-content 1fr; gap: var(--fth-space-2) var(--fth-space-4); margin: 0; }
+.farmer-details dt { color: var(--fth-muted); }
+.farmer-details dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.farmer-phone { display: flex; align-items: center; gap: var(--fth-space-2); margin: 0; font-size: 18px; font-weight: 700; }
+.farmer-phone svg.fth-icon { color: var(--fth-accent); }
+.farmer-form { display: grid; gap: var(--fth-space-4); }
+.farmer-form .fth-hint { margin: 0; color: var(--fth-muted); font-size: var(--fth-text-small); }
+.farmer-form .password-field { display: flex; gap: var(--fth-space-2); }
+.farmer-form .password-field input { flex: 1; min-width: 0; }
+.farmer-form .toggle-password { height: auto; margin: 0; color: var(--fth-accent); font-size: var(--fth-text-small); }
+.farmer-dashboard .form-result:empty { display: none; }
+.farmer-dashboard .form-result.error { color: var(--fth-red); }
+.farmer-dashboard .form-result.ok { color: var(--fth-green); }
+.farmer-dashboard .fth-dialog .fth-error:empty { display: none; }
+.farmer-dashboard .fth-dialog .fth-field { margin-top: var(--fth-space-3); }
+.farmer-dashboard .signout-inline { margin-top: var(--fth-space-2); }
+@media (min-width: 900px) { .farmer-dashboard .signout-inline { display: none; } }

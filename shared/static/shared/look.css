@@ -173,6 +173,11 @@ svg.fth-icon.is-large { width: 24px; height: 24px; }
 
 @media (min-width: 900px) {
     .fth-frame { display: grid; grid-template-columns: var(--fth-sidebar) minmax(0, 1fr); }
+    /* The sidebar is one screen tall and sticks while the page scrolls. The
+       frame paints its column too, so the sidebar's white and its border
+       reach the bottom of a page taller than the screen (a full-page
+       screenshot showed a gap there; ticket 08). */
+    .fth-frame { background: linear-gradient(to right, var(--fth-surface) calc(var(--fth-sidebar) - 1px), var(--fth-line) 0 var(--fth-sidebar), transparent 0); }
     .fth-sidebar { position: sticky; top: 0; display: flex; flex-direction: column; gap: var(--fth-space-6); height: 100vh; overflow-y: auto; padding: var(--fth-space-5) var(--fth-space-4); border-right: 1px solid var(--fth-line); background: var(--fth-surface); }
     .fth-sidebar-foot { margin-top: auto; display: grid; gap: var(--fth-space-2); }
     .fth-topbar, .fth-tabbar, .fth-more { display: none !important; }

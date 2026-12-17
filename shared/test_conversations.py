@@ -21,10 +21,10 @@ class MessageInputTests(SimpleTestCase):
             self.assertContains(self.client.get(url), 'id="mock-buyer-form"')
 
     def test_dashboards_include_message_icons(self):
-        # The Buyer portal's menu is on the shared frame (ticket 05). The
+        # The Buyer and Farmer menus are on the shared frame (tickets 05, 09). The
         # example conversation is development-only (ticket 07,
         # shared/test_inbox_pages.py).
-        cases = (("farmers", "data-view"), ("businesses", "data-menu-key"))
+        cases = (("farmers", "data-menu-key"), ("businesses", "data-menu-key"))
         for role, menu_attr in cases:
             with self.subTest(role=role):
                 response = self.client.get(f"/users/frontend_access/{role}/dashboard/")
