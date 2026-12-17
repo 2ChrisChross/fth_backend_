@@ -97,7 +97,7 @@
         document.getElementById("verified-tick").hidden = profile.is_verified !== 1;
     }
 
-    const state = {farms: [], listings: [], calendars: {}, pricing: {}, cropTypes: null};
+    const state = {farms: [], listings: [], calendars: {}, pricing: {}, cropTypes: null, savedListing: null};
 
     function localDate() {
         const now = new Date();
@@ -304,6 +304,108 @@
         return section;
     }
 
+    // "For sale": the Listing's stock, price per kg and Listed/Hidden, saved
+    // through the Listing update. Errors show next to their field.
+    function saleForm(listing) {
+        const form = node("form", null, "sale-form");
+        form.noValidate = true;
+        form.append(node("h4", "For sale"));
+        const fields = node("div", null, "sale-fields");
+        const errors = {};
+        function amountField(name, labelText, value) {
+            const id = `sale-${listing.listing_id}-${name}`;
+            const label = node("label", labelText);
+            label.htmlFor = id;
+            const input = document.createElement("input");
+            input.id = id;
+            input.name = name;
+            input.type = "text";
+            input.setAttribute("inputmode", "decimal");
+            input.autocomplete = "off";
+            input.value = Number(value) ? String(Number(value)) : "0";
+            const error = node("p", "", "field-error");
+            error.id = `${id}-error`;
+            error.setAttribute("aria-live", "polite");
+            input.setAttribute("aria-describedby", error.id);
+            errors[name] = {input, error};
+            const wrap = node("div", null, "sale-field");
+            wrap.append(label, input, error);
+            fields.append(wrap);
+            return input;
+        }
+        const stock = amountField("available_stock_kg", "Stock (kg)", listing.available_stock_kg);
+        const price = amountField("price_per_kg", "Price per kg (₱)", listing.price_per_kg);
+        form.append(fields);
+        const listedLabel = node("label", null, "sale-listed");
+        const listed = document.createElement("input");
+        listed.type = "checkbox";
+        listed.name = "is_active";
+        listed.checked = Boolean(listing.is_active);
+        listedLabel.append(listed, node("span", "Listed: Buyers can see and order it"));
+        form.append(listedLabel);
+        const save = node("button", "Save", "primary small");
+        save.type = "submit";
+        const status = node("p", "", "sale-status");
+        status.setAttribute("role", "status");
+        const actions = node("div", null, "sale-actions");
+        actions.append(save, status);
+        form.append(actions);
+
+        function showErrors(found) {
+            Object.entries(errors).forEach(([name, {input, error}]) => {
+                const message = found[name] || "";
+                error.textContent = message;
+                if (message) input.setAttribute("aria-invalid", "true");
+                else input.removeAttribute("aria-invalid");
+            });
+            const first = Object.keys(errors).find((name) => found[name]);
+            if (first) errors[first].input.focus();
+        }
+        form.addEventListener("submit", async (event) => {
+            event.preventDefault();
+            status.textContent = "";
+            const {errors: found, body} = window.listingSale.check(
+                {stock: stock.value, price: price.value, listed: listed.checked}, listing);
+            showErrors(found);
+            if (!body) return;
+            if (!Object.keys(body).length) {
+                status.textContent = "Nothing to save: no changes.";
+                return;
+            }
+            save.disabled = true;
+            let result;
+            try {
+                result = await portal.api(`/api/farmers/listings/${listing.listing_id}/`, {method: "PATCH", body: JSON.stringify(body)});
+            } catch (error) {
+                status.textContent = "Could not save. Check your connection and try again.";
+                save.disabled = false;
+                return;
+            }
+            save.disabled = false;
+            if (!result.ok) {
+                const data = result.data || {};
+                const fieldErrors = {};
+                Object.keys(errors).forEach((name) => {
+                    if (data[name]) fieldErrors[name] = [].concat(data[name]).join(" ");
+                });
+                showErrors(fieldErrors);
+                if (!Object.keys(fieldErrors).length) status.textContent = failure(result);
+                return;
+            }
+            state.savedListing = listing.listing_id;
+            try {
+                await reloadFarmData();
+            } catch (error) {
+                status.textContent = "Saved. Refresh the page to see the change.";
+            }
+        });
+        if (state.savedListing === listing.listing_id) {
+            state.savedListing = null;
+            status.textContent = window.listingSale.savedNote(listing, state.calendars[listing.listing_id]);
+        }
+        return form;
+    }
+
     function cropCard(listing) {
         const card = node("div", null, "crop-card");
         const head = node("header");
@@ -322,7 +424,7 @@
         );
         title.append(thumb(listing.image_url, `${listing.crop_name || "Crop"} photo`, true), names);
         head.append(title, node("span", listing.is_active ? "Listed" : "Hidden", `pill ${listing.is_active ? "on" : ""}`));
-        card.append(head);
+        card.append(head, saleForm(listing));
 
         const calendar = state.calendars[listing.listing_id];
         const calendarSet = hasCalendar(calendar);
