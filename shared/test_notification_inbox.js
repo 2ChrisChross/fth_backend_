@@ -5,6 +5,12 @@ const {loadPage} = require("./fake_page.js");
 
 const HOUR = 3600 * 1000;
 const ago = (hours) => new Date(Date.now() - hours * HOUR).toISOString();
+// Noon in the Philippines, `days` from today there (minus `minutes`): its day
+// is certain whatever time the test runs.
+function manilaNoon(days = 0, minutes = 0) {
+    const today = new Date().toLocaleDateString("en-CA", {timeZone: "Asia/Manila"});
+    return new Date(Date.parse(`${today}T12:00:00+08:00`) + days * 24 * HOUR - minutes * 60000).toISOString();
+}
 const ROUTES = {order: "orders/{order_id}", delivery: "orders/{order_id}", message: "messages", payout_number: "profile"};
 
 const note = (id, fields = {}) => ({notification_id: id, kind: "order.accepted", title: `Order #${id} accepted`, body: "", data: {order_id: id, version: 3}, created_at: ago(1), read_at: null, ...fields});
@@ -72,13 +78,13 @@ test("unread notifications are marked New; read ones are not, and tapping one cl
 });
 
 test("notifications are grouped by day, newest first, each showing its time", async () => {
-    const {page, list} = inbox([note(1, {created_at: ago(0.1)}), note(2, {created_at: ago(0.2)}), note(3, {created_at: ago(26)})]);
+    const {page, list} = inbox([note(1, {created_at: manilaNoon(0)}), note(2, {created_at: manilaNoon(0, 10)}), note(3, {created_at: manilaNoon(-1)})]);
     await page.settle();
     const headings = page.within(list, /./).filter((node) => node.tagName === "H3").map((node) => node.textContent);
     assert.deepEqual(headings, ["Today", "Yesterday"]);
     const [today] = list.children;
     assert.equal(page.within(today, /./).filter((node) => node.tagName === "LI").length, 2);
-    assert.match(page.text(today), /\d{1,2}:\d{2} [AP]M/);
+    assert.match(page.text(today), /12:00 PM/);
 });
 
 test("amounts, weights and dates in a notification read the same as everywhere else", async () => {

@@ -5,6 +5,12 @@ const {loadPage} = require("./fake_page.js");
 
 const HOUR = 3600 * 1000;
 const ago = (hours) => new Date(Date.now() - hours * HOUR).toISOString();
+// Noon in the Philippines, `days` from today there (minus `minutes`): its day
+// is certain whatever time the test runs.
+function manilaNoon(days = 0, minutes = 0) {
+    const today = new Date().toLocaleDateString("en-CA", {timeZone: "Asia/Manila"});
+    return new Date(Date.parse(`${today}T12:00:00+08:00`) + days * 24 * HOUR - minutes * 60000).toISOString();
+}
 
 const BUYER = {user_id: 7, name: "Ben Santos", role: "Bulk_Buyer", verified: true, is_mock: false, mock_buyer_id: null};
 const MOVER = {user_id: 8, name: "Juan Bautista", role: "Mover_Manager", verified: true, is_mock: false, mock_buyer_id: null};
@@ -30,8 +36,8 @@ function messagesPage({conversations, messages = [], look = {}, api} = {}) {
 
 test("each conversation row shows who, a preview of the latest message, its time and the Order it mentions", async () => {
     const {page, rows} = messagesPage({conversations: [
-        conversation(1, BUYER, {body: "Is Order #12 ready for pickup?", created_at: ago(26), from_me: false, image_count: 0}),
-        conversation(2, MOVER, {body: "On my way", created_at: ago(0), from_me: true, image_count: 0}, {unread_count: 0}),
+        conversation(1, BUYER, {body: "Is Order #12 ready for pickup?", created_at: manilaNoon(-1), from_me: false, image_count: 0}),
+        conversation(2, MOVER, {body: "On my way", created_at: manilaNoon(0), from_me: true, image_count: 0}, {unread_count: 0}),
     ]});
     await page.settle();
 
@@ -45,7 +51,7 @@ test("each conversation row shows who, a preview of the latest message, its time
     assert.match(ben, /Yesterday/);
     assert.match(juan, /Mover/);
     assert.match(juan, /You: On my way/);
-    assert.match(juan, /\d{1,2}:\d{2} [AP]M/);
+    assert.match(juan, /12:00 PM/);
 });
 
 test("the most recently active conversation comes first; one with no messages yet says so", async () => {
@@ -72,8 +78,8 @@ test("a photo-only message previews as a photo", async () => {
 
 test("on a phone, opening a conversation shows it on its own screen, and Back returns to the list", async () => {
     const {page, root, rows} = messagesPage({
-        conversations: [conversation(1, BUYER, {body: "Hello", created_at: ago(1), from_me: false, image_count: 0})],
-        messages: [{message_id: 5, sender_id: 7, body: "Hello", created_at: ago(1), images: []}],
+        conversations: [conversation(1, BUYER, {body: "Hello", created_at: manilaNoon(0), from_me: false, image_count: 0})],
+        messages: [{message_id: 5, sender_id: 7, body: "Hello", created_at: manilaNoon(0), images: []}],
     });
     await page.settle();
     assert.equal(root.dataset.view, "list");
@@ -81,7 +87,7 @@ test("on a phone, opening a conversation shows it on its own screen, and Back re
     rows()[0].click();
     await page.settle();
     assert.equal(root.dataset.view, "thread");
-    assert.match(page.text(root.querySelector("[data-history]")), /Ben Santos · Today, \d{1,2}:\d{2} [AP]M.*Hello/);
+    assert.match(page.text(root.querySelector("[data-history]")), /Ben Santos · Today, 12:00 PM.*Hello/);
 
     root.querySelector("[data-back]").click();
     await page.settle();

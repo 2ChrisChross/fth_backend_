@@ -171,7 +171,7 @@
         if (opened && opened.focus) opened.focus();
     }
 
-    function entry(message, id, ticket) {
+    function entry(message) {
         const mine = Boolean(message.sender_id && message.sender_id !== active.participant.user_id);
         const sender = message.sender_id === active.participant.user_id ? nameFor(active.participant) : (message.sender_id ? "You" : "Unavailable user");
         const article = node("div", mine ? "fth-msg-entry is-mine" : "fth-msg-entry");
@@ -179,7 +179,7 @@
         bubble.append(node("span", "fth-msg-meta", `${sender} · ${format.dateTime(message.created_at)}`));
         if (message.body) bubble.append(node("p", "", message.body));
         article.append(bubble);
-        return {article, bubble, images: message.images || [], id, ticket};
+        return {article, bubble, images: message.images || []};
     }
 
     async function loadMessages() {
@@ -191,7 +191,7 @@
             const messages = await api(`${base}${id}/messages/?after=${after}`);
             if (!active || active.conversation_id !== id) return;
             for (const message of messages) {
-                const {article, bubble, images} = entry(message, id, ticket);
+                const {article, bubble, images} = entry(message);
                 for (const image of images) {
                     const imageData = await api(`${base}${id}/images/${image.image_id}/`);
                     if (!active || active.conversation_id !== id || loading !== ticket) return;
