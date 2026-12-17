@@ -23,6 +23,10 @@ function element(tag = "div") {
         open: false,
         checked: false,
         style: {},
+        attributes: {},
+        setAttribute(name, value) { el.attributes[name] = String(value); },
+        getAttribute: (name) => (name in el.attributes ? el.attributes[name] : null),
+        removeAttribute(name) { delete el.attributes[name]; },
         get className() { return [...classes].join(" "); },
         set className(value) { classes.clear(); String(value).split(/\s+/).filter(Boolean).forEach((name) => classes.add(name)); },
         classList: {
@@ -65,9 +69,12 @@ function descendants(root) {
 // Load the given static scripts (paths from the repo root) into one page.
 // `api(url, options)` answers the portal's requests with {status, data}.
 // `look` replaces parts of the shared look (window.fthLook), e.g. a confirm
-// that records what it asked and answers false.
-function loadPage({scripts, api, hash = "", body = {}, look = {}}) {
+// that records what it asked and answers false. `elements` gives the elements
+// a script finds with document.querySelector their starting properties, e.g.
+// {"[data-messages-root]": {dataset: {api: "/api/farmers"}}}.
+function loadPage({scripts, api, hash = "", body = {}, look = {}, elements = {}}) {
     const ids = new Map();
+    const selected = new Map(Object.entries(elements).map(([selector, props]) => [selector, Object.assign(element(), props)]));
     const windowListeners = {};
     const requests = [];
     const storage = new Map();
@@ -87,7 +94,9 @@ function loadPage({scripts, api, hash = "", body = {}, look = {}}) {
     const document = {
         body: Object.assign(element("body"), {dataset: body}),
         getElementById(id) { if (!ids.has(id)) ids.set(id, element()); return ids.get(id); },
+        querySelector(selector) { if (!selected.has(selector)) selected.set(selector, element()); return selected.get(selector); },
         querySelectorAll: () => [],
+        hidden: false,
         createElement: (tag) => element(tag),
         createTextNode: (value) => String(value),
     };
@@ -115,17 +124,25 @@ function loadPage({scripts, api, hash = "", body = {}, look = {}}) {
         history: {replaceState() {}},
         confirm: () => true,
         setTimeout, clearTimeout, URLSearchParams, console, crypto: globalThis.crypto,
+        // Polling never runs in a test, so it can't keep Node alive.
+        setInterval: () => 0, clearInterval() {},
+        CustomEvent: class CustomEvent { constructor(type, init = {}) { this.type = type; this.detail = init.detail; } },
     };
     vm.createContext(context);
     scripts.forEach((script) => vm.runInContext(fs.readFileSync(path.join(ROOT, script), "utf8"), context));
     return {
+        window,
         byId: (id) => document.getElementById(id),
+        // The element a script found with document.querySelector(selector).
+        query: (selector) => document.querySelector(selector),
         requests,
         storage,
         // Let pending requests, timers and hashchange events run.
         settle: async () => { for (let round = 0; round < 5; round += 1) await new Promise((resolve) => setTimeout(resolve, 5)); },
         // Elements under the element with this id whose text matches.
         find: (id, pattern) => descendants(document.getElementById(id)).filter((node) => typeof node === "object" && pattern.test(node.textContent)),
+        // Elements under `root` (an element) whose text matches.
+        within: (root, pattern) => descendants(root).filter((node) => typeof node === "object" && pattern.test(node.textContent)),
         text,
     };
 }

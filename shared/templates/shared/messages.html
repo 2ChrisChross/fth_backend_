@@ -1,53 +1,60 @@
-<div class="messages-ui" data-messages-root data-api="{{ message_api }}">
-  <p class="message-status" data-message-status role="status"></p>
-  <div class="message-layout">
-    <aside class="message-inbox" aria-label="Conversations">
-      <div class="message-inbox-head">
-        <div><h2>Conversations</h2><p>Your private messages</p></div>
-        <button type="button" data-refresh class="message-refresh" aria-label="Refresh conversations" title="Refresh conversations">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.5 9A7 7 0 0 1 18 7l2 5M4 12l2 5a7 7 0 0 0 12.5-2"/></svg>
-        </button>
-      </div>
-      <div class="message-list" data-conversations></div>
-    </aside>
-    <div class="message-thread-area">
-      <div class="message-placeholder" data-thread-placeholder>
-        <span class="message-placeholder-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5c-1.3 0-2.6-.3-3.7-.8L4 21l1.5-4A8.5 8.5 0 1 1 21 11.5Z"/><path d="M8 11h8M8 14h5"/></svg></span>
-        <h2>Your messages</h2>
-        <p>Choose a conversation to view messages and reply.</p>
-      </div>
-      <article class="message-thread" data-thread hidden>
-        <header class="message-thread-head">
-          <div class="message-thread-person">
-            <span class="message-avatar" data-thread-avatar aria-hidden="true"></span>
+{% load static look dev %}{# Shared Messages (UI refresh ticket 07). Include with message_api="/api/<role>". The portal accent follows the API. #}
+<link rel="stylesheet" href="{% static 'shared/messages.css' %}">
+<div class="fth fth-messages" data-portal="{% if message_api == '/api/businesses' %}buyer{% elif message_api == '/api/movers' %}mover{% else %}farmer{% endif %}" data-messages-root data-api="{{ message_api }}" data-view="list">
+  <p class="fth-msg-status" data-message-status role="status"></p>
+  <div class="fth-msg-layout">
+    <section class="fth-msg-inbox" aria-label="Conversations">
+      <div class="fth-msg-list" data-conversations></div>
+    </section>
+    <section class="fth-msg-pane" aria-label="Conversation">
+      <div class="fth-empty fth-msg-placeholder" data-thread-placeholder>{% icon "message-circle" %}<h2>Choose a conversation</h2><p>Its messages show here.</p></div>
+      <article class="fth-msg-thread" data-thread hidden>
+        <header class="fth-msg-thread-head">
+          <button type="button" class="fth-btn is-quiet fth-msg-back" data-back>{% icon "arrow-left" %}<span>All conversations</span></button>
+          <div class="fth-msg-person">
+            <span class="fth-msg-avatar" data-thread-avatar aria-hidden="true"></span>
             <div><h2 data-thread-title></h2><p data-thread-detail></p></div>
           </div>
-          <div class="message-actions"><button type="button" class="secondary small" data-block>Block</button><button type="button" class="secondary small" data-report>Report</button></div>
-        </header>
-        <p class="message-block-state" data-block-state></p>
-        <div class="message-history" data-history aria-label="Conversation messages"></div>
-        <button type="button" class="secondary small message-more" data-more hidden>Load more messages</button>
-        <form class="message-compose" data-message-form>
-          <label for="message-body">Message</label>
-          <textarea id="message-body" name="body" maxlength="4000" rows="2" placeholder="Write a message..."></textarea>
-          <div class="message-compose-bottom">
-            <label class="message-attachment">Attach images <span>JPG, PNG or WebP; up to 5, 5 MB each</span><input type="file" name="images" accept="image/jpeg,image/png,image/webp" multiple></label>
-            <button class="primary" type="submit">Send message</button>
+          <div class="fth-msg-tools">
+            <button type="button" class="fth-btn is-quiet" data-block>{% icon "ban" %}<span data-block-label>Block</span></button>
+            <button type="button" class="fth-btn is-quiet fth-msg-report" data-report>{% icon "flag" %}<span>Report</span></button>
           </div>
+        </header>
+        <p class="fth-msg-blocked" data-block-state hidden></p>
+        <div class="fth-msg-history" data-history aria-label="Messages"></div>
+        <button type="button" class="fth-btn is-quiet fth-msg-more" data-more hidden>Load more messages</button>
+        <form class="fth-msg-compose" data-message-form>
+          <label class="fth-sr-only" for="message-body">Message</label>
+          <textarea id="message-body" name="body" maxlength="4000" rows="2" placeholder="Write a message"></textarea>
+          <div class="fth-msg-compose-row">
+            <label class="fth-btn is-quiet fth-msg-attach">{% icon "paperclip" %}<span data-attach-label>Add photos</span><input class="fth-sr-only" type="file" name="images" accept="image/jpeg,image/png,image/webp" multiple></label>
+            <button class="fth-btn is-primary" type="submit">{% icon "send" %}<span>Send</span></button>
+          </div>
+          <p class="fth-msg-hint">Up to 5 photos (JPG, PNG or WebP), 5 MB each.</p>
         </form>
       </article>
-    </div>
+    </section>
   </div>
-  <details class="message-example">
+  {% dev_mode as dev %}{% if dev %}
+  <details class="fth-how fth-msg-example">
     <summary>See an example conversation</summary>
-    <p class="muted">Preview only: these are fictional messages, not an actual conversation.</p>
-    <div class="message-example-thread">
-      <p class="message-example-name">Example contact &#10003; &middot; {% if message_api == "/api/farmers" %}Bulk buyer{% else %}Farmer{% endif %}</p>
-      <div class="message-history">
-        <article class="message-entry"><div class="message-bubble"><strong>Example contact &middot; 9:15 AM</strong><p>Hello! Can we confirm the pickup time for tomorrow?</p></div></article>
-        <article class="message-entry is-mine"><div class="message-bubble"><strong>You &middot; 9:20 AM</strong><p>Yes, I'll confirm the details shortly.</p></div></article>
+    <div>
+      <p class="fth-msg-hint">Shown only in development. These messages are made up.</p>
+      <div class="fth-msg-history">
+        <div class="fth-msg-entry"><div class="fth-msg-bubble"><span class="fth-msg-meta">Example contact · 9:15 AM</span><p>Hello! Can we confirm the pickup time for Order #12 tomorrow?</p></div></div>
+        <div class="fth-msg-entry is-mine"><div class="fth-msg-bubble"><span class="fth-msg-meta">You · 9:20 AM</span><p>Yes, 8:00 AM at the Farm gate.</p></div></div>
       </div>
-      <p class="muted">In a real conversation, you can reply, attach images, block or report.</p>
     </div>
   </details>
+  {% endif %}
+  <dialog class="fth-dialog" data-report-dialog aria-labelledby="message-report-title">
+    <form method="dialog" data-report-form>
+      <h2 class="fth-dialog-title" id="message-report-title">{% icon "flag" %}<span>Report this conversation?</span></h2>
+      <div class="fth-dialog-body">
+        <p>Staff read the whole conversation, photos included.</p>
+        <label class="fth-field">Why are you reporting it?<textarea name="reason" rows="3" maxlength="1000" required></textarea><span class="fth-error" data-report-error></span></label>
+      </div>
+      <div class="fth-dialog-actions"><button type="button" class="fth-btn" data-report-cancel>Cancel</button><button type="submit" class="fth-btn is-danger-solid">Send report</button></div>
+    </form>
+  </dialog>
 </div>
