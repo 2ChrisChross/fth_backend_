@@ -6,7 +6,7 @@
 
 **Blocked by:** 13 (Staff frame and "Needs attention" home)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Marketplace Orders has no free-typed Order number forms (Django test)
 - [ ] Every Order number and person on these pages is a link
