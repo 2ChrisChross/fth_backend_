@@ -7,6 +7,14 @@ Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`
 unless an entry names another. Mover apps use `/api/movers/` (see
 "The Mover API is `/api/movers/`" below).
 
+## v3 Orders name their Farm (2026-12-17, UI refresh ticket 04)
+
+Every v3 Order object, for the Farmer (`/api/farmers/v3/orders/…`) and the
+Buyer (`/api/businesses/v3/orders/…`), adds `farm_name`: the name of the Farm
+the Order's Crop grows on, or `null` if the Farm has no name. The field is
+additive; nothing else changes. **App change:** optional; show it on each
+Order row and in the Order detail so the Buyer sees which Farm it comes from.
+
 ## Code review fixes (2026-12-17)
 
 Every v3 Order object adds `switched_to_pickup_at` (when the Buyer switched an
@@ -296,6 +304,7 @@ Pickups); Orders a Mover carries give `404` there.
 | `version` | integer, always `3` |
 | `status` | string, one of the values above |
 | `listing_title`, `crop_name` | string |
+| `farm_name` | string, or `null` if the Farm has no name (added 2026-12-17) |
 | `is_preorder`, `has_arrival_photo` | boolean |
 | `fulfilment` | `buyer_pickup`, `farmer_delivers` or `mover` (fixed at proposal) |
 | `listing_price_per_kg`, `quantity_kg`, `agreed_price_per_kg`, `produce_total`, `delivery_fee`, `total` | number |

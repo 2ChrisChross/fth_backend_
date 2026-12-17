@@ -759,6 +759,11 @@ def mover_data(terms):
     return {"name": delivery.mover.mover_name, "user_id": delivery.mover.user_id}
 
 
+def farm_name(terms):
+    farm = terms.crop.farm
+    return (farm.farm_name or None) if farm is not None else None
+
+
 def terms_data(terms):
     """The v3 Order as both the Buyer and the Farmer see it."""
     order = terms.order
@@ -771,6 +776,9 @@ def terms_data(terms):
         "listing_price_per_kg": terms.listing.listing_price_per_kg,
         "crop_id": terms.crop_id,
         "crop_name": crop_label(terms),
+        # Which Farm the Order comes from; None if the Crop's Farm is gone or
+        # unnamed (UI refresh ticket 04).
+        "farm_name": farm_name(terms),
         "buyer_id": order.buyer_id,
         "farmer_id": terms.farmer_id,
         "is_preorder": terms.is_preorder,
@@ -818,4 +826,4 @@ def terms_data(terms):
     }
 
 
-TERMS_RELATED = ("order", "listing", "crop__crop_type")
+TERMS_RELATED = ("order", "listing", "crop__crop_type", "crop__farm")
