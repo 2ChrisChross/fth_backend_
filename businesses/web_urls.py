@@ -1,6 +1,8 @@
 from django.urls import path
 from django.views.generic import TemplateView
 
+from businesses.frame import BUYER_FRAME
+
 urlpatterns = [
     path(
         "",
@@ -14,7 +16,10 @@ urlpatterns = [
     ),
     path(
         "dashboard/",
-        TemplateView.as_view(template_name="businesses/dashboard.html"),
+        TemplateView.as_view(
+            template_name="businesses/dashboard.html",
+            extra_context={"frame": BUYER_FRAME},
+        ),
         name="buyer_web_dashboard",
     ),
 ]

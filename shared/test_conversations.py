@@ -21,7 +21,12 @@ class MessageInputTests(SimpleTestCase):
             self.assertContains(self.client.get(url), 'id="mock-buyer-form"')
 
     def test_dashboards_include_labeled_example_and_message_icons(self):
-        for role, participant in (("farmers", "Bulk buyer"), ("businesses", "Farmer")):
+        # The Buyer portal's menu is on the shared frame (ticket 05).
+        cases = (
+            ("farmers", "Bulk buyer", "data-view"),
+            ("businesses", "Farmer", "data-menu-key"),
+        )
+        for role, participant, menu_attr in cases:
             with self.subTest(role=role):
                 response = self.client.get(f"/users/frontend_access/{role}/dashboard/")
                 self.assertEqual(response.status_code, 200)
@@ -31,7 +36,7 @@ class MessageInputTests(SimpleTestCase):
                     f"Example contact &#10003; &middot; {participant}",
                     html=False,
                 )
-                self.assertContains(response, 'data-view="messages"><svg', count=2)
+                self.assertContains(response, f'{menu_attr}="messages"><svg', count=2)
                 self.assertNotContains(response, "Earlier one-way messages")
 
     def test_requires_content_and_limits_images(self):

@@ -213,7 +213,7 @@ Required on Render:
 | Path | Responsibility |
 |---|---|
 | [fth_backend/](../fth_backend/) | Settings, root URLconf, WSGI/ASGI |
-| [shared/](../shared/) | **App label `api`** (kept for migration compatibility). Users, addresses, phones, emails, enum values, documents, audit logs, orders, Region III localities, Buyer and Mover account API, account code workflows (`code_workflows.py`, with code normalisation in `verification_codes.py`), conversations, notifications, road distance (`routing.py`), Payout numbers (`payout_numbers.py`), the deprecated-API middleware (`middleware.py`), mock-buyer models, Django admin registration, seed/purge/audit/map-asset commands. |
+| [shared/](../shared/) | **App label `api`** (kept for migration compatibility). Users, addresses, phones, emails, enum values, documents, audit logs, orders, Region III localities, Buyer and Mover account API, account code workflows (`code_workflows.py`, with code normalisation in `verification_codes.py`), conversations, notifications, road distance (`routing.py`), Payout numbers (`payout_numbers.py`), the deprecated-API middleware (`middleware.py`), the shared look of the web portals (`look.py`, `templatetags/look.py`, `static/shared/look.{css,js}`, `format.js`, `icons/`, `templates/shared/frame.html`; §14), mock-buyer models, Django admin registration, seed/purge/audit/map-asset commands. |
 | [farmers/](../farmers/) | Farmer models (farms, crops, calendars, listings, expenses, stage photos, code and document requests, token revocation, admin audit events), JWT tokens and auth, V1/V2 registration, R2 helper, marketplace views, Crop Stages (`crop_stages.py`), the Farmer side of v3 Orders (`orders_v3.py`: accept, decline, and carrying Farmer-delivered Orders and Buyer Pickups), workflows, mock buyers, farmer web portal. **Also declares the original dashboard permission codenames.** |
 | [businesses/](../businesses/) | Businesses (`BULK_BUYERS`), v1/v2 order reservations, idempotent order requests, the v3 Order flow (`order_flow.py`, Buyer views in `orders_v3.py`), completion (`completion.py`), cancellation (`cancellation.py`), arrival photos (`arrival_photos.py`), Delivery Fees (`delivery_fees.py`) and the Rate Card model, the `process_order_deadlines` command, buyer V2 registration and uploads, buyer web portal |
 | [movers/](../movers/) | **App label `logistics`** (see below). Movers, vehicles, Drivers, trips, manifests, delivery assignments, operations API (`operations.py`), Open Deliveries (`open_deliveries.py`), v3 Trips and Delivery progress (`trips_v3.py`, `trip_progress.py`), releases, Strikes and unchosen Deliveries (`releases.py`), Mover V2 registration, Mover web portal |
@@ -1485,7 +1485,7 @@ These are browser test clients built on the same JSON API the mobile app uses.
 | Portal | Pages | Notes |
 |---|---|---|
 | Farmer (`/users/frontend_access/farmers/`) | `""` (V2 registration), `login/`, `dashboard/` (home with earnings, active sales and Payouts; farms, where each crop says whether the Farmer delivers, with a toggle, and has a **For sale** form for its Listing's stock, price per kg and Listed/Hidden (`PATCH listings/<id>/`, sending only changed fields so unchanged stock is never entered again; checked first by `listing_sale.js`); **Orders** (v3) with filters, Accept (Pickup Date; a Preorder's is limited to the harvest window; the Farmer is told the Buyer pays once they have the produce, wording in `order_wording.js`), Decline (reason), Picked up, Arrived (take photo), Buyer collected, arrival photo and messaging; messages; profile with the Payout number panel), `address-check/` (POST), `map/…` (public tiles, glyphs, assets, lookup) | [farmers/static/farmers/](../farmers/static/farmers/); the Orders page and Home money are in `orders_web.js`. Tokens are stored under `fth_access` and `fth_refresh`. |
-| Buyer (`/users/frontend_access/businesses/`) | `""` (V2 registration), `login/` (login, verify, request code, reapply), `dashboard/` (**Marketplace** from `v3/listings/`, with Preorders and a Propose dialog: quantity, Agreed Price, delivery or Buyer Pickup, and a live quote; **Orders** (v3) with filters, Pay with GCash, Withdraw, Arrival photo, Confirm, Report a problem, the unchosen-Delivery choice and messaging, plus earlier v1/v2 reservations; messages; profile) | [businesses/static/businesses/](../businesses/static/businesses/). Tokens are stored under `fth_buyer_access` and `fth_buyer_refresh`. A proposal's idempotency key (`ordersV3.idempotencyKey()`: `crypto.randomUUID` where the browser offers it, otherwise a v4 UUID from `crypto.getRandomValues`, since plain `http://` pages on another address have no `randomUUID`) is kept in `sessionStorage` until the outcome is known (Retry pending proposal). The web portal no longer places v1/v2 reservations; those endpoints stay for the mobile apps. The gateway returns Buyers here with `?payment=…&order=…`, which shows a message and opens Orders. |
+| Buyer (`/users/frontend_access/businesses/`) | `""` (V2 registration), `login/` (login, verify, request code, reapply), `dashboard/` (**Marketplace** from `v3/listings/`, with Preorders and a Propose dialog: quantity, Agreed Price, delivery or Buyer Pickup, and a live quote; **Orders** (v3) with filters, Pay with GCash, Withdraw, Arrival photo, Report a problem, the unchosen-Delivery choice and messaging, plus earlier v1/v2 reservations; messages; profile) | [businesses/static/businesses/](../businesses/static/businesses/). The page sits in the shared frame (menu in [businesses/frame.py](../businesses/frame.py), see "The shared look" below); Withdraw and Cancel reservation ask in the shared confirm dialog. Tokens are stored under `fth_buyer_access` and `fth_buyer_refresh`. A proposal's idempotency key (`ordersV3.idempotencyKey()`: `crypto.randomUUID` where the browser offers it, otherwise a v4 UUID from `crypto.getRandomValues`, since plain `http://` pages on another address have no `randomUUID`) is kept in `sessionStorage` until the outcome is known (Retry pending proposal). The web portal no longer places v1/v2 reservations; those endpoints stay for the mobile apps. The gateway returns Buyers here with `?payment=…&order=…`, which shows a message and opens Orders. |
 | Mover (`/users/frontend_access/movers/`; the old `…/logistics/…` paths redirect here with 301) | `""` (V2 registration with Mover, first vehicle and 7 documents), `login/` (sign in, verify, request code, reapply), `dashboard/` (**Open deliveries** with Choose; **My deliveries** with "Put deliveries on a trip", Picked up, Arrived (take photo), View photo, Give back (warns about a Strike) and messaging; v1 deliveries with trip planning; trips (start/complete for v1 Trips only); vehicles; **Drivers**; messages; profile with Payouts, the Payout number panel and Strikes; Open deliveries is the default view) | [movers/static/movers/](../movers/static/movers/), pages in [movers/web_views.py](../movers/web_views.py) (they embed the body-type list). Open deliveries, My deliveries and v3 Trips show the road distance with "© OpenStreetMap contributors" (`roadDistance()` from the shared `orders_v3.js`, which the dashboard loads). Reuses the buyer `portal.js` and `login.js`, configured by `data-api` (`/api/movers`)/`data-storage`/`data-home` on `<body>`. Tokens are stored under `fth_movers_access` and `fth_movers_refresh` (was `fth_logistics_*`, so signed-in users had to sign in again once). |
 
 Portal pages do no server-side authentication. The protected data comes from
@@ -1505,6 +1505,183 @@ browser page whose `location.hash` fires `hashchange` later, as a browser
 does. The Buyer dashboard clears its banner when the Buyer switches tabs, but
 not when the page switches view itself (after Propose, or to show a pending
 proposal).
+
+### The shared look (UI refresh ticket 05)
+
+One design system for all four portals, with no build step: plain Django
+templates, hand-written JS and CSS. Its pieces live in the `shared` app.
+Portal tickets use them and never change them; a change to a shared piece
+goes back to the foundation owner.
+
+| Piece | File | Interface |
+|---|---|---|
+| Tokens and components | [shared/static/shared/look.css](../shared/static/shared/look.css) | `<body class="fth" data-portal="farmer\|buyer\|mover\|staff">` picks the accent. Classes are all `fth-…` (below). |
+| Page frame | [shared/look.py](../shared/look.py), [shared/templates/shared/frame.html](../shared/templates/shared/frame.html) | A portal's `Frame` in the context as `frame`; pages `{% extends "shared/frame.html" %}`. |
+| Icons | [shared/static/shared/icons/](../shared/static/shared/icons/) (Lucide, ISC, `LICENSE.txt`), [shared/templatetags/look.py](../shared/templatetags/look.py) | `{% load look %}{% icon "name" %}`; in JS `fthLook.icon("name")`. |
+| Confirm dialog | [shared/static/shared/look.js](../shared/static/shared/look.js) | `await fthLook.confirm({...})` gives `true` or `false`. |
+| Format helper | [shared/static/shared/format.js](../shared/static/shared/format.js) | `fthFormat.date / time / dateTime / money / weight`. |
+
+**Moving a portal onto the frame.**
+
+1. Describe the menu once, in the portal's app. The Buyer's is
+   [businesses/frame.py](../businesses/frame.py):
+   ```python
+   from shared.look import Frame, MenuItem
+   MOVER_FRAME = Frame("mover", "Mover", [
+       MenuItem("open", "Open", "inbox"),
+       MenuItem("messages", "Messages", "message-circle", badge="data-unread"),
+       MenuItem("vehicles", "Vehicles", "car", phone_tab=False),
+       ...
+   ])
+   ```
+   - `MenuItem(key, label, icon, href="", badge="", phone_tab=True)`.
+   - `key` names the view. `href` defaults to `#<key>` for hash portals;
+     give a real URL for server-rendered pages (Staff).
+   - `icon` must be a file in `shared/static/shared/icons/`. `Frame` raises
+     `ValueError` on an unknown icon or portal, so a typo fails at import.
+   - `badge` is the attribute a script fills with a count. The frame draws
+     `<span class="fth-count" data-unread>`. `messages.js` and
+     `notifications.js` write a bare number into a `.fth-count` and "(n)"
+     elsewhere. An empty count is hidden.
+   - On a phone, a menu of five items or fewer is all bottom tabs. A longer
+     menu shows the items with `phone_tab=True` (at most four, or `Frame`
+     raises) plus "More", which opens the rest.
+2. Pass it to the page:
+   `TemplateView.as_view(template_name=…, extra_context={"frame": MOVER_FRAME})`.
+   For a server-rendered page, pass `MOVER_FRAME.at("vehicles")` to mark the
+   current item.
+3. The template extends `shared/frame.html` and fills these blocks:
+   - `title`;
+   - `head` (extra stylesheets, loaded after `look.css`);
+   - `body_class` (with a leading space) and `body_attrs`;
+   - `main_class`;
+   - `content`;
+   - `sidebar_foot` (Sign out on a computer);
+   - `topbar_actions`;
+   - `dialogs`;
+   - `scripts`.
+
+   The frame already loads `look.css`, the icon sprite, `format.js` and
+   `look.js` (in that order, before `scripts`).
+4. A hash portal calls `fthLook.select(view)` when its view changes. That
+   sets `aria-current="page"` on the item in the sidebar, the tabs and More,
+   and closes More.
+
+**Accent and status colours.** Each `.fth[data-portal=…]` block sets only
+the accent family (`--fth-accent`, `-hover`, `-soft`, `-line`) and the page
+tint `--fth-page`:
+
+| Portal | Accent |
+|---|---|
+| Farmer | `#287c39` |
+| Buyer | `#a84300` |
+| Mover | `#1d5fa8` |
+| Staff | `#1f3a68` |
+
+The status colours are shared and never set per portal:
+
+- `--fth-red`: destructive, or brings a Strike;
+- `--fth-amber`: waiting on someone;
+- `--fth-green`: done;
+- `--fth-grey`: ended.
+
+`shared/test_look.js` checks both rules. Other tokens: `--fth-ink`,
+`--fth-muted`, `--fth-line`, `--fth-surface`, `--fth-space-1…6` (4–32 px),
+`--fth-radius`, `--fth-text` (16 px), `--fth-tap` (44 px).
+
+**Components** (all classes in `look.css`):
+
+- **Buttons:** `fth-btn`, with one of:
+  - `is-primary`: the single main action, filled in the accent;
+  - `is-danger`: red outline, for Withdraw, Report a problem, Delete;
+  - `is-danger-solid`: a destructive dialog's confirm button;
+  - `is-quiet`: a text button;
+  - `is-block`: full width.
+
+  Put a row of buttons in `fth-actions`. Every button is at least 44 px tall.
+- **Badges:** `fth-badge` with a tone:
+  - `tone-you`: your move, in the accent;
+  - `tone-wait`: amber;
+  - `tone-done`: green;
+  - `tone-danger`: red;
+  - `tone-ended`: grey.
+
+  `fth-count` is a small number pill.
+- **Cards:** `fth-card`, with an optional `fth-card-head` (an `h2` and
+  actions).
+- **Empty state:** `fth-empty`, holding an icon, an `h2`/`h3`, a `p` and an
+  optional button.
+- **Page head:** `fth-page-head`, with an `h1` and at most one
+  `p.fth-lead`.
+- **"How this works":** `<details class="fth-how"><summary>How this
+  works</summary><p>…</p></details>`, closed by default.
+- **Form fields:** `label.fth-field` around an input, select or textarea,
+  with `.fth-hint` and `.fth-error`. Typed text is 16 px and fields are
+  44 px tall.
+- **Dialogs:** `dialog.fth-dialog`, with `fth-dialog-title`,
+  `fth-dialog-body` and `fth-dialog-actions`.
+
+**Confirm dialog.** Never use `window.confirm()`. Write:
+
+```js
+const yes = await fthLook.confirm({title: `Withdraw Order #12 (Tomato)?`,
+    message: "This ends the Order … records a Strike against you.",
+    confirmLabel: "Withdraw", cancelLabel: "Keep the Order", tone: "danger"});
+```
+
+- Name the Order in `title` and the consequence (any Strike) in `message`.
+- `tone: "danger"` (the default) gives a red confirm button and starts
+  focus on Cancel. `"primary"` uses the accent and starts on the confirm
+  button.
+- Escape, Cancel or a click outside resolves `false`, and focus returns to
+  the opener.
+- It is a modal `<dialog>`: `role="alertdialog"` when danger, labelled by
+  its title and described by its message.
+- In Node tests, `shared/fake_page.js` stubs `window.fthLook`. Pass
+  `loadPage({look: {confirm: async (options) => …}})` to record or answer
+  it (see `businesses/test_buyer_dashboard.js`).
+
+**Icons.** The frame inlines every stored icon once as `<symbol
+id="fth-i-NAME">` (`{% icon_sprite %}`, for pages that don't use the
+frame). Then use one of:
+
+- `{% icon "bell" %}`: hidden from screen readers;
+- `{% icon "check" label="Paid" %}`: read out;
+- `fthLook.icon("bell", {label, className})`, which returns an `<svg>`.
+
+An unknown name raises at render. To add an icon:
+
+1. Copy its SVG from the `lucide-static` npm package into
+   `shared/static/shared/icons/`, keeping the name.
+2. Note it in the CHANGELOG.
+
+Nothing is loaded from another site; `shared/test_look.py` checks the
+Buyer page.
+
+**Format helper** (`window.fthFormat`, loaded by the frame; tested in
+`shared/test_format.js`). It is the only place display formats live, and it
+shows times in Philippine time (Asia/Manila) whatever the device's zone.
+
+| Call | Gives |
+|---|---|
+| `date(value, now?)` | "Today", "Tomorrow", "Yesterday"; "Sat, Dec 19" within a week either way; otherwise "Dec 19, 2026". Takes "YYYY-MM-DD" (a calendar day) or an ISO date-time. |
+| `time(value)` | "2:30 PM" |
+| `dateTime(value, now?)` | "Today, 2:30 PM" or "Dec 1, 2026, 9:00 AM" |
+| `money(value)` | "₱16,000.00" ("-₱50.00" when negative) |
+| `weight(value)` | "20 kg", "20.5 kg", "1,200 kg": decimals only for fractions, at most two |
+
+Empty values (`null`, `undefined`, `""`) give `""`.
+
+**Where it is used so far.**
+
+- Only the Buyer portal's frame is on the shared look: sidebar, top bar,
+  bottom tabs, icons and accent.
+- The Buyer's page contents still use the old stylesheets
+  (`farmers/farmer_portal.css`, `businesses/buyer.css`, `orders_v3.css`).
+  They load in the `head` block, with `main_class` " content" so the old
+  `.content` rules apply.
+- The Farmer and Mover portals are unchanged.
+- Ticket 17 deletes the old stylesheets once every portal has moved.
 
 ## 15. Simulators and map data
 
@@ -1846,6 +2023,9 @@ with `THROTTLE_*` environment variables. A limited request gets 429.
   photo) are the UI refresh's browser quality bar; they need Playwright from
   `tools/demo/requirements.txt`, which CI does not install. CI runs only the
   `tools` unit tests.
+- The shared look (§14) is tested in `shared/test_format.js` (format
+  helper), `shared/test_look.js` (accent never overrides the status colours)
+  and `shared/test_look.py` (frame tabs and More, icons, the Buyer frame).
 - `shared/tests.py` checks that every `{% static %}` file referenced by a
   template exists (static storage does not fail a render on a missing file).
 - Seed commands (`seed_users`, `seed_farms`) refuse to run against a non-local
