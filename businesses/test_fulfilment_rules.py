@@ -10,7 +10,8 @@ from decimal import Decimal
 from django.test import SimpleTestCase
 
 from businesses.models import OrderTerms
-from businesses.order_flow import awaiting_status, full_total
+from businesses.order_core import full_total
+from businesses.order_flow import awaiting_status
 
 Fulfilment = OrderTerms.Fulfilment
 Status = OrderTerms.Status

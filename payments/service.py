@@ -8,13 +8,11 @@ from django.utils import timezone
 
 from businesses.models import OrderTerms
 from businesses.order_audit import CausedBy
+from businesses.order_core import OrderFlowError, locked_terms, payment_total
 from businesses.order_flow import (
-    OrderFlowError,
     awaiting_status,
     check_payable,
-    locked_terms,
     mark_paid,
-    payment_total,
     problem_open,
 )
 from shared.audit import log_staff_audit_change
@@ -22,6 +20,7 @@ from shared.audit import log_staff_audit_change
 from .events import first_time
 from .gateway import GatewayError, get_gateway
 from .models import Payment
+from .payouts import schedule_farmer_payout
 
 logger = logging.getLogger(__name__)
 
@@ -157,8 +156,6 @@ def apply_charge_event(event, gateway_name, payload):
         try:
             with transaction.atomic():
                 mark_paid(payment.order_id, payment.reference_id)
-                from .payouts import schedule_farmer_payout
-
                 schedule_farmer_payout(payment.order_id)
         except OrderFlowError:
             # Paid at the gateway for an Order that can't be paid any more

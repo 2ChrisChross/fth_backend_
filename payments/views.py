@@ -10,7 +10,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from businesses.commerce import BuyerView
-from businesses.order_flow import OrderFlowError
+from businesses.order_core import OrderFlowError
 from businesses.orders_v3 import flow_error_response
 from shared.throttles import PaymentWebhookIPThrottle
 

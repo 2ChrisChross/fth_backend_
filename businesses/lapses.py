@@ -24,14 +24,8 @@ from shared.notifications import Kind
 
 from .models import BuyerStrike, OrderStatusChange, OrderTerms
 from .order_audit import CausedBy, audit_order_ended
-from .order_flow import (
-    OrderFlowError,
-    crop_label,
-    locked_terms,
-    notify_order,
-    record,
-    release_stock,
-)
+from .order_core import OrderFlowError, crop_label, locked_terms, notify_order, record
+from .order_flow import release_stock
 from .strikes import strike_buyer
 
 Status = OrderTerms.Status

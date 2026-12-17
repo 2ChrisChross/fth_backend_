@@ -121,6 +121,11 @@ Order, or reports a problem for Staff to settle
 cancel Orders before they are Completed, moving no money
 ([businesses/cancellation.py](businesses/cancellation.py)). Every status change
 goes through `order_flow.py` and is recorded in `ORDER_STATUS_CHANGES`.
+What the Order modules share (`OrderFlowError`, totals, `locked_terms`,
+`record`) is in [businesses/order_core.py](businesses/order_core.py), so
+imports point one way with none inside functions (ticket 51). Rules that
+depend on the Fulfilment are asked of the choice
+(`OrderTerms.Fulfilment.delivered`, `.paid_at`, ticket 49).
 Delivery Fees come from the Rate Card and road distance from OpenRouteService
 ([businesses/delivery_fees.py](businesses/delivery_fees.py),
 [shared/routing.py](shared/routing.py)).

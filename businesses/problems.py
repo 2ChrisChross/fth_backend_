@@ -32,18 +32,16 @@ from shared.notifications import Kind
 from .completion import complete, farmer_and_carrier, who_carried
 from .models import OrderStatusChange, OrderTerms
 from .order_audit import CausedBy
-from .order_flow import (
+from .order_core import (
     OrderFlowError,
-    awaiting_status,
     crop_label,
     full_total,
     locked_terms,
     money,
     notify_order,
-    pay_by,
-    problem_open,
     produce_total,
 )
+from .order_flow import awaiting_status, pay_by, problem_open
 from .payment_window import payment_in_progress
 
 Status = OrderTerms.Status

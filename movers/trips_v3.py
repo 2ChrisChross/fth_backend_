@@ -21,7 +21,8 @@ from businesses.arrival_photos import (
     photo_url_response,
 )
 from businesses.models import OrderStatusChange, OrderTerms
-from businesses.order_flow import OrderFlowError, mark_arrived, mark_picked_up
+from businesses.order_core import OrderFlowError
+from businesses.order_flow import mark_arrived, mark_picked_up
 from businesses.orders_v3 import flow_error_response
 from shared.throttles import ArrivalPhotoThrottle
 

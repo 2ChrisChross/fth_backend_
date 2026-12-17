@@ -6,9 +6,11 @@
 
 **Status:** ready-for-agent
 
-- [ ] `caused_by` comes from one choice type; `BY_STAFF`, `BY_BUYER` and `BY_SYSTEM` are gone.
-- [ ] Every audit entry that records `caused_by` uses it.
-- [ ] The stored values are unchanged: `"caused_by": "staff"`, `"buyer"` and `"system"` in the audit row's new values.
-- [ ] An unknown cause is refused rather than stored.
+- [x] `caused_by` comes from one choice type; `BY_STAFF`, `BY_BUYER` and `BY_SYSTEM` are gone.
+- [x] Every audit entry that records `caused_by` uses it.
+- [x] The stored values are unchanged: `"caused_by": "staff"`, `"buyer"` and `"system"` in the audit row's new values.
+- [x] An unknown cause is refused rather than stored.
 
 ## Comments
+
+- 2026-12-17 (implementer, branch `ticket-49-51`): `businesses/order_audit.py` `CausedBy` (TextChoices `staff`, `buyer`, `system`) replaces `BY_STAFF`/`BY_BUYER`/`BY_SYSTEM` in every caller (`order_flow`, `cancellation`, `lapses`, `payment_window`, `problems`, `movers/releases.py`, `payments/service.py`). `audit_order_ended` stores `CausedBy(caused_by).value`, so an unknown cause raises ValueError before anything is written. Stored JSON is unchanged; the existing audit tests that check `"caused_by": "staff"` etc. pass as they were. No migration. See CHANGES.md "Ticket 50".

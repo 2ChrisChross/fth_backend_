@@ -1538,7 +1538,7 @@ Branch `review-fixes`, from `marketplace-v3` at `35887be`. The user's decisions 
 - **Tidy, no behaviour change** (items 10-14): `shared.notifications.email_staff(subject, body, failure_message)` replaces the three `STAFF_ALERT_EMAILS` sends (the Preorder one still waits for commit); `completion.farmer_and_carrier(terms, carried_by=None)` replaces three recipient lists; `arrival_photos.arrived_refusal` renamed `arrive_with_photo_or_error`; `lapses._lapse` audits `strike=True` (it always was); `strikes.py` docstring lists today's rules; `dashboard/rate_card.parse_band` rounds with `order_flow.money()`. Unused loggers removed.
 - **Portals** (`shared/static/shared/orders_v3.js`): `canReport` no longer stops at 24 hours; overdue text mentions reporting; a Buyer Pickup switched after its Pickup Date shows "collect by" from the switch (`switchedLate`, `collectFrom`) and its lapse reason; the Buyer's Unpaid text mentions the block. Unused `HOUR` removed.
 
-**Deferred** (not done, listed in docs/ARCHITECTURE.md §20 gap 15): the import cycle around `businesses/order_flow.py` (function-level imports of `completion` and `cancellation`), the Buyer Pickup checks repeated across five places, and the free-text `caused_by` strings.
+**Deferred** (since done in tickets 49-51, below): the import cycle around `businesses/order_flow.py` (ticket 51), the Buyer Pickup checks repeated across five places (ticket 49), and the free-text `caused_by` strings (ticket 50). What remains is docs/ARCHITECTURE.md §20 gap 15: `orders_v3` still imports `movers.releases` inside a function.
 
 **Migrations:**
 - `businesses/migrations/0026_unpaid_block_lift.py`: `ORDER_TERMS.unpaid_block_lifted_at` (nullable) and permission `lift_unpaid_block` on `OrderTerms`.
@@ -1555,3 +1555,61 @@ Branch `review-fixes`, from `marketplace-v3` at `35887be`. The user's decisions 
 - `businesses/test_completion.py`: a Problem can be reported after 24 hours (replaces the old refusal test).
 - `movers/test_releases.py`: an offered Delivery leaves Open Deliveries and can't be chosen; an unanswered offer is cancelled after 2 days, once, free, by `system`, audited, both told; an answered one isn't; a late switch gets 3 full days from the switch, then lapses with a Strike; `unchosen_choice_until` and `switched_to_pickup_at` are returned.
 - `shared/test_orders_v3.js`: Report offered after 24 hours and when overdue; the late-switch collect-by and lapse texts; the Buyer's Unpaid text.
+
+## Ticket 50: `caused_by` is a choice type, not bare strings
+
+Branch `ticket-49-51`, from `marketplace-v3` at `86a5c28`. Refactor, no behaviour change.
+
+**Behaviour:**
+- `businesses/order_audit.py`: `CausedBy` (TextChoices: `STAFF = "staff"`, `BUYER = "buyer"`, `SYSTEM = "system"`) replaces `BY_STAFF`, `BY_BUYER`, `BY_SYSTEM`. Stored values are unchanged, so existing audit rows read the same.
+- `audit_order_ended` stores `CausedBy(caused_by).value`, so an unknown cause raises ValueError before anything is written.
+- Every caller uses it: `order_flow.withdraw`, `cancellation.cancel`, `lapses._lapse`, `payment_window` (close as Unpaid, lift the block), `problems.settle_problem`, `movers/releases.py` (unanswered cancel, the Buyer's cancel and switch), `payments/service.py` (Payment sorted out).
+
+**Migrations:** none.
+
+**Files:**
+- Changed: `businesses/order_audit.py`, `order_flow.py`, `cancellation.py`, `lapses.py`, `payment_window.py`, `problems.py`; `movers/releases.py`; `payments/service.py`.
+
+**Tests:**
+- `businesses/test_order_endings_audited.py` `CausedByTests` (2): the causes' values and labels, a cause serialised as `"system"`; an unknown cause is refused before anything is written. The existing audit tests (exact `"caused_by": "staff"` etc. in stored JSON) pass unchanged.
+
+## Ticket 49: Fulfilment rules live in one place
+
+Branch `ticket-49-51`. Refactor, no behaviour change.
+
+**Behaviour:**
+- `OrderTerms.Fulfilment` (`businesses/models.py`) gains two properties: `delivered` (the Farmer or a Mover carries it, so it has a Delivery Fee; False for Buyer Pickup) and `paid_at` (the Order Status in which the Buyer is asked to pay: `arrived` when delivered, `picked_up` for Buyer Pickup). `OrderTerms.fulfilment_rules` returns the choice for a stored Order, whose `fulfilment` is a plain string.
+- They are asked by `order_flow.propose` (quote `delivered`), `accept` (the "you pay once…" text), `check_payable` (status against `awaiting_status`), `awaiting_status` (`paid_at`), `in_awaiting_status` (one `Q(fulfilment, status=paid_at)` per Fulfilment), `full_total` (Delivery Fee only when `delivered`), `orders_v3.ListingQuoteV3View`, `farmers/orders_v3.FarmerOrderV3PickedUpView` (the Buyer collected it when not `delivered`) and `dashboard/settle_problem_form.html` (the Delivery Fee shown only when delivered).
+- Left as identity checks, not rules: `fulfilment_for` (turns the Buyer's choice into a Fulfilment), `lapses.uncollected` (which Orders lapse uncollected), the Mover-only filters (`mover_data`, Open Deliveries, the unchosen choice) and `completion.who_carried`.
+
+**Migrations:** none (properties only).
+
+**Files:**
+- New: `businesses/test_fulfilment_rules.py`.
+- Changed: `businesses/models.py`, `order_flow.py`, `orders_v3.py`; `farmers/orders_v3.py`; `dashboard/templates/dashboard/settle_problem_form.html`.
+
+**Tests:**
+- New `businesses/test_fulfilment_rules.py` (3): each Fulfilment's `delivered` and `paid_at`; `fulfilment_rules` on a stored string and `awaiting_status`; `full_total` adds the Delivery Fee only when delivered.
+- `businesses/test_problem_settlement.py`: the settle form shows the Delivery Fee for a delivered Order and not for a Buyer Pickup ("Full amount ₱350.00: produce ₱350.00.").
+
+## Ticket 51: No import cycle around `order_flow`
+
+Branch `ticket-49-51`. Refactor, no behaviour change.
+
+**Behaviour:**
+- New `businesses/order_core.py` holds what the Order modules share, moved unchanged from `order_flow.py`: `OrderFlowError`, `CENT`, `money`, `produce_total`, `full_total`, `payment_total`, `record`, `crop_label`, `notify_order`, `locked_terms`. It imports no flow module.
+- New `movers/deliveries.py` holds `active_delivery` (from `movers/releases.py`) and `release_delivery` (from `businesses/cancellation.py`), unchanged.
+- Imports point one way: `order_core` <- `movers.deliveries`, `payments.payouts`, `completion` <- `order_flow` <- `cancellation`, `problems`, `payment_window`, `lapses`, `movers.releases`. `order_flow` imports `completion.complete`, `movers.deliveries.release_delivery` and `movers.models.Delivery` at the top (they were inside `withdraw`, `mark_paid` and `mover_data`).
+- Also moved to the top: `orders_v3.buyer_order_data`'s `payments.service` import and `payments.service.apply_charge_event`'s `payouts` import.
+- Every caller imports the shared pieces from `order_core` (no re-exports from `order_flow`).
+- Not done: `orders_v3.OrderV3UnchosenChoiceView` still imports `movers.releases` inside the function, because `movers/open_deliveries.py` imports `flow_error_response` from `orders_v3`. Recorded as docs/ARCHITECTURE.md §20 gap 15.
+
+**Migrations:** none.
+
+**Files:**
+- New: `businesses/order_core.py`, `movers/deliveries.py`, `businesses/test_import_order.py`.
+- Changed: `businesses/order_flow.py`, `completion.py`, `cancellation.py`, `lapses.py`, `payment_window.py`, `problems.py`, `orders_v3.py`; `movers/releases.py`, `open_deliveries.py`, `trips_v3.py`; `farmers/orders_v3.py`; `payments/payouts.py`, `service.py`, `views.py`, `my_payouts.py`; `dashboard/marketplace_orders.py`, `marketplace_order_views.py`, `rate_card.py`; test imports in `businesses/test_buyer_record.py`, `test_completion.py`, `test_fulfilment_rules.py`, `payments/tests.py`.
+- Docs (tickets 49-51): docs/ARCHITECTURE.md (§4 conventions, §10, §11 Open Deliveries, §16 audit, §20 gap 15 narrowed), docs/CHANGELOG.md, CODEBASE_GUIDE.md.
+
+**Tests:**
+- New `businesses/test_import_order.py` (2): no import inside a function in `order_core`, `movers.deliveries`, `payments.payouts`, `completion`, `order_flow`, `cancellation` or `movers.releases`; each of them imported first in a fresh interpreter (after `django.setup()`) imports cleanly and pulls in none of the modules above it.

@@ -25,22 +25,21 @@ from django.utils import timezone
 
 from businesses.models import OrderStatusChange, OrderTerms
 from businesses.order_audit import CausedBy, audit_order_ended
-from businesses.order_flow import (
-    ANSWER_WITHIN,
-    CANCEL,
+from businesses.order_core import (
     OrderFlowError,
     crop_label,
     locked_terms,
     notify_order,
     payment_total,
     record,
-    release_stock,
 )
+from businesses.order_flow import ANSWER_WITHIN, CANCEL, release_stock
 from businesses.strikes import is_late
 from shared.audit import log_staff_audit_change
 from shared.models import Order
 from shared.notifications import Kind, email_staff
 
+from .deliveries import active_delivery
 from .models import Delivery, Strike
 from .open_deliveries import open_deliveries
 from .trip_progress import mark_released
@@ -75,17 +74,6 @@ def _release(terms, delivery, reason=None, note="", staff_user=None):
 
 def is_chosen(order_id):
     return Delivery.objects.active().filter(order_id=order_id).exists()
-
-
-def active_delivery(order_id, **filters):
-    """The Order's active Delivery, locked, or None. Lock the Order first."""
-    return (
-        Delivery.objects.active()
-        .select_for_update(of=("self",))
-        .select_related("mover__user")
-        .filter(order_id=order_id, **filters)
-        .first()
-    )
 
 
 @transaction.atomic

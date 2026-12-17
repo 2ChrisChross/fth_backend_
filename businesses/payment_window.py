@@ -24,18 +24,20 @@ from shared.notifications import Kind, email_staff
 from .completion import farmer_and_carrier
 from .models import BuyerStrike, OrderStatusChange, OrderTerms
 from .order_audit import CausedBy, audit_order_ended
-from .order_flow import (
-    PAYMENT_WINDOW,
-    TERMS_RELATED,
+from .order_core import (
     OrderFlowError,
-    awaiting_payment,
-    awaiting_status,
     crop_label,
     locked_terms,
     notify_order,
     payment_total,
-    problem_open,
     record,
+)
+from .order_flow import (
+    PAYMENT_WINDOW,
+    TERMS_RELATED,
+    awaiting_payment,
+    awaiting_status,
+    problem_open,
 )
 from .strikes import strike_buyer
 

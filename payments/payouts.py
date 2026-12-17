@@ -19,7 +19,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from businesses.models import OrderTerms
-from businesses.order_flow import crop_label, produce_total
+from businesses.order_core import crop_label, produce_total
 from shared.audit import log_staff_audit_change
 from shared.models import PayoutAccount
 from shared.notifications import Kind, notify

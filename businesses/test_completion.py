@@ -13,7 +13,8 @@ from django.test import Client, override_settings
 from django.utils import timezone
 
 from businesses.models import OrderTerms
-from businesses.order_flow import OrderFlowError, mark_paid
+from businesses.order_core import OrderFlowError
+from businesses.order_flow import mark_paid
 from farmers.models import MarketplaceListing
 from movers.models import DeliveryTrip
 from movers.test_trips_v3 import TripsV3TestBase

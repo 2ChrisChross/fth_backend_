@@ -20,21 +20,14 @@ Payouts, and whoever already carried the Order earns nothing for it.
 
 from django.db import transaction
 
-from movers.releases import active_delivery
-from movers.trip_progress import mark_released
+from movers.deliveries import release_delivery
 from payments.models import Payment
 from shared.notifications import Kind
 
 from .models import BuyerStrike, OrderStatusChange, OrderTerms
 from .order_audit import CausedBy, audit_order_ended
-from .order_flow import (
-    OrderFlowError,
-    crop_label,
-    locked_terms,
-    notify_order,
-    record,
-    release_stock,
-)
+from .order_core import OrderFlowError, crop_label, locked_terms, notify_order, record
+from .order_flow import release_stock
 from .payment_window import payment_in_progress
 from .strikes import strike_buyer
 
@@ -75,15 +68,6 @@ def flag_cleared_payments(order_id):
     Payment.objects.filter(
         order_id=order_id, status=Payment.Status.SUCCEEDED, needs_attention=False
     ).update(needs_attention=True)
-
-
-def release_delivery(terms):
-    """Free the Mover's Delivery; returns the Mover's user, or None."""
-    delivery = active_delivery(terms.order_id)
-    if delivery is None:
-        return None
-    mark_released(delivery)
-    return delivery.mover.user
 
 
 @transaction.atomic

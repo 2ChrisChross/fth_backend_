@@ -14,31 +14,45 @@ Staff lift the block. See GLOSSARY.md.
 Stock is held only from acceptance. A Preorder has no stock to hold until
 the Farmer enters the harvest; then it takes its quantity first (ticket 26).
 Each function locks the rows it changes (an Order before its Crop), records
-the change in OrderStatusChange and notifies the other party.
+the change in OrderStatusChange and notifies the other party. What the Order
+modules share (the error, totals, locking, recording) is in ``order_core``,
+so this module imports ``completion`` at the top (ticket 51).
 """
 
 import hashlib
 import json
 from datetime import timedelta
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import Decimal
 
 from django.db import transaction
 from django.db.models import F, Q, Sum
 from django.utils import timezone
 
 from farmers.models import Crop, MarketplaceListing
+from movers.deliveries import release_delivery
+from movers.models import Delivery
 from shared.models import Order, OrderItem
 from shared.notifications import Kind, email_staff, notify
 
+from .completion import complete
 from .delivery_fees import ATTRIBUTION, DeliveryFeeError, fee_for, quote
 from .models import BuyerStrike, OrderRequest, OrderStatusChange, OrderTerms
 from .order_audit import CausedBy, audit_order_ended
+from .order_core import (
+    OrderFlowError,
+    crop_label,
+    locked_terms,
+    money,
+    notify_order,
+    payment_total,
+    produce_total,
+    record,
+)
 from .strikes import is_late, strike_buyer
 
 Status = OrderTerms.Status
 Role = OrderStatusChange.Role
 MAX_TOTAL = Decimal("10000000000")
-CENT = Decimal("0.01")
 # What the Buyer chooses when proposing (ticket 12).
 DELIVERY = "delivery"
 BUYER_PICKUP = OrderTerms.Fulfilment.BUYER_PICKUP.value
@@ -125,50 +139,6 @@ def preorder_room(listing, exclude_order_id=None):
     return max(cap - taken, Decimal("0"))
 
 
-class OrderFlowError(Exception):
-    """A request the Order's current state does not allow."""
-
-    def __init__(self, message, status_code=409, field=None):
-        super().__init__(message)
-        self.message = message
-        self.status_code = status_code
-        self.field = field
-
-
-def money(value):
-    """A Decimal (or int) rounded half-up to 0.01, like every money field."""
-    return Decimal(value).quantize(CENT, rounding=ROUND_HALF_UP)
-
-
-def produce_total(terms):
-    return money(terms.quantity_kg * terms.agreed_price_per_kg)
-
-
-def record(terms, status, by, role, note=""):
-    """Set the Order Status and write it to the Order's history."""
-    terms.status = status
-    OrderStatusChange.objects.create(
-        order_id=terms.order_id,
-        status=status,
-        changed_by=by,
-        changed_by_role=role,
-        note=note[:255],
-    )
-    Order.objects.filter(pk=terms.order_id).update(updated_at=timezone.now())
-
-
-def crop_label(terms):
-    crop = terms.crop
-    if crop.crop_type_id and crop.crop_type:
-        return crop.crop_type.crop_name or "produce"
-    return terms.listing.listing_title or "produce"
-
-
-def notify_order(user, kind, title, body, terms):
-    """Notify a user about a v3 Order."""
-    notify(user, kind, title, body, {"order_id": terms.order_id, "version": 3})
-
-
 def fingerprint(listing_id, quantity_kg, agreed_price_per_kg, delivery_choice):
     payload = {
         "listing_id": listing_id,
@@ -179,18 +149,6 @@ def fingerprint(listing_id, quantity_kg, agreed_price_per_kg, delivery_choice):
     return hashlib.sha256(
         json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
     ).hexdigest()
-
-
-def locked_terms(order_id, **filters):
-    terms = (
-        OrderTerms.objects.select_for_update(of=("self",))
-        .select_related("crop__crop_type", "listing", "order__buyer", "farmer")
-        .filter(order_id=order_id, **filters)
-        .first()
-    )
-    if terms is None:
-        raise OrderFlowError("Order not found.", status_code=404)
-    return terms
 
 
 def hold_stock(terms):
@@ -563,8 +521,6 @@ def withdraw(buyer, order_id, request=None):
     It is free while Proposed, and once Accepted until 24 hours before the
     Pickup Date; later it gives the Buyer a Strike (ticket 42). Audited as
     the Buyer's doing (ticket 37). Returns the Strike, or None."""
-    from .cancellation import release_delivery  # cancellation builds on this
-
     terms = locked_terms(order_id, order__buyer=buyer)
     if terms.status not in (Status.PROPOSED, Status.ACCEPTED):
         raise OrderFlowError("Only a Proposed or Accepted Order can be withdrawn.")
@@ -647,8 +603,6 @@ def mark_paid(order_id, payment_reference):
         raise OrderFlowError(f"Order is {terms.get_status_display()}, not payable.")
     if problem_open(terms):
         raise OrderFlowError("A reported Problem waits for Staff to settle it.")
-    from .completion import complete  # completion builds on this module
-
     complete(terms, None, Role.SYSTEM, f"Paid: Payment {payment_reference}")
     return True
 
@@ -774,22 +728,6 @@ def pay_by(terms):
     return terms.payment_requested_at + PAYMENT_WINDOW
 
 
-def full_total(terms):
-    """Produce at the Agreed Price plus the Delivery Fee. A Buyer Pickup has
-    no Delivery Fee, so it is the produce only."""
-    if terms.fulfilment_rules.delivered:
-        return produce_total(terms) + terms.delivery_fee
-    return produce_total(terms)
-
-
-def payment_total(terms):
-    """What the Buyer pays: the full total, or what Staff settled a reported
-    problem at (ticket 44)."""
-    if terms.settled_amount is not None:
-        return terms.settled_amount
-    return full_total(terms)
-
-
 def fix_delivery_fee(terms):
     """Fix the Delivery Fee at acceptance from the current Rate Card.
 
@@ -810,8 +748,6 @@ def mover_data(terms):
     its Manager; None until a Mover chooses it, and for other Orders."""
     if terms.fulfilment != OrderTerms.Fulfilment.MOVER:
         return None
-    from movers.models import Delivery
-
     delivery = (
         Delivery.objects.active()
         .select_related("mover")

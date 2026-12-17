@@ -17,7 +17,7 @@ from rest_framework.response import Response
 from businesses.buyer_record import buyer_record_data, with_buyer_record
 from businesses.delivery_fees import business_address, pickup_address
 from businesses.models import OrderTerms
-from businesses.order_flow import OrderFlowError, crop_label, locked_terms
+from businesses.order_core import OrderFlowError, crop_label, locked_terms
 from businesses.orders_v3 import flow_error_response
 from shared.notifications import Kind, notify
 from shared.pagination import paginated_response
