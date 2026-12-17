@@ -108,6 +108,18 @@ class OrdersPageTests(StaffPageTestBase):
         self.assertContains(page, 'href="tel:+639170000001"')
         self.assertContains(page, self.haul.mover_name)
 
+    def test_an_account_without_a_code_request_links_to_its_list(self):
+        AccountCodeRequest.objects.filter(user=self.buyer).delete()
+        named(self.haul.user, "Juan", "Bautista", "+639170000003")
+        order_id = self.chosen_order()
+        page = self.page.get(detail(order_id))
+        self.assertContains(
+            page, '<a href="/dashboard/businesses/?q=Reyes">Ana Reyes</a>'
+        )
+        self.assertContains(
+            page, f'<a href="/dashboard/movers/?q=Bautista">{self.haul.mover_name}</a>'
+        )
+
     def test_orders_has_no_form_where_staff_type_an_order_number(self):
         page = self.page.get(PAGE)
         self.assertEqual(page.status_code, 200)

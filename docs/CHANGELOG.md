@@ -53,8 +53,9 @@ is unchanged.
   and the Mover is named by its Mover name.
 - **People by name, linked to their Account** (`dashboard/people.py`,
   `{% person people user %}`): a Farmer's page is the Farmer record; a
-  Buyer's or Mover Manager's is their latest Code Request. Shown only if
-  the viewer's permissions open it. Every Order number links to the Order.
+  Buyer's or Mover Manager's is their latest Code Request, or the Buyers or
+  Movers list searched for their last name. Shown only if the viewer's
+  permissions open it. Every Order number links to the Order.
 - **Formats:** amounts read "₱16,000.00", weights "20 kg", and dates
   "Dec 18, 2026, 8:43 PM" in Philippine time from the server, rewritten as
   "Today, 8:43 PM" or "Wed, Dec 16" by the shared format helper

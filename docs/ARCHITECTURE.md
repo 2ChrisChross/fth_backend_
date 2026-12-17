@@ -1486,7 +1486,8 @@ share these pieces:
   `{% load staff_look %}{% person people user %}` (`label=` to show a
   Mover's name for its Mover Manager's link). The link is the Account's
   page: `farmers:detail` for a Farmer, otherwise the Account's latest Code
-  Request; none when the viewer's permissions don't open it.
+  Request, or, with none, the Buyers or Movers list searched for their last
+  name; none when the viewer's permissions don't open it.
 - **Formats** ([dashboard/templatetags/staff_look.py](../dashboard/templatetags/staff_look.py)):
   `|peso` ("₱16,000.00"), `|kg` ("20 kg"), `|when` (a `<time>` reading
   "Dec 18, 2026, 8:43 PM" in Philippine time, or "Dec 18, 2026" for a

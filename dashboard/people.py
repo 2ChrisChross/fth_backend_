@@ -5,7 +5,8 @@ permissions open it, with the phone number on the Account for a call:
 
 - a Farmer's page is the Farmer's record (``farmers:detail``);
 - a Buyer's or Mover Manager's page is their latest Code Request, which
-  shows the Account, its Business or Mover, and its documents.
+  shows the Account, its Business or Mover, and its documents; with no Code
+  Request, the Buyers or Movers list searched for their name.
 
 ``people(viewer, users)`` looks everyone up at once (three queries however
 many rows a page has). Templates draw one with ``{% person people user %}``
@@ -13,6 +14,7 @@ many rows a page has). Templates draw one with ``{% person people user %}``
 """
 
 from dataclasses import dataclass
+from urllib.parse import urlencode
 
 from django.urls import reverse
 
@@ -22,6 +24,9 @@ from shared.registration import resolve_enum_order_id
 from .permissions import has_dashboard_permission
 
 FARMER_PAGES = ("farmers.view_farmer_applications", "farmers.manage_dashboard_records")
+RECORDS = "farmers.manage_dashboard_records"
+# The list an Account without a Code Request is found in, by role.
+LISTS = {"Bulk_Buyer": "businesses:dashboard", "Mover_Manager": "movers:dashboard"}
 
 
 @dataclass(frozen=True)
@@ -58,7 +63,9 @@ def people(viewer, users):
     ):
         requests[code_request.user_id] = code_request
     farmer_role = resolve_enum_order_id("role", "Farmer")
+    lists = {resolve_enum_order_id("role", role): url for role, url in LISTS.items()}
     open_farmers = has_dashboard_permission(viewer, FARMER_PAGES)
+    open_lists = has_dashboard_permission(viewer, RECORDS)
     open_accounts = has_dashboard_permission(
         viewer, "farmers.review_farmer_code_requests"
     ) and has_dashboard_permission(viewer, "farmers.view_farmer_applications")
@@ -72,6 +79,10 @@ def people(viewer, users):
                 "dashboard_account_code_request_detail",
                 kwargs={"kind": code_request.kind, "request_id": code_request.pk},
             )
+        found_in = lists.get(user.role) if user.role is not None else None
+        search = (user.last_name or user.first_name or "").strip()
+        if found_in and search and open_lists:
+            return f"{reverse(found_in)}?{urlencode({'q': search})}"
         return ""
 
     return {

@@ -63,13 +63,13 @@
 .fth-staff .fth-main .staff-call { display: inline-flex; align-items: center; gap: var(--fth-space-1); min-height: var(--fth-tap); font-weight: 700; }
 .fth-staff .fth-main .staff-change-actions { display: grid; justify-items: end; gap: var(--fth-space-2); }
 .fth-staff .fth-main .staff-reject { margin: 0; }
-.fth-staff .fth-main .staff-reject > summary { justify-content: flex-end; color: var(--fth-red); }
+.fth-staff .fth-main details.staff-reject > summary { justify-content: flex-end; color: var(--fth-red); }
 .fth-staff .fth-main .staff-reject[open] { min-width: min(20rem, 80vw); }
 
 @media (max-width: 899px) {
     .fth-staff .fth-main .staff-change { grid-template-columns: 1fr; }
     .fth-staff .fth-main .staff-change-actions { justify-items: stretch; }
-    .fth-staff .fth-main .staff-reject > summary { justify-content: flex-start; }
+    .fth-staff .fth-main details.staff-reject > summary { justify-content: flex-start; }
 }
 
 @media (max-width: 719px) {
