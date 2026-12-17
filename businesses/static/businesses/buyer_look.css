@@ -8,7 +8,7 @@
 .buyer-banner.is-info { border-color: var(--fth-green-line); background: var(--fth-green-soft); color: var(--fth-green); }
 .buyer-banner > svg.fth-icon { margin-top: 2px; }
 .buyer-banner p { flex: 1; margin: 0; padding-top: 1px; color: var(--fth-ink); }
-.buyer-banner-close { flex: none; width: var(--fth-tap); margin: calc(-1 * var(--fth-space-2)) 0; padding: 0; color: var(--fth-muted); }
+.buyer-banner-close { margin: calc(-1 * var(--fth-space-2)) 0; color: var(--fth-muted); }
 
 /* ---- An Unpaid block: red, since it stops the Buyer proposing ---- */
 .buyer-alert { display: flex; align-items: flex-start; gap: var(--fth-space-3); margin: 0 0 var(--fth-space-4); padding: var(--fth-space-4); border: 1px solid var(--fth-red-line); border-left: 4px solid var(--fth-red); border-radius: var(--fth-radius); background: var(--fth-red-soft); }

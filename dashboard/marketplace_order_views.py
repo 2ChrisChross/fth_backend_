@@ -78,9 +78,16 @@ def filtered_terms(params):
         terms = terms.filter(order_id__in=open_problems().values("order_id"))
     query = params.get("q", "").strip().lstrip("#")
     if query:
-        match = Q(order__buyer__username__icontains=query) | Q(
-            farmer__username__icontains=query
-        )
+        # A person by username or name, the Buyer's Business or a Mover that
+        # chose the Order (code review P4).
+        match = Q()
+        for person in ("order__buyer", "farmer"):
+            for field in ("username", "first_name", "last_name"):
+                match |= Q(**{f"{person}__{field}__icontains": query})
+        businesses = BulkBuyer.objects.filter(business_name__icontains=query)
+        movers = Delivery.objects.filter(mover__mover_name__icontains=query)
+        match |= Q(order__buyer_id__in=businesses.values("user_id"))
+        match |= Q(order_id__in=movers.values("order_id"))
         if query.isdigit():
             match |= Q(order_id=int(query))
         terms = terms.filter(match)
@@ -141,7 +148,7 @@ def marketplace_order_list(request):
 def marketplace_order_detail(request, order_id):
     if request.method == "POST":
         try:
-            messages.success(request, handle_post(request))
+            messages.success(request, handle_post(request, page_order_id=order_id))
         except OrderFlowError as error:
             messages.error(request, error.message)
         return redirect("dashboard_marketplace_order_detail", order_id=order_id)
@@ -168,9 +175,17 @@ def marketplace_order_detail(request, order_id):
             "mover__user", "recorded_by"
         )
     )
+    history = list(terms.order.status_changes.select_related("changed_by"))
+    buyer_strikes = list(
+        BuyerStrike.objects.filter(order_id=order_id).select_related("recorded_by")
+    )
     accounts = [terms.order.buyer, terms.farmer, carried_by]
     accounts += [payout.recipient for payout in payouts]
     accounts += [delivery.mover.user for delivery in deliveries]
+    # Who did what is shown by name too (code review P4).
+    accounts += [change.changed_by for change in history]
+    accounts += [delivery.chosen_by for delivery in deliveries]
+    accounts += [strike.recorded_by for strike in buyer_strikes]
     business = (
         BulkBuyer.objects.filter(
             user_id=terms.order.buyer_id, date_time_deleted__isnull=True
@@ -192,16 +207,14 @@ def marketplace_order_detail(request, order_id):
             "business": business,
             "tone": status_tone(terms),
             "people": people(request.user, accounts),
-            "history": terms.order.status_changes.select_related("changed_by"),
+            "history": history,
             "payments": Payment.objects.filter(order_id=order_id).order_by(
                 "payment_id"
             ),
             "payouts": payouts,
             "deliveries": deliveries,
             "strikes": strikes,
-            "buyer_strikes": BuyerStrike.objects.filter(
-                order_id=order_id
-            ).select_related("recorded_by"),
+            "buyer_strikes": buyer_strikes,
             "photo_url": r2.safe_view_url(terms.arrival_photo_key)
             if terms.arrival_photo_key
             else None,

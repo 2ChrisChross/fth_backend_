@@ -100,7 +100,7 @@
     <thead><tr><th>When</th><th>Status</th><th>By</th><th>Note</th></tr></thead>
     <tbody>
     {% for change in history %}
-        <tr><td>{{ change.changed_at|when }}</td><td>{{ change.get_status_display }}</td><td>{{ change.get_changed_by_role_display }}{% if change.changed_by %} ({{ change.changed_by.username }}){% endif %}</td><td>{{ change.note|default:"-" }}</td></tr>
+        <tr><td>{{ change.changed_at|when }}</td><td>{{ change.get_status_display }}</td><td>{{ change.get_changed_by_role_display }}{% if change.changed_by %} ({% person people change.changed_by %}){% endif %}</td><td>{{ change.note|default:"-" }}</td></tr>
     {% empty %}
         <tr><td colspan="4">No history.</td></tr>
     {% endfor %}
@@ -108,7 +108,7 @@
 </table>
 {% if buyer_strikes %}
 <h3>Buyer Strikes on this Order</h3>
-<ul class="staff-list">{% for strike in buyer_strikes %}<li>{{ strike.created_at|when }} · {% person people terms.order.buyer %} · {{ strike.get_reason_display }}{% if strike.note %} · {{ strike.note }}{% endif %}{% if strike.recorded_by %} · recorded by {{ strike.recorded_by.username }}{% endif %}</li>{% endfor %}</ul>
+<ul class="staff-list">{% for strike in buyer_strikes %}<li>{{ strike.created_at|when }} · {% person people terms.order.buyer %} · {{ strike.get_reason_display }}{% if strike.note %} · {{ strike.note }}{% endif %}{% if strike.recorded_by %} · recorded by {% person people strike.recorded_by %}{% endif %}</li>{% endfor %}</ul>
 {% endif %}
 
 {% if deliveries or terms.fulfilment == "mover" %}
@@ -118,7 +118,7 @@
     <thead><tr><th>Mover</th><th>Chosen</th><th>Given back</th><th>Trip</th></tr></thead>
     <tbody>
     {% for delivery in deliveries %}
-        <tr><td>{% person people delivery.mover.user label=delivery.mover.mover_name %}</td><td>{{ delivery.chosen_at|when }}{% if delivery.chosen_by %} by {{ delivery.chosen_by.username }}{% endif %}</td><td>{% if delivery.released_at %}{{ delivery.released_at|when }}{% else %}-{% endif %}</td><td>{% if delivery.trip_id %}Trip #{{ delivery.trip_id }}{% else %}Not on a Trip yet{% endif %}</td></tr>
+        <tr><td>{% person people delivery.mover.user label=delivery.mover.mover_name %}</td><td>{{ delivery.chosen_at|when }}{% if delivery.chosen_by %} by {% person people delivery.chosen_by %}{% endif %}</td><td>{% if delivery.released_at %}{{ delivery.released_at|when }}{% else %}-{% endif %}</td><td>{% if delivery.trip_id %}Trip #{{ delivery.trip_id }}{% else %}Not on a Trip yet{% endif %}</td></tr>
     {% endfor %}
     </tbody>
 </table>

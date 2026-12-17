@@ -111,8 +111,11 @@ class MoneyTestBase(TripsV3TestBase):
         return order_id
 
     def staff_post(self, **data):
+        # An Order's actions are taken on its own page; the Orders list only
+        # sorts out flagged Payments (code review P8).
+        page = f"{PAGE}{data['order_id']}/" if "order_id" in data else PAGE
         with self.captureOnCommitCallbacks(execute=True):
-            return self.page.post(PAGE, data)
+            return self.page.post(page, data)
 
     def cancel(self, order_id, requested_by, note="Asked by phone", strike=False):
         data = {

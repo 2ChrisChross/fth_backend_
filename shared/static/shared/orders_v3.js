@@ -40,7 +40,7 @@
     const lowerRelative = (text) => text.replace(/^(Today|Tomorrow|Yesterday)\b/, (word) => word.toLowerCase());
     // Road distances come from OpenStreetMap data, which must be credited
     // wherever one is shown (ticket 13).
-    const roadDistance = (item) => (item.distance_km === null || item.distance_km === undefined ? null : `${Number(item.distance_km).toLocaleString("en-US", {maximumFractionDigits: 2})} km by road (${item.route_attribution})`);
+    const roadDistance = (item) => (item.distance_km === null || item.distance_km === undefined ? null : `${format().distance(item.distance_km)} by road (${item.route_attribution})`);
 
     // The Buyer pays on receipt (ADR 0005): a Buyer Pickup once it is
     // collected (ticket 39), a delivered Order once it has arrived (ticket 40).
@@ -205,6 +205,12 @@
         withdraw: "danger", report: "danger", decline: "danger", give_back: "danger",
     };
     const KIND_RANK = {primary: 0, plain: 1, danger: 2};
+    // The icon on each action's button (code review P2), the same in every role.
+    const ACTION_ICON = {
+        pay: "wallet", unchosen: "circle-help", accept: "check", decline: "x", picked_up: "truck", collected: "hand",
+        arrived: "camera", add_to_trip: "route", choose: "hand", give_back: "circle-x", withdraw: "circle-x", report: "flag",
+        photo: "image", message_buyer: "message-circle", message_farmer: "message-circle", message_mover: "message-circle",
+    };
     function allowedActions(order, role, now) {
         const keys = {buyer: () => buyerActions(order, now), farmer: () => farmerActions(order), mover: () => moverActions(order)}[role]();
         const talk = {
@@ -213,7 +219,7 @@
             mover: [["message_buyer", order.buyer_id], ["message_farmer", order.farmer_id]],
         }[role];
         talk.forEach(([key, who]) => { if (who) keys.push(key); });
-        return keys.map((key) => ({key, kind: KIND[key] || "plain"}))
+        return keys.map((key) => ({key, kind: KIND[key] || "plain", icon: ACTION_ICON[key] || ""}))
             .sort((a, b) => KIND_RANK[a.kind] - KIND_RANK[b.kind]);
     }
 
@@ -282,7 +288,6 @@
         if (role === "mover") return order.open ? "" : "You deliver it";
         return order.mover ? `${order.mover.name} delivers` : "A Mover delivers";
     }
-    const km = (value) => `${Number(value).toLocaleString("en-US", {maximumFractionDigits: 2})} km`;
     const has = (value) => value !== undefined && value !== null && value !== "";
     function details(order, role, now) {
         const rows = [];
@@ -293,7 +298,7 @@
             add(role === "buyer" ? "Your price" : "Agreed price", `${peso(order.agreed_price_per_kg)} per kg${listed}`);
         }
         if (has(order.produce_total)) add("Produce", peso(order.produce_total));
-        if (!pickup(order) && has(order.delivery_fee)) add("Delivery Fee", `${peso(order.delivery_fee)}${has(order.distance_km) ? ` · ${km(order.distance_km)}` : ""}`);
+        if (!pickup(order) && has(order.delivery_fee)) add("Delivery Fee", `${peso(order.delivery_fee)}${has(order.distance_km) ? ` · ${format().distance(order.distance_km)}` : ""}`);
         if (has(order.total)) add(role === "farmer" ? "Buyer pays" : "Total", peso(order.total));
         if (role === "farmer") add("Your Payout", farmerPayoutText(order));
         add("How it travels", travels(order, role));
@@ -338,7 +343,7 @@
     const TONE_ICON = {pay: "wallet", unchosen: "circle-help", accept: "inbox", picked_up: "truck", collected: "hand", arrived: "camera", add_to_trip: "route", choose: "hand"};
     // Where a Delivery goes, by area: "Arayat, Pampanga → Malolos, Bulacan".
     // Only a Mover's Deliveries carry areas; "" for an Order without them.
-    const areaText = (area) => (area ? [area.municipality_city, area.province].filter(Boolean).join(", ") || area.barangay || "" : "");
+    const areaText = (area) => format().place(area, {short: true});
     function route(order) {
         const from = areaText(order.pickup_area), to = areaText(order.dropoff_area);
         return order.pickup_area || order.dropoff_area ? `${from || "Not set"} → ${to || "Not set"}` : "";
@@ -350,13 +355,16 @@
         const keys = actions.map((action) => action.key);
         const main = actions.find((action) => action.kind === "primary");
         const over = ENDED.includes(order.status) || order.status === "completed";
-        const bucket = main ? "you" : over ? "past" : "waiting";
+        // An Accepted Buyer Pickup has no button for the Buyer, but collecting
+        // it is their move (code review P9).
+        const collect = role === "buyer" && order.status === "accepted" && pickup(order);
+        const bucket = main || collect ? "you" : over ? "past" : "waiting";
         let tone = bucket === "you" ? "you" : "wait";
         if (order.status === "completed") tone = "done";
         else if (ENDED.includes(order.status)) tone = "ended";
         else if (overdue(order)) tone = "danger";
         const icon = {done: "circle-check", ended: "circle-x", danger: "triangle-alert"}[tone]
-            || (main && TONE_ICON[main.key]) || (problemOpen(order) ? "flag" : "clock");
+            || (main && TONE_ICON[main.key]) || (collect && TONE_ICON.collected) || (problemOpen(order) ? "flag" : "clock");
         const rank = {you: 0, waiting: 2, past: order.status === "completed" ? 4 : 5}[bucket] + (bucket !== "past" && tone !== "danger" ? 1 : 0);
         const crop = order.crop_name || order.listing_title || "Crop";
         const farm = order.farm_name || "";
@@ -422,5 +430,5 @@
         return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
     }
 
-    window.ordersV3 = {STATUS, PROBLEM, problemText, settledText, FULFILMENT, ENDED, ACTIVE, peso, kg, when, roadDistance, buyerRecord, buyerActions, withdrawGivesStrike, collectBy, farmerActions, moverActions, steps, nextStep, view, pickImage, uploadArrivalPhoto, idempotencyKey};
+    window.ordersV3 = {STATUS, PROBLEM, problemText, settledText, FULFILMENT, ENDED, ACTIVE, when, roadDistance, buyerRecord, buyerActions, withdrawGivesStrike, collectBy, farmerActions, moverActions, steps, nextStep, view, pickImage, uploadArrivalPhoto, idempotencyKey};
 })();

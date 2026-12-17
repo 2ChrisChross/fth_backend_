@@ -124,10 +124,33 @@ def order_id_from(request):
         return None
 
 
-def handle_post(request):
+# What the Orders list still offers; every other action is on the Order's own
+# page, with the Order in view (code review P8).
+LIST_ACTIONS = frozenset({"payment_sorted"})
+
+
+def handle_post(request, page_order_id=None, allowed=None):
+    """Do the Staff action the form posted; return what to tell Staff.
+
+    On an Order's own page, ``page_order_id`` is the Order in the URL: the
+    action applies to it alone, and a hidden ``order_id`` naming another
+    Order is refused. ``allowed`` limits the actions a page takes.
+    """
     action = request.POST.get("action")
     note = request.POST.get("note", "").strip()[:255]
+    if allowed is not None and action not in allowed:
+        raise OrderFlowError(
+            "Open the Order to do that: settle, cancel, no-show and Close as "
+            "Unpaid are on the Order's own page."
+        )
     order_id = order_id_from(request)
+    if page_order_id is not None:
+        if "order_id" in request.POST and order_id != page_order_id:
+            raise OrderFlowError(
+                f"This page acts only on its own Order, #{page_order_id}. "
+                "Nothing was changed."
+            )
+        order_id = page_order_id
     try:
         if action == "settle" and order_id:
             terms = settle_problem(
@@ -181,6 +204,13 @@ def handle_post(request):
             if not note:
                 raise OrderFlowError("Say how the Payment was sorted out.")
             payment_id = int(request.POST.get("payment_id", 0))
+            if (
+                page_order_id is not None
+                and not Payment.objects.filter(
+                    pk=payment_id, order_id=page_order_id
+                ).exists()
+            ):
+                raise OrderFlowError("That Payment is not this Order's.")
             payment = mark_sorted(payment_id, request.user, note, request=request)
             if payment is None:
                 raise OrderFlowError("That Payment has nothing to sort out.")
@@ -209,7 +239,7 @@ def blocked_buyers(buyer_ids):
 def marketplace_orders(request):
     if request.method == "POST":
         try:
-            messages.success(request, handle_post(request))
+            messages.success(request, handle_post(request, allowed=LIST_ACTIONS))
         except OrderFlowError as error:
             messages.error(request, error.message)
         return redirect("dashboard_marketplace_orders")

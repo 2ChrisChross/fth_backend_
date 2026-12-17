@@ -10,9 +10,10 @@ from django.contrib.auth import get_user_model
 from django.contrib.messages.storage.cookie import CookieStorage
 from django.http import HttpRequest, HttpResponse
 from django.test import TestCase
+from django.utils import timezone
 
 from businesses.test_cancellation import MoneyTestBase
-from movers.models import Vehicle
+from movers.models import Mover, Vehicle
 from shared.models import User
 
 RUN_DATABASE_TESTS = os.environ.get("FTH_DATABASE_TESTS") == "1"
@@ -47,6 +48,11 @@ class ReportsCountsTests(TestCase):
         self.client.force_login(staff)
 
     def test_vehicle_conditions_add_up_to_the_vehicle_total(self):
+        mover = Mover.objects.create(
+            mover_name="Bautista Hauling",
+            contact_phone="+639170000101",
+            contact_email="hauling@example.com",
+        )
         for plate, condition in (
             ("NEW-1", None),
             ("NEW-2", None),
@@ -55,7 +61,9 @@ class ReportsCountsTests(TestCase):
             ("SHOP-1", 2),
             ("OFF-1", 3),
         ):
-            Vehicle.objects.create(plate_number=plate, current_health_status=condition)
+            Vehicle.objects.create(
+                mover=mover, plate_number=plate, current_health_status=condition
+            )
         page = self.client.get(REPORTS)
         self.assertEqual(stat(page, "vehicles"), "6")
         # Each condition links to the Movers with such a Vehicle (ticket 15).
@@ -67,6 +75,36 @@ class ReportsCountsTests(TestCase):
                 ("Maintenance", 1, "/dashboard/movers/?condition=maintenance"),
                 ("Disabled", 1, "/dashboard/movers/?condition=disabled"),
             ],
+        )
+
+    def test_vehicles_count_as_the_movers_list_shows_them(self):
+        # Removed Vehicles, Vehicles of a removed Mover and Vehicles with no
+        # Mover aren't on the Movers list the card links to (code review P3).
+        now = timezone.now()
+        live = Mover.objects.create(
+            mover_name="Live Hauling",
+            contact_phone="+639170000111",
+            contact_email="live@example.com",
+        )
+        gone = Mover.objects.create(
+            mover_name="Gone Hauling",
+            contact_phone="+639170000112",
+            contact_email="gone@example.com",
+            date_time_deleted=now,
+        )
+        Vehicle.objects.create(mover=live, plate_number="OK-1", current_health_status=1)
+        Vehicle.objects.create(
+            mover=live, plate_number="OLD-1", current_health_status=1, deleted_at=now
+        )
+        Vehicle.objects.create(
+            mover=gone, plate_number="GONE-1", current_health_status=1
+        )
+        Vehicle.objects.create(plate_number="LOOSE-1", current_health_status=1)
+        page = self.client.get(REPORTS)
+        self.assertEqual(stat(page, "vehicles"), "1")
+        self.assertEqual(
+            breakdown(page, "vehicles"),
+            [("Healthy", 1, "/dashboard/movers/?condition=healthy")],
         )
 
     def test_farmers_with_no_verification_flag_count_as_pending(self):

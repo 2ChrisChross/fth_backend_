@@ -71,7 +71,7 @@
         <input type="hidden" name="action" value="manual_verify">
         <p>Only when the Account holder can't receive mail. The reason is kept in the audit log.</p>
         <label class="fth-field">Reason<input name="reason" type="text" required></label>
-        <div class="fth-actions"><button type="submit" data-confirm="Verify {{ account.first_name }} {{ account.last_name }} by hand?" data-confirm-message="The Account becomes Verified without a mailed code." data-confirm-tone="primary">Verify Account</button></div>
+        <div class="fth-actions"><button type="submit" data-confirm="Verify {{ account.first_name }} {{ account.last_name }} by hand?" data-confirm-message="The Account becomes Verified without a Verification Code." data-confirm-tone="primary">Verify Account</button></div>
     </form>
 </details>
 {% endif %}

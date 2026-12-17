@@ -1,7 +1,7 @@
 // The Mover's Trips, Vehicles, Drivers and Payouts as the dashboard shows
 // them (UI refresh ticket 12): window.moverFleet. Pure: it turns API rows
 // into words, and the dashboard (dashboard.js) draws them. Loads after
-// shared/format.js. Tested in movers/test_fleet.js.
+// shared/format.js and shared/orders_v3.js. Tested in movers/test_fleet.js.
 (() => {
     "use strict";
     const format = window.fthFormat;
@@ -10,20 +10,20 @@
         2: {status: "In transit", tone: "you", group: "road"},
         3: {status: "Completed", tone: "done", group: "done"},
     };
-    const STOP = {accepted: ["Waiting for pickup", "wait"], picked_up: ["Picked up", "you"], arrived: ["Arrived", "done"], completed: ["Completed", "done"]};
 
     // "NBC 1234 · Isuzu Elf": a Vehicle is known by its plate; the model is optional.
     const vehicleName = (vehicle) => [vehicle.plate_number, vehicle.truck_model].filter(Boolean).join(" · ");
     // "Arayat, Pampanga": the town and province of an area or address.
-    const areaText = (area) => (area ? [area.municipality_city, area.province].filter(Boolean).join(", ") || area.barangay || "" : "");
+    const areaText = (area) => format.place(area, {short: true});
     const route = (from, to) => `${areaText(from) || "Not set"} → ${areaText(to) || "Not set"}`;
 
     // One stop on a Trip, from the Mover's Delivery (v3) or an older
-    // delivery (v1/v2) with the same Order.
-    function stop(orderId, deliveries, older, finished) {
+    // delivery (v1/v2) with the same Order. A Delivery's state and tone are
+    // the Order view-model's headline and tone (code review S6).
+    function stop(orderId, deliveries, older, finished, now) {
         const item = deliveries.find((row) => row.order_id === orderId);
         if (item) {
-            const [state, tone] = STOP[item.status] || ["", "ended"];
+            const {headline: state, tone} = window.ordersV3.view(item, "mover", now);
             return {orderId, title: `${item.crop_name || "Crop"} · ${format.weight(item.weight_kg)}`, route: route(item.pickup_area, item.dropoff_area), state, tone, href: `#orders/${orderId}`, kg: Number(item.weight_kg), pickupDate: item.pickup_date};
         }
         const old = older.find((row) => row.order_id === orderId);
@@ -47,7 +47,7 @@
             const kind = TRIP[trip.trip_status] || {status: "Unknown", tone: "ended", group: "done"};
             const vehicle = vehicles.find((row) => row.vehicle_id === trip.vehicle_id);
             const driver = drivers.find((row) => row.driver_id === trip.driver_id);
-            const stops = trip.order_ids.map((orderId) => stop(orderId, deliveries, older, trip.trip_status === 3));
+            const stops = trip.order_ids.map((orderId) => stop(orderId, deliveries, older, trip.trip_status === 3, now));
             const kg = carried(trip, stops, vehicle);
             const dates = stops.map((item) => item.pickupDate).filter(Boolean).sort();
             return {

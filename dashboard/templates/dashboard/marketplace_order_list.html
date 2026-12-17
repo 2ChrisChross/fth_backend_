@@ -7,7 +7,7 @@
 {% block page %}
 <p class="fth-lead staff-lead">Every Order, newest first. Open one for its history and money, and to act on it.</p>
 <form class="staff-toolbar" method="get" role="search">
-    <label class="fth-field staff-toolbar-search">Search<input name="q" type="search" value="{{ selected.q }}" placeholder="Order #, Buyer or Farmer username"></label>
+    <label class="fth-field staff-toolbar-search">Search<input name="q" type="search" value="{{ selected.q }}" placeholder="Order #, name, Business or Mover"></label>
     <label class="fth-field">Status<select name="status">
         <option value="all" {% if selected.status == 'all' %}selected{% endif %}>All</option>
         <option value="active" {% if selected.status == 'active' %}selected{% endif %}>In progress</option>

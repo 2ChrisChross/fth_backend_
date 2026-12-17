@@ -47,14 +47,10 @@
         const chosen = SQUARE_METERS[unit] ? unit : "hectare";
         const value = (Number(hectares) * 10000) / SQUARE_METERS[chosen];
         if (!(value > 0)) return "";
-        return `${value.toLocaleString("en-US", {maximumFractionDigits: 2})} ${UNIT_NAMES[chosen]}`;
+        return `${format().number(value)} ${UNIT_NAMES[chosen]}`;
     }
 
-    function place(address) {
-        if (!address) return "";
-        return [address.street_address, address.barangay, address.municipality_city, address.province]
-            .filter(Boolean).join(", ");
-    }
+    const place = (address) => format().place(address);
 
     function range(start, end) {
         const day = (value) => format().date(value);

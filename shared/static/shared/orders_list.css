@@ -51,8 +51,7 @@
 .fth-orders-notice { display: flex; align-items: flex-start; gap: var(--fth-space-2); margin: var(--fth-space-3) 0; padding: var(--fth-space-2) var(--fth-space-2) var(--fth-space-2) 14px; border: 1px solid var(--fth-tone); border-radius: var(--fth-radius); background: var(--fth-tone-soft); color: var(--fth-ink); }
 .fth-orders-notice > svg.fth-icon { margin-top: 10px; color: var(--fth-tone); }
 .fth-orders-notice p { flex: 1; margin: 10px 0; }
-.fth-orders-notice-close { display: grid; flex: none; place-items: center; width: var(--fth-tap); height: var(--fth-tap); padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--fth-ink); cursor: pointer; }
-.fth-orders-notice-close:hover { background: rgba(16, 24, 40, .06); }
+.fth-orders-notice-close { color: var(--fth-ink); }
 .fth-orders-notices > .fth-orders-notice { margin: var(--fth-space-3); }
 
 /* The small tracker on a row, and the full one on the open Order: a line of

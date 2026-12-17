@@ -5,8 +5,8 @@ from unittest.mock import patch
 from django.test import SimpleTestCase, TestCase, override_settings
 from rest_framework.test import APIClient
 
-from shared.conversations import MessageInput
-from shared.models import User
+from shared.conversations import MessageInput, last_messages
+from shared.models import Conversation, User
 from shared.registration import resolve_enum_order_id
 
 RUN_DATABASE_TESTS = os.environ.get("FTH_DATABASE_TESTS") == "1"
@@ -157,6 +157,36 @@ class ConversationTests(TestCase):
         self.assertEqual(mine["image_count"], 0)
         self.assertTrue(mine["from_me"])
         self.assertFalse(theirs["from_me"])
+
+    def test_a_page_of_conversations_gets_its_latest_messages_in_one_query(self):
+        # Not one query per conversation (code review S10).
+        buyer = self.client_for(self.buyer)
+        ids = [
+            buyer.post(
+                "/api/businesses/conversations/",
+                {"recipient_id": other.pk},
+                format="json",
+            ).data["conversation_id"]
+            for other in (self.farmer, self.movers)
+        ]
+        url = f"/api/businesses/conversations/{ids[0]}/messages/"
+        buyer.post(url, {"body": "First"}, format="json")
+        buyer.post(url, {"body": "Is Order #12 ready?"}, format="json")
+        page = list(Conversation.objects.filter(pk__in=ids))
+        with self.assertNumQueries(1):
+            latest = last_messages(page, self.buyer)
+        self.assertEqual(latest[ids[0]]["body"], "Is Order #12 ready?")
+        self.assertTrue(latest[ids[0]]["from_me"])
+        self.assertIsNone(latest.get(ids[1]))
+        listed = buyer.get("/api/businesses/conversations/").data
+        self.assertEqual(
+            {
+                row["conversation_id"]: row["last_message"]
+                and row["last_message"]["body"]
+                for row in listed
+            },
+            {ids[0]: "Is Order #12 ready?", ids[1]: None},
+        )
 
     @patch("shared.conversations.r2.delete_object")
     @patch("shared.conversations.r2.copy_object")

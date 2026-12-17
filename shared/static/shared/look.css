@@ -84,6 +84,9 @@ svg.fth-icon { flex: none; width: 20px; height: 20px; fill: none; stroke: curren
 .fth-btn.is-quiet:hover { background: var(--fth-accent-soft); }
 .fth-btn.is-block { display: flex; width: 100%; }
 .fth-actions { display: flex; flex-wrap: wrap; gap: var(--fth-space-3); }
+/* The × that closes a banner or a notice: a full tap target, tinted on hover. */
+.fth-close { display: grid; flex: none; place-items: center; width: var(--fth-tap); height: var(--fth-tap); padding: 0; border: 0; border-radius: 8px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.fth-close:hover { background: rgba(16, 24, 40, .06); }
 
 /* ---- Badges: a tone says whose move it is ----
    tone-you (your move, accent) · tone-wait (waiting on someone, amber)

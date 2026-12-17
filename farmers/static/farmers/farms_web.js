@@ -10,7 +10,9 @@
     const crops = window.farmCrops;
     const sale = window.listingSale;
     const look = window.fthLook;
-    const banner = document.getElementById("banner");
+    const format = window.fthFormat;
+    // The banner, form results and busy forms are farmer_page.js's.
+    const {say, failure, setResult, busy} = window.farmerPage;
     const farmList = document.getElementById("farm-list");
     const farmEmpty = document.getElementById("farm-empty");
     const photoInput = document.getElementById("photo-input");
@@ -58,42 +60,8 @@
     // Visible to screen readers only, e.g. which crop an "Edit" is for.
     const hidden = (text) => node("span", text, "fth-sr-only");
 
-    // The page's message banner: what just happened, with × to close it.
-    function say(message, info) {
-        banner.classList.toggle("is-info", Boolean(info));
-        const close = node("button", "×", "banner-close");
-        close.type = "button";
-        close.setAttribute("aria-label", "Close message");
-        close.addEventListener("click", () => { banner.hidden = true; });
-        banner.replaceChildren(node("span", message), close);
-        banner.hidden = false;
-        if (typeof window.scrollTo === "function") window.scrollTo({top: 0, behavior: "smooth"});
-    }
-    function failure(result) {
-        return result.status === 429
-            ? "Too many attempts. Wait a while and try again."
-            : portal.flatten(result.data) || "Could not save your changes.";
-    }
-    function setResult(form, message, ok) {
-        const result = form.querySelector("[data-result]");
-        result.textContent = message;
-        result.className = `form-result ${ok ? "ok" : "error"}`;
-    }
-    async function busy(form, work) {
-        const buttons = form.querySelectorAll("button");
-        buttons.forEach((element) => { element.disabled = true; });
-        try {
-            await work();
-        } catch (error) {
-            setResult(form, "Something went wrong reaching the server. Try again.", false);
-        } finally {
-            buttons.forEach((element) => { element.disabled = false; });
-        }
-    }
-    function localDate() {
-        const now = new Date();
-        return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-    }
+    // Today in the Philippines, whatever the device's zone (code review S3).
+    const localDate = () => format.today();
 
     // ---- "More": a small menu of the rarely used actions ----
     const openMenus = new Set();
@@ -609,7 +577,7 @@
         const e = form.elements;
         const unit = e.farm_size_unit.value || "hectare";
         const hint = form.querySelector("[data-size-hint]");
-        const limit = (ha) => (ha * 10000 / crops.SQUARE_METERS[unit]).toLocaleString("en-US", {maximumFractionDigits: 2});
+        const limit = (ha) => format.number(ha * 10000 / crops.SQUARE_METERS[unit]);
         const text = `Between ${limit(0.1)} and ${limit(1000)} ${SIZE_NAMES[unit]}.`;
         const raw = e.farm_size.value;
         let problem = "";

@@ -55,6 +55,42 @@
         return `${number(value, {maximumFractionDigits: 2})} kg`;
     }
 
+    // A plain number: "12,000", "2.5", "0.33" (a Farm's size, say).
+    function plain(value) {
+        if (empty(value) || Number.isNaN(Number(value))) return "";
+        return number(value, {maximumFractionDigits: 2});
+    }
+
+    // A road distance: "12.5 km", "1,234.57 km".
+    function distance(value) {
+        const text = plain(value);
+        return text ? `${text} km` : "";
+    }
+
+    // Today's calendar day in the Philippines, as the API writes dates
+    // ("2026-12-18"): for date inputs' defaults and limits, and for "is the
+    // Pickup Date today?", whatever the device's zone.
+    function today(now = Date.now()) {
+        const p = parts(new Date(now), {year: "numeric", month: "2-digit", day: "2-digit"});
+        return `${p.year}-${p.month}-${p.day}`;
+    }
+
+    // A heading's date in full: "Friday, December 18".
+    function longDate(value = Date.now()) {
+        if (empty(value)) return "";
+        return new Intl.DateTimeFormat("en-US", {timeZone: ZONE, weekday: "long", month: "long", day: "numeric"}).format(new Date(value));
+    }
+
+    // Where an address or area is, from the parts that are set: "12 Rizal
+    // St, San Jose, Arayat, Pampanga". Short: the town and province
+    // ("Arayat, Pampanga"), or the barangay when neither is set.
+    function place(value, {short = false} = {}) {
+        if (!value) return "";
+        const join = (keys) => keys.map((key) => value[key]).filter(Boolean).join(", ");
+        if (short) return join(["municipality_city", "province"]) || value.barangay || "";
+        return join(["street_address", "barangay", "municipality_city", "province"]);
+    }
+
     // A Philippine mobile number as people write it: "0917 123 4567", from
     // the stored "+639171234567" (ticket 07). Anything else is shown as given.
     function phone(value) {
@@ -63,5 +99,5 @@
         return match ? `0${match[1]} ${match[2]} ${match[3]}` : String(value);
     }
 
-    window.fthFormat = {date, time, dateTime, money, weight, phone};
+    window.fthFormat = {date, time, dateTime, money, weight, number: plain, distance, today, longDate, place, phone};
 })();

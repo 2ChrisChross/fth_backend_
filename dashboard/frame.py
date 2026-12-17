@@ -6,6 +6,8 @@ menu shows only the pages the user's permissions open, grouped by job, with
 the size of each queue (dashboard/attention.py) as a badge.
 """
 
+from dataclasses import replace
+
 from django.urls import reverse
 
 from shared.look import Frame, MenuItem
@@ -15,99 +17,141 @@ from .permissions import has_dashboard_permission
 
 RECORDS = ("farmers.view_farmer_applications", "farmers.manage_dashboard_records")
 
-# key, label, icon, URL name, group, permission (None: any Staff), phone tab
+# Each Staff page: the permission that opens it (None: any Staff) and its
+# menu item, whose ``href`` is the page's URL name until staff_frame()
+# reverses it.
 STAFF_MENU = (
-    ("home", "Needs attention", "inbox", "dashboard_home", "", None, True),
     (
-        "code_requests",
-        "Code Requests",
-        "badge-check",
-        "dashboard_verification_requests",
-        "Accounts",
+        None,
+        MenuItem(
+            key="home",
+            label="Needs attention",
+            icon="inbox",
+            href="dashboard_home",
+            group="",
+            phone_tab=True,
+        ),
+    ),
+    (
         "farmers.view_farmer_code_requests",
-        True,
+        MenuItem(
+            key="code_requests",
+            label="Code Requests",
+            icon="badge-check",
+            href="dashboard_verification_requests",
+            group="Accounts",
+            phone_tab=True,
+        ),
     ),
-    ("farmers", "Farmers", "sprout", "farmers:dashboard", "Accounts", RECORDS, False),
     (
-        "businesses",
-        "Buyers",
-        "store",
-        "businesses:dashboard",
-        "Accounts",
+        RECORDS,
+        MenuItem(
+            key="farmers",
+            label="Farmers",
+            icon="sprout",
+            href="farmers:dashboard",
+            group="Accounts",
+            phone_tab=False,
+        ),
+    ),
+    (
         "farmers.manage_dashboard_records",
-        False,
+        MenuItem(
+            key="businesses",
+            label="Buyers",
+            icon="store",
+            href="businesses:dashboard",
+            group="Accounts",
+            phone_tab=False,
+        ),
     ),
     (
-        "movers",
-        "Movers",
-        "truck",
-        "movers:dashboard",
-        "Accounts",
         "farmers.manage_dashboard_records",
-        False,
+        MenuItem(
+            key="movers",
+            label="Movers",
+            icon="truck",
+            href="movers:dashboard",
+            group="Accounts",
+            phone_tab=False,
+        ),
     ),
     (
-        "marketplace_orders",
-        "Orders",
-        "package",
-        "dashboard_marketplace_orders",
-        "Orders",
         "businesses.manage_orders",
-        True,
+        MenuItem(
+            key="marketplace_orders",
+            label="Orders",
+            icon="package",
+            href="dashboard_marketplace_orders",
+            group="Orders",
+            phone_tab=True,
+        ),
     ),
     (
-        "payouts",
-        "Payouts",
-        "wallet",
-        "dashboard_payouts",
-        "Money",
         "payments.manage_payouts",
-        True,
+        MenuItem(
+            key="payouts",
+            label="Payouts",
+            icon="wallet",
+            href="dashboard_payouts",
+            group="Money",
+            phone_tab=True,
+        ),
     ),
     (
-        "payout_numbers",
-        "Payout numbers",
-        "phone",
-        "dashboard_payout_numbers",
-        "Money",
         "api.review_payout_number_changes",
-        False,
+        MenuItem(
+            key="payout_numbers",
+            label="Payout numbers",
+            icon="phone",
+            href="dashboard_payout_numbers",
+            group="Money",
+            phone_tab=False,
+        ),
     ),
     (
-        "rate_card",
-        "Rate Card",
-        "scale",
-        "dashboard_rate_card",
-        "Money",
         "businesses.manage_rate_card",
-        False,
+        MenuItem(
+            key="rate_card",
+            label="Rate Card",
+            icon="scale",
+            href="dashboard_rate_card",
+            group="Money",
+            phone_tab=False,
+        ),
     ),
     (
-        "reports",
-        "Reports",
-        "chart-column",
-        "dashboard_reports",
-        "Reports",
         "farmers.view_dashboard_reports",
-        False,
+        MenuItem(
+            key="reports",
+            label="Reports",
+            icon="chart-column",
+            href="dashboard_reports",
+            group="Reports",
+            phone_tab=False,
+        ),
     ),
     (
-        "message_reports",
-        "Message reports",
-        "flag",
-        "dashboard_message_reports",
-        "Reports",
         "farmers.view_dashboard_reports",
-        False,
+        MenuItem(
+            key="message_reports",
+            label="Message reports",
+            icon="flag",
+            href="dashboard_message_reports",
+            group="Reports",
+            phone_tab=False,
+        ),
     ),
     (
-        "audit_logs",
-        "Audit log",
-        "scroll-text",
-        "dashboard_audit_logs",
-        "Reports",
         "farmers.view_dashboard_audit_logs",
-        False,
+        MenuItem(
+            key="audit_logs",
+            label="Audit log",
+            icon="scroll-text",
+            href="dashboard_audit_logs",
+            group="Reports",
+            phone_tab=False,
+        ),
     ),
 )
 
@@ -121,16 +165,8 @@ def staff_frame(user, active="", found=None):
         found = queues(user)
     counts = menu_counts(found)
     items = [
-        MenuItem(
-            key,
-            label,
-            icon,
-            href=reverse(url),
-            group=group,
-            phone_tab=phone_tab,
-            count=counts.get(key),
-        )
-        for key, label, icon, url, group, permission, phone_tab in STAFF_MENU
+        replace(item, href=reverse(item.href), count=counts.get(item.key))
+        for permission, item in STAFF_MENU
         if permission is None or has_dashboard_permission(user, permission)
     ]
     return Frame("staff", "Staff", items, active=active)

@@ -1297,7 +1297,8 @@ Rules:
 - The conversation list gives each conversation's `last_message` (`body`, cut
   to 140 characters, `created_at`, `from_me`, `image_count`; `null` before the
   first message) so screens can show a preview and a time (UI refresh ticket
-  07). A conversation is per pair of users, not per Order, so the API names no
+  07). A page's latest messages come in one query (`last_messages`, code
+  review S10). A conversation is per pair of users, not per Order, so the API names no
   Order.
 - The web UI ([shared/static/shared/messages.js](../shared/static/shared/messages.js))
   polls every 30 seconds. There is no websocket or push. See "Messages,
@@ -1395,9 +1396,12 @@ the part before the `/` (ticket 07). The v3 `order.*`,
 - **Buyer:** Order and Delivery notifications open `#orders/<order_id>`, the
   Order itself (ticket 06 selects it in the Orders view).
 - **Farmer:** they open Orders.
-- **Mover:** they open My deliveries; v1 `delivery.assigned` and
-  `order.placed` open Deliveries, and `order.completed` opens Trips, since My
-  deliveries lists only Orders still to carry.
+- **Mover:** they open My deliveries, `order.completed` too
+  (`#orders/<order_id>`, code review P12); v1 `delivery.assigned` and
+  `order.placed` open Deliveries. My deliveries lists only Orders still to
+  carry, so a link to one no longer listed says above the list that it was
+  completed or ended and that a completed Order's Delivery Fee shows among
+  the Payouts on Profile.
 - Tickets 09 and 11 switch the Farmer and Mover to `orders/{order_id}` once
   their Orders views can select one Order.
 - `payout_number.*` notifications open Profile; `payout.*` open Home (Farmer)
@@ -1436,7 +1440,9 @@ no group includes, declared on the models they guard:
 Every Staff page sits in the shared frame (§14 "The shared look") in the
 Staff navy.
 
-- **Menu** ([dashboard/frame.py](../dashboard/frame.py) `STAFF_MENU`):
+- **Menu** ([dashboard/frame.py](../dashboard/frame.py) `STAFF_MENU`: each
+  page's permission and its `MenuItem`, built with keywords, `href` the URL
+  name until `staff_frame()` reverses it):
   - Needs attention;
   - Accounts: Code Requests, Farmers, Buyers, Movers;
   - Orders;
@@ -1449,7 +1455,9 @@ Staff navy.
 - **Badges and the home** read the same queues
   ([dashboard/attention.py](../dashboard/attention.py) `queues(user)`). Each
   queue counts what the page it links to lists, and is counted only for
-  Staff whose permissions open that page:
+  Staff whose permissions open that page. `QUEUES` builds each `Queue` with
+  keywords (its `permission`, `counter`, URL name and `anchor`); `queues()`
+  gives counted copies with the path:
 
   | Queue | Count | Link | Badge on |
   |---|---|---|---|
@@ -1521,13 +1529,17 @@ share these pieces:
   Payout numbers through it and keeps the stored form in `tel:` links),
   `|when` (a `<time>` reading "Dec 18, 2026, 8:43 PM" in Philippine time,
   or "Dec 18, 2026" for a date). `when.js` rewrites each with `fthFormat` ("Today, 8:43 PM"), so the
-  relative words still come from the one format helper.
+  relative words still come from the one format helper. These filters (and
+  `staff_dates.py`) mirror `fthFormat` on purpose; both sides are tested
+  against the same samples, [shared/format_samples.json](../shared/format_samples.json)
+  (`shared/test_format.js`, `dashboard/test_format_parity.py`), so drift on
+  one side fails a test (code review S8).
 - **Actions** sit on the Order's page, each in a card that says what it does
   before its button. The destructive ones (Close as Unpaid, Record Mover
   no-show, Cancel Order) are grouped under "Close or cancel this Order",
   red, and confirmed. The Orders page links each queue row to its Order;
-  only **Mark sorted out** stays in its row. The Orders handler still
-  accepts every action, so nothing changed on the server.
+  only **Mark sorted out** stays in its row, and the Orders page's handler
+  accepts only that (code review P8).
 - **Confirmations:** Retry names the amount and the Payout number it goes
   to; Approve on a Payout number change names the Account and the phone to
   call; each Rate Card change (Edit, Delete, Add) is its own form, sending
@@ -1593,7 +1605,8 @@ loaded in `extra_head`.
   Mover, Code Request, Message report, Rate Card or Payout numbers. Filters
   "What happened" and "About" are lists of the actions and tables.
 - **Reports:** Farmers, Buyers and Movers by Verified, Vehicles by
-  condition and waiting Code Requests; each total and part links to its
+  condition (the Vehicles the Movers list shows: not removed, of a Mover not
+  removed; code review P3) and waiting Code Requests; each total and part links to its
   list (`?status_filter=`, `?condition=`). A part of none is left out.
   Below, the 8 latest audit entries in the same words.
 - **Message reports:** a table of who reported whom and why; a report's
@@ -1656,17 +1669,25 @@ loaded in `extra_head`.
   Business and whether an Unpaid Order still blocks them, the 50 latest).
   Staff cancel an Order (who asked, reason, whether the Buyer gets a
   Strike; moves no money) or record a Mover no-show only on the Order's
-  page; the page has no form to type an Order number.
+  page; the page has no form to type an Order number. Its handler takes
+  only **Mark sorted out** (`LIST_ACTIONS`); any other action posted to it
+  is refused with "Open the Order to do that" (code review P8).
 - **All Orders** (`/dashboard/marketplace-orders/all/`) and **one
   Order** (`/dashboard/marketplace-orders/<id>/`,
   [dashboard/marketplace_order_views.py](../dashboard/marketplace_order_views.py)):
-  every v3 Order with search (Order #, Buyer or Farmer username) and filters
+  every v3 Order with search (Order #; the Buyer's or Farmer's username,
+  first or last name; the Buyer's Business; the name of a Mover that chose
+  it; code review P4) and filters
   (status or status group, who carries it, problem reported), 50 a page. The
-  Order page shows the terms, history (with who), the Mover that chose it, Mover and Buyer Strikes,
+  Order page shows the terms, history (with who, by name and linked through
+  `people`, as is who chose the Delivery and who recorded a Buyer Strike), the Mover that chose it, Mover and Buyer Strikes,
   Payments (a flagged one with **Mark sorted out**), Payouts and the arrival
   photo, and offers only the Staff actions open for its status (settle a
   Problem, close as Unpaid, lift an Unpaid Order's block on its Buyer,
-  no-show, cancel) through the Marketplace Orders handler. Same permission;
+  no-show, cancel) through the Marketplace Orders handler,
+  `handle_post(request, page_order_id=...)`: it acts only on the URL's
+  Order, refusing a hidden `order_id` (or a Payment to sort out) of another
+  Order (code review P8). Same permission;
   lifting the block also needs `businesses.lift_unpaid_block`.
 - Delete user: **hard-deletes** the `USERS` row after writing an audit snapshot.
 
@@ -1699,9 +1720,12 @@ The Buyer and Mover dashboard scripts are tested in Node too
 (`businesses/test_buyer_dashboard.js`, `movers/test_dashboard.js`): they run
 in [shared/fake_page.js](../shared/fake_page.js), a small stand-in for a
 browser page whose `location.hash` fires `hashchange` later, as a browser
-does. The Buyer dashboard clears its banner when the Buyer switches tabs, but
-not when the page switches view itself (after Propose, or to show a pending
-proposal).
+does. The Buyer dashboard shows results and errors next to what the Buyer
+did (code review P1): an Order's beside its buttons (`list.notice`), kept
+for the Orders page when the page switches there itself (after Propose, back
+from GCash); a pending proposal's beside Retry; a Marketplace card's in the
+card (`fthOrdersList.noticeBox`). Its page banner is only for a view that
+fails to load.
 
 ### The shared look (UI refresh ticket 05)
 
@@ -1716,7 +1740,7 @@ goes back to the foundation owner.
 | Page frame | [shared/look.py](../shared/look.py), [shared/templates/shared/frame.html](../shared/templates/shared/frame.html) | A portal's `Frame` in the context as `frame`; pages `{% extends "shared/frame.html" %}`. |
 | Icons | [shared/static/shared/icons/](../shared/static/shared/icons/) (Lucide, ISC, `LICENSE.txt`), [shared/templatetags/look.py](../shared/templatetags/look.py) | `{% load look %}{% icon "name" %}`; in JS `fthLook.icon("name")`. |
 | Confirm dialog | [shared/static/shared/look.js](../shared/static/shared/look.js) | `await fthLook.confirm({...})` gives `true` or `false`. |
-| Format helper | [shared/static/shared/format.js](../shared/static/shared/format.js) | `fthFormat.date / time / dateTime / money / weight / phone`. |
+| Format helper | [shared/static/shared/format.js](../shared/static/shared/format.js) | `fthFormat.date / time / dateTime / money / weight / number / distance / today / longDate / place / phone`. |
 | Messages, Notifications, Payout number | `shared/templates/shared/{messages,notifications,payout_number}.html` with their `.js` and `.css` | `{% include %}` with the role's API; see "Messages, Notifications and Payout number" below. |
 | Development-only material | [shared/templatetags/dev.py](../shared/templatetags/dev.py) | `{% load dev %}{% dev_mode as dev %}{% if dev %}…{% endif %}`: true only with DEBUG on. |
 
@@ -1883,6 +1907,11 @@ shows times in Philippine time (Asia/Manila) whatever the device's zone.
 | `dateTime(value, now?)` | "Today, 2:30 PM" or "Dec 1, 2026, 9:00 AM" |
 | `money(value)` | "₱16,000.00" ("-₱50.00" when negative) |
 | `weight(value)` | "20 kg", "20.5 kg", "1,200 kg": decimals only for fractions, at most two |
+| `number(value)` | "12,000", "2.5", "0.33": thousands separators, at most two decimals (a Farm's size) |
+| `distance(value)` | "12.5 km", "1,234.57 km" (a road distance) |
+| `today(now?)` | today's calendar day in the Philippines, "2026-12-18" (date inputs' defaults and limits, "is the Pickup Date today?") |
+| `longDate(value?)` | "Friday, December 18" (a heading's date; now by default) |
+| `place(address, {short}?)` | the parts of an address or area that are set: "12 Rizal St, San Jose, Arayat, Pampanga"; `short`: "Arayat, Pampanga", or the barangay when neither is set |
 | `phone(value)` | "0917 123 4567" from a stored "+639171234567"; any other number as given |
 
 Empty values (`null`, `undefined`, `""`) give `""`.
@@ -1903,7 +1932,7 @@ from the viewer's side:
 
 | Field | What it is |
 |---|---|
-| `bucket` | `"you"` (an action of kind primary is allowed), `"waiting"`, or `"past"` (Completed or ended) |
+| `bucket` | `"you"` (an action of kind primary is allowed, or, for the Buyer, an Accepted Buyer Pickup to collect: code review P9), `"waiting"`, or `"past"` (Completed or ended). Buyer Home's "Waiting on you" and the "Needs you" filter both read it. |
 | `stage` | The stage-menu key: `proposed`, `accepted`, `picked_up`, `arrived`, `completed` or `ended` |
 | `headline` | A few words: "Ready to pay", "Coming tomorrow", "Accept or decline", "Payment overdue", "Closed as Unpaid" |
 | `tone` | `you`, `wait`, `done`, `danger` or `ended`: the `tone-…` class from `look.css` |
@@ -1911,7 +1940,7 @@ from the viewer's side:
 | `tracker` | Steps `{key, label, icon, state, day}`: Ordered → Accepted → On the way → Arrived → Paid, or Ordered → Accepted → Collected → Paid for a Buyer Pickup. `state` is `done`, `now`, `todo`, or `off` for a step an ended Order never reached; `day` is the day it happened ("Today", "Mon, Dec 14") |
 | `next` | One sentence on what happens next (`ordersV3.nextStep`) |
 | `notes` | A reported problem and how Staff settled it |
-| `actions` | `[{key, kind}]`, kind `primary`, `plain` or `danger`, main action first and destructive ones last. Keys: Buyer `pay`, `unchosen`, `withdraw`, `report`, `photo`, `message_farmer`, `message_mover`; Farmer `accept`, `decline`, `picked_up`, `collected`, `arrived`, `photo`, `message_buyer`, `message_mover`; Mover `add_to_trip`, `picked_up`, `arrived`, `give_back`, `photo`, `message_buyer`, `message_farmer`, and `choose` for an Open Delivery |
+| `actions` | `[{key, kind, icon}]`, kind `primary`, `plain` or `danger`, icon the Lucide name drawn on its button (code review P2; a handler's own `icon` wins), main action first and destructive ones last. Keys: Buyer `pay`, `unchosen`, `withdraw`, `report`, `photo`, `message_farmer`, `message_mover`; Farmer `accept`, `decline`, `picked_up`, `collected`, `arrived`, `photo`, `message_buyer`, `message_mover`; Mover `add_to_trip`, `picked_up`, `arrived`, `give_back`, `photo`, `message_buyer`, `message_farmer`, and `choose` for an Open Delivery |
 | `details` | `[[label, value]]` for the Details list, in shared formats |
 | `timeline` | `[{label, when, by, note}]` from the Order's history |
 | `id`, `crop`, `farm`, `title`, `total`, `credit`, `search`, `rank` | Row text ("Tomato · 20 kg"), the Farm from the Order's own `farm_name`, the amount (the Delivery Fee for a Mover), the OpenStreetMap credit, the search text, and the sort rank (needs you and overdue first, ended last) |
@@ -1978,6 +2007,8 @@ list behaves as above.
   its buttons (the Mover's addresses).
 - `noun: "deliveries"` changes the words: "Search deliveries that need you",
   "3 deliveries", "← All deliveries".
+- `fthOrdersList.noticeBox(text, tone, onClose)` is the same closable
+  notice as an element, for a result next to a form or a card.
 - `list.notice(orderId, text, tone)` shows a closable result or error next to
   the open Order's buttons (tone `done`, `wait` or `danger`). It is kept
   across `render()` while the Order is listed; with `null`, or an Order no
@@ -2023,7 +2054,7 @@ draws it.
 
 | Call | Gives |
 |---|---|
-| `sheets(trips, {deliveries, older, vehicles, drivers}, now?)` | Each Trip as a run sheet: `title`, `status` and `tone` (In transit `you`, Planned `wait`, Completed `done`), `group` (`road`, `planned`, `done`), `vehicle` ("NBC 1234 · Isuzu Elf"), `driver` and `phone`, `pickup` (the earliest stop's Pickup Date), `load` ("40 kg of 1,000 kg"), `eta`, `stops` in drop-off order (`title` "Tomato · 20 kg", `route` by area, `state`, `href` `#orders/<id>`), `older` (a v1 Trip). Sorted on the road, planned, completed, newest first. A stop no longer in Mine (completed) reads "Order #11", and the Trip's weight then comes from `weight_utilization_pct` × the Vehicle's cap. |
+| `sheets(trips, {deliveries, older, vehicles, drivers}, now?)` | Each Trip as a run sheet: `title`, `status` and `tone` (In transit `you`, Planned `wait`, Completed `done`), `group` (`road`, `planned`, `done`), `vehicle` ("NBC 1234 · Isuzu Elf"), `driver` and `phone`, `pickup` (the earliest stop's Pickup Date), `load` ("40 kg of 1,000 kg"), `eta`, `stops` in drop-off order (`title` "Tomato · 20 kg", `route` by area, `state` and `tone` the Order view-model's headline and tone for the Mover, `href` `#orders/<id>`), `older` (a v1 Trip). Sorted on the road, planned, completed, newest first. A stop no longer in Mine (completed) reads "Order #11", and the Trip's weight then comes from `weight_utilization_pct` × the Vehicle's cap. |
 | `busy(trips)` | `{drivers: {id: tripId}, vehicles: {id: tripId}}` for Planned and In transit Trips: the Carriers the server would refuse |
 | `driverChoices(drivers, trips)`, `vehicleChoices(vehicles, trips)` | Picker options `{value, label, busy}`, a busy one labelled "· on Trip #4" |
 | `vehicleFacts(vehicle, bodyTypes)` | "Up to 1,000 kg · 12 m³ · Closed van · Refrigerated" |
@@ -2135,9 +2166,10 @@ has a `data-orders-count` badge.
 | File | What it does |
 |---|---|
 | `dashboard_web.js` | Shows the panel the hash names (`#orders/12` is Orders) and calls `fthLook.select`; clears the page's message on a change of view; Profile forms; starts the Farms page (`farms_web.js`, see "The Farms page" below) |
-| `orders_web.js` | Home and Orders. Loads `v3/orders/` and `payouts/`, puts each Order's own Payouts on `order.payouts`, and draws the Orders list (`fthOrdersList`, role `farmer`), the Home lists and the Orders badge |
+| `farmer_page.js` | What the Farmer's scripts share (code review S7): `farmerPage.say` (the message banner), `failure(result)`, `setResult(form, …)` and `busy(form, work)` |
+| `orders_web.js` | Home and Orders. Loads `v3/orders/` and `payouts/`, puts each Order's own Payouts on `order.payouts`, and draws the Orders list (`fthOrdersList`, role `farmer`), the Home lists (from the view-model's stage and bucket) and the Orders badge. Arrived shows its upload's progress and holds the Order's other buttons, as the Mover's (code review P5) |
 | `profile_view.js` | `farmerProfile.rows(profile)` and `phone(profile)`: what Profile shows, "Not on file" for a missing value |
-| `order_wording.js` | What the Farmer is told on accepting (the Buyer pays on receipt) |
+| `order_wording.js` | What the Farmer is told on accepting (the Buyer pays on receipt); harvest dates through `fthFormat.date` |
 | `farmer_look.css` | Home, Farms, Profile and the message banner on the shared tokens; typed text 16 px on every field of the page |
 
 - **Home** lists proposals to accept (oldest first) and Orders to hand
@@ -2215,7 +2247,7 @@ before (§7).
 
 | Piece | File | What it does |
 |---|---|---|
-| Page context | [shared/account_pages.py](../shared/account_pages.py) | `AccountPage` (a `TemplateView`) and `account_page_context()` add `testing` (= `DEBUG`: the "Testing page" note and PREVIEW show only then) and the contact details (`CONTACT_PHONE`, `CONTACT_EMAIL`). `Document(doc_type, label, counts, why, accept)` describes one registration document. |
+| Page context | [shared/account_pages.py](../shared/account_pages.py) | `AccountPage` (a `TemplateView`) and `account_page_context()` add the contact details (`CONTACT_PHONE`, `CONTACT_EMAIL`). The "Testing page" note and PREVIEW use the documented `{% dev_mode %}` gate (`shared/templatetags/dev.py`, `DEBUG` on), code review S5. `Document(doc_type, label, counts, why, accept)` describes one registration document. |
 | Styles | [shared/static/shared/account.css](../shared/static/shared/account.css) | Sign-in card, recovery options, the registration layout, progress bar, map pin, document tiles. Loaded after `look.css`. |
 | Show password | [shared/static/shared/account.js](../shared/static/shared/account.js) | The eye button of `shared/_password_input.html`. |
 | Steps | [shared/static/shared/registration.js](../shared/static/shared/registration.js) | `window.fthRegister`: `start(form, {aliases, submit})`, `fieldErrors(data, aliases)`, `passwordRules(password)`, `serverError(body)`. Tested in `shared/test_registration.js`. |

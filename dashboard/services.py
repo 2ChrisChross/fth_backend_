@@ -33,15 +33,6 @@ from .lists import (
 
 DASHBOARD_PAGE_SIZE = 50
 
-DASHBOARD_SECTIONS = [
-    {"key": "reports", "label": "Reports"},
-    {"key": "farmers", "label": "Farmers"},
-    {"key": "code_requests", "label": "Farmer Code Requests"},
-    {"key": "movers", "label": "Movers"},
-    {"key": "businesses", "label": "Bulk Buyers"},
-    {"key": "audit_logs", "label": "Audit Logs"},
-]
-
 
 def audit_log_reason(log):
     try:

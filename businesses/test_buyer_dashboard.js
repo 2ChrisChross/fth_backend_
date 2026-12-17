@@ -13,7 +13,7 @@ async function buyerOnMarketplace({pendingProposal = false} = {}) {
             if (url === "/api/businesses/me/") return {data: {user_id: 7}};
             if (url === "/api/businesses/v3/listings/") return {data: [LISTING]};
             if (url === "/api/businesses/v3/orders/" && options.method === "POST") return {status: 201, data: {order_id: 42}};
-            return {data: []};
+            return {data: url === "/api/businesses/strikes/" ? {strikes: [], unpaid_blocks: []} : []};
         },
     });
     if (pendingProposal) page.storage.set("fth_buyer_pending_proposal_7", JSON.stringify({listing_id: 5}));
@@ -24,7 +24,11 @@ async function buyerOnMarketplace({pendingProposal = false} = {}) {
 const orderButton = (page) => page.find("listings", /^Order$/).find((node) => node.tagName === "BUTTON");
 const ordersLoads = (page) => page.requests.filter((request) => request.url === "/api/businesses/v3/orders/" && request.method === "GET").length;
 
-test("after proposing an Order the Buyer sees it was proposed, on the Orders page", async () => {
+// A closable notice (code review P1): its text, and whether it has a close button.
+const notices = (page, id, pattern) => page.find(id, pattern).filter((node) => node.className.split(" ").includes("fth-orders-notice"));
+const closable = (page, box) => page.within(box, /^$/).some((node) => node.tagName === "BUTTON" && node.attributes && node.attributes["aria-label"] === "Close");
+
+test("after proposing an Order the Buyer sees it was proposed, on the Orders page, next to the Orders", async () => {
     const page = await buyerOnMarketplace();
     orderButton(page).click();
     await page.settle();
@@ -33,20 +37,21 @@ test("after proposing an Order the Buyer sees it was proposed, on the Orders pag
     await form.listeners.submit[0]({preventDefault() {}});
     await page.settle();
 
-    const banner = page.byId("banner");
-    assert.equal(banner.hidden, false);
-    assert.match(banner.textContent, /^Order #42 proposed\. The Farmer will accept or decline it\.$/);
+    const [said] = notices(page, "orders", /^Order #42 proposed\. The Farmer will accept or decline it\.$/);
+    assert.ok(said, "the result shows on the Orders page");
+    assert.ok(closable(page, said));
+    assert.equal(page.byId("banner").textContent, "", "not in a page banner");
     assert.equal(ordersLoads(page), 1, "the Orders list is fetched once");
 });
 
-test("a pending proposal's warning is not wiped by the switch to Orders", async () => {
+test("a pending proposal's warning shows beside its Retry button", async () => {
     const page = await buyerOnMarketplace({pendingProposal: true});
     orderButton(page).click();
     await page.settle();
 
-    const banner = page.byId("banner");
-    assert.equal(banner.hidden, false);
-    assert.match(banner.textContent, /Retry the pending proposal/);
+    assert.equal(notices(page, "pending", /Retry the pending proposal/).length, 1);
+    assert.equal(page.byId("banner").textContent, "");
+    assert.equal(page.hash(), "#orders");
 });
 
 // Accepted, with the Pickup Date less than 24 hours away: withdrawing now brings a Strike.
@@ -65,7 +70,7 @@ async function buyerAt(hash, {answer = false} = {}) {
             if (url === "/api/businesses/me/") return {data: {user_id: 7}};
             if (url === "/api/businesses/v3/orders/" && options.method !== "POST") return {data: [OTHER_ORDER, LATE_ORDER]};
             if (url.endsWith("/withdraw/")) return {data: {strike: true}};
-            return {data: []};
+            return {data: url === "/api/businesses/strikes/" ? {strikes: [], unpaid_blocks: []} : []};
         },
     });
     await page.settle();
@@ -110,6 +115,36 @@ test("the Order is withdrawn only when the Buyer confirms", async () => {
     assert.equal((await buyerWithdraws(true)).withdrawals, 1);
 });
 
+test("the result of withdrawing shows next to the Order's buttons, not in a page banner (code review P1)", async () => {
+    const {page} = await buyerWithdraws(true);
+    assert.equal(notices(page, "orders", /^Order #12 was withdrawn and a Strike was recorded\.$/).length, 1);
+    assert.equal(page.byId("banner").textContent, "");
+});
+
+test("an Order action that fails says why next to the Order", async () => {
+    const page = loadPage({
+        scripts: SCRIPTS,
+        hash: "orders/12",
+        api: async (url, options) => {
+            if (url === "/api/businesses/me/") return {data: {user_id: 7}};
+            if (url === "/api/businesses/v3/orders/" && options.method !== "POST") return {data: [LATE_ORDER]};
+            if (url.endsWith("/withdraw/")) return {status: 400, data: {detail: "Too late to withdraw."}};
+            return {data: url === "/api/businesses/strikes/" ? {strikes: [], unpaid_blocks: []} : []};
+        },
+    });
+    await page.settle();
+    button(page, /^Withdraw$/).click();
+    await page.settle();
+    assert.equal(notices(page, "orders", /^Too late to withdraw\.$/).length, 1);
+    assert.equal(page.byId("banner").textContent, "");
+});
+
+test("Order buttons carry icons (code review P2)", async () => {
+    const {page} = await buyerAt("orders/12");
+    const withdraw = button(page, /^Withdraw$/);
+    assert.ok(withdraw.children.some((node) => node.tagName === "SVG"));
+});
+
 test("Cancel or collect it is the main button when no Mover chose the delivery, and sends the Buyer's choice", async () => {
     const unchosen = {...LATE_ORDER, order_id: 20, unchosen_choice_open: true};
     const page = loadPage({
@@ -119,7 +154,7 @@ test("Cancel or collect it is the main button when no Mover chose the delivery, 
             if (url === "/api/businesses/me/") return {data: {user_id: 7}};
             if (url === "/api/businesses/v3/orders/" && options.method !== "POST") return {data: [unchosen]};
             if (url.endsWith("/unchosen-choice/")) return {data: {}};
-            return {data: []};
+            return {data: url === "/api/businesses/strikes/" ? {strikes: [], unpaid_blocks: []} : []};
         },
     });
     await page.settle();
@@ -134,6 +169,8 @@ test("Cancel or collect it is the main button when no Mover chose the delivery, 
     await page.settle();
     const sent = page.requests.find((request) => request.url.endsWith("/orders/20/unchosen-choice/"));
     assert.deepEqual(JSON.parse(sent.body), {choice: "buyer_pickup"});
+    assert.equal(notices(page, "orders", /^Order #20 is now a Buyer Pickup/).length, 1);
+    assert.equal(page.byId("banner").textContent, "");
 });
 
 // Home (UI refresh ticket 08): what needs the Buyer now.
@@ -149,7 +186,7 @@ async function buyerHome(items, standing = {count: 0, strikes: [], unpaid_blocks
             if (url === "/api/businesses/me/") return {data: {user_id: 7, first_name: "Ana"}};
             if (url === "/api/businesses/v3/orders/") return {data: items};
             if (url === "/api/businesses/strikes/") return {data: standing};
-            return {data: []};
+            return {data: url === "/api/businesses/strikes/" ? {strikes: [], unpaid_blocks: []} : []};
         },
     });
     await page.settle();
@@ -174,6 +211,12 @@ test("Home lists the Orders waiting on the Buyer: a choice to make, or produce t
     assert.equal(page.byId("home-clear").hidden, true);
 });
 
+test("Home's Orders waiting on you are the ones the Orders page's \"Needs you\" filter shows (code review P9)", async () => {
+    const page = await buyerHome([NO_MOVER, COLLECT, OTHER_ORDER, DONE]);
+    const needsYou = [NO_MOVER, COLLECT, OTHER_ORDER, DONE].filter((order) => page.window.ordersV3.view(order, "buyer").bucket === "you").map((order) => `#orders/${order.order_id}`);
+    assert.deepEqual(links(page, "home-you").map((row) => row.href), needsYou);
+});
+
 test("with nothing to do, Home says so and points to the Marketplace", async () => {
     const page = await buyerHome([OTHER_ORDER, DONE]);
     assert.equal(page.byId("home-clear").hidden, false);
@@ -189,7 +232,7 @@ test("Message Farmer and Message Mover on an Order start a conversation that nam
         api: async (url) => {
             if (url === "/api/businesses/me/") return {data: {user_id: 7}};
             if (url === "/api/businesses/v3/orders/") return {data: [carried]};
-            return {data: []};
+            return {data: url === "/api/businesses/strikes/" ? {strikes: [], unpaid_blocks: []} : []};
         },
     });
     await page.settle();
@@ -219,7 +262,7 @@ async function buyerShopping() {
         api: async (url) => {
             if (url === "/api/businesses/me/") return {data: {user_id: 7}};
             if (url === "/api/businesses/v3/listings/") return {data: MARKET};
-            return {data: []};
+            return {data: url === "/api/businesses/strikes/" ? {strikes: [], unpaid_blocks: []} : []};
         },
     });
     await page.settle();
@@ -252,7 +295,10 @@ test("a Preorder says so once, as a badge, with its harvest dates", async () => 
     const page = await buyerShopping();
     const preorder = cards(page)[2];
     const said = page.within(preorder, /Preorder/).filter((node) => !node.children.length);
-    assert.deepEqual(said.map((node) => node.tagName), ["SPAN", "BUTTON"], "the badge and its button, nowhere else");
+    assert.deepEqual(said.map((node) => node.tagName), ["SPAN", "SPAN"], "the badge and its button's label, nowhere else");
+    // The Order button carries an icon (code review P2).
+    const preorderButton = page.within(preorder, /^Preorder$/).find((node) => node.tagName === "BUTTON");
+    assert.ok(preorderButton.children.some((node) => node.tagName === "SVG"));
     assert.equal(page.within(preorder, /^Preorder$/).filter((node) => node.className.includes("fth-badge")).length, 1);
     assert.equal(page.within(preorder, /^Up to 80 kg · harvest Jan 5, 2027 – Jan 20, 2027$/).length, 1);
 });
@@ -295,7 +341,7 @@ async function quoted(fulfilment) {
             if (url === "/api/businesses/me/") return {data: {user_id: 7}};
             if (url === "/api/businesses/v3/listings/") return {data: [LISTING]};
             if (url.startsWith("/api/businesses/v3/listings/5/quote/")) return {data: {quantity_kg: "10.00", agreed_price_per_kg: "40.00", produce_total: "400.00", fulfilment, delivery_fee: delivered ? "1180.50" : "0.00", distance_km: delivered ? "30.00" : null, route_attribution: delivered ? "© OpenStreetMap contributors" : null, total: delivered ? "1580.50" : "400.00"}};
-            return {data: []};
+            return {data: url === "/api/businesses/strikes/" ? {strikes: [], unpaid_blocks: []} : []};
         },
     });
     await page.settle();

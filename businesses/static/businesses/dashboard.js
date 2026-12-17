@@ -3,6 +3,7 @@
     const API = "/api/businesses";
     const V3 = `${API}/v3`;
     const orders = window.ordersV3;
+    const format = window.fthFormat;
     const banner = document.getElementById("banner");
     const listingBox = document.getElementById("listings");
     const orderBox = document.getElementById("orders");
@@ -17,20 +18,45 @@
     const unchosenForm = document.getElementById("unchosen-form");
     const profileForm = document.getElementById("profile-form");
     const VIEWS = ["home", "marketplace", "orders", "messages", "notifications", "profile"];
-    let profile, standing = null, listings = [], currentListing, currentOrder, quoteTimer, quoteSeq = 0, keepBanner = false, shownView = null;
+    // pendingNotice: a result to show on the Orders page once it has loaded
+    // ({orderId, text, tone}; orderId null puts it above the list).
+    let profile, standing = null, listings = [], currentListing, currentOrder, quoteTimer, quoteSeq = 0, keepBanner = false, shownView = null, pendingNotice = null;
     const node = (tag, text, cls) => { const element = document.createElement(tag); if (text !== undefined) element.textContent = text; if (cls) element.className = cls; return element; };
-    const button = (label, action, kind = "") => { const element = node("button", label, `fth-btn${kind ? ` ${kind}` : ""}`); element.type = "button"; element.addEventListener("click", () => Promise.resolve().then(action).catch(showError)); return element; };
-    // One closable line at the top of the page for results and errors.
-    function say(message, info) {
-        banner.className = `buyer-banner ${info ? "is-info" : "is-error"}`;
-        const close = node("button", undefined, "fth-btn is-quiet buyer-banner-close"); close.type = "button";
+    // A button whose errors show beside it, in `near` (code review P1).
+    function button(label, action, kind = "", {icon = "", near = null} = {}) {
+        const element = node("button", undefined, `fth-btn${kind ? ` ${kind}` : ""}`); element.type = "button";
+        if (icon) element.append(window.fthLook.icon(icon));
+        element.append(node("span", label));
+        element.addEventListener("click", () => Promise.resolve().then(action).catch((error) => (near ? noteIn(near, errorText(error), "danger") : showError(error))));
+        return element;
+    }
+    const errorText = (error) => error.message || "Could not reach the server.";
+    // A closable result or error inside `box`, replacing the one before.
+    function noteIn(box, text, tone = "done") {
+        box.querySelectorAll(":scope > .fth-orders-notice").forEach((old) => old.remove());
+        box.append(window.fthOrdersList.noticeBox(text, tone));
+    }
+    // The page banner is only for the page itself failing to load; results
+    // and errors of an action show next to it (code review P1).
+    function showError(error) {
+        banner.className = "buyer-banner is-error";
+        const close = node("button", undefined, "fth-close buyer-banner-close"); close.type = "button";
         close.setAttribute("aria-label", "Close"); close.append(window.fthLook.icon("x"));
         close.addEventListener("click", () => { banner.hidden = true; });
-        banner.replaceChildren(window.fthLook.icon(info ? "circle-check" : "circle-alert"), node("p", message), close);
+        banner.replaceChildren(window.fthLook.icon("circle-alert"), node("p", errorText(error)), close);
         banner.hidden = false;
     }
-    function showError(error) { say(error.message || "Could not reach the server.", false); }
-    function showInfo(message) { say(message, true); }
+    // A result about an Order, next to its buttons on the Orders page: now
+    // when the list shows, otherwise once it has loaded.
+    function tellOrder(orderId, text, tone = "done") {
+        if (shownView === "orders" && route().view === "orders") orderList.notice(orderId, text, tone);
+        else pendingNotice = {orderId, text, tone};
+    }
+    function sayPending() {
+        if (!pendingNotice) return;
+        orderList.notice(pendingNotice.orderId, pendingNotice.text, pendingNotice.tone);
+        pendingNotice = null;
+    }
     async function api(url, options = {}) {
         const response = await portal.api(url, options);
         if (!response.ok) throw new Error(portal.flatten(response.data) || `Request failed (${response.status}).`);
@@ -50,7 +76,7 @@
         document.querySelectorAll("[data-panel]").forEach((panel) => { panel.hidden = panel.dataset.panel !== view; });
         window.fthLook.select(view);
         if (view === "home") loadHome().catch(showError);
-        if (view === "orders") loadOrders().then(() => orderList.select(orderId)).catch(showError);
+        if (view === "orders") loadOrders().then(() => { orderList.select(orderId); sayPending(); }).catch(showError);
         if (view === "marketplace") loadListings().catch(showError);
         if (view === "messages") window.messaging.refresh();
     }
@@ -63,9 +89,9 @@
 
     // Home: what needs the Buyer now. "To pay" holds the Orders with a Pay
     // button; "Waiting on you" the other Orders whose next move is the
-    // Buyer's: a choice to make, or a Buyer Pickup to collect.
+    // Buyer's (a choice to make, or a Buyer Pickup to collect): the Order
+    // view-model's bucket "you", as the Orders page's "Needs you" filter.
     const PAY = (view) => view.actions.some((action) => action.key === "pay");
-    const COLLECT = (order) => order.status === "accepted" && order.fulfilment === "buyer_pickup";
     function homeRow(order, view) {
         const item = node("li");
         const row = node("a", undefined, "fth-orders-row buyer-home-row");
@@ -73,10 +99,7 @@
         const main = node("span", undefined, "fth-orders-row-main");
         main.append(node("span", view.title, "fth-orders-crop"), node("span", [`#${view.id}`, view.farm].filter(Boolean).join(" · "), "fth-orders-sub"));
         const side = node("span", undefined, "fth-orders-row-side");
-        // On Home every row is the Buyer's move, so a Buyer Pickup to collect
-        // takes the accent rather than "waiting" amber.
-        const tone = view.tone === "wait" ? "you" : view.tone;
-        side.append(node("span", view.headline, `fth-badge tone-${tone}`));
+        side.append(node("span", view.headline, `fth-badge tone-${view.tone}`));
         if (view.total) side.append(node("span", view.total, "fth-orders-amount"));
         row.append(main, side);
         item.append(row);
@@ -90,11 +113,11 @@
     function renderHome(items) {
         const views = items.map((order) => [order, orders.view(order, "buyer")]).sort((a, b) => a[1].rank - b[1].rank);
         const pay = views.filter(([, view]) => PAY(view));
-        const you = views.filter(([order, view]) => !PAY(view) && (view.bucket === "you" || COLLECT(order)));
+        const you = views.filter(([, view]) => !PAY(view) && view.bucket === "you");
         fillGroup("pay", pay);
         fillGroup("you", you);
         document.getElementById("home-clear").hidden = Boolean(pay.length || you.length);
-        const others = views.filter(([order, view]) => view.bucket === "waiting" && !COLLECT(order)).length;
+        const others = views.filter(([, view]) => view.bucket === "waiting").length;
         const more = document.getElementById("home-more");
         more.hidden = !others;
         if (others) {
@@ -111,14 +134,13 @@
     const marketFilters = ["market-crop", "market-farm", "market-kind"].map((id) => document.getElementById(id));
     const [marketCrop, marketFarm, marketKind] = marketFilters;
     const cropOf = (listing) => listing.crop_name || listing.title || "Crop";
-    const placeOf = (area) => (area ? [area.municipality_city, area.province].filter(Boolean).join(", ") : "");
+    const placeOf = (area) => format.place(area, {short: true});
     function stockLine(listing) {
         if (listing.is_preorder) {
-            const date = window.fthFormat.date;
-            const harvest = listing.harvesting_start && listing.harvesting_end ? ` · harvest ${date(listing.harvesting_start)} – ${date(listing.harvesting_end)}` : "";
-            return `Up to ${orders.kg(listing.preorder_available_kg)}${harvest}`;
+            const harvest = listing.harvesting_start && listing.harvesting_end ? ` · harvest ${format.date(listing.harvesting_start)} – ${format.date(listing.harvesting_end)}` : "";
+            return `Up to ${format.weight(listing.preorder_available_kg)}${harvest}`;
         }
-        return `${orders.kg(listing.available_stock_kg)} available`;
+        return `${format.weight(listing.available_stock_kg)} available`;
     }
     function fillOptions(select, values, all) {
         const current = select.value;
@@ -152,12 +174,12 @@
         body.append(head);
         if (listing.title && listing.title !== cropOf(listing)) body.append(node("p", listing.title, "buyer-card-title"));
         const price = node("p", undefined, "buyer-card-price");
-        price.append(node("strong", orders.peso(listing.price_per_kg)), node("span", " per kg"));
+        price.append(node("strong", format.money(listing.price_per_kg)), node("span", " per kg"));
         body.append(price, node("p", [listing.farm_name || "Farm", placeOf(listing.farm_area)].filter(Boolean).join(" · "), "buyer-card-farm"), node("p", stockLine(listing), "buyer-card-stock"));
         if (listing.farmer_delivers) body.append(node("p", "The Farmer delivers", "buyer-card-stock"));
         const actions = node("div", undefined, "fth-actions buyer-card-actions");
-        actions.append(button(listing.is_preorder ? "Preorder" : "Order", () => openOrderDialog(listing), "is-primary"));
-        if (listing.farmer_id) actions.append(button("Message Farmer", () => window.messaging.start(listing.farmer_id)));
+        actions.append(button(listing.is_preorder ? "Preorder" : "Order", () => openOrderDialog(listing), "is-primary", {icon: "package", near: body}));
+        if (listing.farmer_id) actions.append(button("Message Farmer", () => window.messaging.start(listing.farmer_id), "", {icon: "message-circle", near: body}));
         body.append(actions);
         const photos = (listing.stage_photos || []).filter((photo) => photo.photo_url);
         if (photos.length) {
@@ -166,7 +188,7 @@
             photos.forEach((photo) => {
                 const figure = node("figure");
                 const img = document.createElement("img"); img.src = photo.photo_url; img.alt = photo.caption || photo.stage_label; img.loading = "lazy";
-                figure.append(img, node("figcaption", [photo.stage_label, window.fthFormat.date(photo.taken_on), photo.caption].filter(Boolean).join(" · ")));
+                figure.append(img, node("figcaption", [photo.stage_label, format.date(photo.taken_on), photo.caption].filter(Boolean).join(" · ")));
                 details.append(figure);
             });
             body.append(details);
@@ -203,15 +225,20 @@
 
     // Proposing an Order
     function openOrderDialog(listing) {
-        if (pending()) { goTo("orders"); throw new Error("Retry the pending proposal before proposing another order."); }
+        if (pending()) {
+            // Said beside the Retry button, on the Orders page.
+            noteIn(pendingBox, "Retry the pending proposal before proposing another order.", "danger");
+            goTo("orders");
+            return;
+        }
         currentListing = listing;
         orderForm.reset();
         orderForm.elements.agreed_price_per_kg.value = Number(listing.price_per_kg).toFixed(2);
         const max = listing.is_preorder ? listing.preorder_available_kg : listing.available_stock_kg;
         orderForm.elements.quantity_kg.max = max;
         document.getElementById("order-title").textContent = `${listing.is_preorder ? "Preorder" : "Order"} ${cropOf(listing)}`;
-        document.getElementById("order-description").textContent = `From ${listing.farm_name || "the Farm"}, listed at ${orders.peso(listing.price_per_kg)} per kg.`;
-        document.getElementById("order-max").textContent = `Up to ${orders.kg(max)}`;
+        document.getElementById("order-description").textContent = `From ${listing.farm_name || "the Farm"}, listed at ${format.money(listing.price_per_kg)} per kg.`;
+        document.getElementById("order-max").textContent = `Up to ${format.weight(max)}`;
         document.getElementById("delivery-who").textContent = listing.farmer_delivers
             ? "The Farmer brings it to your Business, for a Delivery Fee by road distance."
             : "A Mover brings it to your Business, for a Delivery Fee by road distance.";
@@ -231,13 +258,13 @@
     }
     function receipt(quote) {
         const pickupOnly = quote.fulfilment === "buyer_pickup";
-        const rows = [["Produce", `${orders.kg(quote.quantity_kg)} × ${orders.peso(quote.agreed_price_per_kg)}`, quote.produce_total]];
-        if (!pickupOnly) rows.push(["Delivery Fee", quote.distance_km === null || quote.distance_km === undefined ? "" : `${Number(quote.distance_km).toLocaleString("en-US", {maximumFractionDigits: 2})} km by road`, quote.delivery_fee]);
+        const rows = [["Produce", `${format.weight(quote.quantity_kg)} × ${format.money(quote.agreed_price_per_kg)}`, quote.produce_total]];
+        if (!pickupOnly) rows.push(["Delivery Fee", quote.distance_km === null || quote.distance_km === undefined ? "" : `${format.distance(quote.distance_km)} by road`, quote.delivery_fee]);
         rows.push(["Total", pickupOnly ? "Pay once you collect it" : "Pay once it arrives", quote.total]);
         const list = node("dl");
         rows.forEach(([label, what, amount], index) => {
             const row = node("div", undefined, index === rows.length - 1 ? "buyer-receipt-row is-total" : "buyer-receipt-row");
-            row.append(node("dt", label), node("dd", what, "buyer-receipt-what"), node("dd", orders.peso(amount), "buyer-receipt-amount"));
+            row.append(node("dt", label), node("dd", what, "buyer-receipt-what"), node("dd", format.money(amount), "buyer-receipt-amount"));
             list.append(row);
         });
         quoteBox.replaceChildren(list);
@@ -277,8 +304,8 @@
         }
         clearPending();
         if (orderDialog.open) orderDialog.close();
+        pendingNotice = {orderId: response.data.order_id, text: `Order #${response.data.order_id} proposed. The Farmer will accept or decline it.`, tone: "done"};
         goTo(`orders/${response.data.order_id}`);
-        showInfo(`Order #${response.data.order_id} proposed. The Farmer will accept or decline it.`);
     }
     orderForm.addEventListener("submit", async (event) => {
         event.preventDefault();
@@ -292,8 +319,9 @@
     document.getElementById("retry-order").addEventListener("click", async (event) => {
         const payload = pending(); if (!payload) return;
         event.currentTarget.disabled = true;
-        try { await sendProposal(payload); } catch (error) { showError(error); }
-        finally { event.currentTarget.disabled = false; }
+        const retry = event.currentTarget;
+        try { await sendProposal(payload); } catch (error) { noteIn(pendingBox, errorText(error), "danger"); }
+        finally { retry.disabled = false; }
     });
     document.getElementById("close-order").addEventListener("click", () => orderDialog.close());
 
@@ -305,7 +333,7 @@
         const reload = () => loadOrders();
         const about = {order_id: order.order_id, crop_name: order.crop_name || order.listing_title || ""};
         return {
-            pay: {label: order.payment && order.payment.status === "pending" ? "Continue to GCash" : `Pay ${orders.peso(order.total)} with GCash`, kind: "primary", run: async () => {
+            pay: {label: order.payment && order.payment.status === "pending" ? "Continue to GCash" : `Pay ${format.money(order.total)} with GCash`, kind: "primary", run: async () => {
                 const payment = await post(`${base}/pay/`);
                 if (!payment.checkout_url) throw new Error("The payment page is not ready. Try again in a moment.");
                 location.href = payment.checkout_url;
@@ -321,7 +349,7 @@
                 });
                 if (!yes) return;
                 const result = await post(`${base}/withdraw/`); await reload();
-                if (result.strike) showInfo(`Order #${order.order_id} was withdrawn and a Strike was recorded.`);
+                orderList.notice(order.order_id, result.strike ? `Order #${order.order_id} was withdrawn and a Strike was recorded.` : `Order #${order.order_id} was withdrawn. The Farmer is told.`, result.strike ? "danger" : "done");
             }},
             report: {label: "Report a problem", kind: "danger", run: () => openDialog(reportDialog, reportForm, order)},
             unchosen: {label: "Cancel or collect it", kind: "primary", run: () => openDialog(unchosenDialog, unchosenForm, order)},
@@ -338,7 +366,7 @@
     const orderList = window.fthOrdersList.create(orderBox, {
         role: "buyer",
         actions: orderActions,
-        onError: showError,
+        onError: (error) => orderList.notice(orderList.selected, errorText(error), "danger"),
         onSelect: (orderId) => { location.hash = orderId ? `orders/${orderId}` : "orders"; },
         empty: "No orders yet. Propose one from the Marketplace.",
     });
@@ -349,7 +377,8 @@
         event.preventDefault(); if (!reportForm.reportValidity() || !currentOrder) return;
         try {
             await post(`${V3}/orders/${currentOrder.order_id}/report-problem/`, {kind: reportForm.elements.kind.value, note: reportForm.elements.note.value.trim()});
-            reportDialog.close(); showInfo(`Problem reported for Order #${currentOrder.order_id}. Your 24 hours to pay are paused; Staff will be in touch.`); await loadOrders();
+            reportDialog.close(); await loadOrders();
+            orderList.notice(currentOrder.order_id, `Problem reported for Order #${currentOrder.order_id}. Your 24 hours to pay are paused; Staff will be in touch.`);
         } catch (error) { reportForm.querySelector("[data-result]").textContent = error.message; }
     });
     unchosenForm.addEventListener("submit", async (event) => {
@@ -358,8 +387,8 @@
             const choice = unchosenForm.elements.choice.value;
             await post(`${V3}/orders/${currentOrder.order_id}/unchosen-choice/`, {choice});
             unchosenDialog.close();
-            showInfo(choice === "cancel" ? `Order #${currentOrder.order_id} is cancelled. Nothing was paid, so nothing is owed.` : `Order #${currentOrder.order_id} is now a Buyer Pickup with no Delivery Fee. Pay for the produce when you collect it.`);
             await loadOrders();
+            orderList.notice(currentOrder.order_id, choice === "cancel" ? `Order #${currentOrder.order_id} is cancelled. Nothing was paid, so nothing is owed.` : `Order #${currentOrder.order_id} is now a Buyer Pickup with no Delivery Fee. Pay for the produce when you collect it.`);
         } catch (error) { unchosenForm.querySelector("[data-result]").textContent = error.message; }
     });
     document.querySelectorAll("[data-close]").forEach((element) => element.addEventListener("click", () => element.closest("dialog").close()));
@@ -374,9 +403,9 @@
         earlierBox.replaceChildren();
         items.forEach((order) => {
             const card = node("article", undefined, "fth-card");
-            card.append(node("h3", `Reservation #${order.order_id} · ${order.crop_name || "Crop"}`), node("p", `${order.farm_name || "Farm"} · ${order.reservation_status} · quoted total ${orders.peso(order.total_payment)}`));
+            card.append(node("h3", `Reservation #${order.order_id} · ${order.crop_name || "Crop"}`), node("p", `${order.farm_name || "Farm"} · ${order.reservation_status} · quoted total ${format.money(order.total_payment)}`));
             const actions = node("div", undefined, "fth-actions");
-            const action = (label, kind, run) => { const element = node("button", label, `fth-btn${kind}`); element.type = "button"; element.addEventListener("click", () => Promise.resolve().then(run).catch(showError)); return element; };
+            const action = (label, kind, run) => button(label, run, kind.trim(), {near: card});
             if (order.reservation_status === "reserved" && !order.trip_id) actions.append(action("Cancel reservation", " is-danger", async () => {
                 const yes = await window.fthLook.confirm({
                     title: `Cancel Reservation #${order.order_id} (${order.crop_name || "Crop"})?`,
@@ -399,14 +428,16 @@
         const result = params.get("payment"); const orderId = params.get("order");
         if (!result || !orderId) return;
         history.replaceState(null, "", `${location.pathname}#orders/${orderId}`);
-        if (result === "success") showInfo(`Thank you. Order #${orderId} is updated as soon as GCash confirms the payment.`);
-        else showError(new Error(`The payment for Order #${orderId} did not go through. You can try again from the Order.`));
+        // Shown next to the Order once the Orders page has loaded.
+        pendingNotice = result === "success"
+            ? {orderId: Number(orderId), text: `Thank you. Order #${orderId} is updated as soon as GCash confirms the payment.`, tone: "done"}
+            : {orderId: Number(orderId), text: `The payment for Order #${orderId} did not go through. You can try again from the Order.`, tone: "danger"};
     }
 
     // Profile
     function renderProfile() {
         const details = document.getElementById("profile-details"); details.replaceChildren();
-        [["Name", [profile.first_name, profile.middle_name, profile.last_name].filter(Boolean).join(" ")], ["Username", profile.username], ["Phone", window.fthFormat.phone(profile.phone_number)], ["Business", profile.organization?.business_name]].forEach(([label, value]) => {
+        [["Name", [profile.first_name, profile.middle_name, profile.last_name].filter(Boolean).join(" ")], ["Username", profile.username], ["Phone", format.phone(profile.phone_number)], ["Business", profile.organization?.business_name]].forEach(([label, value]) => {
             const row = node("div"); row.append(node("dt", label), node("dd", value || "Not set", value ? "" : "is-empty")); details.append(row);
         });
     }
@@ -430,7 +461,7 @@
             const item = node("li");
             item.append(node("strong", strike.reason_label));
             const meta = node("span", undefined, "buyer-strike-meta");
-            meta.append(window.fthFormat.date(strike.created_at));
+            meta.append(format.date(strike.created_at));
             if (strike.order_id) {
                 const link = node("a", `Order #${strike.order_id}`); link.href = `#orders/${strike.order_id}`;
                 meta.append(" · ", link);

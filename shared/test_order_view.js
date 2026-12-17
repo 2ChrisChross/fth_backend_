@@ -54,8 +54,13 @@ test("a Buyer Pickup is tracked Ordered, Accepted, Collected, Paid, with no Arri
     const accepted = {status: "accepted", fulfilment: "buyer_pickup", history: [{status: "proposed", at: at(-30)}, {status: "accepted", at: at(-5)}]};
     assert.deepEqual(tracker(accepted), ["Ordered:done", "Accepted:now", "Collected:todo", "Paid:todo"]);
     assert.equal(view(accepted).headline, "Collect it tomorrow");
-    assert.equal(view(accepted).bucket, "waiting");
-    assert.equal(view(accepted).tone, "wait");
+    // Collecting it is the Buyer's move, so it needs them (code review P9):
+    // Home's "Waiting on you" and the "Needs you" filter agree.
+    assert.equal(view(accepted).bucket, "you");
+    assert.equal(view(accepted).tone, "you");
+    assert.equal(view(accepted).icon, "hand");
+    // From the Farmer's side it is theirs too: mark it collected.
+    assert.equal(view(accepted, "farmer").bucket, "you");
     assert.equal(view(accepted).next, "Collect the produce at the Farm tomorrow. You pay ₱1,209.00 once you have collected it. If it isn't collected by Sun, Dec 20, it lapses and you get a Strike.");
     const collected = {...accepted, status: "picked_up", payment_requested_at: at(-1)};
     assert.deepEqual(tracker(collected), ["Ordered:done", "Accepted:done", "Collected:now", "Paid:todo"]);
@@ -205,4 +210,15 @@ test("a Mover's own Delivery shows its Delivery Fee as the amount and says what 
     assert.equal(mine.headline, "Arrived");
     assert.equal(mine.next, "Delivered. Your Delivery Fee is paid out once the Buyer pays.");
     assert.equal(moverView({...OPEN, open: undefined, status: "accepted", pickup_area: null, dropoff_area: null}).route, "");
+});
+
+test("the main actions carry an icon for their button, in every role (code review P2)", () => {
+    const icons = (fields, role) => Object.fromEntries(view(fields, role).actions.map((action) => [action.key, action.icon]));
+    assert.deepEqual(icons(ARRIVED, "buyer"), {pay: "wallet", photo: "image", message_farmer: "message-circle", message_mover: "message-circle", report: "flag"});
+    assert.equal(icons({status: "accepted", pickup_date: "2026-12-20"}, "buyer").withdraw, "circle-x");
+    assert.deepEqual(icons({status: "proposed", buyer_id: 7}, "farmer"), {accept: "check", message_buyer: "message-circle", decline: "x"});
+    assert.equal(icons({open: true}, "mover").choose, "hand");
+    const carrying = {status: "picked_up", trip_id: 3, buyer_id: 7};
+    assert.equal(icons(carrying, "mover").arrived, "camera");
+    assert.equal(icons({status: "accepted", trip_id: 3}, "mover").picked_up, "truck");
 });

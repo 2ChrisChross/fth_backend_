@@ -268,7 +268,7 @@ class OpenProblemsQueueTests(MoneyTestBase):
         ]
         with self.captureOnCommitCallbacks(execute=True):
             self.page.post(
-                "/dashboard/marketplace-orders/",
+                f"/dashboard/marketplace-orders/{order_id}/",
                 {
                     "action": "settle",
                     "order_id": order_id,

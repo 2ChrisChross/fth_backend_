@@ -132,6 +132,11 @@ test("Mine groups Deliveries into To do, On the road and Done, each saying its n
     assert.ok(button(page, "mine-list", /^All deliveries$/));
 });
 
+test("a notification about a completed Order opens it under Mine, which says where its Delivery Fee shows (code review P12)", async () => {
+    const page = await moverOn("orders/21", {"/api/movers/v3/deliveries/": [delivery(12)]});
+    assert.deepEqual(said(page, "mine-list", /Order #21/), ["Order #21 is no longer among your deliveries: it was completed or ended. A completed Order's Delivery Fee shows among your Payouts on Profile."]);
+});
+
 test("the old #chosen link opens Mine", async () => {
     const page = await moverOn("chosen", {"/api/movers/v3/deliveries/": [delivery(12)]});
     assert.equal(page.find("mine-list", /^#12 · /).length, 1);

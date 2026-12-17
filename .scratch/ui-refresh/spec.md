@@ -314,3 +314,6 @@ Every ticket keeps the full Django suite and the Node tests green, and passes li
 - **Open check on Q24 tooling.** The browser check and the demo helpers (demo database reset, seed, Orders in every state, skip-ahead, Fake GCash) currently live outside the repo, in a temporary folder that a reboot can clear. See the question raised with the owner alongside this spec.
 - **Order wording.** The prototype showed that the shared next-step sentences still print dates like "12/18/2026, 8:43:28 PM". They move onto the format helper in the foundation ticket.
 - **Prototype stand-in.** The prototype borrowed Farm names from the Marketplace Listings. Ticket 2 replaces that with real data.
+- **Additions beyond the spec** (recorded by the code review, P6 and P7; kept):
+  - Read-only server additions: the Buyer's standing at `strikes/` (Strikes and Unpaid blocks), a Listing's `farm_area`, a conversation's `last_message`, `farm_name` on Orders (ticket 2), and the `CONTACT_PHONE` / `CONTACT_EMAIL` settings for "Trouble signing in?".
+  - UI extras: renaming a Listing, the "Edit farm" dialog, the Mover Home's "Coming up" card, and the Staff menu's "Reports" group.

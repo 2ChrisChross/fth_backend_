@@ -89,6 +89,14 @@ class SimulatorAccessTests(SimpleTestCase):
         self.assertIn("can affect real users", html)
         self.assertNotIn("Local testing only.", html)
 
+    @patch("dashboard.simulator.staff_frame", return_value=None)
+    @patch("dashboard.simulator.simulator_allowed", return_value=True)
+    def test_the_buyers_simulator_uses_the_glossary_word(self, allowed, navigation):
+        # Buyer, never "Bulk Buyer" (code review P11).
+        html = simulator_page(self.request, "businesses").content.decode()
+        self.assertIn("Buyers", html)
+        self.assertNotIn("Bulk Buyer", html)
+
     @override_settings(DEBUG=True, ENABLE_LOCAL_SIMULATOR=False)
     def test_page_and_registration_are_unavailable_when_disabled(self):
         page = self.factory.get("/dashboard/local-test/businesses/")
@@ -106,7 +114,7 @@ class SimulatorAccessTests(SimpleTestCase):
         template = get_template("dashboard/records.html")
         context = {
             "section": "businesses",
-            "section_title": "Bulk Buyers",
+            "section_title": "Buyers",
             "sections": [],
             "db_error": "Not available",
         }
@@ -114,7 +122,7 @@ class SimulatorAccessTests(SimpleTestCase):
         self.assertNotIn("/dashboard/local-test/businesses/", rendered)
         rendered = template.render({**context, "local_simulator_enabled": True})
         self.assertIn('href="/dashboard/local-test/businesses/"', rendered)
-        self.assertIn("Bulk Buyers</a>", rendered)
+        self.assertIn("Buyers</a>", rendered)
 
     @patch("dashboard.simulator.staff_frame", return_value=None)
     @patch("dashboard.simulator.simulator_allowed", return_value=True)
