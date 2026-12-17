@@ -25,3 +25,12 @@ class ExampleConversationTests(SimpleTestCase):
             with self.subTest(page=name):
                 response = self.client.get(reverse(name))
                 self.assertContains(response, "See an example conversation")
+
+
+class NotificationRouteTests(SimpleTestCase):
+    def test_buyer_order_notifications_open_that_order(self):
+        # Ticket 06 makes the Buyer Orders view select the Order in
+        # #orders/<order_id>; Farmer and Mover follow in tickets 09 and 11.
+        response = self.client.get(reverse("buyer_web_dashboard"))
+        self.assertContains(response, '"order":"orders/{order_id}"')
+        self.assertContains(response, '"delivery":"orders/{order_id}"')

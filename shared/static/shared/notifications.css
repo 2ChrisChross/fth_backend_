@@ -1,6 +1,34 @@
-.notification-list { list-style:none; margin:12px 0; padding:0; display:grid; gap:10px; }
-.notification button { display:grid; gap:4px; width:100%; padding:12px 14px; border:1px solid var(--line, #e3e8e3); border-radius:12px; background:#fff; text-align:left; font:inherit; color:inherit; cursor:pointer; }
-.notification.unread button { border-left:4px solid var(--green, #2f7d13); background:var(--message-surface, #f7faf6); }
-.notification p { margin:0; }
-.notification .muted { font-size:12px; color:var(--muted, #6b7a70); }
-.notifications-ui .panel-head { display:flex; justify-content:space-between; align-items:center; gap:12px; }
+/* Shared Notifications (UI refresh ticket 07), on the shared look's tokens.
+   Grouped by day; an unread notification has the accent tint, a bold title
+   and a "New" label, a read one is plain white. */
+.fth-notes { color: var(--fth-ink); font-family: var(--fth-font); font-size: var(--fth-text); line-height: 1.5; }
+.fth-notes-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--fth-space-2); margin: 0 0 var(--fth-space-3); }
+.fth-seg { display: inline-flex; padding: 0; border: 1px solid var(--fth-line); border-radius: 999px; background: var(--fth-surface); }
+.fth-seg button { min-width: 88px; min-height: var(--fth-tap); padding: 0 16px; border: 0; border-radius: 999px; background: transparent; color: var(--fth-muted); font: inherit; font-weight: 600; cursor: pointer; }
+.fth-seg button[aria-pressed="true"] { background: var(--fth-accent); color: #fff; }
+.fth-notes-status { margin: 0 0 var(--fth-space-3); color: var(--fth-muted); }
+.fth-notes-status:empty { display: none; }
+.fth-notes .fth-note-day { margin: 0 0 var(--fth-space-4); }
+.fth-notes .fth-note-day-title { margin: 0 0 var(--fth-space-2); color: var(--fth-muted); font-size: var(--fth-text-small); font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.fth-note-list { display: grid; gap: 0; margin: 0; padding: 0; overflow: hidden; border: 1px solid var(--fth-line); border-radius: var(--fth-radius-large); background: var(--fth-surface); list-style: none; }
+.fth-note + .fth-note { border-top: 1px solid var(--fth-line); }
+.fth-note-open { display: flex; align-items: flex-start; gap: var(--fth-space-3); width: 100%; min-height: 64px; padding: var(--fth-space-3) var(--fth-space-4); border: 0; background: var(--fth-surface); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.fth-note-open:hover { background: var(--fth-grey-soft); }
+.fth-note-open > svg.fth-icon { align-self: center; color: var(--fth-muted); }
+.fth-note-icon { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--fth-grey-soft); color: var(--fth-muted); }
+.fth-note-words { display: grid; flex: 1; min-width: 0; }
+.fth-note-title { font-weight: 500; }
+.fth-note-body { color: var(--fth-muted); font-size: var(--fth-text-small); overflow-wrap: anywhere; }
+.fth-note-meta { display: grid; flex: none; justify-items: end; gap: 2px; }
+.fth-note-time { color: var(--fth-muted); font-size: var(--fth-text-small); white-space: nowrap; }
+.fth-note-new { padding: 0 8px; border-radius: 999px; background: var(--fth-accent); color: #fff; font-size: var(--fth-text-tiny); font-weight: 700; line-height: 20px; }
+.fth-note.is-unread .fth-note-open { background: var(--fth-accent-soft); box-shadow: inset 4px 0 0 var(--fth-accent); }
+.fth-note.is-unread .fth-note-open:hover { background: var(--fth-accent-line); }
+.fth-note.is-unread .fth-note-title { font-weight: 700; }
+.fth-note.is-unread .fth-note-body { color: var(--fth-ink); }
+.fth-note.is-unread .fth-note-icon { background: var(--fth-surface); color: var(--fth-accent); }
+@media (max-width: 479px) {
+    .fth-note-open { padding: var(--fth-space-3); gap: var(--fth-space-2); }
+    .fth-note-icon { width: 32px; height: 32px; }
+    .fth-note-icon svg.fth-icon { width: 18px; height: 18px; }
+}
