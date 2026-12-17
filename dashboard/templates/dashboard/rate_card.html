@@ -2,7 +2,6 @@
 {% block title %}Rate Card | FTH Dashboard{% endblock %}
 {% block page_title %}Delivery Fee Rate Card{% endblock %}
 {% block content %}
-{% for message in messages %}<div class="messages {{ message.tags }}">{{ message }}</div>{% endfor %}
 <p>An Order uses the smallest band its weight fits in. Delivery Fee = base fee + per-km rate × road distance (OpenStreetMap via OpenRouteService). Orders heavier than the largest band can only be collected by the Buyer.</p>
 <p>Changes apply to new quotes and to Orders not yet accepted by the Farmer; accepted Orders keep their fee. Every change is recorded in the audit log. Starting rates and their sources: <code>docs/adr/0004-delivery-fees-from-a-staff-rate-card.md</code>.</p>
 <form method="post">
