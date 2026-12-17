@@ -19,3 +19,6 @@ LOCAL_DECISIONS.md
 
 # Claude Code agent worktrees
 .claude/worktrees/
+
+# Private working files (legal brief, real Farm locations): never pushed
+.scratch/private/

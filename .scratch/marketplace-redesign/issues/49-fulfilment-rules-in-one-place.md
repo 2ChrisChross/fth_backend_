@@ -4,7 +4,7 @@
 
 **Blocked by:** none
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] Each Fulfilment's rules (delivered or not, so whether it has a Delivery Fee; the Order Status in which the Buyer pays) are written down once.
 - [x] `propose`, `accept`, `check_payable`, `awaiting_status`, `in_awaiting_status`, `full_total`, the quote and the Farmer's Picked Up endpoint ask those rules instead of comparing with Buyer Pickup.
@@ -14,3 +14,5 @@
 ## Comments
 
 - 2026-12-17 (implementer, branch `ticket-49-51`): `OrderTerms.Fulfilment` has `delivered` and `paid_at`; `terms.fulfilment_rules` gives the choice for a stored Order. Every listed site asks them, and so does the dashboard's settle form (it showed the Delivery Fee by comparing with `"buyer_pickup"`). Left as identity checks, not rules: `fulfilment_for`, `lapses.uncollected` (only Buyer Pickups lapse) and the Mover-only filters. New `businesses/test_fulfilment_rules.py`; the settle form's text is now tested for both kinds. No migration. See CHANGES.md "Ticket 49".
+
+- 2026-12-17 (Claude): Resolved. Merged into `marketplace-v3`; 541 tests and 25 portal JS tests pass there.
