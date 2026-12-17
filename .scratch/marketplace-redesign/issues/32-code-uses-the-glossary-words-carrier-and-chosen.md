@@ -8,7 +8,7 @@ v3 is neither committed nor released to the mobile apps, so renaming API fields,
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] "Carrier" in code only ever means a Driver with a Vehicle.
 - [x] Choosing a Delivery uses "choose" and "chosen" in code, API fields and notifications. The only exceptions are old migrations.
@@ -22,3 +22,5 @@ v3 is neither committed nor released to the mobile apps, so renaming API fields,
   - Migrations: logistics 0012 and businesses 0017 use RenameField, so the data is kept. api 0024 rewrites stored notification kinds and is reversible, with a test.
   - 452 Python tests and 17 JS tests pass.
   - Backlog tickets 44 and 45 still say "carrier's Delivery Fee" and "Unclaimed Delivery". Read those as "whoever carried it" and "unchosen".
+
+- 2026-12-17 (Claude): Resolved. Merged into `marketplace-v3` (tip `86a5c28`); 534 tests and 25 portal JS tests pass there.

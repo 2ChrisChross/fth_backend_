@@ -11,7 +11,7 @@
 
 **Blocked by:** 41, 47 (the cleanups after ticket 25's build)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] Each item is either fixed or marked here as not worth doing.
 - [x] Behaviour is unchanged, and the full test suite passes.
@@ -26,3 +26,5 @@
   - Delivery Fee errors: `routing.RoutingUnavailable`, checked by type.
   - `BUYER_PICKUP` is the Fulfilment value; the unchosen answers are `order_flow.CANCEL`/`UNCHOSEN_CHOICES`.
   - `release_stock` imported by its name; `_notify` is public as `notify_order`. `_notify` stays as an alias so `completion.py` and tickets 37/44 merge cleanly. Follow-up after 37 and 44: switch them to `notify_order` and drop the alias.
+
+- 2026-12-17 (Claude): Resolved. Merged into `marketplace-v3` (tip `86a5c28`); 534 tests and 25 portal JS tests pass there.

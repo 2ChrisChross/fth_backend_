@@ -16,3 +16,6 @@ staticfiles/
 node_modules/
 local_map_data/
 LOCAL_DECISIONS.md
+
+# Claude Code agent worktrees
+.claude/worktrees/

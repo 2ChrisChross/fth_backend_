@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] If marking Arrived fails after the photo was copied, the copy is deleted.
 - [x] A successful Arrived keeps the photo, and the Order points at it.
@@ -13,3 +13,5 @@
 ## Comments
 
 - 2026-12-17 (implementer, branch `ticket-29`): Both Arrived endpoints now call `arrive_with_photo()` in `businesses/arrival_photos.py`, which deletes the copied photo if the Arrived step fails and deletes the pending upload only on success. Tests in `movers/test_trips_v3.py` simulate another request marking the Order Arrived during the copy, for the Mover and the Farmer, plus the success path for each. No migrations.
+
+- 2026-12-17 (Claude): Resolved. Merged into `marketplace-v3` (tip `86a5c28`); 534 tests and 25 portal JS tests pass there.

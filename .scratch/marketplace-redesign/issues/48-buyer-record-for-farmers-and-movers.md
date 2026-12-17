@@ -4,7 +4,7 @@
 
 **Blocked by:** 42
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] Proposals shown to a Farmer carry the Buyer's Strike count and Completed Orders count.
 - [x] Open Deliveries carry the same record for the Buyer.
@@ -14,3 +14,5 @@
 ## Comments
 
 - 2026-12-17 (implementer, branch `ticket-48`): `buyer_record` (`{"strikes", "completed_orders"}`) is on every Farmer v3 Order and each Open Delivery (`GET open-deliveries/`), counted by `businesses/buyer_record.py` as subqueries. Completed Orders are v3 Orders in `completed` that aren't deleted; Strikes are every `BUYER_STRIKES` row. The Farmer portal's Order card and the Mover portal's Open Deliveries show "Buyer's record: 3 Completed Orders · 2 Strikes". No migration. See CHANGES.md "Ticket 48".
+
+- 2026-12-17 (Claude): Resolved. Merged into `marketplace-v3` (tip `86a5c28`); 534 tests and 25 portal JS tests pass there.

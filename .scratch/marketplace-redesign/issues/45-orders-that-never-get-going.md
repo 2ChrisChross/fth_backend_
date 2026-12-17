@@ -8,7 +8,7 @@ Reworks tickets 10 (Lapsed now means this) and 23 (no refunds).
 
 **Blocked by:** 41, 42
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] On the Pickup Date, the Buyer of an unclaimed Delivery is offered the two choices. Neither moves any money.
 - [x] Cancelling ends the Order Cancelled, returns its stock and gives no Strike.
@@ -18,3 +18,5 @@ Reworks tickets 10 (Lapsed now means this) and 23 (no refunds).
 ## Comments
 
 - 2026-12-17 (implementer, branch `ticket-45`): built. The unchosen choice is now `{"choice": "cancel" | "buyer_pickup"}` (`"refund"` is 400); cancelling no longer goes through `cancellation.cancel()`, moves no money and gives no Strike. New `businesses/lapses.py`: `process_order_deadlines` lapses an Accepted Buyer Pickup from the 4th day after its Pickup Date (the Buyer has the date plus 3 days), once, returning stock, with one `uncollected_pickup` Buyer Strike and `order.lapsed` to Buyer and Farmer. Migration `businesses/0022_uncollected_pickup_strikes` (choices only). Open question: an unchosen Delivery whose Buyer never answers stays Accepted; the ticket doesn't say what happens to it.
+
+- 2026-12-17 (Claude): Resolved. Merged into `marketplace-v3` (tip `86a5c28`); 534 tests and 25 portal JS tests pass there.

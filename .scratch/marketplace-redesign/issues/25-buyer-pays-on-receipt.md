@@ -14,12 +14,12 @@ Recommended route: `/grill-with-docs` on this ticket, then `/to-tickets`.
 
 **Blocked by:** None (can start immediately)
 
-**Status:** needs-info
+**Status:** resolved
 
 - [x] Every open question below is answered and recorded on this ticket.
 - [x] A new ADR records paying on receipt and how it relates to ADR 0002 (ADR 0005).
 - [x] `GLOSSARY.md` matches the new flow.
-- [ ] Build tickets exist for the change, each listing the resolved tickets it reworks.
+- [x] Build tickets exist for the change, each listing the resolved tickets it reworks.
 
 ## What this changes in resolved tickets
 
@@ -68,3 +68,5 @@ Recommended route: `/grill-with-docs` on this ticket, then `/to-tickets`.
   3. **Closing as Unpaid** keeps the Buyer blocked from proposing new Orders. Staff can lift the block from the Order's dashboard page, with a required note, audited (`BUYER_UNPAID_BLOCK_LIFTED_BY_STAFF`), under its own permission `businesses.lift_unpaid_block`. GLOSSARY's Order Status says so.
   4. **Reporting a Problem** is allowed while the Order's Payment is requested and unpaid, including after the 24-hour window has passed. A late-payment Strike already given stays. GLOSSARY now defines **Problem**.
   Also fixed from the review: a late switch to Buyer Pickup gets the full 3 days from the switch; a Payment clearing while a Problem is open completes nothing and is flagged for Staff; one "Payment in progress" rule (pending, started in the last hour); soft-deleted Orders are never chased. See CHANGES.md "Code review fixes".
+
+- 2026-12-17 (Claude): Resolved. The design is in ADR 0005; build tickets 39–48 (plus the prefactor 32) were built and merged into `marketplace-v3`, and the code review's four decisions are recorded above. Merged into `marketplace-v3` (tip `86a5c28`); 534 tests and 25 portal JS tests pass there.
