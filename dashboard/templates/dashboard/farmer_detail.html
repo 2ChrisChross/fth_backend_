@@ -87,7 +87,7 @@
 
                     <div class="actions">
                         {% if can_manage_records %}
-                            <button type="button" class="button" data-delete-url="{% url 'farmers:delete' farmer.user_id %}" data-delete-name="{{ farmer.first_name }} {{ farmer.last_name }}">Delete Farmer</button>
+                            <button type="button" class="button btn-danger" data-delete-url="{% url 'farmers:delete' farmer.user_id %}" data-delete-name="{{ farmer.first_name }} {{ farmer.last_name }}">Delete Farmer</button>
                         {% endif %}
                         {% if can_view_code_requests %}
                             <a class="button" href="{% url 'dashboard_verification_requests' %}?type=farmers&amp;farmer_id={{ farmer.user_id }}">View Code Requests</a>

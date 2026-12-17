@@ -106,7 +106,7 @@
 <form method="post">{% csrf_token %}<input type="hidden" name="action" value="no_show">
     <label>Order # <input name="order_id" type="number" min="1" required></label>
     <label>Note <input name="note" maxlength="255"></label>
-    <button type="submit">Record no-show</button>
+    <button type="submit" class="is-danger" data-confirm="Record a Mover no-show?" data-confirm-message="The Mover gets a Strike and the Delivery opens again for other Movers.">Record no-show</button>
 </form>
 <h3>Recent Strikes</h3>
 <table>

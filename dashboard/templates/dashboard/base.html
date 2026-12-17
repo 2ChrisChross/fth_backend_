@@ -10,7 +10,7 @@ of its own; see docs/ARCHITECTURE.md §13 "The Staff frame".
 {% block head %}<link rel="stylesheet" href="{% static 'dashboard/staff.css' %}">{% block extra_head %}{% endblock %}{% endblock %}
 {% block body_class %} fth-staff{% endblock %}
 {% block sidebar_foot %}{% if user.is_authenticated %}<p class="staff-who">{% icon "circle-user" %}<span>{{ user.get_username }}</span></p>{% endif %}
-<form method="post" action="{% url 'dashboard_logout' %}">{% csrf_token %}<button type="submit" class="fth-btn is-quiet is-block staff-sign-out">{% icon "log-out" %}Sign out</button></form>{% endblock %}
+<form method="post" action="{% url 'dashboard_logout' %}">{% csrf_token %}<button type="submit" class="fth-btn is-quiet staff-sign-out">{% icon "log-out" %}Sign out</button></form>{% endblock %}
 {% block topbar_actions %}<form method="post" action="{% url 'dashboard_logout' %}">{% csrf_token %}<button type="submit" class="fth-btn is-quiet staff-sign-out">{% icon "log-out" %}<span class="fth-sr-only">Sign out</span></button></form>{% endblock %}
 {% block content %}
 <header class="fth-page-head staff-page-head">

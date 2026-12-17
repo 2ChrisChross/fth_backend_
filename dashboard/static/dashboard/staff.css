@@ -16,14 +16,27 @@
 .fth-staff .staff-head-actions:empty { display: none; }
 .fth-staff .fth-main h2 { margin: var(--fth-space-6) 0 var(--fth-space-3); font-size: 20px; line-height: 1.3; }
 .fth-staff .fth-main h3 { margin: var(--fth-space-5) 0 var(--fth-space-2); font-size: 17px; line-height: 1.3; }
+.fth-staff .staff-lead { margin: 0 0 var(--fth-space-4); }
 .fth-staff .fth-main .staff-page-head + h2, .fth-staff .fth-main .staff-messages + h2 { margin-top: var(--fth-space-4); }
 .fth-staff .fth-main p { max-width: 75ch; }
 .fth-staff .fth-main a { color: var(--fth-accent); }
 .fth-staff .fth-main a.fth-btn.is-primary { color: #fff; }
 .fth-staff .fth-main code { padding: 1px 4px; border-radius: 4px; background: var(--fth-grey-soft); font-size: 14px; }
-.fth-staff .staff-who { display: flex; align-items: center; gap: var(--fth-space-2); margin: 0; padding: 0 var(--fth-space-3); color: var(--fth-muted); font-size: var(--fth-text-small); overflow-wrap: anywhere; }
+.fth-staff .staff-who { display: flex; align-items: center; gap: var(--fth-space-2); margin: 0; padding: 0 var(--fth-space-3); color: var(--fth-muted); font-size: var(--fth-text-small); }
+.fth-staff .staff-who > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fth-staff .fth-sidebar-foot form { margin: 0; }
 .fth-staff .fth-topbar .staff-sign-out { min-width: var(--fth-tap); padding: 0 10px; }
+
+/* ---- Sidebar: the grouped Staff menu fits a laptop screen ---- */
+@media (min-width: 900px) {
+    .fth-staff .fth-sidebar { gap: var(--fth-space-5); }
+    .fth-staff .fth-sidebar .fth-nav { gap: 0; }
+    .fth-staff .fth-sidebar .fth-nav-item { min-height: 40px; }
+    .fth-staff .fth-sidebar .fth-nav-group { margin-top: var(--fth-space-3); }
+    .fth-staff .fth-sidebar-foot { display: flex; align-items: center; gap: var(--fth-space-2); border-top: 1px solid var(--fth-line); padding-top: var(--fth-space-3); }
+    .fth-staff .fth-sidebar-foot .staff-who { flex: 1; min-width: 0; padding: 0 var(--fth-space-2); }
+    .fth-staff .fth-sidebar-foot .staff-sign-out { width: auto; padding: 0 10px; }
+}
 
 /* ---- Messages (base.html prints each once) ---- */
 .fth-staff .staff-messages { display: grid; gap: var(--fth-space-2); margin: 0 0 var(--fth-space-4); }
@@ -116,7 +129,8 @@
 /* ---- Phone: tables as stacked cards ---- */
 @media (max-width: 719px) {
     .fth-staff .fth-main .staff-table-scroll, .fth-staff .fth-main .table-wrap { overflow: visible; border: 0; background: none; }
-    .fth-staff .fth-main table, .fth-staff .fth-main table:not(.staff-table-scroll table, .table-wrap table) { display: block; width: 100%; min-width: 0 !important; border: 0; background: none; table-layout: auto; }
+    .fth-staff .fth-main table, .fth-staff .fth-main table:not(.staff-table-scroll table, .table-wrap table) { display: block; width: 100% !important; min-width: 0 !important; border: 0; background: none; table-layout: auto; }
+    .fth-staff .fth-main col { width: auto !important; }
     .fth-staff .fth-main thead { display: none; }
     .fth-staff .fth-main tbody, .fth-staff .fth-main tfoot { display: grid; gap: var(--fth-space-3); }
     .fth-staff .fth-main tr { display: grid; gap: var(--fth-space-2); padding: var(--fth-space-3) var(--fth-space-4); border: 1px solid var(--fth-line); border-radius: var(--fth-radius-large); background: var(--fth-surface); }
@@ -127,7 +141,9 @@
     .fth-staff .fth-main td[data-label=""]::before { content: none; }
     .fth-staff .fth-main tbody th { font-size: var(--fth-text-tiny); letter-spacing: .04em; text-transform: uppercase; }
     /* A key-and-value table (a <th> heads each row) reads as label over value. */
-    .fth-staff .fth-main tbody tr:has(> th) { gap: 2px; }
+    .fth-staff .fth-main tbody:has(> tr > th) { gap: 0; border: 1px solid var(--fth-line); border-radius: var(--fth-radius-large); background: var(--fth-surface); }
+    .fth-staff .fth-main tbody tr:has(> th) { gap: 2px; padding: 10px var(--fth-space-4); border: 0; border-bottom: 1px solid var(--fth-line); border-radius: 0; background: none; }
+    .fth-staff .fth-main tbody tr:has(> th):last-child { border-bottom: 0; }
     .fth-staff .fth-main td input:not([type="checkbox"], [type="radio"], [type="hidden"]), .fth-staff .fth-main td select, .fth-staff .fth-main td textarea { width: 100%; }
     .fth-staff .fth-main form > label { display: flex; margin-right: 0; }
     .fth-staff .fth-main form > label > input:not([type="checkbox"], [type="radio"]), .fth-staff .fth-main form > label > select { flex: 1 1 100%; }
