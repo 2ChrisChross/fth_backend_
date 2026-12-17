@@ -1,0 +1,14 @@
+{# Step 1 fields. With: strict (the Farmer API's username and phone formats), birth_date. #}<div class="fth-reg-fields is-two">
+<label class="fth-field">Username<input name="username" required maxlength="150" autocomplete="username" autocapitalize="none" spellcheck="false"{% if strict %} pattern="[A-Za-z0-9_.\-]+" data-format-hint="Use letters, numbers, dots, dashes or underscores, with no spaces."{% endif %}><span class="fth-hint">You sign in with this.</span></label>
+<label class="fth-field">Mobile number<input type="tel" name="phone_number" required maxlength="25" autocomplete="tel" inputmode="tel" placeholder="0917 123 4567"{% if strict %} pattern="\+?[0-9\s().\-]{7,25}" data-format-hint="Enter a phone number, for example 0917 123 4567."{% endif %}><span class="fth-hint">One Account per number.</span></label>
+<div class="fth-field"><label for="password">Password</label>{% include "shared/_password_input.html" with name="password" autocomplete="new-password" describedby="password-rules" %}
+<ul class="fth-rules" id="password-rules" data-password-rules><li data-rule="length">At least 8 characters</li><li data-rule="letters">Not only numbers</li><li class="is-static">Not a common password like “password123”</li></ul></div>
+<div class="fth-field"><label for="password_confirm">Type the password again</label>{% include "shared/_password_input.html" with name="password_confirm" autocomplete="new-password" %}</div>
+</div>
+<h3>About you</h3>
+<div class="fth-reg-fields is-three">
+<label class="fth-field">First name<input name="first_name" required maxlength="255" autocomplete="given-name"></label>
+<label class="fth-field"><span>Middle name <span class="fth-optional">(optional)</span></span><input name="middle_name" maxlength="255" autocomplete="additional-name"></label>
+<label class="fth-field">Last name<input name="last_name" required maxlength="255" autocomplete="family-name"></label>
+{% if birth_date %}<label class="fth-field">Date of birth<input type="date" name="date_of_birth" required autocomplete="bday"></label>{% endif %}
+</div>
