@@ -290,12 +290,43 @@
         }
         if (has(order.produce_total)) add("Produce", peso(order.produce_total));
         if (!pickup(order) && has(order.delivery_fee)) add("Delivery Fee", `${peso(order.delivery_fee)}${has(order.distance_km) ? ` · ${km(order.distance_km)}` : ""}`);
-        if (has(order.total)) add("Total", peso(order.total));
+        if (has(order.total)) add(role === "farmer" ? "Buyer pays" : "Total", peso(order.total));
+        if (role === "farmer") add("Your Payout", farmerPayoutText(order));
         add("How it travels", travels(order, role));
         add("Pickup Date", format().date(order.pickup_date, now));
         if (order.pay_by && owes(order)) add("Pay by", when(order.pay_by, now));
         add("Buyer's record", buyerRecord(order.buyer_record));
         return rows;
+    }
+
+    // The Farmer's own Payout for an Order (UI refresh ticket 09): the
+    // produce, plus the Delivery Fee when they deliver it themselves, less any
+    // shortfall Staff settled. An ended Order pays nothing (null). A page may
+    // put the Farmer's own Payouts for the Order (GET payouts/) on
+    // `order.payouts`; then their amounts and status are used.
+    const PAID_OUT = "succeeded";
+    function farmerPayout(order) {
+        if (ENDED.includes(order.status)) return null;
+        const own = Array.isArray(order.payouts) ? order.payouts : [];
+        if (own.length) {
+            return {amount: own.reduce((sum, item) => sum + Number(item.amount || 0), 0), paidOut: own.every((item) => item.status === PAID_OUT), withFee: own.some((item) => item.kind === "delivery_fee")};
+        }
+        const settled = Boolean(order.problem_settled_at);
+        const produce = Number(order.produce_total || 0) - (settled ? Number(order.farmer_shortfall || 0) : 0);
+        const withFee = order.fulfilment === "farmer_delivers" && Number(order.delivery_fee || 0) > 0;
+        const fee = withFee ? Number(order.delivery_fee) - (settled ? Number(order.delivery_fee_shortfall || 0) : 0) : 0;
+        return {amount: produce + fee, paidOut: false, withFee};
+    }
+    function farmerPayoutText(order) {
+        const payout = farmerPayout(order);
+        if (!payout) return null;
+        if (order.status === "completed") return `${peso(payout.amount)} · ${payout.paidOut ? "Paid out" : "On the way"}`;
+        return `${peso(payout.amount)} when the Buyer pays${payout.withFee ? " (produce and Delivery Fee)" : ""}`;
+    }
+    // The amount on an Order's row: what the viewer pays (Buyer) or gets (Farmer).
+    function rowAmount(order, role) {
+        if (role === "farmer") { const payout = farmerPayout(order); return payout ? peso(payout.amount) : ""; }
+        return has(order.total) ? peso(order.total) : "";
     }
 
     const TONE_ICON = {pay: "wallet", unchosen: "circle-help", accept: "inbox", picked_up: "truck", collected: "hand", arrived: "camera", add_to_trip: "route"};
@@ -319,7 +350,7 @@
             crop,
             farm,
             title: `${crop} · ${kg(order.quantity_kg ?? order.weight_kg)}`,
-            total: has(order.total) ? peso(order.total) : "",
+            total: rowAmount(order, role),
             bucket,
             stage: ENDED.includes(order.status) ? "ended" : order.status,
             headline: headline(order, role, keys, now),

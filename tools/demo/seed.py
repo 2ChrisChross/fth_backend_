@@ -11,7 +11,7 @@ from django.utils import timezone
 from businesses.models import BulkBuyer
 from farmers.models import Crop, CropCalendar, CropType, Farm, MarketplaceListing
 from movers.models import Driver, Mover, Vehicle
-from shared.models import Address, PayoutAccount, User
+from shared.models import Address, PayoutAccount, PhoneNumber, User
 from shared.registration import resolve_enum_order_id
 
 from .pages import PASSWORD, STAFF_USER
@@ -46,6 +46,16 @@ def place(street, barangay, town, gps):
 def seed():
     today = timezone.localdate()
     farmer = person("demo_farmer", "Farmer", "Ana", "Dela Cruz")
+    # Registration asks every Farmer for a phone number; Profile shows it.
+    PhoneNumber.objects.update_or_create(
+        user=farmer,
+        defaults=dict(
+            mobile_number="+639170000301",
+            phone_type="mobile",
+            contact_status=1,
+            is_verified=1,
+        ),
+    )
     buyer = person("demo_buyer", "Bulk_Buyer", "Ben", "Santos")
     buyer2 = person("demo_buyer2", "Bulk_Buyer", "Carla", "Reyes")
     mover_user = person("demo_mover", "Mover_Manager", "Juan", "Bautista")

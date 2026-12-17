@@ -56,40 +56,20 @@
             .filter(Boolean).join(", ");
     }
 
+    // The hash names the view; "#orders/<order_id>" is the Orders view with
+    // that Order open (orders_web.js opens it).
+    let shownView = null;
     function showView() {
-        const name = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "home";
+        const first = location.hash.slice(1).split("/")[0];
+        const name = VIEWS.includes(first) ? first : "home";
+        // Switching views clears the last message; opening an Order doesn't.
+        if (shownView !== null && shownView !== name) banner.hidden = true;
+        shownView = name;
         document.querySelectorAll("[data-panel]").forEach((panel) => {
             panel.hidden = panel.dataset.panel !== name;
         });
-        document.querySelectorAll("[data-view]").forEach((link) => {
-            const active = link.dataset.view === name;
-            link.classList.toggle("active", active);
-            if (active) link.setAttribute("aria-current", "page");
-            else link.removeAttribute("aria-current");
-        });
-        if (name === "messages") {
-            window.messaging.refresh();
-            loadMessageContacts().catch((error) => showBanner(error.message));
-        }
-    }
-
-    async function loadMessageContacts() {
-        const orders = await portal.api("/api/farmers/orders/");
-        if (!orders.ok) throw new Error("Could not load message contacts.");
-        const contacts = document.getElementById("message-contacts");
-        contacts.replaceChildren();
-        if (!orders.data.length) contacts.append(node("p", "No order contacts yet."));
-        orders.data.forEach((order) => {
-            const row = node("p", `Order #${order.order_id} `);
-            [[order.buyer_id, "Message buyer"], [order.delivery_manager_id, "Message Mover"]].forEach(([id, label]) => {
-                if (!id) return;
-                const button = node("button", label, "secondary small");
-                button.type = "button";
-                button.addEventListener("click", () => window.messaging.start(id).catch((error) => showBanner(error.message)));
-                row.append(button);
-            });
-            contacts.append(row);
-        });
+        window.fthLook.select(name);
+        if (name === "messages") window.messaging.refresh();
     }
 
     function renderHome() {
@@ -574,39 +554,16 @@
                 validPricing(pricing[index].data, listing.listing_id) ? pricing[index].data : null;
         });
         renderFarms();
-        renderCrops(state.listings);
     }
 
-    function renderCrops(listings) {
-        const list = document.getElementById("crop-list");
-        list.replaceChildren();
-        document.getElementById("crop-empty").hidden = listings.length > 0;
-        listings.forEach((listing) => {
-            const item = node("li");
-            const text = node("div");
-            text.append(
-                node("strong", listing.title || listing.crop_name || "Crop"),
-                node("span", `${Number(listing.available_stock_kg || 0).toLocaleString("en-US")} kg available`, "muted"),
-            );
-            item.append(text, node("span", listing.is_active ? "Listed" : "Hidden", `pill ${listing.is_active ? "on" : ""}`));
-            list.append(item);
-        });
-    }
-
+    // What the Profile shows comes from profile_view.js (window.farmerProfile).
     function renderProfile() {
         const details = document.getElementById("profile-details");
         details.replaceChildren();
-        const name = [profile.first_name, profile.middle_name, profile.last_name].filter(Boolean).join(" ");
-        const rows = [
-            ["Name", name],
-            ["Username", profile.username],
-            ["Phone", profile.phone_number],
-            ["Account", profile.is_verified === 1 ? "Verified" : "Not verified"],
-            ["Preferred area unit", profile.preferred_area_unit ? UNIT_NAMES[profile.preferred_area_unit] : "Hectares"],
-        ];
-        rows.forEach(([label, value]) => {
-            details.append(node("dt", label), node("dd", value || "-"));
+        window.farmerProfile.rows(profile).forEach(([label, value]) => {
+            details.append(node("dt", label), node("dd", value));
         });
+        document.getElementById("profile-phone").textContent = window.farmerProfile.phone(profile);
     }
 
     function fillPersonalForm() {

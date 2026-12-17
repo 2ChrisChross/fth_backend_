@@ -123,6 +123,57 @@ Retry and Rate Card deletes, and explanations after their buttons.
 `businesses/test_{buyer_strikes,cancellation,orders_v3}.py`,
 `dashboard/test_marketplace_order_pages.py`.
 
+### 2026-12-18 — Farmer portal: shared frame, "what needs you" Home, Orders in look D, Profile (UI refresh ticket 09)
+**What:** The Farmer portal moves onto the shared page frame (ARCHITECTURE
+§14 "The Farmer portal").
+
+- **Frame:** green accent and Lucide icons. The menu is in
+  `farmers/frame.py`: Home, Orders, Farms, Messages, then Notifications and
+  Profile. On a phone the first four are bottom tabs and the last two sit
+  under "More". The Orders item counts the Orders that need the Farmer.
+  "Alerts" and the old sidebar and bottom bar are gone.
+- **Home:** lists proposals to accept and Orders to hand over (Accepted
+  ones, and the Farmer's own deliveries still on the road). Each row links to
+  `#orders/<order_id>`. The money shows once: Paid out and On the way, with
+  Recent Payouts behind a closed section. "Earnings", "Active sales" and
+  "My crops" are gone from Home.
+- **Orders:** the shared look-D list (ticket 06) from the Farmer's side.
+  `#orders/<order_id>` opens an Order; Order and Delivery notifications link
+  there. Each Order shows the Buyer's record and the Farmer's own Payout.
+  - Accept and Decline are `fth-dialog`s; Decline's button is red.
+  - Picked up, Buyer collected and Arrived (take photo) ask first in
+    `fthLook.confirm`, naming the Order.
+  - The page's message has a × to close it and clears on a change of view.
+- **Order view-model (shared, additive, Farmer role only):** a row's amount
+  is the Farmer's own Payout, and Details gain "Your Payout" ("₱980.00 when
+  the Buyer pays", "₱980.00 · Paid out"). "Total" reads "Buyer pays". The
+  Payout is the produce, plus the Delivery Fee when the Farmer delivers,
+  less any settled shortfall; an ended Order shows none. A page may put the
+  Farmer's own Payouts (`GET payouts/`) on `order.payouts` for their status.
+  The Buyer's and Mover's views are unchanged.
+- **Profile:** the phone number, formatted, in its own card, with "Change"
+  opening the form. Personal details say "Not on file" instead of "-".
+  Forms use the shared fields (16 px text, 44 px tall). Sign out is a plain
+  button.
+- **Messages:** the "Start a conversation from an order" list is gone;
+  Message Buyer and Message Mover are on each Order.
+- **Demo:** the demo Farmer has a phone number, as registration requires.
+
+**Why:** The audit found no "what needs you" Home, earnings shown twice,
+the Buyer's total (with the Mover's Delivery Fee) shown as if the Farmer's,
+native `confirm()` for Order steps, a green Decline button, "Phone -" on
+Profile, 11–12 px form text and "Alerts" vs "Notifications".
+**Migrations:** none
+**API impact:** none
+**Config/ops:** none
+**Files:** `farmers/frame.py`, `farmers/web_urls.py`,
+`farmers/templates/farmers/dashboard.html`,
+`farmers/static/farmers/orders_web.js`, `dashboard_web.js`,
+`profile_view.js` (new), `farmer_look.css` (new),
+`shared/static/shared/orders_v3.js`, `tools/demo/seed.py`; tests
+`farmers/test_farmer_dashboard.js`, `test_farmer_order_view.js`,
+`test_profile_view.js`, `test_farmer_frame.py`, `tools/demo/test_seed.py`
+
 ### 2026-12-18 — Sign-in and step-by-step registration (UI refresh ticket 16)
 **What:** The Farmer, Buyer and Mover sign-in and registration pages move
 onto the shared look. ARCHITECTURE §14 "Sign-in and registration" says how
