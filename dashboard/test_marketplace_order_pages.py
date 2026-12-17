@@ -10,7 +10,7 @@ from django.test import Client, TestCase
 from django.urls import reverse
 
 from businesses.test_cancellation import PAGE, MoneyTestBase
-from shared.models import AuditLog
+from shared.models import AuditLog, User
 
 RUN_DATABASE_TESTS = os.environ.get("FTH_DATABASE_TESTS") == "1"
 LIST = "/dashboard/marketplace-orders/all/"
@@ -85,6 +85,67 @@ class MarketplaceOrderPagesTests(MoneyTestBase):
         page = self.page.get(detail(order_id))
         self.assertContains(page, "Changed plans")
         self.assertContains(page, "No Staff action is open")
+
+    def test_people_on_an_order_are_named_and_found_by_name(self):
+        # "By" and "chosen by" name the Account, linked (code review P4).
+        User.objects.filter(pk=self.buyer.pk).update(
+            first_name="Ana", last_name="Santos"
+        )
+        User.objects.filter(pk=self.haul.user_id).update(
+            first_name="Juan", last_name="Bautista"
+        )
+        order_id = self.chosen_order()
+        page = self.page.get(detail(order_id))
+        mover_page = reverse("movers:detail", args=[self.haul.pk])
+        self.assertContains(page, f'<a href="{mover_page}">Juan Bautista</a>')
+        self.assertContains(page, ">Ana Santos</a>")
+        self.assertNotContains(page, f"({self.buyer.username})")
+        self.assertNotContains(page, f"by {self.haul.user.username}")
+        # All Orders finds an Order by a person's name, the Business or the Mover.
+        for query in ("Santos", "Ana", "V3 Buyer", "Haul Co"):
+            with self.subTest(query=query):
+                self.assertContains(
+                    self.page.get(LIST, {"q": query}), f'href="{detail(order_id)}"'
+                )
+        self.assertNotContains(
+            self.page.get(LIST, {"q": "Nobody here"}), f'href="{detail(order_id)}"'
+        )
+
+    def test_the_order_page_acts_only_on_its_own_order(self):
+        # A hidden order_id naming another Order is refused (code review P8).
+        shown, other = self.accepted_order(), self.accepted_order()
+        cancel = {"action": "cancel", "requested_by": "buyer", "note": "By phone"}
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.page.post(detail(shown), {**cancel, "order_id": other})
+        self.assertRedirects(response, detail(shown), fetch_redirect_response=False)
+        self.assertEqual(self.terms(other).status, "accepted")
+        self.assertEqual(self.terms(shown).status, "accepted")
+        self.assertContains(
+            self.page.get(detail(shown)), "This page acts only on its own Order"
+        )
+        # Without one, the page acts on the Order it shows.
+        with self.captureOnCommitCallbacks(execute=True):
+            self.page.post(detail(shown), cancel)
+        self.assertEqual(self.terms(shown).status, "cancelled")
+        self.assertEqual(self.terms(other).status, "accepted")
+
+    def test_the_orders_list_takes_only_the_actions_it_offers(self):
+        # Cancel, no-show, settle and Close as Unpaid are on the Order's own
+        # page only (code review P8); the list sorts out flagged Payments.
+        order_id = self.accepted_order()
+        for data in (
+            {"action": "cancel", "requested_by": "buyer", "note": "By phone"},
+            {"action": "no_show", "note": "Never came"},
+            {"action": "close_unpaid", "note": "Never paid"},
+            {"action": "settle", "amount": "0", "farmer_shortfall": "0"},
+        ):
+            with self.subTest(action=data["action"]):
+                with self.captureOnCommitCallbacks(execute=True):
+                    self.page.post(PAGE, {"order_id": order_id, **data})
+                self.assertEqual(self.terms(order_id).status, "accepted")
+        self.assertContains(
+            self.page.get(PAGE), "Open the Order to do that", status_code=200
+        )
 
     def test_the_pages_need_the_manage_orders_permission(self):
         # Staff in a group without businesses.manage_orders are refused.

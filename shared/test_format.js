@@ -109,3 +109,13 @@ test("a place joins the parts of an address or area that are set (code review S7
     assert.equal(format.place({barangay: "San Jose"}, {short: true}), "San Jose");
     assert.equal(format.place(null), "");
 });
+
+test("the Staff template filters give the same text for the same samples (shared/format_samples.json, code review S8)", () => {
+    const samples = JSON.parse(fs.readFileSync(path.join(__dirname, "format_samples.json"), "utf8"));
+    const now = Date.parse(samples.now);
+    for (const [value, text] of samples.money) assert.equal(format.money(value), text);
+    for (const [value, text] of samples.weight) assert.equal(format.weight(value), text);
+    for (const [value, text] of samples.phone) assert.equal(format.phone(value), text);
+    for (const [value, text] of samples.date) assert.equal(format.date(value, now), text);
+    for (const [value, text] of samples.dateTime) assert.equal(format.dateTime(value, now), text);
+});

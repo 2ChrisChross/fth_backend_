@@ -116,7 +116,7 @@ def simulator_page(request, section):
             "section": section,
             "section_title": {
                 "farmers": "Farmers",
-                "businesses": "Bulk Buyers",
+                "businesses": "Buyers",
                 "movers": "Movers",
             }[section],
             "frame": staff_frame(request.user, section),

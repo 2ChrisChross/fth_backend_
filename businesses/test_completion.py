@@ -193,7 +193,7 @@ class CompletionTests(TripsV3TestBase):
         self.assertContains(listing, f"#{order_id}")
         with self.captureOnCommitCallbacks(execute=True):
             response = page.post(
-                "/dashboard/marketplace-orders/",
+                f"/dashboard/marketplace-orders/{order_id}/",
                 {
                     "order_id": order_id,
                     "action": "settle",

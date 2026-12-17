@@ -5,7 +5,8 @@ the menu badges always agree with the page a count links to. A queue is only
 counted for Staff whose permissions open its page.
 """
 
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, field, replace
 
 from django.contrib.admin.views.decorators import staff_member_required
 from django.db import DatabaseError
@@ -23,15 +24,23 @@ from .permissions import has_dashboard_permission
 @dataclass(frozen=True)
 class Queue:
     """One queue: ``count`` items wait at ``url``; ``menu`` is the menu item
-    whose badge includes it."""
+    whose badge includes it.
+
+    ``QUEUES`` defines each one with ``permission`` (who may work on it),
+    ``counter`` (counts its items) and ``url`` as a URL name plus ``anchor``;
+    ``queues(user)`` gives the counted copies, with ``url`` a path.
+    """
 
     key: str
     label: str
     hint: str
     icon: str
-    count: int
     url: str
     menu: str
+    permission: str = ""
+    counter: Callable[[], int] | None = field(default=None, compare=False, repr=False)
+    anchor: str = ""
+    count: int = 0
 
 
 def _open_problems():
@@ -71,62 +80,60 @@ def _waiting_payout_numbers():
     ).count()
 
 
-# key, label, hint, icon, permission, counter, url name, anchor or query, menu item
 QUEUES = (
-    (
-        "problems",
-        "Open problems",
-        "Buyers reported short, damaged or wrong produce. Settle or cancel.",
-        "triangle-alert",
-        "businesses.manage_orders",
-        _open_problems,
-        "dashboard_marketplace_orders",
-        "#problems",
-        "marketplace_orders",
+    Queue(
+        key="problems",
+        label="Open problems",
+        hint="Buyers reported short, damaged or wrong produce. Settle or cancel.",
+        icon="triangle-alert",
+        permission="businesses.manage_orders",
+        counter=_open_problems,
+        url="dashboard_marketplace_orders",
+        anchor="#problems",
+        menu="marketplace_orders",
     ),
-    (
-        "flagged_payments",
-        "Flagged Payments",
-        "Money cleared on a closed Order. Sort it out by hand.",
-        "flag",
-        "businesses.manage_orders",
-        _flagged_payments,
-        "dashboard_marketplace_orders",
-        "#flagged-payments",
-        "marketplace_orders",
+    Queue(
+        key="flagged_payments",
+        label="Flagged Payments",
+        hint="Money cleared on a closed Order. Sort it out by hand.",
+        icon="flag",
+        permission="businesses.manage_orders",
+        counter=_flagged_payments,
+        url="dashboard_marketplace_orders",
+        anchor="#flagged-payments",
+        menu="marketplace_orders",
     ),
-    (
-        "failed_payouts",
-        "Failed Payouts",
-        "Payouts that failed, or wait for a Payout number.",
-        "wallet",
-        "payments.manage_payouts",
-        _failed_payouts,
-        "dashboard_payouts",
-        "#needs-attention",
-        "payouts",
+    Queue(
+        key="failed_payouts",
+        label="Failed Payouts",
+        hint="Payouts that failed, or wait for a Payout number.",
+        icon="wallet",
+        permission="payments.manage_payouts",
+        counter=_failed_payouts,
+        url="dashboard_payouts",
+        anchor="#needs-attention",
+        menu="payouts",
     ),
-    (
-        "code_requests",
-        "Waiting Code Requests",
-        "Accounts waiting for Staff to review their documents.",
-        "badge-check",
-        "farmers.view_farmer_code_requests",
-        _waiting_code_requests,
-        "dashboard_verification_requests",
-        "?status=pending_review",
-        "code_requests",
+    Queue(
+        key="code_requests",
+        label="Waiting Code Requests",
+        hint="Accounts waiting for Staff to review their documents.",
+        icon="badge-check",
+        permission="farmers.view_farmer_code_requests",
+        counter=_waiting_code_requests,
+        url="dashboard_verification_requests",
+        anchor="?status=pending_review",
+        menu="code_requests",
     ),
-    (
-        "payout_numbers",
-        "Payout number changes",
-        "Call the Account before approving a new number.",
-        "phone",
-        "api.review_payout_number_changes",
-        _waiting_payout_numbers,
-        "dashboard_payout_numbers",
-        "",
-        "payout_numbers",
+    Queue(
+        key="payout_numbers",
+        label="Payout number changes",
+        hint="Call the Account before approving a new number.",
+        icon="phone",
+        permission="api.review_payout_number_changes",
+        counter=_waiting_payout_numbers,
+        url="dashboard_payout_numbers",
+        menu="payout_numbers",
     ),
 )
 
@@ -141,9 +148,11 @@ def _count(counter):
 def queues(user):
     """The queues ``user`` may work on, each with how many items wait."""
     return [
-        Queue(key, label, hint, icon, _count(counter), reverse(url) + suffix, menu)
-        for key, label, hint, icon, permission, counter, url, suffix, menu in QUEUES
-        if has_dashboard_permission(user, permission)
+        replace(
+            queue, count=_count(queue.counter), url=reverse(queue.url) + queue.anchor
+        )
+        for queue in QUEUES
+        if has_dashboard_permission(user, queue.permission)
     ]
 
 

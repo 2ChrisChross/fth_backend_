@@ -2,8 +2,9 @@
 each portal's sign-in page and its step-by-step registration.
 
 The pages are static shells over the JSON API. The server adds only what a
-template cannot know: whether this is a development site (the testing note
-and PREVIEW show only then) and how to contact Farm to Home.
+template cannot know: how to contact Farm to Home. Whether this is a
+development site (the testing note and PREVIEW show only then) is the
+documented ``{% dev_mode %}`` gate (shared/templatetags/dev.py).
 """
 
 import re
@@ -40,7 +41,6 @@ NATIONAL_ID = (
 def account_page_context():
     phone = settings.CONTACT_PHONE
     return {
-        "testing": settings.DEBUG,
         "contact_phone": phone,
         "contact_phone_link": re.sub(r"[^\d+]", "", phone),
         "contact_email": settings.CONTACT_EMAIL,

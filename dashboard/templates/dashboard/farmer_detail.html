@@ -50,7 +50,7 @@
         <input type="hidden" name="action" value="manual_verify">
         <p>Only when the Farmer can't receive mail. The reason is kept in the audit log.</p>
         <label class="fth-field">Reason<input id="manual-verify-reason" name="reason" required></label>
-        <div class="fth-actions"><button type="submit" data-confirm="Verify {{ farmer.first_name }} {{ farmer.last_name }} by hand?" data-confirm-message="The Farmer becomes Verified without a mailed code." data-confirm-tone="primary">Verify Farmer</button></div>
+        <div class="fth-actions"><button type="submit" data-confirm="Verify {{ farmer.first_name }} {{ farmer.last_name }} by hand?" data-confirm-message="The Farmer becomes Verified without a Verification Code." data-confirm-tone="primary">Verify Farmer</button></div>
     </form>
 </details>
 {% endif %}

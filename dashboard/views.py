@@ -331,7 +331,13 @@ def dashboard_reports(request):
     farmers = farmer_users()
     buyers = BulkBuyer.objects.all()
     movers = Mover.objects.filter(date_time_deleted__isnull=True)
-    vehicles = Vehicle.objects.all()
+    # The Vehicles the Movers list shows: not removed, of a Mover not removed
+    # (dashboard/services.py _mover_rows; code review P3).
+    vehicles = Vehicle.objects.filter(
+        deleted_at__isnull=True,
+        mover__isnull=False,
+        mover__date_time_deleted__isnull=True,
+    )
     movers_url = reverse("movers:dashboard")
     cards = [
         {

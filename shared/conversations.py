@@ -2,7 +2,7 @@ import logging
 import uuid
 
 from django.db import IntegrityError, transaction
-from django.db.models import Count, Q
+from django.db.models import Count, OuterRef, Q, Subquery
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.utils.decorators import method_decorator
@@ -98,15 +98,7 @@ def block_state(user, other):
 PREVIEW_LENGTH = 140
 
 
-def last_message_data(conversation, user):
-    """The latest message, for the list's preview and time (ticket 07)."""
-    message = (
-        conversation.messages.annotate(image_count=Count("images"))
-        .order_by("-id")
-        .first()
-    )
-    if message is None:
-        return None
+def _preview(message, user):
     return {
         "body": message.body[:PREVIEW_LENGTH],
         "created_at": message.created_at,
@@ -115,7 +107,35 @@ def last_message_data(conversation, user):
     }
 
 
-def conversation_data(conversation, user):
+def last_messages(conversations, user):
+    """``{conversation_id: latest message}`` for the list's preview and time
+    (ticket 07), for a whole page of conversations in one query (code review
+    S10). A conversation with no message is left out."""
+    ids = [conversation.pk for conversation in conversations]
+    if not ids:
+        return {}
+    latest = (
+        ConversationMessage.objects.filter(conversation_id=OuterRef("conversation_id"))
+        .order_by("-id")
+        .values("id")[:1]
+    )
+    messages = (
+        ConversationMessage.objects.filter(conversation_id__in=ids, id=Subquery(latest))
+        .annotate(image_count=Count("images"))
+        .order_by()
+    )
+    return {message.conversation_id: _preview(message, user) for message in messages}
+
+
+def last_message_data(conversation, user):
+    """The latest message of one conversation (see last_messages)."""
+    return last_messages([conversation], user).get(conversation.pk)
+
+
+_UNSET = object()
+
+
+def conversation_data(conversation, user, last_message=_UNSET):
     other = other_user(conversation, user)
     mine, blocked = block_state(user, other)
     read_id = (
@@ -131,8 +151,19 @@ def conversation_data(conversation, user):
         "unread_count": conversation.messages.filter(id__gt=read_id)
         .exclude(sender=user)
         .count(),
-        "last_message": last_message_data(conversation, user),
+        "last_message": last_message_data(conversation, user)
+        if last_message is _UNSET
+        else last_message,
     }
+
+
+def page_data(page, user):
+    """A page of the conversation list, its latest messages fetched at once."""
+    page = list(page)
+    latest = last_messages(page, user)
+    return [
+        conversation_data(item, user, last_message=latest.get(item.pk)) for item in page
+    ]
 
 
 class ConversationInput(serializers.Serializer):
@@ -156,7 +187,7 @@ class ConversationsView(ConversationView):
         return paginated_response(
             request,
             conversations,
-            lambda page: [conversation_data(item, request.user) for item in page],
+            lambda page: page_data(page, request.user),
         )
 
     def post(self, request):

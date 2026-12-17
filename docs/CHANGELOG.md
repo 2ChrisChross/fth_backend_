@@ -27,6 +27,67 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-18 — Code review fixes on the UI refresh (UI refresh ticket 19)
+**What:**
+- **Words:** Staff's "Verify by hand" dialogs say "without a Verification
+  Code", not "mailed code" (S1); the Buyers simulator is titled "Buyers"
+  (P11). The unused `DASHBOARD_SECTIONS` is removed (nothing read it).
+- **Format helper:** `fthFormat` gains `number`, `distance`, `today` (the
+  Philippine calendar day), `longDate` and `place` (an address or area
+  joined from the parts that are set). The hand-formatted km and Farm sizes,
+  the Farmer's browser-zone "today" (Accept's Pickup Date limit, an
+  expense's and a growth photo's default date), the Mover Home's own date
+  and four area/address joins use them (S2, S3, S4, S7). `ordersV3.peso` and
+  `ordersV3.kg` are gone; callers use `fthFormat` (S11). Farmer harvest
+  dates read "Jan 10, 2027" (P10).
+- **Order view-model:** an Accepted Buyer Pickup is the Buyer's move
+  (bucket "you"), so Buyer Home's "Waiting on you" and the Orders page's
+  "Needs you" filter agree (P9). Each action carries an icon (pay, accept,
+  choose, picked up, arrived, message, report, withdraw and the rest),
+  drawn on its button; the Marketplace Order button has one too (P2). The
+  Farmer's Home lists, the Mover's Home, Trip dialog and Trip stops read the
+  view-model instead of raw statuses (S6).
+- **Buyer results next to the action (P1):** an Order action's result or
+  error shows beside the Order's buttons (`list.notice`), Propose's and
+  GCash's once the Orders page loads, a pending proposal's beside Retry, a
+  Marketplace card's in the card (`fthOrdersList.noticeBox`); all closable.
+  The banner is left for a view that fails to load.
+- **Farmer:** `farmer_page.js` holds the banner, `failure`, `setResult` and
+  `busy` the three Farmer scripts had each copied (S7). Arrived (take photo)
+  shows "Sending the photo…" and holds the Order's other buttons (P5).
+- **Mover:** an `order.completed` notification opens `#orders/<order_id>`;
+  Mine, which lists only Deliveries still to carry, then says the Order was
+  completed or ended and where its Delivery Fee shows (P12).
+- **One close button style:** `.fth-close` in look.css for every banner and
+  notice (S7).
+- **Staff:** Reports counts the Vehicles the Movers list shows (not
+  removed, of a Mover not removed) (P3). The Order page names who changed
+  the status, who chose the Delivery and who recorded a Buyer Strike, linked
+  (P4); All Orders also finds an Order by first or last name, Business or
+  Mover name (P4). The Order page acts only on the Order in its URL and
+  refuses a hidden `order_id` or Payment of another Order; the Orders page
+  takes only Mark sorted out (P8). `QUEUES` and `STAFF_MENU` build `Queue`
+  and `MenuItem` with keywords (S9).
+- **Registration** uses the `{% dev_mode %}` gate for the testing note and
+  PREVIEW instead of its own `testing` flag (S5).
+- **Messages:** the conversation list fetches a page's latest messages in
+  one query (`last_messages`), not one per conversation (S10).
+- **Format parity:** `shared/format_samples.json` pins sample values that
+  both `fthFormat` and the Staff filters (`|peso`, `|kg`, `|phone`, `|day`,
+  `|when`) must give (S8).
+- The spec records the additions beyond it (P6, P7).
+**Why:** the code review of the `ui-refresh` branch.
+**Migrations:** none
+**API impact:** none (the conversation list's data is unchanged).
+**Config/ops:** none
+**Files:** `shared/static/shared/format.js`, `orders_v3.js`, `orders_list.js`,
+`look.css`; `businesses/static/businesses/dashboard.js`;
+`farmers/static/farmers/farmer_page.js` (new), `orders_web.js`,
+`farms_web.js`, `dashboard_web.js`, `order_wording.js`; `movers/static/movers/dashboard.js`,
+`fleet.js`; `dashboard/attention.py`, `frame.py`, `views.py`,
+`marketplace_orders.py`, `marketplace_order_views.py`; `shared/conversations.py`,
+`shared/account_pages.py`; tests alongside.
+
 ### 2026-12-18 — Old stylesheets retired; final check across every portal (UI refresh ticket 17)
 **What:**
 - **Deleted, after checking nothing loads them** (templates, JS, tests):

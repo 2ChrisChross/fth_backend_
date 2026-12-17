@@ -1,4 +1,4 @@
-{% load static look %}<!doctype html>
+{% load static look dev %}{% dev_mode as dev %}<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -12,10 +12,10 @@
 <body class="fth" data-portal="{% block portal %}{% endblock %}">
 {% icon_sprite %}
 <header class="fth-reg-top">
-<span class="fth-brand"><span class="fth-brand-mark">{% icon "leaf" %}</span><span><span class="fth-brand-name">Farm to Home</span><span class="fth-brand-portal">{% block portal_label %}{% endblock %}{% if testing %}<span class="fth-reg-preview">PREVIEW</span>{% endif %}</span></span></span>
+<span class="fth-brand"><span class="fth-brand-mark">{% icon "leaf" %}</span><span><span class="fth-brand-name">Farm to Home</span><span class="fth-brand-portal">{% block portal_label %}{% endblock %}{% if dev %}<span class="fth-reg-preview">PREVIEW</span>{% endif %}</span></span></span>
 <a class="fth-btn is-quiet" href="{% block login_url %}{% endblock %}">{% icon "log-in" %}Sign in</a>
 </header>
-{% if testing %}<p class="fth-reg-testing" role="note"><strong>Testing page.</strong> Sending this form creates a real Account in this site's database and uploads the documents to private storage.</p>{% endif %}
+{% if dev %}<p class="fth-reg-testing" role="note"><strong>Testing page.</strong> Sending this form creates a real Account in this site's database and uploads the documents to private storage.</p>{% endif %}
 <div class="fth-reg-layout" data-region3-root
  data-locations-url="{% static 'dashboard/region3_locations.json' %}"
  data-postal-url="{% static 'dashboard/region3_postal_codes.json' %}"
