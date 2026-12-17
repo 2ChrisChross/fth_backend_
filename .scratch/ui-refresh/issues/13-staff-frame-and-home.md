@@ -6,7 +6,7 @@
 
 **Blocked by:** 05 (Shared look)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Staff sign in on a styled page and land on "Needs attention"
 - [ ] Each queue on the home shows its count and links to where it's handled; counts match the queues (Django tests)

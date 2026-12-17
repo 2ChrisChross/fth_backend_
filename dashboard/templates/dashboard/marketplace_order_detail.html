@@ -1,7 +1,7 @@
 {% extends "dashboard/base.html" %}
-{% block title %}Order #{{ terms.order_id }} | FTH Dashboard{% endblock %}
+{% block title %}Order #{{ terms.order_id }} | Staff{% endblock %}
 {% block page_title %}Order #{{ terms.order_id }}{% endblock %}
-{% block content %}
+{% block page %}
 <p><a href="{% url 'dashboard_marketplace_order_list' %}">&larr; All Marketplace Orders</a></p>
 
 <h2>Order</h2>
@@ -32,7 +32,7 @@
 {% if can_close_unpaid %}
 <form method="post">{% csrf_token %}<input type="hidden" name="order_id" value="{{ terms.order_id }}"><input type="hidden" name="action" value="close_unpaid">
     <label>Note <input name="note" maxlength="255"></label>
-    <button type="submit" onclick="return confirm('Close this Order as Unpaid? It can no longer be paid, and nobody is paid.')">Close as Unpaid</button>
+    <button type="submit" class="is-danger" data-confirm="Close Order #{{ terms.order_id }} as Unpaid?" data-confirm-message="It can no longer be paid, and nobody is paid.">Close as Unpaid</button>
 </form>
 <p>The Buyer did not pay within 24 hours of the Payment request ({{ terms.payment_requested_at|date:"Y-m-d H:i" }}). A late Payment still completes the Order; closing it as Unpaid means it can't be paid, and nobody is paid.</p>
 {% endif %}
@@ -40,14 +40,14 @@
 <h3>Lift the block on the Buyer</h3>
 <form method="post">{% csrf_token %}<input type="hidden" name="order_id" value="{{ terms.order_id }}"><input type="hidden" name="action" value="lift_block">
     <label>Reason <input name="note" maxlength="255" required></label>
-    <button type="submit" onclick="return confirm('Let this Buyer propose new Orders again? The Order stays Unpaid.')">Lift the block</button>
+    <button type="submit" data-confirm="Lift the block from Order #{{ terms.order_id }}?" data-confirm-message="{{ terms.order.buyer.username }} can propose new Orders again. The Order stays Unpaid." data-confirm-tone="primary">Lift the block</button>
 </form>
 <p>Closed as Unpaid, this Order keeps {{ terms.order.buyer.username }} from proposing new Orders. Lifting the block lets them propose again; the Order stays Unpaid and nobody is paid.</p>
 {% endif %}
 {% if can_no_show %}
 <form method="post">{% csrf_token %}<input type="hidden" name="order_id" value="{{ terms.order_id }}"><input type="hidden" name="action" value="no_show">
     <label>Note <input name="note" maxlength="255"></label>
-    <button type="submit" onclick="return confirm('Record a no-show Strike and reopen this Delivery for other Movers?')">Record Mover no-show</button>
+    <button type="submit" class="is-danger" data-confirm="Record a Mover no-show on Order #{{ terms.order_id }}?" data-confirm-message="The Mover gets a Strike and the Delivery opens again for other Movers.">Record Mover no-show</button>
 </form>
 {% endif %}
 {% if can_cancel %}
@@ -55,7 +55,7 @@
     <label>Who asked <select name="requested_by" required>{% for value, label in requesters %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></label>
     <label>Reason <input name="note" maxlength="255" required></label>
     <label><input type="checkbox" name="strike"> Give the Buyer a Strike</label>
-    <button type="submit" onclick="return confirm('Cancel this Order? No money moves.')">Cancel order</button>
+    <button type="submit" class="is-danger" data-confirm="Cancel Order #{{ terms.order_id }}?" data-confirm-message="The Order ends. No money moves.">Cancel order</button>
 </form>
 <p>Cancelling moves no money: nothing is refunded or owed, and whoever already carried the Order is paid nothing. It is refused while the Buyer's Payment is in progress at the gateway.</p>
 {% endif %}

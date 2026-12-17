@@ -1,31 +1,41 @@
-<!DOCTYPE html>
+{% load static look %}<!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Dashboard sign in</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Staff sign in | Farm to Home</title>
+<link rel="stylesheet" href="{% static 'shared/look.css' %}">
+<link rel="stylesheet" href="{% static 'dashboard/staff.css' %}">
 </head>
-<body>
-    <main>
-        <h1>Dashboard sign in</h1>
+{# The Staff sign-in, in the Staff accent (UI refresh ticket 13). #}
+<body class="fth fth-staff" data-portal="staff">
+{% icon_sprite %}
+<main class="staff-signin">
+    <div class="staff-signin-card">
+        <div class="fth-brand"><span class="fth-brand-mark">{% icon "leaf" %}</span><span><span class="fth-brand-name">Farm to Home</span><span class="fth-brand-portal">Staff</span></span></div>
+        <h1>Staff sign in</h1>
+        <p class="fth-lead">For Farm to Home Staff only.</p>
         {% if form.non_field_errors %}
-            <div role="alert">{{ form.non_field_errors }}</div>
+        <div class="staff-message is-error" role="alert">{% icon "circle-alert" %}<span class="staff-message-text">{% for error in form.non_field_errors %}{{ error }}{% if not forloop.last %} {% endif %}{% endfor %}</span></div>
         {% endif %}
-        <form method="post">
+        <form method="post" class="staff-signin-form" novalidate>
             {% csrf_token %}
             <input type="hidden" name="next" value="{{ next }}">
-            <div>
-                <label for="id_username">Username</label>
-                {{ form.username }}
-                {{ form.username.errors }}
-            </div>
-            <div>
-                <label for="id_password">Password</label>
-                {{ form.password }}
-                {{ form.password.errors }}
-            </div>
-            <button type="submit">Sign in</button>
+            <label class="fth-field" for="id_username">Username
+                <input type="text" name="username" id="id_username" value="{{ form.username.value|default:'' }}" autocomplete="username" autocapitalize="none" autofocus required maxlength="{{ form.username.field.max_length|default:150 }}"{% if form.username.errors %} aria-invalid="true" aria-describedby="id_username_error"{% endif %}>
+                {% if form.username.errors %}<span class="fth-error" id="id_username_error">{{ form.username.errors|join:" " }}</span>{% endif %}
+            </label>
+            <label class="fth-field" for="id_password">Password
+                <input type="password" name="password" id="id_password" autocomplete="current-password" required{% if form.password.errors %} aria-invalid="true" aria-describedby="id_password_error"{% endif %}>
+                {% if form.password.errors %}<span class="fth-error" id="id_password_error">{{ form.password.errors|join:" " }}</span>{% endif %}
+            </label>
+            <button type="submit" class="fth-btn is-primary is-block">{% icon "log-in" %}Sign in</button>
         </form>
-    </main>
+        <details class="fth-how staff-signin-help">
+            <summary>Trouble signing in?</summary>
+            <p>Staff accounts are made by a Farm to Home administrator. If you forgot your password or your account is locked, ask an administrator to reset it.</p>
+        </details>
+    </div>
+</main>
 </body>
 </html>

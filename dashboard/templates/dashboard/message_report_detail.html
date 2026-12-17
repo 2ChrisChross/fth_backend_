@@ -1,8 +1,8 @@
 {% extends "dashboard/base.html" %}
-{% block title %}Message report | FTH Dashboard{% endblock %}
+{% block title %}Message report | Staff{% endblock %}
 {% block page_title %}Message report #{{ report.pk }}{% endblock %}
 {% block header_actions %}<a class="button" href="{% url 'dashboard_message_reports' %}">Back to message reports</a>{% endblock %}
-{% block content %}
+{% block page %}
 <p>Reported by {{ report.reporter.username|default:"Unavailable user" }} on {{ report.created_at }}</p>
 <p>Reason: {{ report.reason }}</p>
 <h2>Conversation</h2>

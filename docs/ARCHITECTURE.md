@@ -1429,6 +1429,62 @@ no group includes, declared on the models they guard:
 
 **Superusers, and active staff with no group at all, get every permission.**
 
+### The Staff frame (UI refresh ticket 13)
+
+Every Staff page sits in the shared frame (§14 "The shared look") in the
+Staff navy.
+
+- **Menu** ([dashboard/frame.py](../dashboard/frame.py) `STAFF_MENU`):
+  - Needs attention;
+  - Accounts: Code Requests, Farmers, Buyers, Movers;
+  - Orders;
+  - Money: Payouts, Payout numbers, Rate Card;
+  - Reports: Reports, Message reports, Audit log.
+
+  It lists only the pages the user's permissions open. On a phone the
+  bottom tabs are Needs attention, Code Requests, Orders and Payouts, with
+  More for the rest; Sign out is in the top bar.
+- **Badges and the home** read the same queues
+  ([dashboard/attention.py](../dashboard/attention.py) `queues(user)`). Each
+  queue counts what the page it links to lists, and is counted only for
+  Staff whose permissions open that page:
+
+  | Queue | Count | Link | Badge on |
+  |---|---|---|---|
+  | Open problems | Problems reported and not settled (`open_problems()`) | Orders `#problems` | Orders |
+  | Flagged Payments | Payments with `needs_attention` | Orders `#flagged-payments` | Orders |
+  | Failed Payouts | Payouts Failed or with no Payout number | Payouts `#needs-attention` | Payouts |
+  | Waiting Code Requests | Farmer and account requests in Pending review | Code Requests `?status=pending_review` | Code Requests |
+  | Payout number changes | Changes waiting for review | Payout numbers | Payout numbers |
+
+  Needs attention's badge is the sum. Staff land on the home
+  (`/dashboard/`, `dashboard_home`) after signing in.
+- **A Staff page**:
+  1. Its view passes `"frame": staff_frame(request.user, "<menu key>")`.
+  2. Its template extends `dashboard/base.html` and fills `title`,
+     `page_title`, `header_actions`, `extra_head`, `page` and
+     `page_scripts`. Flash messages are printed once by `base.html`, with a
+     close button.
+- **Base styles** ([dashboard/static/dashboard/staff.css](../dashboard/static/dashboard/staff.css)):
+  - Plain HTML gets the shared look, so a page needs no `<style>` of its
+    own: tables, inputs, selects, textareas (16 px, 44 px tall), buttons,
+    headings, pagination and page-drawn dialogs.
+  - A submit button is filled in the accent. Add `class="is-danger"` for a
+    destructive one (red outline); `fth-` components work as everywhere.
+  - Below 720 px every table shows each row as a card.
+    [dashboard/static/dashboard/staff.js](../dashboard/static/dashboard/staff.js)
+    sets each cell's `data-label` to its column heading (a page may set its
+    own, or `data-label=""` for none) and wraps tables in a scroller for
+    widths in between.
+- **Confirm:** a submit button with `data-confirm="Cancel Order #12?"`, and
+  optionally `data-confirm-message`, `data-confirm-label` and
+  `data-confirm-tone="primary"`, asks in `fthLook.confirm` before its form
+  is sent. Never `window.confirm()`.
+- **Sign-in** (`dashboard/login.html`) is a standalone page on `look.css`
+  and `staff.css`.
+- Tickets 14 (Orders and Money) and 15 (Accounts and Reports) rewrite the
+  pages' content; their own old `<style>` blocks still apply until then.
+
 ### Pages
 
 - Records lists for Farmers, Bulk Buyers and Movers (`/dashboard/movers/`,
@@ -1556,7 +1612,8 @@ goes back to the foundation owner.
        ],
    )
    ```
-   - `MenuItem(key, label, icon, href="", badge="", phone_tab=True)`.
+   - `MenuItem(key, label, icon, href="", badge="", phone_tab=True,
+     group="", count=None)`.
    - `key` names the view. `href` defaults to `#<key>` for hash portals;
      give a real URL for server-rendered pages (Staff).
    - `icon` must be a file in `shared/static/shared/icons/`. `Frame` raises
@@ -1565,13 +1622,19 @@ goes back to the foundation owner.
      `<span class="fth-count" data-unread>`. `messages.js` and
      `notifications.js` write a bare number into a `.fth-count` and "(n)"
      elsewhere. An empty count is hidden.
+   - A server-rendered portal may also give:
+     - `group`: a heading drawn above the first item of each group, in the
+       sidebar and in More. Keep a group's items next to each other.
+     - `count`: a count the server already knows, drawn in the badge; 0
+       leaves the badge empty, so hidden. Staff uses both.
    - On a phone, a menu of five items or fewer is all bottom tabs. A longer
      menu shows the items with `phone_tab=True` (at most four, or `Frame`
      raises) plus "More", which opens the rest.
 2. Pass it to the page:
    `TemplateView.as_view(template_name=…, extra_context={"frame": MOVER_FRAME})`.
    For a server-rendered page, pass `MOVER_FRAME.at("vehicles")` to mark the
-   current item.
+   current item. The frame then also marks More as current when that item
+   is under it.
 3. The template extends `shared/frame.html` and fills these blocks:
    - `title`;
    - `head` (extra stylesheets, loaded after `look.css`);
@@ -1746,8 +1809,8 @@ through `loadPage({elements: {selector: {dataset: …}}})`), element attributes,
 
 **Where it is used so far.**
 
-- Only the Buyer portal's frame is on the shared look: sidebar, top bar,
-  bottom tabs, icons and accent.
+- The Buyer portal's frame and every Staff page (§13 "The Staff frame")
+  are on the shared look: sidebar, top bar, bottom tabs, icons and accent.
 - The Buyer's page contents still use the old stylesheets
   (`farmers/farmer_portal.css`, `businesses/buyer.css`, `orders_v3.css`).
   They load in the `head` block, with `main_class` " content" so the old

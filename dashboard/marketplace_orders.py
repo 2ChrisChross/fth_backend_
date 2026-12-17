@@ -43,8 +43,8 @@ from movers.releases import long_unchosen, record_no_show
 from payments.models import Payment
 from payments.service import mark_sorted
 
+from .frame import staff_frame
 from .permissions import (
-    dashboard_navigation,
     dashboard_permission_required,
     has_dashboard_permission,
 )
@@ -229,7 +229,7 @@ def marketplace_orders(request):
             "buyer_strikes": BuyerStrike.objects.select_related("buyer", "recorded_by")[
                 :50
             ],
-            "sections": dashboard_navigation(request.user),
+            "frame": staff_frame(request.user, "marketplace_orders"),
             "section": "marketplace_orders",
         },
     )

@@ -1,5 +1,5 @@
 {% extends "dashboard/base.html" %}
-{% block title %}Reports | FTH Dashboard{% endblock %}
+{% block title %}Reports | Staff{% endblock %}
 {% block extra_head %}
     <style>
         .btn {
@@ -95,7 +95,7 @@
     <a class="btn btn-secondary" href="{% url 'dashboard_message_reports' %}">Message reports</a>
     <a class="btn btn-secondary" href="{% url 'farmers:dashboard' %}">Back to dashboard</a>
 {% endblock %}
-{% block content %}
+{% block page %}
             {% if db_error %}
                 <div class="alert">{{ db_error }}</div>
             {% else %}

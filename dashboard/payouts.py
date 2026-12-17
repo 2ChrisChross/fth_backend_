@@ -9,7 +9,8 @@ from django.views.decorators.cache import never_cache
 from payments.models import Payment, Payout
 from payments.payouts import retry_payout
 
-from .permissions import dashboard_navigation, dashboard_permission_required
+from .frame import staff_frame
+from .permissions import dashboard_permission_required
 
 PERMISSION = "payments.manage_payouts"
 Status = Payout.Status
@@ -42,7 +43,7 @@ def payouts(request):
             "flagged_payments": Payment.objects.filter(needs_attention=True)
             .select_related("payer")
             .order_by("-payment_id"),
-            "sections": dashboard_navigation(request.user),
+            "frame": staff_frame(request.user, "payouts"),
             "section": "payouts",
         },
     )
