@@ -1,6 +1,6 @@
 {% extends "dashboard/base.html" %}
 {% load static %}
-{% block title %}{{ section_title }} | FTH Dashboard{% endblock %}
+{% block title %}{{ section_title }} | Staff{% endblock %}
 {% block extra_head %}
     <style>
         .btn {
@@ -166,7 +166,7 @@
     </style>
 {% endblock %}
 {% block page_title %}{% if local_simulator_enabled %}<a href="{% url 'local_simulator' section=section %}" style="color: inherit; text-decoration: none;" title="Open app simulator">{{ section_title }}</a>{% else %}{{ section_title }}{% endif %}{% endblock %}
-{% block content %}
+{% block page %}
 
             {% if db_error %}
                 <div class="search-form" style="background: #fff5f5; border: 1px solid #f4c7c7; color: #7a1f1f;">

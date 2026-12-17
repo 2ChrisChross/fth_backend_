@@ -8,7 +8,8 @@ from django.views.decorators.cache import never_cache
 from shared.models import PayoutNumberChange
 from shared.payout_numbers import ReviewError, review_payout_number_change
 
-from .permissions import dashboard_navigation, dashboard_permission_required
+from .frame import staff_frame
+from .permissions import dashboard_permission_required
 
 PERMISSION = "api.review_payout_number_changes"
 
@@ -44,7 +45,7 @@ def payout_numbers(request):
             "recent": changes.exclude(
                 status=PayoutNumberChange.Status.PENDING
             ).order_by("-requested_at")[:50],
-            "sections": dashboard_navigation(request.user),
+            "frame": staff_frame(request.user, "payout_numbers"),
             "section": "payout_numbers",
         },
     )

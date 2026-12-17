@@ -1,5 +1,5 @@
 {% extends "dashboard/base.html" %}
-{% block title %}{{ kind_label }} Application | FTH Dashboard{% endblock %}
+{% block title %}{{ kind_label }} Application | Staff{% endblock %}
 {% block extra_head %}
 <style>
     section { margin: 22px 0; }
@@ -10,7 +10,7 @@
 {% endblock %}
 {% block page_title %}{{ kind_label }} Application{% endblock %}
 {% block header_actions %}<a class="button" href="{% url 'dashboard_verification_requests' %}?type={{ kind|urlencode }}">Back to requests</a>{% endblock %}
-{% block content %}
+{% block page %}
     <section>
         <h2>Account</h2>
         <table><tbody>

@@ -17,7 +17,8 @@ from businesses.models import RateCardBand
 from businesses.order_core import money
 from shared.audit import log_staff_audit_change
 
-from .permissions import dashboard_navigation, dashboard_permission_required
+from .frame import staff_frame
+from .permissions import dashboard_permission_required
 
 FIELDS = ("max_weight_kg", "base_fee", "per_km_rate")
 PERMISSION = "businesses.manage_rate_card"
@@ -69,7 +70,7 @@ def rate_card(request):
         "dashboard/rate_card.html",
         {
             "bands": RateCardBand.objects.order_by("max_weight_kg"),
-            "sections": dashboard_navigation(request.user),
+            "frame": staff_frame(request.user, "rate_card"),
             "section": "rate_card",
         },
     )

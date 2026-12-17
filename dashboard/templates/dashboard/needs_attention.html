@@ -1,0 +1,30 @@
+{% extends "dashboard/base.html" %}
+{% load look %}
+{% block title %}Needs attention | Staff{% endblock %}
+{% block page_title %}Needs attention{% endblock %}
+{% block page %}
+<p class="fth-lead staff-lead">{% if waiting %}What waits for Staff now. Open a queue to work through it.{% else %}Nothing needs you right now.{% endif %}</p>
+{% if queues %}
+<ul class="staff-queues" role="list">
+    {% for queue in queues %}
+    <li>
+        <a class="staff-queue{% if queue.count %} is-waiting{% endif %}" href="{{ queue.url }}" data-queue="{{ queue.key }}">
+            <span class="staff-queue-icon">{% icon queue.icon %}</span>
+            <span class="staff-queue-text">
+                <span class="staff-queue-label">{{ queue.label }}</span>
+                <span class="staff-queue-hint">{{ queue.hint }}</span>
+            </span>
+            <strong class="staff-queue-count">{{ queue.count }}</strong>
+            {% icon "chevron-right" %}
+        </a>
+    </li>
+    {% endfor %}
+</ul>
+{% else %}
+<div class="fth-empty">
+    {% icon "inbox" %}
+    <h2>No queues for you</h2>
+    <p>Your Staff role doesn't include any of the work queues. Use the menu to open your pages.</p>
+</div>
+{% endif %}
+{% endblock %}

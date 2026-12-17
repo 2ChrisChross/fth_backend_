@@ -10,7 +10,8 @@ from farmers import r2
 from shared.audit import log_staff_audit_change
 from shared.models import MessageImage, MessageReport
 
-from .permissions import dashboard_navigation, dashboard_permission_required
+from .frame import staff_frame
+from .permissions import dashboard_permission_required
 
 logger = logging.getLogger(__name__)
 
@@ -28,7 +29,7 @@ def reports(request):
         {
             "reports": page,
             "page": page,
-            "sections": dashboard_navigation(request.user),
+            "frame": staff_frame(request.user, "message_reports"),
             "section": "reports",
         },
     )
@@ -62,7 +63,7 @@ def detail(request, report_id):
             "report": report,
             "messages": page,
             "page": page,
-            "sections": dashboard_navigation(request.user),
+            "frame": staff_frame(request.user, "message_reports"),
             "section": "reports",
         },
     )

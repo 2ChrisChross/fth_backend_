@@ -19,9 +19,7 @@ from .account_views import (
 class AccountCodeDashboardTests(SimpleTestCase):
     def setUp(self):
         self.factory = RequestFactory()
-        self.nav = patch(
-            "dashboard.account_views.dashboard_navigation", return_value=[]
-        )
+        self.nav = patch("dashboard.account_views.staff_frame", return_value=None)
         self.nav.start()
         self.addCleanup(self.nav.stop)
         ready = patch("dashboard.account_views._table_ready", return_value=True)

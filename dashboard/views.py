@@ -32,8 +32,8 @@ from shared.registration import resolve_enum_order_id
 from .farmer_views import dashboard_user_delete
 from .filters import DashboardFilterForm
 from .forms import DashboardAuthenticationForm
+from .frame import staff_frame
 from .permissions import (
-    dashboard_navigation,
     dashboard_permission_required,
     has_dashboard_permission,
 )
@@ -57,6 +57,7 @@ PROFILE_PHOTO_TITLE = f": {r2.PROFILE_PHOTO}"
 class DashboardLoginView(LoginView):
     template_name = "dashboard/login.html"
     authentication_form = DashboardAuthenticationForm
+    next_page = "dashboard_home"
 
 
 @require_POST
@@ -79,7 +80,7 @@ def farmer_code_requests(request):
                 "statuses": FarmerCodeRequest.Status.choices,
                 "selected_status": "all",
                 "section": "code_requests",
-                "sections": dashboard_navigation(request.user),
+                "frame": staff_frame(request.user, "code_requests"),
                 "can_review": has_dashboard_permission(
                     request.user, "farmers.review_farmer_code_requests"
                 ),
@@ -104,7 +105,7 @@ def farmer_code_requests(request):
                 "selected_status": "all",
                 "farmer_id": request.GET.get("farmer_id", ""),
                 "section": "code_requests",
-                "sections": dashboard_navigation(request.user),
+                "frame": staff_frame(request.user, "code_requests"),
                 "error": "Select a valid status filter.",
                 "can_review": has_dashboard_permission(
                     request.user, "farmers.review_farmer_code_requests"
@@ -199,7 +200,7 @@ def farmer_code_requests(request):
             "farmer_id": farmer_id,
             "issued_code": issued_code,
             "section": "code_requests",
-            "sections": dashboard_navigation(request.user),
+            "frame": staff_frame(request.user, "code_requests"),
             "can_review": has_dashboard_permission(
                 request.user, "farmers.review_farmer_code_requests"
             ),
@@ -284,7 +285,7 @@ def farmer_code_request_detail(request, request_id):
         {
             "code_request": code_request,
             "section": "code_requests",
-            "sections": dashboard_navigation(request.user),
+            "frame": staff_frame(request.user, "code_requests"),
             "farmer": code_request.user,
             "phone": phone,
             "profile_photo": profile_photo,
@@ -362,7 +363,7 @@ def dashboard_reports(request):
             "dashboard/reports.html",
             {
                 "section": "reports",
-                "sections": dashboard_navigation(request.user),
+                "frame": staff_frame(request.user, "reports"),
                 "summary": {},
                 "recent_logs": [],
                 "db_error": (
@@ -423,7 +424,7 @@ def dashboard_reports(request):
         "dashboard/reports.html",
         {
             "section": "reports",
-            "sections": dashboard_navigation(request.user),
+            "frame": staff_frame(request.user, "reports"),
             "summary": summary,
             "recent_logs": recent_logs,
         },
@@ -504,7 +505,7 @@ def dashboard_users(request, section_override=None):
         "section": section,
         "section_title": section_title,
         "dashboard_url": _dashboard_url(section),
-        "sections": dashboard_navigation(request.user),
+        "frame": staff_frame(request.user, section),
         "local_simulator_enabled": (
             section in ("farmers", "businesses", "movers")
             and simulator_allowed(request)
