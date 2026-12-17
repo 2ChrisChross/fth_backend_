@@ -1,6 +1,6 @@
 /* The Farmer portal on the shared look (UI refresh tickets 09 and 10): Home,
    Farms, Profile and the page's message banner. Built on the tokens in
-   shared/look.css; the old farmer_portal.css is no longer loaded. */
+   shared/look.css. */
 
 /* Typed text is never under 16px, so phones don't zoom into a field
    (the old Farms forms set `font: inherit` on 12px labels). */
@@ -32,7 +32,12 @@
 .farmer-home-main { display: grid; min-width: 0; }
 .farmer-home-title { font-weight: 700; }
 .farmer-home-sub { color: var(--fth-muted); font-size: var(--fth-text-small); }
-.farmer-home-side { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--fth-space-2); }
+/* A row lays out like the shared Orders list's rows: the crop and number on
+   the left; the badge above the amount on the right, never wrapped under. */
+.farmer-home-row { display: grid; grid-template-columns: minmax(45%, 1fr) auto; }
+.farmer-home-side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.farmer-home-title { text-wrap: balance; }
+.farmer-home-side .fth-badge { white-space: normal; text-align: right; }
 .farmer-home-amount { font-weight: 700; white-space: nowrap; }
 .farmer-home-payout .farmer-home-sub { flex-basis: 100%; }
 .farmer-home-money { display: grid; grid-template-columns: 1fr 1fr; gap: var(--fth-space-3); margin: 0 0 var(--fth-space-4); }

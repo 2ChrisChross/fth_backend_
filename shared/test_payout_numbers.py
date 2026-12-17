@@ -129,7 +129,7 @@ class PayoutNumberTests(TestCase):
         self.put("09171234567")
         self.put("09181234567")
         change = PayoutNumberChange.objects.get(user=self.farmer, status="pending")
-        self.assertContains(self.dashboard.get(URL), "+639181234567")
+        self.assertContains(self.dashboard.get(URL), "0918 123 4567")
         self.dashboard.post(URL, {"change_id": change.pk, "action": "approve"})
         self.assertEqual(
             PayoutAccount.objects.get(user=self.farmer).gcash_number, "+639181234567"

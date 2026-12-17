@@ -60,7 +60,6 @@ body.fth { margin: 0; background: var(--fth-page); color: var(--fth-ink); font-f
 
 /* ---- Icons ({% icon "name" %} or fthLook.icon("name")) ---- */
 svg.fth-icon { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vertical-align: middle; }
-svg.fth-icon.is-large { width: 24px; height: 24px; }
 
 /* ---- Page head: a title and at most one short line ---- */
 .fth-page-head { margin: 0 0 var(--fth-space-4); }
@@ -155,6 +154,7 @@ svg.fth-icon.is-large { width: 24px; height: 24px; }
 .fth-nav-group:first-child { margin-top: 0; }
 
 .fth-topbar { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: var(--fth-space-3); min-height: 56px; padding: var(--fth-space-2) var(--fth-space-4); border-bottom: 1px solid var(--fth-line); background: var(--fth-surface); }
+.fth-topbar .fth-brand { min-height: var(--fth-tap); }
 .fth-topbar .fth-brand-mark { width: 34px; height: 34px; border-radius: 10px; }
 .fth-topbar-actions { display: flex; align-items: center; gap: var(--fth-space-2); }
 

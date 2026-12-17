@@ -12,7 +12,7 @@ from unittest import skipUnless
 from django.contrib.auth import get_user_model
 from django.test import Client, TestCase
 
-from businesses.models import RateCardBand
+from businesses.models import BulkBuyer, RateCardBand
 from businesses.test_cancellation import PAGE, MoneyTestBase
 from payments.models import Payment, Payout
 from shared.models import AccountCodeRequest, PayoutNumberChange, PhoneNumber, User
@@ -64,8 +64,8 @@ def named(user, first, last, phone):
 
 @skipUnless(RUN_DATABASE_TESTS, "Requires a preinitialized PostgreSQL test database")
 class StaffPageTestBase(MoneyTestBase):
-    """A Buyer and a Farmer with names and phone numbers; the Buyer's Account
-    page is its Code Request."""
+    """A Buyer and a Farmer with names and phone numbers, each linked to their
+    own Account page."""
 
     def setUp(self):
         super().setUp()
@@ -74,9 +74,9 @@ class StaffPageTestBase(MoneyTestBase):
         self.buyer_request = AccountCodeRequest.objects.create(
             user=self.buyer, kind="businesses", status="completed"
         )
-        self.buyer_page = (
-            f"/dashboard/account-code-requests/businesses/{self.buyer_request.pk}/"
-        )
+        business = BulkBuyer.objects.get(user=self.buyer)
+        self.buyer_page = f"/dashboard/businesses/{business.pk}/"
+        self.mover_page = f"/dashboard/movers/{self.haul.pk}/"
         self.farmer_page = f"/dashboard/farmers/{self.farmer.pk}/"
 
     def reported_problem(self):
@@ -102,22 +102,22 @@ class OrdersPageTests(StaffPageTestBase):
                 self.assertContains(page, f'<a href="{self.buyer_page}">Ana Reyes</a>')
                 self.assertContains(page, f'<a href="{self.farmer_page}">Ben Cruz</a>')
                 self.assertNotContains(page, ">v3_buyer<")
+                self.assertNotContains(page, "/dashboard/account-code-requests/")
         self.assertContains(self.page.get(PAGE), f'href="{detail(order_id)}"')
         # The Order's page gives their phone numbers to call.
         page = self.page.get(detail(order_id))
-        self.assertContains(page, 'href="tel:+639170000001"')
+        self.assertContains(page, '<a href="tel:+639170000001">0917 000 0001</a>')
+        self.assertNotContains(page, ">+639170000001<")
         self.assertContains(page, self.haul.mover_name)
 
-    def test_an_account_without_a_code_request_links_to_its_list(self):
+    def test_buyers_and_movers_link_to_their_account_pages(self):
         AccountCodeRequest.objects.filter(user=self.buyer).delete()
         named(self.haul.user, "Juan", "Bautista", "+639170000003")
         order_id = self.chosen_order()
         page = self.page.get(detail(order_id))
+        self.assertContains(page, f'<a href="{self.buyer_page}">Ana Reyes</a>')
         self.assertContains(
-            page, '<a href="/dashboard/businesses/?q=Reyes">Ana Reyes</a>'
-        )
-        self.assertContains(
-            page, f'<a href="/dashboard/movers/?q=Bautista">{self.haul.mover_name}</a>'
+            page, f'<a href="{self.mover_page}">{self.haul.mover_name}</a>'
         )
 
     def test_orders_has_no_form_where_staff_type_an_order_number(self):
@@ -159,11 +159,13 @@ class PayoutNumbersPageTests(StaffPageTestBase):
         page = self.page.get(self.URL).content.decode()
         self.assertIn(f'<a href="{self.farmer_page}">Ben Cruz</a>', page)
         self.assertIn('href="tel:+639170000002"', page)
+        self.assertNotIn(">+639170000002<", page)
+        self.assertIn("0917 555 0000", page)  # where Payouts go now
         at = page.index(">Approve</button>")
         tag = page[page.rindex("<button", 0, at) : at]
         self.assertIn('data-confirm="Approve the new Payout number for Ben Cruz?"', tag)
-        self.assertIn("+639170000002", tag)  # the phone to call
-        self.assertIn("+639181234567", tag)  # where Payouts go next
+        self.assertIn("0917 000 0002", tag)  # the phone to call
+        self.assertIn("0918 123 4567", tag)  # where Payouts go next
         # Rejecting needs a reason, asked for in its own form.
         reject = page[page.rindex("<form", 0, page.index(">Reject</button>")) :]
         self.assertIn('name="reason"', reject[: reject.index("</form>")])
@@ -251,7 +253,7 @@ class PayoutsPageTests(StaffPageTestBase):
         self.assertContains(page, f'<a href="{self.farmer_page}">Ben Cruz</a>')
         self.assertContains(page, "₱16,000.00")
         fields, button = Forms(page).with_button(f"Retry Payout #{payout.pk}")
-        self.assertIn("+639170000002", button["data-confirm-message"])
+        self.assertIn("0917 000 0002", button["data-confirm-message"])
         self.assertIn("₱16,000.00", button["data-confirm-message"])
         self.page.post(self.URL, fields)
         self.assertNotEqual(Payout.objects.get(pk=payout.pk).status, "failed")

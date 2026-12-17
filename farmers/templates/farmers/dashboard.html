@@ -1,6 +1,6 @@
 {% extends "shared/frame.html" %}{% load static look %}
 {% block title %}Farmer{% endblock %}
-{# The Farmer portal on the shared frame (UI refresh tickets 09 and 10). Every panel is on the shared look; the old farmer_portal.css and buyer.css are no longer loaded here, and ticket 17 deletes them. account.css styles the Add farm map pin, as at registration. #}
+{# The Farmer portal on the shared frame (UI refresh tickets 09 and 10). Every panel is on the shared look. account.css styles the Add farm map pin, as at registration. #}
 {% block head %}<link rel="stylesheet" href="{% static 'shared/account.css' %}"><link rel="stylesheet" href="{% static 'shared/notifications.css' %}"><link rel="stylesheet" href="{% static 'shared/orders_list.css' %}"><link rel="stylesheet" href="{% static 'farmers/farmer_look.css' %}"><link rel="stylesheet" href="{% url 'farmer_web_map_asset' asset='maplibre-gl.css' %}">{% endblock %}
 {% block body_class %} farmer-dashboard{% endblock %}
 {% block body_attrs %} data-login-url="{% url 'farmer_web_login' %}"{% endblock %}

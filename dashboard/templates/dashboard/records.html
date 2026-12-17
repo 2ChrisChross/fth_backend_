@@ -1,5 +1,5 @@
 {% extends "dashboard/base.html" %}
-{% load static look staff_dates %}
+{% load static look staff_dates staff_look %}
 {% comment %}
 The Farmers, Buyers and Movers lists and the Audit log (ticket 15). The
 toolbar is dashboard/_list_toolbar.html; rows come from
@@ -64,7 +64,7 @@ dashboard/services.py build_dashboard_rows.
         <tr>
         {% if section == 'farmers' %}
             <td data-column="name" data-label=""><a class="staff-name" href="{% url 'farmers:detail' row.id %}">{{ row.name }}</a></td>
-            <td data-column="phone">{% if row.phone and row.phone != '-' %}<a href="tel:{{ row.phone }}">{{ row.phone }}</a>{% else %}<span class="staff-muted">Not given</span>{% endif %}</td>
+            <td data-column="phone">{% if row.phone and row.phone != '-' %}<a href="tel:{{ row.phone }}">{{ row.phone|phone }}</a>{% else %}<span class="staff-muted">Not given</span>{% endif %}</td>
             <td data-column="location">{% if row.location and row.location != '-' %}{{ row.location }}{% else %}<span class="staff-muted">No Farm yet</span>{% endif %}</td>
             <td data-column="account"><span class="fth-badge {{ row.status_tone }}">{{ row.status_label }}</span></td>
             <td data-column="created">{% if row.created_at %}{{ row.created_at|day }}{% else %}<span class="staff-muted">Not recorded</span>{% endif %}</td>

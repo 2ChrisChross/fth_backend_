@@ -96,7 +96,8 @@
 .buyer-signout-phone { width: 100%; }
 @media (min-width: 900px) { .buyer-signout-phone { display: none; } }
 .buyer-bell { position: relative; width: var(--fth-tap); padding: 0; color: var(--fth-ink); }
-.buyer-bell .fth-count { position: absolute; top: 2px; right: 0; }
+/* The count sits on the bell's top-right corner, as on the bottom tabs. */
+.buyer-bell .fth-count { position: absolute; top: 4px; left: calc(50% + 4px); }
 
 /* ---- Forms and dialogs ---- */
 .buyer-form { display: grid; gap: var(--fth-space-4); }

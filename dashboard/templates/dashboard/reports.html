@@ -33,6 +33,6 @@
     {% endfor %}
     </tbody>
 </table>
-{% if can_view_audit_logs %}<p><a href="{% url 'dashboard_audit_logs' %}">Open the whole audit log</a></p>{% endif %}
+{% if can_view_audit_logs %}<p><a class="staff-link" href="{% url 'dashboard_audit_logs' %}">Open the whole audit log</a></p>{% endif %}
 {% endif %}
 {% endblock %}

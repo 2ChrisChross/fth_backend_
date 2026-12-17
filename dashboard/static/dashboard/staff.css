@@ -20,6 +20,9 @@
 .fth-staff .fth-main .staff-page-head + h2, .fth-staff .fth-main .staff-messages + h2 { margin-top: var(--fth-space-4); }
 .fth-staff .fth-main p { max-width: 75ch; }
 .fth-staff .fth-main a { color: var(--fth-accent); }
+/* A link in a table cell or a fact, or on a line of its own, is a 44px
+   target; the padding is taken back by the margin, so rows keep their height. */
+.fth-staff .fth-main :is(td, th, dd) a:not([class*="fth-"], [class*="staff-"]), .fth-staff .fth-main a.staff-name, .fth-staff .fth-main a.staff-link { display: inline-block; padding-block: 12px; margin-block: -12px; }
 .fth-staff .fth-main a.fth-btn.is-primary { color: #fff; }
 .fth-staff .fth-main code { padding: 1px 4px; border-radius: 4px; background: var(--fth-grey-soft); font-size: 14px; }
 .fth-staff .staff-who { display: flex; align-items: center; gap: var(--fth-space-2); margin: 0; padding: 0 var(--fth-space-3); color: var(--fth-muted); font-size: var(--fth-text-small); }
@@ -90,9 +93,8 @@
 .fth-staff .fth-main button[type="submit"]:not([class*="fth-"], [class*="btn"], [class*="chip"], [class*="dialog"]) { border-color: var(--fth-accent); background: var(--fth-accent); color: #fff; }
 .fth-staff .fth-main button[type="submit"]:not([class*="fth-"], [class*="btn"], [class*="chip"], [class*="dialog"]):hover { background: var(--fth-accent-hover); }
 /* Destructive: red, whatever the page's own button styles. */
-.fth-staff .fth-main .btn-danger, .fth-staff .fth-main .dialog-delete, .fth-staff .fth-main button.is-danger { border: 1px solid var(--fth-red-line) !important; background: var(--fth-surface) !important; color: var(--fth-red) !important; }
-.fth-staff .fth-main .btn-danger:hover, .fth-staff .fth-main button.is-danger:hover { background: var(--fth-red-soft) !important; }
-.fth-staff .fth-main .dialog-delete { border-color: var(--fth-red) !important; background: var(--fth-red) !important; color: #fff !important; }
+.fth-staff .fth-main button.is-danger { border: 1px solid var(--fth-red-line) !important; background: var(--fth-surface) !important; color: var(--fth-red) !important; }
+.fth-staff .fth-main button.is-danger:hover { background: var(--fth-red-soft) !important; }
 .fth-staff .fth-main .btn { min-height: var(--fth-tap); font-size: 15px; }
 
 /* ---- Dialogs a page draws itself ---- */

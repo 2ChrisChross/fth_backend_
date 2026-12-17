@@ -280,7 +280,7 @@ class DashboardFilterTests(TestCase):
         PhoneNumber.objects.create(user=self.farmer, mobile_number="09123456789")
         farmer = self.client.get(reverse("farmers:dashboard"))
         self.assertContains(
-            farmer, 'data-column="phone"><a href="tel:09123456789">09123456789</a>'
+            farmer, 'data-column="phone"><a href="tel:09123456789">0912 345 6789</a>'
         )
         self.assertContains(farmer, 'data-column="farm_size" hidden>2 ha')
         self.assertContains(farmer, 'data-column="location">San Juan, Arayat, Pampanga')

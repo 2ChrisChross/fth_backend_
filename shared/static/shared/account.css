@@ -135,8 +135,6 @@
 .fth-reg-result.is-error { padding: var(--fth-space-3); border: 1px solid var(--fth-red-line); border-radius: var(--fth-radius); background: var(--fth-red-soft); color: var(--fth-red); }
 .fth-reg-result.is-ok { padding: var(--fth-space-3); border-radius: var(--fth-radius); background: var(--fth-green-soft); color: var(--fth-green); }
 .fth-reg-result.is-busy { color: var(--fth-muted); }
-.fth-reg-foot { margin: var(--fth-space-4) 0 0; color: var(--fth-muted); text-align: center; }
-.fth-reg-foot a { color: var(--fth-accent); font-weight: 600; }
 
 @media (min-width: 900px) {
     .fth-reg-layout { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: var(--fth-space-6); padding-top: var(--fth-space-6); }

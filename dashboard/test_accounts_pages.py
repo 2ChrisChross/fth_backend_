@@ -255,6 +255,15 @@ class MoversListTests(StaffPageTestCase):
             self.assertIn(value, words)
         self.assertIn("Vehicle condition", words)
 
+    def test_phone_numbers_read_as_people_say_them_and_still_call(self):
+        page = self.client.get(f"/dashboard/movers/{self.mover.pk}/")
+        self.assertContains(page, '<a href="tel:+639170000101">0917 000 0101</a>')
+        self.assertContains(page, '<a href="tel:+639170000102">0917 000 0102</a>')
+        self.assertNotIn("+639170000101", text(page))
+        listed = text(self.client.get("/dashboard/movers/"))
+        self.assertNotIn("+639170000101", listed)
+        self.assertNotIn("+639175556667", listed)
+
     def test_staff_change_a_vehicle_condition_on_the_movers_page(self):
         from movers.models import Vehicle
 

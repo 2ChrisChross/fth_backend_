@@ -3,7 +3,7 @@
 On a phone the four daily tabs are Open, Mine, Trips and Messages; Home,
 Vehicles, Drivers, Notifications and Profile sit under "More" (the brand in
 the top bar also opens Home). The old Deliveries tab is drawn for every
-Mover but hidden by movers.css until the page finds old v1/v2 deliveries
+Mover but hidden by mover_look.css until the page finds old v1/v2 deliveries
 (dashboard.js sets data-legacy="shown" on <body>).
 """
 

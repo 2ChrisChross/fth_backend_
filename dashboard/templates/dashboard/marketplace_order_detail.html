@@ -79,8 +79,8 @@
 <h2>Details</h2>
 <table class="staff-facts">
     <tbody>
-        <tr><th>Buyer</th><td>{% person people terms.order.buyer %}{% if business %} · {{ business.business_name }}{% endif %}{% with found=people|lookup:terms.order.buyer_id %}{% if found.phone %} · <a href="tel:{{ found.phone }}">{{ found.phone }}</a>{% endif %}{% endwith %}</td></tr>
-        <tr><th>Farmer</th><td>{% person people terms.farmer %}{% with found=people|lookup:terms.farmer_id %}{% if found.phone %} · <a href="tel:{{ found.phone }}">{{ found.phone }}</a>{% endif %}{% endwith %}</td></tr>
+        <tr><th>Buyer</th><td>{% person people terms.order.buyer %}{% if business %} · {{ business.business_name }}{% endif %}{% with found=people|lookup:terms.order.buyer_id %}{% if found.phone %} · <a href="tel:{{ found.phone }}">{{ found.phone|phone }}</a>{% endif %}{% endwith %}</td></tr>
+        <tr><th>Farmer</th><td>{% person people terms.farmer %}{% with found=people|lookup:terms.farmer_id %}{% if found.phone %} · <a href="tel:{{ found.phone }}">{{ found.phone|phone }}</a>{% endif %}{% endwith %}</td></tr>
         <tr><th>Carried by</th><td>{% if mover %}{% person people mover.user label=mover.mover_name %} (Mover){% elif terms.fulfilment == "farmer_delivers" %}The Farmer delivers{% elif terms.fulfilment == "buyer_pickup" %}Buyer Pickup: the Buyer collects it{% else %}A Mover, not chosen yet{% endif %}</td></tr>
         <tr><th>Produce</th><td>{{ terms.quantity_kg|kg }} of {{ crop }}{% if terms.is_preorder %} (Preorder){% endif %} · Listing "{{ terms.listing.listing_title }}"</td></tr>
         <tr><th>Agreed Price</th><td>{{ terms.agreed_price_per_kg|peso }}/kg (listed at {{ terms.listing.listing_price_per_kg|peso }})</td></tr>

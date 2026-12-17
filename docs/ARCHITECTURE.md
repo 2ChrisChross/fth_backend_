@@ -1244,8 +1244,8 @@ migrations keep the words `claim` and `unclaimed`.
   (`GET open-deliveries/`; not on chosen Deliveries). `with_buyer_record`
   annotates an `OrderTerms` queryset with both counts as subqueries, so a
   list costs no extra query per row. Nothing else about the Buyer is shown.
-  The Farmer portal's Order card (`ordersV3.card`) and the Mover portal's
-  Open Deliveries show it as "Buyer's record: 3 Completed Orders · 2 Strikes"
+  The Farmer's Orders (look D) and the Mover portal's Open Deliveries show
+  it as "Buyer's record: 3 Completed Orders · 2 Strikes"
   (`ordersV3.buyerRecord`).
 - **Unchosen Deliveries:** an Open Delivery counts as open from its
   acceptance or its last release (`with_open_since`). After **48 hours** it is listed on
@@ -1473,6 +1473,13 @@ Staff navy.
     headings, pagination and page-drawn dialogs.
   - A submit button is filled in the accent. Add `class="is-danger"` for a
     destructive one (red outline); `fth-` components work as everywhere.
+  - A link in a table cell or a fact (`td`, `th`, `dd`), a `.staff-name`
+    and a `.staff-link` (a link on a line of its own) are 44 px targets:
+    vertical padding taken back by a negative margin, so rows keep their
+    height (ticket 17).
+  - Fields side by side go in `div.staff-fields`: their label words, inputs
+    and hints line up across the row (CSS subgrid), whatever a field's label
+    or hint holds.
   - Below 720 px every table shows each row as a card.
     [dashboard/static/dashboard/staff.js](../dashboard/static/dashboard/staff.js)
     sets each cell's `data-label` to its column heading (a page may set its
@@ -1499,16 +1506,21 @@ share these pieces:
   empty table.
 - **People** ([dashboard/people.py](../dashboard/people.py)):
   `people(request.user, accounts)` gives `{user_id: Person(name, username,
-  url, phone)}` in three queries. Templates draw one with
+  url, phone)}` in five queries. Templates draw one with
   `{% load staff_look %}{% person people user %}` (`label=` to show a
   Mover's name for its Mover Manager's link). The link is the Account's
-  page: `farmers:detail` for a Farmer, otherwise the Account's latest Code
-  Request, or, with none, the Buyers or Movers list searched for their last
-  name; none when the viewer's permissions don't open it.
+  page: `farmers:detail` for a Farmer, `businesses:detail` for a Buyer's
+  Business and `movers:detail` for a Mover Manager's Mover (ticket 17).
+  Without one (no Business or Mover, or a Staff member who may open only
+  Code Requests) it is the latest Code Request, or failing that the Buyers
+  or Movers list searched for their last name; none when the viewer's
+  permissions don't open it.
 - **Formats** ([dashboard/templatetags/staff_look.py](../dashboard/templatetags/staff_look.py)):
-  `|peso` ("₱16,000.00"), `|kg` ("20 kg"), `|when` (a `<time>` reading
-  "Dec 18, 2026, 8:43 PM" in Philippine time, or "Dec 18, 2026" for a
-  date). `when.js` rewrites each with `fthFormat` ("Today, 8:43 PM"), so the
+  `|peso` ("₱16,000.00"), `|kg` ("20 kg"), `|phone` ("0917 123 4567" from
+  "+639171234567", as `fthFormat.phone`; every Staff page shows phone and
+  Payout numbers through it and keeps the stored form in `tel:` links),
+  `|when` (a `<time>` reading "Dec 18, 2026, 8:43 PM" in Philippine time,
+  or "Dec 18, 2026" for a date). `when.js` rewrites each with `fthFormat` ("Today, 8:43 PM"), so the
   relative words still come from the one format helper.
 - **Actions** sit on the Order's page, each in a card that says what it does
   before its button. The destructive ones (Close as Unpaid, Record Mover
@@ -1678,9 +1690,8 @@ actions an Order allows (`buyerActions`, `farmerActions`, `moverActions`;
 tested in `shared/test_orders_v3.js`). They only decide which buttons to show;
 the API checks every action again. Screens read them through the Order
 view-model, `ordersV3.view()` (see "Orders in look D" below). The Buyer and
-Farmer pages draw Orders in look D; since ticket 09 no page draws the older
-Order card (`ordersV3.card`, styled by `orders_v3.css`), so ticket 17 can
-remove it. `orders_v3.js` formats
+Farmer pages draw Orders in look D; ticket 17 removed the older Order card
+(`ordersV3.card`) and its `orders_v3.css`. `orders_v3.js` formats
 dates and money with the shared format helper, so a page that loads it loads
 `format.js` first (the frame does).
 
@@ -2105,7 +2116,13 @@ through `loadPage({elements: {selector: {dataset: …}}})`), element attributes,
   it no longer loads the old stylesheets.
 - The sign-in and registration pages of all three portals use the
   shared look ("Sign-in and registration" below).
-- Ticket 17 deletes the old stylesheets once every portal has moved.
+- Ticket 17 deleted the old stylesheets (`farmer_portal.css`, `buyer.css`,
+  `movers.css`, `orders_v3.css`): every page is on the shared look, each
+  portal's own styles in `buyer_look.css`, `farmer_look.css`,
+  `mover_look.css` and the Staff stylesheets. `shared/test_old_styles.py`
+  checks they stay gone and that every page links only stylesheets that
+  exist. The icon folder holds only icons some page draws, since the frame
+  inlines all of them into every page.
 
 ### The Farmer portal (UI refresh ticket 09)
 
@@ -2146,8 +2163,7 @@ dialogs, in `shared/fake_page.js`), `test_farmer_order_view.js`,
 ### The Farms page (UI refresh ticket 10)
 
 The Farms panel of the Farmer dashboard, on the shared look. The dashboard
-no longer loads `farmer_portal.css` or `buyer.css` (ticket 17 deletes
-them); it loads `shared/account.css` for the Add farm map pin, which is the
+loads `shared/account.css` for the Add farm map pin, which is the
 registration's (`shared/registration/_address.html`).
 
 | File | What it does |

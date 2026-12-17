@@ -23,19 +23,19 @@
             <p class="staff-ref">Asked {{ change.requested_at|when }}</p>
         </div>
         <dl class="staff-change-numbers">
-            <div><dt>Call first</dt><dd>{% if change.person.phone %}<a class="staff-call" href="tel:{{ change.person.phone }}">{% icon "phone" %}{{ change.person.phone }}</a>{% else %}No phone number on the Account{% endif %}</dd></div>
-            <div><dt>Payouts go to now</dt><dd>{{ change.old_number|default:"No number yet" }}</dd></div>
-            <div><dt>New Payout number</dt><dd><strong>{{ change.new_number }}</strong></dd></div>
+            <div><dt>Call first</dt><dd>{% if change.person.phone %}<a class="staff-call" href="tel:{{ change.person.phone }}">{% icon "phone" %}{{ change.person.phone|phone }}</a>{% else %}No phone number on the Account{% endif %}</dd></div>
+            <div><dt>Payouts go to now</dt><dd>{{ change.old_number|phone|default:"No number yet" }}</dd></div>
+            <div><dt>New Payout number</dt><dd><strong>{{ change.new_number|phone }}</strong></dd></div>
         </dl>
         <div class="staff-change-actions">
             <form method="post" class="staff-action-form">{% csrf_token %}<input type="hidden" name="change_id" value="{{ change.pk }}"><input type="hidden" name="action" value="approve">
-                <button type="submit" class="fth-btn is-primary" data-confirm="Approve the new Payout number for {{ change.person.name }}?" data-confirm-message="Did you call {{ change.person.phone|default:'the Account holder' }} and check that they asked for it? From now on their Payouts go to {{ change.new_number }}." data-confirm-tone="primary" data-confirm-label="Approve">Approve</button>
+                <button type="submit" class="fth-btn is-primary" data-confirm="Approve the new Payout number for {{ change.person.name }}?" data-confirm-message="Did you call {{ change.person.phone|phone|default:'the Account holder' }} and check that they asked for it? From now on their Payouts go to {{ change.new_number|phone }}." data-confirm-tone="primary" data-confirm-label="Approve">Approve</button>
             </form>
             <details class="staff-more staff-reject">
                 <summary>Reject</summary>
                 <form method="post" class="staff-action-form">{% csrf_token %}<input type="hidden" name="change_id" value="{{ change.pk }}"><input type="hidden" name="action" value="reject">
                     <label class="fth-field">Reason, shown to {{ change.person.name }}<textarea name="reason" maxlength="500" rows="2" required></textarea></label>
-                    <div class="fth-actions"><button type="submit" class="fth-btn is-danger" data-confirm="Reject the new Payout number for {{ change.person.name }}?" data-confirm-message="Their Payouts keep going to {{ change.old_number|default:'no number' }}.">Reject</button></div>
+                    <div class="fth-actions"><button type="submit" class="fth-btn is-danger" data-confirm="Reject the new Payout number for {{ change.person.name }}?" data-confirm-message="Their Payouts keep going to {{ change.old_number|phone|default:'no number' }}.">Reject</button></div>
                 </form>
             </details>
         </div>
@@ -54,8 +54,8 @@
     {% for change in recent %}
         <tr>
             <td>{% person people change.user %}</td>
-            <td>{{ change.old_number|default:"-" }}</td>
-            <td>{{ change.new_number }}</td>
+            <td>{{ change.old_number|phone|default:"-" }}</td>
+            <td>{{ change.new_number|phone }}</td>
             <td><span class="fth-badge tone-{% if change.status == 'approved' %}done{% elif change.status == 'rejected' %}danger{% else %}ended{% endif %}">{{ change.get_status_display }}</span>{% if change.reviewed_at %} {{ change.reviewed_at|when }}{% endif %}{% if change.reviewed_by %} by {{ change.reviewed_by.username }}{% endif %}</td>
             <td>{{ change.review_reason|default:"-" }}</td>
         </tr>

@@ -29,7 +29,12 @@
 .fth-staff .fth-main .staff-action-form { margin: 0; }
 .fth-staff .fth-main .staff-action-form .fth-actions { margin-top: var(--fth-space-3); }
 .fth-staff .fth-main .staff-action-note { margin: 0 0 var(--fth-space-3); color: var(--fth-muted); }
-.fth-staff .fth-main .staff-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--fth-space-3); margin: 0 0 var(--fth-space-3); }
+.fth-staff .fth-main .staff-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); align-items: start; gap: var(--fth-space-3); margin: 0 0 var(--fth-space-3); }
+/* Fields in a row line up: label words, then inputs, then hints, each on one
+   line across the row, whatever a field's label or hint holds. */
+@supports (grid-template-rows: subgrid) {
+    .fth-staff .fth-main .staff-fields > .fth-field { grid-row: span 3; grid-template-rows: subgrid; row-gap: var(--fth-space-1); align-items: start; }
+}
 .fth-staff .fth-main .staff-check { display: flex; align-items: center; min-height: var(--fth-tap); margin: 0; }
 .fth-staff .fth-main .staff-danger-zone { margin: var(--fth-space-5) 0; padding-top: var(--fth-space-2); border-top: 2px solid var(--fth-red-line); }
 .fth-staff .fth-main .staff-danger-zone > h2 { margin-top: var(--fth-space-3); color: var(--fth-red); }

@@ -1,7 +1,7 @@
 (() => {
     "use strict";
-    // v3 Order screens shared by the Buyer and Farmer portals: labels, which
-    // actions an Order allows right now, the status steps, the Order card and
+    // v3 Order rules shared by the Buyer, Farmer and Mover portals: labels, which
+    // actions an Order allows right now, the status steps, the Order view-model and
     // the arrival-photo upload. The server checks every action again; these
     // rules only decide which buttons to show.
     const STATUS = {
@@ -385,69 +385,6 @@
         };
     }
 
-    function node(tag, text, className) {
-        const element = document.createElement(tag);
-        if (text !== undefined && text !== null) element.textContent = text;
-        if (className) element.className = className;
-        return element;
-    }
-
-    // actions: [{label, run, kind: "primary" | "danger" | undefined}]; run may
-    // be async; onError receives anything it throws.
-    function card(order, {role, actions = [], onError = () => {}} = {}) {
-        const article = node("article", undefined, "panel order-card");
-        const head = node("div", undefined, "order-head");
-        head.append(
-            node("h2", `Order #${order.order_id} · ${order.crop_name || order.listing_title || "Crop"}`),
-            node("span", STATUS[order.status] || order.status, `order-pill is-${ENDED.includes(order.status) ? "ended" : order.status}`),
-        );
-        article.append(head);
-        const list = node("ol", undefined, "order-steps");
-        steps(order).forEach((step) => list.append(node("li", step.label, `is-${step.state}`)));
-        article.append(list);
-        const facts = node("dl", undefined, "order-facts");
-        const fact = (label, value) => { if (value) facts.append(node("dt", label), node("dd", value)); };
-        fact("Quantity", `${kg(order.quantity_kg)}${order.is_preorder ? " (Preorder)" : ""}`);
-        fact("Agreed price", `${peso(order.agreed_price_per_kg)}/kg${Number(order.agreed_price_per_kg) !== Number(order.listing_price_per_kg) ? ` (listed at ${peso(order.listing_price_per_kg)})` : ""}`);
-        fact("Produce", peso(order.produce_total));
-        if (order.fulfilment !== "buyer_pickup") fact("Delivery Fee", `${peso(order.delivery_fee)}${order.distance_km !== null && order.distance_km !== undefined ? ` · ${order.distance_km} km` : ""}`);
-        fact("Total", peso(order.total));
-        fact("How", FULFILMENT[order.fulfilment] || order.fulfilment);
-        if (order.mover) fact("Mover", order.mover.name);
-        fact("Pickup Date", format().date(order.pickup_date));
-        fact("Buyer's record", buyerRecord(order.buyer_record));
-        article.append(facts);
-        if (order.route_attribution) article.append(node("p", `Road distance ${order.route_attribution}`, "muted order-attribution"));
-        const next = nextStep(order, role);
-        if (next) article.append(node("p", next, `order-next${ACTIVE.includes(order.status) ? " is-active" : ""}`));
-        if (order.problem_reported_at) article.append(node("p", problemText(order), "order-problem"));
-        if (order.problem_settled_at) article.append(node("p", settledText(order), "order-problem"));
-        if (actions.length) {
-            const row = node("div", undefined, "buyer-actions");
-            actions.forEach((action) => {
-                const button = node("button", action.label, action.kind === "primary" ? "primary small" : `secondary small${action.kind === "danger" ? " danger" : ""}`);
-                button.type = "button";
-                button.addEventListener("click", async () => {
-                    button.disabled = true;
-                    try { await action.run(); } catch (error) { onError(error); } finally { button.disabled = false; }
-                });
-                row.append(button);
-            });
-            article.append(row);
-        }
-        if (order.history && order.history.length) {
-            const details = node("details", undefined, "order-history");
-            details.append(node("summary", "History"));
-            const items = node("ul");
-            order.history.forEach((item) => {
-                items.append(node("li", `${when(item.at)} · ${STATUS[item.status] || item.status} · ${BY[item.by] || item.by || ""}${item.note ? ` · ${item.note}` : ""}`));
-            });
-            details.append(items);
-            article.append(details);
-        }
-        return article;
-    }
-
     function pickImage() {
         return new Promise((resolve) => {
             const input = document.createElement("input");
@@ -485,5 +422,5 @@
         return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
     }
 
-    window.ordersV3 = {STATUS, PROBLEM, problemText, settledText, FULFILMENT, ENDED, ACTIVE, peso, kg, when, roadDistance, buyerRecord, buyerActions, withdrawGivesStrike, collectBy, farmerActions, moverActions, steps, nextStep, view, card, pickImage, uploadArrivalPhoto, idempotencyKey};
+    window.ordersV3 = {STATUS, PROBLEM, problemText, settledText, FULFILMENT, ENDED, ACTIVE, peso, kg, when, roadDistance, buyerRecord, buyerActions, withdrawGivesStrike, collectBy, farmerActions, moverActions, steps, nextStep, view, pickImage, uploadArrivalPhoto, idempotencyKey};
 })();

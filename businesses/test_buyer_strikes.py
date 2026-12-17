@@ -13,7 +13,7 @@ from django.contrib.auth import get_user_model
 from django.test import Client
 from django.utils import timezone
 
-from businesses.models import BuyerStrike, OrderTerms
+from businesses.models import BulkBuyer, BuyerStrike, OrderTerms
 from businesses.strikes import strike_buyer
 from movers.models import Delivery
 from movers.test_trips_v3 import TripsV3TestBase
@@ -102,9 +102,11 @@ class WithdrawalStrikeTests(TripsV3TestBase):
         overview = page.get(PAGE)
 
         self.assertContains(overview, "Buyer Strikes")
+        business = BulkBuyer.objects.get(user=self.buyer)
         self.assertContains(
             overview,
-            "<tr><td>v3_buyer</td><td>V3 Buyer</td><td>2</td>",
+            f'<tr><td><a href="/dashboard/businesses/{business.pk}/">v3_buyer</a>'
+            "</td><td>V3 Buyer</td><td>2</td>",
             html=False,
         )
         # Nothing keeps this Buyer from proposing.
