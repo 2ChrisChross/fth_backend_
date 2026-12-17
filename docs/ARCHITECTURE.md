@@ -1527,12 +1527,17 @@ goes back to the foundation owner.
    [businesses/frame.py](../businesses/frame.py):
    ```python
    from shared.look import Frame, MenuItem
-   MOVER_FRAME = Frame("mover", "Mover", [
-       MenuItem("open", "Open", "inbox"),
-       MenuItem("messages", "Messages", "message-circle", badge="data-unread"),
-       MenuItem("vehicles", "Vehicles", "car", phone_tab=False),
-       ...
-   ])
+
+   MOVER_FRAME = Frame(
+       "mover",
+       "Mover",
+       [
+           MenuItem("open", "Open", "inbox"),
+           MenuItem("messages", "Messages", "message-circle", badge="data-unread"),
+           MenuItem("vehicles", "Vehicles", "car", phone_tab=False),
+           ...,
+       ],
+   )
    ```
    - `MenuItem(key, label, icon, href="", badge="", phone_tab=True)`.
    - `key` names the view. `href` defaults to `#<key>` for hash portals;
