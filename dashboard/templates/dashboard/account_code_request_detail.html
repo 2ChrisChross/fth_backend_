@@ -33,6 +33,7 @@
     <div><dt>Registration number</dt><dd>{{ organization.registration_number|default:"Not given" }}</dd></div>
     {% endif %}
 </dl>
+{% if organization.pk %}<p><a href="{% if kind == 'businesses' %}{% url 'businesses:detail' organization.pk %}{% else %}{% url 'movers:detail' organization.pk %}{% endif %}">Open the {% if kind == 'businesses' %}Buyer{% else %}Mover{% endif %} page</a></p>{% endif %}
 {% else %}<p class="staff-muted">No {% if kind == 'businesses' %}Business{% else %}Mover{% endif %} on record.</p>{% endif %}
 
 {% if kind == 'movers' %}
