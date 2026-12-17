@@ -45,6 +45,7 @@ who should do that work:
 | Payout Numbers | `api.review_payout_number_changes` | Staff who approve GCash number changes |
 | Payouts | `payments.manage_payouts` | Staff who watch and retry Payouts |
 | Marketplace Orders | `businesses.manage_orders` | Staff who settle problems, cancel Orders, sort out flagged Payments and record no-shows |
+| Lift the block on a Buyer (on an Unpaid Order's page) | `businesses.lift_unpaid_block`, as well as `businesses.manage_orders` | Staff trusted to let a Buyer who never paid propose again |
 
 Per the configured policy, an `is_staff` user with no groups also has full
 dashboard access, including these four pages; assign a role group to restrict
@@ -98,8 +99,11 @@ status. Clear resets the page's filters.
   say what caused it (`caused_by`: `staff`, `buyer` or `system`):
   `ORDER_CANCELLED_BY_STAFF`, `ORDER_CLOSED_UNPAID_BY_STAFF`,
   `ORDER_WITHDRAWN_BY_BUYER`, `ORDER_CANCELLED_BY_BUYER` (no Mover chose the
-  Delivery) and `ORDER_LAPSED` (a Buyer Pickup not collected). A switch to
-  Buyer Pickup is `ORDER_SWITCHED_TO_BUYER_PICKUP`.
+  Delivery), `ORDER_CANCELLED_UNANSWERED` (no Mover chose it and the Buyer
+  didn't answer within 2 days) and `ORDER_LAPSED` (a Buyer Pickup not
+  collected). A switch to Buyer Pickup is `ORDER_SWITCHED_TO_BUYER_PICKUP`,
+  and lifting an Unpaid Order's block on its Buyer is
+  `BUYER_UNPAID_BLOCK_LIFTED_BY_STAFF`.
 - Date bounds are inclusive and use the dashboard's configured time zone.
   Farmer and vehicle creation dates come from their earliest creation audit
   event; bulk buyers use their creation timestamp or, if absent, that audit
@@ -206,16 +210,20 @@ Order page shows its terms, every status change and who made it, the Mover
 that chose it (and any that gave it back), Strikes, Payments, Payouts and the
 arrival photo. It offers only the actions open for the Order right now:
 **Settle** (problem reported), **Close as Unpaid** (Payment overdue),
-**Record Mover no-show** (Accepted with a Mover holding it), **Cancel order**
-(before Completed) and **Mark sorted out** on a flagged Payment. They work as
+**Lift the block** (Unpaid, if you have the permission), **Record Mover
+no-show** (Accepted with a Mover holding it), **Cancel order** (before
+Completed) and **Mark sorted out** on a flagged Payment. They work as
 described below and bring you back to the Order.
 
 ### Reported problems
 
 After an Order arrives (or a Buyer Pickup is collected), the Buyer is asked
 to pay; paying confirms they received it and completes the Order. Instead of
-paying, they can report short, damaged or wrong produce within their 24
-hours to pay, which stops the clock. Nothing completes by itself. Orders with
+paying, they can report a Problem (short, damaged or wrong produce) any time
+until they pay, even after their 24 hours have run out (a late-payment
+Strike already given stays), which stops the clock. If a Payment they
+started earlier clears while the Problem waits for you, it completes
+nothing and is listed under Payments for Staff to sort out. Nothing completes by itself. Orders with
 a reported problem wait here, with the Buyer, the Farmer, whoever carried the
 Order, times, what kind of problem, the Buyer's note and a link to the
 arrival photo. Talk with the parties, then either:
@@ -224,7 +232,8 @@ arrival photo. Talk with the parties, then either:
   nothing) and how much of the shortfall the Farmer's Payout bears; the
   Delivery Fee Payout of whoever carried the Order bears the rest (at most the
   Delivery Fee). Put short or wrong produce on the Farmer, damage in transit
-  on the Delivery Fee, or split it. Amounts that don't add up are refused.
+  on the Delivery Fee, or share it between them. Amounts that don't add up
+  are refused.
   The Buyer is told the new amount and has a fresh 24 hours to pay it (the
   reminder, overdue Strike and Close as Unpaid then work as for any Order);
   the Farmer and whoever carried it are told their Payouts. When the Buyer
@@ -253,6 +262,12 @@ started in the last hour is still pending; wait for it to clear or fail. The
 Buyer's Strike stays: use it, with their other Strikes, to decide whether to
 suspend the Account.
 
+The Buyer stays unable to propose new Orders. If you decide to let them
+(say they paid you another way), open the Order and use **Lift the block**
+with a reason. It needs the `businesses.lift_unpaid_block` permission, is
+audited as `BUYER_UNPAID_BLOCK_LIFTED_BY_STAFF` with your reason, and leaves
+the Order Unpaid.
+
 ### Cancel an Order
 
 Staff can cancel any Order before it is Completed (Proposed, Accepted,
@@ -264,9 +279,10 @@ should count against them, then confirm.
 Cancelling **moves no money**. Buyers pay on receipt and paying completes the
 Order, so nothing has been paid: nothing is refunded, nothing is taken from
 the Farmer's future Payouts, and whoever already carried the Order is paid
-nothing. While the Buyer's Payment is in progress at the gateway the Order
-can't be cancelled; wait until it fails (if it clears, the Order is
-Completed).
+nothing. While a Payment the Buyer started in the last hour is pending at
+the gateway the Order can't be cancelled; wait until it fails or is an hour
+old (if it clears, the Order is Completed). The same rule holds for Close as
+Unpaid and for the Buyer reporting a Problem.
 
 Stock held for the Order goes back to the Crop if it was cancelled before
 pickup, a Mover's Delivery is released and taken off its Trip, the Buyer,
@@ -277,9 +293,10 @@ Farmer and any Mover are notified, and the cancellation is audited as
 
 v3 makes no refunds and records nothing a Farmer owes (ADR 0005). A Payment
 that clears when its Order can no longer be paid (it was withdrawn, cancelled,
-lapsed or closed as Unpaid meanwhile), or one found cleared when Staff cancel an Order, is
-listed here. Nothing else happens: the Order stays closed and no Payout goes
-out. Talk with the Buyer and sort it out by hand (for example a refund from the
+lapsed or closed as Unpaid meanwhile), that clears while a reported Problem
+waits for Staff or for an amount Staff have since settled away from, or one
+found cleared when Staff cancel an Order, is listed here, with why. Nothing
+else happens: the Order stays as it was and no Payout goes out. Talk with the Buyer and sort it out by hand (for example a refund from the
 Xendit dashboard), then enter **What was done** and press **Mark sorted out**.
 It leaves the list and is audited as `PAYMENT_SORTED_BY_STAFF` with your note.
 
@@ -290,11 +307,14 @@ or from the last time a Mover released one). `process_order_deadlines` also
 emails the addresses in `STAFF_ALERT_EMAILS` once per Delivery (again only
 if it is released and unchosen for another 48 hours). Try to find a Mover.
 If it is still unchosen on its Pickup Date, the Buyer is asked to cancel it
-or to collect it themselves with no Delivery Fee; nothing has been paid, so
-neither moves money, and no Staff action is needed. Cancelling this way is
-free: the Buyer gets no Strike, because no Mover came. A Buyer Pickup
-(including one switched this way) that the Buyer hasn't collected within 3
-days after its Pickup Date lapses automatically: its stock goes back to the
+or to collect it themselves with no Delivery Fee, and Movers no longer see
+it; nothing has been paid, so neither moves money, and no Staff action is
+needed. Cancelling this way is free: the Buyer gets no Strike, because no
+Mover came. If the Buyer doesn't answer within 2 days, the Order is
+cancelled for them the same way, free (audited
+`ORDER_CANCELLED_UNANSWERED`). A Buyer Pickup that the Buyer hasn't
+collected within 3 days after its Pickup Date (or, if they switched to it
+later, after the day of the switch) lapses automatically: its stock goes back to the
 Crop and the Buyer gets an "uncollected Buyer Pickup" Strike, listed under
 Buyer Strikes.
 
