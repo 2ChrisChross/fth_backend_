@@ -7,6 +7,19 @@ Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`
 unless an entry names another. Mover apps use `/api/movers/` (see
 "The Mover API is `/api/movers/`" below).
 
+## Buyer standing and Farm area (2026-12-18, UI refresh ticket 08)
+
+Two additive, read-only changes under `/api/businesses/`:
+
+- `GET strikes/` (new) gives the signed-in Buyer their own Strikes, newest
+  first, and `unpaid_blocks`: the Orders closed as Unpaid that still keep
+  them from proposing.
+- Each `v3/listings/` item adds `farm_area`: the barangay, town and province
+  where the produce is collected, or `null`.
+
+**App change:** optional; show the Buyer's Strikes and any Unpaid block on
+their profile, and the Farm's town on each Listing.
+
 ## Conversations show their latest message (2026-12-18, UI refresh ticket 07)
 
 Every conversation object, for every role (`/api/farmers/`, `/api/businesses/`

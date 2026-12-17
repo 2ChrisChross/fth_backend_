@@ -1115,6 +1115,20 @@ The signed-in buyer's profile.
 ```
 `phone_number` is the account's first phone row, or null. `organization` is the first non-deleted `BULK_BUYERS` row, or null.
 
+#### GET /api/businesses/strikes/
+The Buyer's own standing (UI refresh ticket 08): their Strikes, newest first, and the Orders closed as Unpaid that still keep them from proposing new Orders. Read-only; who recorded a Strike is not shown. Code: `businesses/standing.py`. The Mover's counterpart is [`GET /api/movers/strikes/`](#strikes).
+- **Auth:** Buyer JWT (Bearer)
+- **Response:** 200
+```json
+{"count": 1,
+ "strikes": [{"strike_id": 4, "order_id": 140, "reason": "late_payment",
+              "reason_label": "Did not pay within 24 hours of the Payment request",
+              "note": "", "created_at": "…"}],
+ "unpaid_blocks": [{"order_id": 140, "crop_name": "Tomato"}]}
+```
+`reason` is `late_withdrawal`, `late_payment`, `staff_cancellation` or `uncollected_pickup`. `unpaid_blocks` lists each Order closed as Unpaid whose block Staff have not lifted; while it is not empty, `POST v3/orders/` answers 409.
+- **Errors:** 401.
+
 #### PATCH /api/businesses/me/
 Partly update the profile and/or change the password.
 - **Auth:** Buyer JWT (Bearer)
@@ -1488,6 +1502,7 @@ Listings a Buyer can order from in v3, ordered by `listing_id`. Includes Preorde
 | `expected_quantity_kg` | calendar's expected harvest, or `null` |
 | `preorder_available_kg` | Preorder kg still available (80% of the expected quantity minus accepted Preorders); `null` when not a Preorder Listing |
 | `harvesting_start`, `harvesting_end` | the harvesting window (`YYYY-MM-DD` or `null`) |
+| `farm_area` | where the produce is collected, without the street: `{"barangay", "municipality_city", "province"}` of the Listing calendar's pickup address, else the Farm's address; `null` when neither has one (added 2026-12-18, UI refresh ticket 08) |
 
 - **Errors:** 400 bad pagination. 401.
 

@@ -122,7 +122,13 @@ def orderable_listings():
                 calendar__harvesting_end__isnull=False,
             )
         )
-        .select_related("crop", "crop__crop_type", "crop__farm__user", "calendar")
+        .select_related(
+            "crop",
+            "crop__crop_type",
+            "crop__farm__user",
+            "crop__farm__address",
+            "calendar__pickup_address",
+        )
         .prefetch_related("crop__stage_photos")
     )
 

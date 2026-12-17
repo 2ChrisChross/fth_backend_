@@ -16,12 +16,21 @@
     const unchosenDialog = document.getElementById("unchosen-dialog");
     const unchosenForm = document.getElementById("unchosen-form");
     const profileForm = document.getElementById("profile-form");
-    const VIEWS = ["marketplace", "orders", "messages", "notifications", "profile"];
-    let profile, listings = [], currentListing, currentOrder, quoteTimer, quoteSeq = 0, keepBanner = false, shownView = null;
+    const VIEWS = ["home", "marketplace", "orders", "messages", "notifications", "profile"];
+    let profile, standing = null, listings = [], currentListing, currentOrder, quoteTimer, quoteSeq = 0, keepBanner = false, shownView = null;
     const node = (tag, text, cls) => { const element = document.createElement(tag); if (text !== undefined) element.textContent = text; if (cls) element.className = cls; return element; };
-    const button = (label, action) => { const element = node("button", label, "secondary small"); element.type = "button"; element.addEventListener("click", () => Promise.resolve().then(action).catch(showError)); return element; };
-    function showError(error) { banner.classList.remove("is-info"); banner.textContent = error.message || "Could not reach the server."; banner.hidden = false; }
-    function showInfo(message) { banner.classList.add("is-info"); banner.textContent = message; banner.hidden = false; }
+    const button = (label, action, kind = "") => { const element = node("button", label, `fth-btn${kind ? ` ${kind}` : ""}`); element.type = "button"; element.addEventListener("click", () => Promise.resolve().then(action).catch(showError)); return element; };
+    // One closable line at the top of the page for results and errors.
+    function say(message, info) {
+        banner.className = `buyer-banner ${info ? "is-info" : "is-error"}`;
+        const close = node("button", undefined, "fth-btn is-quiet buyer-banner-close"); close.type = "button";
+        close.setAttribute("aria-label", "Close"); close.append(window.fthLook.icon("x"));
+        close.addEventListener("click", () => { banner.hidden = true; });
+        banner.replaceChildren(window.fthLook.icon(info ? "circle-check" : "circle-alert"), node("p", message), close);
+        banner.hidden = false;
+    }
+    function showError(error) { say(error.message || "Could not reach the server.", false); }
+    function showInfo(message) { say(message, true); }
     async function api(url, options = {}) {
         const response = await portal.api(url, options);
         if (!response.ok) throw new Error(portal.flatten(response.data) || `Request failed (${response.status}).`);
@@ -32,7 +41,7 @@
     // with that Order open (notifications link there).
     function route() {
         const [view, id] = location.hash.slice(1).split("/");
-        const known = VIEWS.includes(view) ? view : "marketplace";
+        const known = VIEWS.includes(view) ? view : "home";
         return {view: known, orderId: known === "orders" && /^\d+$/.test(id || "") ? Number(id) : null};
     }
     function showView() {
@@ -40,6 +49,7 @@
         shownView = view;
         document.querySelectorAll("[data-panel]").forEach((panel) => { panel.hidden = panel.dataset.panel !== view; });
         window.fthLook.select(view);
+        if (view === "home") loadHome().catch(showError);
         if (view === "orders") loadOrders().then(() => orderList.select(orderId)).catch(showError);
         if (view === "marketplace") loadListings().catch(showError);
         if (view === "messages") window.messaging.refresh();
@@ -51,44 +61,145 @@
         keepBanner = true; location.hash = view;
     }
 
-    // Marketplace
+    // Home: what needs the Buyer now. "To pay" holds the Orders with a Pay
+    // button; "Waiting on you" the other Orders whose next move is the
+    // Buyer's: a choice to make, or a Buyer Pickup to collect.
+    const PAY = (view) => view.actions.some((action) => action.key === "pay");
+    const COLLECT = (order) => order.status === "accepted" && order.fulfilment === "buyer_pickup";
+    function homeRow(order, view) {
+        const item = node("li");
+        const row = node("a", undefined, "fth-orders-row buyer-home-row");
+        row.href = `#orders/${order.order_id}`;
+        const main = node("span", undefined, "fth-orders-row-main");
+        main.append(node("span", view.title, "fth-orders-crop"), node("span", [`#${view.id}`, view.farm].filter(Boolean).join(" · "), "fth-orders-sub"));
+        const side = node("span", undefined, "fth-orders-row-side");
+        // On Home every row is the Buyer's move, so a Buyer Pickup to collect
+        // takes the accent rather than "waiting" amber.
+        const tone = view.tone === "wait" ? "you" : view.tone;
+        side.append(node("span", view.headline, `fth-badge tone-${tone}`));
+        if (view.total) side.append(node("span", view.total, "fth-orders-amount"));
+        row.append(main, side);
+        item.append(row);
+        return item;
+    }
+    function fillGroup(key, rows) {
+        document.getElementById(`home-${key}-section`).hidden = !rows.length;
+        document.getElementById(`home-${key}-count`).textContent = rows.length ? String(rows.length) : "";
+        document.getElementById(`home-${key}`).replaceChildren(...rows.map(([order, view]) => homeRow(order, view)));
+    }
+    function renderHome(items) {
+        const views = items.map((order) => [order, orders.view(order, "buyer")]).sort((a, b) => a[1].rank - b[1].rank);
+        const pay = views.filter(([, view]) => PAY(view));
+        const you = views.filter(([order, view]) => !PAY(view) && (view.bucket === "you" || COLLECT(order)));
+        fillGroup("pay", pay);
+        fillGroup("you", you);
+        document.getElementById("home-clear").hidden = Boolean(pay.length || you.length);
+        const others = views.filter(([order, view]) => view.bucket === "waiting" && !COLLECT(order)).length;
+        const more = document.getElementById("home-more");
+        more.hidden = !others;
+        if (others) {
+            const link = node("a", "See all orders"); link.href = "#orders";
+            more.replaceChildren(`${others} other Order${others === 1 ? " is" : "s are"} in progress. `, link);
+        }
+    }
+    async function loadHome() { renderHome(await api(`${V3}/orders/`)); }
+
+    // Marketplace: each card leads with the crop and its price per kg, then
+    // the Farm and where it is. Search and the filters (crop, Farm, in stock
+    // or Preorder) narrow the cards without asking the server again.
+    const marketSearch = document.getElementById("market-search");
+    const marketFilters = ["market-crop", "market-farm", "market-kind"].map((id) => document.getElementById(id));
+    const [marketCrop, marketFarm, marketKind] = marketFilters;
+    const cropOf = (listing) => listing.crop_name || listing.title || "Crop";
+    const placeOf = (area) => (area ? [area.municipality_city, area.province].filter(Boolean).join(", ") : "");
     function stockLine(listing) {
         if (listing.is_preorder) {
-            const harvest = listing.harvesting_start && listing.harvesting_end ? ` · harvest ${listing.harvesting_start} to ${listing.harvesting_end}` : "";
-            return `Preorder: ${orders.kg(listing.preorder_available_kg)} available${harvest}`;
+            const date = window.fthFormat.date;
+            const harvest = listing.harvesting_start && listing.harvesting_end ? ` · harvest ${date(listing.harvesting_start)} – ${date(listing.harvesting_end)}` : "";
+            return `Up to ${orders.kg(listing.preorder_available_kg)}${harvest}`;
         }
         return `${orders.kg(listing.available_stock_kg)} available`;
     }
-    function renderListings() {
-        listingBox.replaceChildren();
-        if (!listings.length) listingBox.append(node("p", "No crops are available right now."));
-        listings.forEach((listing) => {
-            const card = node("article", undefined, "panel");
-            if (listing.image_url) { const image = document.createElement("img"); image.src = listing.image_url; image.alt = listing.crop_name || "Crop"; card.append(image); }
-            card.append(node("h2", listing.title || listing.crop_name || "Crop"));
-            const badges = node("div", undefined, "listing-badges");
-            if (listing.is_preorder) badges.append(node("span", "Preorder"));
-            if (listing.farmer_delivers) badges.append(node("span", "Farmer delivers"));
-            if (badges.childElementCount) card.append(badges);
-            card.append(node("p", `${listing.farm_name || "Farm"} · ${stockLine(listing)}`), node("p", `${orders.peso(listing.price_per_kg)} per kg`));
-            const actions = node("div", undefined, "buyer-actions");
-            actions.append(button(listing.is_preorder ? "Preorder" : "Order", () => openOrderDialog(listing)));
-            if (listing.farmer_id) actions.append(button("Message farmer", () => window.messaging.start(listing.farmer_id)));
-            card.append(actions);
-            if (listing.stage_photos && listing.stage_photos.length) {
-                const details = document.createElement("details"); details.append(node("summary", "Growing photos"));
-                listing.stage_photos.forEach((photo) => {
-                    if (!photo.photo_url) return;
-                    const caption = node("p", `${photo.stage_label} · ${photo.taken_on}${photo.caption ? ` · ${photo.caption}` : ""}`);
-                    const img = document.createElement("img"); img.src = photo.photo_url; img.alt = photo.caption || photo.stage_label;
-                    details.append(caption, img);
-                });
-                card.append(details);
-            }
-            listingBox.append(card);
-        });
+    function fillOptions(select, values, all) {
+        const current = select.value;
+        select.replaceChildren(...[["", all], ...values.map((value) => [value, value])].map(([value, label]) => { const option = node("option", label); option.value = value; return option; }));
+        select.value = values.includes(current) ? current : "";
     }
-    async function loadListings() { listings = await api(`${V3}/listings/`); renderListings(); }
+    const distinct = (values) => [...new Set(values.filter(Boolean))].sort((a, b) => a.localeCompare(b));
+    function shownListings() {
+        const query = marketSearch.value.trim().toLowerCase();
+        return listings.filter((listing) => (!marketCrop.value || cropOf(listing) === marketCrop.value)
+            && (!marketFarm.value || listing.farm_name === marketFarm.value)
+            && (!marketKind.value || (marketKind.value === "preorder") === Boolean(listing.is_preorder))
+            && (!query || [cropOf(listing), listing.title, listing.farm_name, placeOf(listing.farm_area)].join(" ").toLowerCase().includes(query)));
+    }
+    function photoBox(listing) {
+        const box = node("div", undefined, "buyer-card-photo");
+        const empty = () => { box.className = "buyer-card-photo is-empty"; box.replaceChildren(window.fthLook.icon("sprout")); };
+        if (!listing.image_url) { empty(); return box; }
+        const image = document.createElement("img");
+        image.src = listing.image_url; image.alt = ""; image.loading = "lazy";
+        image.addEventListener("error", empty);
+        box.append(image);
+        return box;
+    }
+    function listingCard(listing) {
+        const card = node("article", undefined, "buyer-card");
+        const body = node("div", undefined, "buyer-card-body");
+        const head = node("div", undefined, "buyer-card-head");
+        head.append(node("h2", cropOf(listing)));
+        if (listing.is_preorder) head.append(node("span", "Preorder", "fth-badge tone-wait"));
+        body.append(head);
+        if (listing.title && listing.title !== cropOf(listing)) body.append(node("p", listing.title, "buyer-card-title"));
+        const price = node("p", undefined, "buyer-card-price");
+        price.append(node("strong", orders.peso(listing.price_per_kg)), node("span", " per kg"));
+        body.append(price, node("p", [listing.farm_name || "Farm", placeOf(listing.farm_area)].filter(Boolean).join(" · "), "buyer-card-farm"), node("p", stockLine(listing), "buyer-card-stock"));
+        if (listing.farmer_delivers) body.append(node("p", "The Farmer delivers", "buyer-card-stock"));
+        const actions = node("div", undefined, "fth-actions buyer-card-actions");
+        actions.append(button(listing.is_preorder ? "Preorder" : "Order", () => openOrderDialog(listing), "is-primary"));
+        if (listing.farmer_id) actions.append(button("Message Farmer", () => window.messaging.start(listing.farmer_id)));
+        body.append(actions);
+        const photos = (listing.stage_photos || []).filter((photo) => photo.photo_url);
+        if (photos.length) {
+            const details = node("details", undefined, "buyer-card-growing");
+            details.append(node("summary", `Growing photos (${photos.length})`));
+            photos.forEach((photo) => {
+                const figure = node("figure");
+                const img = document.createElement("img"); img.src = photo.photo_url; img.alt = photo.caption || photo.stage_label; img.loading = "lazy";
+                figure.append(img, node("figcaption", [photo.stage_label, window.fthFormat.date(photo.taken_on), photo.caption].filter(Boolean).join(" · ")));
+                details.append(figure);
+            });
+            body.append(details);
+        }
+        card.append(photoBox(listing), body);
+        return card;
+    }
+    function renderListings() {
+        const shown = shownListings();
+        const filtered = Boolean(marketSearch.value.trim() || marketFilters.some((select) => select.value));
+        const noun = (count) => `Listing${count === 1 ? "" : "s"}`;
+        document.getElementById("market-count").textContent = filtered ? `${shown.length} of ${listings.length} ${noun(listings.length)}` : `${listings.length} ${noun(listings.length)}`;
+        if (!shown.length) {
+            const none = node("div", undefined, "fth-empty buyer-market-none");
+            if (!listings.length) {
+                none.append(window.fthLook.icon("store"), node("h2", "Nothing for sale right now"), node("p", "Farms list their produce here. Check again soon."));
+            } else {
+                const clear = button("Show all Listings", () => { marketSearch.value = ""; marketFilters.forEach((select) => { select.value = ""; }); renderListings(); }, "is-quiet");
+                none.append(window.fthLook.icon("search"), node("h2", "No Listings match"), node("p", "Try another search or filter."), clear);
+            }
+            listingBox.replaceChildren(none);
+            return;
+        }
+        listingBox.replaceChildren(...shown.map(listingCard));
+    }
+    async function loadListings() {
+        listings = await api(`${V3}/listings/`);
+        fillOptions(marketCrop, distinct(listings.map(cropOf)), "All crops");
+        fillOptions(marketFarm, distinct(listings.map((listing) => listing.farm_name)), "All Farms");
+        renderListings();
+    }
+    marketSearch.addEventListener("input", renderListings);
+    marketFilters.forEach((select) => select.addEventListener("change", renderListings));
 
     // Proposing an Order
     function openOrderDialog(listing) {
@@ -98,12 +209,14 @@
         orderForm.elements.agreed_price_per_kg.value = Number(listing.price_per_kg).toFixed(2);
         const max = listing.is_preorder ? listing.preorder_available_kg : listing.available_stock_kg;
         orderForm.elements.quantity_kg.max = max;
-        document.getElementById("order-description").textContent = `${listing.title || listing.crop_name || "Crop"} from ${listing.farm_name || "the Farm"} · listed at ${orders.peso(listing.price_per_kg)}/kg · up to ${orders.kg(max)}${listing.is_preorder ? " (Preorder)" : ""}`;
+        document.getElementById("order-title").textContent = `${listing.is_preorder ? "Preorder" : "Order"} ${cropOf(listing)}`;
+        document.getElementById("order-description").textContent = `From ${listing.farm_name || "the Farm"}, listed at ${orders.peso(listing.price_per_kg)} per kg.`;
+        document.getElementById("order-max").textContent = `Up to ${orders.kg(max)}`;
         document.getElementById("delivery-who").textContent = listing.farmer_delivers
-            ? "The Farmer carries it to your business, for a Delivery Fee by road distance."
-            : "A Mover carries it to your business, for a Delivery Fee by road distance.";
+            ? "The Farmer brings it to your Business, for a Delivery Fee by road distance."
+            : "A Mover brings it to your Business, for a Delivery Fee by road distance.";
         orderForm.querySelector("[data-result]").textContent = "";
-        quoteBox.className = "order-quote"; quoteBox.textContent = "Enter a quantity to see the price.";
+        quoteNote("Enter a quantity to see the price.");
         orderDialog.showModal();
     }
     function quoteParams() {
@@ -111,23 +224,34 @@
         if (!e.quantity_kg.value || Number(e.quantity_kg.value) <= 0) return null;
         return new URLSearchParams({quantity_kg: e.quantity_kg.value, agreed_price_per_kg: e.agreed_price_per_kg.value || "0", delivery_choice: e.delivery_choice.value});
     }
+    // The price as a short receipt: produce, any Delivery Fee, and the total
+    // with when it is paid. The road distance's map credit stays small.
+    function quoteNote(text, error = false) {
+        quoteBox.replaceChildren(node("p", text, error ? "buyer-receipt-note is-error" : "buyer-receipt-note"));
+    }
+    function receipt(quote) {
+        const pickupOnly = quote.fulfilment === "buyer_pickup";
+        const rows = [["Produce", `${orders.kg(quote.quantity_kg)} × ${orders.peso(quote.agreed_price_per_kg)}`, quote.produce_total]];
+        if (!pickupOnly) rows.push(["Delivery Fee", quote.distance_km === null || quote.distance_km === undefined ? "" : `${Number(quote.distance_km).toLocaleString("en-US", {maximumFractionDigits: 2})} km by road`, quote.delivery_fee]);
+        rows.push(["Total", pickupOnly ? "Pay once you collect it" : "Pay once it arrives", quote.total]);
+        const list = node("dl");
+        rows.forEach(([label, what, amount], index) => {
+            const row = node("div", undefined, index === rows.length - 1 ? "buyer-receipt-row is-total" : "buyer-receipt-row");
+            row.append(node("dt", label), node("dd", what, "buyer-receipt-what"), node("dd", orders.peso(amount), "buyer-receipt-amount"));
+            list.append(row);
+        });
+        quoteBox.replaceChildren(list);
+        if (!pickupOnly && quote.route_attribution) quoteBox.append(node("small", `Road distance ${quote.route_attribution}`, "buyer-receipt-credit"));
+    }
     async function refreshQuote() {
         const params = quoteParams();
-        if (!params || !currentListing) { quoteBox.className = "order-quote"; quoteBox.textContent = "Enter a quantity to see the price."; return; }
+        if (!params || !currentListing) { quoteNote("Enter a quantity to see the price."); return; }
         const seq = ++quoteSeq;
-        quoteBox.className = "order-quote"; quoteBox.textContent = "Working out the price…";
+        quoteNote("Working out the price…");
         const response = await portal.api(`${V3}/listings/${currentListing.listing_id}/quote/?${params}`);
         if (seq !== quoteSeq) return;
-        if (!response.ok) {
-            quoteBox.className = "order-quote is-error";
-            quoteBox.textContent = portal.flatten(response.data) || "The price could not be worked out.";
-            return;
-        }
-        const quote = response.data;
-        const lines = [`Produce: ${orders.kg(quote.quantity_kg)} × ${orders.peso(quote.agreed_price_per_kg)} = ${orders.peso(quote.produce_total)}`];
-        if (quote.fulfilment !== "buyer_pickup") lines.push(`Delivery Fee: ${orders.peso(quote.delivery_fee)} (${quote.distance_km} km by road, ${quote.route_attribution})`);
-        lines.push(`Total to pay ${quote.fulfilment === "buyer_pickup" ? "once you have collected it" : "once it has arrived"}: ${orders.peso(quote.total)}`);
-        quoteBox.replaceChildren(...lines.flatMap((line, index) => (index ? [document.createElement("br"), line] : [line])));
+        if (!response.ok) { quoteNote(portal.flatten(response.data) || "The price could not be worked out.", true); return; }
+        receipt(response.data);
     }
     orderForm.addEventListener("input", () => { clearTimeout(quoteTimer); quoteTimer = setTimeout(() => refreshQuote().catch(showError), 400); });
     function pendingKey() { return `fth_buyer_pending_proposal_${profile.user_id}`; }
@@ -179,6 +303,7 @@
     function orderActions(order) {
         const base = `${V3}/orders/${order.order_id}`;
         const reload = () => loadOrders();
+        const about = {order_id: order.order_id, crop_name: order.crop_name || order.listing_title || ""};
         return {
             pay: {label: order.payment && order.payment.status === "pending" ? "Continue to GCash" : `Pay ${orders.peso(order.total)} with GCash`, kind: "primary", run: async () => {
                 const payment = await post(`${base}/pay/`);
@@ -204,8 +329,10 @@
                 const photo = await api(`${base}/arrival-photo/`);
                 window.open(photo.url, "_blank", "noopener");
             }},
-            message_farmer: {label: "Message Farmer", run: () => window.messaging.start(order.farmer_id)},
-            message_mover: {label: "Message Mover", run: () => window.messaging.start(order.mover.user_id)},
+            // The conversation starts with "Order #12 (Tomato): ", so the
+            // Farmer or Mover sees which Order it is about.
+            message_farmer: {label: "Message Farmer", run: () => window.messaging.start(order.farmer_id, about)},
+            message_mover: {label: "Message Mover", run: () => window.messaging.start(order.mover.user_id, about)},
         };
     }
     const orderList = window.fthOrdersList.create(orderBox, {
@@ -259,8 +386,9 @@
                 if (!yes) return;
                 await post(`${API}/orders/${order.order_id}/cancel/`); await loadOrders();
             }));
-            if (order.farmer_id) actions.append(action("Message Farmer", "", () => window.messaging.start(order.farmer_id)));
-            if (order.delivery_manager_id) actions.append(action("Message Mover", "", () => window.messaging.start(order.delivery_manager_id)));
+            const about = {order_id: order.order_id, crop_name: order.crop_name || ""};
+            if (order.farmer_id) actions.append(action("Message Farmer", "", () => window.messaging.start(order.farmer_id, about)));
+            if (order.delivery_manager_id) actions.append(action("Message Mover", "", () => window.messaging.start(order.delivery_manager_id, about)));
             card.append(actions); earlierBox.append(card);
         });
     }
@@ -278,19 +406,56 @@
     // Profile
     function renderProfile() {
         const details = document.getElementById("profile-details"); details.replaceChildren();
-        [["Name", [profile.first_name, profile.middle_name, profile.last_name].filter(Boolean).join(" ")], ["Username", profile.username], ["Phone", profile.phone_number], ["Business", profile.organization?.business_name]].forEach(([label, value]) => { details.append(node("dt", label), node("dd", value || "Not set")); });
+        [["Name", [profile.first_name, profile.middle_name, profile.last_name].filter(Boolean).join(" ")], ["Username", profile.username], ["Phone", window.fthFormat.phone(profile.phone_number)], ["Business", profile.organization?.business_name]].forEach(([label, value]) => {
+            const row = node("div"); row.append(node("dt", label), node("dd", value || "Not set", value ? "" : "is-empty")); details.append(row);
+        });
     }
+    // The Buyer's standing: Strikes, and any Order closed as Unpaid that
+    // keeps them from proposing (shown on Profile, and on Home too).
+    function blockNotice(box, blocks) {
+        box.hidden = !blocks.length;
+        if (!blocks.length) { box.replaceChildren(); return; }
+        const text = node("div");
+        const which = blocks.map((block) => `Order #${block.order_id}${block.crop_name ? ` (${block.crop_name})` : ""}`).join(", ");
+        text.append(node("strong", "You can't propose new Orders"), node("p", `${which} ${blocks.length === 1 ? "was" : "were"} closed as Unpaid. Contact Farm to Home to lift the block.`));
+        box.replaceChildren(window.fthLook.icon("ban"), text);
+    }
+    function renderStanding() {
+        const strikes = standing ? standing.strikes : [];
+        const count = document.getElementById("strike-count");
+        count.textContent = strikes.length ? `${strikes.length} Strike${strikes.length === 1 ? "" : "s"}` : "No Strikes";
+        count.className = `fth-badge ${strikes.length ? "tone-danger" : "tone-done"}`;
+        const list = document.getElementById("strike-list");
+        list.replaceChildren(...strikes.map((strike) => {
+            const item = node("li");
+            item.append(node("strong", strike.reason_label));
+            const meta = node("span", undefined, "buyer-strike-meta");
+            meta.append(window.fthFormat.date(strike.created_at));
+            if (strike.order_id) {
+                const link = node("a", `Order #${strike.order_id}`); link.href = `#orders/${strike.order_id}`;
+                meta.append(" · ", link);
+            }
+            item.append(meta);
+            if (strike.note) item.append(node("span", strike.note, "buyer-strike-note"));
+            return item;
+        }));
+        list.hidden = !strikes.length;
+        const blocks = standing ? standing.unpaid_blocks : [];
+        ["profile-block", "home-block"].forEach((id) => blockNotice(document.getElementById(id), blocks));
+    }
+    async function loadStanding() { standing = await api(`${API}/strikes/`); renderStanding(); }
     document.getElementById("edit-profile").addEventListener("click", () => {
         ["username", "first_name", "middle_name", "last_name"].forEach((name) => { profileForm.elements[name].value = profile[name] || ""; });
-        profileForm.hidden = false; document.getElementById("profile-details").hidden = true;
+        profileForm.hidden = false; document.getElementById("profile-details").hidden = true; document.getElementById("edit-profile").hidden = true;
     });
-    document.getElementById("cancel-profile").addEventListener("click", () => { profileForm.hidden = true; document.getElementById("profile-details").hidden = false; });
+    function closeProfileForm() { profileForm.hidden = true; document.getElementById("profile-details").hidden = false; document.getElementById("edit-profile").hidden = false; }
+    document.getElementById("cancel-profile").addEventListener("click", closeProfileForm);
     profileForm.addEventListener("submit", async (event) => {
         event.preventDefault(); if (!profileForm.reportValidity()) return;
         const payload = Object.fromEntries(["username", "first_name", "middle_name", "last_name"].map((name) => [name, profileForm.elements[name].value.trim()]));
         try {
             profile = await api(`${API}/me/`, {method: "PATCH", body: JSON.stringify(payload)});
-            renderProfile(); profileForm.hidden = true; document.getElementById("profile-details").hidden = false;
+            renderProfile(); closeProfileForm();
         } catch (error) { profileForm.querySelector("[data-result]").textContent = error.message; }
     });
     ["signout", "signout-mobile"].forEach((id) => {
@@ -311,6 +476,7 @@
         if (!portal.hasSession()) { location.href = "/users/frontend_access/businesses/login/"; return; }
         profile = await api(`${API}/me/`);
         renderProfile(); paymentReturn(); showView();
+        await loadStanding();
     }
     init().catch(showError);
 })();

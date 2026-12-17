@@ -60,12 +60,21 @@ class BuyerFrameTests(SimpleTestCase):
 
     def test_every_buyer_menu_item_has_an_icon_from_the_sprite(self):
         html = self.page()
-        links = self.menu_links(html, "fth-nav-item")
+        sidebar = re.search(r'<aside class="fth-sidebar">.*?</aside>', html, re.S)[0]
+        links = self.menu_links(sidebar, "fth-nav-item")
         labels = [re.sub(r"<[^>]+>", "", link).strip() for link in links]
         self.assertEqual(
-            labels, ["Marketplace", "Orders", "Messages", "Notifications", "Profile"]
+            labels,
+            ["Home", "Marketplace", "Orders", "Messages", "Notifications", "Profile"],
         )
-        for link in links + self.menu_links(html, "fth-tab"):
+        # On a phone, Notifications and Profile sit under More.
+        tabs = self.menu_links(html, "fth-tab")
+        self.assertEqual(
+            [re.sub(r"<[^>]+>", "", link).strip() for link in tabs],
+            ["Home", "Marketplace", "Orders", "Messages"],
+        )
+        more = self.menu_links(html, "fth-nav-item")[len(links) :]
+        for link in links + tabs + more:
             icon = re.search(r'<use href="#fth-i-([a-z0-9-]+)"', link)
             self.assertIsNotNone(icon, link)
             self.assertIn(f'<symbol id="fth-i-{icon.group(1)}"', html)
