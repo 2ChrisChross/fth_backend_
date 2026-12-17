@@ -37,9 +37,7 @@ class ReportsCountsTests(TestCase):
             Vehicle.objects.create(plate_number=plate, current_health_status=condition)
         page = self.client.get(REPORTS)
         self.assertContains(page, "<strong>6</strong>", html=True)
-        self.assertContains(
-            page, "1 healthy · 3 pending · 1 maintenance · 1 disabled"
-        )
+        self.assertContains(page, "1 healthy · 3 pending · 1 maintenance · 1 disabled")
 
     def test_farmers_with_no_verification_flag_count_as_pending(self):
         User.objects.create(first_name="Blank", role=1, is_verified=None)
