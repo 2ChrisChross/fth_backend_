@@ -59,6 +59,22 @@ templates, shared/fake_page.js, .github/workflows/ci.yml, new tests
 `businesses/test_buyer_dashboard.js`, `movers/test_dashboard.js`,
 `dashboard/test_reports_and_messages.py`, `movers/test_web.py`.
 
+### 2026-12-17 — v3 Orders name their Farm (UI refresh ticket 04)
+**What:** Every v3 Order object (`terms_data` in `businesses/order_flow.py`),
+for the Buyer and the Farmer, adds `farm_name`: the name of the Farm the
+Order's Crop grows on, or `null` if it has none. The v3 Order lists load the
+Farm in the same query (`crop__farm` in `TERMS_RELATED`), so the field adds no
+query per Order.
+**Why:** The refreshed Buyer and Farmer Orders screens (look D) show which
+Farm each Order comes from on every row and in the detail.
+**Migrations:** none
+**API impact:** additive field on every v3 Order response, Buyer and Farmer;
+recorded in `farmers/MOBILE_API_CHANGELOG.md` and `API_GUIDE.md`. No mobile
+app action needed.
+**Config/ops:** none
+**Files:** businesses/order_flow.py, businesses/test_orders_v3.py,
+API_GUIDE.md, farmers/MOBILE_API_CHANGELOG.md
+
 ### 2026-12-17 — Propose works over plain HTTP; Vehicles without a model read well
 **What:**
 - The Buyer's **Propose order** button did nothing when the portal was
