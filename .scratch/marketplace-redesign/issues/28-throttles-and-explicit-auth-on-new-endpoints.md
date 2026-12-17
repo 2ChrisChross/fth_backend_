@@ -7,7 +7,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] The webhook has its own throttle scope, with a rate high enough for the gateway's retries; a wrong token is still rejected.
 - [x] `photo-slot/` and `arrived/` are throttled for Movers and Farmers.
@@ -22,3 +22,5 @@
   - Explicit classes: one subclass per role (`FarmerPayoutNumberView`/`MoverPayoutNumberView`, `FarmerPayoutsView`/`MoverPayoutsView`). The routes no longer pass `authentication_classes`. The shared bases set `authentication_classes = []`, so mounted bare they refuse everyone.
   - "Farmer profile view": `farmers.views.farmer_profile` already declared `FarmerJWTAuthentication` and `IsAuthenticated`. The view with this pattern was the shared `ProfileView` (Buyer and Mover `me/`), so I split that into `BuyerProfileView`/`MoverProfileView`.
   - Not done, same pattern, outside this ticket: `LogoutView` (Buyer/Mover `logout/`), and the conversation and notification views mounted by `conversation_patterns`/`notification_patterns`. These still take their authentication from the route.
+
+- 2026-12-17 (Claude): Resolved. Merged into `marketplace-v3` (tip `86a5c28`); 534 tests and 25 portal JS tests pass there.

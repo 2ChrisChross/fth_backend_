@@ -8,7 +8,7 @@ If the harvest is smaller than the accepted Preorders, the stock goes to zero, a
 
 **Blocked by:** None (can start immediately). This holds whether or not ticket 25 changes when Preorders are paid.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] Entering or editing stock on a Crop with accepted Preorders takes their quantity from it exactly once, even when stock is edited again or two edits happen at once.
 - [x] Ordinary Orders can only take the stock left after the Preorders.
@@ -19,3 +19,5 @@ If the harvest is smaller than the accepted Preorders, the stock goes to zero, a
 ## Comments
 
 - 2026-12-17 (Claude): Implemented on branch `ticket-26`. Kept the default rule: a short harvest sets stock to zero, fills Preorders oldest first (the last one keeps a partial take), and alerts the Farmer (`preorder.short`) and Staff (`STAFF_ALERT_EMAILS`). A later stock entry finishes the short Preorders first. A Preorder accepted after the harvest takes its stock at acceptance. Details, migration and tests are under "Ticket 26" in `.scratch/marketplace-redesign/CHANGES.md`.
+
+- 2026-12-17 (Claude): Resolved. Merged into `marketplace-v3` (tip `86a5c28`); 534 tests and 25 portal JS tests pass there.

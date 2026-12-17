@@ -11,7 +11,7 @@ Wait for 27 and 32 so the changelog records the final field types and names.
 
 **Blocked by:** 27, 32
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] Every item above is in the changelog, with the date and what a mobile client must change.
 - [x] Nothing in the changelog sends clients to `/api/logistics/` any more.
@@ -20,3 +20,5 @@ Wait for 27 and 32 so the changelog records the final field types and names.
 ## Comments
 
 - 2026-12-17 (implementer, branch `ticket-36`): Done, docs only. `farmers/MOBILE_API_CHANGELOG.md` has dated entries, each with an "App change" line, for the phone-in-use `400`, `crop_stage` and the kept `calendar_status`, `farmer_delivers`, `payout-number/`, `payouts/`, the Farmer's v3 Orders (with a type table of the v3 Order object taken from `terms_data`), and the move to `/api/movers/`. Older entries now name `/api/movers/`; `/api/logistics/` is left only in the deprecation heading and the `logistics` migration app label. Also added: lowercase Verification Codes (ticket 01) and the Mover `driver_id` breaking change (ticket 08), since both are mobile-visible and were missing. No migrations. See CHANGES.md "Ticket 36".
+
+- 2026-12-17 (Claude): Resolved. Merged into `marketplace-v3` (tip `86a5c28`); 534 tests and 25 portal JS tests pass there.

@@ -58,6 +58,15 @@ and risks".
 `my_payouts.py`; `dashboard/marketplace_orders.py`,
 `marketplace_order_views.py`, `rate_card.py`, `settle_problem_form.html`.
 
+### 2026-12-17 — Agent worktrees stay out of lint and git
+**What:** ruff skips `.claude/` (`extend-exclude` in `pyproject.toml`), and
+`.gitignore` ignores `.claude/worktrees/`. Agent worktrees are full copies of
+the repo; `ruff check .` used to lint them and `git status` listed them.
+**Why:** every implementer had to remember `--exclude .claude` during the
+marketplace-v3 build.
+**Migrations:** none. **API impact:** none. **Config/ops:** none.
+**Files:** `pyproject.toml`, `.gitignore`
+
 ### 2026-12-17 — Code review fixes on marketplace-v3
 **What:** the user's decisions of 2026-12-17 and the review's bugs.
 - **Unanswered unchosen choice:** once the Buyer of an unchosen Delivery is

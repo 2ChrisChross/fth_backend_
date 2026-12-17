@@ -7,7 +7,7 @@
 
 **Blocked by:** 40
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] A Buyer can withdraw a Proposed or Accepted Order, but not one that is Picked Up or later.
 - [x] Withdrawing less than 24 hours before the Pickup Date records one Buyer Strike; earlier, none.
@@ -17,3 +17,5 @@
 ## Comments
 
 - 2026-12-17 (implementer, branch `ticket-42`): Buyer Strikes are a separate `BUYER_STRIKES` table (`businesses.BuyerStrike`) with `businesses.strikes.strike_buyer()`; later tickets add a `Reason` and call it, and a unique (Order, reason) makes each rule record at most one Strike per Order. Withdrawing an Accepted Order less than 24 hours before the start of the Pickup Date records a `late_withdrawal` Strike (same cut-off as a Mover's late release, now shared); `withdraw/` returns `strike`, the Buyer's order has `withdraw_free_until`, and the Buyer portal warns first. Staff see Buyer Strikes on Marketplace Orders and on each Order's page. Migration `businesses.0020_buyer_strikes`. See CHANGES.md "Ticket 42".
+
+- 2026-12-17 (Claude): Resolved. Merged into `marketplace-v3` (tip `86a5c28`); 534 tests and 25 portal JS tests pass there.

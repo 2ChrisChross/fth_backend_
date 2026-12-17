@@ -1,6 +1,8 @@
 [tool.ruff]
 target-version = "py314"
 line-length = 88
+# Agent worktrees are full copies of the repo; never lint them as part of this one.
+extend-exclude = [".claude"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I"]

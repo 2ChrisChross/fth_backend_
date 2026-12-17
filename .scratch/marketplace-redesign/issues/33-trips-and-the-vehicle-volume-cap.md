@@ -10,7 +10,7 @@ Suggested: (b) for v3, and revisit if Movers report full vehicles below their we
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] The choice is recorded on this ticket and in ticket 21.
 - [ ] If (a): Orders have a volume, a Trip refuses a Delivery that would pass either cap, and tests cover both caps.
@@ -19,3 +19,5 @@ Suggested: (b) for v3, and revisit if Movers report full vehicles below their we
 ## Comments
 - 2026-12-17 (user): Decided (b): Trips check weight only. Remove volume from ticket 21 and document that volume is not enforced.
 - 2026-12-17 (Claude): Implemented (b). Ticket 21 now asks for the weight cap only and records the decision. `docs/ARCHITECTURE.md` (§11 Vehicles, §20 item 13), `API_GUIDE.md` (both Vehicle field tables and the known-behaviour list) and the glossary's Vehicle entry say the volume cap is information only. No code or test change: Trips already checked weight only. Details under "Ticket 33" in `.scratch/marketplace-redesign/CHANGES.md`.
+
+- 2026-12-17 (Claude): Resolved with option (b), weight only, so the option (a) criterion doesn't apply. Merged into `marketplace-v3` (tip `86a5c28`); 534 tests and 25 portal JS tests pass there.
