@@ -1439,8 +1439,8 @@ returned by every v3 order endpoint for both the Buyer and the Farmer:
 ```json
 {"order_id": 140, "version": 3, "status": "accepted",
  "listing_id": 5, "listing_title": "Fresh tomatoes", "listing_price_per_kg": 45.5,
- "crop_id": 7, "crop_name": "Tomato", "buyer_id": 42, "farmer_id": 12,
- "is_preorder": false, "fulfilment": "mover",
+ "crop_id": 7, "crop_name": "Tomato", "farm_name": "Green Acres",
+ "buyer_id": 42, "farmer_id": 12, "is_preorder": false, "fulfilment": "mover",
  "quantity_kg": 100.0, "agreed_price_per_kg": 42.0, "produce_total": 4200.0,
  "distance_km": 30.0, "delivery_fee": 715.0, "total": 4915.0,
  "route_attribution": "© OpenStreetMap contributors",
@@ -1454,6 +1454,7 @@ returned by every v3 order endpoint for both the Buyer and the Farmer:
  "history": [{"status": "proposed", "by": "buyer", "at": "2026-12-15T02:00:00Z", "note": null},
              {"status": "accepted", "by": "farmer", "at": "2026-12-15T03:10:00Z", "note": null}]}
 ```
+- `farm_name` is the name of the Farm the Order's Crop grows on, so the Buyer and the Farmer see which Farm each Order comes from; `null` if the Farm has no name (added 2026-12-17, UI refresh ticket 04).
 - `produce_total` = `quantity_kg × agreed_price_per_kg`; `total` = `produce_total + delivery_fee` (the Payment due; for a Buyer Pickup, `produce_total` only), or, once Staff settled a reported problem, the settled amount (ticket 44). `ORDERS.total_payment` holds the same total.
 - `payment_requested_at` is when the Buyer was asked to pay once the produce reached them: the Arrived time of a delivered Order (ticket 40), or a Buyer Pickup's Picked Up time (ticket 39). `null` until then.
 - `pay_by` is `payment_requested_at` + 24 hours while the Buyer is being asked to pay (Arrived, or a Picked Up Buyer Pickup, with no problem waiting for Staff); otherwise `null` (ticket 43). Settling a problem restarts it from the settlement (`payment_requested_at` is reset). The Buyer gets `order.payment_reminder` 4 hours before it.
