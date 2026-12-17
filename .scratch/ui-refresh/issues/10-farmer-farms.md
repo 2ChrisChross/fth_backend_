@@ -6,7 +6,7 @@
 
 **Blocked by:** 02 (Farmer can sell from the website), 09 (Farmer portal: frame, home, Orders, Profile)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Crop cards show stock; each Listing shows price, Listed/Hidden and delivery, editable in place
 - [ ] "Add crop" leads straight to setting stock and price
