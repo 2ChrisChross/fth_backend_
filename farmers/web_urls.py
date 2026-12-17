@@ -2,6 +2,8 @@ from django.conf import settings
 from django.urls import path
 from django.views.generic import TemplateView
 
+from shared.account_pages import AccountPage
+
 from . import web_views
 from .frame import FARMER_FRAME
 
@@ -19,13 +21,16 @@ class FarmerDashboardView(TemplateView):
 urlpatterns = [
     path(
         "",
-        TemplateView.as_view(template_name="farmers/registration_preview.html"),
+        AccountPage.as_view(
+            template_name="farmers/registration_preview.html",
+            extra_context={"documents": web_views.FARMER_DOCUMENTS},
+        ),
         name="farmer_registration_preview",
     ),
     path("address-check/", web_views.address_check, name="farmer_web_address_check"),
     path(
         "login/",
-        TemplateView.as_view(template_name="farmers/login.html"),
+        AccountPage.as_view(template_name="farmers/login.html"),
         name="farmer_web_login",
     ),
     path(
