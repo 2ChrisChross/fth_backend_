@@ -1,4 +1,5 @@
 import json
+import re
 from types import SimpleNamespace
 
 from django.test import Client, SimpleTestCase
@@ -37,6 +38,15 @@ class FarmerRegistrationWebTests(SimpleTestCase):
         self.assertContains(response, "csrfmiddlewaretoken")
         response = self.client.post(reverse("farmer_registration_preview"))
         self.assertEqual(response.status_code, 405)
+
+    def test_headline_reads_as_one_sentence_at_every_width(self):
+        # On a phone the line break is hidden, so the words around it must
+        # still be separated by a space ("farmto" was the bug).
+        html = self.client.get(reverse("farmer_registration_preview")).content.decode()
+        headline = re.search(r"<h1>(.*?)</h1>", html, re.S).group(1)
+        text = " ".join(re.sub(r"<[^>]+>", "", headline).split())
+
+        self.assertEqual(text, "From your farm to more homes.")
 
     def test_address_check_normalizes_valid_addresses(self):
         from dashboard.region3 import postal_code_for

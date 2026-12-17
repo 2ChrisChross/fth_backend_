@@ -212,7 +212,7 @@
     <dialog id="crop-dialog" class="modal">
         <form class="stack-form" id="crop-form" method="dialog" novalidate>
             <h2>Add a crop</h2>
-            <p class="muted">The crop starts hidden from buyers. You can add stock, price and a calendar afterwards.</p>
+            <p class="muted">The crop starts hidden from Buyers. Afterwards, set its stock, price and Listed under "For sale", and add a crop calendar.</p>
             <label>Crop type<select name="crop_type_id" required></select></label>
             <label>Title<input name="title" type="text" maxlength="255" required placeholder="e.g. Fresh Tomatoes"></label>
             <label>Batch number <em>Optional</em><input name="batch_number" type="text" maxlength="255"></label>
@@ -319,7 +319,9 @@
     {% if enable_mock_buyers %}<script src="{% static 'farmers/mock_buyers.js' %}" defer></script>{% endif %}
     <script src="{% static 'shared/payout_number.js' %}" defer></script>
     <script src="{% static 'shared/orders_v3.js' %}" defer></script>
+    <script src="{% static 'farmers/listing_sale.js' %}" defer></script>
     <script src="{% static 'farmers/dashboard_web.js' %}" defer></script>
+    <script src="{% static 'farmers/order_wording.js' %}" defer></script>
     <script src="{% static 'farmers/orders_web.js' %}" defer></script>
 </body>
 </html>
