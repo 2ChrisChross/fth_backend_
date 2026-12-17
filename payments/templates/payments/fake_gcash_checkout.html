@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fake GCash · Development only</title>
+{% if not on_phone and payment.status == "pending" %}<meta http-equiv="refresh" content="3">{% endif %}
+<style>
+  body { font-family: system-ui, sans-serif; background: #f4f4f0; color: #1d1d1b; margin: 0; }
+  main { max-width: 26rem; margin: 2rem auto; background: #fff; border-radius: 12px; padding: 1.5rem; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+  .banner { background: #fff3cd; border: 1px solid #e0c46c; border-radius: 8px; padding: .5rem .75rem; font-size: .85rem; }
+  .amount { font-size: 2rem; font-weight: 700; margin: .25rem 0 1rem; }
+  .qr { text-align: center; margin: 1rem 0; }
+  .qr svg { max-width: 100%; height: auto; }
+  .hint { font-size: .85rem; color: #555; }
+  code { background: #f0f0ec; padding: 0 .25rem; border-radius: 4px; }
+  form { display: flex; gap: .5rem; margin-top: 1rem; }
+  button { flex: 1; padding: .75rem; font-size: 1rem; border-radius: 8px; border: 1px solid #888; background: #fff; cursor: pointer; }
+  button.pay { background: #2f6b3a; color: #fff; border-color: #2f6b3a; }
+  .done { font-size: 1.5rem; font-weight: 700; text-align: center; margin: 1.5rem 0; }
+</style>
+</head>
+<body>
+<main>
+  <p class="banner"><strong>Development only.</strong> Fake GCash: no money moves. This page stands in for GCash while the real gateway waits on the legal opinion.</p>
+  <p>Order #{{ payment.order_id }} · pay Farm to Home</p>
+  <p class="amount">₱{{ payment.amount }}</p>
+  {% if message %}<p class="hint">{{ message }}</p>{% endif %}
+
+  {% if payment.status == "succeeded" %}
+    <p class="done">Paid ✓</p>
+    <p class="hint">You can close this page. The Buyer's dashboard now shows the Order as paid.</p>
+  {% elif payment.status == "failed" %}
+    <p class="done">Not paid</p>
+    <p class="hint">{{ payment.failure_reason }} The Buyer can start the payment again from the dashboard.</p>
+  {% else %}
+    {% if not on_phone %}
+      <div class="qr">{{ qr|safe }}</div>
+      <p class="hint">Scan with your phone's camera to pretend to pay there. This page moves on by itself once it's paid.</p>
+      <p class="hint">The code opens <code>{{ phone_url }}</code></p>
+      {% if loopback %}
+        <p class="hint">Your phone can't open <code>localhost</code>. Run the server with <code>manage.py runserver 0.0.0.0:8000</code>, add your computer's network address to <code>ALLOWED_HOSTS</code> in <code>.env</code>, and open the dashboard at <code>http://&lt;that address&gt;:8000</code> instead.</p>
+      {% endif %}
+      <p class="hint">Or pay here without a phone:</p>
+    {% endif %}
+    <form method="post">
+      {% csrf_token %}
+      {% if on_phone %}<input type="hidden" name="from" value="qr">{% endif %}
+      <button class="pay" name="action" value="pay">Pay ₱{{ payment.amount }}</button>
+      <button name="action" value="decline">Decline</button>
+    </form>
+    {% if not on_phone %}<p class="hint"><a href="{{ cancel_url }}">Back to the dashboard</a></p>{% endif %}
+  {% endif %}
+</main>
+</body>
+</html>

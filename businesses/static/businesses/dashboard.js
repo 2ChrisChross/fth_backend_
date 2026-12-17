@@ -153,7 +153,7 @@
         event.preventDefault();
         if (!orderForm.reportValidity() || !currentListing) return;
         const e = orderForm.elements;
-        const payload = {listing_id: currentListing.listing_id, quantity_kg: e.quantity_kg.value, agreed_price_per_kg: Number(e.agreed_price_per_kg.value).toFixed(2), delivery_choice: e.delivery_choice.value, idempotency_key: crypto.randomUUID()};
+        const payload = {listing_id: currentListing.listing_id, quantity_kg: e.quantity_kg.value, agreed_price_per_kg: Number(e.agreed_price_per_kg.value).toFixed(2), delivery_choice: e.delivery_choice.value, idempotency_key: orders.idempotencyKey()};
         const submit = orderForm.querySelector("button:not([type])"); submit.disabled = true;
         try { await sendProposal(payload); } catch (error) { orderForm.querySelector("[data-result]").textContent = error.message; }
         finally { submit.disabled = false; }

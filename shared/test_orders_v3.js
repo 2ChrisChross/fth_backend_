@@ -172,3 +172,14 @@ test("a reported problem waits for Staff, who settle what the Buyer pays (ticket
     assert.equal(orders.nextStep({...collected, problem_reported_at: at(-1)}, "farmer", NOW), "A problem was reported. Staff will settle it.");
     assert.equal(orders.settledText({...collected, produce_total: "350.00", delivery_fee: "0.00", total: "0.00", problem_settled_at: at(0), farmer_shortfall: "350.00", delivery_fee_shortfall: "0.00"}), "Settled at ₱0.00 of ₱350.00: the Farmer's Payout is ₱350.00 less.");
 });
+
+test("a proposal key is made even where the page is not served over HTTPS", () => {
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+    // On plain http:// from another address (a phone or LAN testing),
+    // browsers give no crypto.randomUUID, only crypto.getRandomValues.
+    const insecure = {getRandomValues: (bytes) => require("node:crypto").getRandomValues(bytes)};
+    const first = orders.idempotencyKey(insecure);
+    assert.match(first, uuid);
+    assert.notEqual(orders.idempotencyKey(insecure), first);
+    assert.equal(orders.idempotencyKey({randomUUID: () => "from-the-browser"}), "from-the-browser");
+});

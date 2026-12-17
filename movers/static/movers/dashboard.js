@@ -1,5 +1,7 @@
 (() => {
     "use strict";
+    // A Vehicle's model is optional (mobile registration may leave it out).
+    const vehicleName = (vehicle) => (vehicle.truck_model ? `${vehicle.truck_model} (${vehicle.plate_number})` : vehicle.plate_number);
     const API = portal.API;
     const LOGIN = document.body.dataset.login;
     const TRIP_STATUS = {1: "Planned", 2: "In transit", 3: "Completed"};
@@ -189,7 +191,7 @@
             const card = node("article", undefined, "panel");
             const vehicle = vehicles.find((item) => item.vehicle_id === trip.vehicle_id);
             card.append(node("h2", `Trip #${trip.trip_id}`), node("span", TRIP_STATUS[trip.trip_status] || "Unknown", trip.trip_status === 3 ? "status-pill done" : "status-pill"));
-            card.append(node("p", `Driver: ${trip.driver_name || "Not recorded"} · Vehicle: ${vehicle ? `${vehicle.truck_model} (${vehicle.plate_number})` : `#${trip.vehicle_id}`} · load ${trip.weight_utilization_pct ?? "?"}%`));
+            card.append(node("p", `Driver: ${trip.driver_name || "Not recorded"} · Vehicle: ${vehicle ? vehicleName(vehicle) : `#${trip.vehicle_id}`} · load ${trip.weight_utilization_pct ?? "?"}%`));
             card.append(node("p", `Drop-off order: #${trip.order_ids.join(" → #")}${trip.eta ? ` · ETA ${new Date(trip.eta).toLocaleString()}` : ""}`));
             if (trip.route_attribution) card.append(node("p", `Road distances ${trip.route_attribution}`, "muted order-attribution"));
             const actions = node("div", undefined, "buyer-actions");
@@ -211,9 +213,9 @@
         const v3Select = v3TripForm.elements.vehicle_id; v3Select.replaceChildren();
         if (!vehicles.length) vehicleBox.append(node("p", "No vehicles yet."));
         vehicles.forEach((vehicle) => {
-            const option = node("option", `${vehicle.truck_model} (${vehicle.plate_number}) · ${vehicle.max_weight_capacity_kg} kg`); option.value = vehicle.vehicle_id; select.append(option); v3Select.append(option.cloneNode(true));
+            const option = node("option", `${vehicleName(vehicle)} · ${vehicle.max_weight_capacity_kg} kg`); option.value = vehicle.vehicle_id; select.append(option); v3Select.append(option.cloneNode(true));
             const card = node("article", undefined, "panel");
-            card.append(node("h2", vehicle.truck_model), node("p", `Plate ${vehicle.plate_number}`), node("p", `${vehicle.max_weight_capacity_kg} kg · ${vehicle.max_volume_capacity_m3} m³ · ${bodyTypes[vehicle.body_type] || "Other"}${vehicle.is_refrigerated ? " · Refrigerated" : ""}`));
+            card.append(node("h2", vehicle.truck_model || vehicle.plate_number), node("p", `Plate ${vehicle.plate_number}`), node("p", `${vehicle.max_weight_capacity_kg} kg · ${vehicle.max_volume_capacity_m3} m³ · ${bodyTypes[vehicle.body_type] || "Other"}${vehicle.is_refrigerated ? " · Refrigerated" : ""}`));
             const actions = node("div", undefined, "buyer-actions");
             actions.append(button("Remove", async () => {
                 if (!confirm(`Remove ${vehicle.plate_number}? Vehicles on an active trip cannot be removed.`)) return;

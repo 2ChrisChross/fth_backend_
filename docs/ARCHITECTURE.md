@@ -91,7 +91,9 @@ has Arrived, or once a Buyer Pickup is collected, they pay the whole amount to
 Farm to Home through GCash (Xendit). The Payment completes the Order, and Farm
 to Home sends the Farmer's **Payout** and the Delivery Fee to whoever carried
 it. Payments run against the Xendit
-**sandbox** only until `PAYMENTS_LIVE_MODE` is set. There is no push/SMS
+**sandbox** only until `PAYMENTS_LIVE_MODE` is set. In development,
+`PAYMENTS_GATEWAY=fake` swaps Xendit for **Fake GCash**: a checkout page
+served by this backend, with a QR code to scan with a phone (§12). There is no push/SMS
 notification yet, and Staff mail verification codes by hand.
 
 ## 2. Technology stack
@@ -157,7 +159,7 @@ presigned URL. Django then verifies the object and copies it to a permanent key
 | `XENDIT_SECRET_KEY` | settings, [payments/gateway.py](../payments/gateway.py) | **Required for Payments and Payouts.** Without it `pay/` returns 503 and Payouts stay pending. Use a test key (`xnd_development_…`). |
 | `XENDIT_CALLBACK_TOKEN` | settings, [payments/xendit.py](../payments/xendit.py) | The "Verification token" from Xendit Dashboard → Settings → Webhooks. Without it every webhook is refused (401). |
 | `XENDIT_API_URL` | settings | Default `https://api.xendit.co` |
-| `PAYMENTS_GATEWAY` | settings | Default `xendit`, the only one built |
+| `PAYMENTS_GATEWAY` | settings, [payments/gateway.py](../payments/gateway.py) | Default `xendit`. `fake` uses **Fake GCash** ([payments/fake_gcash.py](../payments/fake_gcash.py)): no Xendit key needed, no money moves, Buyers pay on a page with a QR code. Refused (503) unless `DEBUG` is on. |
 | `PAYMENTS_LIVE_MODE` | settings | Default off (`1`/`true`/`yes` turn it on). While off, any key that is not a test key is refused, so no real money moves. Turn it on only after the legal opinion (ticket 16). |
 | `PAYMENT_RETURN_URL` | settings, [payments/views.py](../payments/views.py) | Where the gateway sends the Buyer after paying; default the Buyer web dashboard. `?payment=success&order=<id>` (or `payment=failed`) is appended. |
 | `STAFF_ALERT_EMAILS` | settings, [movers/releases.py](../movers/releases.py) | Comma-separated Staff addresses emailed about Open Deliveries no Mover has chosen for 48 hours and about harvests short of their Preorders ([businesses/order_flow.py](../businesses/order_flow.py)). Empty (default): dashboard only. |
@@ -215,7 +217,7 @@ Required on Render:
 | [farmers/](../farmers/) | Farmer models (farms, crops, calendars, listings, expenses, stage photos, code and document requests, token revocation, admin audit events), JWT tokens and auth, V1/V2 registration, R2 helper, marketplace views, Crop Stages (`crop_stages.py`), the Farmer side of v3 Orders (`orders_v3.py`: accept, decline, and carrying Farmer-delivered Orders and Buyer Pickups), workflows, mock buyers, farmer web portal. **Also declares the original dashboard permission codenames.** |
 | [businesses/](../businesses/) | Businesses (`BULK_BUYERS`), v1/v2 order reservations, idempotent order requests, the v3 Order flow (`order_flow.py`, Buyer views in `orders_v3.py`), completion (`completion.py`), cancellation (`cancellation.py`), arrival photos (`arrival_photos.py`), Delivery Fees (`delivery_fees.py`) and the Rate Card model, the `process_order_deadlines` command, buyer V2 registration and uploads, buyer web portal |
 | [movers/](../movers/) | **App label `logistics`** (see below). Movers, vehicles, Drivers, trips, manifests, delivery assignments, operations API (`operations.py`), Open Deliveries (`open_deliveries.py`), v3 Trips and Delivery progress (`trips_v3.py`, `trip_progress.py`), releases, Strikes and unchosen Deliveries (`releases.py`), Mover V2 registration, Mover web portal |
-| [payments/](../payments/) | Payments and Payouts (ADR 0002; no refunds, ADR 0005). `gateway.py` (what the rest of the code sees: `get_gateway()`, the live-mode guard), `xendit.py` (**the only module that knows Xendit**), `service.py` (start a Payment, apply charge events, clear a flagged Payment), `payouts.py`, `views.py` (`pay/` and the webhook) |
+| [payments/](../payments/) | Payments and Payouts (ADR 0002; no refunds, ADR 0005). `gateway.py` (what the rest of the code sees: `get_gateway()`, the live-mode guard), `xendit.py` (**the only module that knows Xendit**), `fake_gcash.py` + `fake_gcash_views.py` + `templates/payments/` (Fake GCash, development only), `service.py` (start a Payment, apply charge events, clear a flagged Payment), `payouts.py`, `views.py` (`pay/` and the webhook) |
 | [dashboard/](../dashboard/) | Staff UI, permissions, verification queue, reports, message reports, filters, the Rate Card (`rate_card.py`), Payout Numbers (`payout_numbers.py`), Payouts (`payouts.py`) and Marketplace Orders (`marketplace_orders.py`) pages, Region III validation, map data serving, simulators |
 | [database_migrations/](../database_migrations/) | Historical raw SQL schema and local seeds. **Not** general upgrade scripts. |
 
@@ -290,7 +292,7 @@ Root URLconf ([fth_backend/urls.py](../fth_backend/urls.py)), in order:
 | `api/businesses/` | Buyer API ([businesses/api_urls.py](../businesses/api_urls.py)) |
 | `api/movers/` | Mover API ([movers/api_urls.py](../movers/api_urls.py)) |
 | `api/logistics/` | **Deprecated** alias: the same `movers/api_urls.py` under the `logistics_api` namespace, marked by `DeprecatedLogisticsApiMiddleware`. Reversing `logistics_api:*` gives this prefix; `movers_api:*` gives `/api/movers/`. |
-| `api/payments/` | `xendit/webhook/`: gateway confirmations ([payments/urls.py](../payments/urls.py)) |
+| `api/payments/` | `xendit/webhook/`: gateway confirmations; `fake-gcash/<reference_id>/` and `fake-gcash/payouts/`: Fake GCash pages, development only ([payments/urls.py](../payments/urls.py)) |
 | `api/` | Legacy aliases `register/` and `verify-code/` → farmer V1 views |
 | `""` | Health check: JSON "FTH API is running." |
 
@@ -895,6 +897,29 @@ plus the Delivery Fee) and splits it into **Payouts**. The
   field names, webhook formats). Everything else calls
   `payments.gateway.get_gateway()` and the payments services. Changing gateway
   means replacing that one module.
+- **Fake GCash for development** (`PAYMENTS_GATEWAY=fake`,
+  [payments/fake_gcash.py](../payments/fake_gcash.py),
+  [payments/fake_gcash_views.py](../payments/fake_gcash_views.py)): a second
+  gateway with the same two methods. `get_gateway()` returns it only when
+  `DEBUG` is on, because its pages let anyone with the link mark a Payment
+  paid. `pay/` returns a `checkout_url` to
+  `GET /api/payments/fake-gcash/<reference_id>/` on the server the Buyer came
+  from. That page shows the amount and a QR code (drawn with `segno`, a
+  development requirement) of the same page with `?from=qr`; scanning it
+  opens a phone version with Pay and Decline. Paying or declining builds a
+  `ChargeEvent` (event id `fake:<reference>:<status>`, so pressing twice
+  changes nothing) and calls the same `apply_charge_event` as a Xendit
+  webhook, so the Order completes and Payouts go out exactly as they would
+  for real. The page that started the payment refreshes every 3 seconds and
+  sends the Buyer back to `PAYMENT_RETURN_URL`/the dashboard with
+  `?payment=success|failed`. Fake Payouts are accepted at once and stay
+  `sent` until marked Received or Failed on
+  `GET /api/payments/fake-gcash/payouts/`, which applies a `PayoutEvent`
+  through `apply_payout_event`. Both pages answer 404 unless the fake gateway
+  is the configured one. To scan from a phone, run the server on
+  `0.0.0.0:8000`, add the computer's network address to `ALLOWED_HOSTS` and
+  open the dashboard at that address (the page says so when opened on
+  `localhost`).
 - **Live-mode gate:** `get_gateway()` raises `PaymentsUnavailable` (503 on
   `pay/`; Payouts just stay pending) when `XENDIT_SECRET_KEY` is
   unset, or when it is not a test key (`xnd_development_…`) and
@@ -1451,7 +1476,7 @@ These are browser test clients built on the same JSON API the mobile app uses.
 | Portal | Pages | Notes |
 |---|---|---|
 | Farmer (`/users/frontend_access/farmers/`) | `""` (V2 registration), `login/`, `dashboard/` (home with earnings, active sales and Payouts; farms, where each crop says whether the Farmer delivers, with a toggle; **Orders** (v3) with filters, Accept (Pickup Date; a Preorder's is limited to the harvest window), Decline (reason), Picked up, Arrived (take photo), Buyer collected, arrival photo and messaging; messages; profile with the Payout number panel), `address-check/` (POST), `map/…` (public tiles, glyphs, assets, lookup) | [farmers/static/farmers/](../farmers/static/farmers/); the Orders page and Home money are in `orders_web.js`. Tokens are stored under `fth_access` and `fth_refresh`. |
-| Buyer (`/users/frontend_access/businesses/`) | `""` (V2 registration), `login/` (login, verify, request code, reapply), `dashboard/` (**Marketplace** from `v3/listings/`, with Preorders and a Propose dialog: quantity, Agreed Price, delivery or Buyer Pickup, and a live quote; **Orders** (v3) with filters, Pay with GCash, Withdraw, Arrival photo, Confirm, Report a problem, the unchosen-Delivery choice and messaging, plus earlier v1/v2 reservations; messages; profile) | [businesses/static/businesses/](../businesses/static/businesses/). Tokens are stored under `fth_buyer_access` and `fth_buyer_refresh`. A proposal's idempotency key is kept in `sessionStorage` until the outcome is known (Retry pending proposal). The web portal no longer places v1/v2 reservations; those endpoints stay for the mobile apps. The gateway returns Buyers here with `?payment=…&order=…`, which shows a message and opens Orders. |
+| Buyer (`/users/frontend_access/businesses/`) | `""` (V2 registration), `login/` (login, verify, request code, reapply), `dashboard/` (**Marketplace** from `v3/listings/`, with Preorders and a Propose dialog: quantity, Agreed Price, delivery or Buyer Pickup, and a live quote; **Orders** (v3) with filters, Pay with GCash, Withdraw, Arrival photo, Confirm, Report a problem, the unchosen-Delivery choice and messaging, plus earlier v1/v2 reservations; messages; profile) | [businesses/static/businesses/](../businesses/static/businesses/). Tokens are stored under `fth_buyer_access` and `fth_buyer_refresh`. A proposal's idempotency key (`ordersV3.idempotencyKey()`: `crypto.randomUUID` where the browser offers it, otherwise a v4 UUID from `crypto.getRandomValues`, since plain `http://` pages on another address have no `randomUUID`) is kept in `sessionStorage` until the outcome is known (Retry pending proposal). The web portal no longer places v1/v2 reservations; those endpoints stay for the mobile apps. The gateway returns Buyers here with `?payment=…&order=…`, which shows a message and opens Orders. |
 | Mover (`/users/frontend_access/movers/`; the old `…/logistics/…` paths redirect here with 301) | `""` (V2 registration with Mover, first vehicle and 7 documents), `login/` (sign in, verify, request code, reapply), `dashboard/` (**Open deliveries** with Choose; **My deliveries** with "Put deliveries on a trip", Picked up, Arrived (take photo), View photo, Give back (warns about a Strike) and messaging; v1 deliveries with trip planning; trips (start/complete for v1 Trips only); vehicles; **Drivers**; messages; profile with Payouts, the Payout number panel and Strikes; Open deliveries is the default view) | [movers/static/movers/](../movers/static/movers/), pages in [movers/web_views.py](../movers/web_views.py) (they embed the body-type list). Open deliveries, My deliveries and v3 Trips show the road distance with "© OpenStreetMap contributors" (`roadDistance()` from the shared `orders_v3.js`, which the dashboard loads). Reuses the buyer `portal.js` and `login.js`, configured by `data-api` (`/api/movers`)/`data-storage`/`data-home` on `<body>`. Tokens are stored under `fth_movers_access` and `fth_movers_refresh` (was `fth_logistics_*`, so signed-in users had to sign in again once). |
 
 Portal pages do no server-side authentication. The protected data comes from

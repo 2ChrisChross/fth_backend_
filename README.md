@@ -49,7 +49,7 @@ Payments (Xendit, GCash) are configured with these environment variables:
 | `XENDIT_SECRET_KEY` | empty | Xendit secret key. Use a **test** key (`xnd_development_…`). Without it, paying returns 503 and Payouts wait. |
 | `XENDIT_CALLBACK_TOKEN` | empty | The "Verification token" from Xendit Dashboard → Settings → Webhooks. Without it every webhook is refused. |
 | `XENDIT_API_URL` | `https://api.xendit.co` | Xendit API base URL |
-| `PAYMENTS_GATEWAY` | `xendit` | The only gateway built |
+| `PAYMENTS_GATEWAY` | `xendit` | `fake` uses **Fake GCash** for development: no Xendit key, no money moves, and Buyers pay on a local page with a QR code to scan with a phone. Only works with `DEBUG=true`. |
 | `PAYMENTS_LIVE_MODE` | off | `true` allows a live (non-test) key. **Leave it off** until the legal opinion (ticket 16); with it off, live keys are refused and no real money moves. |
 | `PAYMENT_RETURN_URL` | the Buyer web dashboard | Where Xendit sends the Buyer after paying; `?payment=success` or `failed` and `&order=<id>` are appended |
 | `STAFF_ALERT_EMAILS` | empty | Comma-separated Staff addresses emailed about Open Deliveries no Mover has chosen for 48 hours. Empty: dashboard only. |

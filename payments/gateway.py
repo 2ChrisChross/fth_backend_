@@ -58,6 +58,14 @@ class PayoutEvent:
 def get_gateway():
     """The configured gateway, or PaymentsUnavailable."""
     name = getattr(settings, "PAYMENTS_GATEWAY", "xendit")
+    if name == "fake":
+        # Pretend GCash for development (payments/fake_gcash.py). Its pages
+        # let anyone mark a Payment paid, so never without DEBUG.
+        if not settings.DEBUG:
+            raise PaymentsUnavailable("Fake GCash only runs with DEBUG on.")
+        from .fake_gcash import FakeGateway
+
+        return FakeGateway()
     if name != "xendit":
         raise PaymentsUnavailable(f"Unknown payment gateway {name!r}.")
     from .xendit import XenditGateway

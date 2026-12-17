@@ -27,6 +27,50 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-17 — Propose works over plain HTTP; Vehicles without a model read well
+**What:**
+- The Buyer's **Propose order** button did nothing when the portal was
+  opened over plain `http://` from another address (for example
+  `http://192.168.1.3:8000` to test on a phone): it called
+  `crypto.randomUUID()`, which browsers only offer on HTTPS or `localhost`,
+  so the click threw before sending anything. The key now comes from
+  `ordersV3.idempotencyKey()`, which falls back to a v4 UUID built from
+  `crypto.getRandomValues`. Production (HTTPS) was not affected.
+- The Mover portal showed "null (NBC 1234)" for a Vehicle with no truck
+  model (the model is optional outside the web form). It now shows the
+  plate number alone.
+**Why:** found while walking every button of the local demo in a browser.
+**Migrations:** none
+**API impact:** none
+**Config/ops:** none
+**Files:** shared/static/shared/orders_v3.js, shared/test_orders_v3.js,
+businesses/static/businesses/dashboard.js, movers/static/movers/dashboard.js
+
+### 2026-12-17 — Fake GCash: pretend payments for development
+**What:** a second payment gateway, `fake`, for development before the legal
+opinion allows real payments. With `PAYMENTS_GATEWAY=fake` (and `DEBUG` on),
+Pay with GCash opens a checkout page served by this backend instead of
+Xendit's. The page shows the amount and a QR code; scanning it with a phone
+opens Pay and Decline buttons there (they are also on the page itself).
+Paying goes through the same `apply_charge_event` as a Xendit webhook, so the
+Order completes and both Payouts are created and "sent". Pretend Payouts wait
+on a Fake GCash Payouts page to be marked Received or Failed. Nothing leaves
+the server and no money moves.
+**Why:** to build and demo the whole pay-on-receipt flow without a Xendit
+account or any regulated money flow during development.
+**Migrations:** none
+**API impact:** new development-only pages `GET/POST /api/payments/fake-gcash/<reference_id>/`
+and `GET/POST /api/payments/fake-gcash/payouts/` (404 unless the fake gateway
+is on). `pay/` is unchanged; its `checkout_url` points at the fake page. No
+mobile-app change: apps open `checkout_url` as before.
+**Config/ops:** `PAYMENTS_GATEWAY=fake` in `.env` (refused unless `DEBUG=true`).
+New development requirement `segno` (`pip install -r requirements-dev.txt`).
+To scan with a phone: `manage.py runserver 0.0.0.0:8000`, add the computer's
+network address to `ALLOWED_HOSTS`, and open the dashboard at that address.
+**Files:** payments/fake_gcash.py, payments/fake_gcash_views.py,
+payments/templates/payments/, payments/gateway.py, payments/urls.py,
+payments/test_fake_gcash.py, requirements-dev.txt
+
 ### 2026-12-17 — Structural cleanups the code review deferred (tickets 49-51)
 **What:** refactors, no behaviour change.
 - **Fulfilment rules in one place** (ticket 49): `OrderTerms.Fulfilment`
