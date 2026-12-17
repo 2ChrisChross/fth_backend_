@@ -6,7 +6,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] From the Farms page a Farmer can set a Listing's stock, price per kg and Listed/Hidden, and the Marketplace shows the change
 - [ ] Invalid values (negative, not a number) are refused with a message next to the field
