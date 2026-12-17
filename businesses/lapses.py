@@ -23,7 +23,7 @@ from django.utils import timezone
 from shared.notifications import Kind
 
 from .models import BuyerStrike, OrderStatusChange, OrderTerms
-from .order_audit import BY_SYSTEM, audit_order_ended
+from .order_audit import CausedBy, audit_order_ended
 from .order_flow import (
     OrderFlowError,
     crop_label,
@@ -88,7 +88,7 @@ def _lapse(terms):
         terms,
         "ORDER_LAPSED",
         before,
-        BY_SYSTEM,
+        CausedBy.SYSTEM,
         reason=reason,
         strike=True,
     )

@@ -31,7 +31,7 @@ from shared.notifications import Kind
 
 from .completion import complete, farmer_and_carrier, who_carried
 from .models import OrderStatusChange, OrderTerms
-from .order_audit import BY_STAFF
+from .order_audit import CausedBy
 from .order_flow import (
     OrderFlowError,
     awaiting_status,
@@ -147,7 +147,7 @@ def settle_problem(
             "amount": str(amount),
             "farmer_shortfall": str(farmer_shortfall),
             "delivery_fee_shortfall": str(fee_shortfall),
-            "caused_by": BY_STAFF,
+            "caused_by": CausedBy.STAFF,
             "note": note,
         },
         request=request,

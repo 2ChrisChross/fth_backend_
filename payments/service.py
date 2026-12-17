@@ -7,7 +7,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from businesses.models import OrderTerms
-from businesses.order_audit import BY_STAFF
+from businesses.order_audit import CausedBy
 from businesses.order_flow import (
     OrderFlowError,
     awaiting_status,
@@ -193,7 +193,7 @@ def mark_sorted(payment_id, staff_user, note, request=None):
         old_values={"needs_attention": True},
         new_values={
             "needs_attention": False,
-            "caused_by": BY_STAFF,
+            "caused_by": CausedBy.STAFF,
             "order_id": payment.order_id,
             "note": note,
         },

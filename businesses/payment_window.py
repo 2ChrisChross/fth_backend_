@@ -23,7 +23,7 @@ from shared.notifications import Kind, email_staff
 
 from .completion import farmer_and_carrier
 from .models import BuyerStrike, OrderStatusChange, OrderTerms
-from .order_audit import BY_STAFF, audit_order_ended
+from .order_audit import CausedBy, audit_order_ended
 from .order_flow import (
     PAYMENT_WINDOW,
     TERMS_RELATED,
@@ -199,7 +199,7 @@ def close_unpaid(order_id, staff_user, note="", request=None):
         terms,
         "ORDER_CLOSED_UNPAID_BY_STAFF",
         before,
-        BY_STAFF,
+        CausedBy.STAFF,
         staff_user=staff_user,
         request=request,
         note=note,
@@ -248,7 +248,7 @@ def lift_unpaid_block(order_id, staff_user, note, request=None):
         old_values={"unpaid_block_lifted_at": None},
         new_values={
             "unpaid_block_lifted_at": terms.unpaid_block_lifted_at.isoformat(),
-            "caused_by": BY_STAFF,
+            "caused_by": CausedBy.STAFF,
             "note": note,
         },
         request=request,

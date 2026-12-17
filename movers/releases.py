@@ -24,7 +24,7 @@ from django.db.models.functions import Coalesce, Greatest
 from django.utils import timezone
 
 from businesses.models import OrderStatusChange, OrderTerms
-from businesses.order_audit import BY_BUYER, BY_SYSTEM, audit_order_ended
+from businesses.order_audit import CausedBy, audit_order_ended
 from businesses.order_flow import (
     ANSWER_WITHIN,
     CANCEL,
@@ -275,7 +275,7 @@ def _cancel_unanswered(terms):
         terms,
         "ORDER_CANCELLED_UNANSWERED",
         before,
-        BY_SYSTEM,
+        CausedBy.SYSTEM,
         reason=UNANSWERED,
         strike=False,
     )
@@ -336,7 +336,7 @@ def _cancel_unchosen(terms, buyer, request=None):
         terms,
         "ORDER_CANCELLED_BY_BUYER",
         before,
-        BY_BUYER,
+        CausedBy.BUYER,
         request=request,
         reason="No Mover chose the Delivery",
     )
@@ -380,7 +380,7 @@ def _switch_to_buyer_pickup(terms, buyer, request=None):
         new_values={
             "fulfilment": terms.fulfilment,
             "delivery_fee": "0.00",
-            "caused_by": BY_BUYER,
+            "caused_by": CausedBy.BUYER,
             "reason": "No Mover chose the Delivery",
         },
         request=request,

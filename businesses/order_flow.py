@@ -32,7 +32,7 @@ from shared.notifications import Kind, email_staff, notify
 
 from .delivery_fees import ATTRIBUTION, DeliveryFeeError, fee_for, quote
 from .models import BuyerStrike, OrderRequest, OrderStatusChange, OrderTerms
-from .order_audit import BY_BUYER, audit_order_ended
+from .order_audit import CausedBy, audit_order_ended
 from .strikes import is_late, strike_buyer
 
 Status = OrderTerms.Status
@@ -580,7 +580,7 @@ def withdraw(buyer, order_id, request=None):
         terms,
         "ORDER_WITHDRAWN_BY_BUYER",
         before,
-        BY_BUYER,
+        CausedBy.BUYER,
         request=request,
         strike=strike is not None,
     )

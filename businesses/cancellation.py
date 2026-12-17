@@ -26,7 +26,7 @@ from payments.models import Payment
 from shared.notifications import Kind
 
 from .models import BuyerStrike, OrderStatusChange, OrderTerms
-from .order_audit import BY_STAFF, audit_order_ended
+from .order_audit import CausedBy, audit_order_ended
 from .order_flow import (
     OrderFlowError,
     crop_label,
@@ -123,7 +123,7 @@ def cancel(
         terms,
         "ORDER_CANCELLED_BY_STAFF",
         before,
-        BY_STAFF,
+        CausedBy.STAFF,
         staff_user=staff_user,
         request=request,
         requested_by=requested_by,

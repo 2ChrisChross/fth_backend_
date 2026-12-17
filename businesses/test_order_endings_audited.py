@@ -11,14 +11,17 @@ import os
 import re
 from datetime import timedelta
 from io import StringIO
+from types import SimpleNamespace
 from unittest import skipUnless
 
 from django.core.management import call_command
 from django.db import connection
+from django.test import SimpleTestCase
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from businesses.models import OrderTerms
+from businesses.order_audit import CausedBy, audit_order_ended
 from movers.releases import offer_unchosen_choice
 from payments.models import Payment
 from shared.models import AuditLog
@@ -243,3 +246,21 @@ class OrderEndingsAuditedTests(MoneyTestBase):
         self.assertEqual(self.terms(order_id).status, "cancelled")
         locked = [t for t in tables_locked(queries) if t in LOCK_ORDER]
         self.assertEqual(locked, LOCK_ORDER)
+
+
+class CausedByTests(SimpleTestCase):
+    """Ticket 50: ``caused_by`` is one choice type, stored as it always was."""
+
+    def test_the_causes_store_the_same_values_as_before(self):
+        self.assertEqual(
+            [(cause.value, cause.label) for cause in CausedBy],
+            [("staff", "Staff"), ("buyer", "The Buyer"), ("system", "The system")],
+        )
+        self.assertEqual(
+            json.dumps({"caused_by": CausedBy.SYSTEM}), '{"caused_by": "system"}'
+        )
+
+    def test_an_unknown_cause_is_refused_before_anything_is_written(self):
+        terms = SimpleNamespace(status="cancelled", order_id=1, order=None)
+        with self.assertRaises(ValueError):
+            audit_order_ended(terms, "ORDER_CANCELLED_BY_STAFF", "accepted", "admin")
