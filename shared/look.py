@@ -32,6 +32,11 @@ class MenuItem:
     script fills with a count (e.g. "data-unread"). ``phone_tab`` says
     whether the item is a bottom tab on a phone; it matters only when the
     menu has more than five items, and then at most four may be tabs.
+
+    A server-rendered portal may also give ``group``, the heading the item
+    sits under in the sidebar and More (items of a group must be next to
+    each other), and ``count``, a queue size it already knows: drawn in the
+    item's badge, and left empty (so hidden) when 0.
     """
 
     key: str
@@ -40,6 +45,12 @@ class MenuItem:
     href: str = ""
     badge: str = ""
     phone_tab: bool = True
+    group: str = ""
+    count: int | None = None
+
+    @property
+    def has_badge(self):
+        return bool(self.badge) or self.count is not None
 
     @property
     def url(self):
@@ -82,6 +93,11 @@ class Frame:
         """The items under "More" on a phone."""
         tabs = self.tabs
         return tuple(item for item in self.items if item not in tabs)
+
+    @property
+    def active_in_more(self):
+        """Whether the current page is one of the items under "More"."""
+        return any(item.key == self.active for item in self.more)
 
     @property
     def home_url(self):

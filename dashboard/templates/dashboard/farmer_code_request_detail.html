@@ -1,5 +1,5 @@
 {% extends "dashboard/base.html" %}
-{% block title %}Farmer Application | FTH Dashboard{% endblock %}
+{% block title %}Farmer Application | Staff{% endblock %}
 {% block extra_head %}
     <style>
         main { max-width: 980px; margin: 0 auto; padding: 28px; }
@@ -22,7 +22,7 @@
 {% block header_actions %}
     <a class="button" href="{% url 'dashboard_verification_requests' %}?type=farmers">Back to requests</a>
 {% endblock %}
-{% block content %}
+{% block page %}
     <section>
         <h2>Farmer</h2>
         <table>

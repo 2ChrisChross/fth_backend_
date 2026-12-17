@@ -62,6 +62,11 @@ def run(options, out=None):
         sign_in_staff(page, origin)
         return page
 
+    def confirm_dialog(page):
+        """Answer yes in the shared confirm dialog (fthLook.confirm), which
+        Staff buttons with data-confirm open instead of window.confirm()."""
+        page.locator("dialog[open] .fth-dialog-actions button").last.click()
+
     def report_problem(page, target, kind, note):
         card(page, target).get_by_role("button", name="Report a problem").click()
         dialog = page.locator("dialog[open]")
@@ -216,6 +221,7 @@ def run(options, out=None):
         form.locator("input[name=amount]").fill("700.00")
         form.locator("input[name=farmer_shortfall]").fill("100.00")
         form.get_by_role("button", name="Settle").click()
+        confirm_dialog(st)
         st.wait_for_timeout(1000)
         o = api.order(target)
         check(
@@ -270,6 +276,7 @@ def run(options, out=None):
         skip_ahead_in_thread(target, 25)
         st.goto(f"{origin}/dashboard/marketplace-orders/{target}/")
         st.get_by_role("button", name="Close as Unpaid").click()
+        confirm_dialog(st)
         st.wait_for_timeout(1000)
         blocked = propose("demo_buyer2", "11111111-1111-4111-8111-%012d" % target)
         check(
@@ -280,6 +287,7 @@ def run(options, out=None):
         form = st.locator("form", has=lift)
         form.locator("input[name=note]").fill("Paid in cash")
         form.get_by_role("button", name="Lift the block").click()
+        confirm_dialog(st)
         st.wait_for_timeout(1000)
         again = propose("demo_buyer2", "22222222-2222-4222-8222-%012d" % target)
         check("Staff: Lift the block", again == 201, str(again), st)

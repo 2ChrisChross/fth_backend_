@@ -1,5 +1,5 @@
 {% extends "dashboard/base.html" %}
-{% block title %}{{ kind_label }} Verification Requests | FTH Dashboard{% endblock %}
+{% block title %}{{ kind_label }} Verification Requests | Staff{% endblock %}
 {% block extra_head %}
 <style>
     .toolbar { margin: 18px 0; }
@@ -13,7 +13,7 @@
 </style>
 {% endblock %}
 {% block page_title %}{{ kind_label }} Verification Requests{% endblock %}
-{% block content %}
+{% block page %}
     {% if issued_code %}
         <div class="messages warning" role="alert">
             <strong>Mail this one-time code for request #{{ issued_code.request_id }}:</strong> {{ issued_code.code }}

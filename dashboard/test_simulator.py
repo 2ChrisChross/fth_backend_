@@ -81,7 +81,7 @@ class SimulatorAccessTests(SimpleTestCase):
         self.assertFalse(simulator_allowed(self.request))
 
     @override_settings(ENABLE_LIVE_SIMULATOR=True)
-    @patch("dashboard.simulator.dashboard_navigation", return_value=[])
+    @patch("dashboard.simulator.staff_frame", return_value=None)
     @patch("dashboard.simulator.simulator_allowed", return_value=True)
     def test_live_page_warns_that_actions_affect_records(self, allowed, navigation):
         html = simulator_page(self.request, "farmers").content.decode()
@@ -116,7 +116,7 @@ class SimulatorAccessTests(SimpleTestCase):
         self.assertIn('href="/dashboard/local-test/businesses/"', rendered)
         self.assertIn("Bulk Buyers</a>", rendered)
 
-    @patch("dashboard.simulator.dashboard_navigation", return_value=[])
+    @patch("dashboard.simulator.staff_frame", return_value=None)
     @patch("dashboard.simulator.simulator_allowed", return_value=True)
     def test_farmer_list_keeps_registration_and_verification_separate(
         self, allowed, navigation
@@ -147,7 +147,7 @@ class SimulatorAccessTests(SimpleTestCase):
 
     @patch("dashboard.simulator.get_object_or_404")
     @patch("dashboard.simulator.resolve_enum_order_id", return_value=1)
-    @patch("dashboard.simulator.dashboard_navigation", return_value=[])
+    @patch("dashboard.simulator.staff_frame", return_value=None)
     @patch("dashboard.simulator.simulator_allowed", return_value=True)
     def test_selected_farmer_page_has_workflows_and_back_link(
         self, allowed, navigation, role, get_farmer
@@ -207,7 +207,7 @@ class SimulatorAccessTests(SimpleTestCase):
         with self.assertRaises(Http404):
             simulator_farmer_detail(self.request, 1)
 
-    @patch("dashboard.simulator.dashboard_navigation", return_value=[])
+    @patch("dashboard.simulator.staff_frame", return_value=None)
     @patch("dashboard.simulator.simulator_allowed", return_value=True)
     def test_buyer_and_movers_pages_drop_legacy_message_form(self, allowed, navigation):
         for section in ("businesses", "movers"):

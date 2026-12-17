@@ -31,13 +31,14 @@ from movers.views import register as register_mover
 from shared.models import User
 from shared.registration import resolve_enum_order_id
 
+from .frame import staff_frame
 from .map_data import (
     map_asset_response,
     map_glyph_response,
     map_lookup_response,
     map_tile_response,
 )
-from .permissions import dashboard_navigation, has_dashboard_permission
+from .permissions import has_dashboard_permission
 from .region3 import validate_address
 
 logger = logging.getLogger(__name__)
@@ -118,7 +119,7 @@ def simulator_page(request, section):
                 "businesses": "Bulk Buyers",
                 "movers": "Movers",
             }[section],
-            "sections": dashboard_navigation(request.user),
+            "frame": staff_frame(request.user, section),
             "live_simulator": settings.ENABLE_LIVE_SIMULATOR,
         },
     )
@@ -140,7 +141,7 @@ def simulator_farmer_detail(request, farmer_id):
         {
             "section": "farmers",
             "section_title": "Farmers",
-            "sections": dashboard_navigation(request.user),
+            "frame": staff_frame(request.user, "farmers"),
             "selected_farmer": farmer,
             "live_simulator": settings.ENABLE_LIVE_SIMULATOR,
         },

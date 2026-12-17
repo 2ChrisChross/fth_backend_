@@ -1,0 +1,137 @@
+/* Staff dashboard base styles (UI refresh ticket 13), loaded after the
+   shared look.css on every Staff page (dashboard/base.html) and the sign-in.
+
+   They give plain HTML the shared look, so a Staff page needs no styles of
+   its own: tables, form fields, buttons, headings, messages, pagination and
+   the "Needs attention" home. Rules use `.fth-staff .fth-main` so they beat a
+   page's bare element rules (`table {…}`) but not its classes; the shared
+   `fth-` components (fth-btn, fth-badge, fth-field, fth-card…) work as they
+   do in every portal.
+
+   Phone (< 720px): every table in the page shows its rows as stacked cards;
+   staff.js labels each cell with its column heading. */
+
+/* ---- Page head, headings, text ---- */
+.fth-staff .staff-page-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--fth-space-3); }
+.fth-staff .staff-head-actions:empty { display: none; }
+.fth-staff .fth-main h2 { margin: var(--fth-space-6) 0 var(--fth-space-3); font-size: 20px; line-height: 1.3; }
+.fth-staff .fth-main h3 { margin: var(--fth-space-5) 0 var(--fth-space-2); font-size: 17px; line-height: 1.3; }
+.fth-staff .fth-main .staff-page-head + h2, .fth-staff .fth-main .staff-messages + h2 { margin-top: var(--fth-space-4); }
+.fth-staff .fth-main p { max-width: 75ch; }
+.fth-staff .fth-main a { color: var(--fth-accent); }
+.fth-staff .fth-main a.fth-btn.is-primary { color: #fff; }
+.fth-staff .fth-main code { padding: 1px 4px; border-radius: 4px; background: var(--fth-grey-soft); font-size: 14px; }
+.fth-staff .staff-who { display: flex; align-items: center; gap: var(--fth-space-2); margin: 0; padding: 0 var(--fth-space-3); color: var(--fth-muted); font-size: var(--fth-text-small); overflow-wrap: anywhere; }
+.fth-staff .fth-sidebar-foot form { margin: 0; }
+.fth-staff .fth-topbar .staff-sign-out { min-width: var(--fth-tap); padding: 0 10px; }
+
+/* ---- Messages (base.html prints each once) ---- */
+.fth-staff .staff-messages { display: grid; gap: var(--fth-space-2); margin: 0 0 var(--fth-space-4); }
+.fth-staff .staff-message { display: flex; align-items: flex-start; gap: var(--fth-space-3); padding: var(--fth-space-3) var(--fth-space-3) var(--fth-space-3) var(--fth-space-4); border: 1px solid var(--fth-green-line); border-radius: var(--fth-radius); background: var(--fth-green-soft); color: var(--fth-ink); }
+.fth-staff .staff-message > svg.fth-icon { margin-top: 2px; color: var(--fth-green); }
+.fth-staff .staff-message.is-error { border-color: var(--fth-red-line); background: var(--fth-red-soft); }
+.fth-staff .staff-message.is-error > svg.fth-icon { color: var(--fth-red); }
+.fth-staff .staff-message.is-warning { border-color: var(--fth-amber-line); background: var(--fth-amber-soft); }
+.fth-staff .staff-message.is-warning > svg.fth-icon { color: var(--fth-amber); }
+.fth-staff .staff-message.is-info { border-color: var(--fth-accent-line); background: var(--fth-accent-soft); }
+.fth-staff .staff-message.is-info > svg.fth-icon { color: var(--fth-accent); }
+.fth-staff .staff-message-text { flex: 1; min-width: 0; padding-top: 1px; }
+.fth-staff .staff-message-close { display: grid; place-items: center; flex: none; width: var(--fth-tap); height: var(--fth-tap); margin: calc(-1 * var(--fth-space-2)) 0; padding: 0; border: 0; border-radius: var(--fth-radius); background: none; color: var(--fth-muted); cursor: pointer; }
+.fth-staff .staff-message-close:hover { background: rgba(16, 24, 40, .06); color: var(--fth-ink); }
+
+/* ---- Tables ---- */
+.fth-staff .staff-table-scroll, .fth-staff .fth-main .table-wrap { max-width: 100%; margin: 0 0 var(--fth-space-4); overflow-x: auto; border: 1px solid var(--fth-line); border-radius: var(--fth-radius-large); background: var(--fth-surface); }
+.fth-staff .fth-main table { width: 100%; margin: 0; border-collapse: collapse; border-radius: 0; background: var(--fth-surface); box-shadow: none; font-size: 15px; }
+.fth-staff .fth-main table:not(.staff-table-scroll table, .table-wrap table) { margin-bottom: var(--fth-space-4); border: 1px solid var(--fth-line); }
+.fth-staff .fth-main th, .fth-staff .fth-main td { padding: 10px 12px; border-bottom: 1px solid var(--fth-line); text-align: left; vertical-align: top; }
+.fth-staff .fth-main thead th { background: var(--fth-grey-soft); color: var(--fth-muted); font-size: 13px; font-weight: 700; letter-spacing: .02em; white-space: nowrap; }
+.fth-staff .fth-main tbody th { color: var(--fth-muted); font-weight: 600; white-space: nowrap; }
+.fth-staff .fth-main tbody tr:last-child > * { border-bottom: 0; }
+.fth-staff .fth-main tbody tr:hover > td { background: #fafbfc; }
+.fth-staff .fth-main td form { margin: 0; }
+.fth-staff .fth-main td > form + form { margin-top: var(--fth-space-2); }
+.fth-staff .fth-main td[colspan] { color: var(--fth-muted); }
+
+/* ---- Forms ---- */
+.fth-staff .fth-main form { margin: 0 0 var(--fth-space-4); }
+.fth-staff .fth-main label { font-weight: 600; }
+.fth-staff .fth-main input:not([type="checkbox"], [type="radio"], [type="hidden"], [type="file"]),
+.fth-staff .fth-main select,
+.fth-staff .fth-main textarea { max-width: 100%; min-height: var(--fth-tap); padding: 8px 12px; border: 1px solid var(--fth-grey-line); border-radius: var(--fth-radius); background: var(--fth-surface); color: var(--fth-ink); font: inherit; font-size: var(--fth-text); font-weight: 400; vertical-align: middle; }
+.fth-staff .fth-main textarea { min-height: 88px; }
+.fth-staff .fth-main input[type="file"] { max-width: 100%; font: inherit; font-size: var(--fth-text-small); }
+.fth-staff .fth-main input[type="checkbox"], .fth-staff .fth-main input[type="radio"] { width: 20px; height: 20px; margin: 0 6px 0 0; accent-color: var(--fth-accent); vertical-align: middle; }
+.fth-staff .fth-main input:focus-visible, .fth-staff .fth-main select:focus-visible, .fth-staff .fth-main textarea:focus-visible { border-color: var(--fth-accent); }
+.fth-staff .fth-main fieldset { margin: 0 0 var(--fth-space-4); padding: var(--fth-space-4); border: 1px solid var(--fth-line); border-radius: var(--fth-radius); }
+.fth-staff .fth-main legend { padding: 0 var(--fth-space-2); font-weight: 700; }
+.fth-staff .fth-main .errorlist { margin: var(--fth-space-1) 0; padding: 0; color: var(--fth-red); font-size: var(--fth-text-small); list-style: none; }
+/* A plain form: its labelled fields line up in a row that wraps. */
+.fth-staff .fth-main form > label { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--fth-space-2); margin: 0 var(--fth-space-3) var(--fth-space-2) 0; }
+
+/* ---- Buttons: a plain button looks like fth-btn ---- */
+.fth-staff .fth-main button:not([class*="fth-"], .staff-message-close, .column-resize, .tab),
+.fth-staff .fth-main .button,
+.fth-staff .fth-main input[type="submit"] { display: inline-flex; align-items: center; justify-content: center; gap: var(--fth-space-2); min-height: var(--fth-tap); padding: 0 16px; border: 1px solid var(--fth-grey-line); border-radius: var(--fth-radius); background: var(--fth-surface); color: var(--fth-ink); font: inherit; font-size: var(--fth-text); font-weight: 600; line-height: 1.2; text-decoration: none; cursor: pointer; vertical-align: middle; }
+.fth-staff .fth-main button:not([class*="fth-"], .staff-message-close, .column-resize, .tab):hover,
+.fth-staff .fth-main .button:hover { background: var(--fth-grey-soft); }
+.fth-staff .fth-main button[type="submit"]:not([class*="fth-"], [class*="btn"], [class*="chip"], [class*="dialog"]) { border-color: var(--fth-accent); background: var(--fth-accent); color: #fff; }
+.fth-staff .fth-main button[type="submit"]:not([class*="fth-"], [class*="btn"], [class*="chip"], [class*="dialog"]):hover { background: var(--fth-accent-hover); }
+/* Destructive: red, whatever the page's own button styles. */
+.fth-staff .fth-main .btn-danger, .fth-staff .fth-main .dialog-delete, .fth-staff .fth-main button.is-danger { border: 1px solid var(--fth-red-line) !important; background: var(--fth-surface) !important; color: var(--fth-red) !important; }
+.fth-staff .fth-main .btn-danger:hover, .fth-staff .fth-main button.is-danger:hover { background: var(--fth-red-soft) !important; }
+.fth-staff .fth-main .dialog-delete { border-color: var(--fth-red) !important; background: var(--fth-red) !important; color: #fff !important; }
+.fth-staff .fth-main .btn { min-height: var(--fth-tap); font-size: 15px; }
+
+/* ---- Dialogs a page draws itself ---- */
+.fth-staff dialog:not(.fth-dialog) { width: min(480px, calc(100vw - 32px)); padding: var(--fth-space-5); border: 0; border-radius: 16px; box-shadow: var(--fth-shadow-pop); }
+.fth-staff dialog:not(.fth-dialog)::backdrop { background: rgba(16, 24, 40, .5); }
+
+/* ---- Pagination, details, misc ---- */
+.fth-staff .fth-main .pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--fth-space-3); margin: var(--fth-space-3) 0; }
+.fth-staff .fth-main .pagination a { display: inline-flex; align-items: center; min-height: var(--fth-tap); padding: 0 var(--fth-space-3); }
+.fth-staff .fth-main details:not(.fth-how) > summary { min-height: var(--fth-tap); display: flex; align-items: center; color: var(--fth-accent); font-weight: 600; cursor: pointer; }
+.fth-staff .fth-main img { max-width: 100%; height: auto; }
+
+/* ---- "Needs attention" home ---- */
+.fth-staff .staff-queues { display: grid; gap: var(--fth-space-3); max-width: 760px; margin: 0; padding: 0; list-style: none; }
+.fth-staff .staff-queue { display: flex; align-items: center; gap: var(--fth-space-4); min-height: 72px; padding: var(--fth-space-3) var(--fth-space-4); border: 1px solid var(--fth-line); border-radius: var(--fth-radius-large); background: var(--fth-surface); color: var(--fth-ink) !important; text-decoration: none; }
+.fth-staff .staff-queue:hover { border-color: var(--fth-accent-line); box-shadow: var(--fth-shadow); }
+.fth-staff .staff-queue > svg.fth-icon { color: var(--fth-muted); }
+.fth-staff .staff-queue-icon { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 12px; background: var(--fth-grey-soft); color: var(--fth-grey); }
+.fth-staff .staff-queue.is-waiting .staff-queue-icon { background: var(--fth-amber-soft); color: var(--fth-amber); }
+.fth-staff .staff-queue-text { display: grid; flex: 1; min-width: 0; }
+.fth-staff .staff-queue-label { font-weight: 700; }
+.fth-staff .staff-queue-hint { color: var(--fth-muted); font-size: var(--fth-text-small); }
+.fth-staff .staff-queue-count { min-width: 2ch; color: var(--fth-muted); font-size: 24px; font-variant-numeric: tabular-nums; text-align: right; }
+.fth-staff .staff-queue.is-waiting .staff-queue-count { color: var(--fth-amber); }
+
+/* ---- Sign-in ---- */
+.fth-staff .staff-signin { display: grid; place-items: center; min-height: 100vh; padding: var(--fth-space-5) var(--fth-space-4); }
+.fth-staff .staff-signin-card { display: grid; gap: var(--fth-space-4); width: min(420px, 100%); padding: var(--fth-space-6) var(--fth-space-5); border: 1px solid var(--fth-line); border-radius: 16px; background: var(--fth-surface); box-shadow: var(--fth-shadow); }
+.fth-staff .staff-signin-card h1 { margin: var(--fth-space-2) 0 0; font-size: var(--fth-title); line-height: 1.2; }
+.fth-staff .staff-signin-card .fth-lead { margin-top: calc(-1 * var(--fth-space-3)); }
+.fth-staff .staff-signin-form { display: grid; gap: var(--fth-space-4); }
+.fth-staff .staff-signin-help { margin: 0; }
+
+/* ---- Phone: tables as stacked cards ---- */
+@media (max-width: 719px) {
+    .fth-staff .fth-main .staff-table-scroll, .fth-staff .fth-main .table-wrap { overflow: visible; border: 0; background: none; }
+    .fth-staff .fth-main table, .fth-staff .fth-main table:not(.staff-table-scroll table, .table-wrap table) { display: block; width: 100%; min-width: 0 !important; border: 0; background: none; table-layout: auto; }
+    .fth-staff .fth-main thead { display: none; }
+    .fth-staff .fth-main tbody, .fth-staff .fth-main tfoot { display: grid; gap: var(--fth-space-3); }
+    .fth-staff .fth-main tr { display: grid; gap: var(--fth-space-2); padding: var(--fth-space-3) var(--fth-space-4); border: 1px solid var(--fth-line); border-radius: var(--fth-radius-large); background: var(--fth-surface); }
+    .fth-staff .fth-main tbody tr:hover > td { background: none; }
+    .fth-staff .fth-main th, .fth-staff .fth-main td { display: block; width: auto !important; padding: 0; border: 0; overflow: visible; overflow-wrap: anywhere; white-space: normal; }
+    .fth-staff .fth-main td[hidden], .fth-staff .fth-main th[hidden] { display: none; }
+    .fth-staff .fth-main td[data-label]::before { content: attr(data-label); display: block; color: var(--fth-muted); font-size: var(--fth-text-tiny); font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+    .fth-staff .fth-main td[data-label=""]::before { content: none; }
+    .fth-staff .fth-main tbody th { font-size: var(--fth-text-tiny); letter-spacing: .04em; text-transform: uppercase; }
+    /* A key-and-value table (a <th> heads each row) reads as label over value. */
+    .fth-staff .fth-main tbody tr:has(> th) { gap: 2px; }
+    .fth-staff .fth-main td input:not([type="checkbox"], [type="radio"], [type="hidden"]), .fth-staff .fth-main td select, .fth-staff .fth-main td textarea { width: 100%; }
+    .fth-staff .fth-main form > label { display: flex; margin-right: 0; }
+    .fth-staff .fth-main form > label > input:not([type="checkbox"], [type="radio"]), .fth-staff .fth-main form > label > select { flex: 1 1 100%; }
+    .fth-staff .fth-main h1 { font-size: 24px; }
+    .fth-staff .fth-main { padding-left: var(--fth-space-3); padding-right: var(--fth-space-3); }
+    .fth-staff .staff-queue { gap: var(--fth-space-3); padding: var(--fth-space-3); }
+}

@@ -26,6 +26,7 @@ from farmers import r2
 from movers.models import Delivery, Strike
 from payments.models import Payment, Payout
 
+from .frame import staff_frame
 from .marketplace_orders import (
     LIFT_BLOCK_PERMISSION,
     PERMISSION,
@@ -33,7 +34,6 @@ from .marketplace_orders import (
     open_problems,
 )
 from .permissions import (
-    dashboard_navigation,
     dashboard_permission_required,
     has_dashboard_permission,
 )
@@ -97,7 +97,7 @@ def marketplace_order_list(request):
                 "q": request.GET.get("q", ""),
                 "problem": request.GET.get("problem") == "1",
             },
-            "sections": dashboard_navigation(request.user),
+            "frame": staff_frame(request.user, "marketplace_orders"),
             "section": "marketplace_orders",
         },
     )
@@ -164,7 +164,7 @@ def marketplace_order_detail(request, order_id):
             "can_no_show": terms.status == OrderTerms.Status.ACCEPTED
             and active_delivery is not None,
             "requesters": Requester.CHOICES,
-            "sections": dashboard_navigation(request.user),
+            "frame": staff_frame(request.user, "marketplace_orders"),
             "section": "marketplace_orders",
         },
     )

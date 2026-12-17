@@ -10,8 +10,8 @@ from shared.models import AccountCodeRequest, PhoneNumber
 
 from .account_views import _table_ready
 from .filters import DashboardFilterForm, apply_date_filter
+from .frame import staff_frame
 from .permissions import (
-    dashboard_navigation,
     dashboard_permission_required,
     has_dashboard_permission,
 )
@@ -61,7 +61,7 @@ def verification_requests(request):
     )
     context = {
         "section": "code_requests",
-        "sections": dashboard_navigation(request.user),
+        "frame": staff_frame(request.user, "code_requests"),
         "selected_type": selected_type,
         "selected_status": selected_status,
         "farmer_id": farmer_id,

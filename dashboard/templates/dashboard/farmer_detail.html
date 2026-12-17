@@ -1,5 +1,5 @@
 {% extends "dashboard/base.html" %}
-{% block title %}{% if farmer %}Farmer {{ farmer.username }}{% else %}Farmer Information{% endif %} | FTH Dashboard{% endblock %}
+{% block title %}{% if farmer %}Farmer {{ farmer.username }}{% else %}Farmer Information{% endif %} | Staff{% endblock %}
 {% block extra_head %}
     <style>
         .detail-panel { min-height: 70vh; padding: 20px; background: white; }
@@ -50,7 +50,7 @@
 {% block header_actions %}
     <a class="button" href="{% url 'farmers:dashboard' %}">Go back to Dashboard</a>
 {% endblock %}
-{% block content %}
+{% block page %}
     {% if db_error %}
         <div class="messages error">{{ db_error }}</div>
     {% else %}
