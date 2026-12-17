@@ -1,5 +1,5 @@
 <form method="post">{% csrf_token %}<input type="hidden" name="order_id" value="{{ terms.order_id }}"><input type="hidden" name="action" value="settle">
-    <p>Full amount ₱{{ full_total }}: produce ₱{{ produce_total }}{% if terms.fulfilment != "buyer_pickup" %}, Delivery Fee ₱{{ terms.delivery_fee }}{% endif %}.</p>
+    <p>Full amount ₱{{ full_total }}: produce ₱{{ produce_total }}{% if terms.fulfilment_rules.delivered %}, Delivery Fee ₱{{ terms.delivery_fee }}{% endif %}.</p>
     <label>The Buyer owes ₱ <input name="amount" type="number" min="0" max="{{ full_total }}" step="0.01" value="{{ full_total }}" required></label>
     <label>The Farmer's Payout bears ₱ <input name="farmer_shortfall" type="number" min="0" max="{{ produce_total }}" step="0.01" value="0.00" required></label>
     <span>The Delivery Fee Payout bears the rest of the shortfall.</span>

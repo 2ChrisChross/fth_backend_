@@ -432,7 +432,7 @@ def propose(
             listing,
             buyer,
             quantity_kg,
-            delivered=fulfilment != OrderTerms.Fulfilment.BUYER_PICKUP,
+            delivered=fulfilment.delivered,
         )
     except DeliveryFeeError as error:
         raise OrderFlowError(error.message, error.status_code, "delivery_choice")
@@ -512,13 +512,13 @@ def accept(farmer, order_id, pickup_date):
     )
     # Paid on receipt (tickets 39-40): nothing is owed until it is collected
     # or has arrived.
-    if terms.fulfilment == OrderTerms.Fulfilment.BUYER_PICKUP:
+    if terms.fulfilment_rules.delivered:
+        to_pay = f"You pay ₱{payment_total(terms)} once it has arrived."
+    else:
         to_pay = (
             f"Collect it at the Farm; you pay ₱{payment_total(terms)} once you "
             "have collected it."
         )
-    else:
-        to_pay = f"You pay ₱{payment_total(terms)} once it has arrived."
     notify_order(
         terms.order.buyer,
         Kind.ORDER_ACCEPTED,
@@ -613,16 +613,15 @@ def check_payable(terms):
         raise OrderFlowError(
             "Staff closed this Order as Unpaid; it can no longer be paid."
         )
-    if terms.fulfilment == OrderTerms.Fulfilment.BUYER_PICKUP:
-        # Paid on receipt (ticket 39): only once the Buyer has collected it.
-        if terms.status != Status.PICKED_UP:
-            raise OrderFlowError(
-                "A Buyer Pickup is paid once you have collected it and the "
-                "Farmer has marked it Picked Up."
-            )
-    # A delivered Order is paid on arrival (ticket 40).
-    elif terms.status != Status.ARRIVED:
-        raise OrderFlowError("A delivered Order is paid once it has arrived.")
+    # Paid on receipt: a delivered Order once it has arrived (ticket 40), a
+    # Buyer Pickup once the Buyer has collected it (ticket 39).
+    if terms.status != awaiting_status(terms):
+        if terms.fulfilment_rules.delivered:
+            raise OrderFlowError("A delivered Order is paid once it has arrived.")
+        raise OrderFlowError(
+            "A Buyer Pickup is paid once you have collected it and the "
+            "Farmer has marked it Picked Up."
+        )
     if problem_open(terms):
         raise OrderFlowError(
             "You reported a problem with this Order; Staff will settle it before "
@@ -712,20 +711,16 @@ def mark_arrived(order_id, by, role, photo_key, **filters):
 def awaiting_status(terms):
     """The status in which the Buyer pays: Picked Up for a Buyer Pickup,
     Arrived for a delivered Order (ADR 0005)."""
-    if terms.fulfilment == OrderTerms.Fulfilment.BUYER_PICKUP:
-        return Status.PICKED_UP
-    return Status.ARRIVED
+    return terms.fulfilment_rules.paid_at
 
 
 def in_awaiting_status():
     """``awaiting_status`` as a query: Picked Up Buyer Pickups and Arrived
     delivered Orders, leaving out soft-deleted Orders."""
-    pickup = OrderTerms.Fulfilment.BUYER_PICKUP
-    return Q(
-        Q(fulfilment=pickup, status=Status.PICKED_UP)
-        | (~Q(fulfilment=pickup) & Q(status=Status.ARRIVED)),
-        order__deleted_at__isnull=True,
-    )
+    paying = Q()
+    for fulfilment in OrderTerms.Fulfilment:
+        paying |= Q(fulfilment=fulfilment, status=fulfilment.paid_at)
+    return Q(paying, order__deleted_at__isnull=True)
 
 
 def awaiting_payment():
@@ -782,9 +777,9 @@ def pay_by(terms):
 def full_total(terms):
     """Produce at the Agreed Price plus the Delivery Fee. A Buyer Pickup has
     no Delivery Fee, so it is the produce only."""
-    if terms.fulfilment == OrderTerms.Fulfilment.BUYER_PICKUP:
-        return produce_total(terms)
-    return produce_total(terms) + terms.delivery_fee
+    if terms.fulfilment_rules.delivered:
+        return produce_total(terms) + terms.delivery_fee
+    return produce_total(terms)
 
 
 def payment_total(terms):

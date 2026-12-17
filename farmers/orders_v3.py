@@ -123,7 +123,7 @@ class FarmerOrderV3PickedUpView(FarmerView):
             fulfilment__in=(FARMER_DELIVERS, BUYER_PICKUP),
         )
         try:
-            if terms.fulfilment == BUYER_PICKUP:
+            if not terms.fulfilment_rules.delivered:  # the Buyer collected it
                 collect_buyer_pickup(request.user, order_id)
                 return Response(
                     farmer_order_data(farmer_terms(request.user).get(order_id=order_id))

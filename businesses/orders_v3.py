@@ -140,7 +140,7 @@ class ListingQuoteV3View(BuyerView):
                 listing,
                 request.user,
                 data["quantity_kg"],
-                delivered=fulfilment != OrderTerms.Fulfilment.BUYER_PICKUP,
+                delivered=fulfilment.delivered,
             )
         except DeliveryFeeError as error:
             return Response({"detail": error.message}, status=error.status_code)
