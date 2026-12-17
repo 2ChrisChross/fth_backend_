@@ -470,6 +470,60 @@ class WhoCarriesTheOrderTests(OrderFlowTestBase):
 
 
 @skipUnless(RUN_DATABASE_TESTS, "Requires a preinitialized PostgreSQL test database")
+class FarmNameOnOrdersTests(OrderFlowTestBase):
+    """UI refresh ticket 04: the Buyer and the Farmer see which Farm each v3
+    Order comes from."""
+
+    def setUp(self):
+        super().setUp()
+        Farm.objects.filter(pk=self.crop.farm_id).update(farm_name="Dela Cruz Farm")
+
+    def farm_names_seen(self, order_id):
+        """The Farm name in the Buyer's and Farmer's list and detail."""
+        seen = []
+        for client, section in (
+            (self.buyer_api, "businesses"),
+            (self.farmer_api, "farmers"),
+        ):
+            listed = client.get(f"/api/{section}/v3/orders/").data
+            seen += [o["farm_name"] for o in listed if o["order_id"] == order_id]
+            detail = client.get(f"/api/{section}/v3/orders/{order_id}/")
+            self.assertEqual(detail.status_code, 200, detail.data)
+            seen.append(detail.data["farm_name"])
+        return seen
+
+    def test_a_delivered_order_names_its_farm(self):
+        order_id = self.propose().data["order_id"]
+        self.assertEqual(self.accept(order_id).status_code, 200)
+        self.assertEqual(self.farm_names_seen(order_id), ["Dela Cruz Farm"] * 4)
+
+    def test_a_buyer_pickup_names_its_farm(self):
+        order_id = self.propose(delivery_choice="buyer_pickup").data["order_id"]
+        self.assertEqual(self.farm_names_seen(order_id), ["Dela Cruz Farm"] * 4)
+
+    def test_the_lists_load_farm_names_without_a_query_per_order(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        def queries(client, url):
+            """Queries reading Farms. (The Buyer's list still asks for each
+            Order's Payment separately; that predates the Farm name.)"""
+            with CaptureQueriesContext(connection) as captured:
+                self.assertEqual(client.get(url).status_code, 200)
+            return sum('"FARMS"' in q["sql"] for q in captured.captured_queries)
+
+        lists = (
+            (self.buyer_api, "/api/businesses/v3/orders/"),
+            (self.farmer_api, "/api/farmers/v3/orders/"),
+        )
+        self.propose(delivery_choice="buyer_pickup")
+        with_one = [queries(client, url) for client, url in lists]
+        self.propose(delivery_choice="buyer_pickup")
+        self.propose(delivery_choice="buyer_pickup")
+        self.assertEqual([queries(client, url) for client, url in lists], with_one)
+
+
+@skipUnless(RUN_DATABASE_TESTS, "Requires a preinitialized PostgreSQL test database")
 class RateCardAndDeliveryFeeTests(OrderFlowTestBase):
     """Ticket 15: Delivery Fee = band base fee + per-km rate x road distance,
     quoted before proposing and fixed when the Farmer accepts."""

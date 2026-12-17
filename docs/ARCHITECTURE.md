@@ -642,6 +642,9 @@ status change is written to **`ORDER_STATUS_CHANGES`** with who made it
 (`buyer`, `farmer`, `mover`, `staff` or `system`) and an optional note.
 
 The Order data both sides see (`terms_data` in `order_flow.py`) includes
+`farm_name` (the name of the Farm the Crop grows on, or null; UI refresh
+ticket 04; the lists load the Farm with the Order through `TERMS_RELATED`, so
+it adds no query per Order),
 `mover` (name and Manager user id while a Mover holds the Delivery, so the
 portals can offer "Message Mover"; one extra query per Mover-carried Order),
 `pay_by` (when the 24 hours to pay run out, while the Buyer is asked to pay)
