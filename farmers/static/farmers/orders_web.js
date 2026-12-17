@@ -4,6 +4,7 @@
     // shows and hides the panels; this file fills #orders and the Home stats.
     const API = "/api/farmers";
     const orders = window.ordersV3;
+    const wording = window.farmerOrderWording;
     const banner = document.getElementById("banner");
     const list = document.getElementById("farmer-orders");
     const acceptDialog = document.getElementById("accept-dialog");
@@ -55,19 +56,16 @@
         document.getElementById("accept-summary").textContent = summary(order);
         const input = acceptForm.elements.pickup_date;
         input.min = today(); input.max = "";
-        let hint = order.is_preorder
-            ? "This is a Preorder: no stock is held now. The Pickup Date must fall within your harvesting window."
-            : "Stock is held for the Buyer, who then has 24 hours to pay.";
+        let data = null;
         if (order.is_preorder) {
             const calendar = await portal.api(`${API}/listings/${order.listing_id}/calendar/`);
-            const data = calendar.ok ? calendar.data : null;
+            data = calendar.ok ? calendar.data : null;
             if (data && data.harvesting_start && data.harvesting_end) {
                 input.min = data.harvesting_start > today() ? data.harvesting_start : today();
                 input.max = data.harvesting_end;
-                hint += ` Harvest: ${data.harvesting_start} to ${data.harvesting_end}.`;
             }
         }
-        document.getElementById("accept-hint").textContent = hint;
+        document.getElementById("accept-hint").textContent = wording.acceptHint(order, data);
         acceptDialog.showModal();
     }
     acceptForm.addEventListener("submit", async (event) => {
@@ -76,7 +74,7 @@
         try {
             await post(`${API}/v3/orders/${current.order_id}/accept/`, {pickup_date: acceptForm.elements.pickup_date.value});
             acceptDialog.close();
-            showInfo(`Order #${current.order_id} accepted. The Buyer has 24 hours to pay.`);
+            showInfo(wording.accepted(current));
             await refresh();
         } catch (error) { acceptForm.querySelector("[data-result]").textContent = error.message; }
     });
