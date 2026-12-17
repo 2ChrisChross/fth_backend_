@@ -44,3 +44,21 @@ class DemoWorldTests(TestCase):
                 "Reyes Grocery": ("Dau", "Mabalacat City", "Pampanga"),
             },
         )
+
+    def test_the_demo_farmer_has_the_phone_number_registration_asks_for(self):
+        # Registration requires a phone number, so the Farmer's Profile
+        # shows one (UI refresh ticket 09).
+        from tools.demo.seed import seed
+
+        seed()
+
+        response = self.client.post(
+            "/api/farmers/login/",
+            {"username": "demo_farmer", "password": "DemoPass123!"},
+            content_type="application/json",
+        )
+        me = self.client.get(
+            "/api/farmers/me/",
+            HTTP_AUTHORIZATION=f"Bearer {response.json()['access']}",
+        )
+        self.assertEqual(me.json()["phone_number"], "+639170000301")

@@ -3,6 +3,7 @@ from django.urls import path
 from django.views.generic import TemplateView
 
 from . import web_views
+from .frame import FARMER_FRAME
 
 
 class FarmerDashboardView(TemplateView):
@@ -11,6 +12,7 @@ class FarmerDashboardView(TemplateView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context["enable_mock_buyers"] = settings.ENABLE_MOCK_BUYERS
+        context["frame"] = FARMER_FRAME
         return context
 
 

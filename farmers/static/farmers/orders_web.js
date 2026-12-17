@@ -1,28 +1,19 @@
 (() => {
     "use strict";
-    // The Farmer's v3 Orders page and the money on Home. dashboard_web.js
-    // shows and hides the panels; this file fills #orders and the Home stats.
+    // The Farmer's Home ("what needs you") and Orders pages (UI refresh
+    // ticket 09). Orders use the shared look-D list (orders_list.js) from the
+    // Farmer's side; "#orders/<order_id>" opens the Orders page with that
+    // Order open (notifications link there). dashboard_web.js shows and hides
+    // the panels; this file fills Home and Orders.
     const API = "/api/farmers";
     const orders = window.ordersV3;
     const wording = window.farmerOrderWording;
     const banner = document.getElementById("banner");
-    const list = document.getElementById("farmer-orders");
     const acceptDialog = document.getElementById("accept-dialog");
     const acceptForm = document.getElementById("accept-form");
     const declineDialog = document.getElementById("decline-dialog");
     const declineForm = document.getElementById("decline-form");
-    const needsYou = (order) => order.status === "proposed"
-        || (order.status === "accepted" && order.fulfilment === "farmer_delivers")
-        || (order.status === "accepted" && order.fulfilment === "buyer_pickup")
-        || (order.status === "picked_up" && order.fulfilment === "farmer_delivers");
-    const FILTERS = {
-        todo: needsYou,
-        active: (order) => orders.ACTIVE.includes(order.status),
-        completed: (order) => order.status === "completed",
-        ended: (order) => orders.ENDED.includes(order.status),
-        all: () => true,
-    };
-    let filter = "todo", current = null;
+    let current = null, shownView = null;
 
     const node = (tag, text, className) => {
         const element = document.createElement(tag);
@@ -30,13 +21,19 @@
         if (className) element.className = className;
         return element;
     };
-    function showError(error) {
-        banner.classList.remove("is-info");
-        banner.textContent = error.message || "Could not reach the server.";
+    // The banner says what just happened; its × closes it.
+    function say(message, info) {
+        banner.classList.toggle("is-info", Boolean(info));
+        const close = node("button", "×", "banner-close");
+        close.type = "button";
+        close.setAttribute("aria-label", "Close message");
+        close.addEventListener("click", () => { banner.hidden = true; });
+        banner.replaceChildren(node("span", message), close);
         banner.hidden = false;
-        window.scrollTo({top: 0, behavior: "smooth"});
+        if (typeof window.scrollTo === "function") window.scrollTo({top: 0, behavior: "smooth"});
     }
-    function showInfo(message) { banner.classList.add("is-info"); banner.textContent = message; banner.hidden = false; }
+    const showError = (error) => say(error.message || "Could not reach the server.", false);
+    const showInfo = (message) => say(message, true);
     async function api(url, options = {}) {
         const result = await portal.api(url, options);
         if (!result.ok) throw new Error(portal.flatten(result.data || {}) || `Request failed (${result.status}).`);
@@ -47,8 +44,12 @@
         const now = new Date();
         return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
     };
-    const summary = (order) => `Order #${order.order_id}: ${orders.kg(order.quantity_kg)} of ${order.crop_name || "your crop"} at ${orders.peso(order.agreed_price_per_kg)}/kg (${orders.peso(order.produce_total)}), ${orders.FULFILMENT[order.fulfilment] || order.fulfilment}.`;
+    const cropOf = (order) => order.crop_name || order.listing_title || "your crop";
+    const named = (order) => `Order #${order.order_id} (${cropOf(order)})`;
+    const summary = (order) => `${named(order)}: ${orders.kg(order.quantity_kg)} at ${orders.peso(order.agreed_price_per_kg)} per kg (${orders.peso(order.produce_total)}), ${(orders.FULFILMENT[order.fulfilment] || order.fulfilment).toLowerCase()}.`;
+    const ask = (options) => window.fthLook.confirm({cancelLabel: "Not yet", tone: "primary", ...options});
 
+    // ---- Accept and Decline: dialogs with a field each ----
     async function openAccept(order) {
         current = order;
         acceptForm.reset();
@@ -56,16 +57,16 @@
         document.getElementById("accept-summary").textContent = summary(order);
         const input = acceptForm.elements.pickup_date;
         input.min = today(); input.max = "";
-        let data = null;
+        let calendar = null;
         if (order.is_preorder) {
-            const calendar = await portal.api(`${API}/listings/${order.listing_id}/calendar/`);
-            data = calendar.ok ? calendar.data : null;
-            if (data && data.harvesting_start && data.harvesting_end) {
-                input.min = data.harvesting_start > today() ? data.harvesting_start : today();
-                input.max = data.harvesting_end;
+            const found = await portal.api(`${API}/listings/${order.listing_id}/calendar/`);
+            calendar = found.ok ? found.data : null;
+            if (calendar && calendar.harvesting_start && calendar.harvesting_end) {
+                input.min = calendar.harvesting_start > today() ? calendar.harvesting_start : today();
+                input.max = calendar.harvesting_end;
             }
         }
-        document.getElementById("accept-hint").textContent = wording.acceptHint(order, data);
+        document.getElementById("accept-hint").textContent = wording.acceptHint(order, calendar);
         acceptDialog.showModal();
     }
     acceptForm.addEventListener("submit", async (event) => {
@@ -75,105 +76,160 @@
             await post(`${API}/v3/orders/${current.order_id}/accept/`, {pickup_date: acceptForm.elements.pickup_date.value});
             acceptDialog.close();
             showInfo(wording.accepted(current));
-            await refresh();
+            await load();
         } catch (error) { acceptForm.querySelector("[data-result]").textContent = error.message; }
     });
+    function openDecline(order) {
+        current = order;
+        declineForm.reset();
+        declineForm.querySelector("[data-result]").textContent = "";
+        document.getElementById("decline-summary").textContent = summary(order);
+        declineDialog.showModal();
+    }
     declineForm.addEventListener("submit", async (event) => {
         event.preventDefault();
         if (!current) return;
         try {
             await post(`${API}/v3/orders/${current.order_id}/decline/`, {reason: declineForm.elements.reason.value.trim()});
             declineDialog.close();
-            await refresh();
+            showInfo(`${named(current)} declined. The Buyer is told.`);
+            await load();
         } catch (error) { declineForm.querySelector("[data-result]").textContent = error.message; }
     });
 
-    async function arrived(order) {
-        const file = await orders.pickImage();
-        if (!file) return;
-        const token = await orders.uploadArrivalPhoto(api, `${API}/v3/orders/${order.order_id}/photo-slot/`, file);
-        await post(`${API}/v3/orders/${order.order_id}/arrived/`, {photo: token});
-        showInfo(`Order #${order.order_id} marked arrived. The Buyer is asked to pay; your Payouts follow their Payment.`);
-        await refresh();
-    }
-
+    // ---- The Farmer's action map for the Orders list ----
     function actionsFor(order) {
         const base = `${API}/v3/orders/${order.order_id}`;
-        const map = {
-            accept: {label: "Accept", kind: "primary", run: () => openAccept(order)},
-            decline: {label: "Decline", kind: "danger", run: () => {
-                current = order; declineForm.reset(); declineForm.querySelector("[data-result]").textContent = "";
-                document.getElementById("decline-summary").textContent = summary(order);
-                declineDialog.showModal();
+        const about = {order_id: order.order_id, crop_name: order.crop_name};
+        return {
+            accept: {label: "Accept", run: () => openAccept(order)},
+            decline: {label: "Decline", run: () => openDecline(order)},
+            picked_up: {label: "Picked up: I'm setting off", run: async () => {
+                const yes = await ask({title: `Mark ${named(order)} picked up?`, message: "Do this when the produce leaves your Farm. The Buyer is told it is on the way.", confirmLabel: "Picked up"});
+                if (!yes) return;
+                await post(`${base}/picked-up/`);
+                showInfo(`${named(order)} is on the way. Mark it arrived with a photo at the business.`);
+                await load();
             }},
-            picked_up: {label: "Picked up: I'm setting off", kind: "primary", run: async () => {
-                if (!window.confirm(`Mark Order #${order.order_id} picked up? Do this when the produce leaves your Farm.`)) return;
-                await post(`${base}/picked-up/`); await refresh();
+            collected: {label: "Buyer collected it", run: async () => {
+                const yes = await ask({title: `Did the Buyer collect ${named(order)}?`, message: "The Buyer is then asked to pay, and the Order completes when they do. Your Payout follows their Payment.", confirmLabel: "Yes, collected"});
+                if (!yes) return;
+                await post(`${base}/picked-up/`);
+                showInfo(`${named(order)} collected. The Buyer is asked to pay.`);
+                await load();
             }},
-            collected: {label: "Buyer collected it", kind: "primary", run: async () => {
-                if (!window.confirm(`Did the Buyer collect Order #${order.order_id}? The Buyer is then asked to pay, and the Order completes when they do.`)) return;
-                await post(`${base}/picked-up/`); await refresh();
+            arrived: {label: "Arrived (take photo)", run: async () => {
+                const yes = await ask({title: `Mark ${named(order)} arrived?`, message: "Take a photo of the produce at the business. The Buyer is then asked to pay; your Payout follows their Payment.", confirmLabel: "Take photo"});
+                if (!yes) return;
+                const file = await orders.pickImage();
+                if (!file) return;
+                const token = await orders.uploadArrivalPhoto(api, `${base}/photo-slot/`, file);
+                await post(`${base}/arrived/`, {photo: token});
+                showInfo(`${named(order)} marked arrived. The Buyer is asked to pay; your Payout follows their Payment.`);
+                await load();
             }},
-            arrived: {label: "Arrived (take photo)", kind: "primary", run: () => arrived(order)},
             photo: {label: "Arrival photo", run: async () => {
                 const photo = await api(`${base}/photo/`);
                 window.open(photo.url, "_blank", "noopener");
             }},
+            message_buyer: {label: "Message Buyer", run: () => window.messaging.start(order.buyer_id, about)},
+            message_mover: {label: "Message Mover", run: () => window.messaging.start(order.mover.user_id, about)},
         };
-        const actions = orders.farmerActions(order).map((key) => map[key]);
-        const about = {order_id: order.order_id, crop_name: order.crop_name};
-        actions.push({label: "Message buyer", run: () => window.messaging.start(order.buyer_id, about)});
-        if (order.mover) actions.push({label: "Message Mover", run: () => window.messaging.start(order.mover.user_id, about)});
-        return actions;
+    }
+    const orderList = window.fthOrdersList.create(document.getElementById("farmer-orders"), {
+        role: "farmer",
+        actions: actionsFor,
+        onError: showError,
+        onSelect: (orderId) => { location.hash = orderId ? `orders/${orderId}` : "orders"; },
+        empty: "No orders yet. Buyers can order once a crop is listed with stock and a price.",
+    });
+
+    // ---- Home: what needs the Farmer, and their money ----
+    const proposal = (order) => order.status === "proposed";
+    // Accepted Orders the Farmer hands over (to a Mover, to the Buyer, or by
+    // delivering it), and their own deliveries still on the road.
+    const toHandOver = (order) => order.status === "accepted" || (order.status === "picked_up" && order.fulfilment === "farmer_delivers");
+    function homeList(id, list, none) {
+        const box = document.getElementById(id);
+        box.replaceChildren();
+        if (!list.length) { box.append(node("li", none, "farmer-home-none")); return; }
+        list.forEach((order) => {
+            const shown = orders.view(order, "farmer");
+            const link = node("a", undefined, `farmer-home-row tone-${shown.tone}`);
+            link.href = `#orders/${order.order_id}`;
+            const main = node("span", undefined, "farmer-home-main");
+            main.append(node("span", shown.title, "farmer-home-title"), node("span", `#${order.order_id}${order.pickup_date ? ` · Pickup ${window.fthFormat.date(order.pickup_date)}` : ""}`, "farmer-home-sub"));
+            const side = node("span", undefined, "farmer-home-side");
+            side.append(node("span", shown.headline, `fth-badge tone-${shown.tone}`), node("span", shown.total, "farmer-home-amount"));
+            link.append(main, side);
+            const item = node("li");
+            item.append(link);
+            box.append(item);
+        });
+    }
+    function renderMoney(money) {
+        const box = document.getElementById("home-money");
+        const list = document.getElementById("home-payouts");
+        box.replaceChildren();
+        list.replaceChildren();
+        if (!money) { box.append(node("p", "Your Payouts could not be loaded.", "farmer-home-none")); return; }
+        [[money.paid_out_total, "Paid out"], [money.upcoming_total, "On the way"]].forEach(([value, label]) => {
+            const total = node("div", undefined, "farmer-home-total");
+            total.append(node("strong", orders.peso(value)), node("span", label));
+            box.append(total);
+        });
+        if (!money.payouts.length) { list.append(node("li", "No Payouts yet.", "farmer-home-none")); return; }
+        money.payouts.slice(0, 10).forEach((payout) => {
+            const item = node("li");
+            const link = node("a", undefined, "farmer-home-payout");
+            link.href = `#orders/${payout.order_id}`;
+            link.append(
+                node("span", `#${payout.order_id} · ${payout.kind === "farmer" ? "Produce" : "Delivery Fee"}`),
+                node("span", orders.peso(payout.amount), "farmer-home-amount"),
+                node("span", `${payout.status_label} · ${window.fthFormat.date(payout.completed_at || payout.created_at)}`, "farmer-home-sub"),
+            );
+            item.append(link);
+            list.append(item);
+        });
+    }
+    function renderHome(items, money) {
+        const byPickup = (a, b) => String(a.pickup_date || "").localeCompare(String(b.pickup_date || "")) || a.order_id - b.order_id;
+        homeList("home-proposals", items.filter(proposal).sort((a, b) => a.order_id - b.order_id), "No proposals waiting.");
+        homeList("home-handover", items.filter(toHandOver).sort(byPickup), "Nothing to hand over.");
+        renderMoney(money);
+    }
+    // The Orders menu item counts the Orders that need the Farmer.
+    function renderBadge(items) {
+        const count = items.filter((order) => orders.view(order, "farmer").bucket === "you").length;
+        document.querySelectorAll("[data-orders-count]").forEach((element) => { element.textContent = count ? String(count) : ""; });
     }
 
-    function renderOrders(items) {
-        document.querySelectorAll("#order-filters [data-filter]").forEach((element) => element.classList.toggle("active", element.dataset.filter === filter));
-        const shown = items.filter(FILTERS[filter]);
-        list.replaceChildren();
-        if (!shown.length) {
-            list.append(node("p", items.length ? "Nothing here right now." : "No orders yet. Buyers can order once a crop is listed with stock and a price, or with an expected harvest for Preorders.", "muted"));
-        }
-        shown.forEach((order) => list.append(orders.card(order, {role: "farmer", actions: actionsFor(order), onError: showError})));
-    }
-    function renderStats(items, money) {
-        const active = items.filter((order) => orders.ACTIVE.includes(order.status));
-        const waiting = items.filter(needsYou).length;
-        document.getElementById("stat-active").textContent = String(active.length);
-        document.getElementById("stat-active-note").textContent = waiting ? `${waiting} need${waiting === 1 ? "s" : ""} you. See Orders.` : "Orders in progress.";
-        if (!money) return;
-        document.getElementById("stat-earnings").textContent = orders.peso(money.paid_out_total);
-        const totals = document.getElementById("payout-totals");
-        totals.replaceChildren();
-        [[money.paid_out_total, "Paid out"], [money.upcoming_total, "On the way"]].forEach(([value, label]) => {
-            const box = node("div"); box.append(node("strong", orders.peso(value)), node("span", label)); totals.append(box);
-        });
-        const box = document.getElementById("payout-list");
-        box.replaceChildren();
-        if (!money.payouts.length) { box.append(node("p", "No Payouts yet.", "muted")); return; }
-        const table = node("table", undefined, "money-table");
-        const head = node("tr");
-        ["Order", "For", "Amount", "Status", "Date"].forEach((label) => head.append(node("th", label)));
-        table.append(head);
-        money.payouts.slice(0, 20).forEach((payout) => {
-            const row = node("tr");
-            [`#${payout.order_id}`, payout.kind === "farmer" ? "Produce" : "Delivery Fee", orders.peso(payout.amount), payout.status_label, new Date(payout.completed_at || payout.created_at).toLocaleDateString()].forEach((value) => row.append(node("td", value)));
-            table.append(row);
-        });
-        box.append(table);
-    }
-    async function refresh() {
+    // Each Order carries the Farmer's own Payouts for it, so it can say
+    // whether its Payout was paid out.
+    async function load() {
         const [items, money] = await Promise.all([api(`${API}/v3/orders/`), portal.api(`${API}/payouts/`)]);
-        renderOrders(items);
-        renderStats(items, money.ok ? money.data : null);
+        const payouts = money.ok ? money.data.payouts : [];
+        const withPayouts = items.map((order) => ({...order, payouts: payouts.filter((payout) => payout.order_id === order.order_id)}));
+        orderList.render(withPayouts);
+        renderHome(withPayouts, money.ok ? money.data : null);
+        renderBadge(withPayouts);
     }
-    document.querySelectorAll("#order-filters [data-filter]").forEach((element) => element.addEventListener("click", () => {
-        filter = element.dataset.filter; refresh().catch(showError);
-    }));
+
+    function route() {
+        const [view, id] = location.hash.slice(1).split("/");
+        return {view: view || "home", orderId: view === "orders" && /^\d+$/.test(id || "") ? Number(id) : null};
+    }
     function onView() {
-        const view = location.hash.slice(1) || "home";
-        if ((view === "orders" || view === "home") && portal.hasSession()) refresh().catch(showError);
+        const {view, orderId} = route();
+        const stayed = shownView === "orders" && view === "orders";
+        shownView = view;
+        if (!portal.hasSession()) return;
+        // Opening or leaving an Order only moves the selection.
+        if (stayed) { orderList.select(orderId); return; }
+        if (view === "orders") load().then(() => orderList.select(orderId)).catch(showError);
+        else if (view === "home") load().catch(showError);
     }
+    // dashboard_web.js wires every dialog's [data-close] button.
     window.addEventListener("hashchange", onView);
     onView();
 })();
