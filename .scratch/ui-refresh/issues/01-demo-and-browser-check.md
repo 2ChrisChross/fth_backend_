@@ -6,7 +6,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] The demo resets, seeds and fills Orders in every state from documented commands, using the Fake GCash gateway and local stand-ins for road distances and photo storage
 - [ ] A screenshot command captures every page of every portal at 390px and 1366px into a chosen folder, with an index
