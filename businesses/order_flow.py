@@ -19,26 +19,22 @@ the change in OrderStatusChange and notifies the other party.
 
 import hashlib
 import json
-import logging
 from datetime import timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
-from django.conf import settings
-from django.core.mail import send_mail
 from django.db import transaction
 from django.db.models import F, Q, Sum
 from django.utils import timezone
 
 from farmers.models import Crop, MarketplaceListing
 from shared.models import Order, OrderItem
-from shared.notifications import Kind, notify
+from shared.notifications import Kind, email_staff, notify
 
 from .delivery_fees import ATTRIBUTION, DeliveryFeeError, fee_for, quote
 from .models import BuyerStrike, OrderRequest, OrderStatusChange, OrderTerms
 from .order_audit import BY_BUYER, audit_order_ended
 from .strikes import is_late, strike_buyer
 
-logger = logging.getLogger(__name__)
 Status = OrderTerms.Status
 Role = OrderStatusChange.Role
 MAX_TOTAL = Decimal("10000000000")
@@ -337,23 +333,17 @@ def alert_preorder_shortfall(short):
         body,
         {"crop_id": first.crop_id, "order_ids": [t.order_id for t in short]},
     )
-    recipients = getattr(settings, "STAFF_ALERT_EMAILS", [])
-    if not recipients:
-        return
     staff_body = (
         f"Crop #{first.crop_id} ({crop_label(first)}) was harvested short of its "
         "accepted Preorders. Its stock is now zero.\n\n"
         + "\n".join(lines)
         + "\n\nSettle the shortfall with the Farmer and Buyers by hand."
     )
-
-    def send():
-        try:
-            send_mail(title, staff_body, settings.DEFAULT_FROM_EMAIL, recipients)
-        except Exception:
-            logger.exception("Could not email Staff about a Preorder shortfall")
-
-    transaction.on_commit(send)
+    transaction.on_commit(
+        lambda: email_staff(
+            title, staff_body, "Could not email Staff about a Preorder shortfall"
+        )
+    )
 
 
 def fulfilment_for(listing, delivery_choice):

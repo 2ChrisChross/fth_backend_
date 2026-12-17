@@ -16,11 +16,8 @@
   system's doing (decision of 2026-12-17).
 """
 
-import logging
 from datetime import timedelta
 
-from django.conf import settings
-from django.core.mail import send_mail
 from django.db import transaction
 from django.db.models import Max, OuterRef, Subquery
 from django.db.models.functions import Coalesce, Greatest
@@ -42,13 +39,12 @@ from businesses.order_flow import (
 from businesses.strikes import is_late
 from shared.audit import log_staff_audit_change
 from shared.models import Order
-from shared.notifications import Kind
+from shared.notifications import Kind, email_staff
 
 from .models import Delivery, Strike
 from .open_deliveries import open_deliveries
 from .trip_progress import mark_released
 
-logger = logging.getLogger(__name__)
 Status = OrderTerms.Status
 # Staff hear about an Open Delivery nobody has chosen for this long.
 UNCHOSEN_ALERT = timedelta(hours=48)
@@ -177,24 +173,18 @@ def alert_unchosen(now=None):
     OrderTerms.objects.filter(order_id__in=[t.order_id for t in due]).update(
         unchosen_alerted_at=now
     )
-    recipients = getattr(settings, "STAFF_ALERT_EMAILS", [])
-    if recipients:
-        lines = [
-            f"- Order #{t.order_id}: {t.quantity_kg} kg of {crop_label(t)}, "
-            f"Pickup Date {t.pickup_date}, open since {t.open_since:%Y-%m-%d %H:%M}"
-            for t in due
-        ]
-        try:
-            send_mail(
-                f"{len(due)} Open Deliveries no Mover has chosen for 48 hours",
-                "No Mover has chosen these Open Deliveries:\n\n"
-                + "\n".join(lines)
-                + "\n\nSee Marketplace Orders on the Staff dashboard.",
-                settings.DEFAULT_FROM_EMAIL,
-                recipients,
-            )
-        except Exception:
-            logger.exception("Could not email Staff about unchosen Deliveries")
+    lines = [
+        f"- Order #{t.order_id}: {t.quantity_kg} kg of {crop_label(t)}, "
+        f"Pickup Date {t.pickup_date}, open since {t.open_since:%Y-%m-%d %H:%M}"
+        for t in due
+    ]
+    email_staff(
+        f"{len(due)} Open Deliveries no Mover has chosen for 48 hours",
+        "No Mover has chosen these Open Deliveries:\n\n"
+        + "\n".join(lines)
+        + "\n\nSee Marketplace Orders on the Staff dashboard.",
+        "Could not email Staff about unchosen Deliveries",
+    )
     return len(due)
 
 

@@ -16,7 +16,7 @@ from rest_framework import serializers
 from rest_framework.response import Response
 
 from businesses.arrival_photos import (
-    arrived_refusal,
+    arrive_with_photo_or_error,
     photo_slot_response,
     photo_url_response,
 )
@@ -171,7 +171,7 @@ class DeliveryArrivedView(MoverView):
                 advance_trip(trip_under_lock(company, order_id))
 
         try:
-            refusal = arrived_refusal(
+            refusal = arrive_with_photo_or_error(
                 request.user,
                 order_id,
                 delivery.order.terms.status,

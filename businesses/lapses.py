@@ -83,14 +83,14 @@ def _lapse(terms):
     release_stock(terms)
     record(terms, Status.LAPSED, None, OrderStatusChange.Role.SYSTEM, reason)
     terms.save(update_fields=["status", "stock_held"])
-    strike = strike_buyer(terms, BuyerStrike.Reason.UNCOLLECTED_PICKUP)
+    strike_buyer(terms, BuyerStrike.Reason.UNCOLLECTED_PICKUP)
     audit_order_ended(
         terms,
         "ORDER_LAPSED",
         before,
         BY_SYSTEM,
         reason=reason,
-        strike=strike is not None,
+        strike=True,
     )
     title = f"Order #{terms.order_id} lapsed"
     what = f"{terms.quantity_kg} kg of {crop_label(terms)}"

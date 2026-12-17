@@ -48,6 +48,17 @@ def who_carried(terms):
     return None
 
 
+def farmer_and_carrier(terms, carried_by=None):
+    """The Farmer, plus whoever carried the Order if that is someone else
+    (a Mover's user). Pass ``carried_by`` if it is already known."""
+    if carried_by is None:
+        carried_by = who_carried(terms)
+    recipients = [terms.farmer]
+    if carried_by is not None and carried_by.pk != terms.farmer_id:
+        recipients.append(carried_by)
+    return recipients
+
+
 def complete(terms, by, role, note="", paid=True):
     """Make a locked Order Completed and pay whoever carried it, if the Buyer
     paid (ADR 0005: Payouts come only from what the Buyer paid). Call in a
@@ -60,10 +71,7 @@ def complete(terms, by, role, note="", paid=True):
         schedule_delivery_fee_payout(terms, carried_by)
     title = f"Order #{terms.order_id} completed"
     body = f"The order of {terms.quantity_kg} kg of {crop_label(terms)} is complete."
-    recipients = [terms.order.buyer, terms.farmer]
-    if carried_by is not None and carried_by.pk != terms.farmer_id:
-        recipients.append(carried_by)
-    for user in recipients:
+    for user in [terms.order.buyer, *farmer_and_carrier(terms, carried_by)]:
         notify_order(user, Kind.ORDER_COMPLETED, title, body, terms)
     return terms
 

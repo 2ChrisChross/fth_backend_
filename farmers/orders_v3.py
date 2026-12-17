@@ -7,7 +7,7 @@ from rest_framework import serializers
 from rest_framework.response import Response
 
 from businesses.arrival_photos import (
-    arrived_refusal,
+    arrive_with_photo_or_error,
     photo_slot_response,
     photo_url_response,
 )
@@ -165,7 +165,7 @@ class FarmerOrderV3ArrivedView(FarmerView):
             )
 
         try:
-            refusal = arrived_refusal(
+            refusal = arrive_with_photo_or_error(
                 request.user, order_id, terms.status, request.data, arrive
             )
         except OrderFlowError as error:

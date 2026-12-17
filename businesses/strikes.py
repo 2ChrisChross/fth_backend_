@@ -2,10 +2,13 @@
 must give before a Pickup Date.
 
 A rule that gives a Buyer a Strike adds a ``BuyerStrike.Reason`` and calls
-``strike_buyer`` inside the transaction that holds the Order's lock. Today
-the rules are withdrawing late and not paying in time (ticket 43,
-``payment_window``); an uncollected Buyer Pickup (ticket 45) and Staff's
-choice on cancelling (ticket 46) come next. Mover Strikes are in ``movers.releases``.
+``strike_buyer`` inside the transaction that holds the Order's lock. The
+rules (see GLOSSARY.md: Strike) are withdrawing late (``order_flow.withdraw``),
+not paying within 24 hours (ticket 43, ``payment_window``), not collecting a
+Buyer Pickup (ticket 45, ``lapses``) and Staff's choice on cancelling
+(ticket 46, ``cancellation``). Refusing the produce at arrival without
+reporting a Problem has no Strike of its own: it is not paying, which gives
+the late-payment one. Mover Strikes are in ``movers.releases``.
 """
 
 from datetime import datetime, time, timedelta

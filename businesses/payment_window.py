@@ -12,19 +12,16 @@ in its own transaction and re-checked, and a timestamp records that it was
 handled, so running twice reminds, strikes and alerts once.
 """
 
-import logging
 from datetime import timedelta
 
-from django.conf import settings
-from django.core.mail import send_mail
 from django.db import transaction
 from django.utils import timezone
 
 from payments.models import Payment
 from shared.audit import log_staff_audit_change
-from shared.notifications import Kind
+from shared.notifications import Kind, email_staff
 
-from .completion import who_carried
+from .completion import farmer_and_carrier
 from .models import BuyerStrike, OrderStatusChange, OrderTerms
 from .order_audit import BY_STAFF, audit_order_ended
 from .order_flow import (
@@ -42,7 +39,6 @@ from .order_flow import (
 )
 from .strikes import strike_buyer
 
-logger = logging.getLogger(__name__)
 Status = OrderTerms.Status
 Role = OrderStatusChange.Role
 # The Buyer is reminded this long before their 24 hours run out.
@@ -151,27 +147,20 @@ def flag_overdue_payments(now=None):
 
 def alert_staff(overdue):
     """Email Staff the Orders whose payment window just ran out."""
-    recipients = getattr(settings, "STAFF_ALERT_EMAILS", [])
-    if not recipients:
-        return
     lines = [
         f"- Order #{t.order_id}: {t.order.buyer.username} owes "
         f"₱{payment_total(t)} for {t.quantity_kg} kg of {crop_label(t)}, asked "
         f"{timezone.localtime(t.payment_requested_at):%Y-%m-%d %H:%M}"
         for t in overdue
     ]
-    try:
-        send_mail(
-            f"{len(overdue)} Order(s) not paid within 24 hours",
-            "These Buyers did not pay within 24 hours of the Payment request. "
-            "Chase them; if they never pay, close the Order as Unpaid.\n\n"
-            + "\n".join(lines)
-            + "\n\nSee Marketplace Orders on the Staff dashboard.",
-            settings.DEFAULT_FROM_EMAIL,
-            recipients,
-        )
-    except Exception:
-        logger.exception("Could not email Staff about overdue Payments")
+    email_staff(
+        f"{len(overdue)} Order(s) not paid within 24 hours",
+        "These Buyers did not pay within 24 hours of the Payment request. "
+        "Chase them; if they never pay, close the Order as Unpaid.\n\n"
+        + "\n".join(lines)
+        + "\n\nSee Marketplace Orders on the Staff dashboard.",
+        "Could not email Staff about overdue Payments",
+    )
 
 
 def overdue_orders():
@@ -228,11 +217,7 @@ def close_unpaid(order_id, staff_user, note="", request=None):
         "Farm to Home lifts the block.",
         terms,
     )
-    recipients = [terms.farmer]
-    carried_by = who_carried(terms)
-    if carried_by is not None and carried_by.pk != terms.farmer_id:
-        recipients.append(carried_by)
-    for user in recipients:
+    for user in farmer_and_carrier(terms):
         notify_order(
             user, Kind.ORDER_UNPAID, title, body + " No Payout is made.", terms
         )
