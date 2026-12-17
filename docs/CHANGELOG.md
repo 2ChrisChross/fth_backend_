@@ -61,6 +61,68 @@ and risks".
 `dashboard/account_views.py`, `dashboard/message_reports.py`,
 `dashboard/filters.py`, `dashboard/templates/dashboard/*`.
 
+### 2026-12-18 — Staff Orders and Money pages (UI refresh ticket 14)
+**What:** Orders, All Orders, one Order, Payouts, Payout numbers and the
+Rate Card are rebuilt on the Staff look. Screens only: every POST and rule
+is unchanged.
+
+- **Short help:** one line under each title and each section; the rules
+  are under a closed "How this works". About 1,400 words of policy text
+  are gone, with the developer wording ("v3", "Xendit dashboard", the ADR
+  path, "OpenRouteService"). "Marketplace Orders" is now "Orders" and the
+  list "All Orders".
+- **Orders** (`/dashboard/marketplace-orders/`) is a set of queues:
+  reported problems, overdue Payments, Payments to sort out (with **Mark
+  sorted out**), Open Deliveries no Mover chose, Mover and Buyer Strikes
+  (the latest 50 of each behind "Recent …"). The hand-typed **Cancel an
+  Order** and **Record a no-show** forms are gone; both stay on the
+  Order's page. Settle and Close as Unpaid also moved there: each row
+  links to its Order. Buyer Strikes say whether an Unpaid Order still
+  blocks the Buyer, linking to it.
+- **One Order:** a headline (status badge, produce, total, who buys from
+  whom), then the actions. Each says what it does before its button.
+  Close as Unpaid, Record Mover no-show and Cancel Order sit under "Close
+  or cancel this Order", red and confirmed. "Who asked" starts empty, not
+  on "The Farmer asked". The Buyer and Farmer show their phone numbers,
+  and the Mover is named by its Mover name.
+- **People by name, linked to their Account** (`dashboard/people.py`,
+  `{% person people user %}`): a Farmer's page is the Farmer record; a
+  Buyer's or Mover Manager's is their latest Code Request, or the Buyers or
+  Movers list searched for their last name. Shown only if the viewer's
+  permissions open it. Every Order number links to the Order.
+- **Formats:** amounts read "₱16,000.00", weights "20 kg", and dates
+  "Dec 18, 2026, 8:43 PM" in Philippine time from the server, rewritten as
+  "Today, 8:43 PM" or "Wed, Dec 16" by the shared format helper
+  (`dashboard/templatetags/staff_look.py`, `dashboard/static/dashboard/when.js`).
+- **Payouts:** "Needs attention", "Being sent" and "Recently paid out",
+  with empty sections as one line. **Retry** asks first, naming the amount
+  and the Payout number it goes to. Payments to sort out are no longer
+  listed here: a notice links to them on Orders.
+- **Payout numbers:** one card per change with the phone to call, the
+  current and the new number. **Approve** asks "Approve the new Payout
+  number for …?" with the phone to call. **Reject** opens its own form
+  with a required reason.
+- **Rate Card:** each band shows its weight range ("Over 20 kg, up to
+  300 kg") and what a 10 km Order costs. Edit, Delete and Add are separate
+  forms, each confirmed; Edit and Add show the example fee as Staff type
+  (`rate_card.js`) and in the confirmation. Shows when it last changed.
+- **Demo flows:** "Staff: Retry a failed Payout" answers the new dialog.
+
+**Why:** The audit's Staff findings 10–13: a wall of policy text,
+hand-typed Order numbers, usernames instead of people, unconfirmed Approve,
+Retry and Rate Card deletes, and explanations after their buttons.
+**Migrations:** none
+**API impact:** none
+**Config/ops:** none
+**Files:** `dashboard/{marketplace_orders,marketplace_order_views,payouts,payout_numbers,rate_card,people}.py`,
+`dashboard/templatetags/staff_look.py`,
+`dashboard/templates/dashboard/{marketplace_orders,marketplace_order_list,marketplace_order_detail,settle_problem_form,payouts,payout_numbers,rate_card}.html`,
+`dashboard/static/dashboard/{orders_money.css,when.js,rate_card.js}`,
+`tools/demo/flows.py`; tests `dashboard/test_orders_and_money_pages.py`,
+`dashboard/test_orders_money.js`, and wording in
+`businesses/test_{buyer_strikes,cancellation,orders_v3}.py`,
+`dashboard/test_marketplace_order_pages.py`.
+
 ### 2026-12-18 — Sign-in and step-by-step registration (UI refresh ticket 16)
 **What:** The Farmer, Buyer and Mover sign-in and registration pages move
 onto the shared look. ARCHITECTURE §14 "Sign-in and registration" says how

@@ -1,72 +1,106 @@
 {% extends "dashboard/base.html" %}
+{% load static look staff_look %}
 {% block title %}Order #{{ terms.order_id }} | Staff{% endblock %}
 {% block page_title %}Order #{{ terms.order_id }}{% endblock %}
+{% block header_actions %}<a class="fth-btn is-quiet" href="{% url 'dashboard_marketplace_order_list' %}">{% icon "arrow-left" %}All Orders</a>{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'dashboard/orders_money.css' %}">{% endblock %}
 {% block page %}
-<p><a href="{% url 'dashboard_marketplace_order_list' %}">&larr; All Marketplace Orders</a></p>
+<div class="staff-order-head tone-{{ tone }}">
+    <p class="staff-order-status"><span class="fth-badge tone-{{ tone }}">{{ terms.get_status_display }}</span>{% if can_settle %} <span class="fth-badge tone-danger">Problem reported</span>{% endif %}{% if terms.payment_overdue_at and terms.status != "unpaid" and terms.status != "completed" %} <span class="fth-badge tone-danger">Payment overdue</span>{% endif %}</p>
+    <p class="staff-order-what"><strong>{{ terms.quantity_kg|kg }} of {{ crop }}</strong>{% if terms.is_preorder %} · Preorder{% endif %} · {{ total|peso }}</p>
+    <p class="staff-order-who">{% person people terms.order.buyer %}{% if business %} ({{ business.business_name }}){% endif %} buys from {% person people terms.farmer %}</p>
+    {% if terms.status == "unpaid" %}<p class="staff-order-note">{% if terms.unpaid_block_lifted_at %}The Buyer's block was lifted {{ terms.unpaid_block_lifted_at|when }}.{% else %}This Order keeps the Buyer from proposing new Orders.{% endif %}</p>{% endif %}
+</div>
 
-<h2>Order</h2>
-<table>
-    <tbody>
-        <tr><th>Status</th><td>{{ terms.get_status_display }}{% if terms.problem_reported_at %} · problem reported {{ terms.problem_reported_at|date:"Y-m-d H:i" }}{% if terms.problem_settled_at %}, settled {{ terms.problem_settled_at|date:"Y-m-d H:i" }}{% endif %}{% endif %}{% if terms.payment_overdue_at %} · Payment overdue since {{ terms.payment_overdue_at|date:"Y-m-d H:i" }}{% endif %}{% if terms.status == "unpaid" %} · {% if terms.unpaid_block_lifted_at %}Buyer's block lifted {{ terms.unpaid_block_lifted_at|date:"Y-m-d H:i" }}{% else %}Buyer blocked from proposing{% endif %}{% endif %}</td></tr>
-        <tr><th>Produce</th><td>{{ terms.quantity_kg }} kg of {{ crop }}{% if terms.is_preorder %} (Preorder){% endif %} · Listing #{{ terms.listing_id }} "{{ terms.listing.listing_title }}"</td></tr>
-        <tr><th>Buyer</th><td>{{ terms.order.buyer.username }} (#{{ terms.order.buyer_id }})</td></tr>
-        <tr><th>Farmer</th><td>{{ terms.farmer.username }} (#{{ terms.farmer_id }})</td></tr>
-        <tr><th>Carried by</th><td>{{ terms.get_fulfilment_display }}{% if carried_by %} · {{ carried_by.username }}{% endif %}</td></tr>
-        <tr><th>Agreed price</th><td>₱{{ terms.agreed_price_per_kg }}/kg (listed at ₱{{ terms.listing.listing_price_per_kg }})</td></tr>
-        <tr><th>Delivery Fee</th><td>₱{{ terms.delivery_fee }}{% if terms.distance_km is not None %} · {{ terms.distance_km }} km{% endif %}</td></tr>
-        <tr><th>Total</th><td>₱{{ total }}{% if terms.problem_settled_at %} (settled; full amount ₱{{ full_total }}){% endif %}</td></tr>
-        <tr><th>Pickup Date</th><td>{{ terms.pickup_date|default:"Not set" }}</td></tr>
-        {% if terms.decline_reason %}<tr><th>Decline reason</th><td>{{ terms.decline_reason }}</td></tr>{% endif %}
-        {% if terms.problem_note %}<tr><th>Buyer's problem</th><td>{{ terms.get_problem_kind_display|default:"-" }}: {{ terms.problem_note }}</td></tr>{% endif %}
-        {% if terms.problem_settled_at %}<tr><th>Settled</th><td>The Buyer owes ₱{{ terms.settled_amount }}; the Farmer's Payout bears ₱{{ terms.farmer_shortfall }} and the Delivery Fee Payout ₱{{ terms.delivery_fee_shortfall }} of the shortfall.</td></tr>{% endif %}
-        <tr><th>Arrival photo</th><td>{% if photo_url %}<a href="{{ photo_url }}" target="_blank" rel="noopener">View</a>{% else %}-{% endif %}</td></tr>
-    </tbody>
-</table>
-
-<h2>Actions</h2>
+{% if can_settle or can_lift_block or can_close_unpaid or can_no_show or can_cancel %}
+<section id="actions" class="staff-section" aria-labelledby="actions-title">
+<h2 id="actions-title" class="fth-sr-only">Actions</h2>
 {% if can_settle %}
-<h3>Settle the reported problem</h3>
-{% include "dashboard/settle_problem_form.html" %}
-<p>Put short or wrong produce on the Farmer's Payout, damage in transit on the Delivery Fee of whoever carried the Order. The Buyer is asked to pay the settled amount within a fresh 24 hours; settling at nothing completes the Order with no Payouts.</p>
-{% endif %}
-{% if can_close_unpaid %}
-<form method="post">{% csrf_token %}<input type="hidden" name="order_id" value="{{ terms.order_id }}"><input type="hidden" name="action" value="close_unpaid">
-    <label>Note <input name="note" maxlength="255"></label>
-    <button type="submit" class="is-danger" data-confirm="Close Order #{{ terms.order_id }} as Unpaid?" data-confirm-message="It can no longer be paid, and nobody is paid.">Close as Unpaid</button>
-</form>
-<p>The Buyer did not pay within 24 hours of the Payment request ({{ terms.payment_requested_at|date:"Y-m-d H:i" }}). A late Payment still completes the Order; closing it as Unpaid means it can't be paid, and nobody is paid.</p>
+<div class="fth-card staff-action">
+    <h3>Settle the reported problem</h3>
+    <p class="staff-action-why">{{ terms.get_problem_kind_display|default:"Problem" }}: {{ terms.problem_note|default:"no note" }}. Put short or wrong produce on the Farmer's Payout, damage in transit on the Delivery Fee.</p>
+    {% include "dashboard/settle_problem_form.html" %}
+</div>
 {% endif %}
 {% if can_lift_block %}
-<h3>Lift the block on the Buyer</h3>
-<form method="post">{% csrf_token %}<input type="hidden" name="order_id" value="{{ terms.order_id }}"><input type="hidden" name="action" value="lift_block">
-    <label>Reason <input name="note" maxlength="255" required></label>
-    <button type="submit" data-confirm="Lift the block from Order #{{ terms.order_id }}?" data-confirm-message="{{ terms.order.buyer.username }} can propose new Orders again. The Order stays Unpaid." data-confirm-tone="primary">Lift the block</button>
-</form>
-<p>Closed as Unpaid, this Order keeps {{ terms.order.buyer.username }} from proposing new Orders. Lifting the block lets them propose again; the Order stays Unpaid and nobody is paid.</p>
+<div class="fth-card staff-action">
+    <h3>Lift the block on the Buyer</h3>
+    <p class="staff-action-why">Lets {% person people terms.order.buyer %} propose new Orders again. This Order stays Unpaid and nobody is paid.</p>
+    <form method="post" class="staff-action-form">{% csrf_token %}<input type="hidden" name="order_id" value="{{ terms.order_id }}"><input type="hidden" name="action" value="lift_block">
+        <label class="fth-field">Reason<input name="note" maxlength="255" required></label>
+        <div class="fth-actions"><button type="submit" class="fth-btn is-primary" data-confirm="Lift the block from Order #{{ terms.order_id }}?" data-confirm-message="The Buyer can propose new Orders again. The Order stays Unpaid." data-confirm-tone="primary">Lift the block</button></div>
+    </form>
+</div>
 {% endif %}
-{% if can_no_show %}
-<form method="post">{% csrf_token %}<input type="hidden" name="order_id" value="{{ terms.order_id }}"><input type="hidden" name="action" value="no_show">
-    <label>Note <input name="note" maxlength="255"></label>
-    <button type="submit" class="is-danger" data-confirm="Record a Mover no-show on Order #{{ terms.order_id }}?" data-confirm-message="The Mover gets a Strike and the Delivery opens again for other Movers.">Record Mover no-show</button>
-</form>
+{% if can_close_unpaid or can_no_show or can_cancel %}
+<div class="staff-danger-zone">
+    <h2>Close or cancel this Order</h2>
+    {% if can_close_unpaid %}
+    <div class="fth-card staff-action">
+        <h3>Close as Unpaid</h3>
+        <p class="staff-action-why">The Buyer was asked to pay {{ terms.payment_requested_at|when }} and didn't within 24 hours. A late Payment still completes the Order; once closed it can't be paid and nobody is paid.</p>
+        <form method="post" class="staff-action-form">{% csrf_token %}<input type="hidden" name="order_id" value="{{ terms.order_id }}"><input type="hidden" name="action" value="close_unpaid">
+            <label class="fth-field">Note<input name="note" maxlength="255"></label>
+            <div class="fth-actions"><button type="submit" class="fth-btn is-danger" data-confirm="Close Order #{{ terms.order_id }} as Unpaid?" data-confirm-message="It can no longer be paid, and nobody is paid. The Buyer stays blocked from proposing until Staff lift it.">Close as Unpaid</button></div>
+        </form>
+    </div>
+    {% endif %}
+    {% if can_no_show %}
+    <div class="fth-card staff-action">
+        <h3>Record a Mover no-show</h3>
+        <p class="staff-action-why">{% if mover %}{% person people mover.user label=mover.mover_name %}{% else %}The Mover{% endif %} chose this Delivery but didn't come to the Farm. They get a Strike and the Delivery opens again for other Movers.</p>
+        <form method="post" class="staff-action-form">{% csrf_token %}<input type="hidden" name="order_id" value="{{ terms.order_id }}"><input type="hidden" name="action" value="no_show">
+            <label class="fth-field">Note<input name="note" maxlength="255"></label>
+            <div class="fth-actions"><button type="submit" class="fth-btn is-danger" data-confirm="Record a Mover no-show on Order #{{ terms.order_id }}?" data-confirm-message="{% if mover %}{{ mover.mover_name }}{% else %}The Mover{% endif %} gets a Strike and the Delivery opens again for other Movers.">Record Mover no-show</button></div>
+        </form>
+    </div>
+    {% endif %}
+    {% if can_cancel %}
+    <div class="fth-card staff-action">
+        <h3>Cancel this Order</h3>
+        <p class="staff-action-why">At the Buyer's or the Farmer's request. No money moves: nothing is refunded and whoever already carried it is paid nothing. Not possible while the Buyer's Payment is in progress.</p>
+        <form method="post" class="staff-action-form">{% csrf_token %}<input type="hidden" name="order_id" value="{{ terms.order_id }}"><input type="hidden" name="action" value="cancel">
+            <div class="staff-fields">
+                <label class="fth-field">Who asked<select name="requested_by" required><option value="" selected disabled>Choose…</option>{% for value, label in requesters %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></label>
+                <label class="fth-field">Reason<input name="note" maxlength="255" required></label>
+            </div>
+            <label class="staff-check"><input type="checkbox" name="strike"> Give the Buyer a Strike</label>
+            <div class="fth-actions"><button type="submit" class="fth-btn is-danger" data-confirm="Cancel Order #{{ terms.order_id }}?" data-confirm-message="The Order ends and everyone is told. No money moves.">Cancel Order</button></div>
+        </form>
+    </div>
+    {% endif %}
+</div>
 {% endif %}
-{% if can_cancel %}
-<form method="post">{% csrf_token %}<input type="hidden" name="order_id" value="{{ terms.order_id }}"><input type="hidden" name="action" value="cancel">
-    <label>Who asked <select name="requested_by" required>{% for value, label in requesters %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></label>
-    <label>Reason <input name="note" maxlength="255" required></label>
-    <label><input type="checkbox" name="strike"> Give the Buyer a Strike</label>
-    <button type="submit" class="is-danger" data-confirm="Cancel Order #{{ terms.order_id }}?" data-confirm-message="The Order ends. No money moves.">Cancel order</button>
-</form>
-<p>Cancelling moves no money: nothing is refunded or owed, and whoever already carried the Order is paid nothing. It is refused while the Buyer's Payment is in progress at the gateway.</p>
+</section>
+{% else %}
+<p class="staff-none">{% icon "info" %}No Staff action is open for an Order in this status.</p>
 {% endif %}
-{% if not can_settle and not can_close_unpaid and not can_lift_block and not can_no_show and not can_cancel %}<p>No Staff action is open for an Order in this status.</p>{% endif %}
+
+<h2>Details</h2>
+<table class="staff-facts">
+    <tbody>
+        <tr><th>Buyer</th><td>{% person people terms.order.buyer %}{% if business %} · {{ business.business_name }}{% endif %}{% with found=people|lookup:terms.order.buyer_id %}{% if found.phone %} · <a href="tel:{{ found.phone }}">{{ found.phone }}</a>{% endif %}{% endwith %}</td></tr>
+        <tr><th>Farmer</th><td>{% person people terms.farmer %}{% with found=people|lookup:terms.farmer_id %}{% if found.phone %} · <a href="tel:{{ found.phone }}">{{ found.phone }}</a>{% endif %}{% endwith %}</td></tr>
+        <tr><th>Carried by</th><td>{% if mover %}{% person people mover.user label=mover.mover_name %} (Mover){% elif terms.fulfilment == "farmer_delivers" %}The Farmer delivers{% elif terms.fulfilment == "buyer_pickup" %}Buyer Pickup: the Buyer collects it{% else %}A Mover, not chosen yet{% endif %}</td></tr>
+        <tr><th>Produce</th><td>{{ terms.quantity_kg|kg }} of {{ crop }}{% if terms.is_preorder %} (Preorder){% endif %} · Listing "{{ terms.listing.listing_title }}"</td></tr>
+        <tr><th>Agreed Price</th><td>{{ terms.agreed_price_per_kg|peso }}/kg (listed at {{ terms.listing.listing_price_per_kg|peso }})</td></tr>
+        <tr><th>Delivery Fee</th><td>{% if terms.fulfilment_rules.delivered %}{{ terms.delivery_fee|peso }}{% if terms.distance_km is not None %} · {{ terms.distance_km }} km{% endif %}{% else %}None (Buyer Pickup){% endif %}</td></tr>
+        <tr><th>Total</th><td>{{ total|peso }}{% if terms.problem_settled_at %} (settled; full amount {{ full_total|peso }}){% endif %}</td></tr>
+        <tr><th>Pickup Date</th><td>{% if terms.pickup_date %}{{ terms.pickup_date|when }}{% else %}Not set yet{% endif %}</td></tr>
+        {% if terms.payment_requested_at %}<tr><th>Asked to pay</th><td>{{ terms.payment_requested_at|when }}{% if terms.payment_overdue_at %} · overdue since {{ terms.payment_overdue_at|when }}{% endif %}</td></tr>{% endif %}
+        {% if terms.decline_reason %}<tr><th>Decline reason</th><td>{{ terms.decline_reason }}</td></tr>{% endif %}
+        {% if terms.problem_note %}<tr><th>Buyer's problem</th><td>{{ terms.get_problem_kind_display|default:"-" }}: {{ terms.problem_note }} · reported {{ terms.problem_reported_at|when }}</td></tr>{% endif %}
+        {% if terms.problem_settled_at %}<tr><th>Settled</th><td>{{ terms.problem_settled_at|when }}: the Buyer owes {{ terms.settled_amount|peso }}; the Farmer's Payout bears {{ terms.farmer_shortfall|peso }} and the Delivery Fee Payout {{ terms.delivery_fee_shortfall|peso }} of the shortfall.</td></tr>{% endif %}
+        {% if photo_url %}<tr><th>Arrival photo</th><td><a href="{{ photo_url }}" target="_blank" rel="noopener">View the arrival photo</a></td></tr>{% endif %}
+    </tbody>
+</table>
 
 <h2>History</h2>
 <table>
     <thead><tr><th>When</th><th>Status</th><th>By</th><th>Note</th></tr></thead>
     <tbody>
     {% for change in history %}
-        <tr><td>{{ change.changed_at|date:"Y-m-d H:i" }}</td><td>{{ change.get_status_display }}</td><td>{{ change.get_changed_by_role_display }}{% if change.changed_by %} ({{ change.changed_by.username }}){% endif %}</td><td>{{ change.note|default:"-" }}</td></tr>
+        <tr><td>{{ change.changed_at|when }}</td><td>{{ change.get_status_display }}</td><td>{{ change.get_changed_by_role_display }}{% if change.changed_by %} ({{ change.changed_by.username }}){% endif %}</td><td>{{ change.note|default:"-" }}</td></tr>
     {% empty %}
         <tr><td colspan="4">No history.</td></tr>
     {% endfor %}
@@ -74,46 +108,55 @@
 </table>
 {% if buyer_strikes %}
 <h3>Buyer Strikes on this Order</h3>
-<ul>{% for strike in buyer_strikes %}<li>{{ strike.created_at|date:"Y-m-d H:i" }} · {{ terms.order.buyer.username }} · {{ strike.get_reason_display }}{% if strike.note %} · {{ strike.note }}{% endif %}{% if strike.recorded_by %} · recorded by {{ strike.recorded_by.username }}{% endif %}</li>{% endfor %}</ul>
+<ul class="staff-list">{% for strike in buyer_strikes %}<li>{{ strike.created_at|when }} · {% person people terms.order.buyer %} · {{ strike.get_reason_display }}{% if strike.note %} · {{ strike.note }}{% endif %}{% if strike.recorded_by %} · recorded by {{ strike.recorded_by.username }}{% endif %}</li>{% endfor %}</ul>
 {% endif %}
 
+{% if deliveries or terms.fulfilment == "mover" %}
 <h2>Mover</h2>
+{% if deliveries %}
 <table>
-    <thead><tr><th>Mover</th><th>Chosen</th><th>Released</th><th>Trip</th></tr></thead>
+    <thead><tr><th>Mover</th><th>Chosen</th><th>Given back</th><th>Trip</th></tr></thead>
     <tbody>
     {% for delivery in deliveries %}
-        <tr><td>{{ delivery.mover.mover_name }}</td><td>{{ delivery.chosen_at|date:"Y-m-d H:i" }}{% if delivery.chosen_by %} by {{ delivery.chosen_by.username }}{% endif %}</td><td>{{ delivery.released_at|date:"Y-m-d H:i"|default:"-" }}</td><td>{% if delivery.trip_id %}#{{ delivery.trip_id }}{% else %}-{% endif %}</td></tr>
-    {% empty %}
-        <tr><td colspan="4">No Mover has chosen this Order.</td></tr>
+        <tr><td>{% person people delivery.mover.user label=delivery.mover.mover_name %}</td><td>{{ delivery.chosen_at|when }}{% if delivery.chosen_by %} by {{ delivery.chosen_by.username }}{% endif %}</td><td>{% if delivery.released_at %}{{ delivery.released_at|when }}{% else %}-{% endif %}</td><td>{% if delivery.trip_id %}Trip #{{ delivery.trip_id }}{% else %}Not on a Trip yet{% endif %}</td></tr>
     {% endfor %}
     </tbody>
 </table>
+{% else %}
+<p class="staff-none">No Mover has chosen this Order.</p>
+{% endif %}
 {% if strikes %}
 <h3>Strikes on this Order</h3>
-<ul>{% for strike in strikes %}<li>{{ strike.created_at|date:"Y-m-d H:i" }} · {{ strike.mover.mover_name }} · {{ strike.get_reason_display }}{% if strike.note %} · {{ strike.note }}{% endif %}</li>{% endfor %}</ul>
+<ul class="staff-list">{% for strike in strikes %}<li>{{ strike.created_at|when }} · {% person people strike.mover.user label=strike.mover.mover_name %} · {{ strike.get_reason_display }}{% if strike.note %} · {{ strike.note }}{% endif %}</li>{% endfor %}</ul>
+{% endif %}
 {% endif %}
 
 <h2>Money</h2>
 <h3>Payments</h3>
+{% if payments %}
 <table>
-    <thead><tr><th>Payment</th><th>Amount</th><th>Status</th><th>Reference</th><th>Paid</th><th>Note</th></tr></thead>
+    <thead><tr><th>Payment</th><th>Amount</th><th>Status</th><th>Paid</th><th>Note</th></tr></thead>
     <tbody>
     {% for payment in payments %}
-        <tr><td>#{{ payment.pk }}</td><td>₱{{ payment.amount }}</td><td>{{ payment.get_status_display }}</td><td>{{ payment.reference_id }}</td><td>{{ payment.paid_at|date:"Y-m-d H:i"|default:"-" }}</td><td>{% if payment.needs_attention %}Flagged: it cleared when it could not pay the Order{% if payment.failure_reason %} ({{ payment.failure_reason }}){% endif %}. Nothing is refunded; sort it out by hand, then mark it sorted out. <form method="post">{% csrf_token %}<input type="hidden" name="action" value="payment_sorted"><input type="hidden" name="payment_id" value="{{ payment.pk }}"><label>What was done <input name="note" maxlength="255" required></label> <button type="submit">Mark sorted out</button></form>{% else %}{{ payment.failure_reason|default:"-" }}{% endif %}</td></tr>
-    {% empty %}
-        <tr><td colspan="6">No Payments.</td></tr>
+        <tr><td>#{{ payment.pk }}<span class="staff-ref">{{ payment.reference_id }}</span></td><td>{{ payment.amount|peso }}</td><td>{{ payment.get_status_display }}</td><td>{% if payment.paid_at %}{{ payment.paid_at|when }}{% else %}-{% endif %}</td><td>{% if payment.needs_attention %}<span class="fth-badge tone-danger">To sort out</span> It cleared when it could not pay the Order{% if payment.failure_reason %} ({{ payment.failure_reason }}){% endif %}. Nothing is refunded: sort it out by hand, then say what you did. <form method="post" class="staff-inline-form">{% csrf_token %}<input type="hidden" name="action" value="payment_sorted"><input type="hidden" name="payment_id" value="{{ payment.pk }}"><input name="note" maxlength="255" required aria-label="What was done" placeholder="What was done"> <button type="submit">Mark sorted out</button></form>{% else %}{{ payment.failure_reason|default:"-" }}{% endif %}</td></tr>
     {% endfor %}
     </tbody>
 </table>
+{% else %}
+<p class="staff-none">No Payments.</p>
+{% endif %}
 <h3>Payouts</h3>
+{% if payouts %}
 <table>
-    <thead><tr><th>Payout</th><th>Kind</th><th>Recipient</th><th>Amount</th><th>Status</th></tr></thead>
+    <thead><tr><th>Payout</th><th>To</th><th>Amount</th><th>Status</th></tr></thead>
     <tbody>
     {% for payout in payouts %}
-        <tr><td>#{{ payout.pk }}</td><td>{{ payout.get_kind_display }}</td><td>{{ payout.recipient.username }}</td><td>₱{{ payout.amount }}</td><td>{{ payout.get_status_display }}{% if payout.failure_reason %} · {{ payout.failure_reason }}{% endif %}</td></tr>
-    {% empty %}
-        <tr><td colspan="5">No Payouts.</td></tr>
+        <tr><td>#{{ payout.pk }} · {{ payout.get_kind_display }}</td><td>{% person people payout.recipient %}</td><td>{{ payout.amount|peso }}</td><td>{{ payout.get_status_display }}{% if payout.failure_reason %} · {{ payout.failure_reason }}{% endif %}</td></tr>
     {% endfor %}
     </tbody>
 </table>
+{% else %}
+<p class="staff-none">No Payouts.</p>
+{% endif %}
 {% endblock %}
+{% block page_scripts %}<script src="{% static 'dashboard/when.js' %}"></script>{% endblock %}

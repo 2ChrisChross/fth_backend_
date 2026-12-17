@@ -1,63 +1,68 @@
 {% extends "dashboard/base.html" %}
+{% load static look staff_look %}
 {% block title %}Payouts | Staff{% endblock %}
 {% block page_title %}Payouts{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'dashboard/orders_money.css' %}">{% endblock %}
 {% block page %}
-<p>When a Buyer's Payment clears, the Farmer's Payout (quantity × Agreed Price) is sent to their GCash Payout number. Payouts are sent automatically; this page shows the ones that need you.</p>
+<p class="fth-lead staff-lead">Payouts go out by themselves once a Buyer pays. Here are the ones that need you.</p>
+<details class="fth-how">
+    <summary>How this works</summary>
+    <div class="staff-how">
+        <p>When a Buyer's Payment clears, Farm to Home sends two Payouts to GCash: the Farmer's Payout (quantity × Agreed Price) and the Delivery Fee Payout to whoever carried the Order, a Mover or the Farmer. A Buyer Pickup has no Delivery Fee Payout.</p>
+        <p>Each goes to the Payout number of the Farmer or Mover Manager. One without a number waits and is sent as soon as they add one. A failed one can be retried; it goes to their Payout number as it is now.</p>
+    </div>
+</details>
+{% if flagged_count %}
+<p class="staff-notice">{% icon "triangle-alert" %}<span>{{ flagged_count }} Payment{{ flagged_count|pluralize }} cleared on a closed Order and need{{ flagged_count|pluralize:"s," }} sorting out by hand. <a href="{% url 'dashboard_marketplace_orders' %}#flagged-payments">Open Payments to sort out</a></span></p>
+{% endif %}
 
-<h2 id="needs-attention">Needs attention</h2>
+<h2 id="needs-attention">Needs attention {% if attention %}<span class="fth-count">{{ attention|length }}</span>{% endif %}</h2>
+{% if attention %}
 <table>
-    <thead><tr><th>Payout</th><th>Order</th><th>Recipient</th><th>Amount</th><th>Status</th><th>Reason</th><th>Action</th></tr></thead>
+    <thead><tr><th>Payout</th><th>Order</th><th>To</th><th>Amount</th><th>What happened</th><th><span class="fth-sr-only">Action</span></th></tr></thead>
     <tbody>
     {% for payout in attention %}
         <tr>
-            <td>#{{ payout.pk }} · {{ payout.get_kind_display }}</td>
-            <td>#{{ payout.order_id }}</td>
-            <td>{{ payout.recipient.username }}</td>
-            <td>₱{{ payout.amount }}</td>
-            <td>{{ payout.get_status_display }}</td>
-            <td>{% if payout.status == "no_number" %}The recipient has no Payout number; it is sent as soon as they add one.{% else %}{{ payout.failure_reason|default:"-" }} (attempt {{ payout.attempts }}){% endif %}</td>
-            <td>{% if payout.status == "failed" %}<form method="post">{% csrf_token %}<input type="hidden" name="payout_id" value="{{ payout.pk }}"><button type="submit">Retry</button></form>{% endif %}</td>
+            <td>#{{ payout.pk }}<span class="staff-ref">{{ payout.get_kind_display }}</span></td>
+            <td><a href="{% url 'dashboard_marketplace_order_detail' payout.order_id %}">#{{ payout.order_id }}</a></td>
+            <td>{% person people payout.recipient %}</td>
+            <td>{{ payout.amount|peso }}</td>
+            <td>{% if payout.status == "no_number" %}<span class="fth-badge tone-wait">No Payout number</span> Sent once they add one.{% else %}<span class="fth-badge tone-danger">Failed</span> {{ payout.failure_reason|default:"No reason given" }}{% if payout.attempts > 1 %} ({{ payout.attempts }} tries){% endif %}{% endif %}</td>
+            <td data-label="">{% if payout.status == "failed" %}<form method="post">{% csrf_token %}<input type="hidden" name="payout_id" value="{{ payout.pk }}"><button type="submit" class="fth-btn is-primary" data-confirm="Retry Payout #{{ payout.pk }} for Order #{{ payout.order_id }}?" data-confirm-message="{{ payout.amount|peso }} goes again to {% if payout.sends_to %}{{ payout.sends_to }}{% else %}their Payout number{% endif %}." data-confirm-tone="primary" data-confirm-label="Retry">{% icon "refresh-cw" %}Retry</button></form>{% endif %}</td>
         </tr>
-    {% empty %}
-        <tr><td colspan="7">Nothing needs attention.</td></tr>
     {% endfor %}
     </tbody>
 </table>
-
-<h2>Payments for Staff to sort out</h2>
-<p>Money that cleared for an Order that was already closed. No Payout goes out for it and nothing is refunded automatically: sort it out by hand and mark it sorted out on <a href="{% url 'dashboard_marketplace_orders' %}">Marketplace Orders</a>.</p>
-<table>
-    <thead><tr><th>Payment</th><th>Order</th><th>Buyer</th><th>Amount</th><th>Paid</th></tr></thead>
-    <tbody>
-    {% for payment in flagged_payments %}
-        <tr><td>#{{ payment.pk }}</td><td>#{{ payment.order_id }}</td><td>{{ payment.payer.username }}</td><td>₱{{ payment.amount }}</td><td>{{ payment.paid_at|date:"Y-m-d H:i" }}</td></tr>
-    {% empty %}
-        <tr><td colspan="5">None.</td></tr>
-    {% endfor %}
-    </tbody>
-</table>
+{% else %}
+<p class="staff-none">{% icon "circle-check" %}No Payout needs you.</p>
+{% endif %}
 
 <h2>Being sent</h2>
+{% if in_progress %}
 <table>
-    <thead><tr><th>Payout</th><th>Order</th><th>Recipient</th><th>Amount</th><th>Status</th></tr></thead>
+    <thead><tr><th>Payout</th><th>Order</th><th>To</th><th>Amount</th><th>Status</th></tr></thead>
     <tbody>
     {% for payout in in_progress %}
-        <tr><td>#{{ payout.pk }}</td><td>#{{ payout.order_id }}</td><td>{{ payout.recipient.username }}</td><td>₱{{ payout.amount }}</td><td>{{ payout.get_status_display }}</td></tr>
-    {% empty %}
-        <tr><td colspan="5">None.</td></tr>
+        <tr><td>#{{ payout.pk }}<span class="staff-ref">{{ payout.get_kind_display }}</span></td><td><a href="{% url 'dashboard_marketplace_order_detail' payout.order_id %}">#{{ payout.order_id }}</a></td><td>{% person people payout.recipient %}</td><td>{{ payout.amount|peso }}</td><td><span class="fth-badge tone-wait">{{ payout.get_status_display }}</span></td></tr>
     {% endfor %}
     </tbody>
 </table>
+{% else %}
+<p class="staff-none">Nothing is being sent right now.</p>
+{% endif %}
 
 <h2>Recently paid out</h2>
+{% if recent %}
 <table>
-    <thead><tr><th>Payout</th><th>Order</th><th>Recipient</th><th>Amount</th><th>To</th><th>Completed</th></tr></thead>
+    <thead><tr><th>Payout</th><th>Order</th><th>To</th><th>Amount</th><th>GCash number</th><th>Paid out</th></tr></thead>
     <tbody>
     {% for payout in recent %}
-        <tr><td>#{{ payout.pk }}</td><td>#{{ payout.order_id }}</td><td>{{ payout.recipient.username }}</td><td>₱{{ payout.amount }}</td><td>{{ payout.gcash_number }}</td><td>{{ payout.completed_at|date:"Y-m-d H:i" }}</td></tr>
-    {% empty %}
-        <tr><td colspan="6">None yet.</td></tr>
+        <tr><td>#{{ payout.pk }}<span class="staff-ref">{{ payout.get_kind_display }}</span></td><td><a href="{% url 'dashboard_marketplace_order_detail' payout.order_id %}">#{{ payout.order_id }}</a></td><td>{% person people payout.recipient %}</td><td>{{ payout.amount|peso }}</td><td>{{ payout.gcash_number|default:"-" }}</td><td>{{ payout.completed_at|when }}</td></tr>
     {% endfor %}
     </tbody>
 </table>
+{% else %}
+<p class="staff-none">Nothing paid out yet.</p>
+{% endif %}
 {% endblock %}
+{% block page_scripts %}<script src="{% static 'dashboard/when.js' %}"></script>{% endblock %}

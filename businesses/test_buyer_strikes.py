@@ -107,6 +107,10 @@ class WithdrawalStrikeTests(TripsV3TestBase):
             "<tr><td>v3_buyer</td><td>V3 Buyer</td><td>2</td>",
             html=False,
         )
+        # Nothing keeps this Buyer from proposing.
+        self.assertContains(
+            overview, '<span class="fth-badge tone-done">Allowed</span>', count=1
+        )
         self.assertContains(overview, f"#{late}")
         self.assertContains(overview, "Withdrew within 24 hours of the Pickup Date")
         detail = page.get(f"{PAGE}{late}/")

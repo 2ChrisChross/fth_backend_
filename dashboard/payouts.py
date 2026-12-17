@@ -1,6 +1,7 @@
 """Staff view of Payouts (ticket 19): failed ones can be retried; Payouts
-blocked for want of a Payout number, and Payments flagged for Staff to sort
-out by hand (ticket 47), are listed."""
+blocked for want of a Payout number are listed. Payments flagged for Staff to
+sort out by hand (ticket 47) are counted, with a link to the Orders page
+where they are handled."""
 
 from django.contrib import messages
 from django.shortcuts import redirect, render
@@ -8,8 +9,10 @@ from django.views.decorators.cache import never_cache
 
 from payments.models import Payment, Payout
 from payments.payouts import retry_payout
+from shared.models import PayoutAccount
 
 from .frame import staff_frame
+from .people import people
 from .permissions import dashboard_permission_required
 
 PERMISSION = "payments.manage_payouts"
@@ -31,18 +34,31 @@ def payouts(request):
             messages.error(request, "Only a failed Payout can be retried.")
         return redirect("dashboard_payouts")
     rows = Payout.objects.select_related("recipient", "order").order_by("-payout_id")
+    attention = list(rows.filter(status__in=(Status.FAILED, Status.NO_NUMBER)))
+    in_progress = list(
+        rows.filter(status__in=(Status.PENDING, Status.SENDING, Status.SENT))
+    )
+    recent = list(rows.filter(status=Status.SUCCEEDED)[:50])
+    # A retried Payout goes to the recipient's Payout number as it is now.
+    numbers = dict(
+        PayoutAccount.objects.filter(
+            user_id__in=[payout.recipient_id for payout in attention]
+        ).values_list("user_id", "gcash_number")
+    )
+    for payout in attention:
+        payout.sends_to = numbers.get(payout.recipient_id, "")
     return render(
         request,
         "dashboard/payouts.html",
         {
-            "attention": rows.filter(status__in=(Status.FAILED, Status.NO_NUMBER)),
-            "in_progress": rows.filter(
-                status__in=(Status.PENDING, Status.SENDING, Status.SENT)
+            "attention": attention,
+            "in_progress": in_progress,
+            "recent": recent,
+            "people": people(
+                request.user,
+                [payout.recipient for payout in attention + in_progress + recent],
             ),
-            "recent": rows.filter(status=Status.SUCCEEDED)[:50],
-            "flagged_payments": Payment.objects.filter(needs_attention=True)
-            .select_related("payer")
-            .order_by("-payment_id"),
+            "flagged_count": Payment.objects.filter(needs_attention=True).count(),
             "frame": staff_frame(request.user, "payouts"),
             "section": "payouts",
         },

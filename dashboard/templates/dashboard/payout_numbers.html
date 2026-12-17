@@ -1,49 +1,69 @@
 {% extends "dashboard/base.html" %}
-{% block title %}Payout Numbers | Staff{% endblock %}
-{% block page_title %}Payout number changes{% endblock %}
+{% load static look staff_look %}
+{% block title %}Payout numbers | Staff{% endblock %}
+{% block page_title %}Payout numbers{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'dashboard/orders_money.css' %}">{% endblock %}
 {% block page %}
-<p>Farmers and Mover Managers set their first GCash Payout number themselves. Changing it needs your approval: until you approve, Payouts keep going to the current number. Check the change with the Account holder (for example by calling the phone number on their Account) before approving. Every decision is recorded in the audit log and the Account is notified.</p>
-<h2>Waiting for review</h2>
-<table>
-    <thead><tr><th>Account</th><th>Current number</th><th>New number</th><th>Requested</th><th>Decision</th></tr></thead>
-    <tbody>
-    {% for change in pending %}
-        <tr>
-            <td>{{ change.user.first_name }} {{ change.user.last_name }} ({{ change.user.username }})</td>
-            <td>{{ change.old_number }}</td>
-            <td>{{ change.new_number }}</td>
-            <td>{{ change.requested_at|date:"Y-m-d H:i" }}</td>
-            <td>
-                <form method="post">
-                    {% csrf_token %}
-                    <input type="hidden" name="change_id" value="{{ change.pk }}">
-                    <input name="reason" maxlength="500" placeholder="Reason (needed to reject)" aria-label="Reason">
-                    <button name="action" value="approve" type="submit">Approve</button>
-                    <button name="action" value="reject" type="submit">Reject</button>
+<p class="fth-lead staff-lead">Changes to where a Farmer's or Mover's Payouts go. Call the Account holder before approving.</p>
+<details class="fth-how">
+    <summary>How this works</summary>
+    <div class="staff-how">
+        <p>Farmers and Mover Managers set their first GCash Payout number themselves. A change waits here, and Payouts keep going to the current number until you approve it.</p>
+        <p>Call the phone number on the Account and check that the holder asked for the change. Approve it, or reject it with a reason the Account holder will see. Either way they are notified, and the decision is recorded in the audit log.</p>
+    </div>
+</details>
+
+<h2>Waiting for review {% if pending %}<span class="fth-count">{{ pending|length }}</span>{% endif %}</h2>
+{% if pending %}
+<ul class="staff-changes" role="list">
+{% for change in pending %}
+    <li class="fth-card staff-change">
+        <div class="staff-change-who">
+            <h3>{% person people change.user %}</h3>
+            <p class="staff-ref">Asked {{ change.requested_at|when }}</p>
+        </div>
+        <dl class="staff-change-numbers">
+            <div><dt>Call first</dt><dd>{% if change.person.phone %}<a class="staff-call" href="tel:{{ change.person.phone }}">{% icon "phone" %}{{ change.person.phone }}</a>{% else %}No phone number on the Account{% endif %}</dd></div>
+            <div><dt>Payouts go to now</dt><dd>{{ change.old_number|default:"No number yet" }}</dd></div>
+            <div><dt>New Payout number</dt><dd><strong>{{ change.new_number }}</strong></dd></div>
+        </dl>
+        <div class="staff-change-actions">
+            <form method="post" class="staff-action-form">{% csrf_token %}<input type="hidden" name="change_id" value="{{ change.pk }}"><input type="hidden" name="action" value="approve">
+                <button type="submit" class="fth-btn is-primary" data-confirm="Approve the new Payout number for {{ change.person.name }}?" data-confirm-message="Did you call {{ change.person.phone|default:'the Account holder' }} and check that they asked for it? From now on their Payouts go to {{ change.new_number }}." data-confirm-tone="primary" data-confirm-label="Approve">Approve</button>
+            </form>
+            <details class="staff-more staff-reject">
+                <summary>Reject</summary>
+                <form method="post" class="staff-action-form">{% csrf_token %}<input type="hidden" name="change_id" value="{{ change.pk }}"><input type="hidden" name="action" value="reject">
+                    <label class="fth-field">Reason, shown to {{ change.person.name }}<textarea name="reason" maxlength="500" rows="2" required></textarea></label>
+                    <div class="fth-actions"><button type="submit" class="fth-btn is-danger" data-confirm="Reject the new Payout number for {{ change.person.name }}?" data-confirm-message="Their Payouts keep going to {{ change.old_number|default:'no number' }}.">Reject</button></div>
                 </form>
-            </td>
-        </tr>
-    {% empty %}
-        <tr><td colspan="5">No changes are waiting.</td></tr>
-    {% endfor %}
-    </tbody>
-</table>
+            </details>
+        </div>
+    </li>
+{% endfor %}
+</ul>
+{% else %}
+<p class="staff-none">{% icon "circle-check" %}No changes are waiting.</p>
+{% endif %}
+
 <h2>Recent decisions</h2>
+{% if recent %}
 <table>
-    <thead><tr><th>Account</th><th>From</th><th>To</th><th>Outcome</th><th>By</th><th>Reason</th></tr></thead>
+    <thead><tr><th>Account</th><th>From</th><th>To</th><th>Decision</th><th>Reason</th></tr></thead>
     <tbody>
     {% for change in recent %}
         <tr>
-            <td>{{ change.user.username }}</td>
-            <td>{{ change.old_number }}</td>
+            <td>{% person people change.user %}</td>
+            <td>{{ change.old_number|default:"-" }}</td>
             <td>{{ change.new_number }}</td>
-            <td>{{ change.get_status_display }}</td>
-            <td>{{ change.reviewed_by.username|default:"-" }}</td>
+            <td><span class="fth-badge tone-{% if change.status == 'approved' %}done{% elif change.status == 'rejected' %}danger{% else %}ended{% endif %}">{{ change.get_status_display }}</span>{% if change.reviewed_at %} {{ change.reviewed_at|when }}{% endif %}{% if change.reviewed_by %} by {{ change.reviewed_by.username }}{% endif %}</td>
             <td>{{ change.review_reason|default:"-" }}</td>
         </tr>
-    {% empty %}
-        <tr><td colspan="6">None yet.</td></tr>
     {% endfor %}
     </tbody>
 </table>
+{% else %}
+<p class="staff-none">No decisions yet.</p>
+{% endif %}
 {% endblock %}
+{% block page_scripts %}<script src="{% static 'dashboard/when.js' %}"></script>{% endblock %}

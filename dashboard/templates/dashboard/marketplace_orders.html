@@ -1,146 +1,175 @@
 {% extends "dashboard/base.html" %}
-{% block title %}Marketplace Orders | Staff{% endblock %}
-{% block page_title %}Marketplace Orders{% endblock %}
+{% load static look staff_look %}
+{% block title %}Orders | Staff{% endblock %}
+{% block page_title %}Orders{% endblock %}
+{% block header_actions %}<a class="fth-btn" href="{% url 'dashboard_marketplace_order_list' %}">{% icon "search" %}All Orders</a>{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'dashboard/orders_money.css' %}">{% endblock %}
 {% block page %}
-<p><a href="{% url 'dashboard_marketplace_order_list' %}">Browse all Marketplace Orders &rarr;</a> Search every Order, open one for its full history and money, and act on it there.</p>
+<p class="fth-lead staff-lead">Orders waiting for Staff. Open an Order to act on it.</p>
+<details class="fth-how">
+    <summary>How this works</summary>
+    <div class="staff-how">
+        <p>The Buyer pays on receipt: when an Order arrives, or a Buyer Pickup is collected, the Buyer has 24 hours to pay, and paying completes the Order.</p>
+        <ul>
+            <li><strong>Reported problems.</strong> Instead of paying, a Buyer can report short, damaged or wrong produce. Settle it on the Order: set what the Buyer owes and how much the Farmer's Payout bears; the Delivery Fee Payout bears the rest. Settling at nothing completes the Order with no Payouts.</li>
+            <li><strong>Overdue Payments.</strong> A Buyer who doesn't pay in time gets a Strike and can't propose new Orders until they pay. A late Payment still completes the Order. If they never pay, close the Order as Unpaid: nobody is paid.</li>
+            <li><strong>Payments to sort out.</strong> Nothing is refunded automatically. A Payment that cleared on an Order that was already closed is listed here; sort it out with the Buyer by hand, then say what you did.</li>
+            <li><strong>Open Deliveries no Mover chose.</strong> If one is still unchosen on its Pickup Date, the Buyer is asked to cancel it or collect it themselves. Without an answer in 2 days it is cancelled, free.</li>
+            <li><strong>Cancelling and no-shows.</strong> Cancel an Order, or record a Mover's no-show, from the Order's own page. Cancelling moves no money.</li>
+            <li><strong>Strikes</strong> show whom to trust. Movers get one for releasing a Delivery within 24 hours of its Pickup Date or not showing up; Buyers for a late withdrawal, not paying, a Buyer Pickup never collected, or when Staff cancel and choose to give one.</li>
+        </ul>
+    </div>
+</details>
 
-<h2 id="problems">Reported problems</h2>
-<p>When an Order arrives (or a Buyer Pickup is collected), the Buyer is asked to pay; paying confirms they received it and completes the Order. Instead of paying, they can report short, damaged or wrong produce within their 24 hours to pay, which stops the clock. Orders with a reported problem wait here: review the Buyer's note and the arrival photo, talk with the parties, then settle it.</p>
-<p>Settling sets what the Buyer owes, from the full amount to nothing, and how much of the shortfall the Farmer's Payout bears; the Delivery Fee Payout of whoever carried the Order bears the rest. Put short or wrong produce on the Farmer, damage in transit on the Delivery Fee. The Buyer is then asked to pay the settled amount within a fresh 24 hours, and each Payout goes out less its share. Settling a Problem at nothing completes the Order with no Payment and no Payouts. Every settled Problem is audited.</p>
+<section class="staff-section" aria-labelledby="problems">
+<h2 id="problems">Reported problems {% if problems %}<span class="fth-count">{{ problems|length }}</span>{% endif %}</h2>
+<p class="staff-section-lead">The Buyer reported short, damaged or wrong produce instead of paying. Settle each on its Order.</p>
+{% if problems %}
 <table>
-    <thead><tr><th>Order</th><th>Produce</th><th>Buyer</th><th>Farmer</th><th>Carried by</th><th>Arrived</th><th>Reported</th><th>Problem</th><th>Photo</th><th>Settle</th></tr></thead>
+    <thead><tr><th>Order</th><th>Buyer</th><th>Farmer</th><th>Problem</th><th>Reported</th><th><span class="fth-sr-only">Action</span></th></tr></thead>
     <tbody>
     {% for row in problems %}
         <tr>
-            <td><a href="{% url 'dashboard_marketplace_order_detail' row.terms.order_id %}">#{{ row.terms.order_id }}</a></td>
-            <td>{{ row.terms.quantity_kg }} kg of {{ row.crop }}</td>
-            <td>{{ row.terms.order.buyer.username }}</td>
-            <td>{{ row.terms.farmer.username }}</td>
-            <td>{{ row.carried_by.username|default:"-" }} ({{ row.terms.get_fulfilment_display }})</td>
-            <td>{{ row.terms.arrived_at|default:row.terms.picked_up_at|date:"Y-m-d H:i" }}</td>
-            <td>{{ row.terms.problem_reported_at|date:"Y-m-d H:i" }}</td>
-            <td>{{ row.terms.get_problem_kind_display|default:"-" }}: {{ row.terms.problem_note }}</td>
-            <td>{% if row.photo_url %}<a href="{{ row.photo_url }}" target="_blank" rel="noopener">View</a>{% else %}-{% endif %}</td>
-            <td>{% include "dashboard/settle_problem_form.html" with terms=row.terms full_total=row.full_total produce_total=row.produce_total %}</td>
+            <td data-label="Order"><a href="{% url 'dashboard_marketplace_order_detail' row.terms.order_id %}">#{{ row.terms.order_id }}</a> · {{ row.terms.quantity_kg|kg }} of {{ row.crop }}</td>
+            <td>{% person people row.terms.order.buyer %}</td>
+            <td>{% person people row.terms.farmer %}</td>
+            <td><span class="fth-badge tone-danger">{{ row.terms.get_problem_kind_display|default:"Problem" }}</span> {{ row.terms.problem_note }}{% if row.photo_url %} · <a href="{{ row.photo_url }}" target="_blank" rel="noopener">Arrival photo</a>{% endif %}</td>
+            <td>{{ row.terms.problem_reported_at|when }}</td>
+            <td data-label=""><a class="fth-btn is-primary" href="{% url 'dashboard_marketplace_order_detail' row.terms.order_id %}#actions">Settle</a></td>
         </tr>
-    {% empty %}
-        <tr><td colspan="10">No reported problems.</td></tr>
     {% endfor %}
     </tbody>
 </table>
+{% else %}
+<p class="staff-none">{% icon "circle-check" %}No reported problems.</p>
+{% endif %}
+</section>
 
-<h2>Overdue Payments</h2>
-<p>The Buyer has 24 hours from the Payment request (when the Order arrived, or a Buyer Pickup was collected) to pay, and is reminded 4 hours before they run out. These Buyers did not pay in time: each got a Strike, can't propose new Orders until they pay, and Staff were emailed once per Order. Chase the Buyer; a late Payment still completes the Order and pays everyone. If they never pay, close the Order as Unpaid: it can't be paid after that, and nobody is paid.</p>
+<section class="staff-section" aria-labelledby="overdue">
+<h2 id="overdue">Overdue Payments {% if overdue %}<span class="fth-count">{{ overdue|length }}</span>{% endif %}</h2>
+<p class="staff-section-lead">These Buyers didn't pay within 24 hours. Chase them; close an Order as Unpaid from its page if they never pay.</p>
+{% if overdue %}
 <table>
-    <thead><tr><th>Order</th><th>Produce</th><th>Buyer</th><th>Farmer</th><th>Owes</th><th>Asked to pay</th><th>Overdue since</th><th>Action</th></tr></thead>
+    <thead><tr><th>Order</th><th>Buyer</th><th>Farmer</th><th>Owes</th><th>Overdue since</th><th><span class="fth-sr-only">Action</span></th></tr></thead>
     <tbody>
     {% for row in overdue %}
         <tr>
-            <td><a href="{% url 'dashboard_marketplace_order_detail' row.terms.order_id %}">#{{ row.terms.order_id }}</a></td>
-            <td>{{ row.terms.quantity_kg }} kg of {{ row.crop }}</td>
-            <td>{{ row.terms.order.buyer.username }}</td>
-            <td>{{ row.terms.farmer.username }}</td>
-            <td>₱{{ row.total }}</td>
-            <td>{{ row.terms.payment_requested_at|date:"Y-m-d H:i" }}</td>
-            <td>{{ row.terms.payment_overdue_at|date:"Y-m-d H:i" }}</td>
-            <td><form method="post">{% csrf_token %}<input type="hidden" name="order_id" value="{{ row.terms.order_id }}"><input type="hidden" name="action" value="close_unpaid"><label>Note <input name="note" maxlength="255"></label> <button type="submit" class="is-danger" data-confirm="Close Order #{{ row.terms.order_id }} as Unpaid?" data-confirm-message="It can no longer be paid, and nobody is paid.">Close as Unpaid</button></form></td>
+            <td data-label="Order"><a href="{% url 'dashboard_marketplace_order_detail' row.terms.order_id %}">#{{ row.terms.order_id }}</a> · {{ row.terms.quantity_kg|kg }} of {{ row.crop }}</td>
+            <td>{% person people row.terms.order.buyer %}</td>
+            <td>{% person people row.terms.farmer %}</td>
+            <td>{{ row.total|peso }}</td>
+            <td>{{ row.terms.payment_overdue_at|when }}</td>
+            <td data-label=""><a class="fth-btn" href="{% url 'dashboard_marketplace_order_detail' row.terms.order_id %}#actions">Open</a></td>
         </tr>
-    {% empty %}
-        <tr><td colspan="8">No overdue Payments.</td></tr>
     {% endfor %}
     </tbody>
 </table>
+{% else %}
+<p class="staff-none">{% icon "circle-check" %}No overdue Payments.</p>
+{% endif %}
+</section>
 
-<h2>Cancel an Order</h2>
-<p>Staff can cancel any Order before it is Completed, at the Buyer's or the Farmer's request. The Buyer pays on receipt and paying completes the Order, so cancelling moves no money: nothing is refunded, nothing is taken from the Farmer's future Payouts, and whoever already carried the Order is paid nothing.</p>
-<p>Decide whether the cancellation gives the Buyer a Strike. Stock held for the Order goes back to the Crop if it is cancelled before pickup, and a Mover's Delivery is freed. The Buyer, Farmer and any Mover are notified, and the cancellation is audited. While the Buyer's Payment is in progress at the gateway the Order can't be cancelled: wait until it fails (if it clears, the Order is Completed).</p>
-<form method="post">{% csrf_token %}<input type="hidden" name="action" value="cancel">
-    <label>Order # <input name="order_id" type="number" min="1" required></label>
-    <label>Who asked <select name="requested_by" required>{% for value, label in requesters %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></label>
-    <label>Reason <input name="note" maxlength="255" required></label>
-    <label><input type="checkbox" name="strike"> Give the Buyer a Strike</label>
-    <button type="submit" class="is-danger" data-confirm="Cancel this Order?" data-confirm-message="The Order ends. No money moves.">Cancel order</button>
-</form>
-
-<h2 id="flagged-payments">Payments for Staff to sort out</h2>
-<p>v3 makes no refunds and records nothing a Farmer owes. A Payment that cleared on an Order that was already closed (withdrawn, cancelled, lapsed or closed as Unpaid), or whose Order was cancelled with it cleared, is flagged here and nothing else happens: no Payout goes out. Talk with the Buyer, sort it out by hand (for example a refund in the Xendit dashboard), then say what you did and mark it sorted out. It is audited.</p>
+<section class="staff-section" aria-labelledby="flagged-payments">
+<h2 id="flagged-payments">Payments to sort out {% if flagged_payments %}<span class="fth-count">{{ flagged_payments|length }}</span>{% endif %}</h2>
+<p class="staff-section-lead">Money that cleared on an Order already closed. Sort it out with the Buyer by hand, then say what you did.</p>
+{% if flagged_payments %}
 <table>
-    <thead><tr><th>Payment</th><th>Order</th><th>Buyer</th><th>Amount</th><th>Paid</th><th>Action</th></tr></thead>
+    <thead><tr><th>Payment</th><th>Order</th><th>Buyer</th><th>Amount</th><th>Paid</th><th>What was done</th></tr></thead>
     <tbody>
     {% for payment in flagged_payments %}
-        <tr><td>#{{ payment.pk }}</td><td><a href="{% url 'dashboard_marketplace_order_detail' payment.order_id %}">#{{ payment.order_id }}</a></td><td>{{ payment.payer.username }}</td><td>₱{{ payment.amount }}</td><td>{{ payment.paid_at|date:"Y-m-d H:i" }}</td>
-        <td><form method="post">{% csrf_token %}<input type="hidden" name="action" value="payment_sorted"><input type="hidden" name="payment_id" value="{{ payment.pk }}"><label>What was done <input name="note" maxlength="255" required></label> <button type="submit">Mark sorted out</button></form></td></tr>
-    {% empty %}
-        <tr><td colspan="6">None.</td></tr>
+        <tr>
+            <td>#{{ payment.pk }}</td>
+            <td><a href="{% url 'dashboard_marketplace_order_detail' payment.order_id %}">#{{ payment.order_id }}</a></td>
+            <td>{% person people payment.payer %}</td>
+            <td>{{ payment.amount|peso }}</td>
+            <td>{{ payment.paid_at|when }}</td>
+            <td><form method="post" class="staff-inline-form">{% csrf_token %}<input type="hidden" name="action" value="payment_sorted"><input type="hidden" name="payment_id" value="{{ payment.pk }}"><input name="note" maxlength="255" required aria-label="What was done for Payment #{{ payment.pk }}" placeholder="e.g. Refunded by hand"> <button type="submit">Mark sorted out</button></form></td>
+        </tr>
     {% endfor %}
     </tbody>
 </table>
+{% else %}
+<p class="staff-none">{% icon "circle-check" %}No Payments to sort out.</p>
+{% endif %}
+</section>
 
-<h2>Open Deliveries no Mover has chosen for 48 hours</h2>
-<p>Open Deliveries no Mover has chosen for 48 hours (since the Farmer accepted, or since a Mover released them). If one is still unchosen on its Pickup Date, the Buyer is asked to cancel it or to collect it themselves with no Delivery Fee, and it leaves Open Deliveries and this list. If the Buyer doesn't answer within 2 days, it is cancelled for them, free and with no Strike. Nothing has been paid yet, so no money moves.</p>
+<section class="staff-section" aria-labelledby="unchosen">
+<h2 id="unchosen">Open Deliveries no Mover chose {% if unchosen %}<span class="fth-count">{{ unchosen|length }}</span>{% endif %}</h2>
+<p class="staff-section-lead">Open for 48 hours or more. No money has moved yet.</p>
+{% if unchosen %}
 <table>
-    <thead><tr><th>Order</th><th>Produce</th><th>Buyer</th><th>Farmer</th><th>Pickup Date</th><th>Open since</th></tr></thead>
+    <thead><tr><th>Order</th><th>Buyer</th><th>Farmer</th><th>Pickup Date</th><th>Open since</th></tr></thead>
     <tbody>
     {% for row in unchosen %}
-        <tr><td><a href="{% url 'dashboard_marketplace_order_detail' row.terms.order_id %}">#{{ row.terms.order_id }}</a></td><td>{{ row.terms.quantity_kg }} kg of {{ row.crop }}</td><td>{{ row.terms.order.buyer.username }}</td><td>{{ row.terms.farmer.username }}</td><td>{{ row.terms.pickup_date }}</td><td>{{ row.terms.open_since|date:"Y-m-d H:i" }}</td></tr>
-    {% empty %}
-        <tr><td colspan="6">None.</td></tr>
+        <tr>
+            <td data-label="Order"><a href="{% url 'dashboard_marketplace_order_detail' row.terms.order_id %}">#{{ row.terms.order_id }}</a> · {{ row.terms.quantity_kg|kg }} of {{ row.crop }}</td>
+            <td>{% person people row.terms.order.buyer %}</td>
+            <td>{% person people row.terms.farmer %}</td>
+            <td>{{ row.terms.pickup_date|when }}</td>
+            <td>{{ row.terms.open_since|when }}</td>
+        </tr>
     {% endfor %}
     </tbody>
 </table>
+{% else %}
+<p class="staff-none">{% icon "circle-check" %}Every Open Delivery was chosen in time.</p>
+{% endif %}
+</section>
 
-<h2>Mover Strikes</h2>
-<p>A Strike is recorded when a Mover releases a Delivery less than 24 hours before its Pickup Date, or does not show up at the Farm. Use them to judge which Movers to trust.</p>
+<section class="staff-section" aria-labelledby="mover-strikes">
+<h2 id="mover-strikes">Mover Strikes</h2>
+<p class="staff-section-lead">For releasing a Delivery late or not showing up. Record a no-show on the Order's page.</p>
+{% if movers %}
 <table>
     <thead><tr><th>Mover</th><th>Strikes</th><th>Latest</th></tr></thead>
     <tbody>
     {% for mover in movers %}
-        <tr><td>{{ mover.mover_name }}</td><td>{{ mover.strike_count }}</td><td>{{ mover.last_strike|date:"Y-m-d H:i" }}</td></tr>
-    {% empty %}
-        <tr><td colspan="3">No Strikes.</td></tr>
+        <tr><td>{% person people mover.user label=mover.mover_name %}</td><td>{{ mover.strike_count }}</td><td>{{ mover.last_strike|when }}</td></tr>
     {% endfor %}
     </tbody>
 </table>
-<h3>Record a no-show</h3>
-<p>The Mover who chose this Delivery did not come to the Farm. This records a Strike and reopens the Delivery for other Movers.</p>
-<form method="post">{% csrf_token %}<input type="hidden" name="action" value="no_show">
-    <label>Order # <input name="order_id" type="number" min="1" required></label>
-    <label>Note <input name="note" maxlength="255"></label>
-    <button type="submit" class="is-danger" data-confirm="Record a Mover no-show?" data-confirm-message="The Mover gets a Strike and the Delivery opens again for other Movers.">Record no-show</button>
-</form>
-<h3>Recent Strikes</h3>
-<table>
-    <thead><tr><th>When</th><th>Mover</th><th>Order</th><th>Reason</th><th>Note</th><th>Recorded by</th></tr></thead>
-    <tbody>
-    {% for strike in strikes %}
-        <tr><td>{{ strike.created_at|date:"Y-m-d H:i" }}</td><td>{{ strike.mover.mover_name }}</td><td>{% if strike.order_id %}#{{ strike.order_id }}{% else %}-{% endif %}</td><td>{{ strike.get_reason_display }}</td><td>{{ strike.note|default:"-" }}</td><td>{{ strike.recorded_by.username|default:"Automatic" }}</td></tr>
-    {% empty %}
-        <tr><td colspan="6">None.</td></tr>
-    {% endfor %}
-    </tbody>
-</table>
+<details class="staff-more">
+    <summary>Recent Mover Strikes</summary>
+    <table>
+        <thead><tr><th>When</th><th>Mover</th><th>Order</th><th>Reason</th><th>Note</th><th>Recorded by</th></tr></thead>
+        <tbody>
+        {% for strike in strikes %}
+            <tr><td>{{ strike.created_at|when }}</td><td>{% person people strike.mover.user label=strike.mover.mover_name %}</td><td>{% if strike.order_id %}<a href="{% url 'dashboard_marketplace_order_detail' strike.order_id %}">#{{ strike.order_id }}</a>{% else %}-{% endif %}</td><td>{{ strike.get_reason_display }}</td><td>{{ strike.note|default:"-" }}</td><td>{{ strike.recorded_by.username|default:"Automatic" }}</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</details>
+{% else %}
+<p class="staff-none">{% icon "circle-check" %}No Mover has a Strike.</p>
+{% endif %}
+</section>
 
-<h2>Buyer Strikes</h2>
-<p>A Strike is recorded when a Buyer withdraws an Order less than 24 hours before its Pickup Date, does not pay within 24 hours of the Payment request, or never collects a Buyer Pickup, and when Staff cancel an Order and choose to give one. Use them to judge which Buyers to trust and when to suspend an Account.</p>
+<section class="staff-section" aria-labelledby="buyer-strikes">
+<h2 id="buyer-strikes">Buyer Strikes</h2>
+<p class="staff-section-lead">For a late withdrawal, not paying, or a Buyer Pickup never collected. A Buyer with an Unpaid Order is blocked until Staff lift it on that Order.</p>
+{% if buyers %}
 <table>
-    <thead><tr><th>Buyer</th><th>Business</th><th>Strikes</th><th>Latest</th></tr></thead>
+    <thead><tr><th>Buyer</th><th>Business</th><th>Strikes</th><th>Latest</th><th>Proposing</th></tr></thead>
     <tbody>
-    {% for buyer in buyers %}
-        <tr><td>{{ buyer.buyer__username }}</td><td>{{ buyer.business_name|default:"-" }}</td><td>{{ buyer.strike_count }}</td><td>{{ buyer.last_strike|date:"Y-m-d H:i" }}</td></tr>
-    {% empty %}
-        <tr><td colspan="4">No Strikes.</td></tr>
+    {% for row in buyers %}
+        <tr><td>{% person people row.buyer %}</td><td>{{ row.business_name|default:"-" }}</td><td>{{ row.strike_count }}</td><td>{{ row.last_strike|when }}</td><td>{% if row.blocked_by %}<a class="fth-badge tone-danger" href="{% url 'dashboard_marketplace_order_detail' row.blocked_by %}#actions">Blocked by #{{ row.blocked_by }}</a>{% else %}<span class="fth-badge tone-done">Allowed</span>{% endif %}</td></tr>
     {% endfor %}
     </tbody>
 </table>
-<h3>Recent Buyer Strikes</h3>
-<table>
-    <thead><tr><th>When</th><th>Buyer</th><th>Order</th><th>Reason</th><th>Note</th><th>Recorded by</th></tr></thead>
-    <tbody>
-    {% for strike in buyer_strikes %}
-        <tr><td>{{ strike.created_at|date:"Y-m-d H:i" }}</td><td>{{ strike.buyer.username }}</td><td><a href="{% url 'dashboard_marketplace_order_detail' strike.order_id %}">#{{ strike.order_id }}</a></td><td>{{ strike.get_reason_display }}</td><td>{{ strike.note|default:"-" }}</td><td>{{ strike.recorded_by.username|default:"Automatic" }}</td></tr>
-    {% empty %}
-        <tr><td colspan="6">None.</td></tr>
-    {% endfor %}
-    </tbody>
-</table>
+<details class="staff-more">
+    <summary>Recent Buyer Strikes</summary>
+    <table>
+        <thead><tr><th>When</th><th>Buyer</th><th>Order</th><th>Reason</th><th>Note</th><th>Recorded by</th></tr></thead>
+        <tbody>
+        {% for strike in buyer_strikes %}
+            <tr><td>{{ strike.created_at|when }}</td><td>{% person people strike.buyer %}</td><td><a href="{% url 'dashboard_marketplace_order_detail' strike.order_id %}">#{{ strike.order_id }}</a></td><td>{{ strike.get_reason_display }}</td><td>{{ strike.note|default:"-" }}</td><td>{{ strike.recorded_by.username|default:"Automatic" }}</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</details>
+{% else %}
+<p class="staff-none">{% icon "circle-check" %}No Buyer has a Strike.</p>
+{% endif %}
+</section>
 {% endblock %}
+{% block page_scripts %}<script src="{% static 'dashboard/when.js' %}"></script>{% endblock %}

@@ -1483,8 +1483,44 @@ Staff navy.
   is sent. Never `window.confirm()`.
 - **Sign-in** (`dashboard/login.html`) is a standalone page on `look.css`
   and `staff.css`.
-- Tickets 14 (Orders and Money) and 15 (Accounts and Reports) rewrite the
-  pages' content; their own old `<style>` blocks still apply until then.
+- Ticket 15 (Accounts and Reports) rewrites those pages' content; their own
+  old `<style>` blocks still apply until then. Ticket 14 rewrote the Orders
+  and Money pages (below).
+
+### Orders and Money pages (UI refresh ticket 14)
+
+Orders, All Orders, one Order, Payouts, Payout numbers and the Rate Card
+share these pieces:
+
+- **Help:** one line under the title (`p.fth-lead.staff-lead`) and under
+  each section (`p.staff-section-lead`), the rules in a closed
+  `details.fth-how`. An empty section is one line (`p.staff-none`), not an
+  empty table.
+- **People** ([dashboard/people.py](../dashboard/people.py)):
+  `people(request.user, accounts)` gives `{user_id: Person(name, username,
+  url, phone)}` in three queries. Templates draw one with
+  `{% load staff_look %}{% person people user %}` (`label=` to show a
+  Mover's name for its Mover Manager's link). The link is the Account's
+  page: `farmers:detail` for a Farmer, otherwise the Account's latest Code
+  Request, or, with none, the Buyers or Movers list searched for their last
+  name; none when the viewer's permissions don't open it.
+- **Formats** ([dashboard/templatetags/staff_look.py](../dashboard/templatetags/staff_look.py)):
+  `|peso` ("₱16,000.00"), `|kg` ("20 kg"), `|when` (a `<time>` reading
+  "Dec 18, 2026, 8:43 PM" in Philippine time, or "Dec 18, 2026" for a
+  date). `when.js` rewrites each with `fthFormat` ("Today, 8:43 PM"), so the
+  relative words still come from the one format helper.
+- **Actions** sit on the Order's page, each in a card that says what it does
+  before its button. The destructive ones (Close as Unpaid, Record Mover
+  no-show, Cancel Order) are grouped under "Close or cancel this Order",
+  red, and confirmed. The Orders page links each queue row to its Order;
+  only **Mark sorted out** stays in its row. The Orders handler still
+  accepts every action, so nothing changed on the server.
+- **Confirmations:** Retry names the amount and the Payout number it goes
+  to; Approve on a Payout number change names the Account and the phone to
+  call; each Rate Card change (Edit, Delete, Add) is its own form, sending
+  the other bands unchanged, and Edit and Add show what a 10 km Order would
+  cost (`rate_card.js`).
+- Page styles: [dashboard/static/dashboard/orders_money.css](../dashboard/static/dashboard/orders_money.css).
 
 ### Accounts and Reports pages (UI refresh ticket 15)
 
@@ -1574,35 +1610,41 @@ loaded in `extra_head`.
   owner Account's Verified / Pending / Rejected state, shown read-only;
   posting a status for a Business returns 403.
 - **Rate Card** (`/dashboard/rate-card/`, [dashboard/rate_card.py](../dashboard/rate_card.py),
-  permission `businesses.manage_rate_card`): edit, add and delete bands in one
-  form. It rejects negative fees, non-numbers, duplicate weights, weights of
+  permission `businesses.manage_rate_card`): each band with its weight range
+  and what a 10 km Order costs (`EXAMPLE_KM`), and when the card last
+  changed. Edit (`?edit=<band>`), delete and add are separate confirmed
+  forms; each posts the whole card, so the server saves it in one form as
+  before. It rejects negative fees, non-numbers, duplicate weights, weights of
   1,000,000 kg or more and an empty card, and can swap two bands' weights in
   one save. Each change is audited as `RATE_CARD_BAND_UPDATED`, `_CREATED` or
   `_DELETED` with old and new values. Changes apply to new quotes and to
   Orders not yet accepted.
-- **Payout Numbers** (`/dashboard/payout-numbers/`,
+- **Payout numbers** (`/dashboard/payout-numbers/`,
   [dashboard/payout_numbers.py](../dashboard/payout_numbers.py)): pending
-  Payout number changes and the last 50 decisions. Approve, or reject with a
-  reason; audited as `PAYOUT_NUMBER_APPROVED` / `PAYOUT_NUMBER_REJECTED` and
+  Payout number changes, each with the phone on the Account to call first,
+  and the last 50 decisions. Approve (confirmed), or reject with a reason;
+  audited as `PAYOUT_NUMBER_APPROVED` / `PAYOUT_NUMBER_REJECTED` and
   the Account is notified.
 - **Payouts** (`/dashboard/payouts/`, [dashboard/payouts.py](../dashboard/payouts.py)):
-  failed Payouts (with **Retry**, audited `PAYOUT_RETRIED`) and Payouts with no
-  number, Payments for Staff to sort out (linking to Marketplace Orders), Payouts being
-  sent, the 50 latest paid out.
-- **Marketplace Orders** (`/dashboard/marketplace-orders/`,
+  failed Payouts (with **Retry**, audited `PAYOUT_RETRIED`, which goes to
+  the recipient's current Payout number) and Payouts with no number, Payouts
+  being sent, the 50 latest paid out. A notice counts the Payments to sort
+  out and links to them on Orders.
+- **Orders** (`/dashboard/marketplace-orders/`,
   [dashboard/marketplace_orders.py](../dashboard/marketplace_orders.py)):
   reported problems with the kind, the Buyer's note and arrival photo
-  (**Settle**: what the Buyer owes and what the Farmer's Payout bears,
-  ticket 44); **Overdue Payments** (Orders unpaid 24 hours after the Payment
-  request, with what the Buyer owes and **Close as Unpaid**, ticket 43);
-  **Cancel an Order** (Order #, who asked, reason, whether the
-  Buyer gets a Strike; moves no money); **Payments for Staff to sort out**
-  (flagged `needs_attention`; **Mark sorted out** with a note, audited
-  `PAYMENT_SORTED_BY_STAFF`); Open Deliveries no
-  Mover has chosen for 48 hours; Mover Strikes (per-Mover count, the 50 latest) and
-  **Record a no-show**; Buyer Strikes (per-Buyer count with their Business,
-  the 50 latest).
-- **All Marketplace Orders** (`/dashboard/marketplace-orders/all/`) and **one
+  (settled on the Order: what the Buyer owes and what the Farmer's Payout
+  bears, ticket 44); **Overdue Payments** (Orders unpaid 24 hours after the
+  Payment request, with what the Buyer owes; closed as Unpaid on the Order,
+  ticket 43); **Payments to sort out** (flagged `needs_attention`; **Mark
+  sorted out** with a note, audited `PAYMENT_SORTED_BY_STAFF`); Open
+  Deliveries no Mover has chosen for 48 hours; Mover Strikes (per-Mover
+  count, the 50 latest); Buyer Strikes (per-Buyer count with their
+  Business and whether an Unpaid Order still blocks them, the 50 latest).
+  Staff cancel an Order (who asked, reason, whether the Buyer gets a
+  Strike; moves no money) or record a Mover no-show only on the Order's
+  page; the page has no form to type an Order number.
+- **All Orders** (`/dashboard/marketplace-orders/all/`) and **one
   Order** (`/dashboard/marketplace-orders/<id>/`,
   [dashboard/marketplace_order_views.py](../dashboard/marketplace_order_views.py)):
   every v3 Order with search (Order #, Buyer or Farmer username) and filters
