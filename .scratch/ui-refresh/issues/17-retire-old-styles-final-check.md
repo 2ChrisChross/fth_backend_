@@ -6,7 +6,7 @@
 
 **Blocked by:** 08, 09, 10, 11, 12, 14, 15, 16
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] No page loads the old portal stylesheets; they are deleted
 - [ ] A screenshot pass of every page at 390px and 1366px shows one consistent design with each portal's accent
