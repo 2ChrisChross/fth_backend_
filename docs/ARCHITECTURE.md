@@ -149,6 +149,7 @@ presigned URL. Django then verifies the object and copies it to a permanent key
 | `ENABLE_LOCAL_SIMULATOR` | settings | `true` enables the loopback-only simulator |
 | `ENABLE_LIVE_SIMULATOR` | settings | `true` enables the simulator on a deployed server |
 | `ENABLE_MOCK_BUYERS` | settings | `true` enables the farmer mock-buyer feature |
+| `CONTACT_PHONE`, `CONTACT_EMAIL` | settings, [shared/account_pages.py](../shared/account_pages.py) | How people reach Farm to Home, shown as tap-to-call and mail links under "Trouble signing in?" on the Farmer, Buyer and Mover sign-in pages. Both default to empty; then the page only says to get in touch. **Set them in production.** |
 | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME`, `R2_ENDPOINT_URL` | [farmers/r2.py](../farmers/r2.py) | If any is missing, R2 features return 503 |
 | `EMAIL_HOST` | settings | Turns on SMTP for the `default` mailer. Without it email is printed to the console and `check --deploy` reports mail.E001. |
 | `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS`, `EMAIL_TIMEOUT` | settings | SMTP options; defaults 587, empty, empty, on, 10 s |
@@ -1484,9 +1485,9 @@ These are browser test clients built on the same JSON API the mobile app uses.
 
 | Portal | Pages | Notes |
 |---|---|---|
-| Farmer (`/users/frontend_access/farmers/`) | `""` (V2 registration), `login/`, `dashboard/` (home with earnings, active sales and Payouts; farms, where each crop says whether the Farmer delivers, with a toggle, and has a **For sale** form for its Listing's stock, price per kg and Listed/Hidden (`PATCH listings/<id>/`, sending only changed fields so unchanged stock is never entered again; checked first by `listing_sale.js`); **Orders** (v3) with filters, Accept (Pickup Date; a Preorder's is limited to the harvest window; the Farmer is told the Buyer pays once they have the produce, wording in `order_wording.js`), Decline (reason), Picked up, Arrived (take photo), Buyer collected, arrival photo and messaging; messages; profile with the Payout number panel), `address-check/` (POST), `map/…` (public tiles, glyphs, assets, lookup) | [farmers/static/farmers/](../farmers/static/farmers/); the Orders page and Home money are in `orders_web.js`. Tokens are stored under `fth_access` and `fth_refresh`. |
-| Buyer (`/users/frontend_access/businesses/`) | `""` (V2 registration), `login/` (login, verify, request code, reapply), `dashboard/` (**Marketplace** from `v3/listings/`, with Preorders and a Propose dialog: quantity, Agreed Price, delivery or Buyer Pickup, and a live quote; **Orders** (v3) with filters, Pay with GCash, Withdraw, Arrival photo, Report a problem, the unchosen-Delivery choice and messaging, plus earlier v1/v2 reservations; messages; profile) | [businesses/static/businesses/](../businesses/static/businesses/). The page sits in the shared frame (menu in [businesses/frame.py](../businesses/frame.py), see "The shared look" below); Withdraw and Cancel reservation ask in the shared confirm dialog. Tokens are stored under `fth_buyer_access` and `fth_buyer_refresh`. A proposal's idempotency key (`ordersV3.idempotencyKey()`: `crypto.randomUUID` where the browser offers it, otherwise a v4 UUID from `crypto.getRandomValues`, since plain `http://` pages on another address have no `randomUUID`) is kept in `sessionStorage` until the outcome is known (Retry pending proposal). The web portal no longer places v1/v2 reservations; those endpoints stay for the mobile apps. The gateway returns Buyers here with `?payment=…&order=…`, which shows a message and opens Orders. |
-| Mover (`/users/frontend_access/movers/`; the old `…/logistics/…` paths redirect here with 301) | `""` (V2 registration with Mover, first vehicle and 7 documents), `login/` (sign in, verify, request code, reapply), `dashboard/` (**Open deliveries** with Choose; **My deliveries** with "Put deliveries on a trip", Picked up, Arrived (take photo), View photo, Give back (warns about a Strike) and messaging; v1 deliveries with trip planning; trips (start/complete for v1 Trips only); vehicles; **Drivers**; messages; profile with Payouts, the Payout number panel and Strikes; Open deliveries is the default view) | [movers/static/movers/](../movers/static/movers/), pages in [movers/web_views.py](../movers/web_views.py) (they embed the body-type list). Open deliveries, My deliveries and v3 Trips show the road distance with "© OpenStreetMap contributors" (`roadDistance()` from the shared `orders_v3.js`, which the dashboard loads). Reuses the buyer `portal.js` and `login.js`, configured by `data-api` (`/api/movers`)/`data-storage`/`data-home` on `<body>`. Tokens are stored under `fth_movers_access` and `fth_movers_refresh` (was `fth_logistics_*`, so signed-in users had to sign in again once). |
+| Farmer (`/users/frontend_access/farmers/`) | `""` (V2 registration, four steps; see "Sign-in and registration" below), `login/` (sign in; an unverified Farmer is taken to the Verification Code form under "Trouble signing in?"), `dashboard/` (home with earnings, active sales and Payouts; farms, where each crop says whether the Farmer delivers, with a toggle, and has a **For sale** form for its Listing's stock, price per kg and Listed/Hidden (`PATCH listings/<id>/`, sending only changed fields so unchanged stock is never entered again; checked first by `listing_sale.js`); **Orders** (v3) with filters, Accept (Pickup Date; a Preorder's is limited to the harvest window; the Farmer is told the Buyer pays once they have the produce, wording in `order_wording.js`), Decline (reason), Picked up, Arrived (take photo), Buyer collected, arrival photo and messaging; messages; profile with the Payout number panel), `address-check/` (POST), `map/…` (public tiles, glyphs, assets, lookup) | [farmers/static/farmers/](../farmers/static/farmers/); the Orders page and Home money are in `orders_web.js`. Tokens are stored under `fth_access` and `fth_refresh`. |
+| Buyer (`/users/frontend_access/businesses/`) | `""` (V2 registration, four steps), `login/` (sign in; verify, request code and reapply under "Trouble signing in?"), `dashboard/` (**Marketplace** from `v3/listings/`, with Preorders and a Propose dialog: quantity, Agreed Price, delivery or Buyer Pickup, and a live quote; **Orders** (v3) with filters, Pay with GCash, Withdraw, Arrival photo, Report a problem, the unchosen-Delivery choice and messaging, plus earlier v1/v2 reservations; messages; profile) | [businesses/static/businesses/](../businesses/static/businesses/). The page sits in the shared frame (menu in [businesses/frame.py](../businesses/frame.py), see "The shared look" below); Withdraw and Cancel reservation ask in the shared confirm dialog. Tokens are stored under `fth_buyer_access` and `fth_buyer_refresh`. A proposal's idempotency key (`ordersV3.idempotencyKey()`: `crypto.randomUUID` where the browser offers it, otherwise a v4 UUID from `crypto.getRandomValues`, since plain `http://` pages on another address have no `randomUUID`) is kept in `sessionStorage` until the outcome is known (Retry pending proposal). The web portal no longer places v1/v2 reservations; those endpoints stay for the mobile apps. The gateway returns Buyers here with `?payment=…&order=…`, which shows a message and opens Orders. |
+| Mover (`/users/frontend_access/movers/`; the old `…/logistics/…` paths redirect here with 301) | `""` (V2 registration, four steps, with the Mover, first Vehicle and 7 documents), `login/` (sign in; verify, request code and reapply under "Trouble signing in?"), `dashboard/` (**Open deliveries** with Choose; **My deliveries** with "Put deliveries on a trip", Picked up, Arrived (take photo), View photo, Give back (warns about a Strike) and messaging; v1 deliveries with trip planning; trips (start/complete for v1 Trips only); vehicles; **Drivers**; messages; profile with Payouts, the Payout number panel and Strikes; Open deliveries is the default view) | [movers/static/movers/](../movers/static/movers/), pages in [movers/web_views.py](../movers/web_views.py) (they embed the body-type list). Open deliveries, My deliveries and v3 Trips show the road distance with "© OpenStreetMap contributors" (`roadDistance()` from the shared `orders_v3.js`, which the dashboard loads). Reuses the buyer `portal.js` and `login.js`, configured by `data-api` (`/api/movers`)/`data-storage`/`data-home` on `<body>`. Tokens are stored under `fth_movers_access` and `fth_movers_refresh` (was `fth_logistics_*`, so signed-in users had to sign in again once). |
 
 Portal pages do no server-side authentication. The protected data comes from
 the JWT-protected API.
@@ -1685,8 +1686,106 @@ Empty values (`null`, `undefined`, `""`) give `""`.
   (`farmers/farmer_portal.css`, `businesses/buyer.css`, `orders_v3.css`).
   They load in the `head` block, with `main_class` " content" so the old
   `.content` rules apply.
-- The Farmer and Mover portals are unchanged.
+- The Farmer and Mover dashboards are unchanged. The sign-in and
+  registration pages of all three portals use the shared look (below).
 - Ticket 17 deletes the old stylesheets once every portal has moved.
+
+### Sign-in and registration (UI refresh ticket 16)
+
+The pages a person sees before they have an Account. They use the shared
+look's tokens and components (`look.css`, icons) but not the page frame,
+which is for signed-in pages. All three portals share one sign-in layout
+and one four-step registration; each portal supplies only its fields,
+documents and script. The pages send the same data to the same endpoints as
+before (§7).
+
+| Piece | File | What it does |
+|---|---|---|
+| Page context | [shared/account_pages.py](../shared/account_pages.py) | `AccountPage` (a `TemplateView`) and `account_page_context()` add `testing` (= `DEBUG`: the "Testing page" note and PREVIEW show only then) and the contact details (`CONTACT_PHONE`, `CONTACT_EMAIL`). `Document(doc_type, label, counts, why, accept)` describes one registration document. |
+| Styles | [shared/static/shared/account.css](../shared/static/shared/account.css) | Sign-in card, recovery options, the registration layout, progress bar, map pin, document tiles. Loaded after `look.css`. |
+| Show password | [shared/static/shared/account.js](../shared/static/shared/account.js) | The eye button of `shared/_password_input.html`. |
+| Steps | [shared/static/shared/registration.js](../shared/static/shared/registration.js) | `window.fthRegister`: `start(form, {aliases, submit})`, `fieldErrors(data, aliases)`, `passwordRules(password)`, `serverError(body)`. Tested in `shared/test_registration.js`. |
+| Sign-in page | `shared/templates/shared/sign_in.html` | Blocks `portal`, `portal_label`, `sign_in`, `register_url`, `recovery`, `scripts`. Buyer and Mover include `shared/_sign_in_form.html` and `shared/_account_recovery.html` (used by `businesses/login.js`). |
+| Registration page | `shared/templates/shared/registration/base.html` | Blocks `portal`, `portal_label`, `login_url`, `root_attrs`, `eyebrow`, `headline`, `intro`, `main`, `scripts`. Partials: `_progress.html`, `_account.html`, `_address.html`, `_pin.html`, `_documents.html`, `_nav.html`. |
+
+**Sign-in.** Each page is in its portal's colour and shows only Sign in,
+Register and one closed "Trouble signing in?". Inside it:
+
+- **I have a Verification Code**: phone number and code
+  (`verify-code/`). The Farmer page opens it by itself when a sign-in is
+  refused for want of verification, then signs the Farmer in.
+- **My code expired or never arrived** (Buyer, Mover): `code-requests/`.
+- **I need to send my documents again** (Buyer, Mover): upload slots,
+  then `v2/reapply/`.
+- **Contact Farm to Home**, from the settings.
+
+Each form shows its result under its own fields; `?registered=1` and
+`?phone_changed=1` show a notice at the top of the sign-in form.
+
+**Registration.** Four steps: 1 Account, 2 Where you live, 3 the portal's
+own step ("Your farm", "Your business", "Your company" with the first
+Vehicle), 4 Documents. A template fills them like this:
+
+```django
+{% extends "shared/registration/base.html" %}
+{% block main %}{% with business="Your farm" %}
+{% include "shared/registration/_progress.html" %}
+<form id="registration-form" novalidate>{% csrf_token %}
+<section class="fth-reg-step" data-step="1" data-step-title="Account" …>
+  {% include "shared/registration/_account.html" with strict=True %}</section>
+<section class="fth-reg-step" data-step="2" data-step-title="Where you live" … hidden>
+  {% include "shared/registration/_address.html" with prefix="personal_" place="your home" house="required" %}</section>
+…
+{% include "shared/registration/_nav.html" %}
+</form>{% endwith %}{% endblock %}
+```
+
+and its script ends with
+`fthRegister.start(form, {aliases: {phonenumber: "phone_number"}, submit})`.
+
+- **Next** checks only the current step: every field, each map pin of the
+  step (the hidden `<prefix>gps_coordinates` must be set by "Confirm pin")
+  and each document's type and size (10 MB). Errors appear under their
+  fields; the first one gets focus.
+- **The progress bar** (`data-progress`) shows "Step 2 of 4: Where you
+  live", a bar, and on a computer the four numbered steps.
+- **Sending:** `submit(ui)` is the portal's own code: it calls
+  `ui.status(text)` while it works and throws
+  `fthRegister.serverError(body)` when the server says no.
+  `fieldErrors` then puts each message under its field:
+  - `username` goes to `username`;
+  - `personal_address.street_address` goes to `personal_street_address`;
+  - `vehicle.plate_number` goes to `vehicle_plate_number`;
+  - an error about a whole address (`business_address: [...]`) goes to its
+    map pin;
+  - `aliases` renames API fields (the Farmer API's `phonenumber`,
+    `street`, `farm_municipality`…);
+  - `detail` and `non_field_errors` stay at the bottom of the form.
+
+  The page then goes back to the earliest step with an error.
+- **Password rules** shown and ticked as the user types: at least 8
+  characters, not only numbers, not a common password (the last is checked
+  by the server only).
+- **Map pin** (`_pin.html`): the map comes first, then Province, Town or
+  city and Barangay; latitude and longitude sit in a closed "Enter
+  coordinates instead". The markup keeps the hooks of
+  `dashboard/region3_picker.js`, which the simulator and the Farmer
+  dashboard also use; the registration script only rewords its "Pin
+  confirmed: <coordinates>" to plain words. The postal code is filled
+  from the town.
+- **Documents** (`_documents.html`): one tile per `Document`, saying what
+  counts, why Farm to Home needs it, and the file types. The lists are
+  `FARMER_DOCUMENTS` (farmers/web_views.py), `BUYER_DOCUMENTS`
+  (businesses/web_views.py) and `DOCUMENTS` (movers/web_views.py); the
+  Buyer and Mover "send your documents again" forms use the same lists.
+- **A way back:** the top bar always has "Sign in".
+
+`shared/test_account_pages.py` checks the rendered pages: portal colour,
+the four steps and progress bar, the testing note only with `DEBUG`,
+coordinates hidden, each document explained, password rules, the Sign in
+link, the three sign-in choices, the recovery options inside "Trouble
+signing in?", no staff jargon, the show-password button and the contact
+settings.
 
 ## 15. Simulators and map data
 

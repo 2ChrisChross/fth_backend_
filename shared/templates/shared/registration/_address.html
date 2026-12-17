@@ -1,0 +1,8 @@
+{# An address with its map pin. With: prefix, place, house ("required", "optional" or empty: then the street line holds it). #}{% include "shared/registration/_pin.html" %}
+<div class="fth-reg-fields is-three">
+{% if house %}<label class="fth-field"><span>House or lot number{% if house == "optional" %} <span class="fth-optional">(optional)</span>{% endif %}</span><input name="{{ prefix }}house_number" maxlength="30"{% if house == "required" %} required{% endif %}></label>
+<label class="fth-field">Street<input name="{{ prefix }}street_address" required maxlength="220"></label>
+{% else %}<label class="fth-field is-wide">House number and street<input name="{{ prefix }}street_address" required maxlength="255"></label>{% endif %}
+<label class="fth-field">Postal code<input name="{{ prefix }}postal_code" required maxlength="4" inputmode="numeric" pattern="[0-9]{4}" data-format-hint="Enter the 4-digit postal code."><span class="fth-hint">Filled in from the town you pick.</span></label>
+</div>
+<input type="hidden" name="{{ prefix }}country" value="Philippines">

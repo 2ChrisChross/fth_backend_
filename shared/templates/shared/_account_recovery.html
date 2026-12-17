@@ -1,0 +1,31 @@
+{% load look %}{# The recovery options of the Buyer and Mover sign-in pages (businesses/login.js). With: documents. #}<details class="fth-option" data-option="verify">
+<summary>{% icon "key-round" %}I have a Verification Code</summary>
+<p>Once our team has checked your documents, we post you a letter with an 8-character code. Enter it with the mobile number you registered with.</p>
+<form id="verify" novalidate>
+<label class="fth-field">Mobile number<input type="tel" name="phone_number" required maxlength="25" autocomplete="tel" inputmode="tel" placeholder="0917 123 4567"></label>
+<label class="fth-field">Verification Code<input type="text" name="verification_code" required maxlength="9" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false"></label>
+<p class="fth-result" data-result role="status"></p>
+<button class="fth-btn is-primary is-block" type="submit">{% icon "badge-check" %}Verify my Account</button>
+</form>
+</details>
+<details class="fth-option" data-option="request-code">
+<summary>{% icon "mail" %}My code expired or never arrived</summary>
+<p>Ask us to look at your Account again. If everything is in order, we post you a new code.</p>
+<form id="request-code" novalidate>
+<label class="fth-field">Username<input name="username" required maxlength="150" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
+<div class="fth-field"><label for="request-password">Password</label>{% include "shared/_password_input.html" with name="password" input_id="request-password" autocomplete="current-password" %}</div>
+<p class="fth-result" data-result role="status"></p>
+<button class="fth-btn is-primary is-block" type="submit">{% icon "send" %}Ask for a new code</button>
+</form>
+</details>
+<details class="fth-option" data-option="reapply">
+<summary>{% icon "upload" %}I need to send my documents again</summary>
+<p>If we could not accept your documents, send new copies of all {{ documents|length }} here and we will check them again.</p>
+<form id="reapply" novalidate>
+<label class="fth-field">Username<input name="username" required maxlength="150" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
+<div class="fth-field"><label for="reapply-password">Password</label>{% include "shared/_password_input.html" with name="password" input_id="reapply-password" autocomplete="current-password" %}</div>
+{% for doc in documents %}<label class="fth-field">{{ doc.label }}<input type="file" data-doc-type="{{ doc.doc_type }}" accept="{{ doc.accept }}" required><span class="fth-hint">{{ doc.counts }} {{ doc.kinds }}, up to 10 MB.</span></label>
+{% endfor %}<p class="fth-result" data-result role="status"></p>
+<button class="fth-btn is-primary is-block" type="submit">{% icon "upload" %}Send my documents</button>
+</form>
+</details>
