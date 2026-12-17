@@ -1,0 +1,7 @@
+{% load look %}<section class="fth-contact" aria-labelledby="contact-title">
+<h2 id="contact-title">Contact Farm to Home</h2>
+{% if contact_phone or contact_email %}<p>Still stuck? We can help.</p>
+{% if contact_phone %}<a href="tel:{{ contact_phone_link }}">{% icon "phone" %}{{ contact_phone }}</a>{% endif %}
+{% if contact_email %}<a href="mailto:{{ contact_email }}">{% icon "mail" %}{{ contact_email }}</a>{% endif %}
+{% else %}<p>Still stuck? Get in touch with the Farm to Home team and tell us your username and phone number.</p>{% endif %}
+</section>

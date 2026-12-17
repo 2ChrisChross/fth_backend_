@@ -4,9 +4,11 @@ const path = require("node:path");
 const test = require("node:test");
 const vm = require("node:vm");
 
-const source = fs.readFileSync(path.join(__dirname, "static", "shared", "orders_v3.js"), "utf8");
 const context = {window: {}};
-vm.runInNewContext(source, context);
+// The Order wording formats dates and money through the shared format helper.
+for (const file of ["format.js", "orders_v3.js"]) {
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, "static", "shared", file), "utf8"), context);
+}
 const orders = context.window.ordersV3;
 const HOUR = 3600 * 1000;
 const NOW = Date.parse("2026-12-16T10:00:00Z");
@@ -26,7 +28,7 @@ test("a delivered Order is paid once it has arrived, not on acceptance (ticket 4
     // A reported problem pauses the Payment until Staff settle it.
     assert.deepEqual(plain(orders.buyerActions({...arrived, problem_reported_at: at(-1)}, NOW)), ["photo"]);
     assert.deepEqual(plain(orders.buyerActions({...arrived, payment: {status: "succeeded"}}, NOW)), ["photo"]);
-    assert.match(orders.nextStep(order({status: "accepted", mover: {name: "Haul"}, pickup_date: "2026-12-20", total: "579.00"}), "buyer", NOW), /^Haul will carry it on 2026-12-20\. You pay ₱579\.00 once it has arrived\.$/);
+    assert.match(orders.nextStep(order({status: "accepted", mover: {name: "Haul"}, pickup_date: "2026-12-20", total: "579.00"}), "buyer", NOW), /^Haul will carry it on Sun, Dec 20\. You pay ₱579\.00 once it has arrived\.$/);
     assert.equal(orders.nextStep(arrived, "farmer", NOW), "Arrived. Waiting for the Buyer's Payment; Payouts follow.");
     assert.equal(orders.nextStep({...arrived, total: "579.00"}, "buyer", NOW), "It arrived. Pay ₱579.00 to complete the Order, or report a problem.");
     const states = (fields) => plain(orders.steps(order(fields))).map((step) => `${step.status}:${step.state}`);
@@ -70,7 +72,7 @@ test("the next step names the deadline and the reasons", () => {
     const cancelled = order({status: "cancelled", history: [{status: "cancelled", note: "Hail"}]});
     assert.equal(orders.nextStep(cancelled, "farmer"), "Cancelled: Hail");
     assert.match(orders.nextStep(order({status: "accepted", mover: {name: "Haul"}, pickup_date: "2026-12-20"}), "buyer"), /^Haul will carry it/);
-    assert.equal(orders.nextStep(order({status: "accepted", fulfilment: "farmer_delivers", pickup_date: "2026-12-20"}), "farmer"), "Deliver on 2026-12-20. Mark it picked up when you set off.");
+    assert.equal(orders.nextStep(order({status: "accepted", fulfilment: "farmer_delivers", pickup_date: "2026-12-20"}), "farmer", NOW), "Deliver on Sun, Dec 20. Mark it picked up when you set off.");
     assert.equal(orders.peso(4915), "₱4,915.00");
 });
 
@@ -89,7 +91,7 @@ test("a Buyer Pickup is paid once it is picked up, not on acceptance (ticket 39)
     assert.deepEqual(plain(orders.buyerActions(pickup({status: "picked_up", payment: {status: "succeeded"}}), NOW)), []);
     assert.deepEqual(plain(orders.farmerActions(pickup({status: "accepted"}))), ["collected"]);
     assert.deepEqual(plain(orders.farmerActions(pickup({status: "picked_up"}))), []);
-    assert.match(orders.nextStep(pickup({status: "accepted", pickup_date: "2026-12-20", total: "350.00"}), "buyer", NOW), /^Collect the produce at the Farm on 2026-12-20\. You pay ₱350\.00 once you have collected it\. If it isn't collected by 2026-12-23, it lapses and you get a Strike\.$/);
+    assert.match(orders.nextStep(pickup({status: "accepted", pickup_date: "2026-12-20", total: "350.00"}), "buyer", NOW), /^Collect the produce at the Farm on Sun, Dec 20\. You pay ₱350\.00 once you have collected it\. If it isn't collected by Dec 23, 2026, it lapses and you get a Strike\.$/);
     assert.equal(orders.nextStep(pickup({status: "picked_up", total: "350.00"}), "buyer", NOW), "You collected it. Pay ₱350.00 to complete the Order, or report a problem.");
     assert.equal(orders.nextStep(pickup({status: "picked_up"}), "farmer", NOW), "The Buyer collected it. Waiting for their Payment; your Payout follows.");
     const states = (fields) => plain(orders.steps(pickup(fields))).map((step) => `${step.status}:${step.state}`);
@@ -103,7 +105,7 @@ test("a Buyer Pickup is paid once it is picked up, not on acceptance (ticket 39)
 test("a Buyer Pickup not collected within 3 days after its Pickup Date lapses (ticket 45)", () => {
     const pickup = (fields) => order({fulfilment: "buyer_pickup", ...fields});
     assert.equal(orders.collectBy("2026-12-30"), "2027-01-02");
-    assert.equal(orders.nextStep(pickup({status: "accepted", pickup_date: "2026-12-30", total: "350.00"}), "farmer", NOW), "The Buyer collects on 2026-12-30. Mark it collected when they come.");
+    assert.equal(orders.nextStep(pickup({status: "accepted", pickup_date: "2026-12-30", total: "350.00"}), "farmer", NOW), "The Buyer collects on Dec 30, 2026. Mark it collected when they come.");
     const lapsed = pickup({status: "lapsed"});
     assert.equal(orders.nextStep(lapsed, "buyer"), "Lapsed: not collected within 3 days after the Pickup Date.");
     assert.equal(orders.nextStep(lapsed, "farmer"), "Lapsed: not collected within 3 days after the Pickup Date.");
@@ -111,11 +113,11 @@ test("a Buyer Pickup not collected within 3 days after its Pickup Date lapses (t
 
 test("a late switch to Buyer Pickup counts the 3 days from the switch (2026-12-17)", () => {
     const switched = order({status: "accepted", fulfilment: "buyer_pickup", pickup_date: "2026-12-20", switched_to_pickup_at: "2026-12-23T05:00:00Z", total: "350.00"});
-    assert.equal(orders.nextStep(switched, "buyer", NOW), "Collect the produce at the Farm by 2026-12-26. You pay ₱350.00 once you have collected it. If it isn't collected by then, it lapses and you get a Strike.");
-    assert.equal(orders.nextStep(switched, "farmer", NOW), "The Buyer collects by 2026-12-26. Mark it collected when they come.");
+    assert.equal(orders.nextStep(switched, "buyer", NOW), "Collect the produce at the Farm by Dec 26, 2026. You pay ₱350.00 once you have collected it. If it isn't collected by then, it lapses and you get a Strike.");
+    assert.equal(orders.nextStep(switched, "farmer", NOW), "The Buyer collects by Dec 26, 2026. Mark it collected when they come.");
     // A switch before the Pickup Date changes nothing.
     const early = {...switched, switched_to_pickup_at: "2026-12-19T05:00:00Z"};
-    assert.match(orders.nextStep(early, "buyer", NOW), /^Collect the produce at the Farm on 2026-12-20\. .+ collected by 2026-12-23,/);
+    assert.match(orders.nextStep(early, "buyer", NOW), /^Collect the produce at the Farm on Sun, Dec 20\. .+ collected by Dec 23, 2026,/);
     assert.equal(orders.nextStep({...switched, status: "lapsed"}, "buyer"), "Lapsed: not collected within 3 days after switching to Buyer Pickup.");
 });
 

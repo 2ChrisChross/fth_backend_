@@ -1,0 +1,41 @@
+{% load static look %}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Register{% endblock %} | Farm to Home</title>
+<link rel="stylesheet" href="{% static 'shared/look.css' %}">
+<link rel="stylesheet" href="{% static 'shared/account.css' %}">
+<link rel="stylesheet" href="{% url 'farmer_web_map_asset' asset='maplibre-gl.css' %}">
+</head>
+{# The step-by-step registration shared by the Farmer, Buyer and Mover portals (UI refresh ticket 16). See docs/ARCHITECTURE.md §14 "Sign-in and registration". #}
+<body class="fth" data-portal="{% block portal %}{% endblock %}">
+{% icon_sprite %}
+<header class="fth-reg-top">
+<span class="fth-brand"><span class="fth-brand-mark">{% icon "leaf" %}</span><span><span class="fth-brand-name">Farm to Home</span><span class="fth-brand-portal">{% block portal_label %}{% endblock %}{% if testing %}<span class="fth-reg-preview">PREVIEW</span>{% endif %}</span></span></span>
+<a class="fth-btn is-quiet" href="{% block login_url %}{% endblock %}">{% icon "log-in" %}Sign in</a>
+</header>
+{% if testing %}<p class="fth-reg-testing" role="note"><strong>Testing page.</strong> Sending this form creates a real Account in this site's database and uploads the documents to private storage.</p>{% endif %}
+<div class="fth-reg-layout" data-region3-root
+ data-locations-url="{% static 'dashboard/region3_locations.json' %}"
+ data-postal-url="{% static 'dashboard/region3_postal_codes.json' %}"
+ data-tile-url="{% url 'farmer_web_map_tile' zoom=0 x=0 y=0 %}"
+ data-glyph-url="{% url 'farmer_web_map_glyph' fontstack='FONTSTACK' glyph_range='RANGE.pbf' %}"
+ data-lookup-url="{% url 'farmer_web_map_lookup' %}"{% block root_attrs %}{% endblock %}>
+<aside class="fth-reg-intro">
+<p class="fth-reg-eyebrow">{% block eyebrow %}{% endblock %}</p>
+<h1>{% block headline %}{% endblock %}</h1>
+<p>{% block intro %}{% endblock %}</p>
+<p class="fth-reg-after">{% icon "mail" %}<span>After you register, our team checks your documents and posts a Verification Code to your home address. You enter it to sign in.</span></p>
+</aside>
+<main class="fth-reg-main" id="main">
+{% block main %}{% endblock %}
+</main>
+</div>
+<script src="{% url 'farmer_web_map_asset' asset='maplibre-gl.js' %}" defer></script>
+<script src="{% static 'dashboard/region3_picker.js' %}" defer></script>
+<script src="{% static 'shared/account.js' %}" defer></script>
+<script src="{% static 'shared/registration.js' %}" defer></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

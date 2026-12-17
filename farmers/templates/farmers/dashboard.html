@@ -1,4 +1,4 @@
-{% load static %}
+{% load static look %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -7,11 +7,14 @@
     <title>Dashboard | Farm to Home</title>
     <link rel="stylesheet" href="{% static 'farmers/farmer_portal.css' %}">
     <link rel="stylesheet" href="{% static 'businesses/buyer.css' %}">
+    <link rel="stylesheet" href="{% static 'shared/look.css' %}">
     <link rel="stylesheet" href="{% static 'shared/notifications.css' %}">
     <link rel="stylesheet" href="{% static 'shared/orders_v3.css' %}">
     <link rel="stylesheet" href="{% url 'farmer_web_map_asset' asset='maplibre-gl.css' %}">
 </head>
 <body class="dash" data-login-url="{% url 'farmer_web_login' %}">
+    {# The shared Messages, Notifications and Payout number pieces use the shared look's icons, format helper and dialogs (ticket 07). #}
+    {% icon_sprite %}
     <aside class="sidebar">
         <div class="brand">
             <span class="brand-mark" aria-hidden="true">
@@ -314,10 +317,14 @@
     <script src="{% url 'farmer_web_map_asset' asset='maplibre-gl.js' %}" defer></script>
     <script src="{% static 'dashboard/region3_picker.js' %}" defer></script>
     <script src="{% static 'farmers/portal.js' %}"></script>
+    <script src="{% static 'shared/format.js' %}"></script>
+    <script src="{% static 'shared/look.js' %}"></script>
     <script src="{% static 'shared/messages.js' %}" defer></script>
     <script src="{% static 'shared/notifications.js' %}" defer></script>
     {% if enable_mock_buyers %}<script src="{% static 'farmers/mock_buyers.js' %}" defer></script>{% endif %}
     <script src="{% static 'shared/payout_number.js' %}" defer></script>
+    {# The shared Order wording formats dates and money with format.js (ticket 06). #}
+    <script src="{% static 'shared/format.js' %}" defer></script>
     <script src="{% static 'shared/orders_v3.js' %}" defer></script>
     <script src="{% static 'farmers/listing_sale.js' %}" defer></script>
     <script src="{% static 'farmers/dashboard_web.js' %}" defer></script>

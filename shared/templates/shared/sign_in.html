@@ -1,0 +1,29 @@
+{% load static look %}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Sign in{% endblock %} | Farm to Home</title>
+<link rel="stylesheet" href="{% static 'shared/look.css' %}">
+<link rel="stylesheet" href="{% static 'shared/account.css' %}">
+</head>
+{# A portal's sign-in page (UI refresh ticket 16). See docs/ARCHITECTURE.md §14 "Sign-in and registration". #}
+<body class="fth fth-auth-page" data-portal="{% block portal %}{% endblock %}"{% block body_attrs %}{% endblock %}>
+{% icon_sprite %}
+<main class="fth-auth-card"{% block card_attrs %}{% endblock %}>
+<span class="fth-brand"><span class="fth-brand-mark">{% icon "leaf" %}</span><span><span class="fth-brand-name">Farm to Home</span><span class="fth-brand-portal">{% block portal_label %}{% endblock %}</span></span></span>
+{% block sign_in %}{% endblock %}
+<p class="fth-auth-register">New to Farm to Home?<a class="fth-btn is-block" href="{% block register_url %}{% endblock %}">{% icon "user" %}Register</a></p>
+<details class="fth-trouble"{% block trouble_attrs %}{% endblock %}>
+<summary>{% icon "circle-help" %}Trouble signing in?</summary>
+<div class="fth-trouble-body">
+<p>Every new Account is checked by our team before it can sign in. Pick what fits you.</p>
+{% block recovery %}{% endblock %}
+{% include "shared/_contact.html" %}
+</div>
+</details>
+</main>
+<script src="{% static 'shared/account.js' %}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

@@ -7,6 +7,15 @@ Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`
 unless an entry names another. Mover apps use `/api/movers/` (see
 "The Mover API is `/api/movers/`" below).
 
+## Conversations show their latest message (2026-12-18, UI refresh ticket 07)
+
+Every conversation object, for every role (`/api/farmers/`, `/api/businesses/`
+and `/api/movers/` `conversations/…`), adds `last_message`: `{"body",
+"created_at", "from_me", "image_count"}` for the latest message (`body` cut to
+140 characters), or `null` before the first one. The field is additive; the
+list order is unchanged. **App change:** optional; show a preview and a time
+on each conversation row.
+
 ## v3 Orders name their Farm (2026-12-17, UI refresh ticket 04)
 
 Every v3 Order object, for the Farmer (`/api/farmers/v3/orders/…`) and the

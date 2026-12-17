@@ -2,7 +2,7 @@ import logging
 import uuid
 
 from django.db import IntegrityError, transaction
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.utils.decorators import method_decorator
@@ -95,6 +95,26 @@ def block_state(user, other):
     return mine, blocks.exists()
 
 
+PREVIEW_LENGTH = 140
+
+
+def last_message_data(conversation, user):
+    """The latest message, for the list's preview and time (ticket 07)."""
+    message = (
+        conversation.messages.annotate(image_count=Count("images"))
+        .order_by("-id")
+        .first()
+    )
+    if message is None:
+        return None
+    return {
+        "body": message.body[:PREVIEW_LENGTH],
+        "created_at": message.created_at,
+        "from_me": message.sender_id == user.pk,
+        "image_count": message.image_count,
+    }
+
+
 def conversation_data(conversation, user):
     other = other_user(conversation, user)
     mine, blocked = block_state(user, other)
@@ -111,6 +131,7 @@ def conversation_data(conversation, user):
         "unread_count": conversation.messages.filter(id__gt=read_id)
         .exclude(sender=user)
         .count(),
+        "last_message": last_message_data(conversation, user),
     }
 
 

@@ -53,6 +53,16 @@ def run(options, out=None):
         page.wait_for_timeout(1800)
 
     def card(page, order_id):
+        # Orders in look D (UI refresh ticket 06): open the Order by its link,
+        # #orders/<order_id>, freshly loaded, and use the open Order.
+        if page.locator(".fth-orders").count():
+            page.goto(f"{page.dash}#orders/{order_id}")
+            page.reload()
+            page.wait_for_timeout(1500)
+            title = page.locator(
+                ".fth-orders-sub", has_text=re.compile(rf"^Order #{order_id}( |$)")
+            )
+            return page.locator(".fth-orders-detail", has=title).first
         title = page.locator("h2", has_text=re.compile(rf"^(Order )?#{order_id} "))
         return page.locator("article", has=title).first
 
@@ -186,8 +196,6 @@ def run(options, out=None):
             target = make("accepted", "demo_buyer2")
             skip_ahead_in_thread(target, 49)
             show(buyer2, "orders")
-            buyer2.locator("[data-filter=all]").click()
-            buyer2.wait_for_timeout(800)
             button = card(buyer2, target).get_by_role(
                 "button", name="Cancel or collect it"
             )

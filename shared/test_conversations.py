@@ -20,22 +20,15 @@ class MessageInputTests(SimpleTestCase):
         with override_settings(ENABLE_MOCK_BUYERS=True):
             self.assertContains(self.client.get(url), 'id="mock-buyer-form"')
 
-    def test_dashboards_include_labeled_example_and_message_icons(self):
-        # The Buyer portal's menu is on the shared frame (ticket 05).
-        cases = (
-            ("farmers", "Bulk buyer", "data-view"),
-            ("businesses", "Farmer", "data-menu-key"),
-        )
-        for role, participant, menu_attr in cases:
+    def test_dashboards_include_message_icons(self):
+        # The Buyer portal's menu is on the shared frame (ticket 05). The
+        # example conversation is development-only (ticket 07,
+        # shared/test_inbox_pages.py).
+        cases = (("farmers", "data-view"), ("businesses", "data-menu-key"))
+        for role, menu_attr in cases:
             with self.subTest(role=role):
                 response = self.client.get(f"/users/frontend_access/{role}/dashboard/")
                 self.assertEqual(response.status_code, 200)
-                self.assertContains(response, "Preview only")
-                self.assertContains(
-                    response,
-                    f"Example contact &#10003; &middot; {participant}",
-                    html=False,
-                )
                 self.assertContains(response, f'{menu_attr}="messages"><svg', count=2)
                 self.assertNotContains(response, "Earlier one-way messages")
 
@@ -139,6 +132,31 @@ class ConversationTests(TestCase):
             ).status_code,
             201,
         )
+
+    def test_the_list_shows_each_conversations_latest_message(self):
+        # The Messages screen shows a preview and a time on every row
+        # (UI refresh ticket 07).
+        buyer = self.client_for(self.buyer)
+        farmer = self.client_for(self.farmer)
+        conversation_id = buyer.post(
+            "/api/businesses/conversations/",
+            {"recipient_id": self.farmer.pk},
+            format="json",
+        ).data["conversation_id"]
+        self.assertIsNone(
+            buyer.get("/api/businesses/conversations/").data[0]["last_message"]
+        )
+        url = f"/api/businesses/conversations/{conversation_id}/messages/"
+        buyer.post(url, {"body": "Is Order #12 ready?"}, format="json")
+        sent = buyer.post(url, {"body": "x" * 300}, format="json").data
+
+        mine = buyer.get("/api/businesses/conversations/").data[0]["last_message"]
+        theirs = farmer.get("/api/farmers/conversations/").data[0]["last_message"]
+        self.assertEqual(mine["body"], "x" * 140)
+        self.assertEqual(mine["created_at"], sent["created_at"])
+        self.assertEqual(mine["image_count"], 0)
+        self.assertTrue(mine["from_me"])
+        self.assertFalse(theirs["from_me"])
 
     @patch("shared.conversations.r2.delete_object")
     @patch("shared.conversations.r2.copy_object")

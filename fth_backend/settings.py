@@ -67,6 +67,11 @@ ENABLE_LOCAL_SIMULATOR = env_flag("ENABLE_LOCAL_SIMULATOR")
 ENABLE_LIVE_SIMULATOR = env_flag("ENABLE_LIVE_SIMULATOR")
 ENABLE_MOCK_BUYERS = env_flag("ENABLE_MOCK_BUYERS")
 
+# How people reach Farm to Home, shown under "Trouble signing in?" on the
+# portals' sign-in pages. Either may be empty.
+CONTACT_PHONE = os.environ.get("CONTACT_PHONE", "").strip()
+CONTACT_EMAIL = os.environ.get("CONTACT_EMAIL", "").strip()
+
 ALLOWED_HOSTS = (os.environ.get("ALLOWED_HOSTS") or "localhost 127.0.0.1").split()
 
 # Full origins (scheme + host) allowed to POST forms with CSRF, space-separated,
