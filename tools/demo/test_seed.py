@@ -1,0 +1,46 @@
+"""The demo world looks like real data on every page."""
+
+import os
+from unittest import skipUnless
+
+from django.test import TestCase
+
+RUN_DATABASE_TESTS = os.environ.get("FTH_DATABASE_TESTS") == "1"
+
+
+@skipUnless(RUN_DATABASE_TESTS, "Requires a preinitialized PostgreSQL test database")
+class DemoWorldTests(TestCase):
+    databases = {"default"} if RUN_DATABASE_TESTS else set()
+
+    def test_every_address_names_its_barangay_town_and_province(self):
+        from businesses.models import BulkBuyer
+        from farmers.models import Farm
+        from tools.demo.seed import seed
+
+        seed()
+
+        farm = Farm.objects.get(farm_name="Dela Cruz Farm").address
+        buyers = {
+            b.business_name: b.address
+            for b in BulkBuyer.objects.select_related("address")
+        }
+        areas = {
+            "farm": (farm.barangay, farm.municipality_city, farm.province),
+            **{
+                name: (a.barangay, a.municipality_city, a.province)
+                for name, a in buyers.items()
+            },
+        }
+        # Names as in the Region III localities list used by registration.
+        self.assertEqual(
+            areas,
+            {
+                "farm": ("Sapangbato", "City of Angeles", "Pampanga"),
+                "Santos Fresh Market": (
+                    "Santo Rosario",
+                    "City of San Fernando",
+                    "Pampanga",
+                ),
+                "Reyes Grocery": ("Dau", "Mabalacat City", "Pampanga"),
+            },
+        )

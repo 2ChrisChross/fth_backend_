@@ -37,8 +37,10 @@ state), `skip-ahead ORDER HOURS`, `screens OUT` (every portal page at 390 and
 PASS/FAIL per flow) and `audit OUT` (every button). Every command takes
 `--db` (default `fth_demo`) and `--port` (default 8000), so parallel builders
 each run their own demo. The screenshot command now captures the register
-pages at their real URLs (`/users/frontend_access/<portal>/`). No app
-behaviour changes.
+pages at their real URLs (`/users/frontend_access/<portal>/`). The seeded
+Farm and Buyer addresses name their barangay, town and province (as in the
+Region III localities list), so Open Deliveries show real areas instead of
+"Not set". No app behaviour changes.
 **Why:** Every UI refresh ticket's "done" check needs the demo and the
 browser check; in the temporary folder a reboot could lose them, and they
 had a user's paths and a LAN address built in.

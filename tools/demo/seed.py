@@ -31,6 +31,18 @@ def person(username, role, first, last):
     return user
 
 
+def place(street, barangay, town, gps):
+    """An Address in Pampanga, its area named as in the Region III localities
+    list, so pages that show only the area (Open Deliveries) show it."""
+    return Address.objects.create(
+        street_address=street,
+        barangay=barangay,
+        municipality_city=town,
+        province="Pampanga",
+        gps_coordinates=gps,
+    )
+
+
 def seed():
     today = timezone.localdate()
     farmer = person("demo_farmer", "Farmer", "Ana", "Dela Cruz")
@@ -39,9 +51,8 @@ def seed():
     mover_user = person("demo_mover", "Mover_Manager", "Juan", "Bautista")
 
     # Farm in the Angeles area, Pampanga; Buyers in San Fernando and Mabalacat.
-    farm_address = Address.objects.create(
-        street_address="Sitio Malinis, Brgy. Sapangbato, Angeles City",
-        gps_coordinates="15.1450, 120.5887",
+    farm_address = place(
+        "Sitio Malinis", "Sapangbato", "City of Angeles", "15.1450, 120.5887"
     )
     farm = Farm.objects.create(
         user=farmer, address=farm_address, farm_name="Dela Cruz Farm"
@@ -76,20 +87,24 @@ def seed():
         is_active=1,
     )
 
-    for user, name, street, gps in (
+    for user, name, address in (
         (
             buyer,
             "Santos Fresh Market",
-            "Poblacion, San Fernando, Pampanga",
-            "15.0286, 120.6898",
+            place(
+                "Consunji Street",
+                "Santo Rosario",
+                "City of San Fernando",
+                "15.0286, 120.6898",
+            ),
         ),
-        (buyer2, "Reyes Grocery", "Dau, Mabalacat, Pampanga", "15.1790, 120.5940"),
+        (
+            buyer2,
+            "Reyes Grocery",
+            place("MacArthur Highway", "Dau", "Mabalacat City", "15.1790, 120.5940"),
+        ),
     ):
-        BulkBuyer.objects.create(
-            user=user,
-            business_name=name,
-            address=Address.objects.create(street_address=street, gps_coordinates=gps),
-        )
+        BulkBuyer.objects.create(user=user, business_name=name, address=address)
 
     mover = Mover.objects.create(
         user=mover_user,
