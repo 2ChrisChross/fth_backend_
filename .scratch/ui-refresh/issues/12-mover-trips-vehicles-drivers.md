@@ -6,7 +6,7 @@
 
 **Blocked by:** 11 (Mover portal: frame, home, Open and My deliveries)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Trip cards show plate, Driver, stops, total kg and Pickup Date; no unexplained "load 2%"
 - [ ] Busy Drivers and Vehicles are marked in the pickers
