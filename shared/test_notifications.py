@@ -323,5 +323,9 @@ class NotificationWidgetTests(SimpleTestCase):
                 self.assertContains(
                     response, f'data-notifications-root data-api="{api}"'
                 )
-                self.assertContains(response, 'data-view="notifications"')
+                # A menu link to Notifications: the old frame's data-view, or
+                # the shared frame's data-menu-key (ticket 05).
+                self.assertRegex(
+                    response.content.decode(), r'data-(view|menu-key)="notifications"'
+                )
                 self.assertContains(response, "shared/notifications.js")
