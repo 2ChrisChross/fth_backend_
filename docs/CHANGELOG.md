@@ -27,6 +27,33 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-17 — Farmer can sell from the website (UI refresh ticket 02)
+**What:**
+- Farms: each crop card has a **For sale** form with the Listing's stock
+  (kg), price per kg and a Listed checkbox, saved through the existing
+  Listing update (`PATCH /api/farmers/listings/<id>/`). Before, "Add crop"
+  left a Listing at 0 kg, ₱0 and Hidden with no way to change it from the
+  website. Only changed fields are sent, so saving a new price never enters
+  the same stock again (which would let accepted Preorders take from it
+  again). Empty, negative, non-numeric, over-precise or too-large values
+  are refused next to their field, as are the server's field errors. After
+  saving, the Farmer is told whether Buyers now see it on the Marketplace
+  (it needs Listed, a crop calendar, and stock or a Preorder harvest).
+- Orders: accepting an Order now says the Buyer pays once they have the
+  produce (ADR 0005). It used to say the Buyer had 24 hours to pay.
+- Registration: the phone headline read "From your farmto more homes."
+  because the hidden `<br>` had no space beside it.
+**Why:** audit findings (Farmer: Farms, Orders, Registration) for the UI
+refresh; screens only, no server rule changed.
+**Migrations:** none
+**API impact:** none
+**Config/ops:** none
+**Files:** farmers/static/farmers/listing_sale.js (new),
+farmers/static/farmers/order_wording.js (new), dashboard_web.js,
+orders_web.js, farmer_portal.css, farmers/templates/farmers/dashboard.html,
+registration_preview.html, farmers/test_listing_sale.js,
+farmers/test_farmer_orders.js, farmers/test_registration_web.py
+
 ### 2026-12-17 — Propose works over plain HTTP; Vehicles without a model read well
 **What:**
 - The Buyer's **Propose order** button did nothing when the portal was
