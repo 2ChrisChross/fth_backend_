@@ -1,0 +1,31 @@
+{% load static look %}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}{{ frame.label }}{% endblock %} | Farm to Home</title>
+<link rel="stylesheet" href="{% static 'shared/look.css' %}">
+{% block head %}{% endblock %}
+</head>
+{# The shared page frame (UI refresh ticket 05). See docs/ARCHITECTURE.md §14 "The shared look". #}
+<body class="fth{% block body_class %}{% endblock %}" data-portal="{{ frame.portal }}"{% block body_attrs %}{% endblock %}>
+{% icon_sprite %}
+<div class="fth-frame" data-fth-frame>
+<aside class="fth-sidebar">
+{% include "shared/_frame_brand.html" %}
+<nav class="fth-nav" aria-label="Main">{% for item in frame.items %}{% include "shared/_frame_link.html" with link_class="fth-nav-item" %}{% endfor %}</nav>
+<div class="fth-sidebar-foot">{% block sidebar_foot %}{% endblock %}</div>
+</aside>
+<header class="fth-topbar">{% include "shared/_frame_brand.html" %}<div class="fth-topbar-actions">{% block topbar_actions %}{% endblock %}</div></header>
+<main class="fth-main{% block main_class %}{% endblock %}" id="main">
+{% block content %}{% endblock %}
+</main>
+<nav class="fth-tabbar" aria-label="Main">{% for item in frame.tabs %}{% include "shared/_frame_link.html" with link_class="fth-tab" %}{% endfor %}{% if frame.more %}<button type="button" class="fth-tab" data-fth-more-toggle aria-expanded="false" aria-controls="fth-more">{% icon "ellipsis" %}<span class="fth-tab-label">More</span></button>{% endif %}</nav>
+{% if frame.more %}<div class="fth-more" id="fth-more" data-fth-more hidden><nav class="fth-nav" aria-label="More">{% for item in frame.more %}{% include "shared/_frame_link.html" with link_class="fth-nav-item" %}{% endfor %}</nav></div>{% endif %}
+</div>
+{% block dialogs %}{% endblock %}
+<script src="{% static 'shared/format.js' %}"></script>
+<script src="{% static 'shared/look.js' %}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

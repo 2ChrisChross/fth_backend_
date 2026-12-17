@@ -64,7 +64,9 @@ function descendants(root) {
 
 // Load the given static scripts (paths from the repo root) into one page.
 // `api(url, options)` answers the portal's requests with {status, data}.
-function loadPage({scripts, api, hash = "", body = {}}) {
+// `look` replaces parts of the shared look (window.fthLook), e.g. a confirm
+// that records what it asked and answers false.
+function loadPage({scripts, api, hash = "", body = {}, look = {}}) {
     const ids = new Map();
     const windowListeners = {};
     const requests = [];
@@ -94,6 +96,7 @@ function loadPage({scripts, api, hash = "", body = {}}) {
         addEventListener(type, listener) { (windowListeners[type] ||= []).push(listener); },
         open() {},
     };
+    window.fthLook = {select() {}, icon: () => element("svg"), confirm: async () => true, ...look};
     window.portal = {
         API: body.api || "/api/businesses",
         hasSession: () => true,

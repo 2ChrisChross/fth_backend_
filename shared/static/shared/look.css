@@ -1,0 +1,177 @@
+/* The shared look (UI refresh ticket 05). One design system for every portal:
+   tokens, the page frame and the common pieces. How to use it is in
+   docs/ARCHITECTURE.md §14 "The shared look". Everything is namespaced
+   `fth-` so it never collides with the old portal stylesheets.
+
+   A portal picks its accent with <body class="fth" data-portal="…">. A portal
+   block may set only the accent family and the page tint; the status colours
+   (red, amber, green, grey) are shared and never overridden, so a portal's
+   accent can never make a destructive action look safe. */
+
+/* ---- Tokens ---- */
+.fth {
+    /* Status colours: the same in every portal. All meet WCAG AA on white
+       and on their soft tint. */
+    --fth-red: #b42318;      --fth-red-hover: #912018;   --fth-red-soft: #fef3f2;   --fth-red-line: #fecdca;
+    --fth-amber: #b54708;    --fth-amber-soft: #fffaeb;  --fth-amber-line: #fedf89;
+    --fth-green: #067647;    --fth-green-soft: #ecfdf3;  --fth-green-line: #abefc6;
+    --fth-grey: #5d6675;     --fth-grey-soft: #f2f4f7;   --fth-grey-line: #d0d5dd;
+
+    /* Neutrals */
+    --fth-ink: #1f2328;
+    --fth-muted: #5b6370;
+    --fth-line: #e3e6ea;
+    --fth-surface: #fff;
+
+    /* Accent family: set per portal below. Farmer green is the fallback. */
+    --fth-accent: #287c39;
+    --fth-accent-hover: #1f6a2f;
+    --fth-accent-soft: #eaf6e3;
+    --fth-accent-line: #cfe6c6;
+    --fth-page: #f5f7f3;
+
+    /* Type, spacing, shape */
+    --fth-font: system-ui, "Segoe UI", Roboto, Arial, sans-serif;
+    --fth-text: 16px;
+    --fth-text-small: 14px;
+    --fth-text-tiny: 12px;
+    --fth-title: 26px;
+    --fth-space-1: 4px;  --fth-space-2: 8px;  --fth-space-3: 12px;
+    --fth-space-4: 16px; --fth-space-5: 24px; --fth-space-6: 32px;
+    --fth-radius: 10px;
+    --fth-radius-large: 14px;
+    --fth-tap: 44px;
+    --fth-shadow: 0 1px 2px rgba(16, 24, 40, .06), 0 1px 3px rgba(16, 24, 40, .1);
+    --fth-shadow-pop: 0 12px 28px rgba(16, 24, 40, .18);
+    --fth-sidebar: 248px;
+    --fth-tabbar: 64px;
+}
+.fth[data-portal="farmer"] { --fth-accent: #287c39; --fth-accent-hover: #1f6a2f; --fth-accent-soft: #eaf6e3; --fth-accent-line: #cfe6c6; --fth-page: #f5f7f3; }
+.fth[data-portal="buyer"]  { --fth-accent: #a84300; --fth-accent-hover: #8d3907; --fth-accent-soft: #fff0e2; --fth-accent-line: #f0d9c4; --fth-page: #faf7f3; }
+.fth[data-portal="mover"]  { --fth-accent: #1d5fa8; --fth-accent-hover: #174b85; --fth-accent-soft: #e6f0fb; --fth-accent-line: #c9d8e8; --fth-page: #f5f8fb; }
+.fth[data-portal="staff"]  { --fth-accent: #1f3a68; --fth-accent-hover: #172c50; --fth-accent-soft: #e8eef8; --fth-accent-line: #c7d0dc; --fth-page: #f5f7fa; }
+
+/* ---- Base ---- */
+body.fth { margin: 0; background: var(--fth-page); color: var(--fth-ink); font-family: var(--fth-font); font-size: var(--fth-text); line-height: 1.5; }
+.fth *, .fth *::before, .fth *::after { box-sizing: border-box; }
+.fth [hidden] { display: none !important; }
+.fth :focus-visible { outline: 3px solid var(--fth-accent); outline-offset: 2px; }
+.fth-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ---- Icons ({% icon "name" %} or fthLook.icon("name")) ---- */
+svg.fth-icon { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vertical-align: middle; }
+svg.fth-icon.is-large { width: 24px; height: 24px; }
+
+/* ---- Page head: a title and at most one short line ---- */
+.fth-page-head { margin: 0 0 var(--fth-space-4); }
+.fth-page-head h1 { margin: 0; font-size: var(--fth-title); line-height: 1.2; letter-spacing: -.5px; }
+.fth-lead { margin: var(--fth-space-1) 0 0; color: var(--fth-muted); }
+
+/* ---- Buttons ----
+   .is-primary: the one main action, filled in the portal accent.
+   .is-danger: destructive or brings a Strike; red outline, never the accent.
+   .is-danger-solid: the confirm button of a destructive dialog.
+   .is-plain: everything else. */
+.fth-btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--fth-space-2); min-height: var(--fth-tap); padding: 0 18px; border: 1px solid var(--fth-line); border-radius: var(--fth-radius); background: var(--fth-surface); color: var(--fth-ink); font: inherit; font-size: var(--fth-text); font-weight: 600; line-height: 1.2; text-decoration: none; cursor: pointer; }
+.fth-btn:hover { background: var(--fth-grey-soft); }
+.fth-btn:disabled, .fth-btn[aria-disabled="true"] { opacity: .6; cursor: not-allowed; }
+.fth-btn.is-primary { border-color: var(--fth-accent); background: var(--fth-accent); color: #fff; }
+.fth-btn.is-primary:hover { border-color: var(--fth-accent-hover); background: var(--fth-accent-hover); }
+.fth-btn.is-danger { border-color: var(--fth-red-line); background: var(--fth-surface); color: var(--fth-red); }
+.fth-btn.is-danger:hover { background: var(--fth-red-soft); }
+.fth-btn.is-danger-solid { border-color: var(--fth-red); background: var(--fth-red); color: #fff; }
+.fth-btn.is-danger-solid:hover { border-color: var(--fth-red-hover); background: var(--fth-red-hover); }
+.fth-btn.is-quiet { border-color: transparent; background: transparent; color: var(--fth-accent); }
+.fth-btn.is-quiet:hover { background: var(--fth-accent-soft); }
+.fth-btn.is-block { display: flex; width: 100%; }
+.fth-actions { display: flex; flex-wrap: wrap; gap: var(--fth-space-3); }
+
+/* ---- Badges: a tone says whose move it is ----
+   tone-you (your move, accent) · tone-wait (waiting on someone, amber)
+   tone-done (green) · tone-danger (red) · tone-ended (grey) */
+.tone-you { --fth-tone: var(--fth-accent); --fth-tone-soft: var(--fth-accent-soft); }
+.tone-wait { --fth-tone: var(--fth-amber); --fth-tone-soft: var(--fth-amber-soft); }
+.tone-done { --fth-tone: var(--fth-green); --fth-tone-soft: var(--fth-green-soft); }
+.tone-danger { --fth-tone: var(--fth-red); --fth-tone-soft: var(--fth-red-soft); }
+.tone-ended { --fth-tone: var(--fth-grey); --fth-tone-soft: var(--fth-grey-soft); }
+.fth-badge { display: inline-flex; align-items: center; gap: var(--fth-space-1); padding: 2px 10px; border-radius: 999px; background: var(--fth-tone-soft, var(--fth-grey-soft)); color: var(--fth-tone, var(--fth-grey)); font-size: var(--fth-text-small); font-weight: 700; line-height: 1.5; white-space: nowrap; }
+.fth-count { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: var(--fth-accent); color: #fff; font-size: var(--fth-text-tiny); font-weight: 700; line-height: 1; }
+.fth-count:empty { display: none; }
+
+/* ---- Cards ---- */
+.fth-card { margin: 0 0 var(--fth-space-4); padding: var(--fth-space-4); border: 1px solid var(--fth-line); border-radius: var(--fth-radius-large); background: var(--fth-surface); }
+.fth-card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--fth-space-3); margin: 0 0 var(--fth-space-3); }
+.fth-card-head h2 { margin: 0; font-size: 18px; }
+
+/* ---- Empty state ---- */
+.fth-empty { display: grid; justify-items: center; gap: var(--fth-space-2); padding: var(--fth-space-6) var(--fth-space-4); border: 1px dashed var(--fth-grey-line); border-radius: var(--fth-radius-large); color: var(--fth-muted); text-align: center; }
+.fth-empty > svg.fth-icon { width: 32px; height: 32px; color: var(--fth-accent); }
+.fth-empty h2, .fth-empty h3 { margin: 0; color: var(--fth-ink); font-size: 18px; }
+.fth-empty p { max-width: 36ch; margin: 0; }
+
+/* ---- "How this works": the page's rules, closed by default ---- */
+.fth-how { margin: 0 0 var(--fth-space-4); border: 1px solid var(--fth-line); border-radius: var(--fth-radius); background: var(--fth-surface); }
+.fth-how > summary { display: flex; align-items: center; gap: var(--fth-space-2); min-height: var(--fth-tap); padding: 0 var(--fth-space-4); color: var(--fth-accent); font-weight: 600; cursor: pointer; list-style: none; }
+.fth-how > summary::-webkit-details-marker { display: none; }
+.fth-how > summary::after { content: ""; width: 8px; height: 8px; margin-left: auto; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.fth-how[open] > summary::after { transform: rotate(-135deg); }
+.fth-how > :not(summary) { margin: 0; padding: 0 var(--fth-space-4) var(--fth-space-4); }
+
+/* ---- Form fields: typed text is never under 16px ---- */
+.fth-field { display: grid; gap: var(--fth-space-1); font-weight: 600; }
+.fth-field input, .fth-field select, .fth-field textarea { width: 100%; min-height: var(--fth-tap); padding: 8px 12px; border: 1px solid var(--fth-grey-line); border-radius: var(--fth-radius); background: var(--fth-surface); color: var(--fth-ink); font: inherit; font-size: var(--fth-text); font-weight: 400; }
+.fth-field .fth-hint { color: var(--fth-muted); font-size: var(--fth-text-small); font-weight: 400; }
+.fth-field .fth-error { color: var(--fth-red); font-size: var(--fth-text-small); font-weight: 400; }
+
+/* ---- Dialogs (fthLook.confirm and any <dialog class="fth-dialog">) ---- */
+.fth-dialog { width: min(480px, calc(100vw - 32px)); max-height: calc(100vh - 32px); padding: var(--fth-space-5); border: 0; border-radius: 16px; background: var(--fth-surface); color: var(--fth-ink); box-shadow: var(--fth-shadow-pop); }
+.fth-dialog::backdrop { background: rgba(16, 24, 40, .5); }
+.fth-dialog-title { display: flex; align-items: flex-start; gap: var(--fth-space-3); margin: 0; font-size: 20px; line-height: 1.3; }
+.fth-dialog-title svg.fth-icon { width: 24px; height: 24px; margin-top: 2px; }
+.fth-dialog.is-danger .fth-dialog-title svg.fth-icon { color: var(--fth-red); }
+.fth-dialog-body { margin: var(--fth-space-3) 0 var(--fth-space-5); color: var(--fth-ink); }
+.fth-dialog-actions { display: flex; flex-wrap: wrap-reverse; justify-content: flex-end; gap: var(--fth-space-3); }
+@media (max-width: 479px) { .fth-dialog-actions .fth-btn { flex: 1 1 100%; } }
+
+/* ---- Page frame ----
+   Computer (>= 900px): a sidebar with every menu item.
+   Phone: a top bar, and a bottom tab bar of at most five tabs ("More" holds
+   the rest). */
+.fth-frame { min-height: 100vh; }
+.fth-brand { display: flex; align-items: center; gap: var(--fth-space-3); color: var(--fth-ink); text-decoration: none; }
+.fth-brand-mark { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 12px; background: var(--fth-accent); color: #fff; }
+.fth-brand-mark svg.fth-icon { width: 24px; height: 24px; }
+.fth-brand-name { display: block; font-size: 18px; font-weight: 750; line-height: 1.2; letter-spacing: -.3px; white-space: nowrap; }
+.fth-brand-portal { display: block; color: var(--fth-accent); font-size: var(--fth-text-tiny); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+
+.fth-sidebar { display: none; }
+.fth-nav { display: grid; gap: var(--fth-space-1); }
+.fth-nav-item { display: flex; align-items: center; gap: var(--fth-space-3); min-height: var(--fth-tap); padding: 0 var(--fth-space-3); border-radius: var(--fth-radius); color: var(--fth-muted); font-size: var(--fth-text); font-weight: 500; text-decoration: none; }
+.fth-nav-item:hover { background: var(--fth-grey-soft); color: var(--fth-ink); }
+.fth-nav-item[aria-current="page"] { background: var(--fth-accent-soft); color: var(--fth-accent); font-weight: 700; }
+.fth-nav-label { flex: 1; min-width: 0; }
+
+.fth-topbar { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: var(--fth-space-3); min-height: 56px; padding: var(--fth-space-2) var(--fth-space-4); border-bottom: 1px solid var(--fth-line); background: var(--fth-surface); }
+.fth-topbar .fth-brand-mark { width: 34px; height: 34px; border-radius: 10px; }
+.fth-topbar-actions { display: flex; align-items: center; gap: var(--fth-space-2); }
+
+.fth-main { width: 100%; max-width: 1040px; margin: 0 auto; padding: var(--fth-space-5) var(--fth-space-4) calc(var(--fth-tabbar) + var(--fth-space-6) + env(safe-area-inset-bottom)); }
+
+.fth-tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: flex; padding: 4px 4px env(safe-area-inset-bottom); border-top: 1px solid var(--fth-line); background: var(--fth-surface); }
+.fth-tab { position: relative; flex: 1 1 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 0; min-height: 56px; padding: 4px 2px; border: 0; border-radius: var(--fth-radius); background: none; color: var(--fth-muted); font: inherit; font-size: var(--fth-text-tiny); font-weight: 600; line-height: 1.2; text-align: center; text-decoration: none; cursor: pointer; }
+.fth-tab svg.fth-icon { width: 24px; height: 24px; }
+.fth-tab[aria-current="page"], .fth-tab.is-current { color: var(--fth-accent); }
+.fth-tab[aria-current="page"] svg.fth-icon, .fth-tab.is-current svg.fth-icon { stroke-width: 2.4; }
+.fth-tab .fth-count { position: absolute; top: 2px; left: calc(50% + 6px); }
+.fth-tab-label { max-width: 100%; overflow-wrap: anywhere; }
+
+.fth-more { position: fixed; left: 8px; right: 8px; bottom: calc(var(--fth-tabbar) + 8px + env(safe-area-inset-bottom)); z-index: 40; padding: var(--fth-space-2); border: 1px solid var(--fth-line); border-radius: var(--fth-radius-large); background: var(--fth-surface); box-shadow: var(--fth-shadow-pop); }
+.fth-more .fth-nav-item { min-height: 48px; }
+
+@media (min-width: 900px) {
+    .fth-frame { display: grid; grid-template-columns: var(--fth-sidebar) minmax(0, 1fr); }
+    .fth-sidebar { position: sticky; top: 0; display: flex; flex-direction: column; gap: var(--fth-space-6); height: 100vh; overflow-y: auto; padding: var(--fth-space-5) var(--fth-space-4); border-right: 1px solid var(--fth-line); background: var(--fth-surface); }
+    .fth-sidebar-foot { margin-top: auto; display: grid; gap: var(--fth-space-2); }
+    .fth-topbar, .fth-tabbar, .fth-more { display: none !important; }
+    .fth-main { padding: var(--fth-space-6) 40px; }
+}
