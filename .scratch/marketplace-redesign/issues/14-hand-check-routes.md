@@ -9,3 +9,5 @@
 - [ ] At least 20 routes checked, mostly from rural Farms.
 - [ ] Each route's two distances are recorded.
 - [ ] A decision is recorded: either OpenRouteService is good enough, or the gaps to fix in OpenStreetMap are listed.
+
+- 2026-12-17 (Claude): Worksheet ready in `.scratch/marketplace-redesign/route-check/` (`worksheet.md`, `worksheet.csv`, and `fill_ors.py`, which fills the ORS column using the app's own `road_distance_km`). Routes 1-2 start at real dev-database Farm pins; routes 3-20 are stand-in Central Luzon farming towns, and every Buyer end is a stand-in, because the dev database has no Central Luzon Businesses. Still needed from a person: a free OpenRouteService key to run the script, then each route's Google Maps distance and the decision line.
