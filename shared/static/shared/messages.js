@@ -69,7 +69,7 @@
             list.append(empty);
         }
         updateSelection();
-        document.querySelectorAll("[data-unread]").forEach((badge) => { badge.textContent = unread ? `(${unread})` : ""; });
+        document.querySelectorAll("[data-unread]").forEach((badge) => { badge.textContent = unread ? (badge.classList.contains("fth-count") ? String(unread) : `(${unread})`) : ""; });
     }
     function showError(error) { status.textContent = error.message || "Could not reach the server."; }
     function updateThread() {

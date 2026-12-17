@@ -37,7 +37,7 @@
         const hash = location.hash.slice(1);
         const view = ["marketplace", "orders", "messages", "notifications", "profile"].includes(hash) ? hash : "marketplace";
         document.querySelectorAll("[data-panel]").forEach((panel) => { panel.hidden = panel.dataset.panel !== view; });
-        document.querySelectorAll("[data-view]").forEach((link) => link.classList.toggle("active", link.dataset.view === view));
+        window.fthLook.select(view);
         if (view === "orders") loadOrders().catch(showError);
         if (view === "marketplace") loadListings().catch(showError);
         if (view === "messages") window.messaging.refresh();
@@ -182,8 +182,15 @@
                 location.href = payment.checkout_url;
             }},
             withdraw: {label: "Withdraw", kind: "danger", run: async () => {
-                const strike = orders.withdrawGivesStrike(order) ? " It is less than 24 hours before the Pickup Date, so this records a Strike against you." : "";
-                if (!confirm(`Withdraw Order #${order.order_id}? This ends it.${strike}`)) return;
+                const strike = orders.withdrawGivesStrike(order)
+                    ? " It is less than 24 hours before the Pickup Date, so this records a Strike against you."
+                    : " No Strike: it is more than 24 hours before the Pickup Date.";
+                const yes = await window.fthLook.confirm({
+                    title: `Withdraw Order #${order.order_id} (${order.crop_name || order.listing_title || "Crop"})?`,
+                    message: `This ends the Order and the Farmer is told. It can't be undone.${strike}`,
+                    confirmLabel: "Withdraw", cancelLabel: "Keep the Order", tone: "danger",
+                });
+                if (!yes) return;
                 const result = await post(`${base}/withdraw/`); await reload();
                 if (result.strike) showInfo(`Order #${order.order_id} was withdrawn and a Strike was recorded.`);
             }},
@@ -241,7 +248,12 @@
             card.append(node("h2", `Reservation #${order.order_id} · ${order.crop_name || "Crop"}`), node("p", `${order.farm_name || "Farm"} · ${order.reservation_status} · quoted total ${orders.peso(order.total_payment)}`));
             const actions = node("div", undefined, "buyer-actions");
             if (order.reservation_status === "reserved" && !order.trip_id) actions.append(button("Cancel reservation", async () => {
-                if (!confirm("Cancel this reservation?")) return;
+                const yes = await window.fthLook.confirm({
+                    title: `Cancel Reservation #${order.order_id} (${order.crop_name || "Crop"})?`,
+                    message: "The reservation ends and the Farmer is told. It can't be undone.",
+                    confirmLabel: "Cancel reservation", cancelLabel: "Keep it", tone: "danger",
+                });
+                if (!yes) return;
                 await post(`${API}/orders/${order.order_id}/cancel/`); await loadOrders();
             }));
             if (order.farmer_id) actions.append(button("Message farmer", () => window.messaging.start(order.farmer_id)));

@@ -21,7 +21,7 @@
     async function refreshCount() {
         try {
             const {unread} = await api(`${base}unread-count/`);
-            document.querySelectorAll("[data-notification-count]").forEach((badge) => { badge.textContent = unread ? `(${unread})` : ""; });
+            document.querySelectorAll("[data-notification-count]").forEach((badge) => { badge.textContent = unread ? (badge.classList.contains("fth-count") ? String(unread) : `(${unread})`) : ""; });
         } catch { /* the badge is optional; the inbox shows errors */ }
     }
     function render(item) {

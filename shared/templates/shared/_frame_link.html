@@ -1,0 +1,1 @@
+{% load look %}<a class="{{ link_class }}" href="{{ item.url }}" data-menu-key="{{ item.key }}"{% if frame.active == item.key %} aria-current="page"{% endif %}>{% icon item.icon %}<span class="{% if link_class == 'fth-tab' %}fth-tab-label{% else %}fth-nav-label{% endif %}">{{ item.label }}</span>{% if item.badge %}<span class="fth-count" {{ item.badge }}></span>{% endif %}</a>

@@ -27,6 +27,69 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-17 — Shared look: tokens, page frame, icons, confirm dialog, format helper (UI refresh ticket 05)
+**What:** The foundation the portal tickets build on. It lives in the
+`shared` app, and ARCHITECTURE §14 "The shared look" says how to use it.
+
+- **`look.css`:** design tokens with a per-portal accent, chosen by
+  `<body class="fth" data-portal=…>`:
+  - Farmer green `#287c39`;
+  - Buyer orange-brown `#a84300`;
+  - Mover blue `#1d5fa8`;
+  - Staff navy `#1f3a68`.
+
+  The status colours are shared (red, amber, green, grey) and a portal
+  cannot override them. It also styles buttons (primary, danger,
+  danger-solid, quiet), tone badges, counts, cards, the empty state, the
+  page head, the "How this works" disclosure, form fields (16 px text,
+  44 px targets) and dialogs. Sizes and status colours come from look D on
+  the prototype branch.
+- **The page frame** (`shared/look.py` `Frame`/`MenuItem`,
+  `templates/shared/frame.html`):
+  - a sidebar at 900 px and wider;
+  - on a phone, a top bar and at most five bottom tabs, with "More" for
+    the rest;
+  - driven by each portal's menu list.
+- **Lucide icons:** 80 icons, vendored as SVG with their ISC licence
+  (`static/shared/icons/`). The frame inlines them as a sprite, and they
+  are drawn with `{% icon %}` or `fthLook.icon()`.
+- **`fthLook.confirm()`:** an accessible modal confirm dialog that resolves
+  true or false, replacing `window.confirm()`.
+- **`fthFormat`:** dates (Today, Tomorrow, Yesterday, "Sat, Dec 19" within
+  a week, "Dec 19, 2026"), times ("2:30 PM", Philippine time), money
+  ("₱16,000.00") and weights ("20 kg").
+- **The Buyer portal's frame moves onto it:**
+  - sidebar, top bar and bottom tabs, with an icon on every menu item and
+    the Buyer accent;
+  - message and notification counts as badges;
+  - Sign out in the sidebar;
+  - Withdraw (naming the Order and any Strike) and Cancel reservation now
+    ask in the confirm dialog.
+
+  The page contents still use the old stylesheets. The Farmer and Mover
+  portals are unchanged.
+
+**Why:** UI refresh spec: one design system across all portals, each with
+its own accent. Destructive actions are red and confirmed in a proper
+dialog, and display formats are shared.
+**Migrations:** none
+**API impact:** none
+**Config/ops:** none. No build step and nothing loaded from other sites.
+**Files:**
+- `shared/look.py`, `shared/templatetags/look.py`;
+- `shared/templates/shared/frame.html`, `_frame_brand.html`,
+  `_frame_link.html`;
+- `shared/static/shared/look.css`, `look.js`, `format.js`, `icons/`;
+- `shared/static/shared/messages.js` and `notifications.js` (bare counts in
+  frame badges);
+- `shared/fake_page.js` (stubs `fthLook`);
+- `businesses/frame.py`, `businesses/web_urls.py`,
+  `businesses/templates/businesses/dashboard.html`,
+  `businesses/static/businesses/dashboard.js`;
+- tests: `shared/test_format.js`, `shared/test_look.js`,
+  `shared/test_look.py`, `businesses/test_buyer_dashboard.js`,
+  `shared/test_conversations.py`.
+
 ### 2026-12-17 — Demo and browser check in the repo (UI refresh ticket 01)
 **What:** The demo and browser-check tools move from a temporary folder into
 `tools/demo/`, behind one command, `python -m tools.demo`: `reset` (drop,
