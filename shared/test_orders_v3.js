@@ -185,3 +185,13 @@ test("a proposal key is made even where the page is not served over HTTPS", () =
     assert.notEqual(orders.idempotencyKey(insecure), first);
     assert.equal(orders.idempotencyKey({randomUUID: () => "from-the-browser"}), "from-the-browser");
 });
+
+test("taking a photo that the person cancels gives no photo, so the button works again", async () => {
+    const input = {listeners: {}, addEventListener(type, listener) { this.listeners[type] = listener; }, click() {}, files: []};
+    context.document = {createElement: () => input};
+    const picking = orders.pickImage();
+    assert.ok(input.listeners.cancel, "pickImage listens for the file chooser closing");
+    input.listeners.cancel();
+    assert.equal(await picking, null);
+    delete context.document;
+});

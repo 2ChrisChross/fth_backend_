@@ -453,6 +453,9 @@
             const input = document.createElement("input");
             input.type = "file"; input.accept = IMAGE_TYPES.join(","); input.capture = "environment";
             input.addEventListener("change", () => resolve(input.files[0] || null));
+            // Closing the chooser without a photo gives null, so the button
+            // that asked is enabled again (ticket 12).
+            input.addEventListener("cancel", () => resolve(null));
             input.click();
         });
     }

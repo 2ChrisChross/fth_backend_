@@ -1,13 +1,12 @@
 {% extends "shared/frame.html" %}{% load static look %}
 {% block title %}Mover dashboard{% endblock %}
-{# Home, Open and Mine are on the shared look (UI refresh ticket 11). The old stylesheets still style Trips, Vehicles, Drivers and Profile until ticket 12; ticket 17 removes them. #}
-{% block head %}<link rel="stylesheet" href="{% static 'farmers/farmer_portal.css' %}"><link rel="stylesheet" href="{% static 'businesses/buyer.css' %}"><link rel="stylesheet" href="{% static 'shared/notifications.css' %}"><link rel="stylesheet" href="{% static 'shared/orders_v3.css' %}"><link rel="stylesheet" href="{% static 'shared/orders_list.css' %}"><link rel="stylesheet" href="{% static 'movers/movers.css' %}">{% endblock %}
+{# Every page is on the shared look (UI refresh tickets 11 and 12); the Mover's own styles are in mover_look.css. #}
+{% block head %}<link rel="stylesheet" href="{% static 'shared/notifications.css' %}"><link rel="stylesheet" href="{% static 'shared/orders_list.css' %}"><link rel="stylesheet" href="{% static 'movers/mover_look.css' %}">{% endblock %}
 {% block body_class %} movers-dashboard{% endblock %}
 {% block body_attrs %} data-api="/api/movers" data-storage="fth_movers" data-login="{% url 'mover_web_login' %}"{% endblock %}
-{% block main_class %} content{% endblock %}
 {% block sidebar_foot %}<button type="button" class="fth-btn is-block" id="signout">{% icon "log-out" %}<span>Sign out</span></button>{% endblock %}
 {% block content %}
-<p id="banner" class="banner" role="alert" hidden></p>
+<div id="banner" class="mover-banner" role="alert" hidden><span id="banner-text"></span><button type="button" class="mover-banner-close" id="banner-close" aria-label="Close">{% icon "x" %}</button></div>
 <section data-panel="home" hidden>
 <header class="fth-page-head"><h1>Today</h1><p class="fth-lead" id="home-date">Your pickups and deliveries for today.</p></header>
 <div class="mover-today">
@@ -28,24 +27,71 @@
 <div id="mine-list" class="fth-orders-mount"></div>
 </section>
 <section data-panel="deliveries" hidden><header class="fth-page-head"><h1>Older deliveries</h1><p class="fth-lead">Deliveries Buyers gave you before Open Deliveries. Plan a Trip for them here.</p></header>
-<form id="trip-form" class="panel stack-form"><div class="panel-head"><h2>Plan a trip</h2></div><label>Driver<select name="driver_id" required></select></label><label>Vehicle<select name="vehicle_id" required></select></label><label>ETA <em>Optional</em><input name="eta" type="datetime-local"></label><p class="muted" id="trip-selection">No deliveries selected.</p><div><button class="primary">Plan trip</button></div><p data-result role="status"></p></form>
-<div id="deliveries" class="movers-list"></div></section>
-<section data-panel="trips" hidden><header><h1>Trips</h1><p class="muted">Start a planned trip, then complete it when every drop-off is done. Completing a trip marks its orders delivered.</p></header><div id="trips" class="movers-list"></div></section>
-<section data-panel="vehicles" hidden><header><h1>Vehicles</h1></header><div id="vehicles" class="buyer-grid"></div>
-<form id="vehicle-form" class="panel stack-form"><div class="panel-head"><h2>Add vehicle</h2></div>
-<label>Truck model<input name="truck_model" required maxlength="255"></label><label>Plate number<input name="plate_number" required maxlength="255"></label>
-<label>Max weight (kg)<input name="max_weight_capacity_kg" type="number" min="0.01" step="0.01" required></label><label>Max volume (m³)<input name="max_volume_capacity_m3" type="number" min="0.01" step="0.01" required></label>
-<label>Body type<select name="body_type" required>{% for ordering, value in body_types %}<option value="{{ ordering }}">{{ value }}</option>{% endfor %}</select></label>
-<label class="checkbox"><input name="is_refrigerated" type="checkbox"> Refrigerated</label>
-<div><button class="primary">Add vehicle</button></div><p data-result role="status"></p></form></section>
-<section data-panel="drivers" hidden><header><h1>Drivers</h1><p class="muted">The people who drive for you. Drivers don't sign in; each trip pairs one Driver with one vehicle.</p></header><div id="drivers" class="buyer-grid"></div>
-<form id="driver-form" class="panel stack-form"><div class="panel-head"><h2>Add Driver</h2></div>
-<label>Full name<input name="full_name" required maxlength="255"></label><label>Phone number<input name="phone_number" type="tel" required maxlength="32"></label>
-<label>Licence number<input name="licence_number" required maxlength="64"></label><label>Licence expiry <em>Optional</em><input name="licence_expiry" type="date"></label>
-<div><button class="primary">Add Driver</button></div><p data-result role="status"></p></form></section>
+<ul id="deliveries" class="mover-list"></ul>
+<article class="fth-card mover-add"><div class="fth-card-head"><h2>{% icon "route" %} Plan a Trip</h2></div>
+<form id="trip-form" class="mover-form" novalidate>
+<p class="fth-hint" id="trip-selection">No deliveries ticked.</p>
+<label class="fth-field">Driver<select name="driver_id" required></select></label>
+<label class="fth-field">Vehicle<select name="vehicle_id" required></select></label>
+<label class="fth-field">ETA <span class="fth-hint">Optional: when you expect to arrive</span><input name="eta" type="datetime-local"></label>
+<p class="mover-form-result" data-result role="status"></p>
+<div class="fth-actions"><button class="fth-btn is-primary">Plan Trip</button></div>
+</form></article></section>
+<section data-panel="trips" hidden><header class="fth-page-head"><h1>Trips</h1><p class="fth-lead">Each Trip as a run sheet: who drives, which Vehicle, and the stops in order.</p></header>
+<details class="fth-how"><summary>How this works</summary><p>A Trip pairs one Driver with one Vehicle and carries Deliveries up to the Vehicle's weight cap. Put Deliveries on a Trip from Mine. A Trip is in transit from its first pickup and completes itself once everything on it has arrived, which frees its Driver and Vehicle. Older Trips, planned from Older deliveries, are started and completed here by hand.</p></details>
+<div id="trips" class="mover-trips"></div>
+<p class="mover-credit" id="trips-credit" hidden></p></section>
+<section data-panel="vehicles" hidden><header class="fth-page-head"><h1>Vehicles</h1><p class="fth-lead">What your Drivers drive. A Trip is held to its Vehicle's weight cap.</p></header>
+<ul id="vehicles" class="mover-list"></ul>
+<article class="fth-card mover-add"><div class="fth-card-head"><h2>{% icon "plus" %} Add a Vehicle</h2></div>
+<form id="vehicle-form" class="mover-form" novalidate>
+<label class="fth-field">Plate number<input name="plate_number" required maxlength="255" autocomplete="off" autocapitalize="characters"></label>
+<label class="fth-field">Model <span class="fth-hint">For example Isuzu Elf, or Motorcycle</span><input name="truck_model" required maxlength="255" autocomplete="off"></label>
+<div class="mover-form-pair"><label class="fth-field">Weight cap (kg)<input name="max_weight_capacity_kg" type="number" inputmode="decimal" min="0.01" step="0.01" required></label>
+<label class="fth-field">Volume (m³)<input name="max_volume_capacity_m3" type="number" inputmode="decimal" min="0.01" step="0.01" required></label></div>
+<p class="fth-hint">Only the weight cap is checked when you plan a Trip; the volume is for your records.</p>
+<label class="fth-field">Body type<select name="body_type" required>{% for ordering, value in body_types %}<option value="{{ ordering }}">{{ value }}</option>{% endfor %}</select></label>
+<label class="mover-check"><input name="is_refrigerated" type="checkbox"><span>Refrigerated</span></label>
+<p class="mover-form-result" data-result role="status"></p>
+<div class="fth-actions"><button class="fth-btn is-primary">{% icon "plus" %}<span>Add Vehicle</span></button></div>
+</form></article></section>
+<section data-panel="drivers" hidden><header class="fth-page-head"><h1>Drivers</h1><p class="fth-lead">The people who drive for you. Each Trip pairs one Driver with one Vehicle.</p></header>
+<ul id="drivers" class="mover-list"></ul>
+<article class="fth-card mover-add"><div class="fth-card-head"><h2>{% icon "plus" %} Add a Driver</h2></div>
+<form id="driver-form" class="mover-form" novalidate>
+<p class="fth-hint">Drivers don't sign in: you keep them on record here.</p>
+<label class="fth-field">Full name<input name="full_name" required maxlength="255" autocomplete="off"></label>
+<label class="fth-field">Phone number<input name="phone_number" type="tel" required maxlength="32" autocomplete="off" placeholder="09XX XXX XXXX"></label>
+<div class="mover-form-pair"><label class="fth-field">Licence number<input name="licence_number" required maxlength="64" autocomplete="off"></label>
+<label class="fth-field">Licence expiry <span class="fth-hint">Optional</span><input name="licence_expiry" type="date"></label></div>
+<p class="mover-form-result" data-result role="status"></p>
+<div class="fth-actions"><button class="fth-btn is-primary">{% icon "plus" %}<span>Add Driver</span></button></div>
+</form></article></section>
 <section data-panel="messages" hidden><header class="fth-page-head"><h1>Messages</h1><p class="fth-lead">Talk with Buyers and Farmers about your Deliveries.</p></header>{% include "shared/messages.html" with message_api="/api/movers" %}</section>
 <section data-panel="notifications" hidden><header class="fth-page-head"><h1>Notifications</h1><p class="fth-lead">New Deliveries, cancellations, messages and account updates.</p></header>{% include "shared/notifications.html" with notification_api="/api/movers" routes='{"delivery.assigned":"deliveries","order.placed":"deliveries","order.completed":"profile","order":"orders/{order_id}","delivery":"orders/{order_id}","trip":"trips","message":"messages","payout_number":"profile","payout":"profile"}' %}</section>
-<section data-panel="profile" hidden><h1>Profile</h1><article class="panel"><div class="panel-head"><h2>Information</h2><button id="edit-profile" type="button" class="secondary small">Edit</button></div><dl class="details" id="profile-details"></dl><form id="profile-form" class="stack-form" hidden><label>Username<input name="username" required maxlength="150"></label><label>First name<input name="first_name" required maxlength="255"></label><label>Middle name<input name="middle_name" maxlength="255"></label><label>Last name<input name="last_name" required maxlength="255"></label><div><button class="primary">Save</button><button type="button" class="secondary" id="cancel-profile">Cancel</button></div><p data-result role="status"></p></form></article><article class="panel" id="mover-payouts"><div class="panel-head"><h2>Payouts</h2></div><p class="muted">Each Delivery Fee is sent to your GCash Payout number when the Buyer pays for the delivered Order.</p><div class="money-grid" id="mover-payout-totals"></div><div id="mover-payout-list"></div></article>{% include "shared/payout_number.html" with payout_api="/api/movers" %}<article class="panel" id="mover-strikes"><div class="panel-head"><h2>Strikes</h2></div><p class="muted">A Strike is recorded when you give a Delivery back less than 24 hours before its Pickup Date, or don't show up at the Farm. Staff use Strikes to decide which Movers to trust.</p><div id="strike-list"></div></article><button type="button" class="fth-btn is-block signout-inline" id="signout-mobile">{% icon "log-out" %}<span>Sign out</span></button></section>
+<section data-panel="profile" hidden>
+<header class="fth-page-head"><h1>Profile</h1><p class="fth-lead">Your Account, your Payouts and your standing.</p></header>
+<article class="fth-card"><div class="fth-card-head"><h2>{% icon "circle-user" %} Your details</h2><button id="edit-profile" type="button" class="fth-btn is-quiet">{% icon "pencil" %}<span>Edit</span></button></div>
+<dl class="mover-details" id="profile-details"></dl>
+<form id="profile-form" class="mover-form" novalidate hidden>
+<label class="fth-field">Username<input name="username" required maxlength="150" autocomplete="username"></label>
+<label class="fth-field">First name<input name="first_name" required maxlength="255" autocomplete="given-name"></label>
+<label class="fth-field">Middle name <span class="fth-hint">Optional</span><input name="middle_name" maxlength="255" autocomplete="additional-name"></label>
+<label class="fth-field">Last name<input name="last_name" required maxlength="255" autocomplete="family-name"></label>
+<p class="fth-hint">To change a phone number or your company's details, contact Farm to Home.</p>
+<p class="mover-form-result" data-result role="status"></p>
+<div class="fth-actions"><button class="fth-btn is-primary">Save</button><button type="button" class="fth-btn" id="cancel-profile">Cancel</button></div>
+</form></article>
+<article class="fth-card" id="mover-payouts"><div class="fth-card-head"><h2>{% icon "wallet" %} Payouts</h2></div>
+<p class="mover-card-lead">Each Delivery Fee is sent to your GCash Payout number once the Buyer pays.</p>
+<div class="mover-money" id="mover-payout-totals"></div>
+<div id="mover-payout-alerts"></div>
+<ul class="mover-payouts" id="mover-payout-list"></ul></article>
+{% include "shared/payout_number.html" with payout_api="/api/movers" %}
+<article class="fth-card" id="mover-strikes"><div class="fth-card-head"><h2>{% icon "flag" %} Strikes</h2><span id="strike-count" class="fth-badge" hidden></span></div>
+<div id="strike-list"></div>
+<details class="fth-how"><summary>How this works</summary><p>A Strike is recorded when you give a Delivery back less than 24 hours before its Pickup Date, or don't show up at the Farm. Staff use Strikes to decide which Movers to trust.</p></details></article>
+<button type="button" class="fth-btn is-block signout-inline" id="signout-mobile">{% icon "log-out" %}<span>Sign out</span></button></section>
 {% endblock %}
 {% block dialogs %}
 <dialog id="v3-trip-dialog" class="fth-dialog mover-trip-dialog" aria-labelledby="v3-trip-title"><form id="v3-trip-form" novalidate>
@@ -56,7 +102,7 @@
 <label class="fth-field">Vehicle<select name="vehicle_id" required></select></label>
 <label class="fth-field">ETA <span class="fth-hint">Optional: when you expect to arrive</span><input name="eta" type="datetime-local"></label>
 <p class="mover-trip-result" data-result role="alert"></p>
-<div class="fth-dialog-actions"><button type="button" class="fth-btn" data-close>Cancel</button><button class="fth-btn is-primary">Create trip</button></div>
+<div class="fth-dialog-actions"><button type="button" class="fth-btn" data-close>Cancel</button><button class="fth-btn is-primary">Create Trip</button></div>
 </form></dialog>
 {% endblock %}
-{% block scripts %}{{ body_type_labels|json_script:"body-types" }}<script src="{% static 'businesses/portal.js' %}"></script><script src="{% static 'shared/orders_v3.js' %}"></script><script src="{% static 'shared/orders_list.js' %}"></script><script src="{% static 'shared/messages.js' %}" defer></script><script src="{% static 'shared/notifications.js' %}" defer></script><script src="{% static 'shared/payout_number.js' %}" defer></script><script src="{% static 'movers/dashboard.js' %}" defer></script>{% endblock %}
+{% block scripts %}{{ body_type_labels|json_script:"body-types" }}<script src="{% static 'businesses/portal.js' %}"></script><script src="{% static 'shared/orders_v3.js' %}"></script><script src="{% static 'shared/orders_list.js' %}"></script><script src="{% static 'movers/fleet.js' %}"></script><script src="{% static 'shared/messages.js' %}" defer></script><script src="{% static 'shared/notifications.js' %}" defer></script><script src="{% static 'shared/payout_number.js' %}" defer></script><script src="{% static 'movers/dashboard.js' %}" defer></script>{% endblock %}

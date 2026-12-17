@@ -1666,7 +1666,7 @@ These are browser test clients built on the same JSON API the mobile app uses.
 |---|---|---|
 | Farmer (`/users/frontend_access/farmers/`) | `""` (V2 registration, four steps; see "Sign-in and registration" below), `login/` (sign in; an unverified Farmer is taken to the Verification Code form under "Trouble signing in?"), `dashboard/` (on the shared frame, see "The Farmer portal" below: **Home** with proposals to accept, Orders to hand over and the Farmer's Payouts; farms, where each crop says whether the Farmer delivers, with a toggle, and has a **For sale** form for its Listing's stock, price per kg and Listed/Hidden (`PATCH listings/<id>/`, sending only changed fields so unchanged stock is never entered again; checked first by `listing_sale.js`); **Orders** (v3) in look D, with Accept (Pickup Date; a Preorder's is limited to the harvest window; the Farmer is told the Buyer pays once they have the produce, wording in `order_wording.js`), Decline (reason), Picked up, Arrived (take photo), Buyer collected, arrival photo and messaging; `#orders/<order_id>` opens that Order; messages; profile with the phone number and the Payout number panel), `address-check/` (POST), `map/…` (public tiles, glyphs, assets, lookup) | [farmers/static/farmers/](../farmers/static/farmers/); Home and Orders are in `orders_web.js`, the menu in [farmers/frame.py](../farmers/frame.py). Tokens are stored under `fth_access` and `fth_refresh`. |
 | Buyer (`/users/frontend_access/businesses/`) | `""` (V2 registration, four steps), `login/` (sign in; verify, request code and reapply under "Trouble signing in?"), `dashboard/` (**Home**, the default view: "To pay" and "Waiting on you", each row linking to `#orders/<order_id>`, plus any Unpaid block; **Marketplace** from `v3/listings/`: cards with crop, price per kg, Farm and its town (`farm_area`), a photo or placeholder and one Preorder badge, with search and filters by crop, Farm and in stock vs Preorder worked out in the browser, and a Propose dialog: quantity, Agreed Price, delivery or Buyer Pickup, and a live quote drawn as a receipt (Produce, Delivery Fee, Total, the map credit small); **Orders** (v3) in look D (see "Orders in look D" below), with Pay with GCash, Withdraw, Arrival photo, Report a problem, the unchosen-Delivery choice and messaging, plus earlier v1/v2 reservations; `#orders/<order_id>` opens the Orders view with that Order open; Message Farmer and Message Mover start a conversation naming the Order; messages; notifications (a bell in the phone top bar); profile with details, Strikes and any Unpaid block from `strikes/`) | [businesses/static/businesses/](../businesses/static/businesses/). The page sits in the shared frame (menu in [businesses/frame.py](../businesses/frame.py): Home, Marketplace, Orders, Messages, with Notifications and Profile under More on a phone; see "The shared look" below) and its own styles are in `buyer_look.css`; Withdraw and Cancel reservation ask in the shared confirm dialog. Tokens are stored under `fth_buyer_access` and `fth_buyer_refresh`. A proposal's idempotency key (`ordersV3.idempotencyKey()`: `crypto.randomUUID` where the browser offers it, otherwise a v4 UUID from `crypto.getRandomValues`, since plain `http://` pages on another address have no `randomUUID`) is kept in `sessionStorage` until the outcome is known (Retry pending proposal). The web portal no longer places v1/v2 reservations; those endpoints stay for the mobile apps. The gateway returns Buyers here with `?payment=…&order=…`, which shows a message and opens that Order (`#orders/<order_id>`). |
-| Mover (`/users/frontend_access/movers/`; the old `…/logistics/…` paths redirect here with 301) | `""` (V2 registration, four steps, with the Mover, first Vehicle and 7 documents), `login/` (sign in; verify, request code and reapply under "Trouble signing in?"), `dashboard/` (**Home**, the default view: today's pickups, what is on the road, the next pickups and the number of Open Deliveries, each linking to its Delivery; **Open** (Open Deliveries) and **Mine** (the Mover's own Deliveries) in look D, see "The Mover's pages" below; **Older deliveries** (v1/v2) with trip planning, shown only when the Mover has some; trips (start/complete for v1 Trips only); vehicles; **Drivers** (phone numbers tap-to-call); messages; notifications; profile with Payouts, the Payout number panel and Strikes) | [movers/static/movers/](../movers/static/movers/), pages in [movers/web_views.py](../movers/web_views.py) (they embed the body-type list). The page sits in the shared frame (menu in [movers/frame.py](../movers/frame.py)); every question is asked in the shared confirm dialog. Open Deliveries, Mine and v3 Trips show the road distance with "© OpenStreetMap contributors" (`roadDistance()` from the shared `orders_v3.js`, which the dashboard loads). Reuses the buyer `portal.js` and `login.js`, configured by `data-api` (`/api/movers`)/`data-storage`/`data-home` on `<body>`. Tokens are stored under `fth_movers_access` and `fth_movers_refresh` (was `fth_logistics_*`, so signed-in users had to sign in again once). |
+| Mover (`/users/frontend_access/movers/`; the old `…/logistics/…` paths redirect here with 301) | `""` (V2 registration, four steps, with the Mover, first Vehicle and 7 documents), `login/` (sign in; verify, request code and reapply under "Trouble signing in?"), `dashboard/` (**Home**, the default view: today's pickups, what is on the road, the next pickups and the number of Open Deliveries, each linking to its Delivery; **Open** (Open Deliveries) and **Mine** (the Mover's own Deliveries) in look D, see "The Mover's pages" below; **Older deliveries** (v1/v2) with trip planning, shown only when the Mover has some; **Trips** as run sheets (start/complete for v1 Trips only); **Vehicles** and **Drivers** with add forms, Remove and busy marks (phone numbers tap-to-call); messages; notifications; profile with Payouts (a failed one explained), the Payout number panel and Strikes; see "Trips, Vehicles, Drivers and Profile" below) | [movers/static/movers/](../movers/static/movers/), pages in [movers/web_views.py](../movers/web_views.py) (they embed the body-type list). The page sits in the shared frame (menu in [movers/frame.py](../movers/frame.py)) and its own styles are in `mover_look.css`; every question is asked in the shared confirm dialog. Open Deliveries, Mine and v3 Trips show the road distance with "© OpenStreetMap contributors" (`roadDistance()` from the shared `orders_v3.js`, which the dashboard loads). Reuses the buyer `portal.js` and `login.js`, configured by `data-api` (`/api/movers`)/`data-storage`/`data-home` on `<body>`. Tokens are stored under `fth_movers_access` and `fth_movers_refresh` (was `fth_logistics_*`, so signed-in users had to sign in again once). |
 
 Portal pages do no server-side authentication. The protected data comes from
 the JWT-protected API.
@@ -1992,10 +1992,45 @@ list behaves as above.
   ticket 11) still opens Mine.
 - For a Mover, the view-model's `total` is the Delivery Fee.
 - The **Older deliveries** tab is drawn for every Mover and hidden by
-  `movers.css` until the page finds v1/v2 deliveries (`data-legacy="shown"`
-  on `<body>`).
+  `mover_look.css` until the page finds v1/v2 deliveries
+  (`data-legacy="shown"` on `<body>`).
 - Notifications about an Order or Delivery open it under Mine; "Order
   completed" opens Profile, where its Payout is listed.
+
+**Options added for the Mover (ticket 12).** An action's `run` receives
+`progress(text)`. Calling it shows the text on the button (with
+`aria-busy`) and disables the open Order's other buttons until `run` ends;
+the label comes back after. A disabled button ignores clicks. The Mover's
+Arrived uses it ("Sending the photo…", "Marking it arrived…"), so a double
+tap sends once. `ordersV3.pickImage()` resolves `null` when the file chooser
+closes without a photo, so the asking button is enabled again.
+
+**Trips, Vehicles, Drivers and Profile (ticket 12).** What these pages say
+comes from [movers/static/movers/fleet.js](../movers/static/movers/fleet.js)
+(`window.moverFleet`, pure, tested in `movers/test_fleet.js`); `dashboard.js`
+draws it.
+
+| Call | Gives |
+|---|---|
+| `sheets(trips, {deliveries, older, vehicles, drivers}, now?)` | Each Trip as a run sheet: `title`, `status` and `tone` (In transit `you`, Planned `wait`, Completed `done`), `group` (`road`, `planned`, `done`), `vehicle` ("NBC 1234 · Isuzu Elf"), `driver` and `phone`, `pickup` (the earliest stop's Pickup Date), `load` ("40 kg of 1,000 kg"), `eta`, `stops` in drop-off order (`title` "Tomato · 20 kg", `route` by area, `state`, `href` `#orders/<id>`), `older` (a v1 Trip). Sorted on the road, planned, completed, newest first. A stop no longer in Mine (completed) reads "Order #11", and the Trip's weight then comes from `weight_utilization_pct` × the Vehicle's cap. |
+| `busy(trips)` | `{drivers: {id: tripId}, vehicles: {id: tripId}}` for Planned and In transit Trips: the Carriers the server would refuse |
+| `driverChoices(drivers, trips)`, `vehicleChoices(vehicles, trips)` | Picker options `{value, label, busy}`, a busy one labelled "· on Trip #4" |
+| `vehicleFacts(vehicle, bodyTypes)` | "Up to 1,000 kg · 12 m³ · Closed van · Refrigerated" |
+| `licence(driver, now?)` | `{text, flag, tone}`: "Licence N01 · expires Jun 1, 2027"; flag "Licence expired" (danger) or "Expires soon" (within 30 days, wait) |
+| `payoutState(payout)` | `{label, tone, note}`: Failed and No Payout number carry a note saying what happened and what happens next (Staff retry failed Payouts; one waiting for a number goes once the number is saved) |
+
+- **Trips** are drawn under On the road, Planned and Completed, each a card
+  with the facts and the numbered stops; the OpenStreetMap credit shows once
+  under the list. Older (v1) Trips keep Start Trip and Complete Trip.
+- **The pickers** (Trip dialog, Older deliveries) disable a busy option and
+  start on a free pair; when none is free the form says why. The Trip dialog
+  loads Drivers, Vehicles and Trips each time it opens.
+- **Vehicles** and **Drivers** list each one with "On Trip #N" while busy
+  (then no Remove: the server refuses it), else a red Remove asked in a red
+  dialog. The add forms disable their button while sending and say the
+  result next to it.
+- **Profile** shows Failed and No Payout number Payouts as notes above the
+  Payout list, and each Payout's state as a badge.
 
 **Deep link (contract with ticket 07).** On the Buyer page,
 `#orders/<order_id>` opens the Orders view with that Order open (full screen
@@ -2066,9 +2101,9 @@ through `loadPage({elements: {selector: {dataset: …}}})`), element attributes,
 - The Farmer's Farms page still uses the old stylesheet
   (`farmers/farmer_portal.css`), loaded in the `head` block with
   `main_class` " content" so the old `.content` rules apply (ticket 10).
-- The Mover portal is on the frame (ticket 11), with Home, Open and Mine on
-  the shared look; Trips, Vehicles, Drivers and Profile keep the old
-  stylesheets until ticket 12.
+- The Mover portal is on the frame (ticket 11), and every page of it is on
+  the shared look (ticket 12), with its own styles in `movers/mover_look.css`;
+  it no longer loads the old stylesheets.
 - The sign-in and registration pages of all three portals use the
   shared look ("Sign-in and registration" below).
 - Ticket 17 deletes the old stylesheets once every portal has moved.
