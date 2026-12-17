@@ -7,6 +7,28 @@ Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`
 unless an entry names another. Mover apps use `/api/movers/` (see
 "The Mover API is `/api/movers/`" below).
 
+## Code review fixes (2026-12-17)
+
+Every v3 Order object adds `switched_to_pickup_at` (when the Buyer switched an
+unchosen Delivery to Buyer Pickup, else `null`). If that was after the Pickup
+Date, the Buyer has the day of the switch and 3 more to collect; show that as
+the last day to collect rather than 3 days after the Pickup Date. A Farmer
+also gets `order.cancelled` when the system cancels an unchosen Delivery whose
+Buyer didn't answer within 2 days (stock back on the Crop). No request
+changes.
+
+**Buyer apps** (`/api/businesses/`): `report-problem/` stays open while the
+Payment is requested and unpaid, also once it is overdue (no more 409 "Your
+24 hours to pay have run out"). `POST v3/orders/` answers 409 `"An earlier
+Order of yours was closed as Unpaid. Contact Farm to Home before proposing a
+new Order."` until Staff lift the block. The Buyer's Order adds
+`unchosen_choice_until`: answer `unchosen-choice/` by then, or the Order is
+cancelled for free.
+
+**Mover apps** (`/api/movers/`): an unchosen Delivery leaves
+`open-deliveries/` once its Buyer is offered cancelling or Buyer Pickup on the
+Pickup Date; `choose/` then answers 404.
+
 ## A reported problem is settled by Staff (2026-12-17, ticket 44)
 
 When the Buyer reports a problem instead of paying, every v3 Order object now

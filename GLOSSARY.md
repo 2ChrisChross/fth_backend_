@@ -70,7 +70,7 @@ A **Buyer**'s proposal to take a quantity from a **Listing** at an **Agreed Pric
 _Avoid_: Agreement, reservation, purchase
 
 **Order Status**:
-Where an **Order** stands: Proposed, Accepted, Picked Up, Arrived, then Completed once the **Buyer**'s **Payment** clears; a **Buyer Pickup** goes from Picked Up to Completed the same way. It may instead end Declined (by the **Farmer**), Withdrawn (by the **Buyer**, before it is Picked Up), Lapsed (a **Buyer Pickup** not collected within 3 days after its **Pickup Date**), Cancelled (by **Staff**, before it is Completed) or Unpaid (closed by **Staff** when the **Buyer** never paid).
+Where an **Order** stands: Proposed, Accepted, Picked Up, Arrived, then Completed once the **Buyer**'s **Payment** clears; a **Buyer Pickup** goes from Picked Up to Completed the same way. **Staff** settling a **Problem** at nothing also completes the Order, with no **Payment**. It may instead end Declined (by the **Farmer**), Withdrawn (by the **Buyer**, before it is Picked Up), Lapsed (a **Buyer Pickup** not collected within 3 days after its **Pickup Date**, or after the **Buyer** switched to it if that was later), Cancelled (by **Staff** before it is Completed; or, when no **Mover** chose its **Delivery**, by the **Buyer**, or automatically and free if the **Buyer** doesn't answer within 2 days of being offered the choice) or Unpaid (closed by **Staff** when the **Buyer** never paid; it keeps the **Buyer** from proposing new Orders until **Staff** lift that block).
 _Avoid_: Order state, stage (that is **Crop Stage**)
 
 **Preorder**:
@@ -91,6 +91,10 @@ _Avoid_: Offer price, negotiated price
 The single amount a **Buyer** pays Farm to Home for an **Order** once the produce has reached them: the quantity times the **Agreed Price**, plus the **Delivery Fee**. It is requested when the **Order** is Arrived, or Picked Up for a **Buyer Pickup**, and paying it is the **Buyer**'s confirmation that the produce was received.
 _Avoid_: Transaction, GCash payment, deposit
 
+**Problem**:
+Short, damaged or wrong produce that a **Buyer** reports at arrival instead of paying, any time while the **Payment** is requested and unpaid, even once it is overdue. It pauses the **Payment** until **Staff** settle it: they set what the **Buyer** owes, from the full amount to nothing, and how much less the **Farmer**'s **Payout** and the **Delivery Fee** **Payout** are. Settling at nothing completes the **Order** with no **Payment**.
+_Avoid_: Dispute, complaint, claim
+
 **Payout**:
 The share of a **Payment** that Farm to Home sends on, once the **Buyer**'s **Payment** has cleared: the produce amount to the **Farmer**, and the **Delivery Fee** to whoever carried the **Delivery** (the **Mover**, or the **Farmer**). A Payout is only ever paid out of a **Buyer**'s **Payment**, so if the **Buyer** never pays, nobody is paid. Every Payout goes to the one GCash number the **Farmer** or **Mover Manager** gave for Payouts; changing it needs a **Staff** check.
 _Avoid_: Disbursement, split, settlement
@@ -102,7 +106,7 @@ The carrying of one **Order** from the **Farm** to the **Buyer**, either by the 
 _Avoid_: Delivery assignment, assignment
 
 **Open Delivery**:
-A **Delivery** that no **Mover** has chosen yet. It appears to **Movers** once the **Farmer** has accepted the **Order**.
+A **Delivery** that no **Mover** has chosen yet. It appears to **Movers** once the **Farmer** has accepted the **Order**, and leaves once a **Mover** chooses it or, still unchosen on its **Pickup Date**, its **Buyer** is offered cancelling or switching to **Buyer Pickup**.
 _Avoid_: Job, job posting, booking
 
 **Delivery Fee**:
@@ -118,7 +122,7 @@ An **Order** that the **Buyer** chooses to collect from the **Farm** with its ow
 _Avoid_: Self-pickup, collection
 
 **Strike**:
-A mark against a **Mover** or a **Buyer** for letting an **Order** down. A **Mover** gets one for releasing a **Delivery** less than 24 hours before its **Pickup Date**, or for not showing up. A **Buyer** gets one for withdrawing less than 24 hours before the **Pickup Date**, refusing the produce at arrival without reporting a problem, not paying within 24 hours of the **Payment** request, or never collecting a **Buyer Pickup**. **Staff** use Strikes to judge whom to trust and when to suspend an **Account**.
+A mark against a **Mover** or a **Buyer** for letting an **Order** down. A **Mover** gets one for releasing a **Delivery** less than 24 hours before its **Pickup Date**, or for not showing up. A **Buyer** gets one for withdrawing less than 24 hours before the **Pickup Date**, not paying within 24 hours of the **Payment** request, or never collecting a **Buyer Pickup**; **Staff** may also give one when they cancel an **Order**. Refusing the produce at arrival without reporting a **Problem** is simply not paying, so it gives the late-payment Strike and no other. **Staff** use Strikes to judge whom to trust and when to suspend an **Account**.
 _Avoid_: Penalty, demerit
 
 **Vehicle**:

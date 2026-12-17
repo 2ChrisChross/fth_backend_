@@ -16,6 +16,7 @@ from unittest import skipUnless
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group, Permission
 from django.core import mail
 from django.core.management import call_command
 from django.test import Client, override_settings
@@ -26,7 +27,7 @@ from movers.test_trips_v3 import TripsV3TestBase
 from payments.gateway import Charge, PayoutResult
 from payments.models import Payment, Payout
 from payments.xendit import XenditGateway
-from shared.models import AuditLog, Notification, PayoutAccount
+from shared.models import AuditLog, Notification, Order, PayoutAccount
 
 RUN_DATABASE_TESTS = os.environ.get("FTH_DATABASE_TESTS") == "1"
 SANDBOX = {
@@ -243,7 +244,72 @@ class PaymentWindowTests(TripsV3TestBase):
         self.assertIn("Unpaid", refused.data["detail"])
         self.assertFalse(Payout.objects.filter(order_id=order_id).exists())
         self.assertEqual(self.sent, [])
-        # Closed, it no longer stops the Buyer proposing.
+        # Closed, it still stops the Buyer proposing (decision of 2026-12-17)
+        # until Staff lift the block.
+        refused = self.propose()
+        self.assertEqual(refused.status_code, 409, refused.data)
+        self.assertIn("Unpaid", refused.data["detail"])
+
+    def lift_block(self, page, order_id, note="Paid us in cash at the office"):
+        return page.post(
+            f"{PAGE}{order_id}/",
+            {"action": "lift_block", "order_id": order_id, "note": note},
+            follow=True,
+        )
+
+    def test_staff_lift_an_unpaid_buyers_block_with_a_note(self):
+        order_id = self.overdue_order()
+        page = self.staff_page()
+        self.assertContains(
+            self.lift_block(page, order_id), "Only an Order closed as Unpaid"
+        )
+        self.close_unpaid(page, order_id)
+        self.assertContains(page.get(f"{PAGE}{order_id}/"), "Lift the block")
+
+        refused = self.lift_block(page, order_id, note="  ")
+        self.assertContains(refused, "Give a reason for lifting the block.")
+        self.assertEqual(self.propose().status_code, 409)
+
+        response = self.lift_block(page, order_id)
+
+        self.assertContains(response, "can propose new Orders again")
+        self.assertEqual(self.propose().status_code, 201)
+        self.assertEqual(self.status(order_id), "unpaid")
+        audit = AuditLog.objects.get(action_type="BUYER_UNPAID_BLOCK_LIFTED_BY_STAFF")
+        self.assertEqual(audit.target_id, order_id)
+        self.assertEqual(audit.user_id, self.buyer.pk)
+        self.assertIn("Paid us in cash at the office", audit.new_values)
+        self.assertIn('"caused_by": "staff"', audit.new_values)
+        # Once lifted there is nothing more to lift.
+        self.assertContains(self.lift_block(page, order_id), "already lifted")
+        self.assertEqual(
+            AuditLog.objects.filter(
+                action_type="BUYER_UNPAID_BLOCK_LIFTED_BY_STAFF"
+            ).count(),
+            1,
+        )
+
+    def test_lifting_the_block_needs_its_own_permission(self):
+        order_id = self.overdue_order()
+        self.close_unpaid(self.staff_page(), order_id)
+        orders = Group.objects.create(name="Order desk")
+        orders.permissions.add(Permission.objects.get(codename="manage_orders"))
+        clerk = get_user_model().objects.create_user(
+            username="order_clerk", password="LocalStaff!482", is_staff=True
+        )
+        clerk.groups.add(orders)
+        page = Client()
+        page.force_login(clerk)
+        self.assertNotContains(page.get(f"{PAGE}{order_id}/"), "Lift the block")
+
+        response = self.lift_block(page, order_id)
+
+        self.assertContains(response, "You may not lift")
+        self.assertEqual(self.propose().status_code, 409)
+        orders.permissions.add(Permission.objects.get(codename="lift_unpaid_block"))
+        clerk = get_user_model().objects.get(pk=clerk.pk)
+        page.force_login(clerk)
+        self.lift_block(page, order_id)
         self.assertEqual(self.propose().status_code, 201)
 
     def test_money_arriving_after_the_order_is_closed_pays_no_one(self):
@@ -266,6 +332,20 @@ class PaymentWindowTests(TripsV3TestBase):
         self.assertEqual(outcome, "flagged")
         self.assertEqual(self.status(order_id), "unpaid")
         self.assertFalse(Payout.objects.filter(order_id=order_id).exists())
+
+    def test_a_deleted_order_is_never_chased(self):
+        order_id = self.arrived_order()
+        Order.objects.filter(pk=order_id).update(deleted_at=timezone.now())
+        self.requested_hours_ago(order_id, 21)
+        self.run_deadlines()
+        self.requested_hours_ago(order_id, 25)
+        self.run_deadlines()
+
+        self.assertFalse(self.notifications(self.buyer, "order.payment_reminder"))
+        self.assertFalse(BuyerStrike.objects.exists())
+        self.assertEqual(mail.outbox, [])
+        self.assertEqual(self.propose().status_code, 201)
+        self.assertNotContains(self.staff_page().get(PAGE), f"{PAGE}{order_id}/")
 
     def test_a_collected_buyer_pickup_has_the_same_window(self):
         order_id = self.accepted_order(delivery_choice="buyer_pickup")

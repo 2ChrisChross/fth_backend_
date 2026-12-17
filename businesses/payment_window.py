@@ -12,18 +12,16 @@ in its own transaction and re-checked, and a timestamp records that it was
 handled, so running twice reminds, strikes and alerts once.
 """
 
-import logging
 from datetime import timedelta
 
-from django.conf import settings
-from django.core.mail import send_mail
 from django.db import transaction
 from django.utils import timezone
 
 from payments.models import Payment
-from shared.notifications import Kind
+from shared.audit import log_staff_audit_change
+from shared.notifications import Kind, email_staff
 
-from .completion import who_carried
+from .completion import farmer_and_carrier
 from .models import BuyerStrike, OrderStatusChange, OrderTerms
 from .order_audit import BY_STAFF, audit_order_ended
 from .order_flow import (
@@ -41,19 +39,21 @@ from .order_flow import (
 )
 from .strikes import strike_buyer
 
-logger = logging.getLogger(__name__)
 Status = OrderTerms.Status
 Role = OrderStatusChange.Role
 # The Buyer is reminded this long before their 24 hours run out.
 REMINDER_BEFORE = timedelta(hours=4)
-# A Payment the Buyer started this recently may still clear, so Staff can't
-# close the Order as Unpaid yet; an older pending one was abandoned.
+# A Payment the Buyer started this recently may still clear; an older
+# pending one was abandoned.
 PAYMENT_IN_PROGRESS = timedelta(hours=1)
 
 
 def payment_in_progress(order_id):
     """True while a Payment the Buyer started in the last hour is pending at
-    the gateway and may still clear."""
+    the gateway and may still clear. The one rule for "Payment in progress":
+    while it holds, Staff can't cancel the Order or close it as Unpaid, and
+    the Buyer can't report a Problem. An abandoned checkout stops nobody for
+    long."""
     return Payment.objects.filter(
         order_id=order_id,
         status=Payment.Status.PENDING,
@@ -147,27 +147,20 @@ def flag_overdue_payments(now=None):
 
 def alert_staff(overdue):
     """Email Staff the Orders whose payment window just ran out."""
-    recipients = getattr(settings, "STAFF_ALERT_EMAILS", [])
-    if not recipients:
-        return
     lines = [
         f"- Order #{t.order_id}: {t.order.buyer.username} owes "
         f"₱{payment_total(t)} for {t.quantity_kg} kg of {crop_label(t)}, asked "
         f"{timezone.localtime(t.payment_requested_at):%Y-%m-%d %H:%M}"
         for t in overdue
     ]
-    try:
-        send_mail(
-            f"{len(overdue)} Order(s) not paid within 24 hours",
-            "These Buyers did not pay within 24 hours of the Payment request. "
-            "Chase them; if they never pay, close the Order as Unpaid.\n\n"
-            + "\n".join(lines)
-            + "\n\nSee Marketplace Orders on the Staff dashboard.",
-            settings.DEFAULT_FROM_EMAIL,
-            recipients,
-        )
-    except Exception:
-        logger.exception("Could not email Staff about overdue Payments")
+    email_staff(
+        f"{len(overdue)} Order(s) not paid within 24 hours",
+        "These Buyers did not pay within 24 hours of the Payment request. "
+        "Chase them; if they never pay, close the Order as Unpaid.\n\n"
+        + "\n".join(lines)
+        + "\n\nSee Marketplace Orders on the Staff dashboard.",
+        "Could not email Staff about overdue Payments",
+    )
 
 
 def overdue_orders():
@@ -184,8 +177,10 @@ def overdue_orders():
 @transaction.atomic
 def close_unpaid(order_id, staff_user, note="", request=None):
     """Staff give up on an overdue Order: it ends Unpaid, can't be paid any
-    more, and nobody is paid (ADR 0005). The Buyer already has their Strike.
-    Refused while a Payment the Buyer started recently may still clear."""
+    more, and nobody is paid (ADR 0005). The Buyer already has their Strike,
+    and stays unable to propose new Orders until Staff lift the block
+    (``lift_unpaid_block``). Refused while a Payment the Buyer started
+    recently may still clear."""
     terms = locked_terms(order_id)
     if terms.status != awaiting_status(terms) or terms.payment_overdue_at is None:
         raise OrderFlowError("Only an Order whose Payment is overdue can be closed.")
@@ -218,15 +213,44 @@ def close_unpaid(order_id, staff_user, note="", request=None):
         terms.order.buyer,
         Kind.ORDER_UNPAID,
         title,
-        body + " It can no longer be paid.",
+        body + " It can no longer be paid, and you can't propose new Orders until "
+        "Farm to Home lifts the block.",
         terms,
     )
-    recipients = [terms.farmer]
-    carried_by = who_carried(terms)
-    if carried_by is not None and carried_by.pk != terms.farmer_id:
-        recipients.append(carried_by)
-    for user in recipients:
+    for user in farmer_and_carrier(terms):
         notify_order(
             user, Kind.ORDER_UNPAID, title, body + " No Payout is made.", terms
         )
+    return terms
+
+
+@transaction.atomic
+def lift_unpaid_block(order_id, staff_user, note, request=None):
+    """Staff let the Buyer of an Order closed as Unpaid propose new Orders
+    again (decision of 2026-12-17). A note is required and the change is
+    audited. The Order stays Unpaid. Returns the Order."""
+    note = (note or "").strip()[:255]
+    if not note:
+        raise OrderFlowError("Give a reason for lifting the block.", 400)
+    terms = locked_terms(order_id)
+    if terms.status != Status.UNPAID:
+        raise OrderFlowError("Only an Order closed as Unpaid blocks its Buyer.")
+    if terms.unpaid_block_lifted_at is not None:
+        raise OrderFlowError("The block on this Buyer was already lifted.")
+    terms.unpaid_block_lifted_at = timezone.now()
+    terms.save(update_fields=["unpaid_block_lifted_at"])
+    log_staff_audit_change(
+        staff_user=staff_user,
+        user=terms.order.buyer,
+        action_type="BUYER_UNPAID_BLOCK_LIFTED_BY_STAFF",
+        target_table="ORDER_TERMS",
+        target_id=order_id,
+        old_values={"unpaid_block_lifted_at": None},
+        new_values={
+            "unpaid_block_lifted_at": terms.unpaid_block_lifted_at.isoformat(),
+            "caused_by": BY_STAFF,
+            "note": note,
+        },
+        request=request,
+    )
     return terms

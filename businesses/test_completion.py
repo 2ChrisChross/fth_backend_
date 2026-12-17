@@ -211,16 +211,18 @@ class CompletionTests(TripsV3TestBase):
             page.get("/dashboard/marketplace-orders/"), "Half spoiled"
         )
 
-    def test_problems_must_be_reported_within_24_hours(self):
+    def test_a_problem_can_be_reported_while_unpaid_even_after_24_hours(self):
+        # Decision of 2026-12-17: open while the Payment is requested and
+        # unpaid, also once the 24 hours to pay have run out.
         order_id = self.arrived_order()
         OrderTerms.objects.filter(order_id=order_id).update(
             payment_requested_at=timezone.now() - timedelta(hours=25)
         )
+        self.assertEqual(self.buyer_step(order_id, "report-problem").status_code, 400)
         response = self.buyer_step(
             order_id, "report-problem", kind="short", note="Late report"
         )
-        self.assertEqual(response.status_code, 409)
-        self.assertEqual(self.buyer_step(order_id, "report-problem").status_code, 400)
+        self.assertEqual(response.status_code, 200, response.data)
 
     def test_the_farmer_who_delivers_earns_the_delivery_fee(self):
         MarketplaceListing.objects.filter(pk=self.listing.pk).update(

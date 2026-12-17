@@ -7,7 +7,7 @@
 
 <h2>Reported problems</h2>
 <p>When an Order arrives (or a Buyer Pickup is collected), the Buyer is asked to pay; paying confirms they received it and completes the Order. Instead of paying, they can report short, damaged or wrong produce within their 24 hours to pay, which stops the clock. Orders with a reported problem wait here: review the Buyer's note and the arrival photo, talk with the parties, then settle it.</p>
-<p>Settling sets what the Buyer owes, from the full amount to nothing, and how much of the shortfall the Farmer's Payout bears; the Delivery Fee Payout of whoever carried the Order bears the rest. Put short or wrong produce on the Farmer, damage in transit on the Delivery Fee. The Buyer is then asked to pay the settled amount within a fresh 24 hours, and each Payout goes out less its share. Settling at nothing completes the Order with no Payment and no Payouts. Every settlement is audited.</p>
+<p>Settling sets what the Buyer owes, from the full amount to nothing, and how much of the shortfall the Farmer's Payout bears; the Delivery Fee Payout of whoever carried the Order bears the rest. Put short or wrong produce on the Farmer, damage in transit on the Delivery Fee. The Buyer is then asked to pay the settled amount within a fresh 24 hours, and each Payout goes out less its share. Settling a Problem at nothing completes the Order with no Payment and no Payouts. Every settled Problem is audited.</p>
 <table>
     <thead><tr><th>Order</th><th>Produce</th><th>Buyer</th><th>Farmer</th><th>Carried by</th><th>Arrived</th><th>Reported</th><th>Problem</th><th>Photo</th><th>Settle</th></tr></thead>
     <tbody>
@@ -78,14 +78,14 @@
 </table>
 
 <h2>Open Deliveries no Mover has chosen for 48 hours</h2>
-<p>Open Deliveries no Mover has chosen for 48 hours (since the Farmer accepted, or since a Mover released them). If one is still unchosen on its Pickup Date, the Buyer is asked to cancel it or to collect it themselves with no Delivery Fee. Nothing has been paid yet, so neither moves money.</p>
+<p>Open Deliveries no Mover has chosen for 48 hours (since the Farmer accepted, or since a Mover released them). If one is still unchosen on its Pickup Date, the Buyer is asked to cancel it or to collect it themselves with no Delivery Fee, and it leaves Open Deliveries and this list. If the Buyer doesn't answer within 2 days, it is cancelled for them, free and with no Strike. Nothing has been paid yet, so no money moves.</p>
 <table>
-    <thead><tr><th>Order</th><th>Produce</th><th>Buyer</th><th>Farmer</th><th>Pickup Date</th><th>Open since</th><th>Buyer asked</th></tr></thead>
+    <thead><tr><th>Order</th><th>Produce</th><th>Buyer</th><th>Farmer</th><th>Pickup Date</th><th>Open since</th></tr></thead>
     <tbody>
     {% for row in unchosen %}
-        <tr><td><a href="{% url 'dashboard_marketplace_order_detail' row.terms.order_id %}">#{{ row.terms.order_id }}</a></td><td>{{ row.terms.quantity_kg }} kg of {{ row.crop }}</td><td>{{ row.terms.order.buyer.username }}</td><td>{{ row.terms.farmer.username }}</td><td>{{ row.terms.pickup_date }}</td><td>{{ row.terms.open_since|date:"Y-m-d H:i" }}</td><td>{{ row.terms.unchosen_offered_at|date:"Y-m-d H:i"|default:"Not yet" }}</td></tr>
+        <tr><td><a href="{% url 'dashboard_marketplace_order_detail' row.terms.order_id %}">#{{ row.terms.order_id }}</a></td><td>{{ row.terms.quantity_kg }} kg of {{ row.crop }}</td><td>{{ row.terms.order.buyer.username }}</td><td>{{ row.terms.farmer.username }}</td><td>{{ row.terms.pickup_date }}</td><td>{{ row.terms.open_since|date:"Y-m-d H:i" }}</td></tr>
     {% empty %}
-        <tr><td colspan="7">None.</td></tr>
+        <tr><td colspan="6">None.</td></tr>
     {% endfor %}
     </tbody>
 </table>

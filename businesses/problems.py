@@ -1,16 +1,23 @@
-"""A problem at arrival (ticket 44; reworks ticket 22's report).
+"""A Problem at arrival (ticket 44; reworks ticket 22's report; see
+GLOSSARY.md: Problem).
 
-Instead of paying, the Buyer reports short, damaged or wrong produce while
-they are asked to pay: an Arrived Order, or a Picked Up Buyer Pickup, within
-the 24 hours to pay. That pauses the payment window (``payment_window.py``).
+Instead of paying, the Buyer reports a Problem (short, damaged or wrong
+produce) while they are asked to pay: an Arrived Order, or a Picked Up Buyer
+Pickup, whose Payment is requested and unpaid, even once the 24 hours to pay
+have run out (a late-payment Strike already given stays). That pauses the
+payment window (``payment_window.py``). A Payment that clears while the
+Problem is open completes nothing; it is flagged for Staff
+(``payments/service.py``).
 
-Staff settle it on the dashboard: what the Buyer owes, from the full amount
-to nothing, and which Payout bears the shortfall: the Farmer's (short or
-wrong produce) or the Delivery Fee of whoever carried the Order (damage in
-transit), or a split of the two. The Payment is then requested for that
-amount with a fresh 24 hours, and each Payout is paid less its share of the
-shortfall (``payments/payouts.py``). Nothing owed completes the Order with no
-Payment and no Payouts (ADR 0005: Payouts come only from what the Buyer pays).
+Staff settle the Problem on the dashboard: what the Buyer owes, from the
+full amount to nothing, and how the shortfall (what the Buyer no longer
+pays) is shared between the Farmer's Payout (short or wrong produce) and the
+Delivery Fee Payout of whoever carried the Order (damage in transit); either
+may bear all of it. The Payment is then requested for that amount with a
+fresh 24 hours, and each Payout is paid less its share of the shortfall
+(``payments/payouts.py``). Settling a Problem at nothing completes the Order
+with no Payment and no Payouts (ADR 0005: Payouts come only from what the
+Buyer pays).
 """
 
 from decimal import Decimal
@@ -22,7 +29,7 @@ from shared.audit import log_staff_audit_change
 from shared.models import Order
 from shared.notifications import Kind
 
-from .completion import complete, who_carried
+from .completion import complete, farmer_and_carrier, who_carried
 from .models import OrderStatusChange, OrderTerms
 from .order_audit import BY_STAFF
 from .order_flow import (
@@ -61,11 +68,8 @@ def report_problem(buyer, order_id, kind, note):
         raise OrderFlowError(
             "You can report a problem once you are asked to pay for the Order."
         )
-    if timezone.now() > pay_by(terms):
-        raise OrderFlowError(
-            "Your 24 hours to pay have run out. Pay for the Order, or contact "
-            "Farm to Home."
-        )
+    # Open even once the 24 hours ran out (decision of 2026-12-17): a late
+    # Payment Strike already given stays.
     if payment_in_progress(order_id):
         raise OrderFlowError(
             "Your Payment for this Order is in progress. Report a problem only "
@@ -80,18 +84,15 @@ def report_problem(buyer, order_id, kind, note):
         f"The Buyer reported {REPORTED[kind]} produce. "
         "Farm to Home Staff will review it and settle what the Buyer pays."
     )
-    recipients = [terms.farmer]
-    carried_by = who_carried(terms)
-    if carried_by is not None and carried_by.pk != terms.farmer_id:
-        recipients.append(carried_by)
-    for user in recipients:
+    for user in farmer_and_carrier(terms):
         notify_order(user, Kind.ORDER_PROBLEM, title, body, terms)
     return terms
 
 
 def _check_split(terms, amount, farmer_shortfall):
     """Return (amount, farmer_shortfall, delivery_fee_shortfall), rounded
-    half-up to centavos, or raise OrderFlowError if they don't add up."""
+    half-up to centavos, or raise OrderFlowError unless the two Payouts'
+    shares add up to the shortfall."""
     full = full_total(terms)
     produce = produce_total(terms)
     fee = full - produce  # A Buyer Pickup has none.
@@ -117,7 +118,7 @@ def _check_split(terms, amount, farmer_shortfall):
 def settle_problem(
     order_id, amount, farmer_shortfall, staff_user, note="", request=None
 ):
-    """Staff settle a reported problem: the Buyer owes ``amount``, and the
+    """Staff settle a reported Problem: the Buyer owes ``amount``, and the
     Farmer's Payout bears ``farmer_shortfall`` of what they no longer pay;
     the Delivery Fee Payout bears the rest. Audited. Returns the Order."""
     terms = locked_terms(order_id)

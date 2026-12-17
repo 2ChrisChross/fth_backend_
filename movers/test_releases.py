@@ -3,13 +3,15 @@ Delivery is open from acceptance and nothing is paid before arrival."""
 
 import os
 from datetime import timedelta
+from io import StringIO
 from unittest import skipUnless
 
 from django.core import mail
+from django.core.management import call_command
 from django.test import override_settings
 from django.utils import timezone
 
-from businesses.models import BuyerStrike, OrderStatusChange
+from businesses.models import BuyerStrike, OrderStatusChange, OrderTerms
 from businesses.test_cancellation import PAGE, MoneyTestBase
 from movers.models import Delivery, DeliveryTrip, Strike
 from movers.releases import alert_unchosen, offer_unchosen_choice
@@ -113,6 +115,12 @@ class ReleaseTests(MoneyTestBase):
 
 @skipUnless(RUN_DATABASE_TESTS, "Requires a preinitialized PostgreSQL test database")
 class UnchosenTests(MoneyTestBase):
+    def open_ids(self):
+        return [
+            item["order_id"]
+            for item in self.rival_api.get("/api/movers/open-deliveries/").data
+        ]
+
     def age(self, order_id, hours):
         OrderStatusChange.objects.filter(order_id=order_id, status="accepted").update(
             changed_at=timezone.now() - timedelta(hours=hours)
@@ -204,11 +212,98 @@ class UnchosenTests(MoneyTestBase):
         self.assertEqual(self.choose(not_offered, "cancel").status_code, 409)
         order_id = self.offered()
         self.assertTrue(choice_open(order_id))
-        self.haul_api.post(f"/api/movers/open-deliveries/{order_id}/choose/")
-        self.assertFalse(choice_open(order_id))
-        response = self.choose(order_id, "cancel")
-        self.assertEqual(response.status_code, 409)
+        detail = self.buyer_api.get(f"/api/businesses/v3/orders/{order_id}/").data
         self.assertEqual(
-            response.data["detail"], "A Mover has since chosen this Delivery."
+            detail["unchosen_choice_until"],
+            self.terms(order_id).unchosen_offered_at + timedelta(days=2),
         )
         self.assertEqual(self.choose(order_id, "maybe").status_code, 400)
+
+    def test_an_offered_delivery_is_no_longer_open_to_movers(self):
+        order_id = self.offered()
+
+        self.assertNotIn(order_id, self.open_ids())
+        response = self.haul_api.post(f"/api/movers/open-deliveries/{order_id}/choose/")
+        self.assertEqual(response.status_code, 404, response.data)
+        self.assertFalse(Delivery.objects.filter(order_id=order_id).exists())
+
+    def run_deadlines(self):
+        out = StringIO()
+        with self.captureOnCommitCallbacks(execute=True):
+            call_command("process_order_deadlines", stdout=out)
+        return out.getvalue()
+
+    def offered_hours_ago(self, order_id, hours):
+        OrderTerms.objects.filter(order_id=order_id).update(
+            unchosen_offered_at=timezone.now() - timedelta(hours=hours)
+        )
+
+    def test_an_unanswered_choice_cancels_the_order_for_free_after_two_days(self):
+        order_id = self.offered()
+        stock = self.stock()
+        self.offered_hours_ago(order_id, 47)
+        self.assertIn("0 unanswered", self.run_deadlines())
+        self.assertEqual(self.terms(order_id).status, "accepted")
+
+        self.offered_hours_ago(order_id, 49)
+        self.assertIn("1 unanswered", self.run_deadlines())
+        self.assertIn("0 unanswered", self.run_deadlines())
+
+        terms = self.terms(order_id)
+        self.assertEqual(terms.status, "cancelled")
+        self.assertEqual(self.stock(), stock + terms.quantity_kg)
+        change = terms.order.status_changes.last()
+        self.assertEqual(
+            (change.status, change.changed_by_role), ("cancelled", "system")
+        )
+        self.assertFalse(BuyerStrike.objects.exists())
+        self.assertFalse(Payment.objects.filter(order_id=order_id).exists())
+        audit = AuditLog.objects.get(target_id=order_id)
+        self.assertEqual(audit.action_type, "ORDER_CANCELLED_UNANSWERED")
+        self.assertIn('"caused_by": "system"', audit.new_values)
+        self.assertIn('"strike": false', audit.new_values)
+        for user in (self.buyer, self.farmer):
+            self.assertEqual(
+                Notification.objects.filter(
+                    user=user, kind="order.cancelled", data__order_id=order_id
+                ).count(),
+                1,
+            )
+        self.assertNotIn(order_id, self.open_ids())
+
+    def test_an_answered_choice_is_never_cancelled_by_the_deadline(self):
+        order_id = self.offered()
+        self.choose(order_id, "buyer_pickup")
+        self.offered_hours_ago(order_id, 72)
+        self.run_deadlines()
+        self.assertEqual(self.terms(order_id).status, "accepted")
+
+    def test_a_late_switch_to_buyer_pickup_gets_three_full_days(self):
+        order_id = self.offered()
+        # The Buyer answers long after the Pickup Date.
+        OrderTerms.objects.filter(order_id=order_id).update(
+            pickup_date=timezone.localdate() - timedelta(days=10)
+        )
+        switched = self.choose(order_id, "buyer_pickup")
+        self.assertEqual(switched.status_code, 200, switched.data)
+        self.assertIsNotNone(switched.data["switched_to_pickup_at"])
+
+        self.run_deadlines()
+
+        self.assertEqual(self.terms(order_id).status, "accepted")
+        self.assertFalse(BuyerStrike.objects.exists())
+        # The 3 days count from the switch: the day of it and 3 more.
+        self.switched_days_ago(order_id, 3)
+        self.run_deadlines()
+        self.assertEqual(self.terms(order_id).status, "accepted")
+        self.switched_days_ago(order_id, 4)
+        self.assertIn("1 lapsed", self.run_deadlines())
+        self.assertEqual(self.terms(order_id).status, "lapsed")
+        self.assertEqual(BuyerStrike.objects.get().reason, "uncollected_pickup")
+        lapsed = Notification.objects.get(user=self.buyer, kind="order.lapsed")
+        self.assertIn("switching to Buyer Pickup", lapsed.body)
+
+    def switched_days_ago(self, order_id, days):
+        OrderTerms.objects.filter(order_id=order_id).update(
+            switched_to_pickup_at=timezone.now() - timedelta(days=days)
+        )

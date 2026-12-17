@@ -8,7 +8,7 @@
 <h2>Order</h2>
 <table>
     <tbody>
-        <tr><th>Status</th><td>{{ terms.get_status_display }}{% if terms.problem_reported_at %} · problem reported {{ terms.problem_reported_at|date:"Y-m-d H:i" }}{% if terms.problem_settled_at %}, settled {{ terms.problem_settled_at|date:"Y-m-d H:i" }}{% endif %}{% endif %}{% if terms.payment_overdue_at %} · Payment overdue since {{ terms.payment_overdue_at|date:"Y-m-d H:i" }}{% endif %}</td></tr>
+        <tr><th>Status</th><td>{{ terms.get_status_display }}{% if terms.problem_reported_at %} · problem reported {{ terms.problem_reported_at|date:"Y-m-d H:i" }}{% if terms.problem_settled_at %}, settled {{ terms.problem_settled_at|date:"Y-m-d H:i" }}{% endif %}{% endif %}{% if terms.payment_overdue_at %} · Payment overdue since {{ terms.payment_overdue_at|date:"Y-m-d H:i" }}{% endif %}{% if terms.status == "unpaid" %} · {% if terms.unpaid_block_lifted_at %}Buyer's block lifted {{ terms.unpaid_block_lifted_at|date:"Y-m-d H:i" }}{% else %}Buyer blocked from proposing{% endif %}{% endif %}</td></tr>
         <tr><th>Produce</th><td>{{ terms.quantity_kg }} kg of {{ crop }}{% if terms.is_preorder %} (Preorder){% endif %} · Listing #{{ terms.listing_id }} "{{ terms.listing.listing_title }}"</td></tr>
         <tr><th>Buyer</th><td>{{ terms.order.buyer.username }} (#{{ terms.order.buyer_id }})</td></tr>
         <tr><th>Farmer</th><td>{{ terms.farmer.username }} (#{{ terms.farmer_id }})</td></tr>
@@ -37,6 +37,14 @@
 </form>
 <p>The Buyer did not pay within 24 hours of the Payment request ({{ terms.payment_requested_at|date:"Y-m-d H:i" }}). A late Payment still completes the Order; closing it as Unpaid means it can't be paid, and nobody is paid.</p>
 {% endif %}
+{% if can_lift_block %}
+<h3>Lift the block on the Buyer</h3>
+<form method="post">{% csrf_token %}<input type="hidden" name="order_id" value="{{ terms.order_id }}"><input type="hidden" name="action" value="lift_block">
+    <label>Reason <input name="note" maxlength="255" required></label>
+    <button type="submit" onclick="return confirm('Let this Buyer propose new Orders again? The Order stays Unpaid.')">Lift the block</button>
+</form>
+<p>Closed as Unpaid, this Order keeps {{ terms.order.buyer.username }} from proposing new Orders. Lifting the block lets them propose again; the Order stays Unpaid and nobody is paid.</p>
+{% endif %}
 {% if can_no_show %}
 <form method="post">{% csrf_token %}<input type="hidden" name="order_id" value="{{ terms.order_id }}"><input type="hidden" name="action" value="no_show">
     <label>Note <input name="note" maxlength="255"></label>
@@ -52,7 +60,7 @@
 </form>
 <p>Cancelling moves no money: nothing is refunded or owed, and whoever already carried the Order is paid nothing. It is refused while the Buyer's Payment is in progress at the gateway.</p>
 {% endif %}
-{% if not can_settle and not can_close_unpaid and not can_no_show and not can_cancel %}<p>No Staff action is open for an Order in this status.</p>{% endif %}
+{% if not can_settle and not can_close_unpaid and not can_lift_block and not can_no_show and not can_cancel %}<p>No Staff action is open for an Order in this status.</p>{% endif %}
 
 <h2>History</h2>
 <table>
@@ -92,7 +100,7 @@
     <thead><tr><th>Payment</th><th>Amount</th><th>Status</th><th>Reference</th><th>Paid</th><th>Note</th></tr></thead>
     <tbody>
     {% for payment in payments %}
-        <tr><td>#{{ payment.pk }}</td><td>₱{{ payment.amount }}</td><td>{{ payment.get_status_display }}</td><td>{{ payment.reference_id }}</td><td>{{ payment.paid_at|date:"Y-m-d H:i"|default:"-" }}</td><td>{% if payment.needs_attention %}Flagged: it cleared when the Order could no longer be paid. Nothing is refunded; sort it out by hand, then mark it sorted out. <form method="post">{% csrf_token %}<input type="hidden" name="action" value="payment_sorted"><input type="hidden" name="payment_id" value="{{ payment.pk }}"><label>What was done <input name="note" maxlength="255" required></label> <button type="submit">Mark sorted out</button></form>{% else %}{{ payment.failure_reason|default:"-" }}{% endif %}</td></tr>
+        <tr><td>#{{ payment.pk }}</td><td>₱{{ payment.amount }}</td><td>{{ payment.get_status_display }}</td><td>{{ payment.reference_id }}</td><td>{{ payment.paid_at|date:"Y-m-d H:i"|default:"-" }}</td><td>{% if payment.needs_attention %}Flagged: it cleared when it could not pay the Order{% if payment.failure_reason %} ({{ payment.failure_reason }}){% endif %}. Nothing is refunded; sort it out by hand, then mark it sorted out. <form method="post">{% csrf_token %}<input type="hidden" name="action" value="payment_sorted"><input type="hidden" name="payment_id" value="{{ payment.pk }}"><label>What was done <input name="note" maxlength="255" required></label> <button type="submit">Mark sorted out</button></form>{% else %}{{ payment.failure_reason|default:"-" }}{% endif %}</td></tr>
     {% empty %}
         <tr><td colspan="6">No Payments.</td></tr>
     {% endfor %}

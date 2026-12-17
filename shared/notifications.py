@@ -23,6 +23,18 @@ from .models import EmailAddress, Notification
 logger = logging.getLogger(__name__)
 
 
+def email_staff(subject, body, failure_message):
+    """Email ``settings.STAFF_ALERT_EMAILS``, if any are set. A failure is
+    logged with ``failure_message`` and never breaks the caller."""
+    recipients = getattr(settings, "STAFF_ALERT_EMAILS", [])
+    if not recipients:
+        return
+    try:
+        send_mail(subject, body, settings.DEFAULT_FROM_EMAIL, recipients)
+    except Exception:
+        logger.exception(failure_message)
+
+
 class Kind:
     ACCOUNT_APPROVED = "account.approved"
     ACCOUNT_REJECTED = "account.rejected"

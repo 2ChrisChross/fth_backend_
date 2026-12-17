@@ -1,7 +1,10 @@
 """A Buyer Pickup never collected becomes Lapsed (ticket 45; GLOSSARY.md).
 
 The Buyer has the Pickup Date and the 3 days after it to collect a Buyer
-Pickup. If the Farmer hasn't marked it Picked Up by then, the deadlines
+Pickup. A Buyer who switched to Buyer Pickup because no Mover chose the
+Delivery (``movers.releases``) has the day of the switch and the 3 days
+after it instead, however late the switch came, so it never lapses at once.
+If the Farmer hasn't marked it Picked Up by then, the deadlines
 command makes it Lapsed: its stock goes back to the Crop, the Buyer gets an
 ``uncollected_pickup`` Strike, and the Buyer and the Farmer are told
 (``order.lapsed``). Nothing has been paid (ADR 0005), so no money moves.
@@ -11,9 +14,10 @@ changes, so it lapses, returns its stock and gives its Strike exactly once.
 Each lapse is audited as the system's doing (ticket 37).
 """
 
-from datetime import timedelta
+from datetime import datetime, time, timedelta
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from shared.notifications import Kind
@@ -34,15 +38,23 @@ Status = OrderTerms.Status
 # Days after the Pickup Date the Buyer still has to collect a Buyer Pickup.
 COLLECT_WITHIN = timedelta(days=3)
 NOT_COLLECTED = "Not collected within 3 days after the Pickup Date"
+NOT_COLLECTED_SWITCHED = "Not collected within 3 days after switching to Buyer Pickup"
 
 
 def uncollected(now=None):
-    """Accepted Buyer Pickups whose last day to collect has passed."""
-    last_pickup_date = timezone.localdate(now) - COLLECT_WITHIN - timedelta(days=1)
+    """Accepted Buyer Pickups whose last day to collect has passed: 3 days
+    after the Pickup Date, or after the switch to Buyer Pickup if later."""
+    last_start = timezone.localdate(now) - COLLECT_WITHIN - timedelta(days=1)
+    # A switch made before this moment was on ``last_start`` or earlier.
+    switched_before = timezone.make_aware(
+        datetime.combine(last_start + timedelta(days=1), time.min)
+    )
     return OrderTerms.objects.filter(
+        Q(switched_to_pickup_at__isnull=True)
+        | Q(switched_to_pickup_at__lt=switched_before),
         status=Status.ACCEPTED,
         fulfilment=OrderTerms.Fulfilment.BUYER_PICKUP,
-        pickup_date__lte=last_pickup_date,
+        pickup_date__lte=last_start,
         order__deleted_at__isnull=True,
     )
 
@@ -53,12 +65,10 @@ def lapse_uncollected_pickups(now=None):
     for order_id in list(uncollected(now).values_list("order_id", flat=True)):
         with transaction.atomic():
             try:
-                terms = locked_terms(
-                    order_id,
-                    status=Status.ACCEPTED,
-                    fulfilment=OrderTerms.Fulfilment.BUYER_PICKUP,
-                )
+                terms = locked_terms(order_id)
             except OrderFlowError:
+                continue
+            if not uncollected(now).filter(order_id=order_id).exists():
                 continue  # Collected, withdrawn or cancelled since.
             _lapse(terms)
             lapsed += 1
@@ -67,17 +77,20 @@ def lapse_uncollected_pickups(now=None):
 
 def _lapse(terms):
     before = terms.status
+    switched = terms.switched_to_pickup_at is not None
+    reason = NOT_COLLECTED_SWITCHED if switched else NOT_COLLECTED
+    since = "switching to Buyer Pickup" if switched else "the Pickup Date"
     release_stock(terms)
-    record(terms, Status.LAPSED, None, OrderStatusChange.Role.SYSTEM, NOT_COLLECTED)
+    record(terms, Status.LAPSED, None, OrderStatusChange.Role.SYSTEM, reason)
     terms.save(update_fields=["status", "stock_held"])
-    strike = strike_buyer(terms, BuyerStrike.Reason.UNCOLLECTED_PICKUP)
+    strike_buyer(terms, BuyerStrike.Reason.UNCOLLECTED_PICKUP)
     audit_order_ended(
         terms,
         "ORDER_LAPSED",
         before,
         BY_SYSTEM,
-        reason=NOT_COLLECTED,
-        strike=strike is not None,
+        reason=reason,
+        strike=True,
     )
     title = f"Order #{terms.order_id} lapsed"
     what = f"{terms.quantity_kg} kg of {crop_label(terms)}"
@@ -85,16 +98,16 @@ def _lapse(terms):
         terms.order.buyer,
         Kind.ORDER_LAPSED,
         title,
-        f"You didn't collect the {what} within 3 days after the Pickup Date, "
-        "so the Order has lapsed and you have a Strike. Nothing was paid, so "
-        "nothing is owed.",
+        f"You didn't collect the {what} within 3 days after {since}, so the "
+        "Order has lapsed and you have a Strike. Nothing was paid, so nothing "
+        "is owed.",
         terms,
     )
     notify_order(
         terms.farmer,
         Kind.ORDER_LAPSED,
         title,
-        f"The Buyer didn't collect the {what} within 3 days after the Pickup "
-        "Date. The Order has lapsed and the stock is back on your Crop.",
+        f"The Buyer didn't collect the {what} within 3 days after {since}. The "
+        "Order has lapsed and the stock is back on your Crop.",
         terms,
     )

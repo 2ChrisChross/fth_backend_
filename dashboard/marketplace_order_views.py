@@ -1,8 +1,9 @@
 """Staff browse every v3 marketplace Order and open one to see everything
 about it: its history, Payments, Payouts, the Mover that chose it and the
 arrival photo. The actions on the detail page are the ones on the Marketplace
-Orders page (settle a reported problem, close as Unpaid, cancel, no-show, a
-flagged Payment sorted out), applied to this Order."""
+Orders page (settle a reported Problem, close as Unpaid, cancel, no-show, a
+flagged Payment sorted out), applied to this Order, and lifting the block an
+Unpaid Order puts on its Buyer."""
 
 from django.contrib import messages
 from django.core.paginator import Paginator
@@ -26,8 +27,17 @@ from farmers import r2
 from movers.models import Delivery, Strike
 from payments.models import Payment, Payout
 
-from .marketplace_orders import PERMISSION, handle_post, open_problems
-from .permissions import dashboard_navigation, dashboard_permission_required
+from .marketplace_orders import (
+    LIFT_BLOCK_PERMISSION,
+    PERMISSION,
+    handle_post,
+    open_problems,
+)
+from .permissions import (
+    dashboard_navigation,
+    dashboard_permission_required,
+    has_dashboard_permission,
+)
 
 PAGE_SIZE = 50
 GROUPS = {
@@ -148,6 +158,10 @@ def marketplace_order_detail(request, order_id):
             "can_close_unpaid": terms.status == awaiting_status(terms)
             and terms.payment_overdue_at is not None
             and not problem_open(terms),
+            # An Unpaid Order blocks its Buyer until Staff lift it.
+            "can_lift_block": terms.status == OrderTerms.Status.UNPAID
+            and terms.unpaid_block_lifted_at is None
+            and has_dashboard_permission(request.user, LIFT_BLOCK_PERMISSION),
             "can_no_show": terms.status == OrderTerms.Status.ACCEPTED
             and active_delivery is not None,
             "requesters": Requester.CHOICES,

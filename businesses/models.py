@@ -196,6 +196,12 @@ class OrderTerms(models.Model):
     # cancelling or Buyer Pickup on the Pickup Date.
     unchosen_alerted_at = models.DateTimeField(null=True, blank=True)
     unchosen_offered_at = models.DateTimeField(null=True, blank=True)
+    # When the Buyer took the offer and switched to Buyer Pickup: their 3
+    # days to collect count from then, not from the Pickup Date.
+    switched_to_pickup_at = models.DateTimeField(null=True, blank=True)
+    # An Order closed as Unpaid keeps its Buyer from proposing new Orders
+    # until Staff lift the block (decision of 2026-12-17).
+    unpaid_block_lifted_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         db_table = "ORDER_TERMS"
@@ -203,7 +209,11 @@ class OrderTerms(models.Model):
             (
                 "manage_orders",
                 "Can review reported Order problems and complete or cancel v3 Orders",
-            )
+            ),
+            (
+                "lift_unpaid_block",
+                "Can let a Buyer whose Order was closed as Unpaid propose again",
+            ),
         ]
         constraints = [
             models.CheckConstraint(

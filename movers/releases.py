@@ -8,22 +8,25 @@
 - On its Pickup Date, the Buyer of a still-unchosen Delivery is offered
   cancelling (free, no Strike), or switching to Buyer Pickup with no Delivery
   Fee. Nothing has been paid (ADR 0005), so neither moves any money
-  (ticket 45).
+  (ticket 45). From the offer on, Movers no longer see it.
+- Switching gives the Buyer the day of the switch and 3 more to collect
+  (``businesses.lapses``), however late it comes.
+- A Buyer who hasn't answered 2 days after the offer has the Order
+  cancelled for them: free, no Strike, stock returned, audited as the
+  system's doing (decision of 2026-12-17).
 """
 
-import logging
 from datetime import timedelta
 
-from django.conf import settings
-from django.core.mail import send_mail
 from django.db import transaction
 from django.db.models import Max, OuterRef, Subquery
 from django.db.models.functions import Coalesce, Greatest
 from django.utils import timezone
 
 from businesses.models import OrderStatusChange, OrderTerms
-from businesses.order_audit import BY_BUYER, audit_order_ended
+from businesses.order_audit import BY_BUYER, BY_SYSTEM, audit_order_ended
 from businesses.order_flow import (
+    ANSWER_WITHIN,
     CANCEL,
     OrderFlowError,
     crop_label,
@@ -36,16 +39,16 @@ from businesses.order_flow import (
 from businesses.strikes import is_late
 from shared.audit import log_staff_audit_change
 from shared.models import Order
-from shared.notifications import Kind
+from shared.notifications import Kind, email_staff
 
 from .models import Delivery, Strike
 from .open_deliveries import open_deliveries
 from .trip_progress import mark_released
 
-logger = logging.getLogger(__name__)
 Status = OrderTerms.Status
 # Staff hear about an Open Delivery nobody has chosen for this long.
 UNCHOSEN_ALERT = timedelta(hours=48)
+UNANSWERED = "The Buyer didn't answer within 2 days after no Mover chose it"
 
 
 def _release(terms, delivery, reason=None, note="", staff_user=None):
@@ -170,24 +173,18 @@ def alert_unchosen(now=None):
     OrderTerms.objects.filter(order_id__in=[t.order_id for t in due]).update(
         unchosen_alerted_at=now
     )
-    recipients = getattr(settings, "STAFF_ALERT_EMAILS", [])
-    if recipients:
-        lines = [
-            f"- Order #{t.order_id}: {t.quantity_kg} kg of {crop_label(t)}, "
-            f"Pickup Date {t.pickup_date}, open since {t.open_since:%Y-%m-%d %H:%M}"
-            for t in due
-        ]
-        try:
-            send_mail(
-                f"{len(due)} Open Deliveries no Mover has chosen for 48 hours",
-                "No Mover has chosen these Open Deliveries:\n\n"
-                + "\n".join(lines)
-                + "\n\nSee Marketplace Orders on the Staff dashboard.",
-                settings.DEFAULT_FROM_EMAIL,
-                recipients,
-            )
-        except Exception:
-            logger.exception("Could not email Staff about unchosen Deliveries")
+    lines = [
+        f"- Order #{t.order_id}: {t.quantity_kg} kg of {crop_label(t)}, "
+        f"Pickup Date {t.pickup_date}, open since {t.open_since:%Y-%m-%d %H:%M}"
+        for t in due
+    ]
+    email_staff(
+        f"{len(due)} Open Deliveries no Mover has chosen for 48 hours",
+        "No Mover has chosen these Open Deliveries:\n\n"
+        + "\n".join(lines)
+        + "\n\nSee Marketplace Orders on the Staff dashboard.",
+        "Could not email Staff about unchosen Deliveries",
+    )
     return len(due)
 
 
@@ -216,7 +213,9 @@ def offer_unchosen_choice(now=None):
                 title,
                 f"No Mover has chosen the delivery of {terms.quantity_kg} kg of "
                 f"{crop_label(terms)}. Cancel it, or collect it from the Farm "
-                f"yourself and skip the ₱{terms.delivery_fee} Delivery Fee.",
+                f"yourself and skip the ₱{terms.delivery_fee} Delivery Fee. "
+                "If you don't answer within 2 days, it is cancelled for you, "
+                "free of charge.",
                 terms,
             )
             notify_order(
@@ -229,6 +228,76 @@ def offer_unchosen_choice(now=None):
             )
             offered += 1
     return offered
+
+
+def unanswered(now=None):
+    """Unchosen Deliveries whose Buyer was offered the choice over 2 days
+    ago and hasn't answered."""
+    now = now or timezone.now()
+    return OrderTerms.objects.filter(
+        status=Status.ACCEPTED,
+        fulfilment=OrderTerms.Fulfilment.MOVER,
+        unchosen_offered_at__lte=now - ANSWER_WITHIN,
+        order__deleted_at__isnull=True,
+    )
+
+
+def cancel_unanswered(now=None):
+    """Cancel each unchosen Delivery whose Buyer didn't answer the offer
+    within 2 days: free, no Strike, stock returned. Each Order is locked and
+    re-checked, so it is cancelled once. Returns how many were cancelled."""
+    now = now or timezone.now()
+    cancelled = 0
+    for order_id in list(unanswered(now).values_list("order_id", flat=True)):
+        with transaction.atomic():
+            try:
+                terms = locked_terms(
+                    order_id,
+                    status=Status.ACCEPTED,
+                    fulfilment=OrderTerms.Fulfilment.MOVER,
+                    unchosen_offered_at__lte=now - ANSWER_WITHIN,
+                )
+            except OrderFlowError:
+                continue  # Answered, withdrawn or cancelled since.
+            if is_chosen(order_id):
+                continue
+            _cancel_unanswered(terms)
+            cancelled += 1
+    return cancelled
+
+
+def _cancel_unanswered(terms):
+    before = terms.status
+    release_stock(terms)
+    record(terms, Status.CANCELLED, None, OrderStatusChange.Role.SYSTEM, UNANSWERED)
+    terms.save(update_fields=["status", "stock_held"])
+    audit_order_ended(
+        terms,
+        "ORDER_CANCELLED_UNANSWERED",
+        before,
+        BY_SYSTEM,
+        reason=UNANSWERED,
+        strike=False,
+    )
+    title = f"Order #{terms.order_id} cancelled"
+    what = f"{terms.quantity_kg} kg of {crop_label(terms)}"
+    notify_order(
+        terms.order.buyer,
+        Kind.ORDER_CANCELLED,
+        title,
+        f"No Mover chose the delivery of the {what}, and you didn't choose "
+        "within 2 days to cancel or collect it, so it was cancelled. It is "
+        "free: nothing was paid, nothing is owed, and you have no Strike.",
+        terms,
+    )
+    notify_order(
+        terms.farmer,
+        Kind.ORDER_CANCELLED,
+        title,
+        f"No Mover chose the delivery of the {what} and the Buyer didn't "
+        "answer, so the Order was cancelled. The stock is back on your Crop.",
+        terms,
+    )
 
 
 @transaction.atomic
@@ -291,7 +360,16 @@ def _switch_to_buyer_pickup(terms, buyer, request=None):
     terms.fulfilment = OrderTerms.Fulfilment.BUYER_PICKUP
     terms.delivery_fee = 0
     terms.distance_km = None
-    terms.save(update_fields=["fulfilment", "delivery_fee", "distance_km"])
+    # The 3 days to collect count from now, not from the Pickup Date.
+    terms.switched_to_pickup_at = timezone.now()
+    terms.save(
+        update_fields=[
+            "fulfilment",
+            "delivery_fee",
+            "distance_km",
+            "switched_to_pickup_at",
+        ]
+    )
     log_staff_audit_change(
         staff_user=None,
         user=buyer,
@@ -321,6 +399,7 @@ def _switch_to_buyer_pickup(terms, buyer, request=None):
         buyer,
         Kind.DELIVERY_UNCHOSEN,
         title,
-        f"Collect it from the Farm. You no longer pay the ₱{fee} Delivery Fee.",
+        f"Collect it from the Farm within 3 days after today. You no longer "
+        f"pay the ₱{fee} Delivery Fee.",
         terms,
     )

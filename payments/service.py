@@ -15,6 +15,7 @@ from businesses.order_flow import (
     locked_terms,
     mark_paid,
     payment_total,
+    problem_open,
 )
 from shared.audit import log_staff_audit_change
 
@@ -133,19 +134,25 @@ def apply_charge_event(event, gateway_name, payload):
             return "already"
         payment.paid_at = timezone.now()
         payment.gateway_reference = event.gateway_reference
-        if terms.status == awaiting_status(terms) and payment.amount != (
-            payment_total(terms)
-        ):
-            # Started before Staff settled a reported problem (ticket 44), it
-            # cleared for an amount the Buyer no longer owes: flag it for
-            # Staff and change nothing else, so the Buyer can still pay the
-            # settled amount.
-            payment.status = Payment.Status.FAILED
-            payment.needs_attention = True
-            payment.failure_reason = "Cleared for an amount the Buyer no longer owes."
-            payment.save()
-            logger.error("Payment %s cleared for an outdated amount", payment.pk)
-            return "flagged"
+        if terms.status == awaiting_status(terms):
+            # Started before the Buyer reported a Problem (ticket 44), it
+            # cleared while the Problem waits for Staff, or after Staff
+            # settled it at an amount the Buyer no longer owes. Either way
+            # it completes nothing and pays no one: flag it for Staff to sort
+            # out by hand (ticket 47) and change nothing else, so the Buyer
+            # can still pay whatever Staff settle at.
+            reason = None
+            if problem_open(terms):
+                reason = "Cleared while a reported Problem waited for Staff."
+            elif payment.amount != payment_total(terms):
+                reason = "Cleared for an amount the Buyer no longer owes."
+            if reason:
+                payment.status = Payment.Status.FAILED
+                payment.needs_attention = True
+                payment.failure_reason = reason
+                payment.save()
+                logger.error("Payment %s cleared but can't pay its Order", payment.pk)
+                return "flagged"
         payment.status = Payment.Status.SUCCEEDED
         try:
             with transaction.atomic():

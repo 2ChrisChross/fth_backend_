@@ -7,6 +7,7 @@ that clears on a closed Order is flagged for Staff to sort out by hand."""
 
 import json
 import os
+from datetime import timedelta
 from decimal import Decimal
 from io import StringIO
 from unittest import skipUnless
@@ -15,6 +16,7 @@ from unittest.mock import patch
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
 from django.test import Client, override_settings
+from django.utils import timezone
 
 from businesses.models import BuyerStrike, OrderTerms
 from farmers.models import Crop
@@ -174,9 +176,12 @@ class CancellationTests(MoneyTestBase):
         )
         self.assertFalse(AuditLog.objects.filter(target_id=order_id).exists())
 
-        # Once the Payment fails, Staff can cancel; still nothing moves, and
-        # the Mover who carried it is paid nothing.
-        Payment.objects.filter(order_id=order_id).update(status="failed")
+        # A checkout the Buyer abandoned (still pending after an hour, the
+        # same rule as closing as Unpaid) no longer stops Staff; still
+        # nothing moves, and the Mover who carried it is paid nothing.
+        Payment.objects.filter(order_id=order_id).update(
+            created_at=timezone.now() - timedelta(hours=2)
+        )
         self.cancel(order_id, "farmer")
         self.assertEqual(self.terms(order_id).status, "cancelled")
         self.assertFalse(Payout.objects.filter(order_id=order_id).exists())

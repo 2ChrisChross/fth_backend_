@@ -27,6 +27,60 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-17 — Code review fixes on marketplace-v3
+**What:** the user's decisions of 2026-12-17 and the review's bugs.
+- **Unanswered unchosen choice:** once the Buyer of an unchosen Delivery is
+  offered cancelling or Buyer Pickup, the Delivery leaves Open Deliveries
+  (`choose/` answers 404). Unanswered 2 days after the offer,
+  `process_order_deadlines` cancels it (`cancel_unanswered`): free, no
+  Strike, stock returned, Buyer and Farmer told (`order.cancelled`), audited
+  `ORDER_CANCELLED_UNANSWERED` with `caused_by: "system"`. The Buyer's Order
+  adds `unchosen_choice_until`.
+- **A late switch to Buyer Pickup** stamps `switched_to_pickup_at`; the
+  Buyer then has the day of the switch and 3 more to collect, never an
+  immediate Lapse or Strike. The v3 Order adds `switched_to_pickup_at`.
+- **Unpaid keeps the block:** an Order closed as Unpaid stops its Buyer
+  proposing (409 "closed as Unpaid") until Staff **Lift the block** on the
+  Order page (note required, audited `BUYER_UNPAID_BLOCK_LIFTED_BY_STAFF`,
+  new permission `businesses.lift_unpaid_block`).
+- **Reporting a Problem** is open while the Payment is requested and unpaid,
+  also once it is overdue; a late-payment Strike stays.
+- **A Payment clearing while a Problem is open** completes nothing and makes
+  no Payouts: it is flagged `needs_attention` (left `failed`), like one that
+  clears for an outdated amount.
+- **One "Payment in progress" rule** (`payment_in_progress`: pending,
+  started in the last hour) for Staff cancel, Close as Unpaid and reporting
+  a Problem; an abandoned checkout no longer blocks Staff cancelling.
+- **Soft-deleted Orders** are left out of `awaiting_payment()` (so never
+  reminded, struck, flagged or blocking) and of the dashboard's reported
+  Problems (`in_awaiting_status()`, shared with `awaiting_payment()`).
+- **Glossary:** new **Problem**; Order Status, Strike (no separate refusal
+  Strike) and Open Delivery updated.
+- **Tidy, no behaviour change:** `shared.notifications.email_staff`,
+  `completion.farmer_and_carrier`, `arrive_with_photo_or_error` (was
+  `arrived_refusal`), Rate Card rounding through `money()`, wording that
+  called a Problem's shortfall "a split" or "a settlement" of Payouts.
+- Portals: Report stays offered once overdue; a late-switched Buyer Pickup
+  shows its last day to collect; an Unpaid Order tells the Buyer about the
+  block.
+**Why:** final code review of the marketplace-v3 branch; decisions recorded
+on ticket 25.
+**Migrations:** `businesses.0026_unpaid_block_lift` (`unpaid_block_lifted_at`,
+permission `lift_unpaid_block`), `businesses.0027_switched_to_pickup_at`.
+**API impact:** Buyer: new 409 on `POST v3/orders/` after Unpaid;
+`report-problem/` no longer answers 409 after 24 hours; Order adds
+`unchosen_choice_until` and `switched_to_pickup_at`. Mover: an offered
+unchosen Delivery leaves `open-deliveries/`. Webhook outcome `flagged` for a
+Payment clearing during an open Problem.
+**Config/ops:** none (the deadlines command does one more sweep).
+**Files:** `businesses/order_flow.py`, `problems.py`, `payment_window.py`,
+`cancellation.py`, `lapses.py`, `completion.py`, `strikes.py`,
+`arrival_photos.py`, `orders_v3.py`, `models.py`, the deadlines command,
+`movers/releases.py`, `movers/open_deliveries.py`, `payments/service.py`,
+`dashboard/marketplace_orders.py`, `marketplace_order_views.py`,
+`rate_card.py`, templates, `shared/notifications.py`,
+`shared/static/shared/orders_v3.js`, GLOSSARY.md.
+
 ### 2026-12-17 — Tickets 37 and 44 together
 **What:** after merging ticket 44 onto ticket 37:
 - `ORDER_PROBLEM_SETTLED_BY_STAFF` adds `caused_by: "staff"`, like ticket

@@ -6,7 +6,7 @@ quotes and to Orders the Farmer has not accepted yet; accepted Orders keep the
 fee fixed at acceptance.
 """
 
-from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation
 
 from django.contrib import messages
 from django.db import transaction
@@ -14,13 +14,13 @@ from django.shortcuts import redirect, render
 from django.views.decorators.cache import never_cache
 
 from businesses.models import RateCardBand
+from businesses.order_flow import money
 from shared.audit import log_staff_audit_change
 
 from .permissions import dashboard_navigation, dashboard_permission_required
 
 FIELDS = ("max_weight_kg", "base_fee", "per_km_rate")
 PERMISSION = "businesses.manage_rate_card"
-CENT = Decimal("0.01")
 MAX_BAND_WEIGHT = 1_000_000
 # Bands whose weight changes are parked here during a save, above any real
 # weight, so swapping two weights never trips the unique constraint.
@@ -50,9 +50,8 @@ def parse_band(post, prefix):
         return None, "Fees cannot be negative."
     if any(abs(value) >= Decimal("100000000") for value in values.values()):
         return None, "A value is too large."
-    return {
-        k: v.quantize(CENT, rounding=ROUND_HALF_UP) for k, v in values.items()
-    }, None
+    # Rounded half-up to centavos, like every money field.
+    return {k: money(v) for k, v in values.items()}, None
 
 
 @never_cache

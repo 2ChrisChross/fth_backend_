@@ -28,7 +28,7 @@ from movers.test_trips_v3 import TripsV3TestBase
 from payments.gateway import Charge, PayoutResult
 from payments.models import Payment, Payout
 from payments.xendit import XenditGateway
-from shared.models import AuditLog, Notification, PayoutAccount
+from shared.models import AuditLog, Notification, Order, PayoutAccount
 
 RUN_DATABASE_TESTS = os.environ.get("FTH_DATABASE_TESTS") == "1"
 SANDBOX = {
@@ -162,9 +162,6 @@ class ProblemSettlementTests(TripsV3TestBase):
             format="json",
         )
         self.assertEqual(refused.status_code, 404)
-        # Not once the 24 hours to pay have run out.
-        self.requested_hours_ago(order_id, 25)
-        self.assertEqual(self.report(order_id).status_code, 409)
         # A collected Buyer Pickup is asked to pay, so it can be reported too.
         pickup_id = self.accepted_order(delivery_choice="buyer_pickup")
         self.farmer_api.post(f"/api/farmers/v3/orders/{pickup_id}/picked-up/")
@@ -172,7 +169,58 @@ class ProblemSettlementTests(TripsV3TestBase):
         self.assertEqual(response.status_code, 200, response.data)
         self.assertEqual(response.data["status"], "picked_up")
 
+    def test_a_problem_can_be_reported_after_the_24_hours_and_the_strike_stays(
+        self,
+    ):
+        # Decision of 2026-12-17: reporting is open while the Payment is
+        # requested and unpaid, even once it is overdue.
+        order_id = self.arrived_order()
+        self.requested_hours_ago(order_id, 25)
+        self.run_deadlines()
+        self.assertEqual(BuyerStrike.objects.get().reason, "late_payment")
+
+        response = self.report(order_id, kind="short", note="Only 8 kg came")
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data["problem_kind"], "short")
+        self.settle(self.staff_page(), order_id, "479.00", "100.00")
+        self.run_deadlines()
+        # The Strike for paying late stays; settling doesn't add another.
+        self.assertEqual(BuyerStrike.objects.count(), 1)
+
+    def test_a_payment_clearing_while_a_problem_is_open_completes_nothing(self):
+        order_id = self.arrived_order()
+        self.pay(order_id)
+        stale = Payment.objects.get(order_id=order_id)
+        Payment.objects.filter(pk=stale.pk).update(
+            created_at=timezone.now() - timedelta(hours=2)
+        )
+        self.assertEqual(self.report(order_id).status_code, 200)
+
+        self.assertEqual(self.clear(stale).data["outcome"], "flagged")
+
+        stale.refresh_from_db()
+        self.assertTrue(stale.needs_attention)
+        self.assertEqual(self.status(order_id), "arrived")
+        self.assertFalse(Payout.objects.filter(order_id=order_id).exists())
+        self.assertEqual(self.sent, [])
+        # The problem still waits for Staff, who settle it as usual.
+        self.assertIsNone(self.detail(order_id)["problem_settled_at"])
+        self.settle(self.staff_page(), order_id, "479.00", "100.00")
+        self.assertIsNotNone(self.detail(order_id)["problem_settled_at"])
+
     # Staff's side.
+
+    def test_a_deleted_order_leaves_the_staff_problem_list(self):
+        order_id = self.arrived_order()
+        self.report(order_id)
+        page = self.staff_page()
+        self.assertContains(page.get(PAGE), f"{PAGE}{order_id}/")
+
+        Order.objects.filter(pk=order_id).update(deleted_at=timezone.now())
+
+        self.assertNotContains(page.get(PAGE), f"{PAGE}{order_id}/")
+        self.assertNotContains(page.get(f"{PAGE}all/?problem=1"), f"#{order_id}<")
 
     def staff_page(self):
         staff = get_user_model().objects.create_superuser(

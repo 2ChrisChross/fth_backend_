@@ -7,7 +7,9 @@
   recording a no-show.
 - Ticket 42: Buyers' Strikes.
 - Ticket 43: Orders whose Buyer did not pay within 24 hours, to chase or
-  close as Unpaid.
+  close as Unpaid. An Unpaid Order keeps its Buyer from proposing until
+  Staff with ``businesses.lift_unpaid_block`` lift the block with a note
+  (decision of 2026-12-17).
 - Ticket 46: cancelling any Order before it is Completed, at the Buyer's or
   Farmer's request, with or without a Buyer Strike. It moves no money.
 - Ticket 47: v3 has no refunds and no amounts owed. A Payment that cleared
@@ -29,10 +31,11 @@ from businesses.order_flow import (
     OrderFlowError,
     crop_label,
     full_total,
+    in_awaiting_status,
     payment_total,
     produce_total,
 )
-from businesses.payment_window import close_unpaid, overdue_orders
+from businesses.payment_window import close_unpaid, lift_unpaid_block, overdue_orders
 from businesses.problems import settle_problem
 from farmers import r2
 from movers.models import Mover, Strike
@@ -40,9 +43,16 @@ from movers.releases import long_unchosen, record_no_show
 from payments.models import Payment
 from payments.service import mark_sorted
 
-from .permissions import dashboard_navigation, dashboard_permission_required
+from .permissions import (
+    dashboard_navigation,
+    dashboard_permission_required,
+    has_dashboard_permission,
+)
 
 PERMISSION = "businesses.manage_orders"
+# Letting a Buyer whose Order was closed as Unpaid propose again is a trust
+# decision, so it needs this as well as PERMISSION.
+LIFT_BLOCK_PERMISSION = "businesses.lift_unpaid_block"
 REQUESTERS = dict(Requester.CHOICES)
 
 
@@ -67,9 +77,10 @@ def buyer_strike_rows():
 
 
 def open_problems():
-    """Orders whose Buyer reported a problem that Staff haven't settled yet."""
+    """Orders whose Buyer reported a Problem that Staff haven't settled yet,
+    in the status in which they are asked to pay; soft-deleted ones not."""
     return OrderTerms.objects.filter(
-        status__in=(OrderTerms.Status.ARRIVED, OrderTerms.Status.PICKED_UP),
+        in_awaiting_status(),
         problem_reported_at__isnull=False,
         problem_settled_at__isnull=True,
     )
@@ -153,6 +164,14 @@ def handle_post(request):
         if action == "close_unpaid" and order_id:
             close_unpaid(order_id, request.user, note, request=request)
             return f"Order #{order_id} is closed as Unpaid. Nobody is paid."
+        if action == "lift_block" and order_id:
+            if not has_dashboard_permission(request.user, LIFT_BLOCK_PERMISSION):
+                raise OrderFlowError("You may not lift a Buyer's Unpaid block.")
+            terms = lift_unpaid_block(order_id, request.user, note, request=request)
+            return (
+                f"{terms.order.buyer.username} can propose new Orders again. "
+                f"Order #{order_id} stays Unpaid."
+            )
         if action == "no_show" and order_id:
             record_no_show(order_id, request.user, note, request=request)
             return f"No-show Strike recorded; Order #{order_id} is open again."

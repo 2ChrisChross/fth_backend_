@@ -8,7 +8,8 @@ Completed. Paying is the Buyer's only confirmation of receipt (ticket 41
 removed the Paid step and the separate confirm). An Order may instead end
 Declined (Farmer), Withdrawn (Buyer, before pickup), Cancelled (Staff) or
 Unpaid (Staff, once the Buyer's 24 hours to pay ran out; ticket 43,
-``payment_window.py``). See GLOSSARY.md.
+``payment_window.py``). An Unpaid Order keeps its Buyer from proposing until
+Staff lift the block. See GLOSSARY.md.
 
 Stock is held only from acceptance. A Preorder has no stock to hold until
 the Farmer enters the harvest; then it takes its quantity first (ticket 26).
@@ -18,26 +19,22 @@ the change in OrderStatusChange and notifies the other party.
 
 import hashlib
 import json
-import logging
 from datetime import timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
-from django.conf import settings
-from django.core.mail import send_mail
 from django.db import transaction
 from django.db.models import F, Q, Sum
 from django.utils import timezone
 
 from farmers.models import Crop, MarketplaceListing
 from shared.models import Order, OrderItem
-from shared.notifications import Kind, notify
+from shared.notifications import Kind, email_staff, notify
 
 from .delivery_fees import ATTRIBUTION, DeliveryFeeError, fee_for, quote
 from .models import BuyerStrike, OrderRequest, OrderStatusChange, OrderTerms
 from .order_audit import BY_BUYER, audit_order_ended
 from .strikes import is_late, strike_buyer
 
-logger = logging.getLogger(__name__)
 Status = OrderTerms.Status
 Role = OrderStatusChange.Role
 MAX_TOTAL = Decimal("10000000000")
@@ -50,6 +47,9 @@ DELIVERY_CHOICES = (DELIVERY, BUYER_PICKUP)
 # (ticket 45): cancel it, or collect it as a Buyer Pickup.
 CANCEL = "cancel"
 UNCHOSEN_CHOICES = (CANCEL, BUYER_PICKUP)
+# The Buyer has this long after that offer to answer; then the Order is
+# cancelled for them, free (decision of 2026-12-17, ``movers.releases``).
+ANSWER_WITHIN = timedelta(days=2)
 # Accepted Preorders on one Crop may take at most this share of the Farmer's
 # expected harvest (ticket 11), to absorb normal estimation error.
 PREORDER_CAP = Decimal("0.80")
@@ -333,23 +333,17 @@ def alert_preorder_shortfall(short):
         body,
         {"crop_id": first.crop_id, "order_ids": [t.order_id for t in short]},
     )
-    recipients = getattr(settings, "STAFF_ALERT_EMAILS", [])
-    if not recipients:
-        return
     staff_body = (
         f"Crop #{first.crop_id} ({crop_label(first)}) was harvested short of its "
         "accepted Preorders. Its stock is now zero.\n\n"
         + "\n".join(lines)
         + "\n\nSettle the shortfall with the Farmer and Buyers by hand."
     )
-
-    def send():
-        try:
-            send_mail(title, staff_body, settings.DEFAULT_FROM_EMAIL, recipients)
-        except Exception:
-            logger.exception("Could not email Staff about a Preorder shortfall")
-
-    transaction.on_commit(send)
+    transaction.on_commit(
+        lambda: email_staff(
+            title, staff_body, "Could not email Staff about a Preorder shortfall"
+        )
+    )
 
 
 def fulfilment_for(listing, delivery_choice):
@@ -396,6 +390,11 @@ def propose(
         raise OrderFlowError(
             "Your Payment for an earlier Order is overdue. Pay for it before "
             "proposing a new Order."
+        )
+    if has_unpaid_block(buyer):
+        raise OrderFlowError(
+            "An earlier Order of yours was closed as Unpaid. Contact Farm to "
+            "Home before proposing a new Order."
         )
 
     listing = (
@@ -647,6 +646,8 @@ def mark_paid(order_id, payment_reference):
     terms = locked_terms(order_id)
     if terms.status != awaiting_status(terms) or not terms.payment_requested_at:
         raise OrderFlowError(f"Order is {terms.get_status_display()}, not payable.")
+    if problem_open(terms):
+        raise OrderFlowError("A reported Problem waits for Staff to settle it.")
     from .completion import complete  # completion builds on this module
 
     complete(terms, None, Role.SYSTEM, f"Paid: Payment {payment_reference}")
@@ -716,14 +717,23 @@ def awaiting_status(terms):
     return Status.ARRIVED
 
 
+def in_awaiting_status():
+    """``awaiting_status`` as a query: Picked Up Buyer Pickups and Arrived
+    delivered Orders, leaving out soft-deleted Orders."""
+    pickup = OrderTerms.Fulfilment.BUYER_PICKUP
+    return Q(
+        Q(fulfilment=pickup, status=Status.PICKED_UP)
+        | (~Q(fulfilment=pickup) & Q(status=Status.ARRIVED)),
+        order__deleted_at__isnull=True,
+    )
+
+
 def awaiting_payment():
     """Orders whose Payment is requested and not yet made, with no problem
     waiting for Staff (a reported problem pauses the window until Staff
-    settle it, ticket 44). Overdue ones included."""
-    pickup = OrderTerms.Fulfilment.BUYER_PICKUP
+    settle it, ticket 44). Overdue ones included; soft-deleted ones not."""
     return OrderTerms.objects.filter(
-        Q(fulfilment=pickup, status=Status.PICKED_UP)
-        | (~Q(fulfilment=pickup) & Q(status=Status.ARRIVED)),
+        in_awaiting_status(),
         Q(problem_reported_at__isnull=True) | Q(problem_settled_at__isnull=False),
         payment_requested_at__isnull=False,
     )
@@ -738,6 +748,23 @@ def has_overdue_payment(buyer):
         .filter(order__buyer=buyer, payment_overdue_at__isnull=False)
         .exists()
     )
+
+
+def unpaid_blocks():
+    """Orders closed as Unpaid whose block on their Buyer Staff haven't
+    lifted (decision of 2026-12-17); soft-deleted ones not."""
+    return OrderTerms.objects.filter(
+        status=Status.UNPAID,
+        unpaid_block_lifted_at__isnull=True,
+        order__deleted_at__isnull=True,
+    )
+
+
+def has_unpaid_block(buyer):
+    """True while an Order of the Buyer's closed as Unpaid still keeps them
+    from proposing new Orders. Only Staff lift it
+    (``payment_window.lift_unpaid_block``)."""
+    return unpaid_blocks().filter(order__buyer=buyer).exists()
 
 
 def pay_by(terms):
@@ -845,6 +872,8 @@ def terms_data(terms):
         if terms.problem_settled_at
         else None,
         "completed_at": terms.completed_at,
+        # A late switch to Buyer Pickup counts the 3 days to collect from here.
+        "switched_to_pickup_at": terms.switched_to_pickup_at,
         "mover": mover_data(terms),
         "history": [
             {

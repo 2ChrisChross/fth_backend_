@@ -8,9 +8,11 @@ completes by itself: an Order completes only when its Payment clears
    hours to pay run out; when they run out, give the Buyer a Strike and
    alert Staff, once per Order.
 2. Open Deliveries (ticket 23): alert Staff about those nobody chose for 48
-   hours, and on the Pickup Date offer the Buyer cancelling or Buyer Pickup.
-   Uncollected Buyer Pickups (ticket 45): lapse those not Picked Up within 3
-   days after their Pickup Date, with a Strike for the Buyer.
+   hours, and on the Pickup Date offer the Buyer cancelling or Buyer Pickup;
+   cancel, free and with no Strike, those whose Buyer hasn't answered 2 days
+   later. Uncollected Buyer Pickups (ticket 45): lapse those not Picked Up
+   within 3 days after their Pickup Date (or after the Buyer switched to
+   Buyer Pickup), with a Strike for the Buyer.
 3. Payouts (ticket 19): release Payouts whose recipient has since added a
    Payout number, send anything pending, and resend attempts that were
    interrupted.
@@ -23,13 +25,14 @@ from django.core.management.base import BaseCommand
 
 from businesses.lapses import lapse_uncollected_pickups
 from businesses.payment_window import flag_overdue_payments, remind_due_payments
-from movers.releases import alert_unchosen, offer_unchosen_choice
+from movers.releases import alert_unchosen, cancel_unanswered, offer_unchosen_choice
 from payments.payouts import process_payouts
 
 
 class Command(BaseCommand):
     help = (
-        "Remind and flag unpaid Orders, flag unchosen Open Deliveries, lapse "
+        "Remind and flag unpaid Orders, flag unchosen Open Deliveries, cancel "
+        "those whose Buyer never answered, lapse "
         "uncollected Buyer Pickups, send due Payouts, and run the other v3 "
         "Order deadlines."
     )
@@ -43,9 +46,11 @@ class Command(BaseCommand):
         )
         alerted = alert_unchosen()
         offered = offer_unchosen_choice()
+        unanswered = cancel_unanswered()
         self.stdout.write(
             f"Open Deliveries: {alerted} flagged to Staff, {offered} Buyers asked "
-            "to cancel or switch to Buyer Pickup."
+            f"to cancel or switch to Buyer Pickup, {unanswered} unanswered "
+            "cancelled."
         )
         lapsed = lapse_uncollected_pickups()
         self.stdout.write(f"Uncollected Buyer Pickups: {lapsed} lapsed.")

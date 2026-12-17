@@ -81,11 +81,12 @@ def arrive_with_photo(user, order_id, token, mark_arrived):
     return result
 
 
-def arrived_refusal(user, order_id, status, data, mark_arrived):
+def arrive_with_photo_or_error(user, order_id, status, data, mark_arrived):
     """Handle an "Arrived" request from whoever carries the Order: check the
     photo token and that the Order (in ``status``) is Picked Up, then
-    arrive_with_photo. Returns a refusal Response, or None once it arrived.
-    An OrderFlowError from mark_arrived is raised for the caller to answer."""
+    arrive_with_photo. Returns None once it arrived, or else an error
+    Response to send back. An OrderFlowError from mark_arrived is raised for
+    the caller to answer."""
     serializer = ArrivedInput(data=data)
     serializer.is_valid(raise_exception=True)
     if status != OrderTerms.Status.PICKED_UP:
