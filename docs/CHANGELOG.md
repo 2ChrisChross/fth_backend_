@@ -27,6 +27,59 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-18 — Orders in look D: Order view-model, shared Orders list, Buyer Orders page (UI refresh ticket 06)
+**What:** The Buyer Orders page is rebuilt in look D, the design chosen in
+the Orders prototype, on two shared pieces that the Farmer (ticket 09) and
+Mover (ticket 11) pages will reuse. ARCHITECTURE §14 "Orders in look D" says
+how to use them.
+
+- **Order view-model:** `ordersV3.view(order, role, now)` in
+  `shared/orders_v3.js`. For the Buyer, Farmer or Mover it gives:
+  - the bucket (needs you, waiting, past) and the stage;
+  - the headline and tone;
+  - the tracker steps with their days;
+  - the next-step sentence;
+  - the allowed actions with their kind (primary, plain, danger);
+  - Details and Timeline.
+
+  The Farm name comes from the Order's own `farm_name` (ticket 04). There
+  are new `moverActions`.
+- **Wording:** next-step sentences use the format helper, so they read
+  "tomorrow", "on Sun, Dec 20" and "by today, 4:00 PM" instead of
+  "2026-12-20" or "12/18/2026, 8:43:28 PM". The Farmer page now loads
+  `format.js`.
+- **Orders list:** `fthOrdersList.create(box, {role, actions, onError,
+  onSelect, empty})` in `shared/orders_list.js` and `orders_list.css`. It
+  gives:
+  - search by crop, Farm or #;
+  - the stage menu behind the arrow in the search box, with counts and a
+    tick; the arrow takes the accent while filtered;
+  - rows sorted with what needs you first, each with a small tracker;
+  - the open Order beside the list from 1024 px, or full screen with
+    "← All orders" on a phone.
+- **Buyer page:** Orders use the list. `#orders/<order_id>` opens an Order;
+  notifications (ticket 07) and the GCash return link there. Proposing opens
+  the new Order. Earlier reservations are restyled, with "Cancel
+  reservation" in red.
+- **Tests:** new `shared/test_order_view.js` and `shared/test_orders_list.js`.
+  The Buyer dashboard tests open Orders by the deep link and check the
+  unchosen-Delivery choice. `shared/fake_page.js` gained attributes,
+  `focus`, `contains` and `document.addEventListener`.
+- **Demo flows:** `tools/demo/flows.py` opens a Buyer's Order by its link.
+
+**Why:** Order cards were about 4,500 px tall on a phone, buried the Pay
+button, never named the Farm, and printed raw dates.
+**Migrations:** none
+**API impact:** none
+**Config/ops:** none
+**Files:** `shared/static/shared/orders_v3.js`, `orders_list.js`,
+`orders_list.css`, `shared/test_order_view.js`, `shared/test_orders_list.js`,
+`shared/test_orders_v3.js`, `shared/fake_page.js`,
+`businesses/static/businesses/dashboard.js`, `buyer.css`,
+`businesses/templates/businesses/dashboard.html`,
+`businesses/test_buyer_dashboard.js`,
+`farmers/templates/farmers/dashboard.html`, `tools/demo/flows.py`
+
 ### 2026-12-17 — Staff frame and "Needs attention" home (UI refresh ticket 13)
 **What:**
 

@@ -1,0 +1,279 @@
+// The Orders list, look D (UI refresh ticket 06): window.fthOrdersList.
+// One component for the Buyer, Farmer and Mover Orders pages: a searchable
+// list with a stage filter behind the arrow in the search box, a small
+// tracker on every row, and the chosen Order in full beside the list on a
+// computer, or full screen on a phone. It draws only what the Order
+// view-model (ordersV3.view, in orders_v3.js) returns.
+//
+//   const list = fthOrdersList.create(box, {
+//       role: "buyer",                       // "buyer" | "farmer" | "mover"
+//       actions: (order) => ({pay: {label, run}, withdraw: {label, run}, …}),
+//       onError: (error) => …,               // anything an action's run throws
+//       onSelect: (orderId | null) => …,     // the person opened or left an Order
+//       empty: "No orders yet. …",
+//   });
+//   list.render(orders);   // draw (again), keeping stage, search and selection
+//   list.select(orderId);  // open an Order (a deep link); null for the list
+//
+// How to use it is in docs/ARCHITECTURE.md §14 "Orders in look D".
+(() => {
+    "use strict";
+    const STAGES = [
+        ["all", "All"], ["you", "Needs you"], ["proposed", "Proposed"], ["accepted", "Accepted"],
+        ["picked_up", "Picked up"], ["arrived", "Arrived"], ["completed", "Completed"], ["ended", "Ended"],
+    ].map(([key, label]) => ({key, label}));
+    const WIDE = "(min-width: 1024px)"; // the same width as orders_list.css
+
+    // ---- Pure parts (tested in shared/test_orders_list.js) ----
+    const inStage = (view, stage) => stage === "all" || (stage === "you" ? view.bucket === "you" : view.stage === stage);
+    const labelOf = (stage) => (STAGES.find((item) => item.key === stage) || STAGES[0]).label;
+
+    // The stage menu: every stage with its count. Empty stages are hidden,
+    // except All and the one showing now.
+    function menu(views, stage) {
+        return STAGES.map(({key, label}) => ({key, label, count: views.filter((view) => inStage(view, key)).length, current: key === stage}))
+            .filter((item) => item.count || item.key === "all" || item.current);
+    }
+    // The rows to show: in the stage, matching the search (crop, Farm or
+    // Order number), what needs you first, newest first within each group.
+    function arrange(views, {stage = "all", query = ""} = {}) {
+        const words = query.trim().toLowerCase();
+        return views.filter((view) => inStage(view, stage) && (!words || view.search.includes(words)))
+            .sort((a, b) => a.rank - b.rank || b.id - a.id);
+    }
+    function placeholder(stage) {
+        if (stage === "all") return "Search crop, Farm or #";
+        if (stage === "you") return "Search orders that need you";
+        return `Search ${labelOf(stage).toLowerCase()} orders`;
+    }
+
+    // ---- Drawing ----
+    function node(tag, className, text) {
+        const element = document.createElement(tag);
+        if (className) element.className = className;
+        if (text !== undefined && text !== null) element.textContent = text;
+        return element;
+    }
+    const icon = (name, className = "") => window.fthLook.icon(name, {className});
+    const STATE_WORDS = {done: "done", now: "now", todo: "not yet", off: "did not happen"};
+
+    function create(box, {role, actions = () => ({}), onError = () => {}, onSelect = () => {}, empty = "No orders yet."} = {}) {
+        let orders = new Map(), views = [], stage = "all", query = "", selected = null, heading = null;
+        const wide = () => Boolean(window.matchMedia && window.matchMedia(WIDE).matches);
+        const menuId = `fth-orders-menu-${Math.random().toString(36).slice(2, 8)}`;
+
+        const root = node("div", "fth-orders");
+        const listPane = node("div", "fth-orders-list");
+        const field = node("div", "fth-orders-search");
+        const input = node("input");
+        input.type = "search";
+        input.setAttribute("aria-label", "Search orders");
+        input.setAttribute("autocomplete", "off");
+        const toggle = node("button", "fth-orders-drop");
+        toggle.type = "button";
+        toggle.setAttribute("aria-haspopup", "menu");
+        toggle.setAttribute("aria-expanded", "false");
+        toggle.setAttribute("aria-controls", menuId);
+        toggle.append(icon("chevron-down"));
+        const menuBox = node("ul", "fth-orders-menu");
+        menuBox.id = menuId;
+        menuBox.setAttribute("role", "menu");
+        menuBox.hidden = true;
+        field.append(icon("search", "fth-orders-search-icon"), input, toggle, menuBox);
+        const count = node("p", "fth-sr-only");
+        count.setAttribute("aria-live", "polite");
+        const rows = node("ul", "fth-orders-rows");
+        rows.setAttribute("aria-label", "Orders");
+        listPane.append(field, count, rows);
+        const detail = node("section", "fth-orders-detail");
+        detail.setAttribute("aria-label", "Order");
+        root.append(listPane, detail);
+        box.replaceChildren(root);
+
+        // The stage menu opens from the arrow; Escape or a click elsewhere closes it.
+        const menuItems = () => [...menuBox.querySelectorAll("button")];
+        function openMenu(open) {
+            menuBox.hidden = !open;
+            toggle.setAttribute("aria-expanded", String(open));
+            if (open) { const items = menuItems(); const on = items.find((item) => item.getAttribute("aria-checked") === "true") || items[0]; if (on) on.focus(); }
+        }
+        toggle.addEventListener("click", (event) => { event.stopPropagation(); openMenu(menuBox.hidden); });
+        document.addEventListener("click", (event) => { if (!menuBox.hidden && !field.contains(event.target)) openMenu(false); });
+        field.addEventListener("keydown", (event) => {
+            if (event.key === "Escape" && !menuBox.hidden) { event.preventDefault(); openMenu(false); toggle.focus(); return; }
+            if (menuBox.hidden || !["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+            event.preventDefault();
+            const items = menuItems();
+            const at = items.indexOf(document.activeElement);
+            const next = {ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: items.length - 1}[event.key];
+            items[(next + items.length) % items.length].focus();
+        });
+        input.addEventListener("input", () => { query = input.value; drawRows(); });
+
+        function chooseStage(key) {
+            stage = key;
+            openMenu(false);
+            drawFilter(); drawRows(); drawDetail();
+            toggle.focus();
+        }
+        function drawFilter() {
+            const filtered = stage !== "all";
+            input.placeholder = placeholder(stage);
+            toggle.classList.toggle("is-filtered", filtered);
+            toggle.setAttribute("aria-label", `Filter by stage: ${labelOf(stage)}`);
+            toggle.title = filtered ? `Showing: ${labelOf(stage)}` : "Filter by stage";
+            menuBox.replaceChildren();
+            menu(views, stage).forEach((item) => {
+                const li = node("li");
+                li.setAttribute("role", "none");
+                const button = node("button", `fth-orders-menu-item${item.current ? " is-on" : ""}`);
+                button.type = "button";
+                button.setAttribute("role", "menuitemradio");
+                button.setAttribute("aria-checked", String(item.current));
+                button.append(icon("check", "fth-orders-menu-check"), node("span", "fth-orders-menu-label", item.label),
+                    node("span", `fth-orders-menu-count${item.key === "you" && item.count ? " is-you" : ""}`, String(item.count)));
+                button.addEventListener("click", () => chooseStage(item.key));
+                li.append(button);
+                menuBox.append(li);
+            });
+        }
+
+        function mini(view) {
+            const track = node("span", `fth-orders-mini${view.tone === "ended" ? " is-ended" : ""}`);
+            track.setAttribute("role", "img");
+            track.setAttribute("aria-label", view.tracker.map((step) => `${step.label}: ${STATE_WORDS[step.state]}`).join(", "));
+            view.tracker.forEach((step) => { const dot = node("span", `is-${step.state}`); dot.append(icon(step.icon)); track.append(dot); });
+            return track;
+        }
+        const sub = (view) => [`#${view.id}`, view.farm].filter(Boolean).join(" · ");
+        function drawRows() {
+            const shown = arrange(views, {stage, query});
+            if (wide() && (selected === null || !orders.has(selected)) && shown.length) selected = shown[0].id;
+            count.textContent = `${shown.length} order${shown.length === 1 ? "" : "s"}`;
+            rows.replaceChildren();
+            if (!views.length) {
+                const none = node("li", "fth-empty fth-orders-none");
+                none.append(icon("package"), node("h3", "", empty));
+                rows.append(none);
+                return;
+            }
+            if (!shown.length) {
+                const none = node("li", "fth-orders-none");
+                const clear = node("button", "fth-btn is-quiet", "Show all orders");
+                clear.type = "button";
+                clear.addEventListener("click", () => { query = ""; input.value = ""; chooseStage("all"); });
+                none.append(node("p", "", stage === "all" ? "No orders match your search." : `No ${labelOf(stage).toLowerCase()} orders match.`), clear);
+                rows.append(none);
+                return;
+            }
+            shown.forEach((view) => {
+                const li = node("li");
+                const row = node("button", `fth-orders-row tone-${view.tone}`);
+                row.type = "button";
+                if (view.id === selected) row.setAttribute("aria-current", "true");
+                const main = node("span", "fth-orders-row-main");
+                main.append(node("span", "fth-orders-crop", view.title), node("span", "fth-orders-sub", sub(view)));
+                const side = node("span", "fth-orders-row-side");
+                side.append(node("span", `fth-badge tone-${view.tone}`, view.headline), node("span", "fth-orders-amount", view.total));
+                row.append(main, side, mini(view));
+                row.addEventListener("click", () => { open(view.id, true); onSelect(view.id); });
+                li.append(row);
+                rows.append(li);
+            });
+        }
+
+        function actionButton(action, handler) {
+            const kind = {primary: " is-primary", danger: " is-danger"}[action.kind] || "";
+            const button = node("button", `fth-btn${kind}`, handler.label);
+            button.type = "button";
+            button.addEventListener("click", async () => {
+                button.disabled = true;
+                try { await handler.run(); } catch (error) { onError(error); } finally { button.disabled = false; }
+            });
+            return button;
+        }
+        function drawDetail() {
+            const view = views.find((item) => item.id === selected);
+            root.classList.toggle("has-selection", Boolean(view));
+            detail.replaceChildren();
+            if (!view) {
+                if (views.length) { const none = node("div", "fth-empty"); none.append(icon("clipboard-list"), node("p", "", "Choose an Order to see it here.")); detail.append(none); }
+                return;
+            }
+            const back = node("button", "fth-btn is-quiet fth-orders-back");
+            back.type = "button";
+            back.append(icon("arrow-left"), node("span", "", "All orders"));
+            back.addEventListener("click", () => { open(null, true); onSelect(null); });
+            const hero = node("div", `fth-orders-hero tone-${view.tone}`);
+            const badge = node("span", "fth-orders-hero-icon");
+            badge.append(icon(view.icon));
+            const words = node("div");
+            const title = node("h2", "", view.title);
+            title.tabIndex = -1;
+            heading = title;
+            words.append(node("p", "fth-orders-state", view.headline), title, node("p", "fth-orders-sub", view.farm ? `Order #${view.id} from ${view.farm}` : `Order #${view.id}`));
+            hero.append(badge, words);
+            detail.append(back, hero);
+
+            const track = node("ol", `fth-orders-track tone-${view.tone}`);
+            track.setAttribute("aria-label", "Progress");
+            view.tracker.forEach((step) => {
+                const li = node("li", `is-${step.state}`);
+                if (step.state === "now") li.setAttribute("aria-current", "step");
+                const dot = node("span", "fth-orders-node");
+                dot.append(icon(step.icon));
+                li.append(dot, node("span", "fth-orders-step", step.label), node("span", "fth-sr-only", `: ${STATE_WORDS[step.state]}`), node("span", "fth-orders-day", step.day));
+                track.append(li);
+            });
+            detail.append(track);
+            if (view.next) detail.append(node("p", "fth-orders-next", view.next));
+            view.notes.forEach((note) => detail.append(node("p", "fth-orders-note", note)));
+
+            const handlers = actions(orders.get(view.id)) || {};
+            const buttons = view.actions.filter((action) => handlers[action.key]).map((action) => actionButton(action, handlers[action.key]));
+            if (buttons.length) { const row = node("div", "fth-actions fth-orders-actions"); row.append(...buttons); detail.append(row); }
+
+            const grid = node("div", "fth-orders-grid");
+            const facts = node("section");
+            const list = node("dl", "fth-orders-facts");
+            view.details.forEach(([label, value]) => list.append(node("dt", "", label), node("dd", "", value)));
+            facts.append(node("h3", "", "Details"), list);
+            const history = node("section");
+            const steps = node("ol", "fth-orders-timeline");
+            view.timeline.forEach((item) => {
+                const li = node("li");
+                li.append(node("strong", "", item.label), node("span", "", [item.when, item.by, item.note].filter(Boolean).join(" · ")));
+                steps.append(li);
+            });
+            history.append(node("h3", "", "Timeline"), view.timeline.length ? steps : node("p", "fth-orders-sub", "Nothing yet."));
+            grid.append(facts, history);
+            detail.append(grid);
+            if (view.credit) detail.append(node("p", "fth-orders-credit", view.credit));
+        }
+
+        // Open an Order (or the list, with null). A deep link to an Order the
+        // filter or search hides clears them first.
+        function open(orderId, byPerson = false) {
+            selected = orderId === null || orderId === undefined ? null : Number(orderId);
+            const view = views.find((item) => item.id === selected);
+            if (view && !arrange([view], {stage, query}).length) { stage = "all"; query = ""; input.value = ""; drawFilter(); }
+            drawRows(); drawDetail();
+            if (!wide() && typeof window.scrollTo === "function") window.scrollTo(0, 0);
+            if (byPerson && view && !wide() && heading) heading.focus();
+        }
+
+        return {
+            render(items) {
+                const now = Date.now();
+                orders = new Map(items.map((order) => [order.order_id, order]));
+                views = items.map((order) => window.ordersV3.view(order, role, now));
+                if (selected !== null && !orders.has(selected)) selected = null;
+                drawFilter(); drawRows(); drawDetail();
+            },
+            select(orderId) { open(orderId); },
+            get selected() { return selected; },
+        };
+    }
+
+    window.fthOrdersList = {STAGES, menu, arrange, placeholder, create};
+})();
