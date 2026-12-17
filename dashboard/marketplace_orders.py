@@ -29,6 +29,7 @@ from businesses.order_flow import (
     OrderFlowError,
     crop_label,
     full_total,
+    in_awaiting_status,
     payment_total,
     produce_total,
 )
@@ -67,9 +68,10 @@ def buyer_strike_rows():
 
 
 def open_problems():
-    """Orders whose Buyer reported a problem that Staff haven't settled yet."""
+    """Orders whose Buyer reported a Problem that Staff haven't settled yet,
+    in the status in which they are asked to pay; soft-deleted ones not."""
     return OrderTerms.objects.filter(
-        status__in=(OrderTerms.Status.ARRIVED, OrderTerms.Status.PICKED_UP),
+        in_awaiting_status(),
         problem_reported_at__isnull=False,
         problem_settled_at__isnull=True,
     )

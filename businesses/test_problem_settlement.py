@@ -28,7 +28,7 @@ from movers.test_trips_v3 import TripsV3TestBase
 from payments.gateway import Charge, PayoutResult
 from payments.models import Payment, Payout
 from payments.xendit import XenditGateway
-from shared.models import AuditLog, Notification, PayoutAccount
+from shared.models import AuditLog, Notification, Order, PayoutAccount
 
 RUN_DATABASE_TESTS = os.environ.get("FTH_DATABASE_TESTS") == "1"
 SANDBOX = {
@@ -210,6 +210,17 @@ class ProblemSettlementTests(TripsV3TestBase):
         self.assertIsNotNone(self.detail(order_id)["problem_settled_at"])
 
     # Staff's side.
+
+    def test_a_deleted_order_leaves_the_staff_problem_list(self):
+        order_id = self.arrived_order()
+        self.report(order_id)
+        page = self.staff_page()
+        self.assertContains(page.get(PAGE), f"{PAGE}{order_id}/")
+
+        Order.objects.filter(pk=order_id).update(deleted_at=timezone.now())
+
+        self.assertNotContains(page.get(PAGE), f"{PAGE}{order_id}/")
+        self.assertNotContains(page.get(f"{PAGE}all/?problem=1"), f"#{order_id}<")
 
     def staff_page(self):
         staff = get_user_model().objects.create_superuser(

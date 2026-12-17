@@ -10,8 +10,8 @@ Payouts, and whoever already carried the Order earns nothing for it.
 
 - Staff decide whether the cancellation gives the Buyer a Strike.
 - Cancelling is refused while the Buyer's Payment is in progress at the
-  gateway; it waits until the Payment clears (which completes the Order) or
-  fails.
+  gateway (started in the last hour, ``payment_window.payment_in_progress``);
+  it waits until the Payment clears (which completes the Order) or fails.
 - Stock held for the Order is returned when it is cancelled before pickup. A
   Mover's Delivery is released, and any Trip it was on moves on without it.
 - The Buyer, the Farmer and any Mover are told.
@@ -35,6 +35,7 @@ from .order_flow import (
     record,
     release_stock,
 )
+from .payment_window import payment_in_progress
 from .strikes import strike_buyer
 
 Status = OrderTerms.Status
@@ -54,11 +55,11 @@ class Requester:
 
 
 def check_no_payment_in_progress(order_id):
-    """Refuse while the Buyer's Payment is at the gateway: it may still clear,
-    which completes the Order, and cancelling must move no money."""
-    if Payment.objects.filter(
-        order_id=order_id, status=Payment.Status.PENDING
-    ).exists():
+    """Refuse while the Buyer's Payment is in progress (``payment_in_progress``,
+    the rule closing as Unpaid and reporting a Problem use too): it may still
+    clear, which completes the Order, and cancelling must move no money. A
+    checkout abandoned for over an hour doesn't stop Staff."""
+    if payment_in_progress(order_id):
         raise OrderFlowError(
             "The Buyer's Payment is in progress at the gateway. Cancel once it "
             "has failed; if it clears, the Order is Completed."

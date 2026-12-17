@@ -718,14 +718,23 @@ def awaiting_status(terms):
     return Status.ARRIVED
 
 
+def in_awaiting_status():
+    """``awaiting_status`` as a query: Picked Up Buyer Pickups and Arrived
+    delivered Orders, leaving out soft-deleted Orders."""
+    pickup = OrderTerms.Fulfilment.BUYER_PICKUP
+    return Q(
+        Q(fulfilment=pickup, status=Status.PICKED_UP)
+        | (~Q(fulfilment=pickup) & Q(status=Status.ARRIVED)),
+        order__deleted_at__isnull=True,
+    )
+
+
 def awaiting_payment():
     """Orders whose Payment is requested and not yet made, with no problem
     waiting for Staff (a reported problem pauses the window until Staff
-    settle it, ticket 44). Overdue ones included."""
-    pickup = OrderTerms.Fulfilment.BUYER_PICKUP
+    settle it, ticket 44). Overdue ones included; soft-deleted ones not."""
     return OrderTerms.objects.filter(
-        Q(fulfilment=pickup, status=Status.PICKED_UP)
-        | (~Q(fulfilment=pickup) & Q(status=Status.ARRIVED)),
+        in_awaiting_status(),
         Q(problem_reported_at__isnull=True) | Q(problem_settled_at__isnull=False),
         payment_requested_at__isnull=False,
     )

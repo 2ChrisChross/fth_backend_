@@ -26,7 +26,7 @@ from movers.test_trips_v3 import TripsV3TestBase
 from payments.gateway import Charge, PayoutResult
 from payments.models import Payment, Payout
 from payments.xendit import XenditGateway
-from shared.models import AuditLog, Notification, PayoutAccount
+from shared.models import AuditLog, Notification, Order, PayoutAccount
 
 RUN_DATABASE_TESTS = os.environ.get("FTH_DATABASE_TESTS") == "1"
 SANDBOX = {
@@ -266,6 +266,20 @@ class PaymentWindowTests(TripsV3TestBase):
         self.assertEqual(outcome, "flagged")
         self.assertEqual(self.status(order_id), "unpaid")
         self.assertFalse(Payout.objects.filter(order_id=order_id).exists())
+
+    def test_a_deleted_order_is_never_chased(self):
+        order_id = self.arrived_order()
+        Order.objects.filter(pk=order_id).update(deleted_at=timezone.now())
+        self.requested_hours_ago(order_id, 21)
+        self.run_deadlines()
+        self.requested_hours_ago(order_id, 25)
+        self.run_deadlines()
+
+        self.assertFalse(self.notifications(self.buyer, "order.payment_reminder"))
+        self.assertFalse(BuyerStrike.objects.exists())
+        self.assertEqual(mail.outbox, [])
+        self.assertEqual(self.propose().status_code, 201)
+        self.assertNotContains(self.staff_page().get(PAGE), f"{PAGE}{order_id}/")
 
     def test_a_collected_buyer_pickup_has_the_same_window(self):
         order_id = self.accepted_order(delivery_choice="buyer_pickup")

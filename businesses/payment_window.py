@@ -46,14 +46,17 @@ Status = OrderTerms.Status
 Role = OrderStatusChange.Role
 # The Buyer is reminded this long before their 24 hours run out.
 REMINDER_BEFORE = timedelta(hours=4)
-# A Payment the Buyer started this recently may still clear, so Staff can't
-# close the Order as Unpaid yet; an older pending one was abandoned.
+# A Payment the Buyer started this recently may still clear; an older
+# pending one was abandoned.
 PAYMENT_IN_PROGRESS = timedelta(hours=1)
 
 
 def payment_in_progress(order_id):
     """True while a Payment the Buyer started in the last hour is pending at
-    the gateway and may still clear."""
+    the gateway and may still clear. The one rule for "Payment in progress":
+    while it holds, Staff can't cancel the Order or close it as Unpaid, and
+    the Buyer can't report a Problem. An abandoned checkout stops nobody for
+    long."""
     return Payment.objects.filter(
         order_id=order_id,
         status=Payment.Status.PENDING,
