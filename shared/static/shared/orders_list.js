@@ -11,9 +11,16 @@
 //       onError: (error) => …,               // anything an action's run throws
 //       onSelect: (orderId | null) => …,     // the person opened or left an Order
 //       empty: "No orders yet. …",
+//       // Optional (ticket 11, the Mover):
+//       groups: [{key, label}], groupOf: (view) => key,   // rows under headings
+//       extra: (order, view) => Node | null,   // drawn in the open Order, under its buttons
+//       noun: "deliveries",                   // "Search … deliveries", "3 deliveries"
 //   });
 //   list.render(orders);   // draw (again), keeping stage, search and selection
 //   list.select(orderId);  // open an Order (a deep link); null for the list
+//   list.notice(orderId, text, tone);  // a closable result next to the Order's
+//                          // buttons (tone "done" or "danger"); with null, or an
+//                          // Order no longer listed, above the rows; text "" clears
 //
 // How to use it is in docs/ARCHITECTURE.md §14 "Orders in look D".
 (() => {
@@ -41,10 +48,17 @@
         return views.filter((view) => inStage(view, stage) && (!words || view.search.includes(words)))
             .sort((a, b) => a.rank - b.rank || b.id - a.id);
     }
-    function placeholder(stage) {
+    function placeholder(stage, noun = "orders") {
         if (stage === "all") return "Search crop, Farm or #";
-        if (stage === "you") return "Search orders that need you";
-        return `Search ${labelOf(stage).toLowerCase()} orders`;
+        if (stage === "you") return `Search ${noun} that need you`;
+        return `Search ${labelOf(stage).toLowerCase()} ${noun}`;
+    }
+    // Arranged rows under group headings, in the groups' order; empty groups
+    // are left out. Without groups, one group with every row.
+    function grouped(shown, groups = null, groupOf = () => null) {
+        if (!groups || !groups.length) return [{key: "", label: "", views: shown}];
+        return groups.map(({key, label}) => ({key, label, views: shown.filter((view) => groupOf(view) === key)}))
+            .filter((group) => group.views.length);
     }
 
     // ---- Drawing ----
@@ -57,8 +71,10 @@
     const icon = (name, className = "") => window.fthLook.icon(name, {className});
     const STATE_WORDS = {done: "done", now: "now", todo: "not yet", off: "did not happen"};
 
-    function create(box, {role, actions = () => ({}), onError = () => {}, onSelect = () => {}, empty = "No orders yet."} = {}) {
+    function create(box, {role, actions = () => ({}), onError = () => {}, onSelect = () => {}, empty = "No orders yet.", groups = null, groupOf = () => null, extra = () => null, noun = "orders"} = {}) {
         let orders = new Map(), views = [], stage = "all", query = "", selected = null, heading = null;
+        const notices = new Map(); // orderId (or "list") -> {text, tone}
+        let noticeSlot = null; // where the open Order's notice goes
         const wide = () => Boolean(window.matchMedia && window.matchMedia(WIDE).matches);
         const menuId = `fth-orders-menu-${Math.random().toString(36).slice(2, 8)}`;
 
@@ -67,7 +83,7 @@
         const field = node("div", "fth-orders-search");
         const input = node("input");
         input.type = "search";
-        input.setAttribute("aria-label", "Search orders");
+        input.setAttribute("aria-label", `Search ${noun}`);
         input.setAttribute("autocomplete", "off");
         const toggle = node("button", "fth-orders-drop");
         toggle.type = "button";
@@ -83,8 +99,9 @@
         const count = node("p", "fth-sr-only");
         count.setAttribute("aria-live", "polite");
         const rows = node("ul", "fth-orders-rows");
-        rows.setAttribute("aria-label", "Orders");
-        listPane.append(field, count, rows);
+        rows.setAttribute("aria-label", noun.charAt(0).toUpperCase() + noun.slice(1));
+        const listNotice = node("div", "fth-orders-notices");
+        listPane.append(field, count, listNotice, rows);
         const detail = node("section", "fth-orders-detail");
         detail.setAttribute("aria-label", "Order");
         root.append(listPane, detail);
@@ -118,7 +135,7 @@
         }
         function drawFilter() {
             const filtered = stage !== "all";
-            input.placeholder = placeholder(stage);
+            input.placeholder = placeholder(stage, noun);
             toggle.classList.toggle("is-filtered", filtered);
             toggle.setAttribute("aria-label", `Filter by stage: ${labelOf(stage)}`);
             toggle.title = filtered ? `Showing: ${labelOf(stage)}` : "Filter by stage";
@@ -145,12 +162,33 @@
             view.tracker.forEach((step) => { const dot = node("span", `is-${step.state}`); dot.append(icon(step.icon)); track.append(dot); });
             return track;
         }
-        const sub = (view) => [`#${view.id}`, view.farm].filter(Boolean).join(" · ");
+        const sub = (view) => [`#${view.id}`, view.farm, view.route].filter(Boolean).join(" · ");
+        // A result or error next to what the person did, with a close button.
+        function noticeBox(key) {
+            const item = notices.get(key);
+            if (!item) return null;
+            const box = node("div", `fth-orders-notice tone-${item.tone}`);
+            box.setAttribute("role", item.tone === "danger" ? "alert" : "status");
+            const close = node("button", "fth-orders-notice-close");
+            close.type = "button";
+            close.setAttribute("aria-label", "Close");
+            close.append(icon("x"));
+            close.addEventListener("click", () => { notices.delete(key); box.remove(); });
+            box.append(icon(item.tone === "danger" ? "circle-alert" : "circle-check"), node("p", "", item.text), close);
+            return box;
+        }
+        function drawListNotice() {
+            const box = noticeBox("list");
+            listNotice.replaceChildren(...(box ? [box] : []));
+        }
         function drawRows() {
-            const shown = arrange(views, {stage, query});
+            const sections = grouped(arrange(views, {stage, query}), groups, groupOf);
+            const shown = sections.flatMap((group) => group.views);
             if (wide() && (selected === null || !orders.has(selected)) && shown.length) selected = shown[0].id;
-            count.textContent = `${shown.length} order${shown.length === 1 ? "" : "s"}`;
+            const one = noun.replace(/ies$/, "y").replace(/s$/, "");
+            count.textContent = `${shown.length} ${shown.length === 1 ? one : noun}`;
             rows.replaceChildren();
+            drawListNotice();
             if (!views.length) {
                 const none = node("li", "fth-empty fth-orders-none");
                 none.append(icon("package"), node("h3", "", empty));
@@ -159,27 +197,31 @@
             }
             if (!shown.length) {
                 const none = node("li", "fth-orders-none");
-                const clear = node("button", "fth-btn is-quiet", "Show all orders");
+                const clear = node("button", "fth-btn is-quiet", `Show all ${noun}`);
                 clear.type = "button";
                 clear.addEventListener("click", () => { query = ""; input.value = ""; chooseStage("all"); });
-                none.append(node("p", "", stage === "all" ? "No orders match your search." : `No ${labelOf(stage).toLowerCase()} orders match.`), clear);
+                none.append(node("p", "", stage === "all" ? `No ${noun} match your search.` : `No ${labelOf(stage).toLowerCase()} ${noun} match.`), clear);
                 rows.append(none);
                 return;
             }
-            shown.forEach((view) => {
-                const li = node("li");
-                const row = node("button", `fth-orders-row tone-${view.tone}`);
-                row.type = "button";
-                if (view.id === selected) row.setAttribute("aria-current", "true");
-                const main = node("span", "fth-orders-row-main");
-                main.append(node("span", "fth-orders-crop", view.title), node("span", "fth-orders-sub", sub(view)));
-                const side = node("span", "fth-orders-row-side");
-                side.append(node("span", `fth-badge tone-${view.tone}`, view.headline), node("span", "fth-orders-amount", view.total));
-                row.append(main, side, mini(view));
-                row.addEventListener("click", () => { open(view.id, true); onSelect(view.id); });
-                li.append(row);
-                rows.append(li);
+            sections.forEach((group) => {
+                if (group.label) rows.append(node("li", "fth-orders-group", group.label));
+                group.views.forEach(drawRow);
             });
+        }
+        function drawRow(view) {
+            const li = node("li");
+            const row = node("button", `fth-orders-row tone-${view.tone}`);
+            row.type = "button";
+            if (view.id === selected) row.setAttribute("aria-current", "true");
+            const main = node("span", "fth-orders-row-main");
+            main.append(node("span", "fth-orders-crop", view.title), node("span", "fth-orders-sub", sub(view)));
+            const side = node("span", "fth-orders-row-side");
+            side.append(node("span", `fth-badge tone-${view.tone}`, view.headline), node("span", "fth-orders-amount", view.total));
+            row.append(main, side, mini(view));
+            row.addEventListener("click", () => { open(view.id, true); onSelect(view.id); });
+            li.append(row);
+            rows.append(li);
         }
 
         function actionButton(action, handler) {
@@ -196,13 +238,14 @@
             const view = views.find((item) => item.id === selected);
             root.classList.toggle("has-selection", Boolean(view));
             detail.replaceChildren();
+            noticeSlot = null;
             if (!view) {
                 if (views.length) { const none = node("div", "fth-empty"); none.append(icon("clipboard-list"), node("p", "", "Choose an Order to see it here.")); detail.append(none); }
                 return;
             }
             const back = node("button", "fth-btn is-quiet fth-orders-back");
             back.type = "button";
-            back.append(icon("arrow-left"), node("span", "", "All orders"));
+            back.append(icon("arrow-left"), node("span", "", `All ${noun}`));
             back.addEventListener("click", () => { open(null, true); onSelect(null); });
             const hero = node("div", `fth-orders-hero tone-${view.tone}`);
             const badge = node("span", "fth-orders-hero-icon");
@@ -232,6 +275,12 @@
             const handlers = actions(orders.get(view.id)) || {};
             const buttons = view.actions.filter((action) => handlers[action.key]).map((action) => actionButton(action, handlers[action.key]));
             if (buttons.length) { const row = node("div", "fth-actions fth-orders-actions"); row.append(...buttons); detail.append(row); }
+            noticeSlot = node("div", "fth-orders-notice-slot");
+            const notice = noticeBox(view.id);
+            if (notice) noticeSlot.append(notice);
+            detail.append(noticeSlot);
+            const more = extra(orders.get(view.id), view);
+            if (more) detail.append(more);
 
             const grid = node("div", "fth-orders-grid");
             const facts = node("section");
@@ -268,12 +317,21 @@
                 orders = new Map(items.map((order) => [order.order_id, order]));
                 views = items.map((order) => window.ordersV3.view(order, role, now));
                 if (selected !== null && !orders.has(selected)) selected = null;
+                [...notices.keys()].forEach((key) => { if (key !== "list" && !orders.has(key)) notices.delete(key); });
                 drawFilter(); drawRows(); drawDetail();
             },
             select(orderId) { open(orderId); },
+            notice(orderId, text, tone = "done") {
+                const key = orderId !== null && orderId !== undefined && orders.has(Number(orderId)) ? Number(orderId) : "list";
+                if (text) notices.set(key, {text, tone}); else notices.delete(key);
+                // Only the notice is drawn again, so a button that is still
+                // working stays disabled.
+                drawListNotice();
+                if (key !== "list" && key === selected && noticeSlot) { const box = noticeBox(key); noticeSlot.replaceChildren(...(box ? [box] : [])); }
+            },
             get selected() { return selected; },
         };
     }
 
-    window.fthOrdersList = {STAGES, menu, arrange, placeholder, create};
+    window.fthOrdersList = {STAGES, menu, arrange, placeholder, grouped, create};
 })();

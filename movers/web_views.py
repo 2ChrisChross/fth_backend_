@@ -7,6 +7,8 @@ from django.shortcuts import render
 from shared.account_pages import NATIONAL_ID, Document, account_page_context
 from shared.enums import enum_rows
 
+from .frame import MOVER_FRAME
+
 # The documents a Mover Manager sends (movers/registration_v2.py
 # DOCUMENT_TYPES), as the registration page and the "send your documents
 # again" form explain them.
@@ -52,7 +54,7 @@ DOCUMENTS = (
 )
 
 
-def page(template):
+def page(template, **extra):
     def view(request):
         body_types = enum_rows("body_type")
         return render(
@@ -62,6 +64,7 @@ def page(template):
                 "body_types": body_types,
                 "body_type_labels": {str(order): value for order, value in body_types},
                 "documents": DOCUMENTS,
+                **extra,
                 **account_page_context(),
             },
         )
@@ -71,4 +74,4 @@ def page(template):
 
 register_page = page("movers/register.html")
 login_page = page("movers/login.html")
-dashboard_page = page("movers/dashboard.html")
+dashboard_page = page("movers/dashboard.html", frame=MOVER_FRAME)

@@ -176,3 +176,33 @@ test("the Mover is asked to put a Delivery on a Trip, then to collect and delive
     assert.equal(carrying.actions[0].key, "arrived");
     assert.equal(view({...delivery, status: "picked_up"}, "buyer").headline, "On the way");
 });
+
+// The Mover portal (UI refresh ticket 11): an Open Delivery as
+// open-deliveries/ sends it, which the page marks open: true.
+const OPEN = {
+    order_id: 21, open: true, crop_name: "Rice", weight_kg: "50.00", pickup_date: "2026-12-17", delivery_fee: "180.76", distance_km: "21.96",
+    route_attribution: "(© OpenStreetMap contributors)", buyer_record: {completed_orders: 2, strikes: 0},
+    pickup_area: {barangay: "San Juan", municipality_city: "Arayat", province: "Pampanga"},
+    dropoff_area: {barangay: "", municipality_city: "Malolos", province: "Bulacan"},
+};
+const moverView = (fields) => plain(orders.view(fields, "mover", NOW));
+
+test("an Open Delivery is the Mover's to choose, with its Delivery Fee and where it goes", () => {
+    const open = moverView(OPEN);
+    assert.equal(open.bucket, "you");
+    assert.equal(open.headline, "Pickup tomorrow");
+    assert.deepEqual(open.actions.map((action) => `${action.key}:${action.kind}`), ["choose:primary"]);
+    assert.equal(open.total, "₱180.76");
+    assert.equal(open.route, "Arayat, Pampanga → Malolos, Bulacan");
+    assert.equal(open.next, "Choose it to carry it: the first Mover to choose it gets it. You then collect it at the Farm tomorrow.");
+    assert.ok(open.search.includes("arayat"));
+    assert.deepEqual(open.details.map(([label]) => label), ["Quantity", "Delivery Fee", "Pickup Date", "Buyer's record"]);
+});
+
+test("a Mover's own Delivery shows its Delivery Fee as the amount and says what follows arrival", () => {
+    const mine = moverView({...OPEN, open: undefined, status: "arrived", trip_id: 4, buyer_id: 7, farmer_id: 9});
+    assert.equal(mine.total, "₱180.76");
+    assert.equal(mine.headline, "Arrived");
+    assert.equal(mine.next, "Delivered. Your Delivery Fee is paid out once the Buyer pays.");
+    assert.equal(moverView({...OPEN, open: undefined, status: "accepted", pickup_area: null, dropoff_area: null}).route, "");
+});
