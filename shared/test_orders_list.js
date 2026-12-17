@@ -56,3 +56,17 @@ test("search finds Orders by crop, Farm or Order number", () => {
     assert.deepEqual(find("4"), [4]);
     assert.deepEqual(find(" tomato "), [6, 3, 5, 1, 4]);
 });
+
+test("rows can be grouped, in the groups' order, leaving out empty groups (the Mover's To do, On the road, Done)", () => {
+    const deliveries = [
+        order(7, {status: "arrived", delivery_fee: "90"}),
+        order(8, {status: "accepted", trip_id: 2}),
+        order(9, {status: "accepted"}),
+        order(10, {status: "arrived"}),
+    ].map((item) => orders.view(item, "mover", NOW));
+    const groups = [{key: "todo", label: "To do"}, {key: "road", label: "On the road"}, {key: "done", label: "Done"}];
+    const groupOf = (view) => ({accepted: "todo", picked_up: "road"}[view.stage] || "done");
+    const shown = plain(list.grouped(list.arrange(deliveries), groups, groupOf)).map((group) => `${group.label}: ${group.views.map((view) => view.id).join(" ")}`);
+    assert.deepEqual(shown, ["To do: 9 8", "Done: 10 7"]);
+    assert.deepEqual(plain(list.grouped(list.arrange(deliveries))).map((group) => group.views.length), [4]);
+});

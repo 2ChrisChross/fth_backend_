@@ -6,15 +6,15 @@
 
 **Blocked by:** 06 (Orders in look D), 07 (Shared Messages, Notifications and Payout number)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] On a phone the bottom bar has at most five items with unclipped labels
-- [ ] Home lists today's pickups and deliveries
-- [ ] My deliveries are grouped To do / On the road / Done, with the next step stated
-- [ ] Addresses link to Maps; phone numbers are tel: links
-- [ ] The legacy Deliveries tab is hidden for a Mover with no old deliveries and shown for one with
-- [ ] Choose this delivery and Give back confirm in proper dialogs that state any Strike
-- [ ] Results and errors appear next to the action, not only in a top banner
-- [ ] Meets the spec's quality bar: typed text ≥16px, tap targets ≥44px, WCAG AA contrast, destructive actions red and confirmed in a proper dialog (never `window.confirm()`)
-- [ ] Before/after screenshots of every touched page at 390px and 1366px, and the 21-flow browser check passes
-- [ ] Django suite, Node tests and lint green; docs/ARCHITECTURE.md and docs/CHANGELOG.md updated
+- [x] On a phone the bottom bar has at most five items with unclipped labels
+- [x] Home lists today's pickups and deliveries
+- [x] My deliveries are grouped To do / On the road / Done, with the next step stated
+- [x] Addresses link to Maps; phone numbers are tel: links
+- [x] The legacy Deliveries tab is hidden for a Mover with no old deliveries and shown for one with
+- [x] Choose this delivery and Give back confirm in proper dialogs that state any Strike
+- [x] Results and errors appear next to the action, not only in a top banner
+- [x] Meets the spec's quality bar: typed text ≥16px, tap targets ≥44px, WCAG AA contrast, destructive actions red and confirmed in a proper dialog (never `window.confirm()`)
+- [x] Before/after screenshots of every touched page at 390px and 1366px, and the 21-flow browser check passes
+- [x] Django suite, Node tests and lint green; docs/ARCHITECTURE.md and docs/CHANGELOG.md updated

@@ -101,9 +101,11 @@ def run(options, out=None):
         # 1. Mover: Add to trip -> Create trip -> Picked up -> Arrived (photo)
         oid = make("chosen")
         mover = portal(browser, "mover", "demo_mover")
-        show(mover, "chosen")
-        card(mover, oid).get_by_label("Add to trip").check()
-        mover.get_by_role("button", name="Create trip").first.click()
+        show(mover, "orders")
+        # Mine in look D (UI refresh ticket 11): Add to trip opens the Trip
+        # dialog with this Delivery ticked.
+        card(mover, oid).get_by_role("button", name="Add to trip").click()
+        mover.locator("dialog[open]").get_by_role("button", name="Create trip").click()
         mover.wait_for_timeout(2000)
         check(
             "Mover: Create trip puts the Delivery on a Trip",
@@ -111,6 +113,7 @@ def run(options, out=None):
             page=mover,
         )
         card(mover, oid).get_by_role("button", name=re.compile("Picked up")).click()
+        confirm_dialog(mover)
         mover.wait_for_timeout(2000)
         status = api.order(oid)["status"]
         check("Mover: Picked up", status == "picked_up", status, mover)
