@@ -27,6 +27,37 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-17 — Structural cleanups the code review deferred (tickets 49-51)
+**What:** refactors, no behaviour change.
+- **Fulfilment rules in one place** (ticket 49): `OrderTerms.Fulfilment`
+  gains `delivered` and `paid_at`, and `OrderTerms.fulfilment_rules` gives
+  them for a stored Order. Every "is this a Buyer Pickup?" check in
+  `order_flow`, the quote, the Farmer's Picked Up and the dashboard's settle
+  form asks them instead.
+- **`caused_by` is a choice** (ticket 50): `order_audit.CausedBy`
+  (TextChoices: `staff`, `buyer`, `system`) replaces `BY_STAFF`, `BY_BUYER`
+  and `BY_SYSTEM`. Stored values are unchanged; `audit_order_ended` refuses
+  an unknown cause.
+- **No import cycle around `order_flow`** (ticket 51): the shared pieces
+  (`OrderFlowError`, `money`, totals, `crop_label`, `notify_order`,
+  `locked_terms`, `record`) move to `businesses/order_core.py`;
+  `active_delivery` and `release_delivery` move to `movers/deliveries.py`.
+  `order_flow` imports `completion` and `movers.deliveries` at the top, and
+  `orders_v3` and `payments.service` lose their function-level imports of
+  `payments.service` and `payouts`. Callers import the shared pieces from
+  `order_core`.
+**Why:** docs/ARCHITECTURE.md §20 gap 15 (code review of 2026-12-17).
+**Migrations:** none
+**API impact:** none
+**Config/ops:** none
+**Files:** `businesses/models.py`, `order_core.py` (new), `order_flow.py`,
+`order_audit.py`, `completion.py`, `cancellation.py`, `lapses.py`,
+`payment_window.py`, `problems.py`, `orders_v3.py`; `movers/deliveries.py`
+(new), `releases.py`, `open_deliveries.py`, `trips_v3.py`;
+`farmers/orders_v3.py`; `payments/payouts.py`, `service.py`, `views.py`,
+`my_payouts.py`; `dashboard/marketplace_orders.py`,
+`marketplace_order_views.py`, `rate_card.py`, `settle_problem_form.html`.
+
 ### 2026-12-17 — Agent worktrees stay out of lint and git
 **What:** ruff skips `.claude/` (`extend-exclude` in `pyproject.toml`), and
 `.gitignore` ignores `.claude/worktrees/`. Agent worktrees are full copies of

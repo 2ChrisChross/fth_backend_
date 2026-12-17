@@ -19,7 +19,7 @@ from payments.payouts import schedule_delivery_fee_payout
 from shared.notifications import Kind
 
 from .models import OrderStatusChange, OrderTerms
-from .order_flow import (
+from .order_core import (
     OrderFlowError,
     crop_label,
     locked_terms,

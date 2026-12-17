@@ -13,7 +13,7 @@ from django.test import SimpleTestCase, override_settings
 
 from businesses.cancellation import Requester, cancel
 from businesses.models import OrderStatusChange, OrderTerms
-from businesses.order_flow import OrderFlowError
+from businesses.order_core import OrderFlowError
 from movers.test_trips_v3 import TripsV3TestBase
 from payments.gateway import Charge, GatewayError, PaymentsUnavailable, get_gateway
 from payments.models import Payment, Payout

@@ -10,6 +10,7 @@ from django.shortcuts import get_object_or_404
 from rest_framework import serializers
 from rest_framework.response import Response
 
+from payments.service import live_payment, payment_data
 from shared.pagination import paginated_response
 from shared.registration import resolve_enum_order_id
 
@@ -17,16 +18,15 @@ from .arrival_photos import photo_url_response
 from .commerce import BuyerView, listing_data
 from .delivery_fees import ATTRIBUTION, DeliveryFeeError, quote
 from .models import OrderTerms
+from .order_core import OrderFlowError, money
 from .order_flow import (
     ANSWER_WITHIN,
     DELIVERY,
     DELIVERY_CHOICES,
     TERMS_RELATED,
     UNCHOSEN_CHOICES,
-    OrderFlowError,
     fulfilment_for,
     is_preorder_listing,
-    money,
     orderable_listings,
     preorder_room,
     propose,
@@ -71,8 +71,6 @@ def buyer_order_data(terms):
     """terms_data plus the Buyer's current Payment (ticket 17), whether the
     unchosen-Delivery choice is open, and until when withdrawing an Accepted
     Order is free of a Strike (ticket 42)."""
-    from payments.service import live_payment, payment_data
-
     data = terms_data(terms)
     data["withdraw_free_until"] = (
         strike_free_until(terms) if terms.status == OrderTerms.Status.ACCEPTED else None
@@ -140,7 +138,7 @@ class ListingQuoteV3View(BuyerView):
                 listing,
                 request.user,
                 data["quantity_kg"],
-                delivered=fulfilment != OrderTerms.Fulfilment.BUYER_PICKUP,
+                delivered=fulfilment.delivered,
             )
         except DeliveryFeeError as error:
             return Response({"detail": error.message}, status=error.status_code)

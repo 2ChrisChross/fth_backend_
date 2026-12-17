@@ -14,9 +14,9 @@ from businesses.arrival_photos import (
 from businesses.buyer_record import buyer_record_data, with_buyer_record
 from businesses.completion import collect_buyer_pickup
 from businesses.models import OrderStatusChange, OrderTerms
+from businesses.order_core import OrderFlowError
 from businesses.order_flow import (
     TERMS_RELATED,
-    OrderFlowError,
     accept,
     decline,
     mark_arrived,
@@ -123,7 +123,7 @@ class FarmerOrderV3PickedUpView(FarmerView):
             fulfilment__in=(FARMER_DELIVERS, BUYER_PICKUP),
         )
         try:
-            if terms.fulfilment == BUYER_PICKUP:
+            if not terms.fulfilment_rules.delivered:  # the Buyer collected it
                 collect_buyer_pickup(request.user, order_id)
                 return Response(
                     farmer_order_data(farmer_terms(request.user).get(order_id=order_id))

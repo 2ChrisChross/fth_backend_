@@ -256,7 +256,7 @@ Module conventions inside apps:
 | `urls.py` | In farmers, businesses and movers, an empty placeholder (`app_name` only) that nothing includes. In dashboard, the real staff routes. |
 | `*_v2.py` | Newer mobile/web flows with R2 uploads. V1 stays for the existing mobile app. |
 | `workflows.py`, `code_workflows.py` | State transitions with audit logging |
-| `order_flow.py` | Every v3 Order Status change (§10); `completion.py` and `cancellation.py` build on it |
+| `order_flow.py` | Every v3 Order Status change (§10); `cancellation.py`, `problems.py`, `lapses.py` and `payment_window.py` build on it. It builds on `order_core.py` (the shared error, totals, `locked_terms`, `record`, `notify_order`) and `completion.py`; imports point one way, all at module top (ticket 51) |
 | `marketplace.py`, `commerce.py`, `operations.py`, `orders_v3.py`, `open_deliveries.py`, `trips_v3.py` | Domain views for Farmers, Buyers, Movers and v3 Orders |
 
 ## 5. Routing map
@@ -565,6 +565,7 @@ Every query is scoped to the caller's farms.
 
 Code: [businesses/commerce.py](../businesses/commerce.py) (v1/v2) and
 [businesses/order_flow.py](../businesses/order_flow.py),
+[businesses/order_core.py](../businesses/order_core.py),
 [businesses/orders_v3.py](../businesses/orders_v3.py),
 [businesses/delivery_fees.py](../businesses/delivery_fees.py),
 [businesses/completion.py](../businesses/completion.py),
@@ -683,7 +684,7 @@ constraint on these values.
 **One module changes status.** Every transition goes through
 [businesses/order_flow.py](../businesses/order_flow.py): `propose`, `accept`,
 `decline`, `withdraw`, `mark_paid`, `mark_picked_up`,
-`mark_arrived` and `record()`, which
+`mark_arrived`, and `record()` (in `order_core.py`), which
 [businesses/completion.py](../businesses/completion.py) and
 [businesses/cancellation.py](../businesses/cancellation.py) use for Completed
 and Cancelled, [businesses/lapses.py](../businesses/lapses.py) for Lapsed,
@@ -697,6 +698,25 @@ views (`businesses/orders_v3.py`, `farmers/orders_v3.py`,
 validate input and turn `OrderFlowError` into a response (409 by default; 400
 for bad input; 404 for not found; `{"field": [msg]}` when the error names a
 field).
+
+**Imports point one way** (ticket 51): `order_core.py` (`OrderFlowError`,
+`money`, `produce_total`, `full_total`, `payment_total`, `crop_label`,
+`notify_order`, `locked_terms`, `record`) imports no flow module;
+`movers/deliveries.py` (`active_delivery`, `release_delivery`),
+`payments/payouts.py` and `completion.py` build on it; `order_flow.py` on
+those; `cancellation.py`, `problems.py`, `payment_window.py`, `lapses.py`
+and `movers/releases.py` on `order_flow.py`. Every import is at the top of
+its module; `businesses/test_import_order.py` imports each one first in a
+fresh interpreter and fails on a cycle or an import inside a function.
+
+**Fulfilment rules live on the choice** (ticket 49):
+`OrderTerms.Fulfilment.delivered` (the Farmer or a Mover carries it, so it
+has a Delivery Fee; a Buyer Pickup is collected) and `.paid_at` (the Order
+Status in which the Buyer is asked to pay: Arrived, or Picked Up for a
+Buyer Pickup). `terms.fulfilment_rules` gives them for a stored Order.
+`propose`, `accept`, `check_payable`, `awaiting_status`,
+`in_awaiting_status`, `full_total`, the quote, the Farmer's Picked Up and
+the dashboard's settle form ask these rather than compare with Buyer Pickup.
 
 - **Propose:** answers a known idempotency key first, then checks stock (or
   Preorder room), quotes the Delivery Fee, writes the rows and notifies the
@@ -1140,8 +1160,8 @@ migrations keep the words `claim` and `unclaimed`.
   `uq_one_active_delivery_per_order` (one row with `released_at IS NULL` per
   Order) makes sure only one Mover wins; the loser gets 409. Buyer and Farmer
   get `delivery.chosen`. `Delivery.objects.active()` is the not-released
-  filter everywhere; `releases.active_delivery(order_id)` locks the Order's
-  active Delivery.
+  filter everywhere; `movers.deliveries.active_delivery(order_id)` locks
+  the Order's active Delivery and `release_delivery(terms)` frees it.
 - **v3 Trips** (`POST v3/trips/`, `TripsV3View`): the Mover's own chosen,
   unreleased, Accepted Deliveries that are on no Trip yet, from any Farms to any
   Buyers, on one Carrier, within the Vehicle's **weight cap only** (Orders
@@ -1331,7 +1351,7 @@ a Notifications view, an unread badge that refreshes every minute, and
 click-through to the related view (`data-routes`; a full kind such as
 `delivery.assigned` wins over its prefix `delivery`). The v3 `order.*`,
 `delivery.chosen/released/unchosen` kinds carry
-`{"order_id": n, "version": 3}` in `data` (`order_flow.notify_order`). Order and Delivery notifications open
+`{"order_id": n, "version": 3}` in `data` (`order_core.notify_order`). Order and Delivery notifications open
 Orders (Buyer and Farmer) or My deliveries (Mover; v1 `delivery.assigned` and
 `order.placed` open Deliveries). `payout_number.*` notifications open Profile;
 `payout.*` open Home (Farmer) or Profile (Mover).
@@ -1522,7 +1542,8 @@ checks every action again.
   [businesses/order_audit.py](../businesses/order_audit.py)
   `audit_order_ended`): target `ORDER_TERMS` and the Order's id, `user` the
   Buyer, old and new status, and `caused_by` naming who or what caused it
-  (`staff`, with `staff_user` set; `buyer`; or `system`):
+  (a `CausedBy` choice, ticket 50, stored as `staff`, with `staff_user`
+  set; `buyer`; or `system`; anything else is refused):
   `ORDER_CANCELLED_BY_STAFF`, `ORDER_CLOSED_UNPAID_BY_STAFF` (Staff),
   `ORDER_WITHDRAWN_BY_BUYER` (with `strike`), `ORDER_CANCELLED_BY_BUYER`
   (an unchosen Delivery), `ORDER_CANCELLED_UNANSWERED` (`system`: an
@@ -1781,6 +1802,8 @@ with `THROTTLE_*` environment variables. A limited request gets 429.
   `businesses/test_completion.py`, `businesses/test_cancellation.py`,
   `movers/test_drivers.py`, `movers/test_open_deliveries.py`,
   `movers/test_releases.py`, `shared/test_payout_numbers.py`.
+  `businesses/test_import_order.py` (no database) imports each Order flow
+  module first in a fresh interpreter to catch an import cycle.
 
 ## 20. Known gaps and risks
 
@@ -1831,8 +1854,10 @@ changelog) when it is fixed.
 14. **Day boundaries are UTC.** `TIME_ZONE` is UTC, so the Pickup Date checks,
     the late-release and late-withdrawal Strike cut-offs, the Pickup Date offer and the uncollected Buyer Pickup lapse start each day
     at 08:00 Philippine time.
-15. **Deferred code structure** (code review of 2026-12-17): the import cycle
-    around `businesses/order_flow.py` (modules it calls import it back, so
-    some imports sit inside functions), the Buyer Pickup checks repeated
-    across five places, and the free-text `caused_by` strings in audit
-    entries. No behaviour depends on them; tidy them in their own change.
+15. **One import left inside a function** (what remains of the code
+    review's deferred structure; tickets 49-51 did the rest):
+    `businesses/orders_v3.py` imports `movers.releases.choose_after_unchosen`
+    inside `OrderV3UnchosenChoiceView.post`, because `movers/open_deliveries.py`
+    imports `flow_error_response` from `orders_v3`. Moving
+    `flow_error_response` to a view-helper module below both would let it
+    move to the top. No behaviour depends on it.

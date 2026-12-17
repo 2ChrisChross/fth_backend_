@@ -27,14 +27,14 @@ from django.views.decorators.cache import never_cache
 from businesses.cancellation import Requester, cancel
 from businesses.completion import who_carried
 from businesses.models import BulkBuyer, BuyerStrike, OrderTerms
-from businesses.order_flow import (
+from businesses.order_core import (
     OrderFlowError,
     crop_label,
     full_total,
-    in_awaiting_status,
     payment_total,
     produce_total,
 )
+from businesses.order_flow import in_awaiting_status
 from businesses.payment_window import close_unpaid, lift_unpaid_block, overdue_orders
 from businesses.problems import settle_problem
 from farmers import r2

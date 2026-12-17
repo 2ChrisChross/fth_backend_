@@ -139,6 +139,21 @@ class OrderTerms(models.Model):
         FARMER_DELIVERS = "farmer_delivers", "The Farmer delivers"
         MOVER = "mover", "A Mover delivers"
 
+        # Each Fulfilment's rules (ticket 49): ask these, don't compare with
+        # Buyer Pickup.
+        @property
+        def delivered(self):
+            """Carried to the Buyer, by the Farmer or a Mover, so it has a
+            Delivery Fee. A Buyer Pickup is collected at the Farm: no fee."""
+            return self is not type(self).BUYER_PICKUP
+
+        @property
+        def paid_at(self):
+            """The Order Status in which the Buyer is asked to pay (ADR 0005):
+            Arrived when delivered, Picked Up (collected) for a Buyer Pickup."""
+            status = OrderTerms.Status
+            return status.ARRIVED if self.delivered else status.PICKED_UP
+
     # Who carries the Order, fixed when it is proposed (ticket 12).
     fulfilment = models.CharField(
         max_length=16, choices=Fulfilment.choices, default=Fulfilment.MOVER
@@ -266,6 +281,12 @@ class OrderTerms(models.Model):
             models.Index(fields=["farmer", "status"], name="order_terms_farmer_idx"),
             models.Index(fields=["status", "accepted_at"], name="order_terms_due_idx"),
         ]
+
+    @property
+    def fulfilment_rules(self):
+        """The Order's Fulfilment as a choice, to ask its rules (``delivered``,
+        ``paid_at``); a loaded ``fulfilment`` is a plain string."""
+        return self.Fulfilment(self.fulfilment)
 
 
 class OrderStatusChange(models.Model):

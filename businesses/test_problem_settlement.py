@@ -251,6 +251,8 @@ class ProblemSettlementTests(TripsV3TestBase):
         overview = page.get(PAGE)
         self.assertContains(overview, "Two crates crushed")
         self.assertContains(overview, "Damaged")
+        # A delivered Order's full amount includes its Delivery Fee (ticket 49).
+        self.assertContains(page.get(f"{PAGE}{order_id}/"), ", Delivery Fee ₱")
 
         # The Buyer owes ₱479 of ₱579: the Farmer's Payout bears ₱60 and the
         # Delivery Fee Payout the other ₱40.
@@ -383,6 +385,8 @@ class ProblemSettlementTests(TripsV3TestBase):
         self.farmer_api.post(f"/api/farmers/v3/orders/{order_id}/picked-up/")
         self.report(order_id, kind="short", note="Only 7 kg")
         page = self.staff_page()
+        form = page.get(f"{PAGE}{order_id}/")
+        self.assertContains(form, "Full amount ₱350.00: produce ₱350.00.")
         self.assertContains(
             self.settle(page, order_id, "245.00", "0"), "must bear exactly that"
         )

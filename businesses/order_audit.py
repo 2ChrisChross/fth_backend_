@@ -10,9 +10,18 @@ Call it inside the transaction holding the Order's lock, after the Order
 Status is set, so the entry and the change commit together.
 """
 
+from django.db import models
+
 from shared.audit import log_staff_audit_change
 
-BY_STAFF, BY_BUYER, BY_SYSTEM = "staff", "buyer", "system"
+
+class CausedBy(models.TextChoices):
+    """What caused a change an audit entry records (``caused_by``, ticket 50).
+    The values are what audit rows have always stored."""
+
+    STAFF = "staff", "Staff"
+    BUYER = "buyer", "The Buyer"
+    SYSTEM = "system", "The system"
 
 
 def audit_order_ended(
@@ -26,9 +35,10 @@ def audit_order_ended(
 ):
     """Audit ``terms`` moving from ``before`` to its new Order Status.
 
-    The entry names the Buyer's Account, says what caused it (``caused_by``:
-    ``staff``, ``buyer`` or ``system``) and, for Staff, which Staff member.
-    ``details`` are added to the new values."""
+    The entry names the Buyer's Account, says what caused it (``caused_by``,
+    a ``CausedBy``; anything else raises ValueError) and, for Staff, which
+    Staff member. ``details`` are added to the new values."""
+    caused_by = CausedBy(caused_by).value
     return log_staff_audit_change(
         staff_user=staff_user,
         user=terms.order.buyer,

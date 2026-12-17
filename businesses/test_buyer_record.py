@@ -12,7 +12,7 @@ from unittest import skipUnless
 from django.utils import timezone
 
 from businesses.models import BuyerStrike, OrderTerms
-from businesses.order_flow import locked_terms
+from businesses.order_core import locked_terms
 from businesses.strikes import strike_buyer
 from movers.test_trips_v3 import TripsV3TestBase
 from shared.models import Order, PhoneNumber

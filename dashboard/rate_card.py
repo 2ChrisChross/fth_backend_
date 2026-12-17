@@ -14,7 +14,7 @@ from django.shortcuts import redirect, render
 from django.views.decorators.cache import never_cache
 
 from businesses.models import RateCardBand
-from businesses.order_flow import money
+from businesses.order_core import money
 from shared.audit import log_staff_audit_change
 
 from .permissions import dashboard_navigation, dashboard_permission_required
