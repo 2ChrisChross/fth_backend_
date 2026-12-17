@@ -12,8 +12,22 @@ from shared.models import MessageImage, MessageReport
 
 from .frame import staff_frame
 from .permissions import dashboard_permission_required
+from .services import full_name
 
 logger = logging.getLogger(__name__)
+
+
+def _name_people(report):
+    """Name the reporter and the other person in the reported conversation."""
+    conversation = report.conversation
+    reporter = getattr(report, "reporter", None)
+    report.reporter_name = full_name(reporter, "A deleted Account")
+    first = getattr(conversation, "first", None)
+    other = getattr(conversation, "second", None)
+    if first is not None and first != reporter:
+        other = first
+    report.reported = other
+    report.reported_name = full_name(other, "A deleted Account")
 
 
 @never_cache
@@ -21,14 +35,20 @@ logger = logging.getLogger(__name__)
 @dashboard_permission_required("farmers.view_dashboard_reports")
 def reports(request):
     page = Paginator(
-        MessageReport.objects.select_related("reporter").order_by("-id"), 50
+        MessageReport.objects.select_related(
+            "reporter", "conversation__first", "conversation__second"
+        ).order_by("-id"),
+        50,
     ).get_page(request.GET.get("page"))
+    for report in page:
+        _name_people(report)
     return render(
         request,
         "dashboard/message_reports.html",
         {
             "reports": page,
             "page": page,
+            "page_obj": page,
             "frame": staff_frame(request.user, "message_reports"),
             "section": "reports",
         },
@@ -40,8 +60,12 @@ def reports(request):
 @dashboard_permission_required("farmers.view_dashboard_reports")
 def detail(request, report_id):
     report = get_object_or_404(
-        MessageReport.objects.select_related("reporter", "conversation"), pk=report_id
+        MessageReport.objects.select_related(
+            "reporter", "conversation__first", "conversation__second"
+        ),
+        pk=report_id,
     )
+    _name_people(report)
     log_staff_audit_change(
         staff_user=request.user,
         user=report.reporter,
@@ -61,8 +85,11 @@ def detail(request, report_id):
         "dashboard/message_report_detail.html",
         {
             "report": report,
-            "messages": page,
+            # Not "messages": base.html prints Django's flash messages from
+            # that name (ticket 15).
+            "conversation_messages": page,
             "page": page,
+            "page_obj": page,
             "frame": staff_frame(request.user, "message_reports"),
             "section": "reports",
         },

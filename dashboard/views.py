@@ -25,16 +25,17 @@ from farmers.workflows import (
     mark_farmer_code_mailed,
     review_farmer_code_request,
 )
-from movers.models import Vehicle
+from movers.models import Mover, Vehicle
 from shared.audit import log_staff_audit_change
-from shared.models import AuditLog, ElectronicDocument
+from shared.models import AccountCodeRequest, AuditLog, ElectronicDocument
 from shared.registration import resolve_enum_order_id
 
+from .audit_entries import describe
 from .farmer_views import dashboard_user_delete
 from .filters import DashboardFilterForm
 from .forms import DashboardAuthenticationForm
 from .frame import staff_frame
-from .lists import list_toolbar
+from .lists import CONDITION_TONES, VEHICLE_CONDITIONS, list_toolbar
 from .permissions import (
     dashboard_permission_required,
     has_dashboard_permission,
@@ -44,6 +45,8 @@ from .services import (
     build_dashboard_rows,
     database_ready_for_dashboard,
     farmer_users,
+    full_name,
+    verified_filter,
 )
 from .services import dashboard_url as _dashboard_url
 from .simulator import simulator_allowed
@@ -297,7 +300,7 @@ def dashboard_reports(request):
             {
                 "section": "reports",
                 "frame": staff_frame(request.user, "reports"),
-                "summary": {},
+                "cards": [],
                 "recent_logs": [],
                 "db_error": (
                     "The database tables for this app have not been created yet. "
@@ -306,63 +309,114 @@ def dashboard_reports(request):
             },
         )
 
+    def part(label, count, url, tone):
+        return {"label": label, "count": count, "url": url, "tone": tone}
+
+    def verified_parts(queryset, prefix, list_url):
+        chips = verified_filter(prefix)
+        return [
+            part(
+                label,
+                queryset.filter(chips[key]).count(),
+                f"{list_url}?status_filter={key}",
+                tone,
+            )
+            for key, label, tone in (
+                ("verified", "Verified", "tone-done"),
+                ("pending", "Pending", "tone-wait"),
+                ("rejected", "Rejected", "tone-danger"),
+            )
+        ]
+
     farmers = farmer_users()
-    farmers_count = farmers.count()
-    movers_count = Vehicle.objects.count()
-    bulk_buyers_count = BulkBuyer.objects.count()
+    buyers = BulkBuyer.objects.all()
+    movers = Mover.objects.filter(date_time_deleted__isnull=True)
+    vehicles = Vehicle.objects.all()
+    movers_url = reverse("movers:dashboard")
+    cards = [
+        {
+            "key": "farmers",
+            "label": "Farmers",
+            "total": farmers.count(),
+            "url": reverse("farmers:dashboard"),
+            "parts": verified_parts(farmers, "", reverse("farmers:dashboard")),
+        },
+        {
+            "key": "businesses",
+            "label": "Buyers",
+            "total": buyers.count(),
+            "url": reverse("businesses:dashboard"),
+            "parts": verified_parts(buyers, "user__", reverse("businesses:dashboard")),
+        },
+        {
+            "key": "movers",
+            "label": "Movers",
+            "total": movers.count(),
+            "url": movers_url,
+            "parts": verified_parts(movers, "user__", movers_url),
+        },
+        {
+            "key": "vehicles",
+            "label": "Vehicles",
+            "total": vehicles.count(),
+            "url": movers_url,
+            "parts": [
+                part(
+                    label,
+                    vehicles.filter(
+                        Q(current_health_status=0)
+                        | Q(current_health_status__isnull=True)
+                        if number == 0
+                        else Q(current_health_status=number)
+                    ).count(),
+                    f"{movers_url}?condition={key}",
+                    CONDITION_TONES[number],
+                )
+                for key, number, label in REPORT_CONDITIONS
+            ],
+        },
+    ]
+    if has_dashboard_permission(request.user, "farmers.view_farmer_code_requests"):
+        waiting = (
+            FarmerCodeRequest.objects.filter(status="pending_review").count()
+            + AccountCodeRequest.objects.filter(status="pending_review").count()
+        )
+        cards.append(
+            {
+                "key": "code_requests",
+                "label": "Code Requests waiting",
+                "total": waiting,
+                "url": reverse("dashboard_verification_requests")
+                + "?status=pending_review",
+                "parts": [],
+            }
+        )
+    for card in cards:
+        # Only counts that say something: a part of none is left out.
+        card["parts"] = [item for item in card["parts"] if item["count"]]
 
-    verified_farmers = farmers.filter(is_verified__in=[1, True, "1"]).count()
-    # `__in=[0, None]` never matches NULL, so a blank flag is asked for apart.
-    pending_farmers = farmers.filter(
-        Q(is_verified=0) | Q(is_verified__isnull=True)
-    ).count()
-    rejected_farmers = farmers.filter(is_verified=2).count()
-
-    approved_bulk_buyers = BulkBuyer.objects.filter(
-        user__is_verified__in=[1, True, "1"]
-    ).count()
-    pending_bulk_buyers = BulkBuyer.objects.filter(
-        Q(user__is_verified=0) | Q(user__is_verified__isnull=True)
-    ).count()
-    rejected_bulk_buyers = BulkBuyer.objects.filter(user__is_verified=2).count()
-
-    healthy_movers = Vehicle.objects.filter(current_health_status=1).count()
-    pending_movers = Vehicle.objects.filter(
-        Q(current_health_status=0) | Q(current_health_status__isnull=True)
-    ).count()
-    maintenance_movers = Vehicle.objects.filter(current_health_status=2).count()
-    disabled_movers = Vehicle.objects.filter(current_health_status=3).count()
-
-    recent_logs = AuditLog.objects.select_related("user", "staff_user").order_by(
-        "-created_at"
-    )[:8]
-    summary = {
-        "farmers": farmers_count,
-        "movers": movers_count,
-        "bulk_buyers": bulk_buyers_count,
-        "verified_farmers": verified_farmers,
-        "pending_farmers": pending_farmers,
-        "rejected_farmers": rejected_farmers,
-        "approved_bulk_buyers": approved_bulk_buyers,
-        "pending_bulk_buyers": pending_bulk_buyers,
-        "rejected_bulk_buyers": rejected_bulk_buyers,
-        "healthy_movers": healthy_movers,
-        "pending_movers": pending_movers,
-        "maintenance_movers": maintenance_movers,
-        "disabled_movers": disabled_movers,
-    }
-
+    recent_logs = list(
+        AuditLog.objects.select_related("user", "staff_user").order_by(
+            "-created_at", "-log_id"
+        )[:8]
+    )
     return render(
         request,
         "dashboard/reports.html",
         {
             "section": "reports",
             "frame": staff_frame(request.user, "reports"),
-            "summary": summary,
-            "recent_logs": recent_logs,
+            "cards": cards,
+            "recent_logs": describe(recent_logs, full_name),
+            "can_view_audit_logs": has_dashboard_permission(
+                request.user, "farmers.view_dashboard_audit_logs"
+            ),
         },
     )
 
+
+# Reports lists Vehicles by condition, the healthy ones first.
+REPORT_CONDITIONS = sorted(VEHICLE_CONDITIONS, key=lambda item: item[1] != 1)
 
 # The Accounts lists and the Audit log (ticket 15): what the toolbar offers.
 VERIFIED_CHIPS = (

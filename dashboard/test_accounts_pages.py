@@ -434,3 +434,77 @@ class AuditLogTests(StaffPageTestCase):
         page = self.client.get("/dashboard/audit-logs/", {"target_type": "ORDER_TERMS"})
         self.assertEqual(len(rows(page)), 1)
         self.assertIn("Order #41", " ".join(rows(page)[0]))
+
+
+class ReportsTests(StaffPageTestCase):
+    def test_reports_count_accounts_by_verified_and_link_to_their_lists(self):
+        from businesses.models import BulkBuyer
+        from movers.models import Mover
+
+        BulkBuyer.objects.create(
+            user=account("Ben", "Santos", "Bulk_Buyer", verified=1),
+            business_name="Market",
+        )
+        Mover.objects.create(
+            user=account("Juan", "Bautista", "Mover_Manager"),
+            mover_name="Hauling",
+            contact_phone="1",
+        )
+        AccountCodeRequest.objects.create(user=account("New", "One"), kind="movers")
+        page = self.client.get("/dashboard/reports/")
+        html = page.content.decode().replace("&amp;", "&")
+        for href, words in (
+            ('href="/dashboard/businesses/"', "Buyers"),
+            ('href="/dashboard/businesses/?status_filter=verified"', "1 Verified"),
+            ('href="/dashboard/movers/"', "Movers"),
+            ('href="/dashboard/movers/?status_filter=pending"', "1 Pending"),
+            (
+                'href="/dashboard/verification-requests/?status=pending_review"',
+                "Code Requests",
+            ),
+        ):
+            self.assertIn(href, html)
+            self.assertIn(words, text(page))
+        words = text(page)
+        for avoided in ("Bulk", "registered", "Back to dashboard", "Combined"):
+            self.assertNotIn(avoided, words)
+
+
+class MessageReportTests(StaffPageTestCase):
+    def setUp(self):
+        super().setUp()
+        from shared.models import Conversation, ConversationMessage, MessageReport
+
+        self.ana = account("Ana", "Dela Cruz", "Farmer", username="demo_farmer")
+        self.ben = account("Ben", "Santos", "Bulk_Buyer", username="demo_buyer")
+        first, second = sorted((self.ana, self.ben), key=lambda user: user.pk)
+        conversation = Conversation.objects.create(first=first, second=second)
+        ConversationMessage.objects.create(
+            conversation=conversation, sender=self.ben, body="Are they ready?"
+        )
+        ConversationMessage.objects.create(
+            conversation=conversation, sender=self.ana, body="Rude words"
+        )
+        self.report = MessageReport.objects.create(
+            conversation=conversation, reporter=self.ben, reason="Rude reply"
+        )
+
+    def test_reports_are_listed_with_who_reported_and_why(self):
+        page = self.client.get("/dashboard/message-reports/")
+        listed = rows(page)
+        self.assertEqual(len(listed), 1)
+        self.assertIn("Ben Santos", " ".join(listed[0]))
+        self.assertIn("Rude reply", " ".join(listed[0]))
+        self.assertContains(
+            page, f'href="/dashboard/message-reports/{self.report.pk}/"'
+        )
+
+    def test_a_report_shows_the_conversation_and_staff_messages_once(self):
+        from dashboard.test_reports_and_messages import with_flash_message
+
+        with_flash_message(self.client, "Saved the change.")
+        page = self.client.get(f"/dashboard/message-reports/{self.report.pk}/")
+        self.assertContains(page, "Saved the change.", count=1)
+        words = text(page)
+        for value in ("Are they ready?", "Rude words", "Ana Dela Cruz", "Rude reply"):
+            self.assertIn(value, words)

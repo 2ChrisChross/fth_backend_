@@ -1,165 +1,38 @@
 {% extends "dashboard/base.html" %}
+{% load static look staff_dates %}
 {% block title %}Reports | Staff{% endblock %}
-{% block extra_head %}
-    <style>
-        .btn {
-            display: inline-block;
-            padding: 10px 15px;
-            border-radius: 8px;
-            text-decoration: none;
-            border: none;
-            cursor: pointer;
-            font-size: 14px;
-        }
-        .btn-secondary {
-            background: #e7edf8;
-            color: #1a2b4d;
-        }
-        .stats-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-            gap: 16px;
-            margin-bottom: 20px;
-        }
-        .stat-card {
-            background: #fff;
-            border-radius: 12px;
-            box-shadow: 0 1px 3px rgba(0,0,0,0.08);
-            padding: 18px;
-            display: flex;
-            flex-direction: column;
-            gap: 6px;
-        }
-        .stat-card .label {
-            color: #687385;
-            font-size: 12px;
-            text-transform: uppercase;
-            letter-spacing: 0.05em;
-        }
-        .stat-card strong {
-            font-size: 2rem;
-        }
-        .stat-card small {
-            color: #53657a;
-        }
-        .alert {
-            background: #fff5f5;
-            border: 1px solid #f3c4c4;
-            color: #7a1f1f;
-            border-radius: 10px;
-            padding: 15px 18px;
-        }
-        table {
-            width: 100%;
-            border-collapse: collapse;
-            background: white;
-            border-radius: 12px;
-            overflow: hidden;
-            box-shadow: 0 1px 3px rgba(0,0,0,0.08);
-        }
-        th, td {
-            text-align: left;
-            padding: 14px 12px;
-            border-bottom: 1px solid #edf1f7;
-            vertical-align: top;
-        }
-        th {
-            background: #eef4ff;
-            color: #183153;
-        }
-        .panel {
-            background: white;
-            border-radius: 12px;
-            box-shadow: 0 1px 3px rgba(0,0,0,0.08);
-            padding: 18px;
-        }
-        .panel-header {
-            margin-bottom: 14px;
-        }
-        .panel-header h2 {
-            margin: 0;
-            font-size: 1.2rem;
-        }
-        .table-wrap { overflow-x: auto; }
-        @media (max-width: 760px) {
-            .dashboard-shell { display: block; }
-            .sidebar { width: auto; }
-            .nav-section { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
-            .main { padding: 16px; }
-            table { min-width: 620px; }
-        }
-    </style>
-{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'dashboard/accounts.css' %}">{% endblock %}
 {% block page_title %}Reports{% endblock %}
-{% block header_actions %}
-    <a class="btn btn-secondary" href="{% url 'dashboard_message_reports' %}">Message reports</a>
-    <a class="btn btn-secondary" href="{% url 'farmers:dashboard' %}">Back to dashboard</a>
-{% endblock %}
 {% block page %}
-            {% if db_error %}
-                <div class="alert">{{ db_error }}</div>
-            {% else %}
-                <div class="stats-grid">
-                    <div class="stat-card">
-                        <span class="label">Farmers</span>
-                        <strong>{{ summary.farmers }}</strong>
-                        <small>{{ summary.verified_farmers }} registered · {{ summary.pending_farmers }} pending · {{ summary.rejected_farmers }} rejected</small>
-                    </div>
-                    <div class="stat-card">
-                        <span class="label">Mover vehicles</span>
-                        <strong>{{ summary.movers }}</strong>
-                        <small>{{ summary.healthy_movers }} healthy · {{ summary.pending_movers }} pending · {{ summary.maintenance_movers }} maintenance · {{ summary.disabled_movers }} disabled</small>
-                    </div>
-                    <div class="stat-card">
-                        <span class="label">Bulk Buyers</span>
-                        <strong>{{ summary.bulk_buyers }}</strong>
-                        <small>{{ summary.approved_bulk_buyers }} approved · {{ summary.pending_bulk_buyers }} pending · {{ summary.rejected_bulk_buyers }} rejected</small>
-                    </div>
-                    <div class="stat-card">
-                        <span class="label">Pending verification</span>
-                        <strong>{{ summary.pending_farmers|add:summary.pending_bulk_buyers|add:summary.pending_movers }}</strong>
-                        <small>Combined pending records</small>
-                    </div>
-                </div>
+<p class="fth-lead staff-lead">How many Accounts and Vehicles there are. Each count opens its list.</p>
+{% if db_error %}
+<div class="staff-message is-error" role="alert">{% icon "circle-alert" %}<span class="staff-message-text">{{ db_error }}</span></div>
+{% else %}
+<ul class="staff-stats" role="list">
+    {% for card in cards %}
+    <li class="staff-stat" data-stat="{{ card.key }}">
+        <a class="staff-stat-total" href="{{ card.url }}"><span>{{ card.label }}</span><strong>{{ card.total }}</strong></a>
+        {% if card.parts %}<ul>{% for part in card.parts %}<li><a href="{{ part.url }}" class="{{ part.tone }}">{{ part.count }} {{ part.label }}</a></li>{% endfor %}</ul>{% endif %}
+    </li>
+    {% endfor %}
+</ul>
 
-                <section class="panel">
-                    <div class="panel-header">
-                        <h2>Recent audit activity</h2>
-                    </div>
-                    <div class="table-wrap">
-                    <table>
-                        <thead>
-                            <tr>
-                                <th>Time</th>
-                                <th>User</th>
-                                <th>Action</th>
-                                <th>Target</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for log in recent_logs %}
-                                <tr>
-                                    <td>{{ log.created_at|date:"M d, Y H:i" }}</td>
-                                    <td>
-                                        {% if log.staff_user %}
-                                            {{ log.staff_user.get_username }}
-                                        {% elif log.user %}
-                                            {{ log.user.first_name }} {{ log.user.last_name }}
-                                        {% else %}
-                                            System
-                                        {% endif %}
-                                    </td>
-                                    <td>{{ log.action_type }}</td>
-                                    <td>{{ log.target_table }}</td>
-                                </tr>
-                            {% empty %}
-                                <tr>
-                                    <td colspan="4">No audit activity yet.</td>
-                                </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                    </div>
-                </section>
-            {% endif %}
+<h2>Latest in the audit log</h2>
+<table>
+    <thead><tr><th>When</th><th>Who</th><th>What</th><th>About</th></tr></thead>
+    <tbody>
+    {% for row in recent_logs %}
+    <tr>
+        <td>{{ row.created_at|when }}</td>
+        <td>{% if row.who_url %}<a href="{{ row.who_url }}">{{ row.name }}</a>{% else %}{{ row.name }}{% endif %}</td>
+        <td>{{ row.action }}</td>
+        <td>{% if row.target_url %}<a href="{{ row.target_url }}">{{ row.target }}</a>{% else %}{{ row.target }}{% endif %}</td>
+    </tr>
+    {% empty %}
+    <tr><td colspan="4">Nothing recorded yet.</td></tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% if can_view_audit_logs %}<p><a href="{% url 'dashboard_audit_logs' %}">Open the whole audit log</a></p>{% endif %}
+{% endif %}
 {% endblock %}

@@ -2,6 +2,7 @@
 and each flash message appears once (UI refresh ticket 03)."""
 
 import os
+import re
 from unittest import skipUnless
 
 from django.contrib import messages
@@ -16,6 +17,26 @@ from shared.models import User
 
 RUN_DATABASE_TESTS = os.environ.get("FTH_DATABASE_TESTS") == "1"
 REPORTS = "/dashboard/reports/"
+
+
+def card(page, key):
+    """The HTML of one Reports card, up to the next card."""
+    html = page.content.decode()
+    return html.split(f'data-stat="{key}">')[1].split("data-stat=")[0]
+
+
+def stat(page, key):
+    return re.search(r"<strong>(\d+)</strong>", card(page, key)).group(1)
+
+
+def breakdown(page, key):
+    """(label, count, link) of each part of a Reports card."""
+    return [
+        (label, int(count), href.replace("&amp;", "&"))
+        for href, count, label in re.findall(
+            r'<li><a href="([^"]*)"[^>]*>(\d+) ([^<]+)</a></li>', card(page, key)
+        )
+    ]
 
 
 class ReportsCountsTests(TestCase):
@@ -36,15 +57,32 @@ class ReportsCountsTests(TestCase):
         ):
             Vehicle.objects.create(plate_number=plate, current_health_status=condition)
         page = self.client.get(REPORTS)
-        self.assertContains(page, "<strong>6</strong>", html=True)
-        self.assertContains(page, "1 healthy · 3 pending · 1 maintenance · 1 disabled")
+        self.assertEqual(stat(page, "vehicles"), "6")
+        # Each condition links to the Movers with such a Vehicle (ticket 15).
+        self.assertEqual(
+            breakdown(page, "vehicles"),
+            [
+                ("Healthy", 1, "/dashboard/movers/?condition=healthy"),
+                ("Pending", 3, "/dashboard/movers/?condition=pending"),
+                ("Maintenance", 1, "/dashboard/movers/?condition=maintenance"),
+                ("Disabled", 1, "/dashboard/movers/?condition=disabled"),
+            ],
+        )
 
     def test_farmers_with_no_verification_flag_count_as_pending(self):
         User.objects.create(first_name="Blank", role=1, is_verified=None)
         User.objects.create(first_name="Waiting", role=1, is_verified=0)
         User.objects.create(first_name="Verified", role=1, is_verified=1)
         page = self.client.get(REPORTS)
-        self.assertContains(page, "1 registered · 2 pending · 0 rejected")
+        self.assertEqual(stat(page, "farmers"), "3")
+        # A count of none is left out (ticket 15).
+        self.assertEqual(
+            breakdown(page, "farmers"),
+            [
+                ("Verified", 1, "/dashboard/farmers/?status_filter=verified"),
+                ("Pending", 2, "/dashboard/farmers/?status_filter=pending"),
+            ],
+        )
 
 
 def with_flash_message(client, text):
