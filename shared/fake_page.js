@@ -139,6 +139,8 @@ function loadPage({scripts, api, hash = "", body = {}, look = {}, elements = {}}
     scripts.forEach((script) => vm.runInContext(fs.readFileSync(path.join(ROOT, script), "utf8"), context));
     return {
         window,
+        // The page's <body>: its dataset holds what scripts set on it.
+        body: document.body,
         // The page's current location.hash, e.g. "#orders/12".
         hash: () => location.hash,
         byId: (id) => document.getElementById(id),

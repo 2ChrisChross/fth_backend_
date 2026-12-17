@@ -142,6 +142,7 @@
             if (pickup(order)) return buyer ? `Collect the produce at the Farm ${pickupDay}. You pay ${peso(order.total)} once you have collected it. If it isn't collected by ${dayWord(collectBy(order.pickup_date), now)}, it lapses and you get a Strike.` : `The Buyer collects ${pickupDay}. Mark it collected when they come.`;
             const toPay = buyer ? ` You pay ${peso(order.total)} once it has arrived.` : "";
             if (order.fulfilment === "farmer_delivers") return buyer ? `The Farmer delivers ${pickupDay}.${toPay}` : `Deliver ${pickupDay}. Mark it picked up when you set off.`;
+            if (mover && order.open) return `Choose it to carry it: the first Mover to choose it gets it. You then collect it at the Farm ${pickupDay}.`;
             if (mover) return order.trip_id ? `Collect it at the Farm ${pickupDay}. Mark it picked up when you set off.` : `Put it on a Trip before you collect it ${pickupDay}.`;
             if (order.unchosen_choice_open) return "No Mover chose this delivery. Cancel it, or collect it yourself with no Delivery Fee.";
             return order.mover ? `${order.mover.name} will carry it ${pickupDay}.${toPay}` : `Waiting for a Mover to choose this delivery (Pickup Date ${dayWord(order.pickup_date, now)}).${toPay}`;
@@ -161,7 +162,7 @@
                 if (order.problem_settled_at) return buyer ? settledPay(order, now) : "Staff settled the problem. Waiting for the Buyer's Payment; Payouts follow.";
                 return buyer ? `It arrived. Pay ${peso(order.total)}${payBy(order, now)} to complete the Order, or report a problem.` : "Arrived. Waiting for the Buyer's Payment; Payouts follow.";
             }
-            return "Arrived.";
+            return mover ? "Delivered. Your Delivery Fee is paid out once the Buyer pays." : "Arrived.";
         case "completed":
             return "Completed.";
         case "declined":
@@ -186,8 +187,10 @@
     // for role "buyer", "farmer" or "mover". The Orders list (orders_list.js)
     // draws only what it returns; the rules above stay behind it.
 
-    // What a Mover can do with a Delivery it chose (ticket 11 draws these).
+    // What a Mover can do with a Delivery it chose, or with an Open Delivery
+    // (open: true, set by the Mover page): choose it (ticket 11).
     function moverActions(order) {
+        if (order.open) return ["choose"];
         const actions = [];
         if (order.status === "accepted") actions.push(order.trip_id ? "picked_up" : "add_to_trip");
         if (order.status === "picked_up") actions.push("arrived");
@@ -198,7 +201,7 @@
     // Primary: the one filled main button. Danger: destructive or brings a
     // Strike, drawn red. Everything else is plain.
     const KIND = {
-        pay: "primary", unchosen: "primary", accept: "primary", picked_up: "primary", collected: "primary", arrived: "primary", add_to_trip: "primary",
+        pay: "primary", unchosen: "primary", accept: "primary", picked_up: "primary", collected: "primary", arrived: "primary", add_to_trip: "primary", choose: "primary",
         withdraw: "danger", report: "danger", decline: "danger", give_back: "danger",
     };
     const KIND_RANK = {primary: 0, plain: 1, danger: 2};
@@ -257,6 +260,7 @@
             }
             if (buyer) return `Coming ${day}`;
             if (order.fulfilment === "farmer_delivers") return role === "farmer" ? `Deliver ${day}` : `Farmer delivers ${day}`;
+            if (role === "mover" && order.open) return `Pickup ${day}`;
             if (role === "mover") return order.trip_id ? `Collect it ${day}` : "Add to a Trip";
             return order.mover ? `Mover collects ${day}` : "Waiting for a Mover";
         case "picked_up":
@@ -275,7 +279,7 @@
     function travels(order, role) {
         if (pickup(order)) return role === "buyer" ? "You collect it at the Farm" : "The Buyer collects it at the Farm";
         if (order.fulfilment === "farmer_delivers") return role === "farmer" ? "You deliver it" : "The Farmer delivers";
-        if (role === "mover") return "You deliver it";
+        if (role === "mover") return order.open ? "" : "You deliver it";
         return order.mover ? `${order.mover.name} delivers` : "A Mover delivers";
     }
     const km = (value) => `${Number(value).toLocaleString("en-US", {maximumFractionDigits: 2})} km`;
@@ -298,8 +302,17 @@
         return rows;
     }
 
-    const TONE_ICON = {pay: "wallet", unchosen: "circle-help", accept: "inbox", picked_up: "truck", collected: "hand", arrived: "camera", add_to_trip: "route"};
+    const TONE_ICON = {pay: "wallet", unchosen: "circle-help", accept: "inbox", picked_up: "truck", collected: "hand", arrived: "camera", add_to_trip: "route", choose: "hand"};
+    // Where a Delivery goes, by area: "Arayat, Pampanga → Malolos, Bulacan".
+    // Only a Mover's Deliveries carry areas; "" for an Order without them.
+    const areaText = (area) => (area ? [area.municipality_city, area.province].filter(Boolean).join(", ") || area.barangay || "" : "");
+    function route(order) {
+        const from = areaText(order.pickup_area), to = areaText(order.dropoff_area);
+        return order.pickup_area || order.dropoff_area ? `${from || "Not set"} → ${to || "Not set"}` : "";
+    }
     function view(order, role, now = Date.now()) {
+        // An Open Delivery is an Accepted Order that no Mover has chosen yet.
+        if (role === "mover" && order.open) order = {...order, status: "accepted", fulfilment: "mover"};
         const actions = allowedActions(order, role, now);
         const keys = actions.map((action) => action.key);
         const main = actions.find((action) => action.kind === "primary");
@@ -314,12 +327,16 @@
         const rank = {you: 0, waiting: 2, past: order.status === "completed" ? 4 : 5}[bucket] + (bucket !== "past" && tone !== "danger" ? 1 : 0);
         const crop = order.crop_name || order.listing_title || "Crop";
         const farm = order.farm_name || "";
+        const where = route(order);
+        // A Mover earns the Delivery Fee, so that is the amount a Mover sees.
+        const amount = role === "mover" ? order.delivery_fee : order.total;
         return {
             id: order.order_id,
             crop,
             farm,
             title: `${crop} · ${kg(order.quantity_kg ?? order.weight_kg)}`,
-            total: has(order.total) ? peso(order.total) : "",
+            total: has(amount) ? peso(amount) : "",
+            route: where,
             bucket,
             stage: ENDED.includes(order.status) ? "ended" : order.status,
             headline: headline(order, role, keys, now),
@@ -332,7 +349,7 @@
             details: details(order, role, now),
             timeline: (order.history || []).map((item) => ({label: STATUS[item.status] || item.status, when: when(item.at, now), by: BY[item.by] || item.by || "", note: item.note || ""})),
             credit: order.route_attribution ? `Road distance ${order.route_attribution}` : "",
-            search: `${crop} ${farm} #${order.order_id}`.toLowerCase(),
+            search: `${crop} ${farm} #${order.order_id} ${where}`.toLowerCase(),
             rank,
         };
     }

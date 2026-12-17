@@ -27,6 +27,61 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-18 — Mover portal on the shared frame: Home, Open and Mine in look D (UI refresh ticket 11)
+**What:** The Mover dashboard moves onto the shared page frame in its blue
+accent, with icons.
+
+- **Menu:** Home, Open, Mine, Trips, Messages, Older deliveries, Vehicles,
+  Drivers, Notifications, Profile (`movers/frame.py`). On a phone the four
+  daily tabs are Open, Mine, Trips and Messages; the rest are under More, and
+  the brand in the top bar opens Home.
+- **Home** (the new default view): today's pickups (Accepted Deliveries whose
+  Pickup Date is today, or late), what is on the road, the next pickups, and
+  how many Open Deliveries there are. Each says whether it still needs a Trip
+  and links to it (`#orders/<order_id>`).
+- **Open Deliveries** and **Mine** use the shared Orders list. Rows show
+  `#id · From → To` and the Delivery Fee. Choose this delivery asks in the
+  shared confirm dialog (with the Pickup Date and the Strike rule), then
+  opens the Delivery under Mine. `#open/<order_id>` opens an Open Delivery.
+- **Mine** is grouped To do / On the road / Done. Each Delivery states its
+  next step, shows its addresses as Maps links and its Trip. "Add to trip"
+  opens the Trip dialog, which lists only the Deliveries that can go on a
+  Trip. Picked up and Give back ask in the shared dialog; Give back states
+  any Strike. Results and errors show next to the buttons and can be closed.
+  `#orders/<order_id>` opens a Delivery; the old `#chosen` still opens Mine.
+- **Older deliveries** (v1/v2), the old Deliveries tab, shows only when the
+  Mover has some.
+- Notifications about an Order or a Delivery open it under Mine. "Order
+  completed" opens Profile, where the Delivery Fee Payout is listed.
+- Drivers' phone numbers are tap-to-call. Remove Vehicle, Remove Driver and
+  Start/Complete trip ask in the shared dialog instead of `window.confirm()`.
+- **Additive changes to shared pieces:**
+  - `ordersV3.view` for role `"mover"`: an Open Delivery (`open: true`) gets
+    the `choose` action, the headline "Pickup <day>" and its next step. The
+    new `route` field gives "Arayat, Pampanga → Malolos, Bulacan". A Mover's
+    amount (`total`) is the Delivery Fee. An Arrived Delivery says the
+    Delivery Fee follows the Buyer's Payment.
+  - `fthOrdersList.create` options `groups`/`groupOf` (rows under headings),
+    `extra` (more content under the buttons of the open Order) and `noun`
+    ("deliveries"). New method `list.notice(orderId, text, tone)` and pure
+    `fthOrdersList.grouped`. Rows show `view.route`.
+  - `shared/fake_page.js` exposes `page.body`.
+  - `tools/demo`: flow 1 uses Add to trip, the Trip dialog and the Picked up
+    dialog. The Mover panels are now `home`, `open`, `orders`, ….
+
+**Why:** UI refresh ticket 11: the phone menu had nine clipped items, three
+overlapping delivery tabs, no "today" view and native `confirm()` dialogs.
+**Migrations:** none
+**API impact:** none
+**Config/ops:** none
+**Files:** `movers/frame.py`, `movers/web_views.py`,
+`movers/templates/movers/dashboard.html`, `movers/static/movers/dashboard.js`,
+`movers/static/movers/movers.css`, `shared/static/shared/orders_v3.js`,
+`shared/static/shared/orders_list.js`, `shared/static/shared/orders_list.css`,
+`shared/fake_page.js`, `tools/demo/flows.py`, `tools/demo/pages.py`; tests in
+`movers/test_dashboard.js`, `movers/test_web.py`, `shared/test_order_view.js`,
+`shared/test_orders_list.js`.
+
 ### 2026-12-18 — Orders in look D: Order view-model, shared Orders list, Buyer Orders page (UI refresh ticket 06)
 **What:** The Buyer Orders page is rebuilt in look D, the design chosen in
 the Orders prototype, on two shared pieces that the Farmer (ticket 09) and

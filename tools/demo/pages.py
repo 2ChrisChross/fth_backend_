@@ -47,8 +47,9 @@ PORTALS = {
         "movers",
         "demo_mover",
         [
+            "home",
             "open",
-            "chosen",
+            "orders",
             "deliveries",
             "trips",
             "vehicles",

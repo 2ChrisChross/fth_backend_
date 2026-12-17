@@ -1,5 +1,6 @@
 import json
 import re
+from pathlib import Path
 from unittest.mock import patch
 
 from django.test import SimpleTestCase
@@ -62,18 +63,68 @@ class MoverWebPortalTests(SimpleTestCase):
         self.assertContains(response, "shared/payout_number.js")
         self.assertContains(response, 'name="gcash_number"')
 
-    def test_dashboard_has_open_and_chosen_deliveries(self, rows):
+    def test_dashboard_has_open_deliveries_and_mine_in_look_d(self, rows):
         response = self.client.get(reverse("mover_web_dashboard"))
         self.assertContains(response, 'href="#open"', count=2)
-        self.assertContains(response, 'href="#chosen"', count=2)
-        self.assertContains(response, 'id="open-deliveries"')
+        self.assertContains(response, 'href="#orders"', count=2)
+        self.assertContains(response, 'id="open-list" class="fth-orders-mount"')
+        self.assertContains(response, 'id="mine-list" class="fth-orders-mount"')
         self.assertContains(response, 'id="v3-trip-form"')
-        self.assertContains(response, 'id="chosen-deliveries"')
+        html = response.content.decode()
+        for script in ("shared/orders_v3.js", "shared/orders_list.js"):
+            self.assertLess(html.index(script), html.index("movers/dashboard.js"))
 
-    def test_a_completed_order_notification_opens_trips_where_it_is_listed(self, rows):
-        # My deliveries lists only Orders still to carry; a completed Order
-        # stays on its Trip's drop-off list.
+    def test_notifications_about_an_order_open_it_under_mine(self, rows):
+        # Mine lists only Deliveries still to carry; a completed Order's
+        # Delivery Fee shows among the Payouts on the profile.
         html = self.client.get(reverse("mover_web_dashboard")).content.decode()
         routes = json.loads(re.search(r"data-routes='([^']*)'", html).group(1))
-        self.assertEqual(routes["order.completed"], "trips")
-        self.assertEqual(routes["order"], "chosen")
+        self.assertEqual(routes["order"], "orders/{order_id}")
+        self.assertEqual(routes["delivery"], "orders/{order_id}")
+        self.assertEqual(routes["order.completed"], "profile")
+
+
+@patch("movers.web_views.enum_rows", return_value=[(1, "Other")])
+class MoverFrameTests(SimpleTestCase):
+    def page(self):
+        return self.client.get(reverse("mover_web_dashboard")).content.decode()
+
+    def links(self, html, cls):
+        return re.findall(rf'<a class="{cls}" href="#(\w+)"', html)
+
+    def test_the_mover_portal_wears_its_blue_accent_on_the_shared_frame(self, rows):
+        html = self.page()
+        self.assertRegex(html, r'<body class="fth[^"]*" data-portal="mover"')
+        self.assertIn("shared/look.css", html)
+
+    def test_a_phone_shows_four_daily_tabs_and_more(self, rows):
+        html = self.page()
+        self.assertEqual(
+            self.links(html, "fth-tab"), ["open", "orders", "trips", "messages"]
+        )
+        self.assertIn("data-fth-more-toggle", html)
+        more = html[html.index('id="fth-more"') :]
+        for key in ("home", "vehicles", "drivers", "notifications", "profile"):
+            self.assertIn(f'href="#{key}"', more)
+
+    def test_the_computer_menu_starts_at_home(self, rows):
+        self.assertEqual(
+            self.links(self.page(), "fth-nav-item")[:5],
+            ["home", "open", "orders", "trips", "messages"],
+        )
+
+    def test_the_old_deliveries_tab_is_hidden_until_the_page_finds_old_deliveries(
+        self, rows
+    ):
+        html = self.page()
+        self.assertIn('data-menu-key="deliveries"', html)
+        self.assertIn("movers/movers.css", html)
+        css = Path(__file__).parent / "static" / "movers" / "movers.css"
+        self.assertRegex(
+            css.read_text(encoding="utf-8"),
+            r'body:not\(\[data-legacy="shown"\]\) \[data-menu-key="deliveries"\]',
+        )
+
+    def test_no_window_confirm_is_left_in_the_mover_dashboard(self, rows):
+        script = Path(__file__).parent / "static" / "movers" / "dashboard.js"
+        self.assertNotRegex(script.read_text(encoding="utf-8"), r"(?<![\w.])confirm\(")
