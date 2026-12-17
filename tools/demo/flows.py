@@ -307,6 +307,9 @@ def run(options, out=None):
         # 8. Farmer: Operating expense and Growth photo with valid values
         farmer = portal(browser, "farmer", "demo_farmer")
         show(farmer, "farms")
+        # Rarely used Crop actions are under the Crop card's "More" (ticket 10).
+        crop_more = farmer.locator(".farms-crop .farms-more-button").first
+        crop_more.click()
         farmer.get_by_role("button", name="Operating expenses").first.click()
         farmer.wait_for_timeout(1000)
         d = farmer.locator("dialog[open]")
@@ -322,6 +325,7 @@ def run(options, out=None):
             farmer,
         )
         farmer.keyboard.press("Escape")
+        crop_more.click()
         farmer.get_by_role("button", name="Growth photos").first.click()
         farmer.wait_for_timeout(1000)
         d = farmer.locator("dialog[open]")

@@ -27,6 +27,60 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-18 — Farmer Farms page: Crops and Listings on the shared look (UI refresh ticket 10)
+**What:** The Farms page moves onto the shared look (ARCHITECTURE §14 "The
+Farms page"), and the Farmer dashboard no longer loads `farmer_portal.css`
+or `buyer.css`.
+
+- **Crop cards:** one card per Crop, named by its crop type, showing its
+  stock ("300 kg in stock"), a short crop calendar line and a "For sale"
+  part. Each Listing there shows its name, price per kg, Listed or Hidden
+  and who delivers, and "Edit" opens a form in place: name Buyers see,
+  stock, price per kg, Listed, and who delivers delivered Orders (with the
+  rule beside it). Only changed fields are sent, as before. Several
+  Listings of one Crop share its card and its stock.
+- **More:** each Crop card and Farm card keeps only its main actions; the
+  rest is under "More": crop calendar, operating expenses, growth photos,
+  add, change or remove the crop photo; edit the farm, add, change or
+  remove the farm photo.
+- **Suggested price:** one line ("Suggested ₱52.30 per kg: your costs per
+  expected kg, plus your ₱5.00 markup.") with "Use ₱52.30", which fills
+  the Listing's price; nothing is saved until Save. The markup moved into
+  the Operating expenses dialog, and no "Saved" text shows before a save.
+- **Add crop** asks for the stock, price per kg and Listed straight away
+  (checked by `listing_sale.js`), then shows whether Buyers can see it.
+- **Edit farm** (new): the farm's name and size (`PATCH farms/<id>/`).
+- **Add farm** uses the registration's map pin (`_address.html`,
+  `_pin.html`), with latitude and longitude behind "Enter coordinates
+  instead".
+- **Deletes:** removing a crop or farm photo, deleting a growth photo or an
+  expense, and deleting a mock buyer ask in `fthLook.confirm` (red, naming
+  the thing), never `window.confirm()`. "I'll deliver myself" is no longer a
+  separate confirmed button; it is part of the Listing's form.
+- **Crop calendar:** no "Delivery date" (the glossary's Pickup Date is set
+  per Order); the calendar never sends `delivery_date`, so a stored value is
+  kept. "Crop Stage" and "Expected harvest (kg)" with the 80% Preorder rule
+  beside it.
+- **Page:** a normal page (no scroll box), one line under the title, a
+  closed "How this works"; "0 ha" reads "Size not set".
+- **`listing_sale.check`** (additive): also checks the Listing's name and
+  who delivers, when given.
+- **Demo flows:** the Farmer flow opens the Crop card's "More" before
+  Operating expenses and Growth photos.
+
+**Why:** The audit found the Farms list scrolling inside its own box, five
+or six equal buttons per crop card, Crop and Listing mixed up, a suggested
+price that couldn't be applied and said "Saved" before any save, "Delivery
+date" in the calendar, "0 ha", and native `confirm()` for deletes.
+**Migrations:** none
+**API impact:** none
+**Config/ops:** none
+**Files:** `farmers/templates/farmers/dashboard.html`,
+`farmers/static/farmers/farms_web.js` (new), `farm_crops.js` (new),
+`dashboard_web.js`, `listing_sale.js`, `mock_buyers.js`, `farmer_look.css`,
+`tools/demo/flows.py`; tests `farmers/test_farms_page.js`,
+`test_farms_page.py`, `test_listing_sale.js`
+
 ### 2026-12-18 — Mover portal on the shared frame: Home, Open and Mine in look D (UI refresh ticket 11)
 **What:** The Mover dashboard moves onto the shared page frame in its blue
 accent, with icons.
@@ -81,6 +135,7 @@ overlapping delivery tabs, no "today" view and native `confirm()` dialogs.
 `shared/fake_page.js`, `tools/demo/flows.py`, `tools/demo/pages.py`; tests in
 `movers/test_dashboard.js`, `movers/test_web.py`, `shared/test_order_view.js`,
 `shared/test_orders_list.js`.
+
 ### 2026-12-18 — Staff Accounts and Reports pages (UI refresh ticket 15)
 **What:**
 

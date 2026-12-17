@@ -21,19 +21,27 @@
 
     // Only changed fields are sent: entering stock again would let accepted
     // Preorders take from it again (the server's Preorder stock rules).
+    // `values.title` (the name Buyers see) and `values.delivers` (the Farmer
+    // delivers) are optional; left out, they are not checked or sent.
     function check(values, listing) {
         const stock = values.stock.trim();
         const price = values.price.trim();
+        const title = values.title === undefined ? undefined : values.title.trim();
         const errors = {};
         const stockProblem = problem(stock, "Enter the stock in kg.", "Stock can't be negative.");
         const priceProblem = problem(price, "Enter the price per kg.", "Price can't be negative.");
+        if (title === "") errors.title = "Enter the name Buyers see.";
         if (stockProblem) errors.available_stock_kg = stockProblem;
         if (priceProblem) errors.price_per_kg = priceProblem;
-        if (stockProblem || priceProblem) return {errors, body: null};
+        if (Object.keys(errors).length) return {errors, body: null};
         const body = {};
+        if (title !== undefined && title !== listing.title) body.title = title;
         if (Number(stock) !== Number(listing.available_stock_kg)) body.available_stock_kg = stock;
         if (Number(price) !== Number(listing.price_per_kg)) body.price_per_kg = price;
         if (values.listed !== Boolean(listing.is_active)) body.is_active = values.listed;
+        if (values.delivers !== undefined && values.delivers !== Boolean(listing.farmer_delivers)) {
+            body.farmer_delivers = values.delivers;
+        }
         return {errors, body};
     }
 
