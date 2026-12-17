@@ -312,7 +312,7 @@
         form.append(node("h4", "For sale"));
         const fields = node("div", null, "sale-fields");
         const errors = {};
-        function amountField(name, labelText, value) {
+        function amountField(name, labelText, value, decimals) {
             const id = `sale-${listing.listing_id}-${name}`;
             const label = node("label", labelText);
             label.htmlFor = id;
@@ -322,7 +322,7 @@
             input.type = "text";
             input.setAttribute("inputmode", "decimal");
             input.autocomplete = "off";
-            input.value = Number(value) ? String(Number(value)) : "0";
+            input.value = Number(value) ? (decimals ? Number(value).toFixed(2) : String(Number(value))) : "0";
             const error = node("p", "", "field-error");
             error.id = `${id}-error`;
             error.setAttribute("aria-live", "polite");
@@ -334,7 +334,7 @@
             return input;
         }
         const stock = amountField("available_stock_kg", "Stock (kg)", listing.available_stock_kg);
-        const price = amountField("price_per_kg", "Price per kg (₱)", listing.price_per_kg);
+        const price = amountField("price_per_kg", "Price per kg (₱)", listing.price_per_kg, true);
         form.append(fields);
         const listedLabel = node("label", null, "sale-listed");
         const listed = document.createElement("input");
