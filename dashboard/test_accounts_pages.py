@@ -156,3 +156,212 @@ class CodeRequestReviewPageTests(StaffPageTestCase):
                 self.assertRedirects(
                     self.client.get(url), expected, fetch_redirect_response=False
                 )
+
+
+def rows(page):
+    """The body rows of the page's first table, as lists of cell texts."""
+    html = page.content.decode()
+    body = re.search(r"<tbody>(.*?)</tbody>", html, re.S).group(1)
+    return [
+        [
+            re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", cell)).strip()
+            for cell in re.findall(r"<td\b.*?</td>", row, re.S)
+        ]
+        for row in re.findall(r"<tr\b.*?</tr>", body, re.S)
+    ]
+
+
+class MoversListTests(StaffPageTestCase):
+    def setUp(self):
+        super().setUp()
+        from datetime import datetime, timezone
+
+        from movers.models import Driver, Mover, Vehicle
+
+        manager = account("Juan", "Bautista", "Mover_Manager", verified=1)
+        self.mover = Mover.objects.create(
+            user=manager,
+            mover_name="Bautista Hauling",
+            contact_phone="+639170000101",
+            contact_email="hauling@example.com",
+            date_time_created=datetime(2026, 3, 2, 4, tzinfo=timezone.utc),
+        )
+        for plate, condition in (("NBC 1234", 1), ("TRK 2468", 2)):
+            Vehicle.objects.create(
+                user=manager,
+                mover=self.mover,
+                plate_number=plate,
+                max_weight_capacity_kg=1000,
+                max_volume_capacity_m3=12,
+                current_health_status=condition,
+            )
+        Driver.objects.create(
+            mover=self.mover,
+            full_name="Pedro Garcia",
+            phone_number="+639170000102",
+            licence_number="N01-1",
+        )
+        waiting = account("Ramon", "Flores", "Mover_Manager")
+        Mover.objects.create(
+            user=waiting,
+            mover_name="Flores Trucking",
+            contact_phone="+639175556667",
+            contact_email="flores@example.com",
+        )
+        AccountCodeRequest.objects.create(user=waiting, kind="movers")
+
+    def test_each_mover_is_one_row_with_its_vehicles(self):
+        page = self.client.get("/dashboard/movers/")
+        listed = rows(page)
+        self.assertEqual(len(listed), 2)
+        hauling = next(row for row in listed if "Bautista Hauling" in row[0])
+        self.assertIn("Juan Bautista", " ".join(hauling))
+        self.assertIn("NBC 1234 Healthy", " ".join(hauling))
+        self.assertIn("TRK 2468 Maintenance", " ".join(hauling))
+        self.assertIn("Mar 2, 2026", " ".join(hauling))
+        self.assertContains(page, f'href="/dashboard/movers/{self.mover.pk}/"')
+
+    def test_movers_are_filtered_by_verified_and_vehicle_condition(self):
+        listed = rows(
+            self.client.get("/dashboard/movers/", {"status_filter": "verified"})
+        )
+        self.assertEqual([row[0].split(" ")[0] for row in listed], ["Bautista"])
+        listed = rows(
+            self.client.get("/dashboard/movers/", {"condition": "maintenance"})
+        )
+        self.assertEqual(len(listed), 1)
+        self.assertIn("Bautista Hauling", listed[0][0])
+        listed = rows(self.client.get("/dashboard/movers/", {"q": "Flores"}))
+        self.assertEqual(len(listed), 1)
+
+    def test_a_mover_waiting_for_its_code_request_shows_when_it_registered(self):
+        listed = rows(
+            self.client.get("/dashboard/movers/", {"status_filter": "pending"})
+        )
+        self.assertEqual(len(listed), 1)
+        self.assertIn("Today", " ".join(listed[0]))
+
+    def test_the_movers_list_speaks_of_vehicle_condition(self):
+        words = text(self.client.get("/dashboard/movers/"))
+        self.assertNotIn("Stage", words)
+        self.assertNotIn("Driver ", words.replace("Drivers", ""))
+        self.assertIn("Verified", words)
+
+    def test_a_movers_page_lists_its_vehicles_and_drivers(self):
+        page = self.client.get(f"/dashboard/movers/{self.mover.pk}/")
+        self.assertContains(page, "<h1>Bautista Hauling</h1>", html=True)
+        words = text(page)
+        for value in ("Juan Bautista", "NBC 1234", "TRK 2468", "Pedro Garcia"):
+            self.assertIn(value, words)
+        self.assertIn("Vehicle condition", words)
+
+    def test_staff_change_a_vehicle_condition_on_the_movers_page(self):
+        from movers.models import Vehicle
+
+        url = f"/dashboard/movers/{self.mover.pk}/"
+        vehicle = Vehicle.objects.get(plate_number="TRK 2468")
+        response = self.client.post(
+            "/dashboard/movers/",
+            {
+                "section": "movers",
+                "target_id": vehicle.pk,
+                "stage": "1",
+                "next": url,
+            },
+        )
+        self.assertRedirects(response, url, fetch_redirect_response=False)
+        vehicle.refresh_from_db()
+        self.assertEqual(vehicle.current_health_status, 1)
+        self.assertContains(self.client.get(url), "Vehicle condition saved.", count=1)
+
+    def test_a_vehicle_change_never_sends_staff_off_the_dashboard(self):
+        from movers.models import Vehicle
+
+        vehicle = Vehicle.objects.get(plate_number="TRK 2468")
+        response = self.client.post(
+            "/dashboard/movers/",
+            {
+                "section": "movers",
+                "target_id": vehicle.pk,
+                "stage": "1",
+                "next": "https://example.com/dashboard/",
+            },
+        )
+        self.assertRedirects(
+            response, "/dashboard/movers/", fetch_redirect_response=False
+        )
+
+
+class BuyersListTests(StaffPageTestCase):
+    def setUp(self):
+        super().setUp()
+        from datetime import datetime, timezone
+
+        from businesses.models import BulkBuyer
+
+        self.ben = account("Ben", "Santos", "Bulk_Buyer", verified=1)
+        self.market = BulkBuyer.objects.create(
+            user=self.ben,
+            business_name="Santos Fresh Market",
+            date_time_created=datetime(2026, 1, 5, 4, tzinfo=timezone.utc),
+        )
+        liza = account("Liza", "Cruz", "Bulk_Buyer")
+        BulkBuyer.objects.create(user=liza, business_name="Cruz Fruit Stand")
+        AccountCodeRequest.objects.create(user=liza, kind="businesses")
+
+    def test_buyers_are_listed_by_business_with_their_buyer(self):
+        page = self.client.get("/dashboard/businesses/")
+        self.assertContains(page, "<h1>Buyers</h1>", html=True)
+        listed = rows(page)
+        market = next(row for row in listed if "Santos Fresh Market" in row[0])
+        self.assertIn("Ben Santos", market)
+        self.assertIn("Verified", market)
+        self.assertIn("Jan 5, 2026", market)
+        stand = next(row for row in listed if "Cruz Fruit Stand" in row[0])
+        self.assertIn("Today", stand)
+        self.assertContains(page, f'href="/dashboard/businesses/{self.market.pk}/"')
+        self.assertNotIn("Bulk", text(page))
+
+    def test_the_verified_chip_lists_verified_buyers(self):
+        listed = rows(
+            self.client.get("/dashboard/businesses/", {"status_filter": "verified"})
+        )
+        self.assertEqual([row[0] for row in listed], ["Santos Fresh Market"])
+
+    def test_a_buyers_page_shows_strikes_and_an_unpaid_block(self):
+        page = self.client.get(f"/dashboard/businesses/{self.market.pk}/")
+        self.assertContains(page, "<h1>Santos Fresh Market</h1>", html=True)
+        words = text(page)
+        self.assertIn("Ben Santos", words)
+        self.assertIn("No Strikes.", words)
+        self.assertNotIn("Blocked from proposing", words)
+
+
+class FarmersListTests(StaffPageTestCase):
+    def setUp(self):
+        super().setUp()
+        self.ana = account("Ana", "Dela Cruz", "Farmer", verified=1)
+        self.mario = account("Mario", "Lopez", "Farmer")
+        FarmerCodeRequest.objects.create(user=self.mario)
+
+    def test_farmers_show_verified_and_when_they_registered(self):
+        page = self.client.get("/dashboard/farmers/")
+        listed = rows(page)
+        ana = next(row for row in listed if row[0] == "Ana Dela Cruz")
+        self.assertIn("Verified", ana)
+        mario = next(row for row in listed if row[0] == "Mario Lopez")
+        self.assertIn("Pending", mario)
+        self.assertIn("Today", mario)
+        self.assertContains(page, f'href="/dashboard/farmers/{self.ana.pk}/"')
+        words = text(page)
+        self.assertNotIn("Registered", words)
+        # Delete is on the Farmer's own page, not on every row.
+        self.assertNotIn("Delete", words)
+
+    def test_status_chips_and_one_sort_filter_the_list(self):
+        page = self.client.get("/dashboard/farmers/", {"status_filter": "verified"})
+        self.assertEqual([row[0] for row in rows(page)], ["Ana Dela Cruz"])
+        self.assertContains(page, 'aria-current="true">Verified</a>')
+        page = self.client.get("/dashboard/farmers/", {"sort": "newest"})
+        self.assertEqual(rows(page)[0][0], "Mario Lopez")
+        self.assertNotContains(page, 'name="sort_dir"')

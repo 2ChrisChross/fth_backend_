@@ -2,16 +2,17 @@ import json
 
 from django.core.paginator import Paginator
 from django.db import connection
-from django.db.models import Exists, OuterRef, Prefetch, Q, Subquery
+from django.db.models import Count, Exists, F, OuterRef, Prefetch, Q, Subquery
 from django.db.models.functions import Coalesce
 from django.urls import reverse
 
 from businesses.models import BulkBuyer
 from farmers.crop_stages import NOT_REPORTED
 from farmers.models import Farm, FarmerCodeRequest
-from movers.models import Vehicle
+from movers.models import Mover, Vehicle
 from shared.enums import enum_rows
 from shared.models import (
+    AccountCodeRequest,
     Address,
     AuditLog,
     ElectronicDocument,
@@ -21,6 +22,13 @@ from shared.models import (
 from shared.registration import resolve_enum_order_id
 
 from .filters import apply_date_filter, apply_farm_filters
+from .lists import (
+    CONDITION_TONES,
+    VEHICLE_CONDITIONS,
+    condition_label,
+    verified_label,
+    verified_tone,
+)
 
 DASHBOARD_PAGE_SIZE = 50
 
@@ -140,6 +148,146 @@ def format_person_name(first_name=None, middle_name=None, last_name=None):
     return "-"
 
 
+def full_name(user, empty="Unnamed"):
+    """An Account's name as people say it: "Ana Dela Cruz"."""
+    if user is None:
+        return empty
+    parts = (
+        (getattr(user, part, None) or "").strip()
+        for part in ("first_name", "middle_name", "last_name")
+    )
+    return " ".join(part for part in parts if part) or empty
+
+
+def verified_filter(prefix=""):
+    """Q objects for each Verified status chip, on ``<prefix>is_verified``."""
+    field = f"{prefix}is_verified"
+    return {
+        "pending": Q(**{field: 0}) | Q(**{f"{field}__isnull": True}),
+        "verified": Q(**{f"{field}__in": [1, True, "1"]}),
+        "approved": Q(**{f"{field}__in": [1, True, "1"]}),
+        "rejected": Q(**{field: 2}),
+    }
+
+
+def first_code_request(kind, user_field="user_id"):
+    """When an Account first asked for a code: when it registered, for
+    Accounts with no other record of it."""
+    if kind == "farmers":
+        requests = FarmerCodeRequest.objects.filter(user_id=OuterRef(user_field))
+    else:
+        requests = AccountCodeRequest.objects.filter(
+            user_id=OuterRef(user_field), kind=kind
+        )
+    return Subquery(requests.order_by("requested_at").values("requested_at")[:1])
+
+
+def by_created(sort_field, key):
+    """Order newest or oldest first; rows with no known date go last."""
+    created = F("dashboard_created_at")
+    if sort_field == "oldest":
+        return [created.asc(nulls_last=True), key]
+    return [created.desc(nulls_last=True), f"-{key}"]
+
+
+def _mover_rows(
+    query, sort_field, descending, status_filter, page_number, page_size, filters
+):
+    """One row per Mover with its Vehicles inside (ticket 15)."""
+    active_vehicles = Vehicle.objects.filter(
+        mover_id=OuterRef("mover_id"), deleted_at__isnull=True
+    )
+    movers = (
+        Mover.objects.filter(date_time_deleted__isnull=True)
+        .select_related("user")
+        .annotate(
+            dashboard_created_at=Coalesce(
+                "date_time_created", first_code_request("movers")
+            ),
+            driver_count=Count(
+                "drivers", filter=Q(drivers__deleted_at__isnull=True), distinct=True
+            ),
+        )
+        .prefetch_related(
+            Prefetch(
+                "vehicles",
+                queryset=Vehicle.objects.filter(deleted_at__isnull=True).order_by(
+                    "plate_number", "vehicle_id"
+                ),
+                to_attr="active_vehicles",
+            )
+        )
+    )
+    chips = verified_filter("user__")
+    if status_filter in chips:
+        movers = movers.filter(chips[status_filter])
+    if query:
+        movers = movers.filter(
+            Q(mover_name__icontains=query)
+            | Q(contact_phone__icontains=query)
+            | Q(user__first_name__icontains=query)
+            | Q(user__last_name__icontains=query)
+            | Q(user__username__icontains=query)
+            | Q(Exists(active_vehicles.filter(plate_number__icontains=query)))
+        )
+    vehicles = active_vehicles
+    if filters.get("condition") == "pending":
+        vehicles = vehicles.filter(
+            Q(current_health_status=0) | Q(current_health_status__isnull=True)
+        )
+    elif filters.get("condition"):
+        number = {key: value for key, value, _label in VEHICLE_CONDITIONS}.get(
+            filters["condition"]
+        )
+        vehicles = vehicles.filter(current_health_status=number)
+    if filters.get("body_type"):
+        vehicles = vehicles.filter(body_type=int(filters["body_type"]))
+    if filters.get("refrigerated") in ("0", "1"):
+        vehicles = vehicles.filter(is_refrigerated=int(filters["refrigerated"]))
+    if filters.get("min_capacity") is not None:
+        vehicles = vehicles.filter(max_weight_capacity_kg__gte=filters["min_capacity"])
+    if filters.get("max_capacity") is not None:
+        vehicles = vehicles.filter(max_weight_capacity_kg__lte=filters["max_capacity"])
+    if vehicles is not active_vehicles:
+        movers = movers.filter(Exists(vehicles))
+    movers = apply_date_filter(movers, "dashboard_created_at", filters)
+    if sort_field in ("newest", "oldest"):
+        movers = movers.order_by(*by_created(sort_field, "mover_id"))
+    else:
+        prefix = "-" if descending else ""
+        movers = movers.order_by(f"{prefix}mover_name", "mover_id")
+    movers, page_obj = _paginate_queryset(movers, page_number, page_size)
+    rows = []
+    for mover in movers:
+        manager = mover.user
+        verified = getattr(manager, "is_verified", None)
+        rows.append(
+            {
+                "id": mover.mover_id,
+                "entity": mover,
+                "name": mover.mover_name or "Unnamed Mover",
+                "manager": manager,
+                "manager_name": full_name(manager, "No Mover Manager"),
+                "status_label": verified_label(verified),
+                "status_tone": verified_tone(verified),
+                "vehicles": [
+                    {
+                        "plate": vehicle.plate_number or "No plate",
+                        "model": vehicle.truck_model or "",
+                        "condition": condition_label(vehicle.current_health_status),
+                        "tone": CONDITION_TONES.get(
+                            int(vehicle.current_health_status or 0)
+                        ),
+                    }
+                    for vehicle in mover.active_vehicles
+                ],
+                "driver_count": mover.driver_count,
+                "created_at": mover.dashboard_created_at,
+            }
+        )
+    return _page_result(rows, page_obj)
+
+
 def _paginate_queryset(queryset, page_number, page_size):
     if page_number is None:
         return queryset, None
@@ -182,7 +330,11 @@ def build_dashboard_rows(
         )
         users = (
             farmer_users()
-            .annotate(dashboard_created_at=Subquery(creation_date_query))
+            .annotate(
+                dashboard_created_at=Coalesce(
+                    Subquery(creation_date_query), first_code_request("farmers")
+                )
+            )
             .select_related("personal_address")
             .prefetch_related(
                 Prefetch(
@@ -211,19 +363,16 @@ def build_dashboard_rows(
                     "user_id",
                 )
             )
-        elif sort_field == "newest":
-            users = users.order_by(*order_value("user_id"))
+        elif sort_field in ("newest", "oldest"):
+            users = users.order_by(*by_created(sort_field, "user_id"))
         else:
             users = users.order_by(
                 *order_value("last_name", "first_name", "middle_name", "user_id")
             )
 
-        if status_filter == "pending":
-            users = users.filter(Q(is_verified=0) | Q(is_verified__isnull=True))
-        elif status_filter == "verified":
-            users = users.filter(is_verified__in=[1, True, "1"])
-        elif status_filter == "rejected":
-            users = users.filter(is_verified=2)
+        chips = verified_filter()
+        if status_filter in chips:
+            users = users.filter(chips[status_filter])
 
         if query:
             users = users.filter(
@@ -257,9 +406,7 @@ def build_dashboard_rows(
                 {
                     "id": user.user_id,
                     "entity": user,
-                    "name": format_person_name(
-                        user.first_name, user.middle_name, user.last_name
-                    ),
+                    "name": full_name(user),
                     "phone": phone.mobile_number if phone else "-",
                     "farm_size": farm.farm_size_hectares if farm else "-",
                     "location": ", ".join(
@@ -274,136 +421,23 @@ def build_dashboard_rows(
                     )
                     or "-",
                     "status_value": int(user.is_verified or 0),
-                    "status_label": {1: "Registered", 2: "Rejected"}.get(
-                        user.is_verified, "Pending"
-                    ),
-                    "status_options": [
-                        (0, "Pending"),
-                        (1, "Registered"),
-                        (2, "Rejected"),
-                    ],
+                    "status_label": verified_label(user.is_verified),
+                    "status_tone": verified_tone(user.is_verified),
                     "created_at": user.dashboard_created_at,
                 }
             )
         return _page_result(rows, page_obj)
 
     if section == "movers":
-        creation_date_query = (
-            AuditLog.objects.filter(
-                target_table="VEHICLES",
-                target_id=OuterRef("vehicle_id"),
-                action_type="CREATE",
-            )
-            .order_by("created_at")
-            .values("created_at")[:1]
+        return _mover_rows(
+            query,
+            sort_field,
+            descending,
+            status_filter,
+            page_number,
+            page_size,
+            filters,
         )
-        vehicles = Vehicle.objects.select_related("user").annotate(
-            dashboard_created_at=Subquery(creation_date_query)
-        )
-        if sort_field == "status":
-            vehicles = vehicles.order_by(
-                *order_value(
-                    "current_health_status",
-                    "user__last_name",
-                    "user__first_name",
-                    "vehicle_id",
-                )
-            )
-        elif sort_field == "capacity":
-            vehicles = vehicles.order_by(
-                *order_value(
-                    "max_weight_capacity_kg",
-                    "user__last_name",
-                    "user__first_name",
-                    "vehicle_id",
-                )
-            )
-        elif sort_field == "plate_number":
-            vehicles = vehicles.order_by(
-                *order_value(
-                    "plate_number", "user__last_name", "user__first_name", "vehicle_id"
-                )
-            )
-        else:
-            vehicles = vehicles.order_by(
-                *order_value(
-                    "user__last_name",
-                    "user__first_name",
-                    "user__middle_name",
-                    "vehicle_id",
-                )
-            )
-
-        status_filters = {
-            "healthy": {"current_health_status": 1},
-            "maintenance": {"current_health_status": 2},
-            "disabled": {"current_health_status": 3},
-        }
-        if status_filter == "pending":
-            vehicles = vehicles.filter(
-                Q(current_health_status=0) | Q(current_health_status__isnull=True)
-            )
-        elif status_filter in status_filters:
-            vehicles = vehicles.filter(**status_filters[status_filter])
-        if query:
-            vehicles = vehicles.filter(
-                Q(plate_number__icontains=query)
-                | Q(truck_model__icontains=query)
-                | Q(user__first_name__icontains=query)
-                | Q(user__last_name__icontains=query)
-            )
-
-        if filters.get("body_type"):
-            vehicles = vehicles.filter(body_type=int(filters["body_type"]))
-        if filters.get("refrigerated") in ("0", "1"):
-            vehicles = vehicles.filter(is_refrigerated=int(filters["refrigerated"]))
-        if filters.get("min_capacity") is not None:
-            vehicles = vehicles.filter(
-                max_weight_capacity_kg__gte=filters["min_capacity"]
-            )
-        if filters.get("max_capacity") is not None:
-            vehicles = vehicles.filter(
-                max_weight_capacity_kg__lte=filters["max_capacity"]
-            )
-        vehicles = apply_date_filter(vehicles, "dashboard_created_at", filters)
-        vehicles, page_obj = _paginate_queryset(vehicles, page_number, page_size)
-        rows = []
-        for vehicle in vehicles:
-            owner = vehicle.user
-            name = (
-                format_person_name(
-                    getattr(owner, "first_name", None),
-                    getattr(owner, "middle_name", None),
-                    getattr(owner, "last_name", None),
-                )
-                if owner
-                else "Unassigned"
-            )
-            status_value = int(vehicle.current_health_status or 0)
-            rows.append(
-                {
-                    "id": vehicle.vehicle_id,
-                    "entity": vehicle,
-                    "name": name,
-                    "plate_number": vehicle.plate_number or "-",
-                    "model": vehicle.truck_model or "-",
-                    "status_value": status_value,
-                    "status_label": {
-                        0: "Pending",
-                        1: "Healthy",
-                        2: "Maintenance",
-                        3: "Disabled",
-                    }.get(status_value, "Pending"),
-                    "status_options": [
-                        (0, "Pending"),
-                        (1, "Healthy"),
-                        (2, "Maintenance"),
-                        (3, "Disabled"),
-                    ],
-                    "created_at": vehicle.dashboard_created_at,
-                }
-            )
-        return _page_result(rows, page_obj)
 
     if section == "businesses":
         creation_date_query = (
@@ -417,13 +451,17 @@ def build_dashboard_rows(
         )
         bulk_buyers = BulkBuyer.objects.select_related("user", "address").annotate(
             dashboard_created_at=Coalesce(
-                "date_time_created", Subquery(creation_date_query)
+                "date_time_created",
+                Subquery(creation_date_query),
+                first_code_request("businesses"),
             )
         )
         if sort_field == "status":
             bulk_buyers = bulk_buyers.order_by(
                 *order_value("user__is_verified", "business_name", "user__last_name")
             )
+        elif sort_field in ("newest", "oldest"):
+            bulk_buyers = bulk_buyers.order_by(*by_created(sort_field, "business_id"))
         elif sort_field == "owner":
             bulk_buyers = bulk_buyers.order_by(
                 *order_value("user__last_name", "user__first_name", "business_name")
@@ -434,16 +472,9 @@ def build_dashboard_rows(
             )
 
         # A Business is Verified exactly when its Buyer's Account is.
-        status_filters = {
-            "approved": {"user__is_verified__in": [1, True, "1"]},
-            "rejected": {"user__is_verified": 2},
-        }
-        if status_filter == "pending":
-            bulk_buyers = bulk_buyers.filter(
-                Q(user__is_verified=0) | Q(user__is_verified__isnull=True)
-            )
-        elif status_filter in status_filters:
-            bulk_buyers = bulk_buyers.filter(**status_filters[status_filter])
+        chips = verified_filter("user__")
+        if status_filter in chips:
+            bulk_buyers = bulk_buyers.filter(chips[status_filter])
         if query:
             bulk_buyers = bulk_buyers.filter(
                 Q(business_name__icontains=query)
@@ -471,19 +502,34 @@ def build_dashboard_rows(
                 {
                     "id": bulk_buyer.business_id,
                     "entity": bulk_buyer,
-                    "name": bulk_buyer.business_name or "-",
-                    "owner": format_person_name(
-                        getattr(owner, "first_name", None),
-                        getattr(owner, "middle_name", None),
-                        getattr(owner, "last_name", None),
-                    )
-                    if owner
-                    else "-",
+                    "name": bulk_buyer.business_name or "Unnamed Business",
+                    "owner": full_name(owner, "No Buyer"),
                     "registration_number": bulk_buyer.registration_number or "-",
-                    "status_value": int(getattr(owner, "is_verified", 0) or 0),
-                    "status_label": {1: "Verified", 2: "Rejected"}.get(
-                        getattr(owner, "is_verified", None), "Pending"
+                    "address": ", ".join(
+                        part
+                        for part in (
+                            getattr(
+                                getattr(bulk_buyer, "address", None),
+                                "street_address",
+                                None,
+                            ),
+                            getattr(
+                                getattr(bulk_buyer, "address", None), "barangay", None
+                            ),
+                            getattr(
+                                getattr(bulk_buyer, "address", None),
+                                "municipality_city",
+                                None,
+                            ),
+                            getattr(
+                                getattr(bulk_buyer, "address", None), "province", None
+                            ),
+                        )
+                        if part
                     ),
+                    "status_value": int(getattr(owner, "is_verified", 0) or 0),
+                    "status_label": verified_label(getattr(owner, "is_verified", None)),
+                    "status_tone": verified_tone(getattr(owner, "is_verified", None)),
                     "created_at": creation_date,
                 }
             )

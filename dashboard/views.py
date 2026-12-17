@@ -9,6 +9,7 @@ from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.dateparse import parse_datetime
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
@@ -33,6 +34,7 @@ from .farmer_views import dashboard_user_delete
 from .filters import DashboardFilterForm
 from .forms import DashboardAuthenticationForm
 from .frame import staff_frame
+from .lists import list_toolbar
 from .permissions import (
     dashboard_permission_required,
     has_dashboard_permission,
@@ -362,11 +364,72 @@ def dashboard_reports(request):
     )
 
 
+# The Accounts lists and the Audit log (ticket 15): what the toolbar offers.
+VERIFIED_CHIPS = (
+    ("all", "All"),
+    ("pending", "Pending"),
+    ("verified", "Verified"),
+    ("rejected", "Rejected"),
+)
+BY_DATE = (("newest", "Newest first"), ("oldest", "Oldest first"))
+LISTS = {
+    "farmers": {
+        "title": "Farmers",
+        "search": "Search name, phone or place",
+        "chips": VERIFIED_CHIPS,
+        "sorts": (("name", "Name A–Z"),) + BY_DATE,
+    },
+    "businesses": {
+        "title": "Buyers",
+        "search": "Search Business, Buyer or registration no.",
+        "chips": VERIFIED_CHIPS,
+        "sorts": (("name", "Business A–Z"), ("buyer", "Buyer A–Z")) + BY_DATE,
+    },
+    "movers": {
+        "title": "Movers",
+        "search": "Search Mover, Mover Manager or plate",
+        "chips": VERIFIED_CHIPS,
+        "sorts": (("name", "Mover A–Z"),) + BY_DATE,
+    },
+    "audit_logs": {
+        "title": "Audit log",
+        "search": "Search names, actions or reasons",
+        "chips": (),
+        "sorts": BY_DATE,
+    },
+}
+# The one sort choice the toolbar sends, as (sort_field, sort_dir).
+SORTS = {
+    "name": ("last_name", "asc"),
+    "buyer": ("owner", "asc"),
+    "newest": ("newest", "desc"),
+    "oldest": ("oldest", "asc"),
+}
+
+
+def _chosen_sort(request, section):
+    """The list's sort as (choice, sort_field, sort_dir). Old links that
+    send sort_field and sort_dir still work."""
+    choice = request.GET.get("sort")
+    if choice not in dict(LISTS[section]["sorts"]):
+        choice = None
+    if choice is None and request.GET.get("sort_field"):
+        sort_dir = request.GET.get("sort_dir")
+        if sort_dir not in ("asc", "desc"):
+            sort_dir = "desc" if section == "audit_logs" else "asc"
+        return "", request.GET["sort_field"], sort_dir
+    choice = choice or LISTS[section]["sorts"][0][0]
+    sort_field, sort_dir = SORTS[choice]
+    if section == "audit_logs":
+        sort_field = "newest"
+    elif section == "businesses" and choice == "name":
+        sort_field = "business_name"
+    return choice, sort_field, sort_dir
+
+
 @staff_member_required(login_url="dashboard_login")
 def dashboard_users(request, section_override=None):
     query = (request.GET.get("q") or "").strip()
-    sort_field = request.GET.get("sort_field", "last_name")
-    sort_dir = request.GET.get("sort_dir")
     status_filter = request.GET.get("status_filter", "all")
     section = (
         section_override
@@ -375,9 +438,6 @@ def dashboard_users(request, section_override=None):
         ).strip()
         or "reports"
     )
-
-    if sort_dir not in ("asc", "desc"):
-        sort_dir = "desc" if section == "audit_logs" else "asc"
 
     required_permissions = {
         "reports": "farmers.view_dashboard_reports",
@@ -399,6 +459,8 @@ def dashboard_users(request, section_override=None):
         return dashboard_reports(request)
     if section == "audit_logs" and section_override is None and request.method == "GET":
         return redirect("dashboard_audit_logs")
+    if section not in LISTS:
+        section = "farmers"
 
     if request.method == "POST":
         target_id = request.POST.get("target_id")
@@ -414,18 +476,24 @@ def dashboard_users(request, section_override=None):
                     request.user,
                     request,
                 )
+                messages.success(request, "Vehicle condition saved.")
             except DashboardWorkflowValidationError as exc:
                 messages.error(request, str(exc))
             except DashboardWorkflowNotFound as exc:
                 messages.error(request, str(exc))
 
+        back = request.POST.get("next", "")
+        if back.startswith("/dashboard/") and url_has_allowed_host_and_scheme(
+            back, allowed_hosts={request.get_host()}
+        ):
+            # Changed on a Mover's page (ticket 15): go back there.
+            return redirect(back)
         destination = _dashboard_url(section)
         params = request.GET.urlencode()
         return redirect(f"{destination}?{params}" if params else destination)
 
-    section_title = {"businesses": "Bulk Buyers", "movers": "Movers"}.get(
-        section, section.replace("_", " ").title()
-    )
+    sort, sort_field, sort_dir = _chosen_sort(request, section)
+    config = LISTS[section]
     context = {
         "rows": [],
         "page_obj": None,
@@ -434,9 +502,12 @@ def dashboard_users(request, section_override=None):
         "sort_dir": sort_dir,
         "status_filter": status_filter,
         "section": section,
-        "section_title": section_title,
+        "section_title": config["title"],
         "dashboard_url": _dashboard_url(section),
         "frame": staff_frame(request.user, section),
+        "can_view_audit_logs": has_dashboard_permission(
+            request.user, "farmers.view_dashboard_audit_logs"
+        ),
         "local_simulator_enabled": (
             section in ("farmers", "businesses", "movers")
             and simulator_allowed(request)
@@ -450,6 +521,16 @@ def dashboard_users(request, section_override=None):
     else:
         filter_form = DashboardFilterForm(section, request.GET)
         context["filter_form"] = filter_form
+        context["toolbar"] = list_toolbar(
+            request,
+            search_label=config["search"],
+            status_param="status_filter",
+            status=status_filter if config["chips"] else "",
+            status_options=config["chips"],
+            sort_options=config["sorts"],
+            sort=sort,
+            filter_form=filter_form,
+        )
         params = request.GET.copy()
         params.pop("page", None)
         context["filter_query"] = params.urlencode()

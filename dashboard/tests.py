@@ -94,6 +94,7 @@ class DashboardSidebarTests(SimpleTestCase):
                 "sections": [],
                 "rows": [
                     SimpleNamespace(
+                        id=12,
                         name="Juan Dela Cruz",
                         entity=SimpleNamespace(user_id=12),
                         created_at=None,
@@ -108,9 +109,9 @@ class DashboardSidebarTests(SimpleTestCase):
             }
         )
 
-        for key in ("name", "created", "account", "actions"):
+        for key in ("name", "phone", "location", "account", "created"):
             self.assertIn(f'<th data-column="{key}">', rendered)
-        for key in ("phone", "farm_size", "location"):
+        for key in ("farm_size",):
             self.assertIn(f'<th data-column="{key}" hidden>', rendered)
             self.assertIn(f'<td data-column="{key}" hidden>', rendered)
         self.assertNotIn("Farm size</option>", rendered)
@@ -145,7 +146,9 @@ class DashboardSidebarTests(SimpleTestCase):
                 rendered = get_template("dashboard/records.html").render(
                     {
                         "section": section,
-                        "section_title": section.title(),
+                        "section_title": {"businesses": "Buyers"}.get(
+                            section, section.title()
+                        ),
                         "sections": [],
                         "rows": [],
                         "status_filter": "all",
@@ -155,7 +158,7 @@ class DashboardSidebarTests(SimpleTestCase):
                 )
                 self.assertIn(f'data-column-table="{section}"', rendered)
                 self.assertIn("data-column-menu-button", rendered)
-                self.assertIn("No " + section + " match your search.", rendered)
+                self.assertIn("match your search.", rendered)
 
     @patch("dashboard.services.connection.introspection.table_names")
     def test_dashboard_database_readiness_uses_current_model_table_names(
@@ -446,37 +449,33 @@ class DashboardRowBuilderTests(SimpleTestCase):
         self.assertEqual(rows[0]["name"], "Market")
         self.assertEqual(rows[0]["registration_number"], "REG-7")
 
-    def test_movers_section_builds_vehicle_rows(self):
+    def test_movers_section_builds_one_row_per_mover(self):
         vehicle = SimpleNamespace(
-            vehicle_id=3,
+            plate_number="ABC123", truck_model="Truck", current_health_status=2
+        )
+        mover = SimpleNamespace(
+            mover_id=3,
+            mover_name="Hauling",
             user=None,
-            plate_number="ABC123",
-            truck_model="Truck",
-            current_health_status=2,
+            active_vehicles=[vehicle],
+            driver_count=2,
             dashboard_created_at=None,
         )
         queryset = MagicMock()
-        queryset.annotate.return_value = queryset
+        for method in ("filter", "select_related", "annotate", "prefetch_related"):
+            getattr(queryset, method).return_value = queryset
         queryset.order_by.return_value = queryset
-        queryset.__iter__.return_value = iter([vehicle])
-        audit_lookup = MagicMock()
-        audit_values = audit_lookup.order_by.return_value.values_list.return_value
-        audit_values.first.return_value = None
+        queryset.__iter__.return_value = iter([mover])
 
-        with (
-            patch(
-                "dashboard.services.Vehicle.objects.select_related",
-                return_value=queryset,
-            ),
-            patch(
-                "dashboard.services.AuditLog.objects.filter", return_value=audit_lookup
-            ),
-        ):
+        with patch("dashboard.services.Mover.objects", queryset):
             rows = build_dashboard_rows("movers", "")
 
-        self.assertEqual(rows[0]["entity"], vehicle)
-        self.assertEqual(rows[0]["plate_number"], "ABC123")
-        self.assertEqual(rows[0]["status_label"], "Maintenance")
+        self.assertEqual(rows[0]["name"], "Hauling")
+        self.assertEqual(rows[0]["driver_count"], 2)
+        self.assertEqual(
+            [(row["plate"], row["condition"]) for row in rows[0]["vehicles"]],
+            [("ABC123", "Maintenance")],
+        )
 
 
 class DashboardPermissionTests(SimpleTestCase):

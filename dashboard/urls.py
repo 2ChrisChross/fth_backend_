@@ -1,6 +1,7 @@
 from django.urls import include, path
 
 from . import message_reports
+from .account_pages import buyer_detail, mover_detail
 from .account_views import (
     account_code_request_detail,
     account_code_requests,
@@ -49,10 +50,12 @@ farmer_urlpatterns = [
 
 business_urlpatterns = [
     path("", businesses_dashboard, name="dashboard"),
+    path("<int:business_id>/", buyer_detail, name="detail"),
 ]
 
 movers_urlpatterns = [
     path("", movers_dashboard, name="dashboard"),
+    path("<int:mover_id>/", mover_detail, name="detail"),
 ]
 
 urlpatterns = [

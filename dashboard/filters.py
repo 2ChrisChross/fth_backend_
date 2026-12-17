@@ -4,6 +4,8 @@ from farmers.models import CropType, FarmerCodeRequest
 from shared.enums import enum_rows
 from shared.models import Address, Barangay, Municipality, Province
 
+from .lists import VEHICLE_CONDITIONS
+
 
 def location_choices(data):
     province = data.get("province", "") if data is not None else ""
@@ -86,6 +88,12 @@ class DashboardFilterForm(forms.Form):
                 ],
             )
         if section == "movers":
+            self.fields["condition"] = forms.ChoiceField(
+                label="Vehicle condition",
+                required=False,
+                choices=[("", "Any condition")]
+                + [(key, label) for key, _number, label in VEHICLE_CONDITIONS],
+            )
             self.fields["body_type"] = forms.ChoiceField(
                 label="Vehicle body type",
                 required=False,
