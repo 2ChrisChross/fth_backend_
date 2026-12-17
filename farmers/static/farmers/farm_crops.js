@@ -1,0 +1,101 @@
+(() => {
+    "use strict";
+    // What the Farms page says about Farms, Crops and Listings (UI refresh
+    // ticket 10). Pure: it turns API data into the words the page draws.
+    // Loads after shared/format.js.
+
+    const SQUARE_METERS = {hectare: 10000, square_meter: 1, square_yard: 0.83612736};
+    const UNIT_NAMES = {hectare: "ha", square_meter: "m²", square_yard: "sq yd"};
+    const CROP_STAGES = {
+        land_preparation: "Land preparation",
+        planting: "Planting",
+        growing: "Growing",
+        harvesting: "Harvesting",
+        packing: "Packing",
+        ready_for_delivery: "Ready for delivery",
+        delivered: "Delivered",
+    };
+    const format = () => window.fthFormat;
+
+    // The Listings grouped into their Crops, in the order the Crops first
+    // appear. A Crop holds the stock; its Listings offer it at a price.
+    function group(listings) {
+        const crops = new Map();
+        listings.forEach((listing) => {
+            if (!crops.has(listing.crop_id)) {
+                crops.set(listing.crop_id, {
+                    crop_id: listing.crop_id,
+                    farm_id: listing.farm_id,
+                    name: listing.crop_name || listing.title || "Crop",
+                    batch: listing.batch_number || "",
+                    stock: listing.available_stock_kg,
+                    image_url: listing.image_url || null,
+                    listings: [],
+                });
+            }
+            crops.get(listing.crop_id).listings.push(listing);
+        });
+        return [...crops.values()];
+    }
+
+    function stock(crop) {
+        return Number(crop.stock) > 0 ? `${format().weight(crop.stock)} in stock` : "No stock yet";
+    }
+
+    // A Farm's size in the Farmer's unit, or "" when it isn't on file.
+    function area(hectares, unit) {
+        const chosen = SQUARE_METERS[unit] ? unit : "hectare";
+        const value = (Number(hectares) * 10000) / SQUARE_METERS[chosen];
+        if (!(value > 0)) return "";
+        return `${value.toLocaleString("en-US", {maximumFractionDigits: 2})} ${UNIT_NAMES[chosen]}`;
+    }
+
+    function place(address) {
+        if (!address) return "";
+        return [address.street_address, address.barangay, address.municipality_city, address.province]
+            .filter(Boolean).join(", ");
+    }
+
+    function range(start, end) {
+        const day = (value) => format().date(value);
+        if (start && end && start !== end) return `${day(start)} – ${day(end)}`;
+        return day(start || end);
+    }
+
+    // The crop calendar in a few rows; none when nothing is set.
+    function calendarRows(calendar) {
+        if (!calendar) return [];
+        const rows = [];
+        if (calendar.planting_start || calendar.planting_end) {
+            rows.push(["Planting", range(calendar.planting_start, calendar.planting_end)]);
+        }
+        if (calendar.harvesting_start || calendar.harvesting_end) {
+            rows.push(["Harvest", range(calendar.harvesting_start, calendar.harvesting_end)]);
+        }
+        if (Number(calendar.expected_quantity_kg) > 0) {
+            rows.push(["Expected", format().weight(calendar.expected_quantity_kg)]);
+        }
+        if (calendar.crop_stage) rows.push(["Crop Stage", CROP_STAGES[calendar.crop_stage] || calendar.crop_stage]);
+        return rows;
+    }
+
+    // The suggested price in one line, and the price to apply (null when
+    // there is none yet). `pricing` is the Listing's pricing, or null when it
+    // could not be loaded.
+    function suggestion(pricing) {
+        if (!pricing) return {line: "", price: null};
+        if (pricing.unavailable_reason === "no_expenses") {
+            return {line: "No suggested price yet: add your operating expenses (under More).", price: null};
+        }
+        if (pricing.unavailable_reason === "missing_quantity") {
+            return {line: "No suggested price yet: set the expected harvest in the crop calendar.", price: null};
+        }
+        const price = pricing.suggested_price_per_kg;
+        return {
+            line: `Suggested ${format().money(price)} per kg: your costs per expected kg, plus your ${format().money(pricing.markup_per_kg)} markup.`,
+            price,
+        };
+    }
+
+    window.farmCrops = {group, stock, area, place, calendarRows, suggestion, CROP_STAGES, SQUARE_METERS, UNIT_NAMES};
+})();

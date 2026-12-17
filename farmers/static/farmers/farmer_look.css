@@ -1,6 +1,6 @@
-/* The Farmer portal on the shared look (UI refresh ticket 09): Home, Profile
-   and the page's message banner. Built on the tokens in shared/look.css; the
-   Farms page still uses farmer_portal.css until ticket 10. */
+/* The Farmer portal on the shared look (UI refresh tickets 09 and 10): Home,
+   Farms, Profile and the page's message banner. Built on the tokens in
+   shared/look.css; the old farmer_portal.css is no longer loaded. */
 
 /* Typed text is never under 16px, so phones don't zoom into a field
    (the old Farms forms set `font: inherit` on 12px labels). */
@@ -60,3 +60,103 @@
 .farmer-dashboard .fth-dialog .fth-field { margin-top: var(--fth-space-3); }
 .farmer-dashboard .signout-inline { margin-top: var(--fth-space-2); }
 @media (min-width: 900px) { .farmer-dashboard .signout-inline { display: none; } }
+
+/* ---- Farms (UI refresh ticket 10; script farms_web.js) ----
+   Farm cards hold Crop cards; each Crop card shows its stock and a
+   "For sale" part with its Listings. The page scrolls as a normal page. */
+.farms-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--fth-space-3); }
+.farms-head .fth-lead { margin-top: var(--fth-space-1); }
+.farms-list { display: grid; gap: 0; }
+.farms-sub { margin: 0; color: var(--fth-muted); font-size: var(--fth-text-small); overflow-wrap: anywhere; }
+.farms-none { margin: 0; padding: var(--fth-space-4); border: 1px dashed var(--fth-grey-line); border-radius: var(--fth-radius); color: var(--fth-muted); text-align: center; }
+
+.farms-thumb { flex: none; width: 56px; height: 56px; border: 1px solid var(--fth-line); border-radius: var(--fth-radius); background: var(--fth-accent-soft); object-fit: cover; }
+.farms-thumb.is-empty { display: grid; place-items: center; color: var(--fth-accent); }
+
+.farms-farm-head { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--fth-space-3); align-items: center; margin: 0 0 var(--fth-space-4); }
+.farms-farm-names h2 { margin: 0; font-size: 20px; line-height: 1.3; }
+.farms-farm-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--fth-space-2); }
+@media (min-width: 600px) {
+    .farms-farm-head { grid-template-columns: auto minmax(0, 1fr) auto; }
+    .farms-farm-actions { grid-column: auto; }
+}
+.farms-crops { display: grid; gap: var(--fth-space-3); }
+
+/* "More": the rarely used actions, in a small menu under its button. */
+.farms-more { position: relative; }
+.farms-more-panel { position: absolute; top: calc(100% + 4px); right: 0; z-index: 20; display: grid; min-width: 240px; padding: var(--fth-space-1); border: 1px solid var(--fth-line); border-radius: var(--fth-radius); background: var(--fth-surface); box-shadow: var(--fth-shadow-pop); }
+.farms-more-item { display: flex; align-items: center; gap: var(--fth-space-3); width: 100%; min-height: var(--fth-tap); padding: 0 var(--fth-space-3); border: 0; border-radius: 8px; background: none; color: var(--fth-ink); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.farms-more-item:hover { background: var(--fth-grey-soft); }
+.farms-more-item svg.fth-icon { color: var(--fth-muted); }
+.farms-more-item.is-danger, .farms-more-item.is-danger svg.fth-icon { color: var(--fth-red); }
+.farms-more-item.is-danger:hover { background: var(--fth-red-soft); }
+
+/* A Crop card */
+.farms-crop { padding: var(--fth-space-3); border: 1px solid var(--fth-line); border-radius: var(--fth-radius); background: var(--fth-page); }
+.farms-crop-head { display: flex; align-items: center; gap: var(--fth-space-3); }
+.farms-crop-names { flex: 1; min-width: 0; }
+.farms-crop-names h3 { margin: 0; font-size: 18px; line-height: 1.3; }
+.farms-stock { margin: 0; font-weight: 700; }
+.farms-calendar { display: flex; flex-wrap: wrap; gap: var(--fth-space-1) var(--fth-space-4); margin: var(--fth-space-3) 0 0; }
+.farms-calendar div { display: flex; gap: var(--fth-space-1); font-size: var(--fth-text-small); }
+.farms-calendar dt { color: var(--fth-muted); }
+.farms-calendar dt::after { content: ":"; }
+.farms-calendar dd { margin: 0; font-weight: 600; }
+.farms-calendar-none { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--fth-space-2); margin: var(--fth-space-2) 0 0; color: var(--fth-muted); font-size: var(--fth-text-small); }
+.farms-calendar-none .fth-btn { padding: 0 var(--fth-space-2); }
+
+/* "For sale": the Crop's Listings */
+.farms-sale { margin: var(--fth-space-3) 0 0; padding: var(--fth-space-3); border-radius: var(--fth-radius); background: var(--fth-surface); }
+.farms-sale h4 { margin: 0 0 var(--fth-space-2); color: var(--fth-muted); font-size: var(--fth-text-small); font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.farms-listings { display: grid; gap: var(--fth-space-3); margin: 0; padding: 0; list-style: none; }
+.farms-listing + .farms-listing { padding-top: var(--fth-space-3); border-top: 1px solid var(--fth-line); }
+.farms-listing-view { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--fth-space-2) var(--fth-space-3); }
+.farms-listing-main { display: grid; gap: var(--fth-space-1); min-width: 0; }
+.farms-listing-title { overflow-wrap: anywhere; }
+.farms-listing-facts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fth-space-1) var(--fth-space-3); margin: 0; }
+.farms-price { font-size: 18px; font-weight: 700; }
+.farms-delivers { color: var(--fth-muted); font-size: var(--fth-text-small); }
+.farms-suggest { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--fth-space-2); margin: var(--fth-space-2) 0 0; padding: var(--fth-space-2) var(--fth-space-3); border-radius: var(--fth-radius); background: var(--fth-accent-soft); font-size: var(--fth-text-small); }
+.farms-suggest .fth-btn { padding: 0 var(--fth-space-2); color: var(--fth-accent); }
+.farms-saved { margin: var(--fth-space-2) 0 0; color: var(--fth-green); font-weight: 600; }
+.farms-saved:empty { display: none; }
+.farms-sale-form { display: grid; gap: var(--fth-space-3); margin: var(--fth-space-2) 0 0; }
+.farms-sale-fields { display: grid; gap: var(--fth-space-3); }
+@media (min-width: 600px) { .farms-sale-fields { grid-template-columns: 2fr 1fr 1fr; } }
+.farms-sale-form .farms-suggest { margin: 0; }
+.farms-check { display: flex; align-items: center; gap: var(--fth-space-3); min-height: var(--fth-tap); font-weight: 600; cursor: pointer; }
+.farms-check input { flex: none; width: 22px; height: 22px; margin: 0; accent-color: var(--fth-accent); }
+.farms-who { margin: 0; padding: 0; border: 0; }
+.farms-who legend { padding: 0; font-weight: 700; }
+.farms-who .farms-check { font-weight: 400; }
+.farms-who .fth-hint, .farms-form .fth-hint { margin: 0; color: var(--fth-muted); font-size: var(--fth-text-small); font-weight: 400; }
+.farmer-dashboard .fth-field .fth-error:empty { display: none; }
+
+/* The Farms dialogs */
+.fth-dialog.farms-dialog-wide { width: min(760px, calc(100vw - 32px)); }
+.farms-form { display: grid; gap: var(--fth-space-4); }
+.farms-form > .fth-lead { margin: 0; }
+.farmer-dashboard .farms-form .fth-field { margin-top: 0; }
+.farms-two { display: grid; gap: var(--fth-space-4); }
+@media (min-width: 520px) { .farms-two { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.farms-dates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--fth-space-3); margin: 0; padding: var(--fth-space-2) var(--fth-space-3) var(--fth-space-3); border: 1px solid var(--fth-line); border-radius: var(--fth-radius); }
+.farms-dates legend { padding: 0 var(--fth-space-1); font-weight: 700; }
+.farms-subform { display: grid; gap: var(--fth-space-3); margin: var(--fth-space-4) 0 0; padding: var(--fth-space-4) 0 0; border: 0; border-top: 1px solid var(--fth-line); }
+.farms-subform h3, .farms-subform legend { margin: 0; padding: 0; font-size: 18px; font-weight: 700; }
+fieldset.farms-subform legend { float: left; width: 100%; margin-bottom: var(--fth-space-3); }
+.farms-pricing { margin: 0; font-weight: 600; }
+.farms-photo-pick input[type=file] { min-height: var(--fth-tap); padding: 8px; }
+.photo-preview { display: flex; align-items: center; gap: var(--fth-space-3); }
+.photo-preview img { width: 84px; height: 64px; border: 1px solid var(--fth-line); border-radius: 8px; object-fit: cover; }
+.photo-preview small { color: var(--fth-muted); font-size: var(--fth-text-small); font-weight: 400; overflow-wrap: anywhere; }
+.farms-expenses { display: grid; gap: var(--fth-space-2); margin: var(--fth-space-3) 0; }
+.farms-expense { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--fth-space-2); padding: var(--fth-space-2) var(--fth-space-3); border: 1px solid var(--fth-line); border-radius: var(--fth-radius); }
+.farms-expense > div:first-child { display: grid; min-width: 0; }
+.farms-expense .fth-actions { gap: var(--fth-space-2); }
+.farms-gallery { display: grid; gap: var(--fth-space-4); }
+.farms-photo-group h3 { margin: 0 0 var(--fth-space-2); font-size: var(--fth-text); }
+.farms-photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--fth-space-3); }
+.farms-photo { display: grid; gap: var(--fth-space-2); margin: 0; padding: var(--fth-space-2); border: 1px solid var(--fth-line); border-radius: var(--fth-radius); }
+.farms-photo img { display: block; width: 100%; aspect-ratio: 4 / 3; border-radius: 6px; background: var(--fth-accent-soft); object-fit: cover; }
+.farms-photo figcaption { display: grid; font-size: var(--fth-text-small); }
+#farm-dialog .fth-pin { margin: 0; }

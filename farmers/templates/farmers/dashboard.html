@@ -1,10 +1,9 @@
 {% extends "shared/frame.html" %}{% load static look %}
 {% block title %}Farmer{% endblock %}
-{# The Farmer portal on the shared frame (UI refresh ticket 09). The old stylesheets still style the Farms page until ticket 10; ticket 17 removes them. #}
-{% block head %}<link rel="stylesheet" href="{% static 'farmers/farmer_portal.css' %}"><link rel="stylesheet" href="{% static 'businesses/buyer.css' %}"><link rel="stylesheet" href="{% static 'shared/notifications.css' %}"><link rel="stylesheet" href="{% static 'shared/orders_list.css' %}"><link rel="stylesheet" href="{% static 'farmers/farmer_look.css' %}"><link rel="stylesheet" href="{% url 'farmer_web_map_asset' asset='maplibre-gl.css' %}">{% endblock %}
+{# The Farmer portal on the shared frame (UI refresh tickets 09 and 10). Every panel is on the shared look; the old farmer_portal.css and buyer.css are no longer loaded here, and ticket 17 deletes them. account.css styles the Add farm map pin, as at registration. #}
+{% block head %}<link rel="stylesheet" href="{% static 'shared/account.css' %}"><link rel="stylesheet" href="{% static 'shared/notifications.css' %}"><link rel="stylesheet" href="{% static 'shared/orders_list.css' %}"><link rel="stylesheet" href="{% static 'farmers/farmer_look.css' %}"><link rel="stylesheet" href="{% url 'farmer_web_map_asset' asset='maplibre-gl.css' %}">{% endblock %}
 {% block body_class %} farmer-dashboard{% endblock %}
 {% block body_attrs %} data-login-url="{% url 'farmer_web_login' %}"{% endblock %}
-{% block main_class %} content{% endblock %}
 {% block sidebar_foot %}<button type="button" class="fth-btn is-block" id="signout">{% icon "log-out" %}<span>Sign out</span></button>{% endblock %}
 {% block content %}
 <div id="banner" class="farmer-banner" role="alert" hidden></div>
@@ -33,12 +32,13 @@
 </section>
 
 <section id="view-farms" data-panel="farms" hidden>
-    <header class="page-head">
-        <div><h1>My farms</h1><p class="muted" id="farm-unit-note"></p></div>
-        <button type="button" class="primary small" id="add-farm">+ Add farm</button>
+    <header class="fth-page-head farms-head">
+        <div><h1>Farms</h1><p class="fth-lead">Your crops, their stock and what you have for sale.</p></div>
+        <button type="button" class="fth-btn" id="add-farm">{% icon "plus" %}<span>Add farm</span></button>
     </header>
-    <div class="farm-stack" id="farm-list"></div>
-    <p class="empty" id="farm-empty" hidden>No farms found on your account.</p>
+    <details class="fth-how"><summary>How this works</summary><p>A crop is one batch you grow on a farm, and it holds the stock. Under "For sale", each Listing offers the crop at a price per kg. Buyers see a Listed one on the Marketplace once the crop has a crop calendar, and can preorder before the harvest from its expected quantity and harvest dates.</p></details>
+    <div id="farm-list" class="farms-list"></div>
+    <div class="fth-empty" id="farm-empty" hidden>{% icon "tractor" %}<h2>No farms yet</h2><p>Add your farm, then the crops you grow on it.</p></div>
 </section>
 
 <section id="view-orders" data-panel="orders" class="fth-orders-page" hidden>
@@ -55,12 +55,12 @@
 <section id="view-messages" data-panel="messages" hidden>
     <header class="fth-page-head"><h1>Messages</h1><p class="fth-lead">Talk with your Buyers and Movers. Start from an Order to say which one.</p></header>
     {% if enable_mock_buyers %}
-    <details class="panel message-tools" id="mock-buyers">
+    <details class="fth-how" id="mock-buyers">
         <summary>Manage mock buyers</summary>
-        <p class="muted">Private test accounts. Replies are simulated while this dashboard stays open.</p>
-        <form id="mock-buyer-form" class="stack-form">
-            <label>Mock buyer name<input name="name" maxlength="100" required></label>
-            <button class="primary small" type="submit">Create mock buyer</button>
+        <p class="fth-hint">Private test accounts. Replies are simulated while this dashboard stays open.</p>
+        <form id="mock-buyer-form" class="farmer-form">
+            <label class="fth-field">Mock buyer name<input name="name" maxlength="100" required></label>
+            <div class="fth-actions"><button class="fth-btn is-primary" type="submit">Create mock buyer</button></div>
         </form>
         <p id="mock-buyer-status" role="status"></p>
         <div id="mock-buyer-list"></div>
@@ -122,142 +122,163 @@
 {% block dialogs %}
     <input type="file" id="photo-input" accept="image/jpeg,image/png,image/webp" hidden>
 
-    <dialog id="farm-dialog" class="modal wide" data-region3-root
+    {# The Farms page's dialogs (UI refresh ticket 10; script farms_web.js). #}
+    <dialog id="farm-dialog" class="fth-dialog farms-dialog-wide" aria-labelledby="farm-dialog-title" data-region3-root
             data-locations-url="{% static 'dashboard/region3_locations.json' %}"
             data-tile-url="{% url 'farmer_web_map_tile' zoom=0 x=0 y=0 %}"
             data-glyph-url="{% url 'farmer_web_map_glyph' fontstack='FONTSTACK' glyph_range='RANGE.pbf' %}"
             data-lookup-url="{% url 'farmer_web_map_lookup' %}"
             data-address-check-url="{% url 'farmer_web_address_check' %}"
             data-postal-url="{% static 'dashboard/region3_postal_codes.json' %}">
-        <form class="stack-form wide" id="farm-form" method="dialog" novalidate>
+        <form id="farm-form" method="dialog" novalidate>
             {% csrf_token %}
-            <h2>Add a farm</h2>
-            <label>Farm name <em>Optional</em><input name="farm_name" type="text" maxlength="100" placeholder="e.g. North field"></label>
-            <label>Farm size
-                <span class="size-field"><input type="number" name="farm_size" required min="0.01" max="9999999999.99" step="any" inputmode="decimal" placeholder="e.g. 2.5"><select name="farm_size_unit" aria-label="Farm size unit"><option value="hectare">Hectares</option><option value="square_meter">Square meters</option><option value="square_yard">Square yards</option></select></span>
-                <small class="field-hint" data-size-hint role="status"></small>
-            </label>
-            <div class="two-col">
-                <label>House number <em>Optional</em><input name="farm_house_number" type="text" maxlength="30"></label>
-                <label>Street<input name="farm_street" type="text" required maxlength="220"></label>
+            <h2 class="fth-dialog-title">{% icon "tractor" %}<span id="farm-dialog-title">Add a farm</span></h2>
+            <div class="fth-dialog-body farms-form">
+                <div class="farms-two">
+                    <label class="fth-field"><span>Farm name <span class="fth-optional">(optional)</span></span><input name="farm_name" type="text" maxlength="100" placeholder="e.g. North field"></label>
+                    <div class="fth-field"><label for="farm-size">Farm size</label>
+                        <span class="fth-size"><input id="farm-size" type="number" name="farm_size" required min="0.01" max="9999999999.99" step="any" inputmode="decimal" placeholder="e.g. 2.5" aria-describedby="farm-size-hint"><select name="farm_size_unit" aria-label="Unit"><option value="hectare">hectares</option><option value="square_meter">square meters</option><option value="square_yard">square yards</option></select></span>
+                        <span class="fth-hint" id="farm-size-hint" data-size-hint role="status"></span>
+                    </div>
+                </div>
+                {% include "shared/registration/_address.html" with prefix="farm_" place="your farm" house="optional" %}
+                <label class="fth-field farms-photo-pick"><span>Farm photo <span class="fth-optional">(optional)</span></span>
+                    <input name="farm_photo" type="file" accept="image/jpeg,image/png,image/webp">
+                    <span class="photo-preview" data-photo-preview hidden><img alt=""><small></small></span>
+                    <span class="fth-hint">JPG, PNG or WebP, up to 5 MB.</span>
+                </label>
+                <p class="form-result" data-result role="status"></p>
             </div>
-            <label>Postal code<input name="farm_postal_code" type="text" required maxlength="4" inputmode="numeric" pattern="[0-9]{4}" placeholder="Set from the map or city"></label>
-            {% include "dashboard/region3_picker.html" with prefix="farm_" required=True %}
-            <label class="photo-pick">Farm photo <em>Optional</em>
-                <input name="farm_photo" type="file" accept="image/jpeg,image/png,image/webp">
-                <span class="photo-preview" data-photo-preview hidden><img alt=""><small></small></span>
-                <small class="field-hint">JPG, PNG or WebP, up to 5 MB.</small>
-            </label>
-            <div class="modal-actions">
-                <button type="button" class="secondary" data-close>Cancel</button>
-                <button type="submit" class="primary">Add farm</button>
-            </div>
-            <p class="form-result" data-result role="status"></p>
+            <div class="fth-dialog-actions"><button type="button" class="fth-btn" data-close>Cancel</button><button type="submit" class="fth-btn is-primary">Add farm</button></div>
         </form>
     </dialog>
 
-    <dialog id="photos-dialog" class="modal wide">
-        <form class="stack-form wide" id="photos-form" method="dialog" novalidate>
-            <h2 id="photos-title">Growth photos</h2>
-            <p class="muted">Photos show buyers how your crop progressed. Up to 10 photos per stage.</p>
-            <div id="photos-gallery" class="photo-gallery"></div>
-            <fieldset class="add-photo">
-                <legend>Add a photo</legend>
-                <label>Stage<select name="stage" required>
+    <dialog id="farm-edit-dialog" class="fth-dialog" aria-labelledby="farm-edit-title">
+        <form id="farm-edit-form" method="dialog" novalidate>
+            <h2 class="fth-dialog-title">{% icon "pencil" %}<span id="farm-edit-title">Edit farm</span></h2>
+            <div class="fth-dialog-body farms-form">
+                <label class="fth-field"><span>Farm name <span class="fth-optional">(optional)</span></span><input name="farm_name" type="text" maxlength="100"></label>
+                <div class="fth-field"><label for="farm-edit-size">Farm size</label>
+                    <span class="fth-size"><input id="farm-edit-size" type="number" name="farm_size" required min="0.01" max="9999999999.99" step="any" inputmode="decimal" aria-describedby="farm-edit-size-hint"><select name="farm_size_unit" aria-label="Unit"><option value="hectare">hectares</option><option value="square_meter">square meters</option><option value="square_yard">square yards</option></select></span>
+                    <span class="fth-hint" id="farm-edit-size-hint" data-size-hint role="status"></span>
+                </div>
+                <p class="fth-hint">To move the farm to another address, contact Farm to Home.</p>
+                <p class="form-result" data-result role="status"></p>
+            </div>
+            <div class="fth-dialog-actions"><button type="button" class="fth-btn" data-close>Cancel</button><button type="submit" class="fth-btn is-primary">Save</button></div>
+        </form>
+    </dialog>
+
+    <dialog id="crop-dialog" class="fth-dialog" aria-labelledby="crop-dialog-title">
+        <form id="crop-form" method="dialog" novalidate>
+            <h2 class="fth-dialog-title">{% icon "sprout" %}<span id="crop-dialog-title">Add a crop</span></h2>
+            <div class="fth-dialog-body farms-form">
+                <p class="fth-lead">On <span id="crop-dialog-farm">your farm</span>. Set what you have and your price now; add its crop calendar after.</p>
+                <label class="fth-field">Crop<select name="crop_type_id" required></select></label>
+                <label class="fth-field">Name Buyers see<input name="title" type="text" maxlength="255" placeholder="e.g. Fresh tomatoes" aria-describedby="crop-title-error"><span class="fth-error" id="crop-title-error" data-error-for="title" aria-live="polite"></span></label>
+                <div class="farms-two">
+                    <label class="fth-field">Stock (kg)<input name="available_stock_kg" type="text" inputmode="decimal" autocomplete="off" placeholder="e.g. 120" aria-describedby="crop-stock-error"><span class="fth-error" id="crop-stock-error" data-error-for="available_stock_kg" aria-live="polite"></span></label>
+                    <label class="fth-field">Price per kg (₱)<input name="price_per_kg" type="text" inputmode="decimal" autocomplete="off" placeholder="e.g. 45.00" aria-describedby="crop-price-error"><span class="fth-error" id="crop-price-error" data-error-for="price_per_kg" aria-live="polite"></span></label>
+                </div>
+                <label class="farms-check"><input type="checkbox" name="is_active" checked><span>Listed: Buyers can see and order it</span></label>
+                <label class="fth-field"><span>Batch number <span class="fth-optional">(optional)</span></span><input name="batch_number" type="text" maxlength="255"></label>
+                <p class="form-result" data-result role="status"></p>
+            </div>
+            <div class="fth-dialog-actions"><button type="button" class="fth-btn" data-close>Cancel</button><button type="submit" class="fth-btn is-primary">Add crop</button></div>
+        </form>
+    </dialog>
+
+    <dialog id="calendar-dialog" class="fth-dialog" aria-labelledby="calendar-title">
+        <form id="calendar-form" method="dialog" novalidate>
+            <h2 class="fth-dialog-title">{% icon "calendar" %}<span id="calendar-title">Crop calendar</span></h2>
+            <div class="fth-dialog-body farms-form">
+                <fieldset class="farms-dates"><legend>Land preparation</legend>
+                    <label class="fth-field">Start<input type="date" name="land_preparation_start"></label>
+                    <label class="fth-field">End<input type="date" name="land_preparation_end"></label>
+                </fieldset>
+                <fieldset class="farms-dates"><legend>Planting</legend>
+                    <label class="fth-field">Start<input type="date" name="planting_start"></label>
+                    <label class="fth-field">End<input type="date" name="planting_end"></label>
+                </fieldset>
+                <fieldset class="farms-dates"><legend>Harvest</legend>
+                    <label class="fth-field">Start<input type="date" name="harvesting_start"></label>
+                    <label class="fth-field">End<input type="date" name="harvesting_end"></label>
+                </fieldset>
+                <div class="farms-two">
+                    <label class="fth-field"><span>Expected harvest (kg) <span class="fth-optional">(optional)</span></span><input type="number" name="expected_quantity_kg" min="0" max="9999999999.99" step="0.01" inputmode="decimal"><span class="fth-hint">Buyers can preorder up to 80% of it.</span></label>
+                    <label class="fth-field"><span>Packing (days) <span class="fth-optional">(optional)</span></span><input type="number" name="packing_duration_days" min="0" max="32767" step="1" inputmode="numeric"></label>
+                </div>
+                <label class="fth-field">Crop Stage<select name="crop_stage">
+                    <option value="">Not reported</option>
                     <option value="land_preparation">Land preparation</option>
                     <option value="planting">Planting</option>
                     <option value="growing">Growing</option>
                     <option value="harvesting">Harvesting</option>
                     <option value="packing">Packing</option>
-                </select></label>
-                <label>Date taken<input name="taken_on" type="date" required></label>
-                <label class="full">Caption <em>Optional</em><input name="caption" type="text" maxlength="255"></label>
-                <label class="full photo-pick">Photo
-                    <input name="photo" type="file" accept="image/jpeg,image/png,image/webp" required>
-                    <span class="photo-preview" data-photo-preview hidden><img alt=""><small></small></span>
-                </label>
-            </fieldset>
-            <div class="modal-actions">
-                <button type="button" class="secondary" data-close>Close</button>
-                <button type="submit" class="primary">Upload photo</button>
+                    <option value="ready_for_delivery">Ready for delivery</option>
+                    <option value="delivered">Delivered</option>
+                </select><span class="fth-hint">Where the crop is now. The dates never change it.</span></label>
+                <p class="form-result" data-result role="status"></p>
             </div>
-            <p class="form-result" data-result role="status"></p>
+            <div class="fth-dialog-actions"><button type="button" class="fth-btn" data-close>Cancel</button><button type="submit" class="fth-btn is-primary">Save calendar</button></div>
         </form>
     </dialog>
 
-    <dialog id="crop-dialog" class="modal">
-        <form class="stack-form" id="crop-form" method="dialog" novalidate>
-            <h2>Add a crop</h2>
-            <p class="muted">The crop starts hidden from Buyers. Afterwards, set its stock, price and Listed under "For sale", and add a crop calendar.</p>
-            <label>Crop type<select name="crop_type_id" required></select></label>
-            <label>Title<input name="title" type="text" maxlength="255" required placeholder="e.g. Fresh Tomatoes"></label>
-            <label>Batch number <em>Optional</em><input name="batch_number" type="text" maxlength="255"></label>
-            <div class="modal-actions">
-                <button type="button" class="secondary" data-close>Cancel</button>
-                <button type="submit" class="primary">Add crop</button>
-            </div>
-            <p class="form-result" data-result role="status"></p>
-        </form>
-    </dialog>
-
-    <dialog id="expenses-dialog" class="modal wide" aria-labelledby="expenses-title">
-        <section>
-            <h2 id="expenses-title">Operating expenses</h2>
-            <p class="muted">Expenses are recorded for this listing and do not change its price.</p>
-            <div id="expenses-list" class="expenses-list" aria-live="polite"></div>
-            <button type="button" class="secondary small" id="expenses-retry" hidden>Retry loading</button>
-            <form class="stack-form wide" id="expense-form" novalidate>
-                <h3 id="expense-form-title">Add expense</h3>
-                <label>Description<input name="tag" type="text" maxlength="255" required placeholder="e.g. Fertilizer"></label>
-                <label>Amount (₱)<input name="amount" type="number" min="0" max="9999999999.99" step="0.01" inputmode="decimal" required></label>
-                <label>Expense date<input name="expense_date" type="date" required></label>
-                <small class="field-hint" id="expense-date-hint" hidden>Older expenses may have no recorded date.</small>
-                <div class="modal-actions">
-                    <button type="button" class="secondary" id="expense-cancel" hidden>Cancel edit</button>
-                    <button type="submit" class="primary" id="expense-save">Add expense</button>
+    <dialog id="expenses-dialog" class="fth-dialog farms-dialog-wide" aria-labelledby="expenses-title">
+        <h2 class="fth-dialog-title">{% icon "receipt" %}<span id="expenses-title">Operating expenses</span></h2>
+        <div class="fth-dialog-body">
+            <p class="fth-lead">What this crop cost you. It sets the suggested price; your own price changes only if you use it.</p>
+            <div id="expenses-list" class="farms-expenses" aria-live="polite"></div>
+            <button type="button" class="fth-btn" id="expenses-retry" hidden>{% icon "refresh-cw" %}<span>Try again</span></button>
+            <form id="expense-form" class="farms-form farms-subform" novalidate>
+                <h3 id="expense-form-title">Add an expense</h3>
+                <label class="fth-field">What it was for<input name="tag" type="text" maxlength="255" required placeholder="e.g. Fertiliser"></label>
+                <div class="farms-two">
+                    <label class="fth-field">Amount (₱)<input name="amount" type="number" min="0" max="9999999999.99" step="0.01" inputmode="decimal" required></label>
+                    <label class="fth-field">Date<input name="expense_date" type="date" required><span class="fth-hint" id="expense-date-hint" hidden>Older expenses may have no date.</span></label>
                 </div>
+                <div class="fth-actions"><button type="submit" class="fth-btn is-primary" id="expense-save">Add expense</button><button type="button" class="fth-btn" id="expense-cancel" hidden>Cancel edit</button></div>
             </form>
             <p class="form-result" id="expenses-result" role="status"></p>
-            <div class="modal-actions"><button type="button" class="secondary" data-close>Close</button></div>
-        </section>
+            <form id="markup-form" class="farms-form farms-subform" novalidate>
+                <h3>Suggested price</h3>
+                <p class="farms-pricing" id="pricing-line" role="status"></p>
+                <label class="fth-field">Markup per kg (₱)<input name="markup_per_kg" type="text" inputmode="decimal" autocomplete="off"><span class="fth-hint">Added to your costs per expected kg.</span></label>
+                <div class="fth-actions"><button type="submit" class="fth-btn">Save markup</button></div>
+                <p class="form-result" id="markup-result" role="status"></p>
+            </form>
+        </div>
+        <div class="fth-dialog-actions"><button type="button" class="fth-btn" data-close>Close</button></div>
     </dialog>
 
-    <dialog id="calendar-dialog" class="modal">
-        <form class="stack-form" id="calendar-form" method="dialog" novalidate>
-            <h2 id="calendar-title">Crop calendar</h2>
-            <fieldset><legend>Land preparation</legend>
-                <label>Start<input type="date" name="land_preparation_start"></label>
-                <label>End<input type="date" name="land_preparation_end"></label>
-            </fieldset>
-            <fieldset><legend>Planting</legend>
-                <label>Start<input type="date" name="planting_start"></label>
-                <label>End<input type="date" name="planting_end"></label>
-            </fieldset>
-            <fieldset><legend>Harvesting</legend>
-                <label>Start<input type="date" name="harvesting_start"></label>
-                <label>End<input type="date" name="harvesting_end"></label>
-            </fieldset>
-            <label>Packing duration (days) <em>Optional</em><input type="number" name="packing_duration_days" min="0" max="32767" step="1"></label>
-            <label>Expected quantity (kg) <em>Optional</em><input type="number" name="expected_quantity_kg" min="0" max="9999999999.99" step="0.01"></label>
-            <label>Delivery date <em>Optional</em><input type="date" name="delivery_date"></label>
-            <label>Crop stage <em>What you report; dates never change it</em><select name="crop_stage">
-                <option value="">Not reported</option>
-                <option value="land_preparation">Land preparation</option>
-                <option value="planting">Planting</option>
-                <option value="growing">Growing</option>
-                <option value="harvesting">Harvesting</option>
-                <option value="packing">Packing</option>
-                <option value="ready_for_delivery">Ready for delivery</option>
-                <option value="delivered">Delivered</option>
-            </select></label>
-            <div class="modal-actions">
-                <button type="button" class="secondary" data-close>Cancel</button>
-                <button type="submit" class="primary">Save calendar</button>
+    <dialog id="photos-dialog" class="fth-dialog farms-dialog-wide" aria-labelledby="photos-title">
+        <form id="photos-form" method="dialog" novalidate>
+            <h2 class="fth-dialog-title">{% icon "image" %}<span id="photos-title">Growth photos</span></h2>
+            <div class="fth-dialog-body farms-form">
+                <p class="fth-lead">Show Buyers how the crop is growing. Up to 10 photos per stage.</p>
+                <div id="photos-gallery" class="farms-gallery"></div>
+                <fieldset class="farms-subform"><legend>Add a photo</legend>
+                    <div class="farms-two">
+                        <label class="fth-field">Stage<select name="stage" required>
+                            <option value="land_preparation">Land preparation</option>
+                            <option value="planting">Planting</option>
+                            <option value="growing">Growing</option>
+                            <option value="harvesting">Harvesting</option>
+                            <option value="packing">Packing</option>
+                        </select></label>
+                        <label class="fth-field">Date taken<input name="taken_on" type="date" required></label>
+                    </div>
+                    <label class="fth-field"><span>Caption <span class="fth-optional">(optional)</span></span><input name="caption" type="text" maxlength="255"></label>
+                    <label class="fth-field farms-photo-pick">Photo
+                        <input name="photo" type="file" accept="image/jpeg,image/png,image/webp" required>
+                        <span class="photo-preview" data-photo-preview hidden><img alt=""><small></small></span>
+                    </label>
+                </fieldset>
+                <p class="form-result" data-result role="status"></p>
             </div>
-            <p class="form-result" data-result role="status"></p>
+            <div class="fth-dialog-actions"><button type="button" class="fth-btn" data-close>Close</button><button type="submit" class="fth-btn is-primary">{% icon "upload" %}<span>Upload photo</span></button></div>
         </form>
     </dialog>
-
     <dialog id="accept-dialog" class="fth-dialog" aria-labelledby="accept-title">
         <form id="accept-form" method="dialog" novalidate>
             <h2 class="fth-dialog-title" id="accept-title">{% icon "inbox" %}Accept this Order</h2>
@@ -295,6 +316,8 @@
 <script src="{% static 'shared/orders_list.js' %}" defer></script>
 <script src="{% static 'farmers/listing_sale.js' %}" defer></script>
 <script src="{% static 'farmers/profile_view.js' %}" defer></script>
+<script src="{% static 'farmers/farm_crops.js' %}" defer></script>
+<script src="{% static 'farmers/farms_web.js' %}" defer></script>
 <script src="{% static 'farmers/dashboard_web.js' %}" defer></script>
 <script src="{% static 'farmers/order_wording.js' %}" defer></script>
 <script src="{% static 'farmers/orders_web.js' %}" defer></script>

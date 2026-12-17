@@ -1664,7 +1664,7 @@ These are browser test clients built on the same JSON API the mobile app uses.
 
 | Portal | Pages | Notes |
 |---|---|---|
-| Farmer (`/users/frontend_access/farmers/`) | `""` (V2 registration, four steps; see "Sign-in and registration" below), `login/` (sign in; an unverified Farmer is taken to the Verification Code form under "Trouble signing in?"), `dashboard/` (on the shared frame, see "The Farmer portal" below: **Home** with proposals to accept, Orders to hand over and the Farmer's Payouts; farms, where each crop says whether the Farmer delivers, with a toggle, and has a **For sale** form for its Listing's stock, price per kg and Listed/Hidden (`PATCH listings/<id>/`, sending only changed fields so unchanged stock is never entered again; checked first by `listing_sale.js`); **Orders** (v3) in look D, with Accept (Pickup Date; a Preorder's is limited to the harvest window; the Farmer is told the Buyer pays once they have the produce, wording in `order_wording.js`), Decline (reason), Picked up, Arrived (take photo), Buyer collected, arrival photo and messaging; `#orders/<order_id>` opens that Order; messages; profile with the phone number and the Payout number panel), `address-check/` (POST), `map/…` (public tiles, glyphs, assets, lookup) | [farmers/static/farmers/](../farmers/static/farmers/); Home and Orders are in `orders_web.js`, the menu in [farmers/frame.py](../farmers/frame.py). Tokens are stored under `fth_access` and `fth_refresh`. |
+| Farmer (`/users/frontend_access/farmers/`) | `""` (V2 registration, four steps; see "Sign-in and registration" below), `login/` (sign in; an unverified Farmer is taken to the Verification Code form under "Trouble signing in?"), `dashboard/` (on the shared frame, see "The Farmer portal" below: **Home** with proposals to accept, Orders to hand over and the Farmer's Payouts; **Farms** (see "The Farms page" below): Crop cards with the Crop's stock and a **For sale** part whose Listings show price per kg, Listed/Hidden and who delivers, each edited in place (`PATCH listings/<id>/`, sending only changed fields so unchanged stock is never entered again; checked first by `listing_sale.js`), with rarely used actions under "More"; **Orders** (v3) in look D, with Accept (Pickup Date; a Preorder's is limited to the harvest window; the Farmer is told the Buyer pays once they have the produce, wording in `order_wording.js`), Decline (reason), Picked up, Arrived (take photo), Buyer collected, arrival photo and messaging; `#orders/<order_id>` opens that Order; messages; profile with the phone number and the Payout number panel), `address-check/` (POST), `map/…` (public tiles, glyphs, assets, lookup) | [farmers/static/farmers/](../farmers/static/farmers/); Home and Orders are in `orders_web.js`, the menu in [farmers/frame.py](../farmers/frame.py). Tokens are stored under `fth_access` and `fth_refresh`. |
 | Buyer (`/users/frontend_access/businesses/`) | `""` (V2 registration, four steps), `login/` (sign in; verify, request code and reapply under "Trouble signing in?"), `dashboard/` (**Home**, the default view: "To pay" and "Waiting on you", each row linking to `#orders/<order_id>`, plus any Unpaid block; **Marketplace** from `v3/listings/`: cards with crop, price per kg, Farm and its town (`farm_area`), a photo or placeholder and one Preorder badge, with search and filters by crop, Farm and in stock vs Preorder worked out in the browser, and a Propose dialog: quantity, Agreed Price, delivery or Buyer Pickup, and a live quote drawn as a receipt (Produce, Delivery Fee, Total, the map credit small); **Orders** (v3) in look D (see "Orders in look D" below), with Pay with GCash, Withdraw, Arrival photo, Report a problem, the unchosen-Delivery choice and messaging, plus earlier v1/v2 reservations; `#orders/<order_id>` opens the Orders view with that Order open; Message Farmer and Message Mover start a conversation naming the Order; messages; notifications (a bell in the phone top bar); profile with details, Strikes and any Unpaid block from `strikes/`) | [businesses/static/businesses/](../businesses/static/businesses/). The page sits in the shared frame (menu in [businesses/frame.py](../businesses/frame.py): Home, Marketplace, Orders, Messages, with Notifications and Profile under More on a phone; see "The shared look" below) and its own styles are in `buyer_look.css`; Withdraw and Cancel reservation ask in the shared confirm dialog. Tokens are stored under `fth_buyer_access` and `fth_buyer_refresh`. A proposal's idempotency key (`ordersV3.idempotencyKey()`: `crypto.randomUUID` where the browser offers it, otherwise a v4 UUID from `crypto.getRandomValues`, since plain `http://` pages on another address have no `randomUUID`) is kept in `sessionStorage` until the outcome is known (Retry pending proposal). The web portal no longer places v1/v2 reservations; those endpoints stay for the mobile apps. The gateway returns Buyers here with `?payment=…&order=…`, which shows a message and opens that Order (`#orders/<order_id>`). |
 | Mover (`/users/frontend_access/movers/`; the old `…/logistics/…` paths redirect here with 301) | `""` (V2 registration, four steps, with the Mover, first Vehicle and 7 documents), `login/` (sign in; verify, request code and reapply under "Trouble signing in?"), `dashboard/` (**Open deliveries** with Choose; **My deliveries** with "Put deliveries on a trip", Picked up, Arrived (take photo), View photo, Give back (warns about a Strike) and messaging; v1 deliveries with trip planning; trips (start/complete for v1 Trips only); vehicles; **Drivers**; messages; profile with Payouts, the Payout number panel and Strikes; Open deliveries is the default view) | [movers/static/movers/](../movers/static/movers/), pages in [movers/web_views.py](../movers/web_views.py) (they embed the body-type list). Open deliveries, My deliveries and v3 Trips show the road distance with "© OpenStreetMap contributors" (`roadDistance()` from the shared `orders_v3.js`, which the dashboard loads). Reuses the buyer `portal.js` and `login.js`, configured by `data-api` (`/api/movers`)/`data-storage`/`data-home` on `<body>`. Tokens are stored under `fth_movers_access` and `fth_movers_refresh` (was `fth_logistics_*`, so signed-in users had to sign in again once). |
 
@@ -2023,9 +2023,8 @@ through `loadPage({elements: {selector: {dataset: …}}})`), element attributes,
   and 09). Buyer Home, Marketplace, Profile and the dialogs moved in
   ticket 08, with the Buyer's own styles in `businesses/buyer_look.css`; the
   Buyer page no longer loads the old stylesheets.
-- The Farmer's Farms page still uses the old stylesheet
-  (`farmers/farmer_portal.css`), loaded in the `head` block with
-  `main_class` " content" so the old `.content` rules apply (ticket 10).
+- The Farmer's Farms page moved in ticket 10 ("The Farms page" below); the
+  Farmer page no longer loads the old stylesheets either.
 - The Mover portal keeps its old frame. Its Messages, Notifications and
   Payout number already use the shared pieces (ticket 07).
 - The sign-in and registration pages of all three portals use the
@@ -2042,11 +2041,11 @@ has a `data-orders-count` badge.
 
 | File | What it does |
 |---|---|
-| `dashboard_web.js` | Shows the panel the hash names (`#orders/12` is Orders) and calls `fthLook.select`; clears the page's message on a change of view; Farms; Profile forms |
+| `dashboard_web.js` | Shows the panel the hash names (`#orders/12` is Orders) and calls `fthLook.select`; clears the page's message on a change of view; Profile forms; starts the Farms page (`farms_web.js`, see "The Farms page" below) |
 | `orders_web.js` | Home and Orders. Loads `v3/orders/` and `payouts/`, puts each Order's own Payouts on `order.payouts`, and draws the Orders list (`fthOrdersList`, role `farmer`), the Home lists and the Orders badge |
 | `profile_view.js` | `farmerProfile.rows(profile)` and `phone(profile)`: what Profile shows, "Not on file" for a missing value |
 | `order_wording.js` | What the Farmer is told on accepting (the Buyer pays on receipt) |
-| `farmer_look.css` | Home, Profile and the message banner on the shared tokens; typed text 16 px on every field of the page |
+| `farmer_look.css` | Home, Farms, Profile and the message banner on the shared tokens; typed text 16 px on every field of the page |
 
 - **Home** lists proposals to accept (oldest first) and Orders to hand
   over: Accepted ones, soonest Pickup Date first, and the Farmer's own
@@ -2067,8 +2066,51 @@ has a `data-orders-count` badge.
 Tests: `farmers/test_farmer_dashboard.js` (Home, Orders, deep link and
 dialogs, in `shared/fake_page.js`), `test_farmer_order_view.js`,
 `test_profile_view.js` and `test_farmer_frame.py` (the rendered frame).
-The Farms page (crop cards, Listing form, growth photos, expenses) is
-ticket 10's; it still uses `window.confirm()` for its deletes.
+
+### The Farms page (UI refresh ticket 10)
+
+The Farms panel of the Farmer dashboard, on the shared look. The dashboard
+no longer loads `farmer_portal.css` or `buyer.css` (ticket 17 deletes
+them); it loads `shared/account.css` for the Add farm map pin, which is the
+registration's (`shared/registration/_address.html`).
+
+| File | What it does |
+|---|---|
+| `farm_crops.js` | `window.farmCrops`, pure: `group(listings)` (Listings into their Crops), `stock`, `area` (a Farm's size in the Farmer's unit, "" when not on file), `place`, `calendarRows`, `suggestion(pricing)` (the one-line suggested price and the price to apply) |
+| `farms_web.js` | Draws the page and runs its dialogs; `window.farmsPage.start(profile)`, called by `dashboard_web.js` once the profile loads |
+| `listing_sale.js` | `check(values, listing)`: what to send from a Listing's form (only changed fields; `title` and `delivers` are optional) and the errors per field; `savedNote` |
+| `farmer_look.css` | The Farms styles (`farms-…` classes) |
+
+- **Farm card:** name, size and place; "Add crop" and "More" (Edit farm:
+  name and size by `PATCH farms/<id>/`; add, change or remove the farm
+  photo).
+- **Crop card:** one per Crop, named by its crop type, with its stock, the
+  crop calendar in one line (or "Add crop calendar") and "More" (crop
+  calendar, Operating expenses, Growth photos, crop photo). The **For sale**
+  part lists the Crop's Listings: name, price per kg, a Listed (green) or
+  Hidden (grey) badge, and "A Mover delivers" or "You deliver". "Edit"
+  opens the Listing's form in place: name Buyers see, stock (the Crop's,
+  shared by its Listings), price per kg, Listed, and who delivers delivered
+  Orders. After a save the Listing says whether Buyers can see it.
+- **Suggested price:** when the pricing endpoint has one, the Listing shows
+  it in one line with "Use ₱…", which opens the form with that price; it
+  is saved only with Save. The markup is set in the Operating expenses
+  dialog.
+- **Add crop** asks for the crop type, name, stock, price per kg and
+  Listed, and posts them all at once (`POST listings/`).
+- **Crop calendar** asks the stage dates, expected harvest, packing days
+  and Crop Stage. The calendar's old `delivery_date` is neither shown nor
+  sent, so a stored value is kept.
+- **Deletes** (farm or crop photo, growth photo, expense) ask in
+  `fthLook.confirm` with `tone: "danger"`, naming the thing.
+- The "More" menu is a disclosure: a button with `aria-expanded` and a
+  panel of buttons; Escape or a click outside closes it.
+
+Tests: `farmers/test_farms_page.js` (in `shared/fake_page.js`: Crop cards,
+editing in place, the suggested price, More, Add crop, deletes, the
+calendar), `test_listing_sale.js`, and `test_farms_page.py` (the rendered
+page: no old stylesheet, every dialog an `fth-dialog`, no Delivery date, no
+`window.confirm()` in the Farms scripts).
 
 ### Sign-in and registration (UI refresh ticket 16)
 
@@ -2573,7 +2615,11 @@ changelog) when it is fixed.
     vehicles below their weight cap.
 14. **Day boundaries are UTC.** `TIME_ZONE` is UTC, so the Pickup Date checks,
     the late-release and late-withdrawal Strike cut-offs, the Pickup Date offer and the uncollected Buyer Pickup lapse start each day
-    at 08:00 Philippine time.
+    at 08:00 Philippine time. The growth photo's "not in the future" check
+    is too: between 00:00 and 08:00 Philippine time it refuses the Farms
+    page's default date (the browser's today), and the demo flows' Farmer
+    photo upload and unchosen-Delivery choice fail in that window. The fix
+    is not decided yet.
 15. **One import left inside a function** (what remains of the code
     review's deferred structure; tickets 49-51 did the rest):
     `businesses/orders_v3.py` imports `movers.releases.choose_after_unchosen`

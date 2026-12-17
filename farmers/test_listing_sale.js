@@ -55,3 +55,13 @@ test("after saving, the Farmer is told whether Buyers can now see the Listing", 
     );
     assert.equal(sale.savedNote(listing({available_stock_kg: "0.00"}), preorder), "Saved. Buyers see it on the Marketplace as a Preorder.");
 });
+
+test("the Listing's name and who delivers are sent only when the Farmer changed them", () => {
+    const listed = {listing_id: 4, title: "Fresh tomatoes", available_stock_kg: "120.00", price_per_kg: "45.50", is_active: true, farmer_delivers: false};
+    const same = {stock: "120", price: "45.50", listed: true, title: " Fresh tomatoes ", delivers: false};
+    assert.deepEqual(plain(sale.check(same, listed)), {errors: {}, body: {}});
+    assert.deepEqual(plain(sale.check({...same, title: "Red tomatoes", delivers: true}, listed)), {
+        errors: {}, body: {title: "Red tomatoes", farmer_delivers: true},
+    });
+    assert.deepEqual(plain(sale.check({...same, title: "  "}, listed)), {errors: {title: "Enter the name Buyers see."}, body: null});
+});

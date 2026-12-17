@@ -18,10 +18,10 @@
             row.append(document.createTextNode(`${buyer.name} (mock) `));
             const remove = document.createElement("button");
             remove.type = "button";
-            remove.className = "secondary small";
+            remove.className = "fth-btn is-danger";
             remove.textContent = buyer.deleting ? "Retry deletion" : "Delete";
             remove.addEventListener("click", async () => {
-                if (!confirm("Delete this mock buyer and its conversations, messages, reports and images?")) return;
+                if (!await window.fthLook.confirm({title: `Delete the mock buyer ${buyer.name}?`, message: "Its conversations, messages, reports and images go too. It can't be undone.", confirmLabel: "Delete", cancelLabel: "Keep it", tone: "danger"})) return;
                 remove.disabled = true;
                 try {
                     await api(`/api/farmers/mock-buyers/${buyer.id}/`, {method: "DELETE"});
