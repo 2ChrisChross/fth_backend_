@@ -6,7 +6,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] The v3 Order data for Buyers and Farmers includes the Farm's name
 - [ ] Existing fields are unchanged (the field is additive)
