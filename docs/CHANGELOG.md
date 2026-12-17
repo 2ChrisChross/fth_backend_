@@ -27,6 +27,53 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-18 — Old stylesheets retired; final check across every portal (UI refresh ticket 17)
+**What:**
+- **Deleted, after checking nothing loads them** (templates, JS, tests):
+  `farmers/farmer_portal.css`, `businesses/buyer.css`, `movers/movers.css`,
+  `shared/orders_v3.css`; the old Order card `ordersV3.card` in
+  `orders_v3.js`; the unused `dashboard/_filter_hidden.html`; CSS rules no
+  markup uses (`.btn-danger`, `.dialog-delete`, `.fth-reg-foot`,
+  `svg.fth-icon.is-large`); 13 icons no page draws (`banknote`,
+  `building-2`, `chevron-left`, `chevron-up`, `credit-card`, `download`,
+  `hand-coins`, `id-card`, `layout-dashboard`, `lock`, `map`,
+  `shield-check`, `undo-2`). The frame inlines every stored icon into every
+  page, so unused ones only added weight. No prototype code had reached the
+  branch.
+- **Staff people links:** Buyers and Mover Managers on the Orders and Money
+  pages link to their Business or Mover Account page (ticket 15) instead of
+  a Code Request or a searched list.
+- **Staff phone numbers** read "0917 111 2222" on every Staff page (Account,
+  Code Request, Orders, Payouts, Payout numbers, lists) through the new
+  `staff_look` filter `|phone`; `tel:` links keep the stored number.
+- **Quality bar fixes from the screenshot pass:** Staff links in tables,
+  facts and on their own line are 44 px targets; Reports totals and chips
+  are 44 px; the Staff status chips wrap on a phone instead of scrolling
+  sideways; Staff fields side by side (Settle the reported problem, Cancel,
+  Rate Card) line up with hints under their inputs; the phone top bar's
+  brand link is 44 px; the Buyer's notification count sits on the bell's
+  corner; Farmer Home rows lay out like the Orders list rows.
+- **Checked, no change needed:** the computer sidebar reaches the page
+  bottom on every portal; the registration top bar stays at the top at a
+  normal scroll on a phone (mid-page only in full-page screenshots).
+- **Left for ticket 18** (`.scratch/ui-refresh/issues/18-…`): status tones
+  that differ between portals, Profile and Staff consistency gaps, and the
+  owner decisions they need.
+- **Demo tool:** `screens` also captures All Orders, one Farmer, Buyer and
+  Mover Account page and a Code Request.
+
+**Why:** UI refresh ticket 17: every portal is on the shared look, so the
+old styles go, and the whole site is held to the spec's quality bar.
+**Migrations:** none
+**API impact:** none
+**Config/ops:** none
+**Files:** `dashboard/people.py`, `dashboard/templatetags/staff_look.py`,
+`dashboard/templates/dashboard/*`, `dashboard/static/dashboard/{staff,accounts,orders_money}.css`,
+`shared/static/shared/{look,account}.css`, `shared/static/shared/orders_v3.js`,
+`shared/static/shared/icons/`, `farmers/static/farmers/farmer_look.css`,
+`businesses/static/businesses/buyer_look.css`, `tools/demo/screens.py`,
+`shared/test_old_styles.py`
+
 ### 2026-12-18 — Farmer Farms page: Crops and Listings on the shared look (UI refresh ticket 10)
 **What:** The Farms page moves onto the shared look (ARCHITECTURE §14 "The
 Farms page"), and the Farmer dashboard no longer loads `farmer_portal.css`

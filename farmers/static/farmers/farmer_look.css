@@ -34,8 +34,9 @@
 .farmer-home-sub { color: var(--fth-muted); font-size: var(--fth-text-small); }
 /* A row lays out like the shared Orders list's rows: the crop and number on
    the left; the badge above the amount on the right, never wrapped under. */
-.farmer-home-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+.farmer-home-row { display: grid; grid-template-columns: minmax(45%, 1fr) auto; }
 .farmer-home-side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.farmer-home-title { text-wrap: balance; }
 .farmer-home-side .fth-badge { white-space: normal; text-align: right; }
 .farmer-home-amount { font-weight: 700; white-space: nowrap; }
 .farmer-home-payout .farmer-home-sub { flex-basis: 100%; }
