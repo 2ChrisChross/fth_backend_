@@ -1,0 +1,68 @@
+// The format helper is the only place display formats live (UI refresh ticket 05).
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const test = require("node:test");
+const vm = require("node:vm");
+
+const source = fs.readFileSync(path.join(__dirname, "static", "shared", "format.js"), "utf8");
+const context = {window: {}};
+vm.runInNewContext(source, context);
+const format = context.window.fthFormat;
+
+// Thursday, Dec 17, 2026, 10:00 in the Philippines.
+const NOW = Date.parse("2026-12-17T10:00:00+08:00");
+
+test("a Pickup Date today or tomorrow reads Today or Tomorrow", () => {
+    assert.equal(format.date("2026-12-17", NOW), "Today");
+    assert.equal(format.date("2026-12-18", NOW), "Tomorrow");
+});
+
+test("a date within a week reads as its weekday, otherwise in full with the year", () => {
+    assert.equal(format.date("2026-12-16", NOW), "Yesterday");
+    assert.equal(format.date("2026-12-19", NOW), "Sat, Dec 19");
+    assert.equal(format.date("2026-12-23", NOW), "Wed, Dec 23");
+    assert.equal(format.date("2026-12-14", NOW), "Mon, Dec 14");
+    assert.equal(format.date("2026-12-24", NOW), "Dec 24, 2026");
+    assert.equal(format.date("2026-12-10", NOW), "Dec 10, 2026");
+    assert.equal(format.date("2027-01-19", NOW), "Jan 19, 2027");
+});
+
+test("a moment is placed on its Philippine calendar day", () => {
+    // 17:30 UTC on Dec 17 is already 01:30 on Dec 18 in the Philippines.
+    assert.equal(format.date("2026-12-17T17:30:00Z", NOW), "Tomorrow");
+    assert.equal(format.date("2026-12-17T15:59:00Z", NOW), "Today");
+    assert.equal(format.date("", NOW), "");
+    assert.equal(format.date(null, NOW), "");
+});
+
+test("a time reads like 2:30 PM, in Philippine time and without seconds", () => {
+    assert.equal(format.time("2026-12-17T06:30:45Z"), "2:30 PM");
+    assert.equal(format.time("2026-12-17T16:05:00Z"), "12:05 AM");
+    assert.equal(format.time(null), "");
+});
+
+test("a moment reads as its day and time", () => {
+    assert.equal(format.dateTime("2026-12-17T06:30:45Z", NOW), "Today, 2:30 PM");
+    assert.equal(format.dateTime("2026-12-18T12:43:28Z", NOW), "Tomorrow, 8:43 PM");
+    assert.equal(format.dateTime("2026-12-01T01:00:00Z", NOW), "Dec 1, 2026, 9:00 AM");
+    assert.equal(format.dateTime(undefined, NOW), "");
+});
+
+test("money reads in pesos with thousands separators and centavos", () => {
+    assert.equal(format.money("16000"), "₱16,000.00");
+    assert.equal(format.money("16554.2"), "₱16,554.20");
+    assert.equal(format.money(980.756), "₱980.76");
+    assert.equal(format.money("0.00"), "₱0.00");
+    assert.equal(format.money("-50"), "-₱50.00");
+    assert.equal(format.money(null), "");
+});
+
+test("a weight reads in kg, with decimals only for fractions", () => {
+    assert.equal(format.weight("20.00"), "20 kg");
+    assert.equal(format.weight(20), "20 kg");
+    assert.equal(format.weight("20.5"), "20.5 kg");
+    assert.equal(format.weight("12.25"), "12.25 kg");
+    assert.equal(format.weight("1200"), "1,200 kg");
+    assert.equal(format.weight(""), "");
+});
