@@ -343,3 +343,11 @@ test("a failed Payout on the Profile says what happened and what happens next", 
     assert.equal(page.find("mover-payout-list", /^Failed$/).length, 1);
     assert.equal(page.find("mover-payout-list", /^Paid out$/).length, 1);
 });
+
+test("Older deliveries show the Trip form only while one still needs a Trip", async () => {
+    const none = await moverOn("deliveries");
+    assert.equal(none.byId("trip-plan").hidden, true);
+    const some = await moverOn("deliveries", {"/api/movers/deliveries/": [{order_id: 2, reservation_status: "reserved", trip_id: null, quantity_kg: "10"}]});
+    assert.equal(some.byId("trip-plan").hidden, false);
+    assert.equal(some.find("deliveries", /^Needs a Trip$/).length, 1);
+});

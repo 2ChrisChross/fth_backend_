@@ -28,7 +28,7 @@
 </section>
 <section data-panel="deliveries" hidden><header class="fth-page-head"><h1>Older deliveries</h1><p class="fth-lead">Deliveries Buyers gave you before Open Deliveries. Plan a Trip for them here.</p></header>
 <ul id="deliveries" class="mover-list"></ul>
-<article class="fth-card mover-add"><div class="fth-card-head"><h2>{% icon "route" %} Plan a Trip</h2></div>
+<article class="fth-card mover-add" id="trip-plan" hidden><div class="fth-card-head"><h2>{% icon "route" %} Plan a Trip</h2></div>
 <form id="trip-form" class="mover-form" novalidate>
 <p class="fth-hint" id="trip-selection">No deliveries ticked.</p>
 <label class="fth-field">Driver<select name="driver_id" required></select></label>
@@ -63,7 +63,7 @@
 <label class="fth-field">Full name<input name="full_name" required maxlength="255" autocomplete="off"></label>
 <label class="fth-field">Phone number<input name="phone_number" type="tel" required maxlength="32" autocomplete="off" placeholder="09XX XXX XXXX"></label>
 <div class="mover-form-pair"><label class="fth-field">Licence number<input name="licence_number" required maxlength="64" autocomplete="off"></label>
-<label class="fth-field">Licence expiry <span class="fth-hint">Optional</span><input name="licence_expiry" type="date"></label></div>
+<label class="fth-field">Licence expiry (optional)<input name="licence_expiry" type="date"></label></div>
 <p class="mover-form-result" data-result role="status"></p>
 <div class="fth-actions"><button class="fth-btn is-primary">{% icon "plus" %}<span>Add Driver</span></button></div>
 </form></article></section>

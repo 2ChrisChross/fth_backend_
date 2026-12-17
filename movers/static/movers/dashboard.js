@@ -349,6 +349,8 @@
         const open = new Set(deliveries.filter((item) => item.reservation_status === "reserved" && !item.trip_id).map((item) => item.order_id));
         [...selected].forEach((id) => { if (!open.has(id)) selected.delete(id); });
         updateSelection();
+        // The Trip form shows only while a delivery still needs a Trip.
+        document.getElementById("trip-plan").hidden = !open.size;
         if (!deliveries.length) { deliveryBox.replaceChildren(empty("archive", "No older deliveries", "Deliveries Buyers gave you before Open Deliveries show here.")); return; }
         deliveryBox.replaceChildren(...deliveries.map((item) => {
             const card = node("li", undefined, "mover-item");
