@@ -2,7 +2,6 @@
 {% block title %}Order #{{ terms.order_id }} | FTH Dashboard{% endblock %}
 {% block page_title %}Order #{{ terms.order_id }}{% endblock %}
 {% block content %}
-{% for message in messages %}<div class="messages {{ message.tags }}">{{ message }}</div>{% endfor %}
 <p><a href="{% url 'dashboard_marketplace_order_list' %}">&larr; All Marketplace Orders</a></p>
 
 <h2>Order</h2>

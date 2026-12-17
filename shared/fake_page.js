@@ -1,0 +1,130 @@
+// A just-big-enough stand-in for a browser page, so a portal script can run
+// in Node (`node --test`). Elements remember text, children, classes and
+// listeners; changing location.hash fires "hashchange" later, as a browser
+// does. Not a test file itself: the portal tests require it.
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+
+const ROOT = path.join(__dirname, "..");
+
+function element(tag = "div") {
+    const classes = new Set();
+    const byName = new Map();
+    const bySelector = new Map();
+    const el = {
+        tagName: tag.toUpperCase(),
+        children: [],
+        listeners: {},
+        hidden: false,
+        dataset: {},
+        value: "",
+        disabled: false,
+        open: false,
+        checked: false,
+        style: {},
+        get className() { return [...classes].join(" "); },
+        set className(value) { classes.clear(); String(value).split(/\s+/).filter(Boolean).forEach((name) => classes.add(name)); },
+        classList: {
+            add: (...names) => names.forEach((name) => classes.add(name)),
+            remove: (...names) => names.forEach((name) => classes.delete(name)),
+            toggle: (name, force) => { const on = force === undefined ? !classes.has(name) : force; if (on) classes.add(name); else classes.delete(name); return on; },
+            contains: (name) => classes.has(name),
+        },
+        get textContent() { return el._text !== undefined ? el._text : el.children.map(text).join(""); },
+        set textContent(value) { el.children = []; el._text = String(value); },
+        addEventListener(type, listener) { (el.listeners[type] ||= []).push(listener); },
+        append(...nodes) { delete el._text; el.children.push(...nodes); },
+        replaceChildren(...nodes) { delete el._text; el.children = [...nodes]; },
+        querySelector(selector) { if (!bySelector.has(selector)) bySelector.set(selector, element()); return bySelector.get(selector); },
+        querySelectorAll: () => [],
+        closest: () => element(),
+        showModal() { el.open = true; },
+        close() { el.open = false; },
+        reset() {},
+        reportValidity: () => true,
+        cloneNode: () => element(tag),
+        click() { (el.listeners.click || []).forEach((listener) => listener({currentTarget: el, preventDefault() {}})); },
+        elements: new Proxy({}, {get: (_, name) => { if (!byName.has(name)) byName.set(name, element("input")); return byName.get(name); }}),
+    };
+    return el;
+}
+
+// All the text inside an element (or a text node, or a plain string).
+function text(node) {
+    if (typeof node === "string") return node;
+    return node.textContent;
+}
+
+// Every element under `root` (itself included), depth first.
+function descendants(root) {
+    if (typeof root !== "object" || !root.children) return [];
+    return [root, ...root.children.flatMap(descendants)];
+}
+
+// Load the given static scripts (paths from the repo root) into one page.
+// `api(url, options)` answers the portal's requests with {status, data}.
+function loadPage({scripts, api, hash = "", body = {}}) {
+    const ids = new Map();
+    const windowListeners = {};
+    const requests = [];
+    const storage = new Map();
+    let currentHash = hash;
+    const location = {
+        search: "",
+        pathname: "/portal/",
+        href: "/portal/",
+        get hash() { return currentHash ? `#${currentHash}` : ""; },
+        set hash(value) {
+            const next = String(value).replace(/^#/, "");
+            if (next === currentHash) return;
+            currentHash = next;
+            setTimeout(() => (windowListeners.hashchange || []).forEach((listener) => listener({})), 0);
+        },
+    };
+    const document = {
+        body: Object.assign(element("body"), {dataset: body}),
+        getElementById(id) { if (!ids.has(id)) ids.set(id, element()); return ids.get(id); },
+        querySelectorAll: () => [],
+        createElement: (tag) => element(tag),
+        createTextNode: (value) => String(value),
+    };
+    const window = {
+        messaging: {refresh() {}, start() {}},
+        addEventListener(type, listener) { (windowListeners[type] ||= []).push(listener); },
+        open() {},
+    };
+    window.portal = {
+        API: body.api || "/api/businesses",
+        hasSession: () => true,
+        flatten: (data) => (data && data.detail) || "",
+        logout: async () => {},
+        async api(url, options = {}) {
+            requests.push({url, method: options.method || "GET", body: options.body});
+            const {status = 200, data} = await api(url, options);
+            return {ok: status < 400, status, data};
+        },
+    };
+    const context = {
+        window, document, location,
+        portal: window.portal,
+        sessionStorage: {getItem: (key) => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, String(value)), removeItem: (key) => storage.delete(key)},
+        history: {replaceState() {}},
+        confirm: () => true,
+        setTimeout, clearTimeout, URLSearchParams, console, crypto: globalThis.crypto,
+    };
+    vm.createContext(context);
+    scripts.forEach((script) => vm.runInContext(fs.readFileSync(path.join(ROOT, script), "utf8"), context));
+    return {
+        byId: (id) => document.getElementById(id),
+        requests,
+        storage,
+        // Let pending requests, timers and hashchange events run.
+        settle: async () => { for (let round = 0; round < 5; round += 1) await new Promise((resolve) => setTimeout(resolve, 5)); },
+        // Elements under the element with this id whose text matches.
+        find: (id, pattern) => descendants(document.getElementById(id)).filter((node) => typeof node === "object" && pattern.test(node.textContent)),
+        text,
+    };
+}
+
+module.exports = {loadPage};

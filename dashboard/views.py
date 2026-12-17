@@ -378,7 +378,10 @@ def dashboard_reports(request):
     bulk_buyers_count = BulkBuyer.objects.count()
 
     verified_farmers = farmers.filter(is_verified__in=[1, True, "1"]).count()
-    pending_farmers = farmers.filter(is_verified__in=[0, None]).count()
+    # `__in=[0, None]` never matches NULL, so a blank flag is asked for apart.
+    pending_farmers = farmers.filter(
+        Q(is_verified=0) | Q(is_verified__isnull=True)
+    ).count()
     rejected_farmers = farmers.filter(is_verified=2).count()
 
     approved_bulk_buyers = BulkBuyer.objects.filter(
@@ -390,7 +393,9 @@ def dashboard_reports(request):
     rejected_bulk_buyers = BulkBuyer.objects.filter(user__is_verified=2).count()
 
     healthy_movers = Vehicle.objects.filter(current_health_status=1).count()
-    pending_movers = Vehicle.objects.filter(current_health_status__in=[0, None]).count()
+    pending_movers = Vehicle.objects.filter(
+        Q(current_health_status=0) | Q(current_health_status__isnull=True)
+    ).count()
     maintenance_movers = Vehicle.objects.filter(current_health_status=2).count()
     disabled_movers = Vehicle.objects.filter(current_health_status=3).count()
 

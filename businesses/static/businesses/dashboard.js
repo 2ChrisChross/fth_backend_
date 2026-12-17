@@ -22,7 +22,7 @@
         ended: (order) => orders.ENDED.includes(order.status),
         all: () => true,
     };
-    let profile, listings = [], currentListing, currentOrder, filter = "active", quoteTimer, quoteSeq = 0;
+    let profile, listings = [], currentListing, currentOrder, filter = "active", quoteTimer, quoteSeq = 0, keepBanner = false;
     const node = (tag, text, cls) => { const element = document.createElement(tag); if (text !== undefined) element.textContent = text; if (cls) element.className = cls; return element; };
     const button = (label, action) => { const element = node("button", label, "secondary small"); element.type = "button"; element.addEventListener("click", () => Promise.resolve().then(action).catch(showError)); return element; };
     function showError(error) { banner.classList.remove("is-info"); banner.textContent = error.message || "Could not reach the server."; banner.hidden = false; }
@@ -41,6 +41,12 @@
         if (view === "orders") loadOrders().catch(showError);
         if (view === "marketplace") loadListings().catch(showError);
         if (view === "messages") window.messaging.refresh();
+    }
+    // Switching tabs clears the banner; a switch the page makes itself keeps
+    // it, since the banner says why ("Order #N proposed").
+    function goTo(view) {
+        if (location.hash === `#${view}`) { showView(); return; }
+        keepBanner = true; location.hash = view;
     }
 
     // Marketplace
@@ -84,7 +90,7 @@
 
     // Proposing an Order
     function openOrderDialog(listing) {
-        if (pending()) { location.hash = "orders"; throw new Error("Retry the pending proposal before proposing another order."); }
+        if (pending()) { goTo("orders"); throw new Error("Retry the pending proposal before proposing another order."); }
         currentListing = listing;
         orderForm.reset();
         orderForm.elements.agreed_price_per_kg.value = Number(listing.price_per_kg).toFixed(2);
@@ -145,9 +151,8 @@
         }
         clearPending();
         if (orderDialog.open) orderDialog.close();
-        filter = "active"; location.hash = "orders";
+        filter = "active"; goTo("orders");
         showInfo(`Order #${response.data.order_id} proposed. The Farmer will accept or decline it.`);
-        await loadOrders();
     }
     orderForm.addEventListener("submit", async (event) => {
         event.preventDefault();
@@ -279,7 +284,7 @@
             location.href = "/users/frontend_access/businesses/login/";
         });
     });
-    window.addEventListener("hashchange", () => { banner.hidden = true; showView(); });
+    window.addEventListener("hashchange", () => { if (!keepBanner) banner.hidden = true; keepBanner = false; showView(); });
     async function init() {
         if (!portal.hasSession()) { location.href = "/users/frontend_access/businesses/login/"; return; }
         profile = await api(`${API}/me/`);

@@ -1381,7 +1381,8 @@ click-through to the related view (`data-routes`; a full kind such as
 `delivery.chosen/released/unchosen` kinds carry
 `{"order_id": n, "version": 3}` in `data` (`order_core.notify_order`). Order and Delivery notifications open
 Orders (Buyer and Farmer) or My deliveries (Mover; v1 `delivery.assigned` and
-`order.placed` open Deliveries). `payout_number.*` notifications open Profile;
+`order.placed` open Deliveries, and `order.completed` opens Trips, since My
+deliveries lists only Orders still to carry). `payout_number.*` notifications open Profile;
 `payout.*` open Home (Farmer) or Profile (Mover).
 
 ## 13. Staff dashboard
@@ -1425,7 +1426,11 @@ no group includes, declared on the models they guard:
 - Farmer and account code-request detail pages: review, issue or reissue codes,
   mark mailed, view documents.
 - Reports, audit logs, and message reports (viewing a report or image is
-  audited).
+  audited). Reports counts a Farmer with no `is_verified` flag, and a Vehicle
+  with no `current_health_status`, as pending, so each breakdown adds up to its
+  total.
+- Flash messages are printed once, by `base.html`; pages must not print them
+  again.
 - Status edits ([dashboard/workflows.py](../dashboard/workflows.py)):
   `Vehicle.current_health_status` (0–3) only. A Business's status is its
   owner Account's Verified / Pending / Rejected state, shown read-only;
@@ -1491,6 +1496,14 @@ The Buyer and Farmer v3 Order cards share
 and which actions an Order allows (`buyerActions`, `farmerActions`; tested in
 `shared/test_orders_v3.js`). They only decide which buttons to show; the API
 checks every action again.
+
+The Buyer and Mover dashboard scripts are tested in Node too
+(`businesses/test_buyer_dashboard.js`, `movers/test_dashboard.js`): they run
+in [shared/fake_page.js](../shared/fake_page.js), a small stand-in for a
+browser page whose `location.hash` fires `hashchange` later, as a browser
+does. The Buyer dashboard clears its banner when the Buyer switches tabs, but
+not when the page switches view itself (after Propose, or to show a pending
+proposal).
 
 ## 15. Simulators and map data
 
@@ -1811,7 +1824,7 @@ with `THROTTLE_*` environment variables. A limited request gets 429.
   - `python manage.py makemigrations --check --dry-run`
   - `FTH_DATABASE_TESTS=1 python manage.py test farmers businesses movers payments shared dashboard --keepdb`
     (the variable includes the integration tests)
-  - `node --test farmers/test_*.js dashboard/test_*.js movers/test_*.js shared/test_*.js`
+  - `node --test businesses/test_*.js farmers/test_*.js dashboard/test_*.js movers/test_*.js shared/test_*.js`
   - `python -m ruff check .` and `python -m ruff format --check .`
     (applied migrations are excluded)
 - **CI** ([.github/workflows/ci.yml](../.github/workflows/ci.yml)) runs on
