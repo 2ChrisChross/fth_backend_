@@ -8,6 +8,14 @@ import re
 from .browser import sign_in, sign_in_staff, sync_playwright
 from .pages import PORTALS, STAFF_LOGIN
 
+# (list, pattern of the pages it links to): Staff pages no menu item opens.
+ACCOUNT_PAGES = (
+    ("/dashboard/farmers/", r"/dashboard/farmers/\d+/$"),
+    ("/dashboard/businesses/", r"/dashboard/businesses/\d+/$"),
+    ("/dashboard/movers/", r"/dashboard/movers/\d+/$"),
+    ("/dashboard/verification-requests/?status=all", r"code-requests/(\w+/)?\d+/$"),
+)
+
 SIZES = {
     "phone": {"width": 390, "height": 844},
     "desktop": {"width": 1366, "height": 860},
@@ -74,6 +82,15 @@ def run(options, out, only):
             "as => [...new Set(as.map(a => a.getAttribute('href')))]",
         )
         links += [h for h in details if re.search(r"/marketplace-orders/\d+/$", h)][:3]
+        links.append("/dashboard/marketplace-orders/all/")
+        # One Account page of each kind and a Code Request, from their lists.
+        for listing, pattern in ACCOUNT_PAGES:
+            page.goto(origin + listing)
+            page.wait_for_timeout(600)
+            found = page.eval_on_selector_all(
+                "main a[href]", "as => as.map(a => a.getAttribute('href'))"
+            )
+            links += [h for h in found if re.search(pattern, h.split("?")[0])][:1]
         links += ["/api/payments/fake-gcash/payouts/"]
         for url in links:
             page.goto(origin + url)

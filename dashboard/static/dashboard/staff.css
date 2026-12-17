@@ -20,6 +20,9 @@
 .fth-staff .fth-main .staff-page-head + h2, .fth-staff .fth-main .staff-messages + h2 { margin-top: var(--fth-space-4); }
 .fth-staff .fth-main p { max-width: 75ch; }
 .fth-staff .fth-main a { color: var(--fth-accent); }
+/* A link in a table cell or a fact, or on a line of its own, is a 44px
+   target; the padding is taken back by the margin, so rows keep their height. */
+.fth-staff .fth-main :is(td, th, dd) a:not([class*="fth-"], [class*="staff-"]), .fth-staff .fth-main a.staff-name, .fth-staff .fth-main a.staff-link { display: inline-block; padding-block: 12px; margin-block: -12px; }
 .fth-staff .fth-main a.fth-btn.is-primary { color: #fff; }
 .fth-staff .fth-main code { padding: 1px 4px; border-radius: 4px; background: var(--fth-grey-soft); font-size: 14px; }
 .fth-staff .staff-who { display: flex; align-items: center; gap: var(--fth-space-2); margin: 0; padding: 0 var(--fth-space-3); color: var(--fth-muted); font-size: var(--fth-text-small); }

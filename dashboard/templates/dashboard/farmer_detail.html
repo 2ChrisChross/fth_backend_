@@ -40,7 +40,7 @@
     <li>{% if can_view_applications %}<a href="{% url 'dashboard_code_request_detail' code_request.request_id %}">{{ code_request.get_purpose_display }}</a>{% else %}{{ code_request.get_purpose_display }}{% endif %} · {{ code_request.get_status_display }}<span class="staff-sub">{{ code_request.requested_at|day }}</span></li>
     {% empty %}<li class="staff-none">No Code Requests.</li>{% endfor %}
 </ul>
-{% if can_view_code_requests %}<p><a href="{% url 'dashboard_verification_requests' %}?type=farmers&amp;status=all&amp;farmer_id={{ farmer.user_id }}">Open them in the Code Requests queue</a></p>{% endif %}
+{% if can_view_code_requests %}<p><a class="staff-link" href="{% url 'dashboard_verification_requests' %}?type=farmers&amp;status=all&amp;farmer_id={{ farmer.user_id }}">Open them in the Code Requests queue</a></p>{% endif %}
 
 {% if can_manually_verify and farmer.is_verified != 1 %}
 <details class="staff-by-hand">
