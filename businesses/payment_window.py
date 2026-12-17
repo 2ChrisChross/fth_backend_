@@ -21,6 +21,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from payments.models import Payment
+from shared.audit import log_staff_audit_change
 from shared.notifications import Kind
 
 from .completion import who_carried
@@ -187,8 +188,10 @@ def overdue_orders():
 @transaction.atomic
 def close_unpaid(order_id, staff_user, note="", request=None):
     """Staff give up on an overdue Order: it ends Unpaid, can't be paid any
-    more, and nobody is paid (ADR 0005). The Buyer already has their Strike.
-    Refused while a Payment the Buyer started recently may still clear."""
+    more, and nobody is paid (ADR 0005). The Buyer already has their Strike,
+    and stays unable to propose new Orders until Staff lift the block
+    (``lift_unpaid_block``). Refused while a Payment the Buyer started
+    recently may still clear."""
     terms = locked_terms(order_id)
     if terms.status != awaiting_status(terms) or terms.payment_overdue_at is None:
         raise OrderFlowError("Only an Order whose Payment is overdue can be closed.")
@@ -221,7 +224,8 @@ def close_unpaid(order_id, staff_user, note="", request=None):
         terms.order.buyer,
         Kind.ORDER_UNPAID,
         title,
-        body + " It can no longer be paid.",
+        body + " It can no longer be paid, and you can't propose new Orders until "
+        "Farm to Home lifts the block.",
         terms,
     )
     recipients = [terms.farmer]
@@ -232,4 +236,36 @@ def close_unpaid(order_id, staff_user, note="", request=None):
         notify_order(
             user, Kind.ORDER_UNPAID, title, body + " No Payout is made.", terms
         )
+    return terms
+
+
+@transaction.atomic
+def lift_unpaid_block(order_id, staff_user, note, request=None):
+    """Staff let the Buyer of an Order closed as Unpaid propose new Orders
+    again (decision of 2026-12-17). A note is required and the change is
+    audited. The Order stays Unpaid. Returns the Order."""
+    note = (note or "").strip()[:255]
+    if not note:
+        raise OrderFlowError("Give a reason for lifting the block.", 400)
+    terms = locked_terms(order_id)
+    if terms.status != Status.UNPAID:
+        raise OrderFlowError("Only an Order closed as Unpaid blocks its Buyer.")
+    if terms.unpaid_block_lifted_at is not None:
+        raise OrderFlowError("The block on this Buyer was already lifted.")
+    terms.unpaid_block_lifted_at = timezone.now()
+    terms.save(update_fields=["unpaid_block_lifted_at"])
+    log_staff_audit_change(
+        staff_user=staff_user,
+        user=terms.order.buyer,
+        action_type="BUYER_UNPAID_BLOCK_LIFTED_BY_STAFF",
+        target_table="ORDER_TERMS",
+        target_id=order_id,
+        old_values={"unpaid_block_lifted_at": None},
+        new_values={
+            "unpaid_block_lifted_at": terms.unpaid_block_lifted_at.isoformat(),
+            "caused_by": BY_STAFF,
+            "note": note,
+        },
+        request=request,
+    )
     return terms

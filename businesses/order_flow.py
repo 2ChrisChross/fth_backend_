@@ -8,7 +8,8 @@ Completed. Paying is the Buyer's only confirmation of receipt (ticket 41
 removed the Paid step and the separate confirm). An Order may instead end
 Declined (Farmer), Withdrawn (Buyer, before pickup), Cancelled (Staff) or
 Unpaid (Staff, once the Buyer's 24 hours to pay ran out; ticket 43,
-``payment_window.py``). See GLOSSARY.md.
+``payment_window.py``). An Unpaid Order keeps its Buyer from proposing until
+Staff lift the block. See GLOSSARY.md.
 
 Stock is held only from acceptance. A Preorder has no stock to hold until
 the Farmer enters the harvest; then it takes its quantity first (ticket 26).
@@ -397,6 +398,11 @@ def propose(
             "Your Payment for an earlier Order is overdue. Pay for it before "
             "proposing a new Order."
         )
+    if has_unpaid_block(buyer):
+        raise OrderFlowError(
+            "An earlier Order of yours was closed as Unpaid. Contact Farm to "
+            "Home before proposing a new Order."
+        )
 
     listing = (
         orderable_listings()
@@ -749,6 +755,23 @@ def has_overdue_payment(buyer):
         .filter(order__buyer=buyer, payment_overdue_at__isnull=False)
         .exists()
     )
+
+
+def unpaid_blocks():
+    """Orders closed as Unpaid whose block on their Buyer Staff haven't
+    lifted (decision of 2026-12-17); soft-deleted ones not."""
+    return OrderTerms.objects.filter(
+        status=Status.UNPAID,
+        unpaid_block_lifted_at__isnull=True,
+        order__deleted_at__isnull=True,
+    )
+
+
+def has_unpaid_block(buyer):
+    """True while an Order of the Buyer's closed as Unpaid still keeps them
+    from proposing new Orders. Only Staff lift it
+    (``payment_window.lift_unpaid_block``)."""
+    return unpaid_blocks().filter(order__buyer=buyer).exists()
 
 
 def pay_by(terms):
