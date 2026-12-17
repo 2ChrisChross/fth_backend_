@@ -46,7 +46,9 @@
     };
     const cropOf = (order) => order.crop_name || order.listing_title || "your crop";
     const named = (order) => `Order #${order.order_id} (${cropOf(order)})`;
-    const summary = (order) => `${named(order)}: ${orders.kg(order.quantity_kg)} at ${orders.peso(order.agreed_price_per_kg)} per kg (${orders.peso(order.produce_total)}), ${(orders.FULFILMENT[order.fulfilment] || order.fulfilment).toLowerCase()}.`;
+    const summary = (order) => `${named(order)}: ${orders.kg(order.quantity_kg)} at ${orders.peso(order.agreed_price_per_kg)} per kg (${orders.peso(order.produce_total)}). ${orders.FULFILMENT[order.fulfilment] || order.fulfilment}.`;
+    // "today", "tomorrow" or "Sun, Dec 20", for the middle of a line.
+    const day = (value) => window.fthFormat.date(value).replace(/^(Today|Tomorrow|Yesterday)$/, (word) => word.toLowerCase());
     const ask = (options) => window.fthLook.confirm({cancelLabel: "Not yet", tone: "primary", ...options});
 
     // ---- Accept and Decline: dialogs with a field each ----
@@ -158,7 +160,7 @@
             const link = node("a", undefined, `farmer-home-row tone-${shown.tone}`);
             link.href = `#orders/${order.order_id}`;
             const main = node("span", undefined, "farmer-home-main");
-            main.append(node("span", shown.title, "farmer-home-title"), node("span", `#${order.order_id}${order.pickup_date ? ` · Pickup ${window.fthFormat.date(order.pickup_date)}` : ""}`, "farmer-home-sub"));
+            main.append(node("span", shown.title, "farmer-home-title"), node("span", `#${order.order_id}${order.pickup_date ? ` · Pickup ${day(order.pickup_date)}` : ""}`, "farmer-home-sub"));
             const side = node("span", undefined, "farmer-home-side");
             side.append(node("span", shown.headline, `fth-badge tone-${shown.tone}`), node("span", shown.total, "farmer-home-amount"));
             link.append(main, side);

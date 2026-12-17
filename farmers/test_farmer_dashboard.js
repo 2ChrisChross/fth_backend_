@@ -61,6 +61,7 @@ test("Home lists proposals to accept and Orders to hand over, each linking to th
     assert.deepEqual(links("home-handover"), ["#orders/12", "#orders/14", "#orders/16"]);
     assert.equal(page.find("home-proposals", /^Accept or decline$/).length, 1);
     assert.equal(page.find("home-handover", /^Buyer collects [^₱]+$/).length, 1);
+    assert.equal(page.find("home-handover", /^#12 · Pickup (today|tomorrow|[A-Z][a-z]{2}, [A-Z][a-z]{2} \d+(, \d{4})?)$/).length, 1, "a relative day is lower case mid-line");
 });
 
 test("Home says so when nothing needs the Farmer", async () => {
@@ -83,6 +84,7 @@ test("Accept opens the Pickup Date dialog and tells the Farmer the Buyer pays on
     button(page, "farmer-orders", /^Accept$/).click();
     await page.settle();
     assert.equal(page.byId("accept-dialog").open, true);
+    assert.equal(page.byId("accept-summary").textContent, "Order #15 (Cabbage): 5 kg at ₱50.00 per kg (₱250.00). A Mover delivers.");
     page.byId("accept-form").elements.pickup_date.value = "2026-12-20";
     await page.byId("accept-form").listeners.submit[0]({preventDefault() {}});
     await page.settle();

@@ -38,7 +38,7 @@ class PortalPagesTests(TestCase):
         page = self.client.get(reverse("farmer_web_dashboard"))
         self.assertContains(page, 'data-panel="orders"')
         self.assertContains(page, 'id="accept-dialog"')
-        self.assertContains(page, 'id="payout-list"')
+        self.assertContains(page, 'id="home-payouts"')
         self.assertContains(page, "farmers/orders_web.js")
 
 
