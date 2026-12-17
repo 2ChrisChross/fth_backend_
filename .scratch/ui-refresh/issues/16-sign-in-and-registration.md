@@ -6,7 +6,7 @@
 
 **Blocked by:** 05 (Shared look)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Each login page is in its portal's colour with exactly Sign in, Register and "Trouble signing in?"
 - [ ] Recovery options are worded without staff jargon (no "purged", no "mailed code")

@@ -1,0 +1,6 @@
+{% load look %}{# Step 4: one tile per document in `documents` (shared.account_pages.Document). #}<p class="fth-lead">Take a clear photo or scan of each one. Only our team sees them.</p>
+<div class="fth-docs">{% for doc in documents %}
+<label class="fth-doc">{% icon "upload" %}<strong>{{ doc.label }}</strong><span class="fth-doc-counts">{{ doc.counts }}</span><span class="fth-doc-why">{{ doc.why }}</span><span class="fth-doc-kinds">{{ doc.kinds }}, up to 10 MB</span><span class="fth-doc-file" data-file-name></span><img alt="" hidden data-preview><input type="file" name="doc_{{ doc.doc_type|slugify }}" data-doc-type="{{ doc.doc_type }}" accept="{{ doc.accept }}" required></label>{% endfor %}
+</div>
+<p class="fth-docs-error" data-error-for="uploads" role="alert"></p>
+<p class="fth-next-note">{% icon "mail" %}<span>When you send this, our team checks your documents. If all is well, we post a Verification Code to your home address. Then you can sign in.</span></p>

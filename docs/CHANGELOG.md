@@ -82,6 +82,72 @@ Profile without Strikes or the Unpaid block, and the old stylesheets.
 `shared/static/shared/look.css`, `tools/demo/pages.py`; tests in
 `businesses/test_buyer_dashboard.js`, `businesses/test_buyer_standing.py`,
 `shared/test_look.py`.
+### 2026-12-18 — Sign-in and step-by-step registration (UI refresh ticket 16)
+**What:** The Farmer, Buyer and Mover sign-in and registration pages move
+onto the shared look. ARCHITECTURE §14 "Sign-in and registration" says how
+they fit together.
+
+- **Sign-in**, in each portal's colour:
+  - only Sign in, Register and one closed "Trouble signing in?";
+  - inside it, in plain words: "I have a Verification Code", "My code
+    expired or never arrived" and "I need to send my documents again"
+    (Buyer, Mover), plus "Contact Farm to Home";
+  - each form's result appears under its fields;
+  - a show-password button.
+
+  The Farmer page now offers the Verification Code form up front as well
+  as after a refused sign-in. A refused Buyer or Mover sign-in points to
+  "Trouble signing in?".
+- **Registration:** one four-step layout for all three portals:
+  1. Account.
+  2. Where you live.
+  3. Your farm, business or company (with the Mover's first Vehicle).
+  4. Documents.
+
+  It has:
+  - a progress bar that follows the step;
+  - Next checks only the current step;
+  - server errors shown under the field they name, and the page returns
+    to that step;
+  - password rules ticked as you type;
+  - each document saying what counts and why it is needed;
+  - the map first, with latitude and longitude behind "Enter coordinates
+    instead";
+  - the pin status in plain words;
+  - "Sign in" always in the top bar.
+
+  The "Testing page" note and PREVIEW show only with `DEBUG` on (they now
+  also appear on the Buyer and Mover pages in development).
+- **Words:** "Buyer" (no "bulk buyer"), "Verification Code", "Verified";
+  no "purged", "mailed code" or "if eligible". The Mover's "Truck model" is
+  now "Make and model", since a Mover may use a motorbike.
+- **Same data, same endpoints:** each portal's script still sends the
+  same body to the same API as before.
+
+**Why:** The audit found:
+- a 4,759 px one-page registration;
+- a progress bar that never moved;
+- 11 px form text;
+- errors flattened into one line;
+- three equal recovery links in back-office words;
+- a green login on the Buyer and Mover portals.
+
+**Migrations:** none
+**API impact:** none
+**Config/ops:** new optional env vars `CONTACT_PHONE` and `CONTACT_EMAIL`,
+shown under "Contact Farm to Home". Set them in production; without them the
+page only says to get in touch.
+**Files:**
+- `shared/account_pages.py`;
+- `shared/static/shared/{account.css,account.js,registration.js}`;
+- `shared/templates/shared/{sign_in.html,_sign_in_form.html,_account_recovery.html,_password_input.html,_contact.html}`;
+- `shared/templates/shared/registration/`;
+- the three portals' `login.html` and registration templates, and their
+  `login_web.js`/`login.js` and registration scripts;
+- `businesses/web_views.py` (new), `farmers/web_views.py`,
+  `movers/web_views.py` (document explanations);
+- removed `farmers/static/farmers/registration_preview.css`;
+- tests `shared/test_account_pages.py`, `shared/test_registration.js`.
 
 ### 2026-12-18 — Orders in look D: Order view-model, shared Orders list, Buyer Orders page (UI refresh ticket 06)
 **What:** The Buyer Orders page is rebuilt in look D, the design chosen in

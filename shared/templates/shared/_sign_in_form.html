@@ -1,0 +1,8 @@
+{% load look %}{# The Buyer and Mover sign-in form (businesses/login.js). #}<form id="login" novalidate>
+<h1>Sign in</h1>
+<p class="fth-result" data-notice role="status"></p>
+<label class="fth-field">Username<input name="username" required maxlength="150" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
+<div class="fth-field"><label for="password">Password</label>{% include "shared/_password_input.html" with name="password" autocomplete="current-password" %}</div>
+<p class="fth-result" data-result role="status"></p>
+<button class="fth-btn is-primary is-block" type="submit">{% icon "log-in" %}Sign in</button>
+</form>

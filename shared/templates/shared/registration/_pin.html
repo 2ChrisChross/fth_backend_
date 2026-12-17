@@ -1,0 +1,20 @@
+{% load look %}{# The Region III map pin (script: dashboard/region3_picker.js). With: prefix, place ("your home"). #}<div class="region3-picker fth-pin" data-prefix="{{ prefix }}">
+<p class="fth-pin-help">Tap the map where {{ place }} is, or pick the province, town and barangay to zoom in. Then tap “Confirm pin”.</p>
+<div class="fth-reg-fields is-three">
+<label class="fth-field">Province<select name="{{ prefix }}province" required><option value="">Choose a province</option></select></label>
+<label class="fth-field">Town or city<select name="{{ prefix }}municipality_city" required><option value="">Choose a town or city</option></select></label>
+<label class="fth-field">Barangay<select name="{{ prefix }}barangay" required><option value="">Choose a barangay</option></select></label>
+</div>
+<div class="region3-map" aria-label="Map of Region III for placing the pin for {{ place }}"></div>
+<p data-map-status role="status">Loading map…</p>
+<div class="fth-pin-confirm"><button type="button" class="fth-btn" data-confirm-pin>{% icon "map-pin" %}Confirm pin</button><p data-pin-status role="status">No pin confirmed.</p></div>
+<p class="fth-error" data-error-for="{{ prefix }}gps_coordinates" role="alert"></p>
+<details class="fth-coords"><summary>Enter coordinates instead</summary>
+<div class="fth-reg-fields is-two">
+<label class="fth-field">Latitude<input type="number" step="any" inputmode="decimal" data-latitude></label>
+<label class="fth-field">Longitude<input type="number" step="any" inputmode="decimal" data-longitude></label>
+</div>
+</details>
+<input type="hidden" name="{{ prefix }}gps_coordinates">
+<p class="fth-credit">Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>. Places: Philippine Statistics Authority. Boundaries are approximate (PSA/NAMRIA via OCHA COD-AB), so check the town and postal code.</p>
+</div>
