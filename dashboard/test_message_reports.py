@@ -22,7 +22,7 @@ class MessageReportPermissionTests(SimpleTestCase):
             message_reports.reports(self.request())
 
     @patch("dashboard.message_reports.render", return_value=HttpResponse("ok"))
-    @patch("dashboard.message_reports.dashboard_navigation", return_value=[])
+    @patch("dashboard.message_reports.staff_frame", return_value=None)
     @patch("dashboard.message_reports.log_staff_audit_change")
     @patch("dashboard.message_reports.get_object_or_404")
     @patch("dashboard.permissions.has_dashboard_permission", return_value=True)

@@ -1,5 +1,5 @@
 {% extends "dashboard/base.html" %}
-{% block title %}Verification Requests | FTH Dashboard{% endblock %}
+{% block title %}Verification Requests | Staff{% endblock %}
 {% block page_title %}Verification Requests{% endblock %}
 {% block extra_head %}
 <style>
@@ -14,7 +14,7 @@
     .pagination { display: flex; justify-content: flex-end; gap: 12px; margin-top: 16px; }
 </style>
 {% endblock %}
-{% block content %}
+{% block page %}
     {% if farmer_id %}
         <p>Requests for farmer #{{ farmer_id }} <a href="{% url 'dashboard_verification_requests' %}?type=farmers">Clear</a></p>
     {% endif %}

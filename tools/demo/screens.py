@@ -63,7 +63,7 @@ def run(options, out, only):
         page.goto(origin + "/dashboard/marketplace-orders/")
         page.wait_for_timeout(1000)
         links = page.eval_on_selector_all(
-            ".sidebar a[href]",
+            ".sidebar a[href], .fth-sidebar .fth-nav a[href]",
             "as => [...new Set(as.map(a => a.getAttribute('href')))]",
         )
         links = [h for h in links if "logout" not in h]

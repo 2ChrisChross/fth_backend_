@@ -1,5 +1,5 @@
 {% extends "dashboard/base.html" %}
-{% block title %}Farmer Code Requests | FTH Dashboard{% endblock %}
+{% block title %}Farmer Code Requests | Staff{% endblock %}
 {% block extra_head %}
     <style>
         .toolbar { justify-content: flex-start; margin: 18px 0; }
@@ -20,7 +20,7 @@
     </style>
 {% endblock %}
 {% block page_title %}Farmer Code Requests{% endblock %}
-{% block content %}
+{% block page %}
         {% if farmer_id %}
             <p>Requests for farmer #{{ farmer_id }} <a href="{% url 'dashboard_code_requests' %}">Clear</a></p>
         {% endif %}

@@ -21,8 +21,8 @@ from shared.models import (
 )
 
 from .filters import DashboardFilterForm, apply_farm_filters
+from .frame import staff_frame
 from .permissions import (
-    dashboard_navigation,
     dashboard_permission_required,
     has_dashboard_permission,
 )
@@ -65,7 +65,7 @@ def farmer_detail(request, user_id):
             "dashboard/farmer_detail.html",
             {
                 "section": "farmers",
-                "sections": dashboard_navigation(request.user),
+                "frame": staff_frame(request.user, "farmers"),
                 "active_view": "information",
                 "db_error": "The farmer and farm tables are not available yet.",
             },
@@ -239,7 +239,7 @@ def farmer_detail(request, user_id):
         "dashboard/farmer_detail.html",
         {
             "section": "farmers",
-            "sections": dashboard_navigation(request.user),
+            "frame": staff_frame(request.user, "farmers"),
             "farmer": farmer,
             "phone": phone,
             "code_requests": code_requests,

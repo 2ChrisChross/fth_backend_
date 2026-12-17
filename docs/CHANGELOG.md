@@ -27,6 +27,62 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-17 — Staff frame and "Needs attention" home (UI refresh ticket 13)
+**What:**
+
+- **Staff pages are on the shared frame** in the Staff navy. `dashboard/base.html`
+  extends `shared/frame.html`; every Staff view passes
+  `staff_frame(request.user, "<menu key>")` (new `dashboard/frame.py`) as
+  `frame`, in place of the old `sections` list. Pages fill the `page` block
+  (was `content`).
+- **The menu is grouped by job:** Needs attention; Accounts (Code Requests,
+  Farmers, Buyers, Movers); Orders; Money (Payouts, Payout numbers, Rate
+  Card); Reports (Reports, Message reports, Audit log). It shows only what
+  the user's permissions open. Code Requests, Orders, Payouts, Payout
+  numbers and Needs attention carry a count badge. On a phone: a top bar
+  with Sign out, four bottom tabs (Needs attention, Code Requests, Orders,
+  Payouts) and More for the rest. "Bulk Buyers" in the menu is now "Buyers".
+- **"Needs attention" home** at `/dashboard/` (URL name `dashboard_home`,
+  was the Reports page under `dashboard_users`): open problems, flagged
+  Payments, failed Payouts, waiting Code Requests and waiting Payout number
+  changes, each with its count and a link to where it is handled
+  (`dashboard/attention.py`). Each count is what the linked page lists. Staff
+  land here after signing in.
+- **The Code Requests badge** counts waiting requests, as the Pending review
+  filter lists them. It used to count distinct Accounts.
+- **Base styles** (`dashboard/static/dashboard/staff.css`) for plain
+  tables, form fields (16 px text, 44 px tall), buttons (a submit is
+  filled in the accent; `.is-danger`, `.btn-danger` red), headings,
+  messages (closable), pagination and page-drawn dialogs. Below 720 px
+  every table shows its rows as stacked cards; `staff.js` labels each cell
+  with its column heading and wraps wide tables in a scroller.
+- **Confirm dialog on Staff pages:** a submit button with `data-confirm`
+  asks in `fthLook.confirm` (`staff.js`). The seven `window.confirm()`
+  calls on the Orders pages (Settle, Close as Unpaid, Lift the block, Mover
+  no-show, Cancel) use it and name the Order; the destructive ones are red.
+- **Styled sign-in** naming Farm to Home Staff, with errors beside the form
+  and a closed "Trouble signing in?".
+- **Shared frame (additive):** `MenuItem` takes `group` (a heading in the
+  sidebar and More) and `count` (a server-known badge; 0 leaves it empty),
+  and More is marked current when the page is under it.
+- **Demo tools:** `screens` finds the Staff menu in the new sidebar; the
+  flows answer the confirm dialog on Settle, Close as Unpaid and Lift the
+  block.
+
+**Why:** The audit found half the Staff pages unstyled, every table wider
+than a phone, an 11-link menu filling the top of every phone page, and no
+page saying what needs Staff now.
+**Migrations:** none
+**API impact:** none
+**Config/ops:** none
+**Files:** `dashboard/{attention,frame,permissions,views,…}.py`,
+`dashboard/templates/dashboard/{base,login,needs_attention}.html` and every
+Staff template's block name, `dashboard/static/dashboard/staff.{css,js}`,
+`shared/look.py`, `shared/templates/shared/{frame,_frame_link,_frame_group}.html`,
+`shared/static/shared/look.css`, `tools/demo/{flows,screens}.py`; tests
+`dashboard/test_needs_attention.py`, `dashboard/test_staff.js`,
+`shared/test_look.py`.
+
 ### 2026-12-17 — Shared look: tokens, page frame, icons, confirm dialog, format helper (UI refresh ticket 05)
 **What:** The foundation the portal tickets build on. It lives in the
 `shared` app, and ARCHITECTURE §14 "The shared look" says how to use it.

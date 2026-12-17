@@ -4,5 +4,5 @@
     <label>The Farmer's Payout bears ₱ <input name="farmer_shortfall" type="number" min="0" max="{{ produce_total }}" step="0.01" value="0.00" required></label>
     <span>The Delivery Fee Payout bears the rest of the shortfall.</span>
     <label>Note <input name="note" maxlength="255"></label>
-    <button type="submit" onclick="return confirm('Settle this problem? The Buyer is asked to pay the amount you set, or the Order completes with no Payouts if it is nothing.')">Settle</button>
+    <button type="submit" data-confirm="Settle the problem on Order #{{ terms.order_id }}?" data-confirm-message="The Buyer is asked to pay the amount you set, or the Order completes with no Payouts if it is nothing." data-confirm-tone="primary">Settle</button>
 </form>

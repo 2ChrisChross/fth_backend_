@@ -13,11 +13,8 @@ from .farmer_views import (
     farmer_detail,
 )
 from .forms import DashboardAuthenticationForm
-from .permissions import (
-    dashboard_navigation,
-    has_dashboard_permission,
-    pending_code_request_farmer_count,
-)
+from .frame import staff_frame
+from .permissions import has_dashboard_permission
 from .services import (
     audit_log_reason,
     build_dashboard_rows,
@@ -64,16 +61,9 @@ class FarmerUsersScopeTests(SimpleTestCase):
 class DashboardSidebarTests(SimpleTestCase):
     def setUp(self):
         self.factory = RequestFactory()
-        badge = patch(
-            "dashboard.permissions.pending_code_request_farmer_count", return_value=0
-        )
-        badge.start()
-        self.addCleanup(badge.stop)
-        badge = patch(
-            "dashboard.permissions.pending_account_request_count", return_value=0
-        )
-        badge.start()
-        self.addCleanup(badge.stop)
+        queues = patch("dashboard.frame.queues", return_value=[])
+        queues.start()
+        self.addCleanup(queues.stop)
 
     def staff_request(self, path, data=None):
         request = self.factory.get(path, data)
@@ -201,7 +191,7 @@ class DashboardSidebarTests(SimpleTestCase):
                     self.staff_request("/dashboard/"), section_override=section
                 )
                 self.assertContains(
-                    response, 'href="/dashboard/audit-logs/">Audit Logs</a>'
+                    response, 'href="/dashboard/audit-logs/" data-menu-key="audit_logs"'
                 )
 
     @patch("dashboard.views.database_ready_for_dashboard", return_value=False)
@@ -241,32 +231,24 @@ class DashboardSidebarTests(SimpleTestCase):
         self.assertContains(response, 'name="username"')
         self.assertContains(response, 'name="password"')
 
-    def test_sidebar_separates_user_records_from_features(self):
-        user = self.staff_request("/dashboard/").user
-        rendered = get_template("dashboard/base.html").render(
-            {"sections": dashboard_navigation(user), "section": "movers"}
-        )
-        user_section, feature_section = rendered.split("Dashboard features", 1)
-        self.assertIn("User records", user_section)
-        for label in ("Farmers", "Movers", "Bulk Buyers"):
-            self.assertIn(f">{label}</a>", user_section)
-        for label in ("Reports", "Verification Requests", "Audit Logs"):
-            self.assertIn(label, feature_section)
-            self.assertNotIn(f">{label}</a>", user_section)
-        self.assertIn('class="nav-link active" href="/dashboard/movers/"', user_section)
-
-    def test_sidebar_hides_empty_groups_for_restricted_staff(self):
+    def test_the_staff_menu_shows_only_the_pages_a_role_opens(self):
         user = self.staff_request("/dashboard/").user
         user.groups.exists.return_value = True
         user.has_perm.side_effect = lambda permission: (
-            permission == ("farmers.view_dashboard_reports")
+            permission
+            in {
+                "farmers.view_dashboard_reports",
+                "farmers.view_dashboard_audit_logs",
+            }
         )
-        rendered = get_template("dashboard/base.html").render(
-            {"sections": dashboard_navigation(user)}
+        # No queue is counted (a SimpleTestCase refuses database queries).
+        frame = staff_frame(user, "reports")
+        self.assertEqual(
+            [item.key for item in frame.items],
+            ["home", "reports", "message_reports", "audit_logs"],
         )
-        self.assertIn("Dashboard features", rendered)
-        self.assertNotIn("User records", rendered)
-        self.assertNotIn("Bulk Buyers", rendered)
+        self.assertEqual({item.group for item in frame.items}, {"", "Reports"})
+        self.assertEqual(frame.items[0].count, 0)
 
     def test_dashboard_templates_compile(self):
         for template_name in (
@@ -376,16 +358,9 @@ class DashboardSidebarTests(SimpleTestCase):
 
 class AuditLogReasonTests(SimpleTestCase):
     def setUp(self):
-        badge = patch(
-            "dashboard.permissions.pending_code_request_farmer_count", return_value=0
-        )
-        badge.start()
-        self.addCleanup(badge.stop)
-        badge = patch(
-            "dashboard.permissions.pending_account_request_count", return_value=0
-        )
-        badge.start()
-        self.addCleanup(badge.stop)
+        queues = patch("dashboard.frame.queues", return_value=[])
+        queues.start()
+        self.addCleanup(queues.stop)
 
     def test_reason_is_read_from_logged_values(self):
         log = SimpleNamespace(new_values='{"status": 2, "reason": "Documents unclear"}')
@@ -441,7 +416,7 @@ class AuditLogReasonTests(SimpleTestCase):
 
 class DashboardAppRouteTests(SimpleTestCase):
     def test_dashboard_and_admin_routes_stay_outside_api_prefix(self):
-        self.assertEqual(reverse("dashboard_users"), "/dashboard/")
+        self.assertEqual(reverse("dashboard_home"), "/dashboard/")
         self.assertEqual(reverse("farmers:detail", args=[12]), "/dashboard/farmers/12/")
         self.assertEqual(resolve("/admin/").url_name, "index")
 
@@ -567,54 +542,9 @@ class DashboardPermissionTests(SimpleTestCase):
         )
 
         self.assertEqual(
-            [item["key"] for item in dashboard_navigation(user)],
-            ["reports", "audit_logs"],
+            [item.key for item in staff_frame(user).items],
+            ["home", "reports", "message_reports", "audit_logs"],
         )
-
-    @patch("dashboard.permissions.pending_account_request_count", return_value=2)
-    @patch("dashboard.permissions.pending_code_request_farmer_count", return_value=3)
-    def test_code_requests_navigation_carries_combined_pending_badge(
-        self, count, accounts
-    ):
-        user = SimpleNamespace(
-            is_authenticated=True,
-            is_active=True,
-            is_staff=True,
-            is_superuser=True,
-        )
-
-        items = {item["key"]: item for item in dashboard_navigation(user)}
-
-        self.assertEqual(items["code_requests"]["badge"], 5)
-        self.assertNotIn("badge", items["reports"])
-        count.assert_called_once_with()
-        accounts.assert_called_once_with()
-
-    @patch("dashboard.permissions.pending_code_request_farmer_count")
-    def test_badge_is_not_queried_without_code_request_access(self, count):
-        groups = MagicMock()
-        groups.exists.return_value = True
-        user = SimpleNamespace(
-            is_authenticated=True,
-            is_active=True,
-            is_staff=True,
-            is_superuser=False,
-            groups=groups,
-            has_perm=lambda permission: permission == "farmers.view_dashboard_reports",
-        )
-
-        dashboard_navigation(user)
-
-        count.assert_not_called()
-
-    @patch("farmers.models.FarmerCodeRequest.objects")
-    def test_pending_count_is_distinct_farmers_in_review(self, manager):
-        chain = manager.filter.return_value.values.return_value.distinct.return_value
-        chain.count.return_value = 2
-
-        self.assertEqual(pending_code_request_farmer_count(), 2)
-        manager.filter.assert_called_once_with(status="pending_review")
-        manager.filter.return_value.values.assert_called_once_with("user_id")
 
 
 class DashboardWorkflowTests(SimpleTestCase):

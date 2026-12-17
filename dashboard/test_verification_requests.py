@@ -29,7 +29,12 @@ class CombinedVerificationQueueTests(TestCase):
             response,
             '<noscript><button type="submit">Apply filters</button></noscript>',
         )
-        self.assertContains(response, 'title="Accounts with pending reviews">3</span>')
+        # The menu badge counts the three waiting Code Requests.
+        self.assertRegex(
+            response.content.decode(),
+            r'data-menu-key="code_requests"[^>]*>(?:(?!</a>).)*'
+            r'<span class="fth-count">3</span>',
+        )
         for value in (
             "Farmer Applicant",
             "Buyer Applicant",

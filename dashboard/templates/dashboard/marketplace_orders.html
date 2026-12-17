@@ -1,10 +1,10 @@
 {% extends "dashboard/base.html" %}
-{% block title %}Marketplace Orders | FTH Dashboard{% endblock %}
+{% block title %}Marketplace Orders | Staff{% endblock %}
 {% block page_title %}Marketplace Orders{% endblock %}
-{% block content %}
+{% block page %}
 <p><a href="{% url 'dashboard_marketplace_order_list' %}">Browse all Marketplace Orders &rarr;</a> Search every Order, open one for its full history and money, and act on it there.</p>
 
-<h2>Reported problems</h2>
+<h2 id="problems">Reported problems</h2>
 <p>When an Order arrives (or a Buyer Pickup is collected), the Buyer is asked to pay; paying confirms they received it and completes the Order. Instead of paying, they can report short, damaged or wrong produce within their 24 hours to pay, which stops the clock. Orders with a reported problem wait here: review the Buyer's note and the arrival photo, talk with the parties, then settle it.</p>
 <p>Settling sets what the Buyer owes, from the full amount to nothing, and how much of the shortfall the Farmer's Payout bears; the Delivery Fee Payout of whoever carried the Order bears the rest. Put short or wrong produce on the Farmer, damage in transit on the Delivery Fee. The Buyer is then asked to pay the settled amount within a fresh 24 hours, and each Payout goes out less its share. Settling a Problem at nothing completes the Order with no Payment and no Payouts. Every settled Problem is audited.</p>
 <table>
@@ -43,7 +43,7 @@
             <td>₱{{ row.total }}</td>
             <td>{{ row.terms.payment_requested_at|date:"Y-m-d H:i" }}</td>
             <td>{{ row.terms.payment_overdue_at|date:"Y-m-d H:i" }}</td>
-            <td><form method="post">{% csrf_token %}<input type="hidden" name="order_id" value="{{ row.terms.order_id }}"><input type="hidden" name="action" value="close_unpaid"><label>Note <input name="note" maxlength="255"></label> <button type="submit" onclick="return confirm('Close this Order as Unpaid? It can no longer be paid, and nobody is paid.')">Close as Unpaid</button></form></td>
+            <td><form method="post">{% csrf_token %}<input type="hidden" name="order_id" value="{{ row.terms.order_id }}"><input type="hidden" name="action" value="close_unpaid"><label>Note <input name="note" maxlength="255"></label> <button type="submit" class="is-danger" data-confirm="Close Order #{{ row.terms.order_id }} as Unpaid?" data-confirm-message="It can no longer be paid, and nobody is paid.">Close as Unpaid</button></form></td>
         </tr>
     {% empty %}
         <tr><td colspan="8">No overdue Payments.</td></tr>
@@ -59,10 +59,10 @@
     <label>Who asked <select name="requested_by" required>{% for value, label in requesters %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></label>
     <label>Reason <input name="note" maxlength="255" required></label>
     <label><input type="checkbox" name="strike"> Give the Buyer a Strike</label>
-    <button type="submit" onclick="return confirm('Cancel this Order? No money moves.')">Cancel order</button>
+    <button type="submit" class="is-danger" data-confirm="Cancel this Order?" data-confirm-message="The Order ends. No money moves.">Cancel order</button>
 </form>
 
-<h2>Payments for Staff to sort out</h2>
+<h2 id="flagged-payments">Payments for Staff to sort out</h2>
 <p>v3 makes no refunds and records nothing a Farmer owes. A Payment that cleared on an Order that was already closed (withdrawn, cancelled, lapsed or closed as Unpaid), or whose Order was cancelled with it cleared, is flagged here and nothing else happens: no Payout goes out. Talk with the Buyer, sort it out by hand (for example a refund in the Xendit dashboard), then say what you did and mark it sorted out. It is audited.</p>
 <table>
     <thead><tr><th>Payment</th><th>Order</th><th>Buyer</th><th>Amount</th><th>Paid</th><th>Action</th></tr></thead>
@@ -106,7 +106,7 @@
 <form method="post">{% csrf_token %}<input type="hidden" name="action" value="no_show">
     <label>Order # <input name="order_id" type="number" min="1" required></label>
     <label>Note <input name="note" maxlength="255"></label>
-    <button type="submit">Record no-show</button>
+    <button type="submit" class="is-danger" data-confirm="Record a Mover no-show?" data-confirm-message="The Mover gets a Strike and the Delivery opens again for other Movers.">Record no-show</button>
 </form>
 <h3>Recent Strikes</h3>
 <table>
