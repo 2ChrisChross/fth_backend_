@@ -8,7 +8,7 @@ Tracker (from the prototype): delivered Order Ordered → Accepted → On the wa
 
 **Blocked by:** 04 (Farm name on every Order), 05 (Shared look)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] The stage menu lists All, Needs you, Proposed, Accepted, Picked up, Arrived, Completed, Ended with counts; empty stages hidden; current ticked; while filtered the arrow takes the accent and the placeholder reads "Search <stage> orders"; All clears it
 - [ ] The detail shows a coloured headline card, the full tracker with days, one next-step sentence, one filled main button, destructive buttons in red, and Details and Timeline (side by side on a computer, stacked on a phone)
