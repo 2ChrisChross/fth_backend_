@@ -8,6 +8,7 @@ const LISTING = {listing_id: 5, crop_name: "Tomato", farm_name: "Sunrise Farm", 
 async function buyerOnMarketplace({pendingProposal = false} = {}) {
     const page = loadPage({
         scripts: SCRIPTS,
+        hash: "marketplace",
         api: async (url, options) => {
             if (url === "/api/businesses/me/") return {data: {user_id: 7}};
             if (url === "/api/businesses/v3/listings/") return {data: [LISTING]};
@@ -133,4 +134,232 @@ test("Cancel or collect it is the main button when no Mover chose the delivery, 
     await page.settle();
     const sent = page.requests.find((request) => request.url.endsWith("/orders/20/unchosen-choice/"));
     assert.deepEqual(JSON.parse(sent.body), {choice: "buyer_pickup"});
+});
+
+// Home (UI refresh ticket 08): what needs the Buyer now.
+const ARRIVED = {order_id: 31, status: "arrived", fulfilment: "mover", crop_name: "Rice", farm_name: "Valley Farm", quantity_kg: "50.00", total: "2500.00", payment_requested_at: "2026-12-17T08:00:00Z", history: [], farmer_id: 9};
+const NO_MOVER = {order_id: 32, status: "accepted", fulfilment: "mover", crop_name: "Corn", farm_name: "Hilltop Farm", quantity_kg: "30.00", total: "900.00", pickup_date: "2026-12-18", unchosen_choice_open: true, history: [], farmer_id: 8};
+const COLLECT = {order_id: 33, status: "accepted", fulfilment: "buyer_pickup", crop_name: "Squash", farm_name: "Sunrise Farm", quantity_kg: "10.00", total: "300.00", pickup_date: "2026-12-18", history: [], farmer_id: 9};
+const DONE = {order_id: 34, status: "completed", fulfilment: "mover", crop_name: "Onion", farm_name: "Sunrise Farm", quantity_kg: "5.00", total: "150.00", history: [], farmer_id: 9};
+
+async function buyerHome(items, standing = {count: 0, strikes: [], unpaid_blocks: []}) {
+    const page = loadPage({
+        scripts: SCRIPTS,
+        api: async (url) => {
+            if (url === "/api/businesses/me/") return {data: {user_id: 7, first_name: "Ana"}};
+            if (url === "/api/businesses/v3/orders/") return {data: items};
+            if (url === "/api/businesses/strikes/") return {data: standing};
+            return {data: []};
+        },
+    });
+    await page.settle();
+    return page;
+}
+const links = (page, id) => page.find(id, /./).filter((node) => node.tagName === "A");
+
+test("the Buyer portal opens on Home, listing the Orders to pay, each linking to its Order", async () => {
+    const page = await buyerHome([LATE_ORDER, ARRIVED, DONE]);
+    const rows = links(page, "home-pay");
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].href, "#orders/31");
+    assert.match(rows[0].textContent, /Rice · 50 kg/);
+    assert.match(rows[0].textContent, /Valley Farm/);
+    assert.match(rows[0].textContent, /₱2,500\.00/);
+});
+
+test("Home lists the Orders waiting on the Buyer: a choice to make, or produce to collect", async () => {
+    const page = await buyerHome([NO_MOVER, COLLECT, OTHER_ORDER, DONE]);
+    assert.deepEqual(links(page, "home-you").map((row) => row.href), ["#orders/32", "#orders/33"]);
+    assert.equal(links(page, "home-pay").length, 0);
+    assert.equal(page.byId("home-clear").hidden, true);
+});
+
+test("with nothing to do, Home says so and points to the Marketplace", async () => {
+    const page = await buyerHome([OTHER_ORDER, DONE]);
+    assert.equal(page.byId("home-clear").hidden, false);
+    assert.equal(page.byId("home-pay-section").hidden, true);
+    assert.equal(page.byId("home-you-section").hidden, true);
+});
+
+test("Message Farmer and Message Mover on an Order start a conversation that names the Order", async () => {
+    const carried = {...LATE_ORDER, mover: {user_id: 55, name: "Bautista Hauling"}};
+    const page = loadPage({
+        scripts: SCRIPTS,
+        hash: "orders/12",
+        api: async (url) => {
+            if (url === "/api/businesses/me/") return {data: {user_id: 7}};
+            if (url === "/api/businesses/v3/orders/") return {data: [carried]};
+            return {data: []};
+        },
+    });
+    await page.settle();
+    const started = [];
+    page.window.messaging.start = (who, about) => { started.push([who, JSON.parse(JSON.stringify(about))]); };
+    button(page, /^Message Farmer$/).click();
+    button(page, /^Message Mover$/).click();
+    await page.settle();
+    assert.deepEqual(started, [
+        [9, {order_id: 12, crop_name: "Tomato"}],
+        [55, {order_id: 12, crop_name: "Tomato"}],
+    ]);
+});
+
+// Marketplace (UI refresh ticket 08): cards lead with the crop and its price;
+// search and filters by crop, Farm, and in stock vs Preorder.
+const AREA = {barangay: "San Jose", municipality_city: "Angeles City", province: "Pampanga"};
+const MARKET = [
+    {...LISTING, title: "Fresh tomatoes", farm_area: AREA, image_url: "https://photos.example/tomato.jpg"},
+    {listing_id: 6, crop_name: "Rice", title: "Rice", farm_name: "Valley Farm", farm_area: null, price_per_kg: "52.50", available_stock_kg: "300", farmer_id: 8},
+    {listing_id: 7, crop_name: "Tomato", title: "Tomato (next harvest)", farm_name: "Valley Farm", farm_area: AREA, price_per_kg: "38", available_stock_kg: "0", is_preorder: true, preorder_available_kg: "80", harvesting_start: "2027-01-05", harvesting_end: "2027-01-20", farmer_id: 8},
+];
+async function buyerShopping() {
+    const page = loadPage({
+        scripts: SCRIPTS,
+        hash: "marketplace",
+        api: async (url) => {
+            if (url === "/api/businesses/me/") return {data: {user_id: 7}};
+            if (url === "/api/businesses/v3/listings/") return {data: MARKET};
+            return {data: []};
+        },
+    });
+    await page.settle();
+    return page;
+}
+const cards = (page) => page.byId("listings").children.filter((node) => node.tagName === "ARTICLE");
+const heading = (card) => page_text(card, "H2");
+function page_text(root, tag) { const found = []; (function walk(node) { if (typeof node !== "object") return; if (node.tagName === tag) found.push(node.textContent); node.children.forEach(walk); })(root); return found; }
+async function type(page, id, value, event = "input") {
+    const field = page.byId(id);
+    field.value = value;
+    field.listeners[event].forEach((listener) => listener({}));
+    await page.settle();
+}
+
+test("each Marketplace card leads with the crop, its price per kg and where the Farm is", async () => {
+    const page = await buyerShopping();
+    const [tomato, rice] = cards(page);
+    assert.deepEqual(heading(tomato), ["Tomato"]);
+    assert.equal(page.within(tomato, /^₱40\.00$/).length, 1);
+    assert.equal(page.within(tomato, /^Sunrise Farm · Angeles City, Pampanga$/).length, 1);
+    assert.equal(page_text(tomato, "IMG").length, 1);
+    // No photo: a placeholder keeps the card's shape.
+    assert.equal(page_text(rice, "IMG").length, 0);
+    assert.equal(rice.children[0].className, "buyer-card-photo is-empty");
+    assert.equal(page.within(rice, /^Valley Farm$/).length, 1);
+});
+
+test("a Preorder says so once, as a badge, with its harvest dates", async () => {
+    const page = await buyerShopping();
+    const preorder = cards(page)[2];
+    const said = page.within(preorder, /Preorder/).filter((node) => !node.children.length);
+    assert.deepEqual(said.map((node) => node.tagName), ["SPAN", "BUTTON"], "the badge and its button, nowhere else");
+    assert.equal(page.within(preorder, /^Preorder$/).filter((node) => node.className.includes("fth-badge")).length, 1);
+    assert.equal(page.within(preorder, /^Up to 80 kg · harvest Jan 5, 2027 – Jan 20, 2027$/).length, 1);
+});
+
+test("searching the Marketplace matches crop and Farm", async () => {
+    const page = await buyerShopping();
+    await type(page, "market-search", "valley");
+    assert.deepEqual(cards(page).map((card) => heading(card)[0]), ["Rice", "Tomato"]);
+    await type(page, "market-search", "TOMATO");
+    assert.equal(cards(page).length, 2);
+    assert.match(page.byId("market-count").textContent, /^2 of 3 Listings$/);
+});
+
+test("the Marketplace filters by crop, by Farm, and in stock vs Preorder", async () => {
+    const page = await buyerShopping();
+    assert.deepEqual(page.byId("market-crop").children.map((option) => option.value), ["", "Rice", "Tomato"]);
+    assert.deepEqual(page.byId("market-farm").children.map((option) => option.value), ["", "Sunrise Farm", "Valley Farm"]);
+    await type(page, "market-crop", "Tomato", "change");
+    assert.equal(cards(page).length, 2);
+    await type(page, "market-kind", "stock", "change");
+    assert.deepEqual(cards(page).map((card) => page.within(card, /^Sunrise Farm/).length), [1]);
+    await type(page, "market-kind", "preorder", "change");
+    await type(page, "market-farm", "Sunrise Farm", "change");
+    assert.equal(cards(page).length, 0);
+    assert.ok(page.find("listings", /^No Listings match$/).some((node) => node.tagName === "H2"));
+    const clear = page.find("listings", /^Show all Listings$/).find((node) => node.tagName === "BUTTON");
+    clear.click();
+    await page.settle();
+    assert.equal(cards(page).length, 3);
+    assert.equal(page.byId("market-crop").value, "");
+});
+
+// The Propose dialog's price, as a short receipt.
+async function quoted(fulfilment) {
+    const delivered = fulfilment !== "buyer_pickup";
+    const page = loadPage({
+        scripts: SCRIPTS,
+        hash: "marketplace",
+        api: async (url) => {
+            if (url === "/api/businesses/me/") return {data: {user_id: 7}};
+            if (url === "/api/businesses/v3/listings/") return {data: [LISTING]};
+            if (url.startsWith("/api/businesses/v3/listings/5/quote/")) return {data: {quantity_kg: "10.00", agreed_price_per_kg: "40.00", produce_total: "400.00", fulfilment, delivery_fee: delivered ? "1180.50" : "0.00", distance_km: delivered ? "30.00" : null, route_attribution: delivered ? "© OpenStreetMap contributors" : null, total: delivered ? "1580.50" : "400.00"}};
+            return {data: []};
+        },
+    });
+    await page.settle();
+    orderButton(page).click();
+    const form = page.byId("order-form");
+    form.elements.quantity_kg.value = "10";
+    form.elements.delivery_choice.value = fulfilment === "buyer_pickup" ? "buyer_pickup" : "delivery";
+    form.listeners.input.forEach((listener) => listener({}));
+    await new Promise((resolve) => setTimeout(resolve, 450));
+    await page.settle();
+    const rows = page.byId("order-quote").children.find((node) => node.tagName === "DL");
+    return {page, rows: rows ? rows.children.map((row) => row.children.map((cell) => cell.textContent)) : []};
+}
+
+test("the Propose dialog shows produce, Delivery Fee and total as a receipt, with the map credit kept small", async () => {
+    const {page, rows} = await quoted("mover");
+    assert.deepEqual(rows, [
+        ["Produce", "10 kg × ₱40.00", "₱400.00"],
+        ["Delivery Fee", "30 km by road", "₱1,180.50"],
+        ["Total", "Pay once it arrives", "₱1,580.50"],
+    ]);
+    assert.equal(page.find("order-quote", /^Road distance © OpenStreetMap contributors$/).filter((node) => node.tagName === "SMALL").length, 1);
+});
+
+test("a Buyer Pickup's receipt has no Delivery Fee", async () => {
+    const {rows} = await quoted("buyer_pickup");
+    assert.deepEqual(rows, [
+        ["Produce", "10 kg × ₱40.00", "₱400.00"],
+        ["Total", "Pay once you collect it", "₱400.00"],
+    ]);
+});
+
+// Profile: the Buyer's standing.
+test("Profile shows a clean record as no Strikes and no block", async () => {
+    const page = await buyerHome([]);
+    assert.equal(page.byId("strike-count").textContent, "No Strikes");
+    assert.match(page.byId("strike-count").className, /tone-done/);
+    assert.equal(page.byId("profile-block").hidden, true);
+    assert.equal(page.byId("home-block").hidden, true);
+});
+
+test("Profile lists each Strike with its reason and Order", async () => {
+    const page = await buyerHome([], {count: 2, unpaid_blocks: [], strikes: [
+        {strike_id: 4, order_id: 140, reason: "late_payment", reason_label: "Did not pay within 24 hours of the Payment request", note: "", created_at: "2026-11-02T03:00:00Z"},
+        {strike_id: 3, order_id: null, reason: "late_withdrawal", reason_label: "Withdrew within 24 hours of the Pickup Date", note: "", created_at: "2026-10-01T03:00:00Z"},
+    ]});
+    assert.equal(page.byId("strike-count").textContent, "2 Strikes");
+    assert.match(page.byId("strike-count").className, /tone-danger/);
+    const items = page.byId("strike-list").children;
+    assert.equal(items.length, 2);
+    assert.match(items[0].textContent, /Did not pay within 24 hours of the Payment request/);
+    assert.match(items[0].textContent, /Nov 2, 2026/);
+    const link = page.within(items[0], /^Order #140$/).find((node) => node.tagName === "A");
+    assert.equal(link.href, "#orders/140");
+    assert.equal(page.within(items[1], /Order #/).length, 0);
+});
+
+test("an Unpaid block shows on Profile and Home, naming the Order and what it stops", async () => {
+    const page = await buyerHome([], {count: 1, strikes: [], unpaid_blocks: [{order_id: 140, crop_name: "Tomato"}]});
+    for (const id of ["profile-block", "home-block"]) {
+        const block = page.byId(id);
+        assert.equal(block.hidden, false, id);
+        assert.match(block.textContent, /You can't propose new Orders/);
+        assert.match(block.textContent, /Order #140 \(Tomato\) was closed as Unpaid/);
+        assert.match(block.textContent, /Contact Farm to Home/);
+    }
 });

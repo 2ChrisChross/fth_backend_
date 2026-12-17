@@ -27,6 +27,62 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-18 — Buyer portal on the shared look: Home, Marketplace, Profile (UI refresh ticket 08)
+**What:** The rest of the Buyer portal moves onto the shared look.
+
+- **Home** (new, the default view): "To pay" lists the Orders with a Pay
+  button; "Waiting on you" lists the other Orders whose next move is the
+  Buyer's (the no-Mover choice, a Buyer Pickup to collect). Each row links
+  to `#orders/<order_id>`. With nothing to do it says so and points to the
+  Marketplace; a count line links to the other Orders in progress. An
+  Unpaid block shows here in red.
+- **Menu:** Home, Marketplace, Orders, Messages, Notifications, Profile. On
+  a phone Notifications and Profile go under More, and the top bar has a
+  bell with the unread count.
+- **Marketplace:** cards lead with the crop, the price per kg large, the Farm
+  and its town and province, then stock or the Preorder's harvest dates.
+  "Preorder" shows once, as a badge. A card without a photo (or whose photo
+  fails to load) shows a placeholder. Search (crop, Farm, town) and filters
+  by crop, by Farm, and in stock vs Preorder work in the browser, with a
+  "2 of 3 Listings" count and a "No Listings match" state with "Show all
+  Listings".
+- **Propose dialog:** the price is a receipt: Produce (kg × price), Delivery
+  Fee (km by road), Total with when it is paid; the OpenStreetMap credit is
+  small text under it. Buyer Pickup has no Delivery Fee line.
+- **Profile:** the Buyer's details, their Strikes (reason, day, link to the
+  Order; "No Strikes" in green) with a closed "How this works", and any
+  Unpaid block. Phone and Business are read-only, with a hint to contact
+  Farm to Home. Sign out on a phone is a quiet button.
+- **Orders:** "Message Farmer" and "Message Mover" pass the Order to
+  `messaging.start`, so the conversation starts with "Order #12 (Tomato): "
+  (also on earlier reservations).
+- **Messages, Notifications, Report, No-Mover dialogs:** one-line intros on
+  the shared look; Report keeps its rules in "How this works" and its send
+  button is red.
+- Results and errors show in one closable line at the top.
+- The dashboard no longer loads `farmers/farmer_portal.css`,
+  `businesses/buyer.css` or `shared/orders_v3.css`; the files stay until
+  ticket 17. The Buyer's own styles are in `businesses/buyer_look.css`.
+- **Shared frame (additive):** on a computer the frame paints the sidebar's
+  column, so a page taller than the screen has no white gap under the
+  sidebar in full-page screenshots (`look.css`).
+
+**Why:** The audit's Buyer findings: no home, a Marketplace with no search
+or filters and an inverted card hierarchy, a prose price breakdown, a
+Profile without Strikes or the Unpaid block, and the old stylesheets.
+**Migrations:** none
+**API impact:** additive: `GET /api/businesses/strikes/` (own Strikes and
+`unpaid_blocks`) and `farm_area` on each `v3/listings/` item. Recorded in
+`farmers/MOBILE_API_CHANGELOG.md`.
+**Config/ops:** none. The demo's Buyer screenshots now include Home.
+**Files:** `businesses/templates/businesses/dashboard.html`,
+`businesses/static/businesses/{dashboard.js,buyer_look.css}`,
+`businesses/frame.py`, `businesses/standing.py`, `businesses/orders_v3.py`,
+`businesses/delivery_fees.py`, `businesses/order_flow.py`,
+`shared/static/shared/look.css`, `tools/demo/pages.py`; tests in
+`businesses/test_buyer_dashboard.js`, `businesses/test_buyer_standing.py`,
+`shared/test_look.py`.
+
 ### 2026-12-18 — Orders in look D: Order view-model, shared Orders list, Buyer Orders page (UI refresh ticket 06)
 **What:** The Buyer Orders page is rebuilt in look D, the design chosen in
 the Orders prototype, on two shared pieces that the Farmer (ticket 09) and

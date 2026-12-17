@@ -1,0 +1,131 @@
+/* The Buyer portal's own pages on the shared look (UI refresh ticket 08):
+   Home, Marketplace, Profile and the Propose, Report and No-Mover dialogs.
+   Only the shared tokens from look.css are used, so the Buyer accent and the
+   shared status colours apply. Phone first; wider screens below. */
+
+/* ---- Results and errors: one closable line at the top ---- */
+.buyer-banner { display: flex; align-items: flex-start; gap: var(--fth-space-3); margin: 0 0 var(--fth-space-4); padding: var(--fth-space-3) var(--fth-space-2) var(--fth-space-3) var(--fth-space-4); border: 1px solid var(--fth-red-line); border-radius: var(--fth-radius); background: var(--fth-red-soft); color: var(--fth-red); }
+.buyer-banner.is-info { border-color: var(--fth-green-line); background: var(--fth-green-soft); color: var(--fth-green); }
+.buyer-banner > svg.fth-icon { margin-top: 2px; }
+.buyer-banner p { flex: 1; margin: 0; padding-top: 1px; color: var(--fth-ink); }
+.buyer-banner-close { flex: none; width: var(--fth-tap); margin: calc(-1 * var(--fth-space-2)) 0; padding: 0; color: var(--fth-muted); }
+
+/* ---- An Unpaid block: red, since it stops the Buyer proposing ---- */
+.buyer-alert { display: flex; align-items: flex-start; gap: var(--fth-space-3); margin: 0 0 var(--fth-space-4); padding: var(--fth-space-4); border: 1px solid var(--fth-red-line); border-left: 4px solid var(--fth-red); border-radius: var(--fth-radius); background: var(--fth-red-soft); }
+.buyer-alert > svg.fth-icon { margin-top: 2px; color: var(--fth-red); }
+.buyer-alert strong { display: block; color: var(--fth-red); }
+.buyer-alert p { margin: var(--fth-space-1) 0 0; }
+
+/* ---- Home: Orders to pay, Orders waiting on you ---- */
+.buyer-home-group { margin: 0 0 var(--fth-space-5); }
+.buyer-home-group > h2 { display: flex; align-items: center; gap: var(--fth-space-2); margin: 0 0 var(--fth-space-2); font-size: 18px; }
+.buyer-home-group > h2 > svg.fth-icon { color: var(--fth-accent); }
+.buyer-home-list { overflow: hidden; border: 1px solid var(--fth-line); border-radius: var(--fth-radius-large); background: var(--fth-surface); }
+.fth .buyer-home-list { max-height: none; overflow: hidden; }
+.buyer-home-row { grid-template-areas: "main side"; text-decoration: none; }
+.buyer-home-row:focus-visible { outline-offset: -3px; }
+.buyer-home-more { margin: 0; color: var(--fth-muted); }
+.buyer-home-more a, .buyer-strike-meta a { display: inline-flex; align-items: center; min-height: var(--fth-tap); color: var(--fth-accent); font-weight: 600; }
+.buyer-home-more a { padding: 0 var(--fth-space-1); }
+
+/* ---- Marketplace: search and filters ---- */
+.buyer-market-tools { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--fth-space-2); margin: 0 0 var(--fth-space-2); }
+.buyer-filter select { padding-right: 4px; }
+.buyer-search { position: relative; display: flex; align-items: center; }
+.buyer-search > svg.fth-icon { position: absolute; left: 12px; color: var(--fth-muted); pointer-events: none; }
+.buyer-search input { width: 100%; min-height: 48px; padding: 8px 12px 8px 42px; border: 1px solid var(--fth-grey-line); border-radius: var(--fth-radius); background: var(--fth-surface); color: var(--fth-ink); font: inherit; font-size: var(--fth-text); }
+.buyer-search input::placeholder { color: var(--fth-muted); opacity: 1; }
+.buyer-filter { font-weight: 400; }
+.buyer-market-count { margin: 0 0 var(--fth-space-3); color: var(--fth-muted); font-size: var(--fth-text-small); }
+.buyer-search { grid-column: 1 / -1; }
+@media (min-width: 1100px) {
+    .buyer-market-tools { grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr)); }
+    .buyer-search { grid-column: auto; }
+}
+
+/* ---- Marketplace: cards ---- */
+.buyer-market-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--fth-space-4); align-items: start; }
+.buyer-market-grid > .fth-empty { grid-column: 1 / -1; }
+.buyer-card { overflow: hidden; border: 1px solid var(--fth-line); border-radius: var(--fth-radius-large); background: var(--fth-surface); }
+.buyer-card-photo { aspect-ratio: 16 / 9; background: var(--fth-accent-soft); }
+/* On a phone a card without a photo keeps only a slim placeholder. */
+@media (max-width: 599px) { .buyer-card-photo.is-empty { aspect-ratio: 4 / 1; } }
+.buyer-card-photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.buyer-card-photo.is-empty { display: grid; place-items: center; color: var(--fth-accent); }
+.buyer-card-photo.is-empty svg.fth-icon { width: 40px; height: 40px; stroke-width: 1.5; }
+.buyer-card-body { display: grid; gap: var(--fth-space-1); padding: var(--fth-space-4); }
+.buyer-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--fth-space-2); }
+.buyer-card-head h2 { margin: 0; font-size: 20px; line-height: 1.3; overflow-wrap: anywhere; }
+.buyer-card p { margin: 0; }
+.buyer-card-title { color: var(--fth-muted); font-size: var(--fth-text-small); }
+.buyer-card-price { margin: var(--fth-space-1) 0 !important; }
+.buyer-card-price strong { color: var(--fth-accent); font-size: 24px; line-height: 1.2; }
+.buyer-card-price span { color: var(--fth-muted); }
+.buyer-card-farm { font-weight: 600; }
+.buyer-card-stock { color: var(--fth-muted); font-size: var(--fth-text-small); }
+.buyer-card-actions { margin-top: var(--fth-space-3); }
+.buyer-card-actions .is-primary { flex: 1 1 auto; }
+.buyer-card-growing { margin-top: var(--fth-space-2); }
+.buyer-card-growing summary { display: flex; align-items: center; min-height: var(--fth-tap); color: var(--fth-accent); font-weight: 600; cursor: pointer; }
+.buyer-card-growing figure { margin: 0 0 var(--fth-space-3); }
+.buyer-card-growing img { display: block; width: 100%; max-height: 200px; border-radius: var(--fth-radius); object-fit: cover; }
+.buyer-card-growing figcaption { margin-top: var(--fth-space-1); color: var(--fth-muted); font-size: var(--fth-text-small); }
+
+/* ---- Orders: earlier reservations under the list ---- */
+.buyer-dashboard .fth-earlier { margin-top: var(--fth-space-4); }
+.fth-earlier-list .fth-card h3 { margin: 0 0 var(--fth-space-1); font-size: 16px; }
+.fth-earlier-list .fth-card p { margin: 0 0 var(--fth-space-3); color: var(--fth-muted); }
+
+/* ---- Profile ---- */
+.buyer-details { display: grid; gap: var(--fth-space-3); margin: 0; }
+.buyer-details > div { display: grid; gap: 2px; }
+.buyer-details dt { color: var(--fth-muted); font-size: var(--fth-text-small); }
+.buyer-details dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.buyer-details dd.is-empty { color: var(--fth-muted); font-weight: 400; }
+@media (min-width: 600px) {
+    .buyer-details > div { grid-template-columns: 140px minmax(0, 1fr); align-items: baseline; gap: var(--fth-space-3); }
+    .buyer-details dt { font-size: var(--fth-text); }
+}
+.buyer-strikes { display: grid; gap: var(--fth-space-3); margin: 0 0 var(--fth-space-4); padding: 0; list-style: none; }
+.buyer-strikes li { display: grid; gap: 2px; padding: var(--fth-space-3) var(--fth-space-3) var(--fth-space-3) var(--fth-space-4); border-left: 4px solid var(--fth-red); border-radius: var(--fth-radius); background: var(--fth-red-soft); }
+.buyer-strike-meta, .buyer-strike-note { color: var(--fth-muted); font-size: var(--fth-text-small); }
+.buyer-strike-meta a { min-height: 0; padding: 12px 0; margin: -12px 0; }
+.buyer-dashboard .fth-card .fth-how { margin: 0; }
+/* Sign out on a phone: a quiet button at the end of Profile. On a computer
+   it is in the sidebar. */
+.buyer-signout-phone { width: 100%; }
+@media (min-width: 900px) { .buyer-signout-phone { display: none; } }
+.buyer-bell { position: relative; width: var(--fth-tap); padding: 0; color: var(--fth-ink); }
+.buyer-bell .fth-count { position: absolute; top: 2px; right: 0; }
+
+/* ---- Forms and dialogs ---- */
+.buyer-form { display: grid; gap: var(--fth-space-4); }
+.buyer-form .fth-hint { margin: 0; }
+.buyer-form-error { margin: 0; color: var(--fth-red); }
+.buyer-form-error:empty { display: none; }
+.buyer-dialog { width: min(520px, calc(100vw - 24px)); }
+.buyer-dialog .fth-dialog-title { font-size: 22px; }
+.buyer-dialog-lead { margin: calc(-1 * var(--fth-space-2)) 0 0; color: var(--fth-muted); }
+.buyer-dialog .fth-dialog-actions { margin-top: var(--fth-space-1); }
+.buyer-dialog .fth-how { margin: 0; }
+.buyer-choices { display: grid; gap: var(--fth-space-2); margin: 0; padding: 0; border: 0; }
+.buyer-choices legend { margin-bottom: var(--fth-space-1); padding: 0; font-weight: 600; }
+.buyer-choice { display: flex; align-items: flex-start; gap: var(--fth-space-3); min-height: var(--fth-tap); padding: var(--fth-space-3); border: 1px solid var(--fth-grey-line); border-radius: var(--fth-radius); cursor: pointer; }
+.buyer-choice:has(input:checked) { border-color: var(--fth-accent); background: var(--fth-accent-soft); }
+.buyer-choice input { flex: none; width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--fth-accent); }
+.buyer-choice > span { display: grid; gap: 2px; }
+.buyer-choice .fth-hint { color: var(--fth-muted); font-size: var(--fth-text-small); font-weight: 400; }
+
+/* The Propose dialog's price, as a receipt. */
+.buyer-receipt { padding: var(--fth-space-3) var(--fth-space-4); border: 1px dashed var(--fth-grey-line); border-radius: var(--fth-radius); background: var(--fth-page); }
+.buyer-receipt dl { display: grid; gap: var(--fth-space-2); margin: 0; }
+.buyer-receipt-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "label amount" "what amount"; column-gap: var(--fth-space-3); }
+.buyer-receipt-row dt { grid-area: label; font-weight: 600; }
+.buyer-receipt-what { grid-area: what; margin: 0; color: var(--fth-muted); font-size: var(--fth-text-small); }
+.buyer-receipt-what:empty { display: none; }
+.buyer-receipt-amount { grid-area: amount; align-self: start; margin: 0; font-variant-numeric: tabular-nums; font-weight: 600; text-align: right; }
+.buyer-receipt-row.is-total { padding-top: var(--fth-space-2); border-top: 1px solid var(--fth-grey-line); }
+.buyer-receipt-row.is-total dt, .buyer-receipt-row.is-total .buyer-receipt-amount { font-size: 18px; font-weight: 750; }
+.buyer-receipt-credit { display: block; margin-top: var(--fth-space-2); color: var(--fth-muted); font-size: var(--fth-text-tiny); }
+.buyer-receipt-note { margin: 0; color: var(--fth-muted); }
+.buyer-receipt-note.is-error { color: var(--fth-red); }
