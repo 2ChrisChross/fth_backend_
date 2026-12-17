@@ -6,7 +6,7 @@
 
 **Blocked by:** 06 (Orders in look D), 07 (Shared Messages, Notifications and Payout number)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] On a phone the bottom bar has at most five items with unclipped labels
 - [x] Home lists today's pickups and deliveries
