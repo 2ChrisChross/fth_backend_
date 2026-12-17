@@ -1,0 +1,126 @@
+/* The Mover portal on the shared look (UI refresh tickets 11 and 12), built
+   on the tokens in shared/look.css. Every page of the Mover dashboard is
+   here; the dashboard no longer loads movers.css, farmer_portal.css or
+   buyer.css (ticket 17 deletes them). */
+
+/* The old Deliveries tab shows only for a Mover with old v1/v2 deliveries:
+   dashboard.js sets data-legacy="shown" on <body> when it finds some. */
+body:not([data-legacy="shown"]) [data-menu-key="deliveries"] { display: none; }
+
+/* ---- Home: today's pickups and deliveries ---- */
+.mover-today { display: grid; gap: var(--fth-space-4); }
+.mover-today .fth-card { margin: 0; }
+.mover-today .fth-card-head h2 { display: flex; align-items: center; gap: var(--fth-space-2); }
+.mover-today .fth-card-head svg.fth-icon { color: var(--fth-accent); }
+.mover-today-list { margin: 0; padding: 0; list-style: none; }
+.mover-today-list > li + li { border-top: 1px solid var(--fth-line); }
+.mover-today-item { display: flex; align-items: center; gap: var(--fth-space-3); min-height: var(--fth-tap); padding: var(--fth-space-3) var(--fth-space-1); color: var(--fth-ink); text-decoration: none; }
+.mover-today-item:hover { background: var(--fth-grey-soft); }
+.mover-today-item > svg.fth-icon { margin-left: auto; color: var(--fth-muted); }
+.mover-today-words { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fth-space-1) var(--fth-space-2); min-width: 0; }
+.mover-today-words strong { flex: 1 1 100%; }
+.mover-today-sub { flex: 1 1 100%; color: var(--fth-muted); font-size: var(--fth-text-small); }
+.mover-today-words .fth-badge { white-space: normal; }
+.mover-today-none { padding: var(--fth-space-2) 0; color: var(--fth-muted); }
+.mover-today-open { display: flex; align-items: center; gap: var(--fth-space-3); min-height: 56px; margin: 0; color: var(--fth-accent); font-weight: 700; text-decoration: none; }
+.mover-today-open > svg.fth-icon:last-child { margin-left: auto; }
+.mover-today-open:hover { background: var(--fth-accent-soft); }
+@media (min-width: 900px) { .mover-today { grid-template-columns: 1fr 1fr; } .mover-today > #home-open { grid-column: 1 / -1; } }
+
+/* ---- Where a Delivery goes, in the open Delivery ---- */
+.mover-where { margin: var(--fth-space-4) 0; }
+.mover-where h3 { margin: 0 0 var(--fth-space-2); font-size: 18px; }
+.mover-where a { display: inline-flex; align-items: center; min-height: var(--fth-tap); color: var(--fth-accent); font-weight: 600; }
+.mover-where .fth-orders-facts { align-items: center; }
+
+/* ---- The Trip dialog ---- */
+.mover-trip-dialog form { display: grid; gap: var(--fth-space-3); }
+.mover-trip-dialog .fth-dialog-body { margin: 0; }
+.mover-trip-choices { margin: 0; padding: 0; border: 0; }
+.mover-trip-choices legend { margin-bottom: var(--fth-space-1); padding: 0; font-weight: 600; }
+.mover-trip-choice { display: flex; align-items: center; gap: var(--fth-space-3); min-height: var(--fth-tap); padding: var(--fth-space-1) 0; cursor: pointer; }
+.mover-trip-choice input { flex: none; width: 22px; height: 22px; margin: 0; accent-color: var(--fth-accent); }
+.mover-trip-result { margin: 0; color: var(--fth-red); }
+.mover-trip-result:empty { display: none; }
+
+
+/* ---- What just happened, at the top of the page, with x to close ---- */
+.mover-banner { display: flex; align-items: flex-start; gap: var(--fth-space-2); margin: 0 0 var(--fth-space-4); padding: var(--fth-space-1) var(--fth-space-1) var(--fth-space-1) var(--fth-space-4); border: 1px solid var(--fth-red-line); border-radius: var(--fth-radius); background: var(--fth-red-soft); color: var(--fth-red); font-weight: 600; }
+.mover-banner > span { flex: 1; padding: 10px 0; }
+.mover-banner-close, .mover-notice-close { display: grid; flex: none; place-items: center; width: var(--fth-tap); height: var(--fth-tap); padding: 0; border: 0; border-radius: 8px; background: transparent; color: inherit; cursor: pointer; }
+.mover-banner-close:hover, .mover-notice-close:hover { background: rgba(16, 24, 40, .06); }
+
+/* A result or error next to what was done (a card's buttons, a form) */
+.mover-notice { display: flex; align-items: flex-start; gap: var(--fth-space-2); margin: var(--fth-space-3) 0 0; padding: var(--fth-space-1) var(--fth-space-1) var(--fth-space-1) var(--fth-space-3); border: 1px solid var(--fth-tone); border-radius: var(--fth-radius); background: var(--fth-tone-soft); color: var(--fth-ink); }
+.mover-notice > svg.fth-icon { margin-top: 10px; color: var(--fth-tone); }
+.mover-notice-words { flex: 1; padding: 10px 0; }
+.mover-notice-words p { margin: 0; }
+.mover-notice-words strong { display: block; }
+.mover-form-result { margin: 0; color: var(--fth-red); font-weight: 600; }
+.mover-form-result.is-done { color: var(--fth-green); }
+.mover-form-result:empty { display: none; }
+
+/* Card headings carry an icon in the accent. */
+.movers-dashboard .fth-card-head h2 { display: flex; align-items: center; gap: var(--fth-space-2); }
+.movers-dashboard .fth-card-head h2 svg.fth-icon { color: var(--fth-accent); }
+.mover-card-lead { margin: 0 0 var(--fth-space-3); color: var(--fth-muted); }
+
+/* ---- Forms: typed text 16px, fields 44px (look.css .fth-field) ---- */
+.mover-form { display: grid; gap: var(--fth-space-4); }
+.mover-form .fth-hint { margin: 0; color: var(--fth-muted); font-size: var(--fth-text-small); }
+.mover-form-pair { display: grid; gap: var(--fth-space-4); }
+@media (min-width: 600px) { .mover-form-pair { grid-template-columns: 1fr 1fr; } }
+/* A checkbox stays a checkbox; the whole 44px row is its tap target. */
+.mover-check { display: flex; align-items: center; gap: var(--fth-space-3); min-height: var(--fth-tap); font-weight: 600; cursor: pointer; }
+.mover-check input { flex: none; width: 22px; height: 22px; margin: 0; accent-color: var(--fth-accent); }
+.mover-add { max-width: 640px; }
+
+/* ---- Lists of Vehicles, Drivers and older deliveries ---- */
+.mover-list { display: grid; align-items: start; gap: var(--fth-space-3); margin: 0 0 var(--fth-space-5); padding: 0; list-style: none; }
+@media (min-width: 1024px) { .mover-list { grid-template-columns: 1fr 1fr; } }
+.mover-item { display: grid; align-content: start; gap: var(--fth-space-2); padding: var(--fth-space-4); border: 1px solid var(--fth-line); border-radius: var(--fth-radius-large); background: var(--fth-surface); }
+.mover-item-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fth-space-2) var(--fth-space-3); }
+.mover-item-head h2, .mover-item-head h3 { flex: 1 1 auto; display: flex; align-items: center; gap: var(--fth-space-2); margin: 0; font-size: 18px; }
+.mover-item-head h2 svg.fth-icon, .mover-item-head h3 svg.fth-icon { color: var(--fth-accent); }
+.mover-item p { margin: 0; }
+.mover-sub { color: var(--fth-muted); }
+.mover-item a[href^="tel:"] { display: inline-flex; align-items: center; gap: var(--fth-space-2); min-height: var(--fth-tap); color: var(--fth-accent); font-weight: 600; }
+.mover-item .fth-actions { margin-top: var(--fth-space-1); }
+.mover-list > .fth-empty { grid-column: 1 / -1; }
+
+/* ---- Trips: run sheets ---- */
+.mover-trips > h2 { margin: var(--fth-space-5) 0 var(--fth-space-3); color: var(--fth-muted); font-size: var(--fth-text-small); letter-spacing: .06em; text-transform: uppercase; }
+.mover-trips > h2:first-child { margin-top: 0; }
+.mover-trip { margin: 0 0 var(--fth-space-3); border-left: 4px solid var(--fth-tone, var(--fth-line)); }
+.mover-trip-facts { display: grid; grid-template-columns: max-content 1fr; gap: var(--fth-space-1) var(--fth-space-4); margin: 0; }
+.mover-trip-facts dt { color: var(--fth-muted); }
+.mover-trip-facts dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.mover-trip-facts dd a { display: inline-flex; align-items: center; min-height: var(--fth-tap); margin: -10px 0; color: var(--fth-accent); }
+.mover-stops { display: grid; gap: var(--fth-space-2); margin: var(--fth-space-2) 0 0; padding: 0; list-style: none; counter-reset: stop; }
+.mover-stop { display: flex; align-items: center; gap: var(--fth-space-3); counter-increment: stop; }
+.mover-stop::before { content: counter(stop); display: grid; flex: none; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--fth-accent-soft); color: var(--fth-accent); font-size: var(--fth-text-small); font-weight: 700; }
+.mover-stop > a, .mover-stop > span { flex: 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--fth-space-1) var(--fth-space-3); min-height: var(--fth-tap); padding: var(--fth-space-2) var(--fth-space-3); border: 1px solid var(--fth-line); border-radius: var(--fth-radius); color: var(--fth-ink); text-decoration: none; }
+.mover-stop > a:hover { background: var(--fth-accent-soft); }
+.mover-stop-words { display: grid; min-width: 0; }
+.mover-stop-words strong { font-weight: 700; }
+.mover-stop-words span { color: var(--fth-muted); font-size: var(--fth-text-small); }
+.mover-stops-head { margin: var(--fth-space-3) 0 0; font-size: var(--fth-text); }
+.mover-credit { margin: var(--fth-space-2) 0 0; color: var(--fth-muted); font-size: var(--fth-text-tiny); }
+
+/* ---- Profile ---- */
+.mover-details { display: grid; grid-template-columns: max-content 1fr; gap: var(--fth-space-2) var(--fth-space-4); margin: 0; }
+.mover-details dt { color: var(--fth-muted); }
+.mover-details dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.mover-money { display: grid; grid-template-columns: 1fr 1fr; gap: var(--fth-space-3); margin: 0 0 var(--fth-space-3); }
+.mover-money > div { display: grid; padding: var(--fth-space-3) var(--fth-space-4); border-radius: var(--fth-radius); background: var(--fth-accent-soft); }
+.mover-money strong { font-size: 22px; line-height: 1.3; }
+.mover-money span { color: var(--fth-muted); font-size: var(--fth-text-small); font-weight: 600; }
+.mover-payouts { display: grid; margin: 0; padding: 0; list-style: none; }
+.mover-payouts > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--fth-space-1) var(--fth-space-3); min-height: var(--fth-tap); padding: var(--fth-space-2) 0; border-top: 1px solid var(--fth-line); }
+.mover-payouts .mover-sub { flex-basis: 100%; font-size: var(--fth-text-small); }
+.mover-payout-alert { margin: 0 0 var(--fth-space-3); }
+.mover-strikes { margin: 0 0 var(--fth-space-3); padding-left: var(--fth-space-5); }
+.mover-strikes li + li { margin-top: var(--fth-space-1); }
+#mover-strikes .fth-how { margin: var(--fth-space-3) 0 0; }
+.signout-inline { margin-top: var(--fth-space-4); }
+@media (min-width: 900px) { .signout-inline { display: none; } }

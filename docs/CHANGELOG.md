@@ -80,6 +80,66 @@ date" in the calendar, "0 ha", and native `confirm()` for deletes.
 `dashboard_web.js`, `listing_sale.js`, `mock_buyers.js`, `farmer_look.css`,
 `tools/demo/flows.py`; tests `farmers/test_farms_page.js`,
 `test_farms_page.py`, `test_listing_sale.js`
+### 2026-12-18 — Mover Trips, Vehicles, Drivers and Profile on the shared look (UI refresh ticket 12)
+**What:** The rest of the Mover dashboard moves onto the shared look; the
+page no longer loads `movers/movers.css`, `farmers/farmer_portal.css`,
+`businesses/buyer.css` or `shared/orders_v3.css` (ticket 17 deletes them).
+The Mover's styles are now in `movers/mover_look.css`.
+
+- **Trips** read as run sheets: the Vehicle by plate (and model), the Driver
+  with a tap-to-call number, the Pickup Date (the earliest of its stops), what
+  it carries ("40 kg of 1,000 kg", in place of "load 2%"), the ETA, and its
+  stops in drop-off order, each with crop, kg, "From → To" by area and its
+  state, linking to the Delivery under Mine. Trips are under On the road,
+  Planned and Completed headings, in that order. The OpenStreetMap credit
+  shows once, under the list. A completed Trip whose Orders have left Mine
+  still gives its weight, from its share of the Vehicle's cap. Older (v1)
+  Trips keep Start Trip and Complete Trip.
+- **Driver and Vehicle pickers** (the Trip dialog and Older deliveries) mark
+  one on an active Trip ("Ana Cruz · on Trip #4"), can't pick it, and start
+  on a free pair. When every Driver or Vehicle is busy, the form says so.
+  The dialog loads Drivers, Vehicles and Trips afresh each time it opens.
+- **Arrived (take photo)** shows "Sending the photo…" then "Marking it
+  arrived…" on its button and holds the Delivery's other buttons until it is
+  done, so a double tap sends once. Closing the camera without a photo now
+  enables the button again.
+- **Vehicles** and **Drivers** are lists with an add form in a card (fields
+  16 px and 44 px tall; Refrigerated a real checkbox; "Model" in place of
+  "Truck model"; the volume marked as for the Mover's records). A Vehicle or
+  Driver on an active Trip shows "On Trip #N" and has no Remove; otherwise
+  Remove is red and asks in a red dialog. A Driver's licence is flagged
+  "Licence expired" (red) or "Expires soon" (within 30 days, amber). The add
+  buttons are disabled while sending; results show next to the form.
+- **Profile:** details, Payouts, the Payout number panel and Strikes in
+  cards. A Failed Payout is explained above the list ("GCash could not send
+  ₱554.20 for Order #2. Farm to Home Staff check failed Payouts and send them
+  again. If your Payout number below is wrong, change it now."), as is one
+  waiting for a Payout number. Each Payout's state is a badge.
+- **Older deliveries** use the same list and form look; "reserved" reads
+  "Needs a Trip".
+- The page's error banner can be closed.
+- **Additive changes to shared pieces:**
+  - `fthOrdersList`: an action's `run` gets `progress(text)`. Calling it
+    shows the text on the button and disables the open Order's other buttons
+    until `run` ends. A disabled button ignores a click. Runs that don't call
+    it behave as before.
+  - `ordersV3.pickImage` resolves `null` when the file chooser is closed
+    without a photo (the `cancel` event), so the asking button is enabled
+    again.
+
+**Why:** UI refresh ticket 12: Trips said "Vehicle: #2" and "load 2%" and
+listed no stops, busy Drivers and Vehicles only surfaced as a 409, the photo
+upload could be sent twice, Remove looked like any other button, and a failed
+Payout showed as "On the way" with no explanation.
+**Migrations:** none
+**API impact:** none
+**Config/ops:** none
+**Files:** `movers/templates/movers/dashboard.html`,
+`movers/static/movers/dashboard.js`, `movers/static/movers/fleet.js` (new),
+`movers/static/movers/mover_look.css` (new),
+`shared/static/shared/orders_list.js`, `shared/static/shared/orders_v3.js`;
+tests in `movers/test_fleet.js` (new), `movers/test_dashboard.js`,
+`movers/test_web.py`, `shared/test_orders_v3.js`.
 
 ### 2026-12-18 — Mover portal on the shared frame: Home, Open and Mine in look D (UI refresh ticket 11)
 **What:** The Mover dashboard moves onto the shared page frame in its blue

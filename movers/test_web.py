@@ -41,7 +41,6 @@ class MoverWebPortalTests(SimpleTestCase):
         response = self.client.get(reverse("mover_web_dashboard"))
         self.assertContains(response, 'id="mover-payouts"')
         self.assertContains(response, 'id="strike-list"')
-        self.assertContains(response, "shared/orders_v3.css")
 
     def test_dashboard_loads_the_road_distance_credit_before_its_script(self, rows):
         html = self.client.get(reverse("mover_web_dashboard")).content.decode()
@@ -118,12 +117,38 @@ class MoverFrameTests(SimpleTestCase):
     ):
         html = self.page()
         self.assertIn('data-menu-key="deliveries"', html)
-        self.assertIn("movers/movers.css", html)
-        css = Path(__file__).parent / "static" / "movers" / "movers.css"
+        self.assertIn("movers/mover_look.css", html)
+        css = Path(__file__).parent / "static" / "movers" / "mover_look.css"
         self.assertRegex(
             css.read_text(encoding="utf-8"),
             r'body:not\(\[data-legacy="shown"\]\) \[data-menu-key="deliveries"\]',
         )
+
+    def test_every_page_is_on_the_shared_look_without_the_old_stylesheets(self, rows):
+        # Ticket 12 moved Trips, Vehicles, Drivers and Profile; ticket 17
+        # deletes the old files.
+        html = self.page()
+        for old in (
+            "movers/movers.css",
+            "farmers/farmer_portal.css",
+            "businesses/buyer.css",
+            "shared/orders_v3.css",
+        ):
+            self.assertNotIn(old, html)
+        self.assertNotIn('class="panel', html)
+        self.assertNotIn("stack-form", html)
+
+    def test_vehicles_and_drivers_have_tidy_add_forms_in_glossary_words(self, rows):
+        html = self.page()
+        self.assertNotIn("Truck", html)
+        self.assertNotIn("Delivery date", html)
+        vehicles = html[html.index('id="vehicle-form"') :]
+        vehicles = vehicles[: vehicles.index("</form>")]
+        self.assertIn('class="fth-field"', vehicles)
+        self.assertIn('name="is_refrigerated" type="checkbox"', vehicles)
+        self.assertIn("Add Vehicle", vehicles)
+        drivers = html[html.index('id="driver-form"') :]
+        self.assertIn("Add Driver", drivers[: drivers.index("</form>")])
 
     def test_no_window_confirm_is_left_in_the_mover_dashboard(self, rows):
         script = Path(__file__).parent / "static" / "movers" / "dashboard.js"

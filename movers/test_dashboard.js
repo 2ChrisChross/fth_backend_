@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const test = require("node:test");
 const {loadPage} = require("../shared/fake_page.js");
 
-const SCRIPTS = ["shared/static/shared/format.js", "shared/static/shared/orders_v3.js", "shared/static/shared/orders_list.js", "movers/static/movers/dashboard.js"];
+const SCRIPTS = ["shared/static/shared/format.js", "shared/static/shared/orders_v3.js", "shared/static/shared/orders_list.js", "movers/static/movers/fleet.js", "movers/static/movers/dashboard.js"];
 const DAY = 86400000;
 // A calendar day in Manila, `days` from today, as the API sends it.
 const day = (days = 0) => new Intl.DateTimeFormat("en-CA", {timeZone: "Asia/Manila"}).format(new Date(Date.now() + days * DAY));
@@ -199,10 +199,155 @@ test("Drivers' phone numbers are tap-to-call", async () => {
     assert.equal(call.textContent, "0917 123 4567");
 });
 
-test("Trips name the Vehicle by plate without visiting Vehicles first", async () => {
+// ---- Trips, Vehicles, Drivers and Profile (ticket 12) ----
+const ANA = {driver_id: 5, full_name: "Ana Cruz", phone_number: "+639171234567", licence_number: "N01"};
+const RICO = {driver_id: 6, full_name: "Rico Mendoza", phone_number: "+639170000000", licence_number: "N02"};
+const ELF = {vehicle_id: 2, truck_model: "Isuzu Elf", plate_number: "NBC 1234", max_weight_capacity_kg: "1000.00", max_volume_capacity_m3: "12.00", body_type: 1, is_refrigerated: 0};
+const VAN = {vehicle_id: 3, truck_model: "", plate_number: "NBC 5678", max_weight_capacity_kg: "500.00", max_volume_capacity_m3: "6.00", body_type: 1, is_refrigerated: 1};
+const trip = (trip_id, fields) => ({trip_id, trip_status: 2, vehicle_id: 2, driver_id: 5, driver_name: "Ana Cruz", flow: "v3", eta: null, weight_utilization_pct: "2.00", order_ids: [], route_attribution: "© OpenStreetMap contributors", ...fields});
+const texts = (page, id, pattern) => page.find(id, pattern).map((node) => node.textContent);
+
+test("Trips read as run sheets, on the road first, without visiting Vehicles first", async () => {
     const page = await moverOn("trips", {
-        "/api/movers/trips/": [{trip_id: 1, trip_status: 2, vehicle_id: 2, driver_name: "Ana Cruz", order_ids: [3], flow: "v3"}],
-        "/api/movers/vehicles/": [{vehicle_id: 2, truck_model: "Isuzu Elf", plate_number: "NBC 1234", max_weight_capacity_kg: "1000"}],
+        "/api/movers/trips/": [trip(3, {trip_status: 3, order_ids: [11]}), trip(4, {order_ids: [12, 13]})],
+        "/api/movers/v3/deliveries/": [delivery(12, {status: "picked_up", trip_id: 4}), delivery(13, {status: "picked_up", trip_id: 4, crop_name: "Rice"})],
+        "/api/movers/vehicles/": [ELF],
+        "/api/movers/drivers/": [ANA],
     });
-    assert.equal(page.find("trips", /^Driver: Ana Cruz · Vehicle: Isuzu Elf \(NBC 1234\) · load \?%$/).length, 1);
+    const headings = page.find("trips", /^(On the road|Planned|Completed)$/).filter((node) => node.tagName === "H2").map((node) => node.textContent);
+    assert.deepEqual(headings, ["On the road", "Completed"]);
+    const titles = page.find("trips", /^Trip #\d+$/).filter((node) => node.tagName === "H3").map((node) => node.textContent);
+    assert.deepEqual(titles, ["Trip #4", "Trip #3"]);
+    assert.ok(texts(page, "trips", /^NBC 1234 · Isuzu Elf$/).length);
+    assert.ok(texts(page, "trips", /^40 kg of 1,000 kg$/).length);
+    assert.ok(texts(page, "trips", /^Today$/).length);
+    const stops = page.find("trips", /^Tomato · 20 kg|^Rice · 20 kg/).filter((node) => node.tagName === "A").map((node) => node.href);
+    assert.deepEqual(stops, ["#orders/12", "#orders/13"]);
+    // The Driver is a phone call away.
+    assert.ok(page.find("trips", /./).some((node) => node.tagName === "A" && node.href === "tel:+639171234567"));
+    assert.equal(page.find("trips", /load|%/).length, 0);
+});
+
+test("the Trip form marks the Driver and Vehicle already on an active Trip, and picks a free pair", async () => {
+    const page = await moverOn("orders/12", {
+        "/api/movers/v3/deliveries/": [delivery(12)],
+        "/api/movers/drivers/": [ANA, RICO],
+        "/api/movers/vehicles/": [ELF, VAN],
+        "/api/movers/trips/": [trip(4, {driver_id: 5, vehicle_id: 2})],
+    });
+    button(page, "mine-list", /^Add to trip$/).click();
+    await page.settle();
+    const form = page.byId("v3-trip-form");
+    const options = (name) => form.elements[name].children.map((option) => [option.textContent, option.disabled]);
+    assert.deepEqual(options("driver_id"), [["Ana Cruz · on Trip #4", true], ["Rico Mendoza", false]]);
+    assert.deepEqual(options("vehicle_id"), [["NBC 1234 · Isuzu Elf · up to 1,000 kg · on Trip #4", true], ["NBC 5678 · up to 500 kg", false]]);
+    assert.equal(form.elements.driver_id.value, "6");
+    assert.equal(form.elements.vehicle_id.value, "3");
+});
+
+test("when every Driver is on an active Trip, the Trip form says so", async () => {
+    const page = await moverOn("orders/12", {
+        "/api/movers/v3/deliveries/": [delivery(12)],
+        "/api/movers/drivers/": [ANA],
+        "/api/movers/vehicles/": [ELF, VAN],
+        "/api/movers/trips/": [trip(4, {driver_id: 5, vehicle_id: 2})],
+    });
+    button(page, "mine-list", /^Add to trip$/).click();
+    await page.settle();
+    assert.match(page.byId("v3-trip-form").querySelector("[data-result]").textContent, /^Every Driver is on an active Trip/);
+});
+
+test("Arrived (take photo) shows its progress and the Delivery's buttons wait, so a double tap sends once", async () => {
+    let list = [delivery(14, {status: "picked_up", trip_id: 4})];
+    const page = await moverOn("orders/14", {
+        "/api/movers/v3/deliveries/": () => ({data: list}),
+        "POST /api/movers/v3/deliveries/14/arrived/": () => { list = [{...list[0], status: "arrived"}]; return {data: {}}; },
+    });
+    let picked = 0, upload;
+    page.window.ordersV3.pickImage = async () => { picked += 1; return {type: "image/jpeg", size: 10}; };
+    page.window.ordersV3.uploadArrivalPhoto = () => new Promise((resolve) => { upload = resolve; });
+    const arrived = button(page, "mine-list", /^Arrived \(take photo\)$/);
+    arrived.click();
+    await page.settle();
+    assert.equal(arrived.disabled, true);
+    assert.equal(arrived.textContent, "Sending the photo…");
+    assert.equal(button(page, "mine-list", /^Message Buyer$/).disabled, true);
+    arrived.click();
+    await page.settle();
+    assert.equal(picked, 1);
+    upload("token-1");
+    await page.settle();
+    assert.deepEqual(sent(page, "/arrived/").map((request) => JSON.parse(request.body)), [{photo: "token-1"}]);
+    assert.deepEqual(said(page, "mine-list", /arrived\./), ["Order #14 arrived. Your Delivery Fee is paid out once the Buyer pays."]);
+});
+
+test("Remove Vehicle is red and asks in a red dialog first; a Vehicle on an active Trip can't be removed", async () => {
+    let list = [ELF, VAN];
+    const page = await moverOn("vehicles", {
+        "/api/movers/vehicles/": () => ({data: list}),
+        "/api/movers/trips/": [trip(4, {vehicle_id: 2})],
+        "DELETE /api/movers/vehicles/3/": () => { list = [ELF]; return {status: 204, data: null}; },
+    });
+    const removes = page.find("vehicles", /^Remove$/).filter((node) => node.tagName === "BUTTON");
+    assert.equal(removes.length, 1, "only the free Vehicle has Remove");
+    assert.match(removes[0].className, /is-danger/);
+    assert.equal(page.find("vehicles", /^On Trip #4$/).length, 1);
+    assert.ok(texts(page, "vehicles", /^Up to 500 kg · 6 m³/).length);
+    removes[0].click();
+    await page.settle();
+    assert.equal(page.asked[0].title, "Remove Vehicle NBC 5678?");
+    assert.equal(page.asked[0].tone, "danger");
+    assert.equal(page.requests.filter((request) => request.method === "DELETE").length, 1);
+    assert.equal(page.find("vehicles", /^NBC 5678$/).length, 0);
+});
+
+test("nothing is removed when the Mover keeps the Driver, and a Driver's licence is flagged when it has expired", async () => {
+    const page = await moverOn("drivers", {
+        "/api/movers/drivers/": [{...ANA, licence_expiry: "2020-01-31"}],
+    }, {confirm: async () => false});
+    assert.equal(page.find("drivers", /^Licence expired$/).length, 1);
+    const remove = button(page, "drivers", /^Remove$/);
+    assert.match(remove.className, /is-danger/);
+    remove.click();
+    await page.settle();
+    assert.equal(page.asked[0].title, "Remove Driver Ana Cruz?");
+    assert.equal(page.requests.filter((request) => request.method === "DELETE").length, 0);
+});
+
+test("adding a Driver sends once however often the button is tapped, and says so next to the form", async () => {
+    let answer;
+    const page = await moverOn("drivers", {"POST /api/movers/drivers/": () => new Promise((resolve) => { answer = resolve; })});
+    const form = page.byId("driver-form");
+    Object.assign(form.elements.full_name, {value: "Ana Cruz"});
+    Object.assign(form.elements.phone_number, {value: "09171234567"});
+    Object.assign(form.elements.licence_number, {value: "N01"});
+    form.listeners.submit[0]({preventDefault() {}});
+    form.listeners.submit[0]({preventDefault() {}});
+    await page.settle();
+    assert.equal(sent(page, "/drivers/").length, 1);
+    answer({status: 201, data: ANA});
+    await page.settle();
+    assert.equal(form.querySelector("[data-result]").textContent, "Driver added.");
+});
+
+test("a failed Payout on the Profile says what happened and what happens next", async () => {
+    const page = await moverOn("profile", {
+        "/api/movers/payouts/": {paid_out_total: 180.76, upcoming_total: 554.2, payouts: [
+            {payout_id: 2, order_id: 2, amount: 554.2, status: "failed", status_label: "Failed", created_at: "2026-12-17T09:00:00Z", completed_at: null},
+            {payout_id: 1, order_id: 1, amount: 180.76, status: "succeeded", status_label: "Paid out", created_at: "2026-12-16T09:00:00Z", completed_at: "2026-12-16T10:00:00Z"},
+        ]},
+        "/api/movers/strikes/": {count: 0, strikes: []},
+    });
+    assert.deepEqual(said(page, "mover-payout-alerts", /^GCash could not send/), ["GCash could not send ₱554.20 for Order #2. Farm to Home Staff check failed Payouts and send them again. If your Payout number below is wrong, change it now."]);
+    assert.ok(texts(page, "mover-payout-totals", /^₱554\.20$/).length);
+    assert.equal(page.find("mover-payout-list", /^Failed$/).length, 1);
+    assert.equal(page.find("mover-payout-list", /^Paid out$/).length, 1);
+});
+
+test("Older deliveries show the Trip form only while one still needs a Trip", async () => {
+    const none = await moverOn("deliveries");
+    assert.equal(none.byId("trip-plan").hidden, true);
+    const some = await moverOn("deliveries", {"/api/movers/deliveries/": [{order_id: 2, reservation_status: "reserved", trip_id: null, quantity_kg: "10"}]});
+    assert.equal(some.byId("trip-plan").hidden, false);
+    assert.equal(some.find("deliveries", /^Needs a Trip$/).length, 1);
 });

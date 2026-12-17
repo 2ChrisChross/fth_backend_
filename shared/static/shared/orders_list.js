@@ -8,6 +8,8 @@
 //   const list = fthOrdersList.create(box, {
 //       role: "buyer",                       // "buyer" | "farmer" | "mover"
 //       actions: (order) => ({pay: {label, run}, withdraw: {label, run}, …}),
+//                                            // run(progress): progress(text) shows what it is
+//                                            // doing and holds the Order's other buttons
 //       onError: (error) => …,               // anything an action's run throws
 //       onSelect: (orderId | null) => …,     // the person opened or left an Order
 //       empty: "No orders yet. …",
@@ -224,13 +226,28 @@
             rows.append(li);
         }
 
-        function actionButton(action, handler) {
+        // `run(progress)`: the button is disabled while run works. A run that
+        // calls progress("Sending the photo…") shows that on its button and
+        // disables the Order's other buttons too, until it ends (ticket 12).
+        function actionButton(action, handler, siblings = () => []) {
             const kind = {primary: " is-primary", danger: " is-danger"}[action.kind] || "";
             const button = node("button", `fth-btn${kind}`, handler.label);
             button.type = "button";
             button.addEventListener("click", async () => {
+                if (button.disabled) return;
                 button.disabled = true;
-                try { await handler.run(); } catch (error) { onError(error); } finally { button.disabled = false; }
+                let held = [];
+                const progress = (text) => {
+                    button.textContent = text;
+                    button.setAttribute("aria-busy", "true");
+                    if (!held.length) held = siblings().filter((other) => other !== button && !other.disabled);
+                    held.forEach((other) => { other.disabled = true; });
+                };
+                try { await handler.run(progress); } catch (error) { onError(error); } finally {
+                    button.disabled = false;
+                    if (button.getAttribute("aria-busy")) { button.textContent = handler.label; button.removeAttribute("aria-busy"); }
+                    held.forEach((other) => { other.disabled = false; });
+                }
             });
             return button;
         }
@@ -273,7 +290,7 @@
             view.notes.forEach((note) => detail.append(node("p", "fth-orders-note", note)));
 
             const handlers = actions(orders.get(view.id)) || {};
-            const buttons = view.actions.filter((action) => handlers[action.key]).map((action) => actionButton(action, handlers[action.key]));
+            const buttons = view.actions.filter((action) => handlers[action.key]).map((action) => actionButton(action, handlers[action.key], () => buttons));
             if (buttons.length) { const row = node("div", "fth-actions fth-orders-actions"); row.append(...buttons); detail.append(row); }
             noticeSlot = node("div", "fth-orders-notice-slot");
             const notice = noticeBox(view.id);
