@@ -1,104 +1,60 @@
 {% extends "dashboard/base.html" %}
-{% block title %}Verification Requests | Staff{% endblock %}
-{% block page_title %}Verification Requests{% endblock %}
-{% block extra_head %}
-<style>
-    .toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin: 18px 0; }
-    .toolbar label { display: grid; gap: 5px; }
-    input, select { padding: 8px 10px; font: inherit; }
-    .table-wrap { overflow-x: auto; }
-    table { width: 100%; border-collapse: collapse; background: white; }
-    th, td { padding: 12px; border-bottom: 1px solid #e5e9ef; text-align: left; vertical-align: top; }
-    th { background: #eef4ff; }
-    .actions form { display: flex; flex-wrap: wrap; gap: 6px; min-width: 220px; }
-    .pagination { display: flex; justify-content: flex-end; gap: 12px; margin-top: 16px; }
-</style>
-{% endblock %}
+{% load static look staff_dates %}
+{% block title %}Code Requests | Staff{% endblock %}
+{% block page_title %}Code Requests{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'dashboard/accounts.css' %}">{% endblock %}
 {% block page %}
-    {% if farmer_id %}
-        <p>Requests for farmer #{{ farmer_id }} <a href="{% url 'dashboard_verification_requests' %}?type=farmers">Clear</a></p>
-    {% endif %}
-    {% for issued_code in issued_codes %}
-        <div class="messages warning" role="alert">
-            <strong>Mail this one-time code for {% if issued_code.kind == 'farmers' %}farmer{% elif issued_code.kind == 'businesses' %}bulk buyer{% else %}Mover Manager{% endif %} request #{{ issued_code.request_id }}:</strong> {{ issued_code.code }}
-            <span>Expires {{ issued_code.expires_at }}.</span>
-        </div>
+<p class="fth-lead staff-lead">Review each request from its page, then issue and mail the Verification Code.</p>
+<details class="fth-how">
+    <summary>How this works</summary>
+    <p>A Code Request waits for review. Open it to see the Account and its documents, then approve or reject it. An approved request needs a Verification Code: issue it here, copy it and mail it on paper, then mark it mailed. The Account is Verified once its holder enters the code.</p>
+</details>
+{% if farmer_id %}
+<p class="staff-scope">{% icon "user" %}Requests from one Farmer (#{{ farmer_id }}). <a href="{% url 'dashboard_verification_requests' %}">Show everyone</a></p>
+{% endif %}
+{% for issued_code in issued_codes %}
+<div class="staff-message is-warning staff-code" role="alert">
+    {% icon "key-round" %}
+    <span class="staff-message-text"><strong>Mail this Verification Code for the {% if issued_code.kind == 'farmers' %}Farmer{% elif issued_code.kind == 'businesses' %}Buyer{% else %}Mover Manager{% endif %} (request #{{ issued_code.request_id }}):</strong> <code class="staff-code-value">{{ issued_code.code }}</code> It is shown only once.</span>
+</div>
+{% endfor %}
+{% if error %}<div class="staff-message is-error" role="alert">{% icon "circle-alert" %}<span class="staff-message-text">{{ error }}</span></div>{% endif %}
+{% include "dashboard/_list_toolbar.html" %}
+{% if not error %}
+<table class="staff-list">
+    <thead><tr><th>Account</th><th>Requested</th><th>Phone</th><th>Status</th><th>Next step</th></tr></thead>
+    <tbody>
+    {% for item in code_requests %}
+    <tr>
+        <td data-label="">
+            {% if item.queue_kind == 'farmers' and can_view_farmer_detail %}<a class="staff-name" href="{% url 'dashboard_code_request_detail' item.request_id %}">{{ item.user.first_name }} {{ item.user.last_name }}</a>
+            {% elif item.queue_kind != 'farmers' and can_view_account_detail %}<a class="staff-name" href="{% url 'dashboard_account_code_request_detail' item.queue_kind item.request_id %}">{{ item.user.first_name }} {{ item.user.last_name }}</a>
+            {% else %}<span class="staff-name">{{ item.user.first_name }} {{ item.user.last_name }}</span>{% endif %}
+            <span class="staff-sub">{{ item.kind_label }}{% if item.queue_kind == 'farmers' and item.purpose == 'recovery' %} · Account recovery{% endif %}</span>
+        </td>
+        <td>{{ item.requested_at|when }}</td>
+        <td>{{ item.phone_number|default:"Not given" }}</td>
+        <td><span class="fth-badge {% if item.status == 'pending_review' or item.status == 'approved' or item.status == 'code_issued' %}tone-wait{% elif item.status == 'rejected' %}tone-danger{% elif item.status == 'expired' %}tone-ended{% else %}tone-done{% endif %}">{{ item.get_status_display }}</span>{% if item.code_expires_at %}<span class="staff-sub">Code expires {{ item.code_expires_at|day }}</span>{% endif %}</td>
+        <td data-label="">
+            {% if item.status == 'pending_review' %}
+                {% if item.queue_kind == 'farmers' and can_view_farmer_detail or item.queue_kind != 'farmers' and can_view_account_detail %}
+                <a class="fth-btn is-primary" href="{% if item.queue_kind == 'farmers' %}{% url 'dashboard_code_request_detail' item.request_id %}{% else %}{% url 'dashboard_account_code_request_detail' item.queue_kind item.request_id %}{% endif %}">Review</a>
+                {% else %}<span class="staff-sub">Waiting for a reviewer</span>{% endif %}
+            {% elif item.status == 'approved' and can_issue or item.status == 'code_issued' and can_issue %}
+            <form method="post" action="{% if item.queue_kind == 'farmers' %}{% url 'dashboard_code_requests' %}{% else %}{% url 'dashboard_account_code_requests' item.queue_kind %}{% endif %}?{{ action_query }}">
+                {% csrf_token %}
+                <input type="hidden" name="request_id" value="{{ item.request_id }}">
+                {% if item.status == 'approved' %}<button name="action" value="issue" type="submit">Issue code</button>
+                {% else %}<button name="action" value="mark_mailed" type="submit">Mark mailed</button>{% endif %}
+            </form>
+            {% else %}<span class="staff-sub">Nothing to do</span>{% endif %}
+        </td>
+    </tr>
+    {% empty %}
+    <tr><td colspan="5"><div class="fth-empty">{% icon "badge-check" %}<h2>No Code Requests here</h2><p>{% if selected_status == 'pending_review' %}Nothing is waiting for review.{% else %}Try another status or clear the filters.{% endif %}</p></div></td></tr>
     {% endfor %}
-    {% if error %}<div class="messages error">{{ error }}</div>{% endif %}
-    <form class="toolbar" method="get" data-auto-filter>
-        {% if farmer_id %}<input type="hidden" name="farmer_id" value="{{ farmer_id }}">{% endif %}
-        <label for="request-type">Request type
-            <select id="request-type" name="type">
-                <option value="all" {% if selected_type == 'all' %}selected{% endif %}>All</option>
-                <option value="farmers" {% if selected_type == 'farmers' %}selected{% endif %}>Farmer</option>
-                <option value="businesses" {% if selected_type == 'businesses' %}selected{% endif %}>Bulk buyer</option>
-                <option value="movers" {% if selected_type == 'movers' %}selected{% endif %}>Movers</option>
-            </select>
-        </label>
-        <label for="status">Status
-            <select id="status" name="status">
-                <option value="all" {% if selected_status == 'all' %}selected{% endif %}>All</option>
-                {% for value, label in statuses %}
-                    <option value="{{ value }}" {% if selected_status == value %}selected{% endif %}>{{ label }}</option>
-                {% endfor %}
-            </select>
-        </label>
-        {% for field in filter_form %}
-            <label>{{ field.label }} {{ field }} {{ field.errors }}</label>
-        {% endfor %}
-        {{ filter_form.non_field_errors }}
-        <button type="submit">Search</button>
-        <a href="{% url 'dashboard_verification_requests' %}">Clear</a>
-        <noscript><button type="submit">Apply filters</button></noscript>
-    </form>
-    {% if not error %}
-        <div class="table-wrap">
-            <table>
-                <thead><tr><th>Requested</th><th>Type</th><th>Account</th><th>Phone</th><th>Purpose</th><th>Status</th><th>Code expiry</th><th>Actions</th></tr></thead>
-                <tbody>
-                {% for item in code_requests %}
-                    <tr>
-                        <td>{{ item.requested_at|date:"Y-m-d H:i" }}</td>
-                        <td>{% if item.queue_kind == 'farmers' %}Farmer{% elif item.queue_kind == 'businesses' %}Bulk buyer{% else %}Mover Manager{% endif %}</td>
-                        <td>
-                            {% if item.queue_kind == 'farmers' and can_view_farmer_detail %}
-                                <a href="{% url 'dashboard_code_request_detail' item.request_id %}">{{ item.user.first_name }} {{ item.user.last_name }}</a>
-                            {% elif item.queue_kind != 'farmers' and can_view_account_detail %}
-                                <a href="{% url 'dashboard_account_code_request_detail' item.queue_kind item.request_id %}">{{ item.user.first_name }} {{ item.user.last_name }}</a>
-                            {% else %}{{ item.user.first_name }} {{ item.user.last_name }}{% endif %}
-                        </td>
-                        <td>{{ item.phone_number|default:"-" }}</td>
-                        <td>{% if item.queue_kind == 'farmers' %}{{ item.get_purpose_display }}{% else %}Account verification{% endif %}</td>
-                        <td>{{ item.get_status_display }}</td>
-                        <td>{{ item.code_expires_at|date:"Y-m-d H:i"|default:"-" }}</td>
-                        <td class="actions">
-                            {% if item.status == 'pending_review' and can_review or item.status == 'approved' and can_issue or item.status == 'code_issued' and can_issue %}
-                                <form method="post" action="{% if item.queue_kind == 'farmers' %}{% url 'dashboard_code_requests' %}{% else %}{% url 'dashboard_account_code_requests' item.queue_kind %}{% endif %}?{{ action_query }}">
-                                    {% csrf_token %}
-                                    <input type="hidden" name="request_id" value="{{ item.request_id }}">
-                                    {% if item.status == 'pending_review' %}
-                                        <input name="reason" type="text" placeholder="Rejection reason" aria-label="Rejection reason">
-                                        <button name="action" value="approve" type="submit">Approve</button>
-                                        <button name="action" value="reject" type="submit">Reject</button>
-                                    {% elif item.status == 'approved' %}
-                                        <button name="action" value="issue" type="submit">Issue code</button>
-                                    {% else %}
-                                        <button name="action" value="mark_mailed" type="submit">Mark mailed</button>
-                                    {% endif %}
-                                </form>
-                            {% else %}No action{% endif %}
-                        </td>
-                    </tr>
-                {% empty %}<tr><td colspan="8">No code requests found.</td></tr>{% endfor %}
-                </tbody>
-            </table>
-        </div>
-        {% if page_obj.paginator.num_pages > 1 %}
-            <nav class="pagination" aria-label="Pagination">
-                <span>Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
-                {% if page_obj.has_previous %}<a href="?{% if filter_query %}{{ filter_query }}&amp;{% endif %}page={{ page_obj.previous_page_number }}">Previous</a>{% endif %}
-                {% if page_obj.has_next %}<a href="?{% if filter_query %}{{ filter_query }}&amp;{% endif %}page={{ page_obj.next_page_number }}">Next</a>{% endif %}
-            </nav>
-        {% endif %}
-    {% endif %}
+    </tbody>
+</table>
+{% include "dashboard/_pagination.html" %}
+{% endif %}
 {% endblock %}

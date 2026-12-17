@@ -397,8 +397,11 @@ class DashboardFilterTests(TestCase):
 
     def test_verification_pagination_and_form_action_preserve_filters(self):
         for _ in range(2):
+            # Approved, so the queue offers Issue code on each row.
             FarmerCodeRequest.objects.create(
-                user=self.farmer, purpose=FarmerCodeRequest.Purpose.RECOVERY
+                user=self.farmer,
+                purpose=FarmerCodeRequest.Purpose.RECOVERY,
+                status=FarmerCodeRequest.Status.APPROVED,
             )
         today = timezone.localdate().isoformat()
         with patch("dashboard.verification_views.DASHBOARD_PAGE_SIZE", 1):
@@ -406,12 +409,14 @@ class DashboardFilterTests(TestCase):
                 reverse("dashboard_verification_requests"),
                 {
                     "type": "farmers",
+                    "status": "approved",
                     "purpose": "recovery",
                     "date_from": today,
                 },
             )
         html = unescape(response.content.decode())
         self.assertEqual(response.context["page_obj"].paginator.count, 2)
-        self.assertIn(f"purpose=recovery&date_from={today}&page=2", html)
-        self.assertIn(f"purpose=recovery&date_from={today}&page=1&queue=unified", html)
+        query = f"status=approved&purpose=recovery&date_from={today}"
+        self.assertIn(f"{query}&page=2", html)
+        self.assertIn(f"{query}&page=1&queue=unified", html)
         self.assertIn(reverse("dashboard_code_requests") + "?", html)

@@ -1,0 +1,95 @@
+/* Staff Accounts pages and Reports (UI refresh ticket 15): Code Requests,
+   Farmers, Buyers, Movers, an Account's page, Reports, Message reports and
+   the Audit log. Loaded after look.css and staff.css by those pages only;
+   everything else comes from the shared look. */
+
+/* ---- List toolbar (dashboard/_list_toolbar.html) ---- */
+.fth-staff .fth-main .staff-toolbar { display: grid; gap: var(--fth-space-3); margin: 0 0 var(--fth-space-3); }
+.fth-staff .staff-toolbar-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fth-space-3); }
+.fth-staff .fth-main .staff-search { position: relative; display: flex; flex: 1 1 280px; align-items: center; margin: 0; font-weight: 400; }
+.fth-staff .staff-search > svg.fth-icon { position: absolute; left: 12px; color: var(--fth-muted); pointer-events: none; }
+.fth-staff .fth-main .staff-search input { width: 100%; padding-left: 40px; }
+.fth-staff .fth-main .staff-sort { display: inline-flex; align-items: center; gap: var(--fth-space-2); margin: 0; color: var(--fth-muted); font-weight: 600; }
+.fth-staff .fth-main .staff-filters { border: 1px solid var(--fth-line); border-radius: var(--fth-radius); background: var(--fth-surface); }
+.fth-staff .fth-main .staff-filters > summary { display: flex; gap: var(--fth-space-2); padding: 0 var(--fth-space-4); }
+.fth-staff .staff-filter-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--fth-space-3); padding: 0 var(--fth-space-4); }
+.fth-staff .staff-filter-fields .fth-field { margin: 0; }
+.fth-staff .fth-main .staff-filter-foot { margin: 0; padding: var(--fth-space-3) var(--fth-space-4) var(--fth-space-4); color: var(--fth-muted); font-size: var(--fth-text-small); }
+.fth-staff .fth-main .staff-filter-foot a { display: inline-flex; align-items: center; min-height: var(--fth-tap); margin-left: var(--fth-space-2); font-weight: 600; }
+.fth-staff .staff-chips { display: flex; flex-wrap: wrap; gap: var(--fth-space-2); margin: 0 0 var(--fth-space-4); }
+.fth-staff .fth-main .staff-chip { display: inline-flex; align-items: center; min-height: var(--fth-tap); padding: 0 var(--fth-space-4); border: 1px solid var(--fth-grey-line); border-radius: 999px; background: var(--fth-surface); color: var(--fth-ink); font-weight: 600; text-decoration: none; }
+.fth-staff .fth-main .staff-chip:hover { border-color: var(--fth-accent-line); background: var(--fth-accent-soft); }
+.fth-staff .fth-main .staff-chip[aria-current="true"] { border-color: var(--fth-accent); background: var(--fth-accent); color: #fff; }
+
+/* ---- List rows ---- */
+.fth-staff .fth-main .staff-name { font-weight: 700; }
+.fth-staff .staff-sub { display: block; color: var(--fth-muted); font-size: var(--fth-text-small); }
+.fth-staff .staff-muted { color: var(--fth-muted); }
+.fth-staff .fth-main td .fth-empty { margin: var(--fth-space-2) 0; }
+.fth-staff .fth-main td .fth-empty > svg.fth-icon { margin: 0 auto; }
+.fth-staff .staff-scope { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fth-space-2); }
+.fth-staff .staff-code { margin: 0 0 var(--fth-space-3); }
+.fth-staff .fth-main .staff-code-value { font-size: 18px; font-weight: 700; letter-spacing: .08em; }
+/* A Mover's Vehicles inside its row. */
+.fth-staff .staff-vehicles { display: grid; gap: var(--fth-space-1); margin: 0; padding: 0; list-style: none; }
+.fth-staff .staff-vehicles li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fth-space-2); }
+.fth-staff .staff-plate { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+
+/* ---- An Account's page: facts as label and value ---- */
+.fth-staff .staff-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0 var(--fth-space-5); margin: 0 0 var(--fth-space-4); padding: var(--fth-space-1) var(--fth-space-4); border: 1px solid var(--fth-line); border-radius: var(--fth-radius-large); background: var(--fth-surface); }
+.fth-staff .staff-facts > div { padding: var(--fth-space-3) 0; border-bottom: 1px solid var(--fth-line); }
+.fth-staff .staff-facts dt { color: var(--fth-muted); font-size: var(--fth-text-small); font-weight: 600; }
+.fth-staff .staff-facts dd { margin: 2px 0 0; overflow-wrap: anywhere; font-weight: 600; }
+.fth-staff .staff-section { margin: 0 0 var(--fth-space-5); }
+.fth-staff .staff-section > h2:first-child { margin-top: var(--fth-space-5); }
+.fth-staff .staff-tabs { display: flex; gap: var(--fth-space-1); margin: 0 0 var(--fth-space-4); border-bottom: 1px solid var(--fth-line); }
+.fth-staff .fth-main .staff-tabs a { display: inline-flex; align-items: center; gap: var(--fth-space-2); min-height: var(--fth-tap); padding: 0 var(--fth-space-4); border-bottom: 3px solid transparent; color: var(--fth-muted); font-weight: 600; text-decoration: none; }
+.fth-staff .fth-main .staff-tabs a[aria-current="page"] { border-color: var(--fth-accent); color: var(--fth-accent); }
+.fth-staff .staff-plain-list { display: grid; gap: var(--fth-space-2); margin: 0 0 var(--fth-space-4); padding: 0; list-style: none; }
+.fth-staff .staff-plain-list > li { padding: var(--fth-space-3) var(--fth-space-4); border: 1px solid var(--fth-line); border-radius: var(--fth-radius); background: var(--fth-surface); }
+.fth-staff .staff-plain-list > li.staff-none { border-style: dashed; color: var(--fth-muted); }
+/* The review form beside a Code Request. */
+.fth-staff .staff-decide { display: grid; gap: var(--fth-space-3); max-width: 560px; }
+.fth-staff .fth-main .staff-decide form { display: grid; gap: var(--fth-space-3); margin: 0; }
+/* Destructive actions stand apart under their own heading. */
+.fth-staff .staff-danger-zone { margin: var(--fth-space-6) 0 var(--fth-space-4); padding: var(--fth-space-4); border: 1px solid var(--fth-red-line); border-radius: var(--fth-radius-large); background: var(--fth-surface); }
+.fth-staff .fth-main .staff-danger-zone h2 { margin: 0 0 var(--fth-space-2); color: var(--fth-red); font-size: 18px; }
+.fth-staff .fth-main .staff-danger-zone form { margin: var(--fth-space-3) 0 0; }
+/* Documents to look at before deciding. */
+.fth-staff .staff-documents { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--fth-space-3); margin: 0 0 var(--fth-space-4); }
+.fth-staff .staff-documents figure { display: grid; gap: var(--fth-space-2); margin: 0; padding: var(--fth-space-3); border: 1px solid var(--fth-line); border-radius: var(--fth-radius); background: var(--fth-surface); }
+.fth-staff .staff-documents img { width: 100%; max-height: 240px; object-fit: contain; background: var(--fth-grey-soft); }
+.fth-staff .fth-main .staff-documents a.staff-file { display: grid; place-items: center; gap: var(--fth-space-2); min-height: 120px; border-radius: var(--fth-radius); background: var(--fth-grey-soft); font-weight: 600; text-decoration: none; }
+.fth-staff .staff-documents figcaption { font-size: var(--fth-text-small); font-weight: 600; }
+.fth-staff .staff-profile-photo { width: 160px; height: 160px; border: 3px solid var(--fth-line); border-radius: 50%; object-fit: cover; }
+
+/* ---- Reports ---- */
+.fth-staff .staff-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--fth-space-3); margin: 0 0 var(--fth-space-5); padding: 0; list-style: none; }
+.fth-staff .staff-stat { display: grid; gap: var(--fth-space-2); padding: var(--fth-space-4); border: 1px solid var(--fth-line); border-radius: var(--fth-radius-large); background: var(--fth-surface); }
+.fth-staff .fth-main .staff-stat-total { display: flex; align-items: baseline; justify-content: space-between; gap: var(--fth-space-2); color: var(--fth-ink); font-weight: 700; text-decoration: none; }
+.fth-staff .staff-stat-total strong { font-size: 30px; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.fth-staff .fth-main .staff-stat-total:hover span { color: var(--fth-accent); text-decoration: underline; }
+.fth-staff .staff-stat ul { display: flex; flex-wrap: wrap; gap: var(--fth-space-2); margin: 0; padding: 0; list-style: none; }
+.fth-staff .fth-main .staff-stat ul a { display: inline-flex; align-items: center; min-height: 36px; padding: 0 var(--fth-space-3); border-radius: 999px; background: var(--fth-tone-soft, var(--fth-grey-soft)); color: var(--fth-tone, var(--fth-ink)); font-size: var(--fth-text-small); font-weight: 700; text-decoration: none; }
+
+/* ---- Message report: the conversation ---- */
+.fth-staff .staff-chat { display: grid; gap: var(--fth-space-3); max-width: 720px; margin: 0 0 var(--fth-space-4); padding: 0; list-style: none; }
+.fth-staff .staff-chat li { padding: var(--fth-space-3) var(--fth-space-4); border: 1px solid var(--fth-line); border-radius: var(--fth-radius-large); background: var(--fth-surface); }
+.fth-staff .staff-chat li.is-reporter { border-color: var(--fth-accent-line); background: var(--fth-accent-soft); }
+.fth-staff .staff-chat-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--fth-space-2); font-weight: 700; }
+.fth-staff .staff-chat-head time { color: var(--fth-muted); font-size: var(--fth-text-small); font-weight: 400; }
+.fth-staff .fth-main .staff-chat p { margin: var(--fth-space-1) 0 0; white-space: normal; }
+
+@media (max-width: 719px) {
+    .fth-staff .fth-main .staff-sort { flex: 1 1 100%; }
+    .fth-staff .fth-main .staff-sort select { flex: 1; }
+    .fth-staff .staff-chips { flex-wrap: nowrap; overflow-x: auto; margin-left: calc(-1 * var(--fth-space-3)); margin-right: calc(-1 * var(--fth-space-3)); padding: 0 var(--fth-space-3) var(--fth-space-1); }
+    .fth-staff .fth-main .staff-chip { flex: none; }
+    .fth-staff .staff-facts { grid-template-columns: 1fr; }
+    .fth-staff .fth-main .staff-list td[data-label=""] .fth-btn { width: 100%; }
+}
+
+/* Rare actions on a Code Request, folded away. */
+.fth-staff .fth-main .staff-by-hand { max-width: 560px; margin: 0 0 var(--fth-space-3); padding: 0 var(--fth-space-4); border: 1px solid var(--fth-line); border-radius: var(--fth-radius); background: var(--fth-surface); }
+.fth-staff .fth-main .staff-by-hand form { display: grid; gap: var(--fth-space-3); margin: 0 0 var(--fth-space-4); }
+.fth-staff .fth-main .staff-by-hand p { margin: 0; }

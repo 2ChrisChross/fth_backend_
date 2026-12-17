@@ -4,11 +4,11 @@ from django.contrib.auth import logout
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import LoginView
 from django.core.exceptions import PermissionDenied
-from django.core.paginator import Paginator
-from django.db.models import Prefetch, Q
+from django.db.models import Q
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils.dateparse import parse_datetime
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
@@ -26,7 +26,7 @@ from farmers.workflows import (
 )
 from movers.models import Vehicle
 from shared.audit import log_staff_audit_change
-from shared.models import AuditLog, ElectronicDocument, PhoneNumber
+from shared.models import AuditLog, ElectronicDocument
 from shared.registration import resolve_enum_order_id
 
 from .farmer_views import dashboard_user_delete
@@ -70,145 +70,57 @@ def dashboard_logout(request):
 @never_cache
 @dashboard_permission_required("farmers.view_farmer_code_requests")
 def farmer_code_requests(request):
-    if not database_ready_for_dashboard():
-        return render(
-            request,
-            "dashboard/farmer_code_requests.html",
-            {
-                "code_requests": [],
-                "page_obj": None,
-                "statuses": FarmerCodeRequest.Status.choices,
-                "selected_status": "all",
-                "section": "code_requests",
-                "frame": staff_frame(request.user, "code_requests"),
-                "can_review": has_dashboard_permission(
-                    request.user, "farmers.review_farmer_code_requests"
-                ),
-                "can_issue": has_dashboard_permission(
-                    request.user, "farmers.issue_farmer_codes"
-                ),
-                "db_error": "The farmer code-request table is not available yet.",
-            },
-        )
+    """The queue's actions on a Farmer's Code Request. Opening it shows the
+    one Code Requests queue, on its Farmers (ticket 15)."""
+    from .verification_views import open_unified_queue, return_to_unified_queue
 
-    selected_status = request.GET.get("status", "all")
-    if (
-        selected_status != "all"
-        and selected_status not in FarmerCodeRequest.Status.values
-    ):
-        return render(
-            request,
-            "dashboard/farmer_code_requests.html",
-            {
-                "code_requests": [],
-                "statuses": FarmerCodeRequest.Status.choices,
-                "selected_status": "all",
-                "farmer_id": request.GET.get("farmer_id", ""),
-                "section": "code_requests",
-                "frame": staff_frame(request.user, "code_requests"),
-                "error": "Select a valid status filter.",
-                "can_review": has_dashboard_permission(
-                    request.user, "farmers.review_farmer_code_requests"
-                ),
-                "can_issue": has_dashboard_permission(
-                    request.user, "farmers.issue_farmer_codes"
-                ),
-            },
-        )
+    if request.method != "POST":
+        return open_unified_queue(request, "farmers")
 
-    if request.method == "POST":
-        request_id = request.POST.get("request_id")
-        action = request.POST.get("action")
-        reason = (request.POST.get("reason") or "").strip()
+    request_id = request.POST.get("request_id")
+    action = request.POST.get("action")
+    reason = (request.POST.get("reason") or "").strip()
+    if action in ("approve", "reject"):
+        permission = "farmers.review_farmer_code_requests"
+    elif action in ("issue", "mark_mailed"):
+        permission = "farmers.issue_farmer_codes"
+    else:
+        raise PermissionDenied
+    if not has_dashboard_permission(request.user, permission):
+        raise PermissionDenied
+    try:
         if action in ("approve", "reject"):
-            permission = "farmers.review_farmer_code_requests"
-        elif action in ("issue", "mark_mailed"):
-            permission = "farmers.issue_farmer_codes"
-        else:
-            raise PermissionDenied
-        if not has_dashboard_permission(request.user, permission):
-            raise PermissionDenied
-        try:
-            if action in ("approve", "reject"):
-                code_request = review_farmer_code_request(
-                    request_id, request.user, action, reason, request=request
-                )
-                messages.success(request, f"Request {code_request.status}.")
-            elif action == "issue":
-                code_request, code, expires_at = issue_farmer_code(
-                    request_id, request.user, request=request
-                )
-                request.session["issued_farmer_code"] = {
-                    "request_id": code_request.request_id,
-                    "code": code,
-                    "expires_at": expires_at.isoformat(),
-                }
-                messages.success(
-                    request, "Code issued. Copy and mail it now; it is shown once."
-                )
-            else:
-                code_request = mark_farmer_code_mailed(
-                    request_id, request.user, request=request
-                )
-                messages.success(request, "Mailing recorded.")
-        except FarmerCodeRequest.DoesNotExist:
-            messages.error(request, "Code request not found.")
-        except FarmerWorkflowValidationError as exc:
-            messages.error(request, str(exc))
-        except FarmerWorkflowConflict as exc:
-            messages.error(request, str(exc))
-        from .verification_views import return_to_unified_queue
-
-        return return_to_unified_queue(request) or redirect("dashboard_code_requests")
-
-    code_requests = (
-        FarmerCodeRequest.objects.select_related("user")
-        .order_by("requested_at")
-        .prefetch_related(
-            Prefetch(
-                "user__phone_numbers",
-                queryset=PhoneNumber.objects.order_by("phone_id"),
+            code_request = review_farmer_code_request(
+                request_id, request.user, action, reason, request=request
             )
-        )
-    )
-    if selected_status != "all":
-        code_requests = code_requests.filter(status=selected_status)
-    farmer_id = request.GET.get("farmer_id", "").strip()
-    if farmer_id:
-        if not farmer_id.isdigit():
-            messages.error(request, "Enter a valid farmer ID.")
-            farmer_id = ""
+            messages.success(request, f"Request {code_request.status}.")
+        elif action == "issue":
+            code_request, code, expires_at = issue_farmer_code(
+                request_id, request.user, request=request
+            )
+            request.session["issued_farmer_code"] = {
+                "request_id": code_request.request_id,
+                "code": code,
+                "expires_at": expires_at.isoformat(),
+            }
+            messages.success(
+                request, "Code issued. Copy and mail it now; it is shown once."
+            )
         else:
-            code_requests = code_requests.filter(user_id=int(farmer_id))
-    issued_code = request.session.pop("issued_farmer_code", None)
-    page_obj = Paginator(code_requests, DASHBOARD_PAGE_SIZE).get_page(
-        request.GET.get("page")
-    )
-    code_requests = list(page_obj.object_list)
-    for code_request in code_requests:
-        phone = next(iter(code_request.user.phone_numbers.all()), None)
-        code_request.phone_number = phone.mobile_number if phone else None
-
-    return render(
-        request,
-        "dashboard/farmer_code_requests.html",
-        {
-            "code_requests": code_requests,
-            "page_obj": page_obj,
-            "statuses": FarmerCodeRequest.Status.choices,
-            "selected_status": selected_status,
-            "farmer_id": farmer_id,
-            "issued_code": issued_code,
-            "section": "code_requests",
-            "frame": staff_frame(request.user, "code_requests"),
-            "can_review": has_dashboard_permission(
-                request.user, "farmers.review_farmer_code_requests"
-            ),
-            "can_issue": has_dashboard_permission(
-                request.user, "farmers.issue_farmer_codes"
-            ),
-        },
-    )
+            code_request = mark_farmer_code_mailed(
+                request_id, request.user, request=request
+            )
+            messages.success(request, "Mailing recorded.")
+    except FarmerCodeRequest.DoesNotExist:
+        messages.error(request, "Code request not found.")
+    except FarmerWorkflowValidationError as exc:
+        messages.error(request, str(exc))
+    except FarmerWorkflowConflict as exc:
+        messages.error(request, str(exc))
+    if request.GET.get("back") == "detail" and str(request_id).isdigit():
+        # Reviewed from the request's own page (ticket 15): stay there.
+        return redirect("dashboard_code_request_detail", request_id=request_id)
+    return return_to_unified_queue(request) or open_unified_queue(request, "farmers")
 
 
 @dashboard_permission_required("farmers.view_farmer_applications")
@@ -279,6 +191,20 @@ def farmer_code_request_detail(request, request_id):
         None,
     )
     documents = [document for document in documents if document is not profile_photo]
+    can_issue = has_dashboard_permission(request.user, "farmers.issue_farmer_codes")
+    queue_code = request.session.get("issued_farmer_code")
+    if (
+        issued_code is None
+        and can_issue
+        and queue_code
+        and queue_code.get("request_id") == code_request.request_id
+    ):
+        # Issued from this page through the queue's handler (ticket 15).
+        request.session.pop("issued_farmer_code")
+        issued_code = {
+            "code": queue_code.get("code"),
+            "expires_at": parse_datetime(queue_code.get("expires_at") or ""),
+        }
     return render(
         request,
         "dashboard/farmer_code_request_detail.html",
@@ -299,6 +225,11 @@ def farmer_code_request_detail(request, request_id):
             "can_manually_verify": has_dashboard_permission(
                 request.user, "farmers.manually_verify_farmer"
             ),
+            "can_review": has_dashboard_permission(
+                request.user, "farmers.review_farmer_code_requests"
+            ),
+            "can_issue": can_issue,
+            "action_url": reverse("dashboard_code_requests") + "?back=detail",
         },
     )
 

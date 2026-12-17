@@ -100,7 +100,7 @@ class AccountDetailIntegrationTests(TestCase):
         )
         response = self.detail("businesses", code_request)
         for value in (
-            "1990-04-03",
+            "Apr 3, 1990",
             "Home Street",
             "Home City",
             "Fresh Buyer",
@@ -130,9 +130,9 @@ class AccountDetailIntegrationTests(TestCase):
         self.account.deleted_at = timezone.now()
         self.account.save(update_fields=["deleted_at"])
         response = self.detail("businesses", code_request)
-        self.assertContains(response, "No active buyer business record available.")
-        self.assertContains(response, "<td>Deleted</td>", html=True)
-        self.assertNotContains(response, "Verify account</button>")
+        self.assertContains(response, "No Business on record.")
+        self.assertContains(response, "Account deleted")
+        self.assertNotContains(response, "Verify Account</button>")
 
     def test_company_contact_initial_active_vehicle_and_missing_relations(self):
         code_request = AccountCodeRequest.objects.create(
@@ -171,7 +171,7 @@ class AccountDetailIntegrationTests(TestCase):
             "cargo@example.org",
             "First Truck",
             "PLATE1",
-            "10.00",
+            "10 kg",
         ):
             self.assertContains(response, value)
         self.assertNotContains(response, "Deleted Truck")
@@ -182,8 +182,8 @@ class AccountDetailIntegrationTests(TestCase):
         self.account.personal_address = None
         self.account.save(update_fields=["personal_address"])
         response = self.detail("movers", code_request)
-        self.assertContains(response, "No active Mover record available.")
-        self.assertContains(response, "No active vehicle record available.")
+        self.assertContains(response, "No Mover on record.")
+        self.assertContains(response, "No Vehicle on record.")
         self.assertContains(response, "Not available")
         self.assertNotContains(response, "Cargo Company")
         self.assertNotContains(response, "First Truck")

@@ -255,7 +255,7 @@ class DashboardSidebarTests(SimpleTestCase):
             "dashboard/login.html",
             "dashboard/records.html",
             "dashboard/reports.html",
-            "dashboard/farmer_code_requests.html",
+            "dashboard/verification_requests.html",
             "dashboard/farmer_code_request_detail.html",
             "dashboard/farmer_detail.html",
             "dashboard/_delete_dialog.html",
@@ -263,17 +263,13 @@ class DashboardSidebarTests(SimpleTestCase):
             with self.subTest(template=template_name):
                 get_template(template_name)
 
-    @patch("dashboard.views.database_ready_for_dashboard", return_value=False)
-    def test_code_request_queue_renders_for_staff(self, mock_db):
+    def test_the_farmer_code_request_list_opens_the_one_queue(self):
         response = farmer_code_requests(
             self.staff_request("/dashboard/farmer-code-requests/")
         )
 
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Farmer Code Requests")
-        self.assertContains(
-            response, "The farmer code-request table is not available yet."
-        )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.url, "/dashboard/verification-requests/?type=farmers")
 
     def test_dashboard_login_rejects_non_staff_accounts(self):
         form = DashboardAuthenticationForm()

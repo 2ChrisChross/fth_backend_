@@ -116,6 +116,16 @@ class DashboardFilterForm(forms.Form):
                 label="Target table", required=False, max_length=255
             )
         if section == "verification":
+            self.fields["type"] = forms.ChoiceField(
+                label="Account",
+                required=False,
+                choices=[
+                    ("all", "Any Account"),
+                    ("farmers", "Farmer"),
+                    ("businesses", "Buyer"),
+                    ("movers", "Mover Manager"),
+                ],
+            )
             self.fields["purpose"] = forms.ChoiceField(
                 label="Purpose",
                 required=False,
