@@ -6,7 +6,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] After "Propose order" the Buyer sees "Order #N proposed…" on the Orders page, and a pending-proposal error is not wiped by switching tabs
 - [ ] Withdraw and Report a problem are styled as destructive in the Buyer portal

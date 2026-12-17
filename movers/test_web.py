@@ -1,3 +1,5 @@
+import json
+import re
 from unittest.mock import patch
 
 from django.test import SimpleTestCase
@@ -67,3 +69,11 @@ class MoverWebPortalTests(SimpleTestCase):
         self.assertContains(response, 'id="open-deliveries"')
         self.assertContains(response, 'id="v3-trip-form"')
         self.assertContains(response, 'id="chosen-deliveries"')
+
+    def test_a_completed_order_notification_opens_trips_where_it_is_listed(self, rows):
+        # My deliveries lists only Orders still to carry; a completed Order
+        # stays on its Trip's drop-off list.
+        html = self.client.get(reverse("mover_web_dashboard")).content.decode()
+        routes = json.loads(re.search(r"data-routes='([^']*)'", html).group(1))
+        self.assertEqual(routes["order.completed"], "trips")
+        self.assertEqual(routes["order"], "chosen")

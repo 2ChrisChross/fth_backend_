@@ -15,6 +15,9 @@
 .buyer-dashboard .panel h2 { color: #67574c; }
 .buyer-dashboard .secondary { border-color: #e3cbbb; color: #633b25; }
 .buyer-dashboard .secondary:hover { background: #fff4ea; }
+/* Destructive (Withdraw, Report a problem) must still look it in the Buyer portal. */
+.buyer-dashboard .secondary.danger { border-color: #e6c3c3; color: #a11b1b; }
+.buyer-dashboard .secondary.danger:hover { background: #fdf0f0; }
 .buyer-dashboard .stack-form label, .buyer-dashboard .stack-form legend { color: #594338; }
 .buyer-dashboard .stack-form input, .buyer-dashboard .stack-form select {
     border-color: #e8d8ca;

@@ -83,6 +83,38 @@ orders_web.js, farmer_portal.css, farmers/templates/farmers/dashboard.html,
 registration_preview.html, farmers/test_listing_sale.js,
 farmers/test_farmer_orders.js, farmers/test_registration_web.py
 
+### 2026-12-17 — UI refresh bug fixes for Buyer, Mover and Staff (ticket 03)
+**What:**
+- **Buyer:** after **Propose order** the "Order #N proposed" banner stays on
+  the Orders page. The `hashchange` handler hid it as soon as the page switched
+  to Orders, and hid the "Retry the pending proposal" warning the same way. A
+  view switch the page makes itself now keeps the banner, and Orders load once,
+  not twice. **Withdraw** and **Report a problem** are red again: buyer.css's
+  `.buyer-dashboard .secondary` outranked `.danger`.
+- **Mover:** Open deliveries say "From: Not set" instead of an empty "From:"
+  when every area field is blank. Trips load the Vehicles themselves, so they
+  show the plate instead of "Vehicle: #2". The trip form asks to "Select at
+  least one delivery to put on the trip." (nothing is paid before arrival).
+  The Refrigerated checkbox is checkbox-sized, with a 44px-tall label. The
+  "Order #N completed" notification opens Trips, which lists the Order; My
+  deliveries lists only Orders still to carry.
+- **Staff:** Reports counts Vehicles with no condition and Farmers with no
+  verification flag as pending (`__in=[0, None]` never matched NULL), so each
+  breakdown adds up. Rate Card, Payouts, Payout Numbers, Marketplace Orders and
+  Order detail show each flash message once; `base.html` already prints them.
+- Node tests now cover the Buyer and Mover dashboard scripts through
+  `shared/fake_page.js`; CI runs `businesses/test_*.js` too.
+**Why:** verified audit bugs (`.scratch/ui-refresh/`), fixed ahead of the redesign.
+**Migrations:** none
+**API impact:** none
+**Config/ops:** the Node test command gains `businesses/test_*.js`.
+**Files:** businesses/static/businesses/dashboard.js, buyer.css,
+movers/static/movers/dashboard.js, movers.css,
+movers/templates/movers/dashboard.html, dashboard/views.py, five dashboard
+templates, shared/fake_page.js, .github/workflows/ci.yml, new tests
+`businesses/test_buyer_dashboard.js`, `movers/test_dashboard.js`,
+`dashboard/test_reports_and_messages.py`, `movers/test_web.py`.
+
 ### 2026-12-17 — v3 Orders name their Farm (UI refresh ticket 04)
 **What:** Every v3 Order object (`terms_data` in `businesses/order_flow.py`),
 for the Buyer and the Farmer, adds `farm_name`: the name of the Farm the
