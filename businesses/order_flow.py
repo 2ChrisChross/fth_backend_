@@ -647,6 +647,8 @@ def mark_paid(order_id, payment_reference):
     terms = locked_terms(order_id)
     if terms.status != awaiting_status(terms) or not terms.payment_requested_at:
         raise OrderFlowError(f"Order is {terms.get_status_display()}, not payable.")
+    if problem_open(terms):
+        raise OrderFlowError("A reported Problem waits for Staff to settle it.")
     from .completion import complete  # completion builds on this module
 
     complete(terms, None, Role.SYSTEM, f"Paid: Payment {payment_reference}")

@@ -1,8 +1,12 @@
 """A problem at arrival (ticket 44; reworks ticket 22's report).
 
-Instead of paying, the Buyer reports short, damaged or wrong produce while
-they are asked to pay: an Arrived Order, or a Picked Up Buyer Pickup, within
-the 24 hours to pay. That pauses the payment window (``payment_window.py``).
+Instead of paying, the Buyer reports a Problem (short, damaged or wrong
+produce) while they are asked to pay: an Arrived Order, or a Picked Up Buyer
+Pickup, whose Payment is requested and unpaid, even once the 24 hours to pay
+have run out (a late-payment Strike already given stays). That pauses the
+payment window (``payment_window.py``). A Payment that clears while the
+Problem is open completes nothing; it is flagged for Staff
+(``payments/service.py``).
 
 Staff settle it on the dashboard: what the Buyer owes, from the full amount
 to nothing, and which Payout bears the shortfall: the Farmer's (short or
@@ -61,11 +65,8 @@ def report_problem(buyer, order_id, kind, note):
         raise OrderFlowError(
             "You can report a problem once you are asked to pay for the Order."
         )
-    if timezone.now() > pay_by(terms):
-        raise OrderFlowError(
-            "Your 24 hours to pay have run out. Pay for the Order, or contact "
-            "Farm to Home."
-        )
+    # Open even once the 24 hours ran out (decision of 2026-12-17): a late
+    # Payment Strike already given stays.
     if payment_in_progress(order_id):
         raise OrderFlowError(
             "Your Payment for this Order is in progress. Report a problem only "
