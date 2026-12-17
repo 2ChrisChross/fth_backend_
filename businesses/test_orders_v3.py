@@ -641,7 +641,7 @@ class RateCardDashboardTests(TestCase):
     def test_staff_edit_add_and_delete_bands_with_an_audit_trail(self):
         from shared.models import AuditLog
 
-        self.assertContains(self.client.get(self.url), "Delivery Fee Rate Card")
+        self.assertContains(self.client.get(self.url), "<h1>Rate Card</h1>")
         small = RateCardBand.objects.get(max_weight_kg=20)
         largest = RateCardBand.objects.get(max_weight_kg=5000)
         response = self.client.post(

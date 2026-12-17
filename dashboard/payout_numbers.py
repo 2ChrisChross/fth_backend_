@@ -9,6 +9,7 @@ from shared.models import PayoutNumberChange
 from shared.payout_numbers import ReviewError, review_payout_number_change
 
 from .frame import staff_frame
+from .people import display_name, people
 from .permissions import dashboard_permission_required
 
 PERMISSION = "api.review_payout_number_changes"
@@ -32,19 +33,32 @@ def payout_numbers(request):
             messages.error(request, "That change no longer exists.")
         else:
             outcome = change.get_status_display().lower()
-            messages.success(request, f"Change for {change.user.username} {outcome}.")
+            messages.success(
+                request,
+                f"Payout number change for {display_name(change.user)} {outcome}.",
+            )
         return redirect("dashboard_payout_numbers")
     changes = PayoutNumberChange.objects.select_related("user", "reviewed_by")
+    pending = list(
+        changes.filter(status=PayoutNumberChange.Status.PENDING).order_by(
+            "requested_at"
+        )
+    )
+    recent = list(
+        changes.exclude(status=PayoutNumberChange.Status.PENDING).order_by(
+            "-requested_at"
+        )[:50]
+    )
+    found = people(request.user, [change.user for change in pending + recent])
+    for change in pending:
+        change.person = found[change.user_id]
     return render(
         request,
         "dashboard/payout_numbers.html",
         {
-            "pending": changes.filter(
-                status=PayoutNumberChange.Status.PENDING
-            ).order_by("requested_at"),
-            "recent": changes.exclude(
-                status=PayoutNumberChange.Status.PENDING
-            ).order_by("-requested_at")[:50],
+            "pending": pending,
+            "recent": recent,
+            "people": found,
             "frame": staff_frame(request.user, "payout_numbers"),
             "section": "payout_numbers",
         },

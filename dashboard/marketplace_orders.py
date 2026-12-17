@@ -42,8 +42,10 @@ from movers.models import Mover, Strike
 from movers.releases import long_unchosen, record_no_show
 from payments.models import Payment
 from payments.service import mark_sorted
+from shared.models import User
 
 from .frame import staff_frame
+from .people import people
 from .permissions import (
     dashboard_permission_required,
     has_dashboard_permission,
@@ -188,6 +190,20 @@ def handle_post(request):
     raise OrderFlowError("Choose an Order and an action.")
 
 
+def blocked_buyers(buyer_ids):
+    """{buyer_id: order_id} of the Unpaid Order that still keeps each Buyer
+    from proposing (Staff lift it on that Order's page)."""
+    return dict(
+        OrderTerms.objects.filter(
+            status=OrderTerms.Status.UNPAID,
+            unpaid_block_lifted_at__isnull=True,
+            order__buyer_id__in=buyer_ids,
+        )
+        .order_by("order_id")
+        .values_list("order__buyer_id", "order_id")
+    )
+
+
 @never_cache
 @dashboard_permission_required(PERMISSION)
 def marketplace_orders(request):
@@ -197,38 +213,61 @@ def marketplace_orders(request):
         except OrderFlowError as error:
             messages.error(request, error.message)
         return redirect("dashboard_marketplace_orders")
+    problems = problem_rows()
+    overdue = [
+        {"terms": terms, "crop": crop_label(terms), "total": payment_total(terms)}
+        for terms in overdue_orders().select_related("order__buyer", "farmer")
+    ]
     unchosen = [
         {"terms": terms, "crop": crop_label(terms)}
-        for terms in long_unchosen().select_related("order__buyer", "farmer")
+        for terms in long_unchosen().select_related(
+            "order__buyer", "farmer", "crop__crop_type", "listing"
+        )
     ]
+    flagged = list(
+        Payment.objects.filter(needs_attention=True)
+        .select_related("payer")
+        .order_by("payment_id")
+    )
+    movers = list(
+        Mover.objects.annotate(
+            strike_count=Count("strikes"), last_strike=Max("strikes__created_at")
+        )
+        .filter(strike_count__gt=0)
+        .select_related("user")
+        .order_by("-strike_count", "mover_name")
+    )
+    strikes = list(Strike.objects.select_related("mover__user", "recorded_by")[:50])
+    buyers = list(buyer_strike_rows())
+    buyer_strikes = list(
+        BuyerStrike.objects.select_related("buyer", "recorded_by")[:50]
+    )
+    blocks = blocked_buyers([row["buyer_id"] for row in buyers])
+    for row in buyers:
+        row["blocked_by"] = blocks.get(row["buyer_id"])
+    accounts = [row["terms"].order.buyer for row in problems + overdue + unchosen]
+    accounts += [row["terms"].farmer for row in problems + overdue + unchosen]
+    accounts += [payment.payer for payment in flagged]
+    accounts += [mover.user for mover in movers]
+    accounts += [strike.mover.user for strike in strikes]
+    accounts += [strike.buyer for strike in buyer_strikes]
+    buyer_accounts = User.objects.in_bulk([row["buyer_id"] for row in buyers])
+    for row in buyers:
+        row["buyer"] = buyer_accounts.get(row["buyer_id"])
+    accounts += list(buyer_accounts.values())
     return render(
         request,
         "dashboard/marketplace_orders.html",
         {
-            "problems": problem_rows(),
-            "overdue": [
-                {
-                    "terms": terms,
-                    "crop": crop_label(terms),
-                    "total": payment_total(terms),
-                }
-                for terms in overdue_orders()
-            ],
-            "requesters": Requester.CHOICES,
+            "problems": problems,
+            "overdue": overdue,
             "unchosen": unchosen,
-            "flagged_payments": Payment.objects.filter(needs_attention=True)
-            .select_related("payer")
-            .order_by("payment_id"),
-            "movers": Mover.objects.annotate(
-                strike_count=Count("strikes"), last_strike=Max("strikes__created_at")
-            )
-            .filter(strike_count__gt=0)
-            .order_by("-strike_count", "mover_name"),
-            "strikes": Strike.objects.select_related("mover", "recorded_by")[:50],
-            "buyers": buyer_strike_rows(),
-            "buyer_strikes": BuyerStrike.objects.select_related("buyer", "recorded_by")[
-                :50
-            ],
+            "flagged_payments": flagged,
+            "movers": movers,
+            "strikes": strikes,
+            "buyers": buyers,
+            "buyer_strikes": buyer_strikes,
+            "people": people(request.user, accounts),
             "frame": staff_frame(request.user, "marketplace_orders"),
             "section": "marketplace_orders",
         },

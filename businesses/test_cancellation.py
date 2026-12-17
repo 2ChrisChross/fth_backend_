@@ -297,7 +297,7 @@ class FlaggedPaymentTests(MoneyTestBase):
         payment = self.flagged_payment()
         sort_form = f'name="payment_id" value="{payment.pk}"'
         page = self.page.get(PAGE)
-        self.assertContains(page, "Payments for Staff to sort out")
+        self.assertContains(page, "Payments to sort out")
         self.assertContains(page, sort_form)
         # No refund actions and no amounts owed anywhere.
         for text in ("Refund in full", "retry_refund", "Amounts owed"):
@@ -305,9 +305,10 @@ class FlaggedPaymentTests(MoneyTestBase):
         detail = self.page.get(f"/dashboard/marketplace-orders/{payment.order_id}/")
         self.assertContains(detail, "sort it out by hand")
         self.assertNotContains(detail, "Refunds")
+        # Payouts points to them; they are sorted out on the Orders page.
         payouts_page = self.page.get("/dashboard/payouts/")
-        self.assertContains(payouts_page, "Payments for Staff to sort out")
-        self.assertContains(payouts_page, f"<td>#{payment.pk}</td>")
+        self.assertContains(payouts_page, "1 Payment cleared on a closed Order")
+        self.assertContains(payouts_page, f'href="{PAGE}#flagged-payments"')
 
         # The old refund action does nothing.
         self.staff_post(action="refund_payment", payment_id=payment.pk)
