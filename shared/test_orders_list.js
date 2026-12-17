@@ -1,0 +1,58 @@
+// The Orders list (UI refresh ticket 06), look D: its pure parts, the stage
+// menu, search and order of rows. The drawing is checked in the browser and
+// through the Buyer dashboard test.
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const test = require("node:test");
+const vm = require("node:vm");
+
+const context = {window: {}};
+for (const file of ["format.js", "orders_v3.js", "orders_list.js"]) {
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, "static", "shared", file), "utf8"), context);
+}
+const {ordersV3: orders, fthOrdersList: list} = context.window;
+const plain = (value) => JSON.parse(JSON.stringify(value));
+const NOW = Date.parse("2026-12-16T10:00:00Z");
+const order = (order_id, fields) => ({
+    order_id, status: "proposed", fulfilment: "mover", crop_name: "Tomato", farm_name: "Sunrise Farm",
+    quantity_kg: "10", total: "500.00", pickup_date: "2026-12-20", history: [], farmer_id: 9, ...fields,
+});
+const ORDERS = [
+    order(1, {status: "completed"}),
+    order(2, {status: "proposed", crop_name: "Cabbage", farm_name: "Hilltop Farm"}),
+    order(3, {status: "arrived", payment_requested_at: "2026-12-16T08:00:00Z"}),
+    order(4, {status: "withdrawn"}),
+    order(5, {status: "accepted"}),
+    order(6, {status: "arrived", payment_requested_at: "2026-12-14T08:00:00Z", payment_overdue_at: "2026-12-15T08:00:00Z"}),
+];
+const views = ORDERS.map((item) => orders.view(item, "buyer", NOW));
+const ids = (shown) => shown.map((item) => item.id);
+
+test("what needs the Buyer comes first, overdue first of all, then waiting, then past", () => {
+    assert.deepEqual(ids(list.arrange(views, {stage: "all", query: ""})), [6, 3, 5, 2, 1, 4]);
+});
+
+test("the stage menu counts each stage and hides empty ones, except All and the current one", () => {
+    const menu = (stage) => plain(list.menu(views, stage)).map((item) => `${item.label}:${item.count}${item.current ? "*" : ""}`);
+    assert.deepEqual(menu("all"), ["All:6*", "Needs you:2", "Proposed:1", "Accepted:1", "Arrived:2", "Completed:1", "Ended:1"]);
+    assert.deepEqual(menu("picked_up"), ["All:6", "Needs you:2", "Proposed:1", "Accepted:1", "Picked up:0*", "Arrived:2", "Completed:1", "Ended:1"]);
+});
+
+test("a stage filters the rows and the search box says which stage is on", () => {
+    assert.deepEqual(ids(list.arrange(views, {stage: "you", query: ""})), [6, 3]);
+    assert.deepEqual(ids(list.arrange(views, {stage: "ended", query: ""})), [4]);
+    assert.equal(list.placeholder("all"), "Search crop, Farm or #");
+    assert.equal(list.placeholder("accepted"), "Search accepted orders");
+    assert.equal(list.placeholder("picked_up"), "Search picked up orders");
+    assert.equal(list.placeholder("you"), "Search orders that need you");
+});
+
+test("search finds Orders by crop, Farm or Order number", () => {
+    const find = (query) => ids(list.arrange(views, {stage: "all", query}));
+    assert.deepEqual(find("cabbage"), [2]);
+    assert.deepEqual(find("HILLTOP"), [2]);
+    assert.deepEqual(find("#4"), [4]);
+    assert.deepEqual(find("4"), [4]);
+    assert.deepEqual(find(" tomato "), [6, 3, 5, 1, 4]);
+});

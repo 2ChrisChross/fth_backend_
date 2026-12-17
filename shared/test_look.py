@@ -73,3 +73,82 @@ class BuyerFrameTests(SimpleTestCase):
     def test_nothing_is_loaded_from_other_sites(self):
         html = self.page()
         self.assertEqual(re.findall(r'(?:src|href)="(?:https?:)?//[^"]*"', html), [])
+
+
+class GroupedMenuTests(SimpleTestCase):
+    """A server-rendered portal (Staff) groups its menu under headings and
+    shows queue counts it already knows (UI refresh ticket 13)."""
+
+    def render(self, frame):
+        from django.template.loader import render_to_string
+
+        return render_to_string("shared/frame.html", {"frame": frame})
+
+    def frame(self, active=""):
+        return Frame(
+            "staff",
+            "Staff",
+            [
+                MenuItem("home", "Needs attention", "inbox", href="/home/", count=4),
+                MenuItem("people", "Farmers", "sprout", href="/f/", group="Accounts"),
+                MenuItem(
+                    "codes",
+                    "Code Requests",
+                    "badge-check",
+                    href="/c/",
+                    group="Accounts",
+                    count=3,
+                    phone_tab=True,
+                ),
+                MenuItem(
+                    "orders", "Orders", "package", href="/o/", group="Orders", count=0
+                ),
+                MenuItem(
+                    "payouts",
+                    "Payouts",
+                    "wallet",
+                    href="/p/",
+                    group="Money",
+                    phone_tab=False,
+                ),
+                MenuItem(
+                    "rates",
+                    "Rate Card",
+                    "scale",
+                    href="/r/",
+                    group="Money",
+                    phone_tab=False,
+                ),
+            ],
+            active=active,
+        )
+
+    def test_the_sidebar_puts_a_heading_above_each_group_once(self):
+        sidebar = self.render(self.frame()).split(
+            '<nav class="fth-nav" aria-label="Main">'
+        )[1]
+        sidebar = sidebar.split("</nav>")[0]
+        headings = re.findall(r'<h2 class="fth-nav-group"[^>]*>(.*?)</h2>', sidebar)
+        self.assertEqual(headings, ["Accounts", "Orders", "Money"])
+        self.assertLess(sidebar.index("Needs attention"), sidebar.index("Accounts"))
+        self.assertLess(sidebar.index("Accounts"), sidebar.index("Farmers"))
+        self.assertLess(sidebar.index("Money"), sidebar.index("Rate Card"))
+
+    def test_a_known_count_is_drawn_and_a_zero_count_is_left_empty(self):
+        html = self.render(self.frame())
+        self.assertEqual(
+            self.link(html, "codes").count('<span class="fth-count">3</span>'), 1
+        )
+        self.assertIn('<span class="fth-count"></span>', self.link(html, "orders"))
+        self.assertNotIn("fth-count", self.link(html, "people"))
+
+    def link(self, html, key):
+        """The first menu link for ``key`` (the sidebar's)."""
+        return re.search(rf'data-menu-key="{key}"[^>]*>(.*?)</a>', html, re.S).group(1)
+
+    def test_more_is_marked_current_when_the_page_is_under_it(self):
+        html = self.render(self.frame(active="rates"))
+        self.assertRegex(html, r'class="fth-tab is-current" data-fth-more-toggle')
+        self.assertNotRegex(
+            self.render(self.frame(active="codes")), r"fth-tab is-current"
+        )

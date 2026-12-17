@@ -6,6 +6,7 @@ from .account_views import (
     account_code_requests,
     account_document_view,
 )
+from .attention import needs_attention
 from .farmer_views import farmer_detail
 from .marketplace_order_views import marketplace_order_detail, marketplace_order_list
 from .marketplace_orders import marketplace_orders
@@ -31,7 +32,6 @@ from .views import (
     dashboard_logout,
     dashboard_reports,
     dashboard_user_delete,
-    dashboard_users,
     farmer_code_request_detail,
     farmer_code_requests,
     farmer_delete,
@@ -143,7 +143,7 @@ urlpatterns = [
         account_document_view,
         name="dashboard_account_document",
     ),
-    path("dashboard/", dashboard_users, name="dashboard_users"),
+    path("dashboard/", needs_attention, name="dashboard_home"),
     path(
         "dashboard/farmer-documents/<int:doc_id>/",
         farmer_document_view,

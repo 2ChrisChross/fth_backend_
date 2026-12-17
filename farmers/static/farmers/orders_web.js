@@ -121,8 +121,9 @@
             }},
         };
         const actions = orders.farmerActions(order).map((key) => map[key]);
-        actions.push({label: "Message buyer", run: () => window.messaging.start(order.buyer_id)});
-        if (order.mover) actions.push({label: "Message Mover", run: () => window.messaging.start(order.mover.user_id)});
+        const about = {order_id: order.order_id, crop_name: order.crop_name};
+        actions.push({label: "Message buyer", run: () => window.messaging.start(order.buyer_id, about)});
+        if (order.mover) actions.push({label: "Message Mover", run: () => window.messaging.start(order.mover.user_id, about)});
         return actions;
     }
 

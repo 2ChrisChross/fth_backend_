@@ -6,7 +6,7 @@
 
 **Blocked by:** 05 (Shared look)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Opening a conversation on a phone shows it full screen with a back button
 - [ ] Conversation rows show a preview, a time and the linked Order where there is one

@@ -1,96 +1,34 @@
-{% load static %}
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{% block title %}FTH Dashboard{% endblock %}</title>
-    <style>
-        body { margin: 0; background: #f4f7fb; color: #222; font-family: Arial, sans-serif; }
-        .dashboard-shell { display: flex; min-height: 100vh; }
-        .sidebar { box-sizing: border-box; flex: 0 0 240px; padding: 24px 18px; background: #12233d; color: #fff; }
-        .brand { margin: 0 0 26px; font-size: 1.5rem; font-weight: 700; }
-        .nav-group + .nav-group { border-top: 1px solid #40516a; margin-top: 20px; padding-top: 20px; }
-        .nav-heading { margin: 0 12px 8px; color: #b6c8df; font-size: .70rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
-        .nav-section { display: grid; gap: 8px; }
-        .nav-link { position: relative; display: block; padding: 11px 12px; color: #dfeafc; text-decoration: none; }
-        .nav-link.active { background: #1d4fbf; color: #fff; }
-        .nav-badge { position: absolute; top: 2px; right: 4px; min-width: 18px; padding: 1px 6px; border-radius: 10px; background: #cf222e; color: #fff; font-size: 0.7rem; font-weight: 700; line-height: 1.3; text-align: center; box-sizing: border-box; }
-        .main { min-width: 0; flex: 1; padding: 28px; }
-        .topbar { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 24px; }
-        .title { margin: 0; font-size: 1.8rem; }
-        .header-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-        .button, button { display: inline-block; padding: 9px 12px; border: 1px solid #c7d0dc; background: #fff; color: #183153; font: inherit; text-decoration: none; cursor: pointer; }
-        .messages { margin: 12px 0; padding: 12px; background: #fff; border-left: 4px solid #238636; }
-        .messages.error { border-color: #cf222e; }
-        .messages.warning { border-color: #bf8700; }
-        @media (max-width: 760px) {
-            .dashboard-shell { display: block; }
-            .sidebar { width: auto; }
-            .nav-section { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
-            .main { padding: 16px; }
-            .topbar { align-items: flex-start; flex-direction: column; }
-        }
-    </style>
-    {% block extra_head %}{% endblock %}
-</head>
-<body>
-<div class="dashboard-shell">
-    <aside class="sidebar">
-        <div class="brand">FTH</div>
-        <nav aria-label="Admin dashboard">
-            {% regroup sections by group as navigation_groups %}
-            {% for group in navigation_groups %}
-            <div class="nav-group" role="group" aria-labelledby="nav-{{ group.grouper }}">
-                <h2 class="nav-heading" id="nav-{{ group.grouper }}">{% if group.grouper == 'users' %}User records{% else %}Dashboard features{% endif %}</h2>
-                <div class="nav-section">
-            {% for item in group.list %}
-                {% if item.key == 'reports' %}
-                    <a class="nav-link {% if section == item.key %}active{% endif %}" href="{% url 'dashboard_reports' %}">{{ item.label }}</a>
-                {% elif item.key == 'farmers' %}
-                    <a class="nav-link {% if section == item.key %}active{% endif %}" href="{% url 'farmers:dashboard' %}">{{ item.label }}</a>
-                {% elif item.key == 'code_requests' %}
-                    <a class="nav-link {% if section == item.key %}active{% endif %}" href="{% url 'dashboard_verification_requests' %}">{{ item.label }}{% if item.badge %}<span class="nav-badge" title="Accounts with pending reviews">{{ item.badge }}</span>{% endif %}</a>
-                {% elif item.key == 'movers' %}
-                    <a class="nav-link {% if section == item.key %}active{% endif %}" href="{% url 'movers:dashboard' %}">{{ item.label }}</a>
-                {% elif item.key == 'businesses' %}
-                    <a class="nav-link {% if section == item.key %}active{% endif %}" href="{% url 'businesses:dashboard' %}">{{ item.label }}</a>
-                {% elif item.key == 'audit_logs' %}
-                    <a class="nav-link {% if section == item.key %}active{% endif %}" href="{% url 'dashboard_audit_logs' %}">{{ item.label }}</a>
-                {% elif item.key == 'rate_card' %}
-                    <a class="nav-link {% if section == item.key %}active{% endif %}" href="{% url 'dashboard_rate_card' %}">{{ item.label }}</a>
-                {% elif item.key == 'payouts' %}
-                    <a class="nav-link {% if section == item.key %}active{% endif %}" href="{% url 'dashboard_payouts' %}">{{ item.label }}</a>
-                {% elif item.key == 'marketplace_orders' %}
-                    <a class="nav-link {% if section == item.key %}active{% endif %}" href="{% url 'dashboard_marketplace_orders' %}">{{ item.label }}</a>
-                {% elif item.key == 'payout_numbers' %}
-                    <a class="nav-link {% if section == item.key %}active{% endif %}" href="{% url 'dashboard_payout_numbers' %}">{{ item.label }}</a>
-                {% endif %}
-            {% endfor %}
-                </div>
-            </div>
-            {% endfor %}
-        </nav>
-    </aside>
-    <main class="main">
-        <header class="topbar">
-            <h1 class="title">{% block page_title %}Dashboard{% endblock %}</h1>
-            <div class="header-actions">
-                {% block header_actions %}{% endblock %}
-                <form method="post" action="{% url 'dashboard_logout' %}">
-                    {% csrf_token %}
-                    <button type="submit">Sign out</button>
-                </form>
-            </div>
-        </header>
-        {% if messages %}
-            {% for message in messages %}
-                <div class="messages {{ message.tags }}">{{ message }}</div>
-            {% endfor %}
-        {% endif %}
-        {% block content %}{% endblock %}
-    </main>
+{% extends "shared/frame.html" %}
+{% load static look %}
+{% comment %}
+The Staff dashboard on the shared frame (UI refresh ticket 13). A view passes
+`frame` (dashboard.frame.staff_frame); pages fill `title`, `page_title`,
+`header_actions`, `extra_head`, `page` and `page_scripts`. dashboard/staff.css
+styles plain tables, forms, buttons and messages, so a page needs no styles
+of its own; see docs/ARCHITECTURE.md §13 "The Staff frame".
+{% endcomment %}
+{% block head %}<link rel="stylesheet" href="{% static 'dashboard/staff.css' %}">{% block extra_head %}{% endblock %}{% endblock %}
+{% block body_class %} fth-staff{% endblock %}
+{% block sidebar_foot %}{% if user.is_authenticated %}<p class="staff-who">{% icon "circle-user" %}<span>{{ user.get_username }}</span></p>{% endif %}
+<form method="post" action="{% url 'dashboard_logout' %}">{% csrf_token %}<button type="submit" class="fth-btn is-quiet staff-sign-out">{% icon "log-out" %}Sign out</button></form>{% endblock %}
+{% block topbar_actions %}<form method="post" action="{% url 'dashboard_logout' %}">{% csrf_token %}<button type="submit" class="fth-btn is-quiet staff-sign-out">{% icon "log-out" %}<span class="fth-sr-only">Sign out</span></button></form>{% endblock %}
+{% block content %}
+<header class="fth-page-head staff-page-head">
+    <h1>{% block page_title %}Staff{% endblock %}</h1>
+    <div class="fth-actions staff-head-actions">{% block header_actions %}{% endblock %}</div>
+</header>
+{% if messages %}
+<div class="staff-messages">
+    {% for message in messages %}
+    <div class="staff-message{% if message.tags %} is-{{ message.tags }}{% endif %}" role="{% if message.level >= 40 %}alert{% else %}status{% endif %}">
+        {% if message.level >= 40 %}{% icon "circle-alert" %}{% elif message.level >= 30 %}{% icon "triangle-alert" %}{% else %}{% icon "circle-check" %}{% endif %}
+        <span class="staff-message-text">{{ message }}</span>
+        <button type="button" class="staff-message-close" data-staff-dismiss aria-label="Dismiss">{% icon "x" %}</button>
+    </div>
+    {% endfor %}
 </div>
-<script src="{% static 'dashboard/filters.js' %}" defer></script>
-</body>
-</html>
+{% endif %}
+{% block page %}{% endblock %}
+{% endblock %}
+{% block scripts %}<script src="{% static 'dashboard/filters.js' %}" defer></script>
+<script src="{% static 'dashboard/staff.js' %}"></script>{% block page_scripts %}{% endblock %}{% endblock %}

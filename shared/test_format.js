@@ -66,3 +66,11 @@ test("a weight reads in kg, with decimals only for fractions", () => {
     assert.equal(format.weight("1200"), "1,200 kg");
     assert.equal(format.weight(""), "");
 });
+
+test("a Philippine mobile number reads the way people write it (ticket 07)", () => {
+    assert.equal(format.phone("+639170000202"), "0917 000 0202");
+    assert.equal(format.phone("09171234567"), "0917 123 4567");
+    // Anything else is shown as it was given.
+    assert.equal(format.phone("+12025550123"), "+12025550123");
+    assert.equal(format.phone(null), "");
+});

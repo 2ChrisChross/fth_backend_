@@ -94,6 +94,173 @@ page only says to get in touch.
 - removed `farmers/static/farmers/registration_preview.css`;
 - tests `shared/test_account_pages.py`, `shared/test_registration.js`.
 
+### 2026-12-18 — Orders in look D: Order view-model, shared Orders list, Buyer Orders page (UI refresh ticket 06)
+**What:** The Buyer Orders page is rebuilt in look D, the design chosen in
+the Orders prototype, on two shared pieces that the Farmer (ticket 09) and
+Mover (ticket 11) pages will reuse. ARCHITECTURE §14 "Orders in look D" says
+how to use them.
+
+- **Order view-model:** `ordersV3.view(order, role, now)` in
+  `shared/orders_v3.js`. For the Buyer, Farmer or Mover it gives:
+  - the bucket (needs you, waiting, past) and the stage;
+  - the headline and tone;
+  - the tracker steps with their days;
+  - the next-step sentence;
+  - the allowed actions with their kind (primary, plain, danger);
+  - Details and Timeline.
+
+  The Farm name comes from the Order's own `farm_name` (ticket 04). There
+  are new `moverActions`.
+- **Wording:** next-step sentences use the format helper, so they read
+  "tomorrow", "on Sun, Dec 20" and "by today, 4:00 PM" instead of
+  "2026-12-20" or "12/18/2026, 8:43:28 PM". The Farmer page now loads
+  `format.js`.
+- **Orders list:** `fthOrdersList.create(box, {role, actions, onError,
+  onSelect, empty})` in `shared/orders_list.js` and `orders_list.css`. It
+  gives:
+  - search by crop, Farm or #;
+  - the stage menu behind the arrow in the search box, with counts and a
+    tick; the arrow takes the accent while filtered;
+  - rows sorted with what needs you first, each with a small tracker;
+  - the open Order beside the list from 1024 px, or full screen with
+    "← All orders" on a phone.
+- **Buyer page:** Orders use the list. `#orders/<order_id>` opens an Order;
+  notifications (ticket 07) and the GCash return link there. Proposing opens
+  the new Order. Earlier reservations are restyled, with "Cancel
+  reservation" in red.
+- **Tests:** new `shared/test_order_view.js` and `shared/test_orders_list.js`.
+  The Buyer dashboard tests open Orders by the deep link and check the
+  unchosen-Delivery choice. `shared/fake_page.js` gained attributes,
+  `focus`, `contains` and `document.addEventListener`.
+- **Demo flows:** `tools/demo/flows.py` opens a Buyer's Order by its link.
+
+**Why:** Order cards were about 4,500 px tall on a phone, buried the Pay
+button, never named the Farm, and printed raw dates.
+**Migrations:** none
+**API impact:** none
+**Config/ops:** none
+**Files:** `shared/static/shared/orders_v3.js`, `orders_list.js`,
+`orders_list.css`, `shared/test_order_view.js`, `shared/test_orders_list.js`,
+`shared/test_orders_v3.js`, `shared/fake_page.js`,
+`businesses/static/businesses/dashboard.js`, `buyer.css`,
+`businesses/templates/businesses/dashboard.html`,
+`businesses/test_buyer_dashboard.js`,
+`farmers/templates/farmers/dashboard.html`, `tools/demo/flows.py`
+
+### 2026-12-18 — Shared Messages, Notifications and Payout number on the shared look (UI refresh ticket 07)
+**What:** The three pieces the Farmer, Buyer and Mover portals share are
+rebuilt on the shared look. They keep working in the Farmer and Mover
+portals, which are not on the shared frame yet: each root carries
+`class="fth"` and the portal's `data-portal`.
+
+- **Messages:**
+  - Rows show the person, their role in glossary words, a preview of the
+    latest message, its time and the Order it is about.
+  - The newest conversation comes first.
+  - On a phone the list and a conversation are two screens, with
+    "← All conversations".
+  - Block asks in the shared confirm dialog; Report asks why in a dialog
+    (no more `window.confirm`/`prompt`).
+  - `messaging.start(id, {order_id, crop_name})` names the Order and starts
+    the draft with it. Farmer Orders and Mover My deliveries pass it.
+  - The manual refresh button is gone; the list still polls every 30
+    seconds.
+  - "See an example conversation" renders only with DEBUG on (new
+    `{% dev_mode %}` tag, `shared/templatetags/dev.py`).
+- **Notifications:**
+  - Grouped by day, with a kind icon and the time.
+  - Unread ones are tinted with a "New" label; there is an All / Unread
+    switch.
+  - Amounts, weights and dates go through the format helper.
+  - A route may name a data field: the Buyer's Order and Delivery
+    notifications open `#orders/<order_id>` (ticket 06 selects that Order).
+    The Farmer and Mover still open their Orders views until tickets 09 and
+    11.
+- **Payout number:**
+  - The current number is formatted ("0917 000 0202") under one line of
+    explanation.
+  - The change form opens only from "Change" ("Add number").
+  - A refused number keeps the form open with the reason under the field.
+- **Format helper:** `fthFormat.phone`.
+- **Farmer and Mover dashboards:** now load `look.css`, the icon sprite,
+  `format.js` and `look.js`.
+
+**Why:** Audit findings: thread opening below the list on phones, rows with
+no preview/time/Order, read and unread notifications alike, taps landing at
+the top of a list, three date formats, an always-open Payout number form and
+test-only material on live pages.
+**Migrations:** none
+**API impact:** additive read field `last_message` (`body` cut to 140
+characters, `created_at`, `from_me`, `image_count`, or `null`) on every
+conversation object, all roles; recorded in `API_GUIDE.md` and
+`farmers/MOBILE_API_CHANGELOG.md`. No mobile app action needed.
+**Config/ops:** none
+**Files:** shared/conversations.py, shared/static/shared/{messages,
+notifications,payout_number,format}.js, {messages,notifications,
+payout_number}.css, shared/templates/shared/{messages,notifications,
+payout_number}.html, shared/templatetags/dev.py, shared/fake_page.js,
+farmers/templates/farmers/dashboard.html, farmers/static/farmers/orders_web.js,
+movers/templates/movers/dashboard.html, movers/static/movers/dashboard.js,
+businesses/templates/businesses/dashboard.html (notification routes); new
+tests shared/test_messages.js, shared/test_notification_inbox.js,
+shared/test_payout_number.js, shared/test_inbox_pages.py.
+
+### 2026-12-17 — Staff frame and "Needs attention" home (UI refresh ticket 13)
+**What:**
+
+- **Staff pages are on the shared frame** in the Staff navy. `dashboard/base.html`
+  extends `shared/frame.html`; every Staff view passes
+  `staff_frame(request.user, "<menu key>")` (new `dashboard/frame.py`) as
+  `frame`, in place of the old `sections` list. Pages fill the `page` block
+  (was `content`).
+- **The menu is grouped by job:** Needs attention; Accounts (Code Requests,
+  Farmers, Buyers, Movers); Orders; Money (Payouts, Payout numbers, Rate
+  Card); Reports (Reports, Message reports, Audit log). It shows only what
+  the user's permissions open. Code Requests, Orders, Payouts, Payout
+  numbers and Needs attention carry a count badge. On a phone: a top bar
+  with Sign out, four bottom tabs (Needs attention, Code Requests, Orders,
+  Payouts) and More for the rest. "Bulk Buyers" in the menu is now "Buyers".
+- **"Needs attention" home** at `/dashboard/` (URL name `dashboard_home`,
+  was the Reports page under `dashboard_users`): open problems, flagged
+  Payments, failed Payouts, waiting Code Requests and waiting Payout number
+  changes, each with its count and a link to where it is handled
+  (`dashboard/attention.py`). Each count is what the linked page lists. Staff
+  land here after signing in.
+- **The Code Requests badge** counts waiting requests, as the Pending review
+  filter lists them. It used to count distinct Accounts.
+- **Base styles** (`dashboard/static/dashboard/staff.css`) for plain
+  tables, form fields (16 px text, 44 px tall), buttons (a submit is
+  filled in the accent; `.is-danger`, `.btn-danger` red), headings,
+  messages (closable), pagination and page-drawn dialogs. Below 720 px
+  every table shows its rows as stacked cards; `staff.js` labels each cell
+  with its column heading and wraps wide tables in a scroller.
+- **Confirm dialog on Staff pages:** a submit button with `data-confirm`
+  asks in `fthLook.confirm` (`staff.js`). The seven `window.confirm()`
+  calls on the Orders pages (Settle, Close as Unpaid, Lift the block, Mover
+  no-show, Cancel) use it and name the Order; the destructive ones are red.
+- **Styled sign-in** naming Farm to Home Staff, with errors beside the form
+  and a closed "Trouble signing in?".
+- **Shared frame (additive):** `MenuItem` takes `group` (a heading in the
+  sidebar and More) and `count` (a server-known badge; 0 leaves it empty),
+  and More is marked current when the page is under it.
+- **Demo tools:** `screens` finds the Staff menu in the new sidebar; the
+  flows answer the confirm dialog on Settle, Close as Unpaid and Lift the
+  block.
+
+**Why:** The audit found half the Staff pages unstyled, every table wider
+than a phone, an 11-link menu filling the top of every phone page, and no
+page saying what needs Staff now.
+**Migrations:** none
+**API impact:** none
+**Config/ops:** none
+**Files:** `dashboard/{attention,frame,permissions,views,…}.py`,
+`dashboard/templates/dashboard/{base,login,needs_attention}.html` and every
+Staff template's block name, `dashboard/static/dashboard/staff.{css,js}`,
+`shared/look.py`, `shared/templates/shared/{frame,_frame_link,_frame_group}.html`,
+`shared/static/shared/look.css`, `tools/demo/{flows,screens}.py`; tests
+`dashboard/test_needs_attention.py`, `dashboard/test_staff.js`,
+`shared/test_look.py`.
+
 ### 2026-12-17 — Shared look: tokens, page frame, icons, confirm dialog, format helper (UI refresh ticket 05)
 **What:** The foundation the portal tickets build on. It lives in the
 `shared` app, and ARCHITECTURE §14 "The shared look" says how to use it.

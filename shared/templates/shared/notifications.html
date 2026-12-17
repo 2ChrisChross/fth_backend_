@@ -1,5 +1,13 @@
-<div class="notifications-ui" data-notifications-root data-api="{{ notification_api }}" data-routes='{{ routes|default:"{}" }}'>
-  <div class="panel-head"><p class="message-status" data-notification-status role="status"></p><button type="button" class="secondary small" data-read-all>Mark all read</button></div>
-  <ul class="notification-list" data-notification-list></ul>
-  <button type="button" class="secondary small" data-notification-more hidden>Show older</button>
+{% load look %}{# Shared Notifications (UI refresh ticket 07). Include with notification_api="/api/<role>" and routes (see notifications.js). The portal accent follows the API. #}
+<div class="fth fth-notes" data-notifications-root data-api="{{ notification_api }}" data-routes='{{ routes|default:"{}" }}' data-portal="{% if notification_api == '/api/businesses' %}buyer{% elif notification_api == '/api/movers' %}mover{% else %}farmer{% endif %}">
+  <div class="fth-notes-bar">
+    <div class="fth-seg" role="group" aria-label="Show notifications">
+      <button type="button" data-show="all" aria-pressed="true">All</button>
+      <button type="button" data-show="unread" aria-pressed="false">Unread</button>
+    </div>
+    <button type="button" class="fth-btn is-quiet" data-read-all>{% icon "check" %}<span>Mark all read</span></button>
+  </div>
+  <p class="fth-notes-status" data-notification-status role="status"></p>
+  <div class="fth-notes-days" data-notification-list></div>
+  <button type="button" class="fth-btn is-block fth-notes-more" data-notification-more hidden>Show older</button>
 </div>

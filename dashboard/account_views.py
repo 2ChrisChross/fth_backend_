@@ -30,8 +30,8 @@ from shared.models import (
     PhoneNumber,
 )
 
+from .frame import staff_frame
 from .permissions import (
-    dashboard_navigation,
     dashboard_permission_required,
     has_dashboard_permission,
 )
@@ -93,7 +93,7 @@ def account_code_requests(request, kind):
         "kind": kind,
         "kind_label": label,
         "section": "code_requests",
-        "sections": dashboard_navigation(request.user),
+        "frame": staff_frame(request.user, "code_requests"),
         "statuses": AccountCodeRequest.Status.choices,
         "selected_status": "all",
         "can_review": can_review,
@@ -287,7 +287,7 @@ def account_code_request_detail(request, kind, request_id):
             "kind": kind,
             "kind_label": label,
             "section": "code_requests",
-            "sections": dashboard_navigation(request.user),
+            "frame": staff_frame(request.user, "code_requests"),
             "code_request": code_request,
             "account": account,
             "phone": account.phone_numbers.order_by("phone_id").first(),

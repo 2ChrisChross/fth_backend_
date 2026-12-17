@@ -16,13 +16,8 @@
     const unchosenDialog = document.getElementById("unchosen-dialog");
     const unchosenForm = document.getElementById("unchosen-form");
     const profileForm = document.getElementById("profile-form");
-    const FILTERS = {
-        active: (order) => orders.ACTIVE.includes(order.status),
-        completed: (order) => order.status === "completed",
-        ended: (order) => orders.ENDED.includes(order.status),
-        all: () => true,
-    };
-    let profile, listings = [], currentListing, currentOrder, filter = "active", quoteTimer, quoteSeq = 0, keepBanner = false;
+    const VIEWS = ["marketplace", "orders", "messages", "notifications", "profile"];
+    let profile, listings = [], currentListing, currentOrder, quoteTimer, quoteSeq = 0, keepBanner = false, shownView = null;
     const node = (tag, text, cls) => { const element = document.createElement(tag); if (text !== undefined) element.textContent = text; if (cls) element.className = cls; return element; };
     const button = (label, action) => { const element = node("button", label, "secondary small"); element.type = "button"; element.addEventListener("click", () => Promise.resolve().then(action).catch(showError)); return element; };
     function showError(error) { banner.classList.remove("is-info"); banner.textContent = error.message || "Could not reach the server."; banner.hidden = false; }
@@ -33,12 +28,19 @@
         return response.data;
     }
     const post = (url, body = {}) => api(url, {method: "POST", body: JSON.stringify(body)});
+    // The hash names the view; "#orders/<order_id>" opens the Orders view
+    // with that Order open (notifications link there).
+    function route() {
+        const [view, id] = location.hash.slice(1).split("/");
+        const known = VIEWS.includes(view) ? view : "marketplace";
+        return {view: known, orderId: known === "orders" && /^\d+$/.test(id || "") ? Number(id) : null};
+    }
     function showView() {
-        const hash = location.hash.slice(1);
-        const view = ["marketplace", "orders", "messages", "notifications", "profile"].includes(hash) ? hash : "marketplace";
+        const {view, orderId} = route();
+        shownView = view;
         document.querySelectorAll("[data-panel]").forEach((panel) => { panel.hidden = panel.dataset.panel !== view; });
         window.fthLook.select(view);
-        if (view === "orders") loadOrders().catch(showError);
+        if (view === "orders") loadOrders().then(() => orderList.select(orderId)).catch(showError);
         if (view === "marketplace") loadListings().catch(showError);
         if (view === "messages") window.messaging.refresh();
     }
@@ -151,7 +153,7 @@
         }
         clearPending();
         if (orderDialog.open) orderDialog.close();
-        filter = "active"; goTo("orders");
+        goTo(`orders/${response.data.order_id}`);
         showInfo(`Order #${response.data.order_id} proposed. The Farmer will accept or decline it.`);
     }
     orderForm.addEventListener("submit", async (event) => {
@@ -172,10 +174,12 @@
     document.getElementById("close-order").addEventListener("click", () => orderDialog.close());
 
     // Orders
+    // The Buyer's action map for the Orders list: label and what to do for
+    // each action the Order view-model allows.
     function orderActions(order) {
         const base = `${V3}/orders/${order.order_id}`;
         const reload = () => loadOrders();
-        const map = {
+        return {
             pay: {label: order.payment && order.payment.status === "pending" ? "Continue to GCash" : `Pay ${orders.peso(order.total)} with GCash`, kind: "primary", run: async () => {
                 const payment = await post(`${base}/pay/`);
                 if (!payment.checkout_url) throw new Error("The payment page is not ready. Try again in a moment.");
@@ -200,12 +204,17 @@
                 const photo = await api(`${base}/arrival-photo/`);
                 window.open(photo.url, "_blank", "noopener");
             }},
+            message_farmer: {label: "Message Farmer", run: () => window.messaging.start(order.farmer_id)},
+            message_mover: {label: "Message Mover", run: () => window.messaging.start(order.mover.user_id)},
         };
-        const actions = orders.buyerActions(order).map((key) => map[key]);
-        actions.push({label: "Message farmer", run: () => window.messaging.start(order.farmer_id)});
-        if (order.mover) actions.push({label: "Message Mover", run: () => window.messaging.start(order.mover.user_id)});
-        return actions;
     }
+    const orderList = window.fthOrdersList.create(orderBox, {
+        role: "buyer",
+        actions: orderActions,
+        onError: showError,
+        onSelect: (orderId) => { location.hash = orderId ? `orders/${orderId}` : "orders"; },
+        empty: "No orders yet. Propose one from the Marketplace.",
+    });
     function openDialog(dialog, form, order) {
         currentOrder = order; form.reset(); form.querySelector("[data-result]").textContent = ""; dialog.showModal();
     }
@@ -227,27 +236,21 @@
         } catch (error) { unchosenForm.querySelector("[data-result]").textContent = error.message; }
     });
     document.querySelectorAll("[data-close]").forEach((element) => element.addEventListener("click", () => element.closest("dialog").close()));
-    document.querySelectorAll("#order-filters [data-filter]").forEach((element) => element.addEventListener("click", () => {
-        filter = element.dataset.filter; loadOrders().catch(showError);
-    }));
     async function loadOrders() {
         const [items, earlier] = await Promise.all([api(`${V3}/orders/`), api(`${API}/orders/`)]);
         refreshPending();
-        document.querySelectorAll("#order-filters [data-filter]").forEach((element) => element.classList.toggle("active", element.dataset.filter === filter));
-        const shown = items.filter(FILTERS[filter]);
-        orderBox.replaceChildren();
-        if (!shown.length) orderBox.append(node("p", items.length ? "No orders here." : "No orders yet. Propose one from the Marketplace.", "muted"));
-        shown.forEach((order) => orderBox.append(orders.card(order, {role: "buyer", actions: orderActions(order), onError: showError})));
+        orderList.render(items);
         renderEarlier(earlier);
     }
     function renderEarlier(items) {
         document.getElementById("earlier").hidden = !items.length;
         earlierBox.replaceChildren();
         items.forEach((order) => {
-            const card = node("article", undefined, "panel");
-            card.append(node("h2", `Reservation #${order.order_id} · ${order.crop_name || "Crop"}`), node("p", `${order.farm_name || "Farm"} · ${order.reservation_status} · quoted total ${orders.peso(order.total_payment)}`));
-            const actions = node("div", undefined, "buyer-actions");
-            if (order.reservation_status === "reserved" && !order.trip_id) actions.append(button("Cancel reservation", async () => {
+            const card = node("article", undefined, "fth-card");
+            card.append(node("h3", `Reservation #${order.order_id} · ${order.crop_name || "Crop"}`), node("p", `${order.farm_name || "Farm"} · ${order.reservation_status} · quoted total ${orders.peso(order.total_payment)}`));
+            const actions = node("div", undefined, "fth-actions");
+            const action = (label, kind, run) => { const element = node("button", label, `fth-btn${kind}`); element.type = "button"; element.addEventListener("click", () => Promise.resolve().then(run).catch(showError)); return element; };
+            if (order.reservation_status === "reserved" && !order.trip_id) actions.append(action("Cancel reservation", " is-danger", async () => {
                 const yes = await window.fthLook.confirm({
                     title: `Cancel Reservation #${order.order_id} (${order.crop_name || "Crop"})?`,
                     message: "The reservation ends and the Farmer is told. It can't be undone.",
@@ -256,8 +259,8 @@
                 if (!yes) return;
                 await post(`${API}/orders/${order.order_id}/cancel/`); await loadOrders();
             }));
-            if (order.farmer_id) actions.append(button("Message farmer", () => window.messaging.start(order.farmer_id)));
-            if (order.delivery_manager_id) actions.append(button("Message Mover", () => window.messaging.start(order.delivery_manager_id)));
+            if (order.farmer_id) actions.append(action("Message Farmer", "", () => window.messaging.start(order.farmer_id)));
+            if (order.delivery_manager_id) actions.append(action("Message Mover", "", () => window.messaging.start(order.delivery_manager_id)));
             card.append(actions); earlierBox.append(card);
         });
     }
@@ -267,7 +270,7 @@
         const params = new URLSearchParams(location.search);
         const result = params.get("payment"); const orderId = params.get("order");
         if (!result || !orderId) return;
-        history.replaceState(null, "", `${location.pathname}#orders`);
+        history.replaceState(null, "", `${location.pathname}#orders/${orderId}`);
         if (result === "success") showInfo(`Thank you. Order #${orderId} is updated as soon as GCash confirms the payment.`);
         else showError(new Error(`The payment for Order #${orderId} did not go through. You can try again from the Order.`));
     }
@@ -296,7 +299,14 @@
             location.href = "/users/frontend_access/businesses/login/";
         });
     });
-    window.addEventListener("hashchange", () => { if (!keepBanner) banner.hidden = true; keepBanner = false; showView(); });
+    window.addEventListener("hashchange", () => {
+        // The Buyer opening or leaving an Order only moves the selection; a
+        // switch the page makes itself (after proposing) loads the list again.
+        if (!keepBanner && shownView === "orders" && route().view === "orders") { orderList.select(route().orderId); return; }
+        if (!keepBanner) banner.hidden = true;
+        keepBanner = false;
+        showView();
+    });
     async function init() {
         if (!portal.hasSession()) { location.href = "/users/frontend_access/businesses/login/"; return; }
         profile = await api(`${API}/me/`);

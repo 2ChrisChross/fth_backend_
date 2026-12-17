@@ -178,8 +178,9 @@
                 const photo = await api(`${API}/v3/deliveries/${item.order_id}/photo/`);
                 window.open(photo.url, "_blank", "noopener");
             }));
-            actions.append(button("Message buyer", () => window.messaging.start(item.buyer_id)));
-            actions.append(button("Message farmer", () => window.messaging.start(item.farmer_id)));
+            const about = {order_id: item.order_id, crop_name: item.crop_name};
+            actions.append(button("Message buyer", () => window.messaging.start(item.buyer_id, about)));
+            actions.append(button("Message farmer", () => window.messaging.start(item.farmer_id, about)));
             card.append(actions); chosenBox.append(card);
         });
     }
