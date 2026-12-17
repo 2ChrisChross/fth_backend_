@@ -8,6 +8,8 @@
   Philippine time; ``{{ day|when }}`` for a date reads "Dec 18, 2026".
   dashboard/when.js turns it into "Today, 8:43 PM" or "Thu, Dec 17" with the
   shared format helper (fthFormat), the one place relative words live;
+- ``{{ number|phone }}``: "0917 123 4567" from a stored "+639171234567"
+  (any other number as given); keep the stored form in ``tel:`` links;
 - ``{% person people user %}``: the Account's name, linked to its Account
   page when there is one (dashboard/people.py). ``label=`` shows another
   name, such as a Mover's, for the same link.
@@ -16,6 +18,7 @@ They give the same text as the shared format helper's absolute forms.
 """
 
 import datetime
+import re
 from decimal import Decimal, InvalidOperation
 from zoneinfo import ZoneInfo
 
@@ -57,6 +60,17 @@ def kg(value):
     elif text.endswith("0"):
         text = text[:-1]
     return f"{text} kg"
+
+
+_MOBILE = re.compile(r"^(?:\+63|0)(9\d{2})(\d{3})(\d{4})$")
+
+
+@register.filter
+def phone(value):
+    if value is None or value == "":
+        return ""
+    found = _MOBILE.match(re.sub(r"[\s-]", "", str(value)))
+    return f"0{found[1]} {found[2]} {found[3]}" if found else str(value)
 
 
 def _clock(moment):

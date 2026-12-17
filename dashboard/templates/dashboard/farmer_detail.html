@@ -1,5 +1,5 @@
 {% extends "dashboard/base.html" %}
-{% load static look staff_dates %}
+{% load static look staff_dates staff_look %}
 {% block title %}{% if farmer %}{{ farmer.first_name }} {{ farmer.last_name }}{% else %}Farmer Information{% endif %} | Staff{% endblock %}
 {% block extra_head %}<link rel="stylesheet" href="{% static 'dashboard/accounts.css' %}">{% endblock %}
 {% block page_title %}{% if farmer %}{{ farmer.first_name }} {{ farmer.last_name }}{% else %}Farmer Information{% endif %}{% endblock %}
@@ -18,7 +18,7 @@
 <dl class="staff-facts">
     <div><dt>Name</dt><dd>{{ farmer.first_name }} {{ farmer.middle_name|default:"" }} {{ farmer.last_name }}</dd></div>
     <div><dt>Username</dt><dd>{{ farmer.username|default:"Not set" }}</dd></div>
-    <div><dt>Phone</dt><dd>{% if phone.mobile_number %}<a href="tel:{{ phone.mobile_number }}">{{ phone.mobile_number }}</a>{% else %}Not given{% endif %}</dd></div>
+    <div><dt>Phone</dt><dd>{% if phone.mobile_number %}<a href="tel:{{ phone.mobile_number }}">{{ phone.mobile_number|phone }}</a>{% else %}Not given{% endif %}</dd></div>
     <div><dt>Date of birth</dt><dd>{{ farmer.date_of_birth|date:"M j, Y"|default:"Not given" }}</dd></div>
     <div><dt>Home address</dt><dd>{% if personal_address %}{{ personal_address.street_address }}, {{ personal_address.barangay }}, {{ personal_address.municipality_city }}, {{ personal_address.province }} {{ personal_address.postal_code|default:"" }}{% else %}Not given{% endif %}</dd></div>
     <div><dt>Language</dt><dd>{{ farmer.preferred_language|default:"Not given" }}</dd></div>

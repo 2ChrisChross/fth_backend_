@@ -1,5 +1,5 @@
 {% extends "dashboard/base.html" %}
-{% load static look staff_dates %}
+{% load static look staff_dates staff_look %}
 {% block title %}{{ mover.mover_name }} | Staff{% endblock %}
 {% block extra_head %}<link rel="stylesheet" href="{% static 'dashboard/accounts.css' %}">{% endblock %}
 {% block page_title %}{{ mover.mover_name|default:"Unnamed Mover" }}{% endblock %}
@@ -9,11 +9,11 @@
 
 <h2>Mover</h2>
 <dl class="staff-facts">
-    <div><dt>Contact phone</dt><dd>{% if mover.contact_phone %}<a href="tel:{{ mover.contact_phone }}">{{ mover.contact_phone }}</a>{% else %}Not given{% endif %}</dd></div>
+    <div><dt>Contact phone</dt><dd>{% if mover.contact_phone %}<a href="tel:{{ mover.contact_phone }}">{{ mover.contact_phone|phone }}</a>{% else %}Not given{% endif %}</dd></div>
     <div><dt>Contact email</dt><dd>{{ mover.contact_email|default:"Not given" }}</dd></div>
     <div><dt>Address</dt><dd>{% include "dashboard/_account_address.html" with address=mover.address only %}</dd></div>
     <div><dt>Created</dt><dd>{% if mover.date_time_created %}{{ mover.date_time_created|day }}{% else %}Not recorded{% endif %}</dd></div>
-    <div><dt>Payout number</dt><dd>{{ payout_number|default:"None yet" }}</dd></div>
+    <div><dt>Payout number</dt><dd>{{ payout_number|phone|default:"None yet" }}</dd></div>
     <div><dt>Strikes</dt><dd>{{ strike_count }}</dd></div>
 </dl>
 
@@ -55,7 +55,7 @@
     {% for driver in drivers %}
     <tr>
         <td data-label=""><span class="staff-name">{{ driver.full_name }}</span></td>
-        <td>{% if driver.phone_number %}<a href="tel:{{ driver.phone_number }}">{{ driver.phone_number }}</a>{% else %}Not given{% endif %}</td>
+        <td>{% if driver.phone_number %}<a href="tel:{{ driver.phone_number }}">{{ driver.phone_number|phone }}</a>{% else %}Not given{% endif %}</td>
         <td>{{ driver.licence_number }}</td>
         <td>{% if driver.licence_expiry %}{{ driver.licence_expiry|day }}{% else %}Not given{% endif %}</td>
     </tr>

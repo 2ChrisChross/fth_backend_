@@ -1,5 +1,5 @@
 {% extends "dashboard/base.html" %}
-{% load static look staff_dates %}
+{% load static look staff_dates staff_look %}
 {% block title %}Code Requests | Staff{% endblock %}
 {% block page_title %}Code Requests{% endblock %}
 {% block extra_head %}<link rel="stylesheet" href="{% static 'dashboard/accounts.css' %}">{% endblock %}
@@ -33,7 +33,7 @@
             <span class="staff-sub">{{ item.kind_label }}{% if item.queue_kind == 'farmers' and item.purpose == 'recovery' %} · Account recovery{% endif %}</span>
         </td>
         <td>{{ item.requested_at|when }}</td>
-        <td>{{ item.phone_number|default:"Not given" }}</td>
+        <td>{{ item.phone_number|phone|default:"Not given" }}</td>
         <td><span class="fth-badge {% if item.status == 'pending_review' or item.status == 'approved' or item.status == 'code_issued' %}tone-wait{% elif item.status == 'rejected' %}tone-danger{% elif item.status == 'expired' %}tone-ended{% else %}tone-done{% endif %}">{{ item.get_status_display }}</span>{% if item.code_expires_at %}<span class="staff-sub">Code expires {{ item.code_expires_at|day }}</span>{% endif %}</td>
         <td data-label="">
             {% if item.status == 'pending_review' %}

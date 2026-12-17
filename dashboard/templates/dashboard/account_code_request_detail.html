@@ -1,5 +1,5 @@
 {% extends "dashboard/base.html" %}
-{% load static look staff_dates %}
+{% load static look staff_dates staff_look %}
 {% block title %}{{ kind_label }} Code Request | Staff{% endblock %}
 {% block extra_head %}<link rel="stylesheet" href="{% static 'dashboard/accounts.css' %}">{% endblock %}
 {% block page_title %}{{ kind_label }} Code Request{% endblock %}
@@ -11,7 +11,7 @@
 <dl class="staff-facts">
     <div><dt>Name</dt><dd>{{ account.first_name }} {{ account.middle_name|default:"" }} {{ account.last_name }}</dd></div>
     <div><dt>Username</dt><dd>{{ account.username|default:"Not set" }}</dd></div>
-    <div><dt>Phone</dt><dd>{% if phone.mobile_number %}<a href="tel:{{ phone.mobile_number }}">{{ phone.mobile_number }}</a>{% else %}Not given{% endif %}</dd></div>
+    <div><dt>Phone</dt><dd>{% if phone.mobile_number %}<a href="tel:{{ phone.mobile_number }}">{{ phone.mobile_number|phone }}</a>{% else %}Not given{% endif %}</dd></div>
     <div><dt>Email</dt><dd>{{ email.email_address|default:"Not given" }}</dd></div>
     <div><dt>Date of birth</dt><dd>{{ account.date_of_birth|date:"M j, Y"|default:"Not given" }}</dd></div>
     <div><dt>Home address</dt><dd>{% include "dashboard/_account_address.html" with address=account.personal_address only %}</dd></div>
@@ -27,7 +27,7 @@
     <div><dt>Name</dt><dd>{% firstof organization.business_name organization.mover_name "Not named" %}</dd></div>
     <div><dt>Address</dt><dd>{% include "dashboard/_account_address.html" with address=organization.address only %}</dd></div>
     {% if kind == 'movers' %}
-    <div><dt>Contact phone</dt><dd>{{ organization.contact_phone|default:"Not given" }}</dd></div>
+    <div><dt>Contact phone</dt><dd>{{ organization.contact_phone|phone|default:"Not given" }}</dd></div>
     <div><dt>Contact email</dt><dd>{{ organization.contact_email|default:"Not given" }}</dd></div>
     {% else %}
     <div><dt>Registration number</dt><dd>{{ organization.registration_number|default:"Not given" }}</dd></div>

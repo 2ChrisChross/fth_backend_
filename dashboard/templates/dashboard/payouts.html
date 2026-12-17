@@ -28,7 +28,7 @@
             <td>{% person people payout.recipient %}</td>
             <td>{{ payout.amount|peso }}</td>
             <td>{% if payout.status == "no_number" %}<span class="fth-badge tone-wait">No Payout number</span> Sent once they add one.{% else %}<span class="fth-badge tone-danger">Failed</span> {{ payout.failure_reason|default:"No reason given" }}{% if payout.attempts > 1 %} ({{ payout.attempts }} tries){% endif %}{% endif %}</td>
-            <td data-label="">{% if payout.status == "failed" %}<form method="post">{% csrf_token %}<input type="hidden" name="payout_id" value="{{ payout.pk }}"><button type="submit" class="fth-btn is-primary" data-confirm="Retry Payout #{{ payout.pk }} for Order #{{ payout.order_id }}?" data-confirm-message="{{ payout.amount|peso }} goes again to {% if payout.sends_to %}{{ payout.sends_to }}{% else %}their Payout number{% endif %}." data-confirm-tone="primary" data-confirm-label="Retry">{% icon "refresh-cw" %}Retry</button></form>{% endif %}</td>
+            <td data-label="">{% if payout.status == "failed" %}<form method="post">{% csrf_token %}<input type="hidden" name="payout_id" value="{{ payout.pk }}"><button type="submit" class="fth-btn is-primary" data-confirm="Retry Payout #{{ payout.pk }} for Order #{{ payout.order_id }}?" data-confirm-message="{{ payout.amount|peso }} goes again to {% if payout.sends_to %}{{ payout.sends_to|phone }}{% else %}their Payout number{% endif %}." data-confirm-tone="primary" data-confirm-label="Retry">{% icon "refresh-cw" %}Retry</button></form>{% endif %}</td>
         </tr>
     {% endfor %}
     </tbody>
@@ -57,7 +57,7 @@
     <thead><tr><th>Payout</th><th>Order</th><th>To</th><th>Amount</th><th>GCash number</th><th>Paid out</th></tr></thead>
     <tbody>
     {% for payout in recent %}
-        <tr><td>#{{ payout.pk }}<span class="staff-ref">{{ payout.get_kind_display }}</span></td><td><a href="{% url 'dashboard_marketplace_order_detail' payout.order_id %}">#{{ payout.order_id }}</a></td><td>{% person people payout.recipient %}</td><td>{{ payout.amount|peso }}</td><td>{{ payout.gcash_number|default:"-" }}</td><td>{{ payout.completed_at|when }}</td></tr>
+        <tr><td>#{{ payout.pk }}<span class="staff-ref">{{ payout.get_kind_display }}</span></td><td><a href="{% url 'dashboard_marketplace_order_detail' payout.order_id %}">#{{ payout.order_id }}</a></td><td>{% person people payout.recipient %}</td><td>{{ payout.amount|peso }}</td><td>{{ payout.gcash_number|phone|default:"-" }}</td><td>{{ payout.completed_at|when }}</td></tr>
     {% endfor %}
     </tbody>
 </table>

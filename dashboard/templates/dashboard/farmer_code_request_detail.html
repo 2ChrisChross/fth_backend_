@@ -1,5 +1,5 @@
 {% extends "dashboard/base.html" %}
-{% load static look staff_dates %}
+{% load static look staff_dates staff_look %}
 {% block title %}Farmer Code Request | Staff{% endblock %}
 {% block extra_head %}<link rel="stylesheet" href="{% static 'dashboard/accounts.css' %}">{% endblock %}
 {% block page_title %}Farmer Code Request{% endblock %}
@@ -11,7 +11,7 @@
 <dl class="staff-facts">
     <div><dt>Name</dt><dd>{{ farmer.first_name }} {{ farmer.middle_name|default:"" }} {{ farmer.last_name }}</dd></div>
     <div><dt>Username</dt><dd>{{ farmer.username|default:"Not set" }}</dd></div>
-    <div><dt>Phone</dt><dd>{% if phone.mobile_number %}<a href="tel:{{ phone.mobile_number }}">{{ phone.mobile_number }}</a>{% else %}Not given{% endif %}</dd></div>
+    <div><dt>Phone</dt><dd>{% if phone.mobile_number %}<a href="tel:{{ phone.mobile_number }}">{{ phone.mobile_number|phone }}</a>{% else %}Not given{% endif %}</dd></div>
     <div><dt>Verified</dt><dd>{% if farmer.is_verified == 1 %}Verified{% elif farmer.is_verified == 2 %}Rejected{% else %}Not yet{% endif %}</dd></div>
     <div><dt>Requested</dt><dd>{{ code_request.requested_at|when }}</dd></div>
     {% if code_request.review_reason %}<div><dt>Review reason</dt><dd>{{ code_request.review_reason }}</dd></div>{% endif %}

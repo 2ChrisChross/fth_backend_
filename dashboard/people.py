@@ -4,11 +4,14 @@ Staff see each Account by name, linked to its Account page when their
 permissions open it, with the phone number on the Account for a call:
 
 - a Farmer's page is the Farmer's record (``farmers:detail``);
-- a Buyer's or Mover Manager's page is their latest Code Request, which
-  shows the Account, its Business or Mover, and its documents; with no Code
-  Request, the Buyers or Movers list searched for their name.
+- a Buyer's is their Business's page (``businesses:detail``) and a Mover
+  Manager's their Mover's page (``movers:detail``), the Account pages of
+  ticket 15;
+- without those (no Business or Mover, or a Staff member who may open only
+  Code Requests), their latest Code Request; failing that, the Buyers or
+  Movers list searched for their name.
 
-``people(viewer, users)`` looks everyone up at once (three queries however
+``people(viewer, users)`` looks everyone up at once (five queries however
 many rows a page has). Templates draw one with ``{% person people user %}``
 (dashboard/templatetags/staff_look.py).
 """
@@ -18,6 +21,8 @@ from urllib.parse import urlencode
 
 from django.urls import reverse
 
+from businesses.models import BulkBuyer
+from movers.models import Mover
 from shared.models import AccountCodeRequest, PhoneNumber
 from shared.registration import resolve_enum_order_id
 
@@ -62,6 +67,11 @@ def people(viewer, users):
         "request_id"
     ):
         requests[code_request.user_id] = code_request
+    pages = {}
+    for business in BulkBuyer.objects.filter(user_id__in=ids).order_by("business_id"):
+        pages[business.user_id] = reverse("businesses:detail", args=[business.pk])
+    for mover in Mover.objects.filter(user_id__in=ids).order_by("mover_id"):
+        pages[mover.user_id] = reverse("movers:detail", args=[mover.pk])
     farmer_role = resolve_enum_order_id("role", "Farmer")
     lists = {resolve_enum_order_id("role", role): url for role, url in LISTS.items()}
     open_farmers = has_dashboard_permission(viewer, FARMER_PAGES)
@@ -73,6 +83,8 @@ def people(viewer, users):
     def url(user):
         if user.role is not None and user.role == farmer_role:
             return reverse("farmers:detail", args=[user.pk]) if open_farmers else ""
+        if open_lists and user.pk in pages:
+            return pages[user.pk]
         code_request = requests.get(user.pk)
         if code_request and open_accounts:
             return reverse(
