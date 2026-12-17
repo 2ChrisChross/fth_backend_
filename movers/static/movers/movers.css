@@ -19,3 +19,7 @@
 .status-pill { display:inline-block; padding:2px 10px; border-radius:999px; background:#e6f0fb; color:#174b85; font-size:12px; font-weight:700; }
 .status-pill.done { background:#e5f4e3; color:#2f7d13; }
 label.checkbox { display:flex; gap:8px; align-items:center; }
+/* .stack-form sizes every input like a text field; a checkbox stays a checkbox,
+   with the whole label (44px tall) as its tap target. */
+.stack-form label.checkbox { min-height:44px; cursor:pointer; }
+.stack-form label.checkbox input { flex:none; width:22px; height:22px; margin:0; padding:0; }

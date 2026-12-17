@@ -22,7 +22,7 @@
     const v3Selected = new Set();
     const ORDER_STATUS = {accepted: "Accepted · waiting for pickup", picked_up: "Picked up", arrived: "Arrived", completed: "Completed"};
     const roadDistance = (item) => window.ordersV3.roadDistance(item) || "Road distance unknown";
-    const area = (item) => item ? [item.barangay, item.municipality_city, item.province].filter(Boolean).join(", ") : "Not set";
+    const area = (item) => (item && [item.barangay, item.municipality_city, item.province].filter(Boolean).join(", ")) || "Not set";
     let profile, vehicles = [], drivers = [];
     const node = (tag, text, cls) => { const element = document.createElement(tag); if (text !== undefined) element.textContent = text; if (cls) element.className = cls; return element; };
     const button = (label, action) => { const element = node("button", label, "secondary small"); element.type = "button"; element.addEventListener("click", () => Promise.resolve().then(action).catch(showError)); return element; };
@@ -184,7 +184,8 @@
         });
     }
     async function loadTrips() {
-        const trips = await api(`${API}/trips/`);
+        // Vehicles too, so each Trip names its Vehicle by plate.
+        const [trips] = await Promise.all([api(`${API}/trips/`), loadVehicles()]);
         tripBox.replaceChildren();
         if (!trips.length) tripBox.append(node("p", "No trips yet. Plan one from Deliveries."));
         trips.forEach((trip) => {
@@ -275,7 +276,7 @@
         event.preventDefault();
         const result = v3TripForm.querySelector("[data-result]");
         if (!v3TripForm.reportValidity()) return;
-        if (!v3Selected.size) { result.textContent = "Select at least one paid delivery."; return; }
+        if (!v3Selected.size) { result.textContent = "Select at least one delivery to put on the trip."; return; }
         const payload = {driver_id: Number(v3TripForm.elements.driver_id.value), vehicle_id: Number(v3TripForm.elements.vehicle_id.value), order_ids: [...v3Selected]};
         if (v3TripForm.elements.eta.value) payload.eta = new Date(v3TripForm.elements.eta.value).toISOString();
         const submit = v3TripForm.querySelector("button:not([type])"); submit.disabled = true;
