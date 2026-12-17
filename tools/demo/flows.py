@@ -54,10 +54,11 @@ def run(options, out=None):
 
     def card(page, order_id):
         # Orders in look D (UI refresh ticket 06): open the Order by its link,
-        # #orders/<order_id>, and use the open Order beside the list.
+        # #orders/<order_id>, freshly loaded, and use the open Order.
         if page.locator(".fth-orders").count():
             page.goto(f"{page.dash}#orders/{order_id}")
-            page.wait_for_timeout(600)
+            page.reload()
+            page.wait_for_timeout(1500)
             title = page.locator(
                 ".fth-orders-sub", has_text=re.compile(rf"^Order #{order_id}( |$)")
             )

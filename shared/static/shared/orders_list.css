@@ -37,7 +37,7 @@
 .fth-orders-row-main { grid-area: main; min-width: 0; }
 .fth-orders-crop { display: block; font-weight: 600; overflow-wrap: anywhere; }
 .fth-orders-sub { display: block; margin: 0; color: var(--fth-muted); font-size: var(--fth-text-small); }
-.fth-orders-row-side { grid-area: side; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; max-width: 52vw; }
+.fth-orders-row-side { grid-area: side; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
 .fth-orders-row-side .fth-badge { white-space: normal; text-align: right; }
 .fth-orders-amount { font-weight: 700; }
 .fth-orders-none { padding: var(--fth-space-4); color: var(--fth-muted); }
@@ -115,5 +115,4 @@
     .fth-orders-back { display: none; }
     .fth-orders-actions .is-primary { flex: 0 1 auto; }
     .fth-orders-grid { grid-template-columns: 1fr 1fr; }
-    .fth-orders-row-side { max-width: 60%; }
 }

@@ -108,3 +108,29 @@ test("the Order is withdrawn only when the Buyer confirms", async () => {
     assert.equal((await buyerWithdraws(false)).withdrawals, 0);
     assert.equal((await buyerWithdraws(true)).withdrawals, 1);
 });
+
+test("Cancel or collect it is the main button when no Mover chose the delivery, and sends the Buyer's choice", async () => {
+    const unchosen = {...LATE_ORDER, order_id: 20, unchosen_choice_open: true};
+    const page = loadPage({
+        scripts: SCRIPTS,
+        hash: "orders/20",
+        api: async (url, options) => {
+            if (url === "/api/businesses/me/") return {data: {user_id: 7}};
+            if (url === "/api/businesses/v3/orders/" && options.method !== "POST") return {data: [unchosen]};
+            if (url.endsWith("/unchosen-choice/")) return {data: {}};
+            return {data: []};
+        },
+    });
+    await page.settle();
+    const main = button(page, /^Cancel or collect it$/);
+    assert.ok(main.className.includes("is-primary"));
+    main.click();
+    await page.settle();
+    assert.equal(page.byId("unchosen-dialog").open, true);
+    const form = page.byId("unchosen-form");
+    form.elements.choice.value = "buyer_pickup";
+    await form.listeners.submit[0]({preventDefault() {}});
+    await page.settle();
+    const sent = page.requests.find((request) => request.url.endsWith("/orders/20/unchosen-choice/"));
+    assert.deepEqual(JSON.parse(sent.body), {choice: "buyer_pickup"});
+});

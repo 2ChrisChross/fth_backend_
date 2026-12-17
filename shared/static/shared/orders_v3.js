@@ -366,7 +366,7 @@
         fact("Total", peso(order.total));
         fact("How", FULFILMENT[order.fulfilment] || order.fulfilment);
         if (order.mover) fact("Mover", order.mover.name);
-        fact("Pickup Date", order.pickup_date);
+        fact("Pickup Date", format().date(order.pickup_date));
         fact("Buyer's record", buyerRecord(order.buyer_record));
         article.append(facts);
         if (order.route_attribution) article.append(node("p", `Road distance ${order.route_attribution}`, "muted order-attribution"));
