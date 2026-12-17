@@ -1,6 +1,6 @@
 {% extends "shared/frame.html" %}{% load static look %}
 {% block title %}Buyer{% endblock %}
-{# Every panel is on the shared look (UI refresh ticket 08). The old farmer_portal.css and buyer.css are no longer loaded here; ticket 17 deletes them. #}
+{# Every panel is on the shared look (UI refresh ticket 08); the Buyer's own styles are in buyer_look.css. #}
 {% block head %}<link rel="stylesheet" href="{% static 'shared/notifications.css' %}"><link rel="stylesheet" href="{% static 'shared/orders_list.css' %}"><link rel="stylesheet" href="{% static 'businesses/buyer_look.css' %}">{% endblock %}
 {% block body_class %} buyer-dashboard{% endblock %}
 {% block sidebar_foot %}<button type="button" class="fth-btn is-block" id="signout">{% icon "log-out" %}<span>Sign out</span></button>{% endblock %}

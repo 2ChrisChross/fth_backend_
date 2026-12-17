@@ -1,6 +1,6 @@
 /* The Farmer portal on the shared look (UI refresh tickets 09 and 10): Home,
    Farms, Profile and the page's message banner. Built on the tokens in
-   shared/look.css; the old farmer_portal.css is no longer loaded. */
+   shared/look.css. */
 
 /* Typed text is never under 16px, so phones don't zoom into a field
    (the old Farms forms set `font: inherit` on 12px labels). */

@@ -1,7 +1,6 @@
 /* The Mover portal on the shared look (UI refresh tickets 11 and 12), built
    on the tokens in shared/look.css. Every page of the Mover dashboard is
-   here; the dashboard no longer loads movers.css, farmer_portal.css or
-   buyer.css (ticket 17 deletes them). */
+   here. */
 
 /* The old Deliveries tab shows only for a Mover with old v1/v2 deliveries:
    dashboard.js sets data-legacy="shown" on <body> when it finds some. */

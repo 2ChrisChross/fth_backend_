@@ -60,7 +60,6 @@ body.fth { margin: 0; background: var(--fth-page); color: var(--fth-ink); font-f
 
 /* ---- Icons ({% icon "name" %} or fthLook.icon("name")) ---- */
 svg.fth-icon { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vertical-align: middle; }
-svg.fth-icon.is-large { width: 24px; height: 24px; }
 
 /* ---- Page head: a title and at most one short line ---- */
 .fth-page-head { margin: 0 0 var(--fth-space-4); }
