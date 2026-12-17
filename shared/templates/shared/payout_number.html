@@ -1,11 +1,20 @@
-<article class="panel" data-payout-number data-api="{{ payout_api }}">
-    <div class="panel-head"><h2>Payout number</h2></div>
-    <p class="muted">Your Payouts are sent to this GCash number. You can set it yourself the first time; after that, Staff check each change before Payouts move to the new number.</p>
-    <p>Current number: <strong data-current>Loading…</strong></p>
-    <p class="muted" data-pending hidden></p>
-    <form class="stack-form">
-        <label>GCash number<input name="gcash_number" type="tel" required maxlength="32" placeholder="0917 123 4567" autocomplete="tel"></label>
-        <div><button class="primary" type="submit">Save Payout number</button></div>
-        <p data-result role="status"></p>
+{% load static look %}{# Shared Payout number panel (tickets 18 and UI refresh 07). Include with payout_api="/api/farmers" or "/api/movers". #}
+<link rel="stylesheet" href="{% static 'shared/payout_number.css' %}">
+<article class="fth fth-card fth-payout" data-payout-number data-api="{{ payout_api }}" data-portal="{% if payout_api == '/api/movers' %}mover{% else %}farmer{% endif %}" aria-labelledby="payout-number-title">
+    <div class="fth-card-head">
+        <h2 id="payout-number-title">Payout number</h2>
+        <button type="button" class="fth-btn is-quiet" data-change aria-expanded="false" aria-controls="payout-number-form">{% icon "pencil" %}Change</button>
+    </div>
+    <p class="fth-payout-number" data-current>Loading…</p>
+    <p class="fth-payout-lead">Your Payouts go to this GCash number. Staff check each change.</p>
+    <p class="fth-badge tone-wait fth-payout-pending" data-pending hidden></p>
+    <form class="fth-payout-form" id="payout-number-form" data-payout-form hidden novalidate>
+        <label class="fth-field">New GCash number
+            <input name="gcash_number" type="tel" inputmode="tel" required maxlength="32" autocomplete="tel" aria-describedby="payout-number-hint">
+            <span class="fth-hint" id="payout-number-hint">Like 0917 123 4567. Payouts keep going to your current number until Staff approve the new one.</span>
+            <span class="fth-error" data-error role="alert"></span>
+        </label>
+        <div class="fth-actions"><button class="fth-btn is-primary" type="submit">Save number</button><button type="button" class="fth-btn" data-cancel>Cancel</button></div>
     </form>
+    <p class="fth-payout-result" data-result role="status"></p>
 </article>

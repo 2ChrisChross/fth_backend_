@@ -1292,8 +1292,14 @@ Rules:
 - Each pair is stored ordered (`first_id < second_id`) and is unique.
 - Messaging is blocked when either side has blocked the other, or the other user
   is deleted, unverified or has the same role.
+- The conversation list gives each conversation's `last_message` (`body`, cut
+  to 140 characters, `created_at`, `from_me`, `image_count`; `null` before the
+  first message) so screens can show a preview and a time (UI refresh ticket
+  07). A conversation is per pair of users, not per Order, so the API names no
+  Order.
 - The web UI ([shared/static/shared/messages.js](../shared/static/shared/messages.js))
-  polls every 30 seconds. There is no websocket or push.
+  polls every 30 seconds. There is no websocket or push. See "Messages,
+  Notifications and Payout number" in §14.
 
 **Mock buyers** ([farmers/mock_buyers.py](../farmers/mock_buyers.py), needs
 `ENABLE_MOCK_BUYERS=true`) let a farmer create real, private test buyer accounts
@@ -1378,13 +1384,22 @@ The three web dashboards include the shared widget
 [shared/static/shared/notifications.js](../shared/static/shared/notifications.js)):
 a Notifications view, an unread badge that refreshes every minute, and
 click-through to the related view (`data-routes`; a full kind such as
-`delivery.assigned` wins over its prefix `delivery`). The v3 `order.*`,
+`delivery.assigned` wins over its prefix `delivery`). A route may name a field
+of `data`, as in `orders/{order_id}`; a notification without that field opens
+the part before the `/` (ticket 07). The v3 `order.*`,
 `delivery.chosen/released/unchosen` kinds carry
-`{"order_id": n, "version": 3}` in `data` (`order_core.notify_order`). Order and Delivery notifications open
-Orders (Buyer and Farmer) or My deliveries (Mover; v1 `delivery.assigned` and
-`order.placed` open Deliveries, and `order.completed` opens Trips, since My
-deliveries lists only Orders still to carry). `payout_number.*` notifications open Profile;
-`payout.*` open Home (Farmer) or Profile (Mover).
+`{"order_id": n, "version": 3}` in `data` (`order_core.notify_order`).
+
+- **Buyer:** Order and Delivery notifications open `#orders/<order_id>`, the
+  Order itself (ticket 06 selects it in the Orders view).
+- **Farmer:** they open Orders.
+- **Mover:** they open My deliveries; v1 `delivery.assigned` and
+  `order.placed` open Deliveries, and `order.completed` opens Trips, since My
+  deliveries lists only Orders still to carry.
+- Tickets 09 and 11 switch the Farmer and Mover to `orders/{order_id}` once
+  their Orders views can select one Order.
+- `payout_number.*` notifications open Profile; `payout.*` open Home (Farmer)
+  or Profile (Mover).
 
 ## 13. Staff dashboard
 
@@ -1580,7 +1595,9 @@ goes back to the foundation owner.
 | Page frame | [shared/look.py](../shared/look.py), [shared/templates/shared/frame.html](../shared/templates/shared/frame.html) | A portal's `Frame` in the context as `frame`; pages `{% extends "shared/frame.html" %}`. |
 | Icons | [shared/static/shared/icons/](../shared/static/shared/icons/) (Lucide, ISC, `LICENSE.txt`), [shared/templatetags/look.py](../shared/templatetags/look.py) | `{% load look %}{% icon "name" %}`; in JS `fthLook.icon("name")`. |
 | Confirm dialog | [shared/static/shared/look.js](../shared/static/shared/look.js) | `await fthLook.confirm({...})` gives `true` or `false`. |
-| Format helper | [shared/static/shared/format.js](../shared/static/shared/format.js) | `fthFormat.date / time / dateTime / money / weight`. |
+| Format helper | [shared/static/shared/format.js](../shared/static/shared/format.js) | `fthFormat.date / time / dateTime / money / weight / phone`. |
+| Messages, Notifications, Payout number | `shared/templates/shared/{messages,notifications,payout_number}.html` with their `.js` and `.css` | `{% include %}` with the role's API; see "Messages, Notifications and Payout number" below. |
+| Development-only material | [shared/templatetags/dev.py](../shared/templatetags/dev.py) | `{% load dev %}{% dev_mode as dev %}{% if dev %}…{% endif %}`: true only with DEBUG on. |
 
 **Moving a portal onto the frame.**
 
@@ -1742,6 +1759,7 @@ shows times in Philippine time (Asia/Manila) whatever the device's zone.
 | `dateTime(value, now?)` | "Today, 2:30 PM" or "Dec 1, 2026, 9:00 AM" |
 | `money(value)` | "₱16,000.00" ("-₱50.00" when negative) |
 | `weight(value)` | "20 kg", "20.5 kg", "1,200 kg": decimals only for fractions, at most two |
+| `phone(value)` | "0917 123 4567" from a stored "+639171234567"; any other number as given |
 
 Empty values (`null`, `undefined`, `""`) give `""`.
 
@@ -1822,6 +1840,57 @@ notification about an Order links there. Opening or leaving an Order sets the
 hash, so the browser's Back button returns to the list. The Farmer and Mover
 pages get the same link when tickets 09 and 11 move them onto the list.
 
+### Messages, Notifications and Payout number (UI refresh ticket 07)
+
+Three shared
+pieces every trading portal includes. Each root element carries `class="fth"`
+and the portal's `data-portal` (worked out from the API it is given), so they
+use the tokens, accent and icons even in a portal not yet on the frame. Such a
+portal's page must load `look.css`, `{% icon_sprite %}`, `format.js` and
+`look.js` itself, as the Farmer and Mover dashboards do. Each template links
+its own stylesheet (`messages.css`, `payout_number.css`); `notifications.css`
+is linked by the portals.
+
+- **Messages** (`{% include "shared/messages.html" with message_api="/api/farmers" %}`):
+  - Each row shows the person, their role in glossary words (Farmer, Buyer,
+    Mover), the latest message ("You: …", or "2 photos"), its time (a time
+    today, else the day) and the Order it is about.
+  - The newest conversation comes first.
+  - The Order is the one the conversation was opened from on this page, else
+    the last "Order #N" in its latest message. The API has no link between a
+    conversation and an Order.
+  - `messaging.start(recipientId, {order_id, crop_name})` opens the
+    conversation and starts an empty draft with "Order #12 (Tomato): ", so the
+    other person sees which Order it is about. Farmer Orders and Mover My
+    deliveries pass the Order.
+  - Under 760 px the list and a conversation are two screens. The root's
+    `data-view` is `list` or `thread`; "← All conversations" goes back.
+    While a conversation is open, the page title and anything else beside the
+    component are hidden.
+  - Block asks in `fthLook.confirm`. Report opens a dialog asking why.
+  - "See an example conversation" renders only with DEBUG on (`dev_mode`).
+- **Notifications** (`{% include "shared/notifications.html" with notification_api=… routes=… %}`):
+  - Grouped by day (Today, Yesterday, "Mon, Dec 14"), newest first. Each
+    shows a kind icon and its time.
+  - An unread one is tinted in the accent, with an accent bar, a bold title
+    and a "New" label. A read one is plain white.
+  - All / Unread switch (`?unread=1`).
+  - Amounts, weights and dates in the server's text go through the format
+    helper ("₱16554.20" reads "₱16,554.20"; "pickup on 2026-12-18" reads
+    "pickup tomorrow").
+- **Payout number** (`{% include "shared/payout_number.html" with payout_api="/api/movers" %}`):
+  - Shows the current number formatted, one line of explanation, and any
+    change waiting for Staff.
+  - "Change" ("Add number" when there is none) opens the form; Cancel closes
+    it. A refused number keeps the form open with the reason under the field.
+
+`shared/fake_page.js` also gives scripts `document.querySelector` (seeded
+through `loadPage({elements: {selector: {dataset: …}}})`), element attributes,
+`page.query(selector)`, `page.within(element, pattern)`, `page.hash()` and
+`page.window`. Tests: `shared/test_messages.js`,
+`shared/test_notification_inbox.js`, `shared/test_payout_number.js`,
+`shared/test_inbox_pages.py`.
+
 **Where it is used so far.**
 
 - The Buyer portal's frame and every Staff page (§13 "The Staff frame")
@@ -1831,8 +1900,10 @@ pages get the same link when tickets 09 and 11 move them onto the list.
   (`farmers/farmer_portal.css`, `businesses/buyer.css`, `orders_v3.css`).
   They load in the `head` block, with `main_class` " content" so the old
   `.content` rules apply.
-- The Farmer and Mover portals are not on the frame yet. The Farmer page
-  loads `format.js` for the shared Order wording.
+- The Farmer and Mover portals keep their old frame. Their Messages,
+  Notifications and Payout number already use the shared pieces
+  (ticket 07), and the Farmer page loads `format.js` for the shared
+  Order wording.
 - Ticket 17 deletes the old stylesheets once every portal has moved.
 
 ## 15. Simulators and map data
@@ -2249,3 +2320,7 @@ changelog) when it is fixed.
     imports `flow_error_response` from `orders_v3`. Moving
     `flow_error_response` to a view-helper module below both would let it
     move to the top. No behaviour depends on it.
+16. **Conversations aren't linked to Orders.** A conversation is per pair of
+    users. The Messages screen names an Order only when the conversation was
+    opened from one on that page, or when the latest message mentions
+    "Order #N" (ticket 07). A per-Order link needs its own server ticket.

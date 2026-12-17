@@ -80,6 +80,64 @@ button, never named the Farm, and printed raw dates.
 `businesses/test_buyer_dashboard.js`,
 `farmers/templates/farmers/dashboard.html`, `tools/demo/flows.py`
 
+### 2026-12-18 — Shared Messages, Notifications and Payout number on the shared look (UI refresh ticket 07)
+**What:** The three pieces the Farmer, Buyer and Mover portals share are
+rebuilt on the shared look. They keep working in the Farmer and Mover
+portals, which are not on the shared frame yet: each root carries
+`class="fth"` and the portal's `data-portal`.
+
+- **Messages:**
+  - Rows show the person, their role in glossary words, a preview of the
+    latest message, its time and the Order it is about.
+  - The newest conversation comes first.
+  - On a phone the list and a conversation are two screens, with
+    "← All conversations".
+  - Block asks in the shared confirm dialog; Report asks why in a dialog
+    (no more `window.confirm`/`prompt`).
+  - `messaging.start(id, {order_id, crop_name})` names the Order and starts
+    the draft with it. Farmer Orders and Mover My deliveries pass it.
+  - The manual refresh button is gone; the list still polls every 30
+    seconds.
+  - "See an example conversation" renders only with DEBUG on (new
+    `{% dev_mode %}` tag, `shared/templatetags/dev.py`).
+- **Notifications:**
+  - Grouped by day, with a kind icon and the time.
+  - Unread ones are tinted with a "New" label; there is an All / Unread
+    switch.
+  - Amounts, weights and dates go through the format helper.
+  - A route may name a data field: the Buyer's Order and Delivery
+    notifications open `#orders/<order_id>` (ticket 06 selects that Order).
+    The Farmer and Mover still open their Orders views until tickets 09 and
+    11.
+- **Payout number:**
+  - The current number is formatted ("0917 000 0202") under one line of
+    explanation.
+  - The change form opens only from "Change" ("Add number").
+  - A refused number keeps the form open with the reason under the field.
+- **Format helper:** `fthFormat.phone`.
+- **Farmer and Mover dashboards:** now load `look.css`, the icon sprite,
+  `format.js` and `look.js`.
+
+**Why:** Audit findings: thread opening below the list on phones, rows with
+no preview/time/Order, read and unread notifications alike, taps landing at
+the top of a list, three date formats, an always-open Payout number form and
+test-only material on live pages.
+**Migrations:** none
+**API impact:** additive read field `last_message` (`body` cut to 140
+characters, `created_at`, `from_me`, `image_count`, or `null`) on every
+conversation object, all roles; recorded in `API_GUIDE.md` and
+`farmers/MOBILE_API_CHANGELOG.md`. No mobile app action needed.
+**Config/ops:** none
+**Files:** shared/conversations.py, shared/static/shared/{messages,
+notifications,payout_number,format}.js, {messages,notifications,
+payout_number}.css, shared/templates/shared/{messages,notifications,
+payout_number}.html, shared/templatetags/dev.py, shared/fake_page.js,
+farmers/templates/farmers/dashboard.html, farmers/static/farmers/orders_web.js,
+movers/templates/movers/dashboard.html, movers/static/movers/dashboard.js,
+businesses/templates/businesses/dashboard.html (notification routes); new
+tests shared/test_messages.js, shared/test_notification_inbox.js,
+shared/test_payout_number.js, shared/test_inbox_pages.py.
+
 ### 2026-12-17 — Staff frame and "Needs attention" home (UI refresh ticket 13)
 **What:**
 

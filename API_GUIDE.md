@@ -2175,11 +2175,14 @@ Every conversation response carries `Cache-Control` headers that prevent caching
 {"conversation_id": 8,
  "participant": {"user_id": 12, "name": "Juan Dela Cruz", "role": "Farmer", "verified": true,
                  "is_mock": false, "mock_buyer_id": null},
- "blocked": false, "blocked_by_me": false, "unread_count": 3}
+ "blocked": false, "blocked_by_me": false, "unread_count": 3,
+ "last_message": {"body": "Is Order #12 ready?", "created_at": "2026-12-17T06:30:00Z",
+                  "from_me": false, "image_count": 0}}
 ```
 - `participant.role` is `Farmer`, `Bulk_Buyer` or `Mover_Manager` (was `Logistics_Manager` before the rename). `name` is first, middle and last name joined, or the username when those are empty. For a mock buyer, `verified` is false, `is_mock` is true and `mock_buyer_id` is set.
 - When the other user is deleted or unverified, `participant` is only `{"name": "Unavailable user", "role": null, "verified": false}`. **There is no `user_id` in that case.**
 - `unread_count` counts messages from the other user with an id above your read pointer.
+- `last_message` is the latest message, for a preview and a time in the list: `body` (its first 140 characters; empty for a photo-only message), `created_at`, `from_me` (you sent it) and `image_count`. It is `null` before the first message (added 2026-12-18, UI refresh ticket 07).
 
 **Message object**: `{"message_id": 55, "sender_id": 12, "body": "Hello", "created_at": "…", "images": [{"image_id": 3}]}`. `sender_id` can be null if the sender row was removed.
 

@@ -1,0 +1,78 @@
+/* Shared Messages (UI refresh ticket 07), on the shared look's tokens.
+   The component root carries class "fth" and the portal's data-portal, so it
+   works in portals that are not on the shared frame yet.
+   Computer: the list and the open conversation side by side.
+   Phone (< 760px): two screens, switched by data-view="list" | "thread". */
+.fth-messages { color: var(--fth-ink); font-family: var(--fth-font); font-size: var(--fth-text); line-height: 1.5; }
+.fth-msg-status { margin: 0 0 var(--fth-space-3); padding: 10px 14px; border: 1px solid var(--fth-accent-line); border-radius: var(--fth-radius); background: var(--fth-accent-soft); }
+.fth-msg-layout { display: grid; grid-template-columns: minmax(260px, 340px) minmax(0, 1fr); height: min(680px, calc(100vh - 200px)); min-height: 480px; overflow: hidden; border: 1px solid var(--fth-line); border-radius: var(--fth-radius-large); background: var(--fth-surface); }
+
+/* The list */
+.fth-msg-inbox { min-width: 0; overflow-y: auto; border-right: 1px solid var(--fth-line); }
+.fth-msg-list { display: grid; gap: 2px; padding: var(--fth-space-2); }
+.fth-msg-row { display: flex; align-items: center; gap: var(--fth-space-3); width: 100%; min-height: 72px; padding: 10px 12px; border: 0; border-radius: var(--fth-radius); background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.fth-msg-row:hover { background: var(--fth-grey-soft); }
+.fth-msg-row.is-active { background: var(--fth-accent-soft); }
+.fth-msg-avatar { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 50%; background: var(--fth-accent-soft); color: var(--fth-accent); font-size: var(--fth-text-small); font-weight: 700; }
+.fth-msg-row.is-active .fth-msg-avatar { background: var(--fth-surface); }
+.fth-msg-row-main { display: grid; flex: 1; min-width: 0; }
+.fth-msg-row-top { display: flex; align-items: baseline; justify-content: space-between; gap: var(--fth-space-2); }
+.fth-msg-name { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.fth-msg-time { flex: none; color: var(--fth-muted); font-size: var(--fth-text-small); }
+.fth-msg-row-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--fth-space-2); color: var(--fth-muted); font-size: var(--fth-text-small); }
+.fth-msg-order { padding: 0 8px; border-radius: 999px; background: var(--fth-grey-soft); color: var(--fth-ink); font-weight: 600; }
+.fth-msg-preview { overflow: hidden; color: var(--fth-muted); font-size: var(--fth-text-small); text-overflow: ellipsis; white-space: nowrap; }
+.fth-msg-row.is-unread .fth-msg-name, .fth-msg-row.is-unread .fth-msg-preview { color: var(--fth-ink); font-weight: 700; }
+.fth-msg-list-empty { margin: var(--fth-space-4); color: var(--fth-muted); }
+
+/* The open conversation */
+.fth-msg-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--fth-page); }
+.fth-msg-placeholder { margin: auto; border: 0; }
+.fth-msg-thread { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.fth-messages .fth-msg-thread-head { display: flex; align-items: center; gap: var(--fth-space-2); margin: 0; padding: var(--fth-space-2) var(--fth-space-3) var(--fth-space-2) var(--fth-space-4); border-bottom: 1px solid var(--fth-line); background: var(--fth-surface); }
+.fth-msg-back { display: none; padding: 0 10px; }
+.fth-msg-person { display: flex; flex: 1; align-items: center; gap: var(--fth-space-3); min-width: 0; }
+.fth-msg-person h2 { margin: 0; font-size: 18px; line-height: 1.3; overflow-wrap: anywhere; }
+.fth-msg-person p { margin: 0; color: var(--fth-muted); font-size: var(--fth-text-small); }
+.fth-msg-tools { display: flex; flex: none; gap: var(--fth-space-1); }
+.fth-msg-tools .fth-btn { padding: 0 10px; color: var(--fth-muted); }
+.fth-msg-tools .fth-msg-report { color: var(--fth-red); }
+.fth-msg-tools .fth-msg-report:hover { background: var(--fth-red-soft); }
+.fth-msg-blocked { margin: 0; padding: 10px var(--fth-space-4); background: var(--fth-red-soft); color: var(--fth-red); font-size: var(--fth-text-small); }
+.fth-msg-history { display: grid; flex: 1; align-content: start; gap: var(--fth-space-3); min-height: 0; overflow-y: auto; padding: var(--fth-space-4); overflow-wrap: anywhere; }
+.fth-msg-entry { display: flex; }
+.fth-msg-entry.is-mine { justify-content: flex-end; }
+.fth-msg-bubble { max-width: min(80%, 460px); padding: 8px 14px 10px; border: 1px solid var(--fth-line); border-radius: 16px 16px 16px 4px; background: var(--fth-surface); }
+.fth-msg-entry.is-mine .fth-msg-bubble { border-color: var(--fth-accent-line); border-radius: 16px 16px 4px 16px; background: var(--fth-accent-soft); }
+.fth-msg-meta { display: block; color: var(--fth-muted); font-size: var(--fth-text-small); }
+.fth-msg-bubble p { margin: 2px 0 0; white-space: pre-wrap; }
+.fth-msg-photo { display: inline-block; margin: var(--fth-space-2) var(--fth-space-2) 0 0; }
+.fth-msg-photo img { display: block; max-width: 200px; max-height: 200px; border-radius: 8px; object-fit: contain; }
+.fth-msg-more { align-self: center; }
+
+/* Writing a message: typed text is 16px */
+.fth-msg-compose { display: grid; gap: var(--fth-space-2); padding: var(--fth-space-3) var(--fth-space-4); border-top: 1px solid var(--fth-line); background: var(--fth-surface); }
+.fth-msg-compose textarea { width: 100%; min-height: var(--fth-tap); max-height: 160px; padding: 10px 12px; resize: vertical; border: 1px solid var(--fth-grey-line); border-radius: var(--fth-radius); background: var(--fth-surface); color: var(--fth-ink); font: inherit; font-size: var(--fth-text); }
+.fth-msg-compose-row { display: flex; align-items: center; justify-content: space-between; gap: var(--fth-space-2); }
+.fth-msg-attach { position: relative; padding: 0 10px; }
+.fth-msg-attach:focus-within { outline: 3px solid var(--fth-accent); outline-offset: 2px; }
+.fth-msg-hint { margin: 0; color: var(--fth-muted); font-size: var(--fth-text-small); }
+
+/* Development only: the example conversation */
+.fth-msg-example { margin-top: var(--fth-space-4); }
+.fth-msg-example .fth-msg-history { padding: var(--fth-space-3) 0 0; overflow: visible; }
+
+@media (max-width: 759px) {
+    .fth-msg-layout { display: block; height: auto; min-height: 0; overflow: visible; border: 0; background: transparent; }
+    .fth-messages[data-view="thread"] .fth-msg-inbox,
+    .fth-messages[data-view="list"] .fth-msg-pane { display: none; }
+    .fth-msg-inbox { overflow: visible; border: 1px solid var(--fth-line); border-radius: var(--fth-radius-large); background: var(--fth-surface); }
+    .fth-msg-pane { overflow: hidden; border: 1px solid var(--fth-line); border-radius: var(--fth-radius-large); }
+    .fth-msg-history { min-height: 45vh; }
+    .fth-messages .fth-msg-thread-head { flex-wrap: wrap; padding: var(--fth-space-2); }
+    .fth-msg-back { display: inline-flex; flex: 1 1 100%; justify-content: flex-start; }
+    .fth-msg-tools .fth-btn span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    .fth-msg-tools .fth-btn { width: var(--fth-tap); padding: 0; }
+    /* A conversation is its own screen: hide the page title and anything else around it. */
+    :has(> .fth-messages[data-view="thread"]) > :not(.fth-messages, link) { display: none; }
+}

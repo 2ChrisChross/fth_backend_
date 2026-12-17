@@ -55,5 +55,13 @@
         return `${number(value, {maximumFractionDigits: 2})} kg`;
     }
 
-    window.fthFormat = {date, time, dateTime, money, weight};
+    // A Philippine mobile number as people write it: "0917 123 4567", from
+    // the stored "+639171234567" (ticket 07). Anything else is shown as given.
+    function phone(value) {
+        if (empty(value)) return "";
+        const match = /^(?:\+63|0)(9\d{2})(\d{3})(\d{4})$/.exec(String(value).replace(/[\s-]/g, ""));
+        return match ? `0${match[1]} ${match[2]} ${match[3]}` : String(value);
+    }
+
+    window.fthFormat = {date, time, dateTime, money, weight, phone};
 })();
