@@ -18,6 +18,7 @@ from .commerce import BuyerView, listing_data
 from .delivery_fees import ATTRIBUTION, DeliveryFeeError, quote
 from .models import OrderTerms
 from .order_flow import (
+    ANSWER_WITHIN,
     DELIVERY,
     DELIVERY_CHOICES,
     TERMS_RELATED,
@@ -83,6 +84,12 @@ def buyer_order_data(terms):
         and terms.fulfilment == OrderTerms.Fulfilment.MOVER
         and terms.unchosen_offered_at
         and data["mover"] is None
+    )
+    # Unanswered by then, the Order is cancelled for the Buyer, free.
+    data["unchosen_choice_until"] = (
+        terms.unchosen_offered_at + ANSWER_WITHIN
+        if data["unchosen_choice_open"]
+        else None
     )
     return data | {"payment": payment_data(live_payment(terms.order_id))}
 

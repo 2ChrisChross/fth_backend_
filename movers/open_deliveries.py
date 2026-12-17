@@ -2,11 +2,12 @@
 
 An Accepted v3 Order that neither the Buyer (Buyer Pickup) nor the Farmer
 carries is an Open Delivery at once: the Buyer pays only once it has arrived
-(ticket 40, ADR 0005). Movers see where and when, without full addresses, and
-choose one; it then belongs to that Mover alone. Each Open Delivery carries
-the Buyer's record (ticket 48), since the Mover is paid only if the Buyer
-pays. The v1/v2 flow, where the Buyer picks a delivery company, is
-unchanged.
+(ticket 40, ADR 0005). It stays open until a Mover chooses it, or until its
+Buyer is offered cancelling or Buyer Pickup on the Pickup Date (ticket 45).
+Movers see where and when, without full addresses, and choose one; it
+then belongs to that Mover alone. Each Open Delivery carries the Buyer's
+record (ticket 48), since the Mover is paid only if the Buyer pays. The
+v1/v2 flow, where the Buyer picks a delivery company, is unchanged.
 """
 
 from django.db import IntegrityError, transaction
@@ -44,6 +45,9 @@ def open_deliveries():
             status=OrderTerms.Status.ACCEPTED,
             fulfilment=OrderTerms.Fulfilment.MOVER,
             order__deleted_at__isnull=True,
+            # Once the Buyer is offered cancelling or Buyer Pickup (ticket
+            # 45), it is theirs to decide; Movers no longer see it.
+            unchosen_offered_at__isnull=True,
         )
         .annotate(chosen=Exists(active_deliveries()))
         .filter(chosen=False)
@@ -103,6 +107,7 @@ def choose(mover, user, order_id):
     if (
         terms.status != OrderTerms.Status.ACCEPTED
         or terms.fulfilment != OrderTerms.Fulfilment.MOVER
+        or terms.unchosen_offered_at is not None
     ):
         raise OrderFlowError("This is not an Open Delivery.", status_code=404)
     if Delivery.objects.active().filter(order_id=order_id).exists():

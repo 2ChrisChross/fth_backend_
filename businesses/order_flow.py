@@ -51,6 +51,9 @@ DELIVERY_CHOICES = (DELIVERY, BUYER_PICKUP)
 # (ticket 45): cancel it, or collect it as a Buyer Pickup.
 CANCEL = "cancel"
 UNCHOSEN_CHOICES = (CANCEL, BUYER_PICKUP)
+# The Buyer has this long after that offer to answer; then the Order is
+# cancelled for them, free (decision of 2026-12-17, ``movers.releases``).
+ANSWER_WITHIN = timedelta(days=2)
 # Accepted Preorders on one Crop may take at most this share of the Farmer's
 # expected harvest (ticket 11), to absorb normal estimation error.
 PREORDER_CAP = Decimal("0.80")
