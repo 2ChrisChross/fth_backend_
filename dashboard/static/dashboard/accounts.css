@@ -113,3 +113,13 @@
 }
 .fth-staff .fth-main .staff-condition { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fth-space-2); }
 .fth-staff .fth-main .staff-condition label { margin: 0; }
+
+/* Farmer page: Farms and the asked-for documents (ticket 15). */
+.fth-staff .fth-main .staff-farm { margin: 0 0 var(--fth-space-4); }
+.fth-staff .fth-main .staff-farm .fth-card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--fth-space-2); }
+.fth-staff .fth-main .staff-farm h2 { margin: 0; }
+.fth-staff .fth-main .staff-checks { display: grid; gap: var(--fth-space-2); margin: 0; padding: 0; border: 0; }
+.fth-staff .fth-main .staff-checks legend { margin-bottom: var(--fth-space-2); font-weight: 600; }
+.fth-staff .fth-main .staff-checks label { display: flex; align-items: center; gap: var(--fth-space-2); min-height: 44px; }
+.fth-staff .fth-main .staff-checks input { width: 22px; height: 22px; }
+.fth-staff .fth-main .staff-plain-list .staff-by-hand { margin-top: var(--fth-space-2); }

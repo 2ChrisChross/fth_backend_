@@ -261,7 +261,7 @@ class DashboardSidebarTests(SimpleTestCase):
             "dashboard/verification_requests.html",
             "dashboard/farmer_code_request_detail.html",
             "dashboard/farmer_detail.html",
-            "dashboard/_delete_dialog.html",
+            "dashboard/_document_requests.html",
         ):
             with self.subTest(template=template_name):
                 get_template(template_name)
@@ -347,12 +347,6 @@ class DashboardSidebarTests(SimpleTestCase):
 
         self.assertEqual(response.status_code, 302)
         user.delete.assert_called_once_with()
-
-    def test_delete_confirmation_is_a_popup_dialog(self):
-        rendered = get_template("dashboard/_delete_dialog.html").render({})
-
-        self.assertIn("<dialog", rendered)
-        self.assertIn("showModal", rendered)
 
 
 class AuditLogReasonTests(SimpleTestCase):

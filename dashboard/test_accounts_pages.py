@@ -508,3 +508,32 @@ class MessageReportTests(StaffPageTestCase):
         words = text(page)
         for value in ("Are they ready?", "Rude words", "Ana Dela Cruz", "Rude reply"):
             self.assertIn(value, words)
+
+
+class FarmerPageTests(StaffPageTestCase):
+    def setUp(self):
+        super().setUp()
+        self.ana = account("Ana", "Dela Cruz", "Farmer", verified=1)
+        self.url = f"/dashboard/farmers/{self.ana.pk}/"
+
+    def test_the_farmers_page_says_verified(self):
+        page = self.client.get(self.url)
+        self.assertContains(page, "<h1>Ana Dela Cruz</h1>", html=True)
+        words = text(page)
+        self.assertIn("Verified", words)
+        self.assertNotIn("Registered", words)
+
+    def test_delete_is_red_set_apart_and_confirmed_in_the_shared_dialog(self):
+        html = self.client.get(self.url).content.decode()
+        zone = html.split('class="staff-danger-zone"')[1].split("</section>")[0]
+        button = re.search(r"<button[^>]*>", zone).group(0)
+        self.assertIn("is-danger", button)
+        self.assertIn('data-confirm="Delete Farmer Ana Dela Cruz?"', button)
+        self.assertIn(f'action="/dashboard/farmers/delete/{self.ana.pk}/"', zone)
+        self.assertNotIn("window.confirm", html)
+        self.assertNotIn('id="delete-dialog"', html)
+
+    def test_the_farms_tab_scrolls_with_the_page(self):
+        page = self.client.get(self.url, {"view": "farms"})
+        self.assertNotContains(page, "farm-scroll")
+        self.assertContains(page, 'aria-current="page"')
