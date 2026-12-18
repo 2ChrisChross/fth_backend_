@@ -2,7 +2,7 @@
 Delivery is open from acceptance and nothing is paid before arrival."""
 
 import os
-from datetime import timedelta
+from datetime import UTC, date, datetime, timedelta
 from io import StringIO
 from unittest import skipUnless
 
@@ -150,6 +150,17 @@ class UnchosenTests(MoneyTestBase):
         self.assertEqual(offer_unchosen_choice(now=tomorrow), 1)
         self.assertEqual(offer_unchosen_choice(now=tomorrow), 0)
         return order_id
+
+    def test_the_offer_comes_on_the_manila_pickup_date_before_8_am(self):
+        order_id = self.accepted_order(days=1)
+        OrderTerms.objects.filter(order_id=order_id).update(
+            pickup_date=date(2026, 12, 18)
+        )
+        # 04:00 on 18 December in Manila is still 17 December in UTC.
+        early = datetime(2026, 12, 17, 20, 0, tzinfo=UTC)
+        self.assertEqual(offer_unchosen_choice(now=early - timedelta(hours=5)), 0)
+        self.assertEqual(offer_unchosen_choice(now=early), 1)
+        self.assertEqual(self.terms(order_id).unchosen_offered_at, early)
 
     def choose(self, order_id, choice):
         with self.captureOnCommitCallbacks(execute=True):

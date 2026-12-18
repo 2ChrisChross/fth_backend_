@@ -189,7 +189,9 @@ AUTH_PASSWORD_VALIDATORS = [
 
 LANGUAGE_CODE = "en-us"
 
-TIME_ZONE = "UTC"
+# Every user is in the Philippines, so "today" (Pickup Dates, lapses, photo
+# dates) turns over at Manila midnight. Datetimes are still stored in UTC.
+TIME_ZONE = "Asia/Manila"
 
 USE_I18N = True
 

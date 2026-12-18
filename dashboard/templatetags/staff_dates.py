@@ -6,7 +6,7 @@
 {% load staff_dates %}{{ value|day }} · {{ value|when }}
 """
 
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from zoneinfo import ZoneInfo
 
 from django import template
@@ -19,7 +19,8 @@ MANILA = ZoneInfo("Asia/Manila")
 def _local(value):
     if isinstance(value, datetime):
         if timezone.is_naive(value):
-            value = timezone.make_aware(value, timezone.get_default_timezone())
+            # Like staff_look.when: a naive value is UTC, as stored.
+            value = timezone.make_aware(value, UTC)
         return value.astimezone(MANILA)
     return value
 

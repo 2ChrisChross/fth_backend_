@@ -183,7 +183,14 @@ Other defaults:
   HSTS, and `X-Forwarded-Proto` is trusted. Always: `X_FRAME_OPTIONS=DENY` and
   HTTP-only session cookies.
 - **Not configured yet:** `LOGGING`. Email uses SMTP when `EMAIL_HOST` is set (Django 6.1 `MAILERS`), otherwise the console backend.
-- `TIME_ZONE` is UTC.
+- `TIME_ZONE` is `Asia/Manila` (`USE_TZ` on), since 2026-12-18. Datetimes
+  are still stored in UTC; "today" (`timezone.localdate()`) and every day
+  boundary turn over at Manila midnight: "Pickup Date not in the past",
+  the late-release and late-withdrawal Strike cut-offs, the Pickup Date
+  offer to the Buyer, the uncollected Buyer Pickup lapse and the growth
+  photo's "not in the future" check. Serializer timestamps now carry
+  `+08:00`; values a view passes straight from the database still end in `Z`. The
+  portals' JavaScript counts days in Manila too (`fthFormat.today`).
 
 ### Deployment (Render)
 
@@ -1216,7 +1223,7 @@ migrations keep the words `claim` and `unclaimed`.
   Mover may release a Delivery while it is still Accepted. It becomes an Open
   Delivery again, leaves its Trip, and Buyer and Farmer get
   `delivery.released`. Releasing less than 24 hours before the start of the
-  Pickup Date (midnight in `TIME_ZONE`, which is UTC) records a **Strike**
+  Pickup Date (midnight in `TIME_ZONE`, Asia/Manila) records a **Strike**
   (`STRIKES`, reason `late_release`). Staff record `no_show` Strikes from the
   dashboard, which also reopens the Delivery (audited
   `MOVER_NO_SHOW_STRIKE`).
@@ -2737,13 +2744,12 @@ changelog) when it is fixed.
     the Vehicle's volume cap, which is information only; Orders carry no
     volume. Revisit (give each Crop a volume per kg) if Movers report full
     vehicles below their weight cap.
-14. **Day boundaries are UTC.** `TIME_ZONE` is UTC, so the Pickup Date checks,
-    the late-release and late-withdrawal Strike cut-offs, the Pickup Date offer and the uncollected Buyer Pickup lapse start each day
-    at 08:00 Philippine time. The growth photo's "not in the future" check
-    is too: between 00:00 and 08:00 Philippine time it refuses the Farms
-    page's default date (the browser's today), and the demo flows' Farmer
-    photo upload and unchosen-Delivery choice fail in that window. The fix
-    is not decided yet.
+14. **Day boundaries are Manila days (done 2026-12-18).** `TIME_ZONE` was
+    UTC, so every day boundary turned over at 08:00 Philippine time and,
+    between 00:00 and 08:00, the growth photo refused the browser's today
+    and the unchosen-Delivery offer came late. `TIME_ZONE` is now
+    `Asia/Manila`: lapses and Pickup Date checks turn over at Manila
+    midnight (see Settings).
 15. **One import left inside a function** (what remains of the code
     review's deferred structure; tickets 49-51 did the rest):
     `businesses/orders_v3.py` imports `movers.releases.choose_after_unchosen`

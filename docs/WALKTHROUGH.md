@@ -288,5 +288,5 @@ These need your call; nothing has been changed for them yet.
   password, trips that ignore volume).
 - **Payments go-live:** turning on `PAYMENTS_LIVE_MODE` waits for the legal
   opinion (ticket 16) and a sandbox check of the Xendit field names.
-- **Day boundaries:** `TIME_ZONE` is UTC, so Pickup Date rules start each day
-  at 08:00 Philippine time.
+- **Day boundaries:** `TIME_ZONE` is Asia/Manila, so Pickup Date rules and
+  lapses start each day at midnight Philippine time.
