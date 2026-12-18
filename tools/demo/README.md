@@ -79,6 +79,10 @@ missing. Each demo database keeps its photos in its own bucket
 
 ## Safety
 
+CI runs the same check on every push and pull request (the `browser-flows`
+job in `.github/workflows/ci.yml`): reset, `serve` in the background, then
+`flows`, with screenshots of failures kept as the `flow-failures` artifact.
+
 Every command refuses to run unless DEBUG is on, the database is on this
 computer (`localhost`, `127.0.0.1`, `::1`) and its name starts with
 `fth_demo`. So `reset` can never drop your own development database.

@@ -5,10 +5,11 @@ any fail, with a screenshot of each failure in OUT."""
 import json
 import re
 import tempfile
+import time
 from pathlib import Path
 
 from .api import Api
-from .browser import sign_in, sign_in_staff, sync_playwright
+from .browser import PlaywrightTimeout, sign_in, sign_in_staff, sync_playwright
 from .orders import JPEG, make_order
 from .pages import PORTALS
 from .skip_ahead import skip_ahead_in_thread
@@ -25,6 +26,53 @@ def run(options, out=None):
 
     def make(*args, **kwargs):
         return make_order(api, *args, **kwargs)
+
+    # Waits for a condition instead of a fixed sleep. A wait that runs out
+    # does not fail the flow by itself: the check after it decides.
+    tokens = {}
+
+    def order_now(order_id, buyer="demo_buyer"):
+        """The Order as its Buyer's API shows it now (one sign-in per Buyer)."""
+        if buyer not in tokens:
+            tokens[buyer] = api.login("businesses", buyer)
+        path = f"/api/businesses/v3/orders/{order_id}/"
+        return api.call("GET", path, tokens[buyer])[1]
+
+    def until(page, read, done, seconds=15):
+        """Read until `done(value)` or `seconds` pass; return the last value.
+
+        Pauses through `page`, not time.sleep: Playwright's sync API runs
+        event handlers (the file chooser, dialogs) only during its own calls."""
+        give_up = time.monotonic() + seconds
+        while True:
+            value = read()
+            if done(value) or time.monotonic() > give_up:
+                return value
+            page.wait_for_timeout(300)
+
+    def payment_status(order_id):
+        return (order_now(order_id).get("payment") or {}).get("status")
+
+    def wait_for(locator, state="visible", seconds=15):
+        try:
+            locator.wait_for(state=state, timeout=seconds * 1000)
+        except PlaywrightTimeout:
+            pass
+
+    def loaded(page):
+        """The page has loaded and its scripts have fetched what they show."""
+        try:
+            page.wait_for_load_state("networkidle", timeout=15000)
+        except PlaywrightTimeout:
+            pass
+
+    def back_on_dashboard(page):
+        """Fake GCash has sent the Buyer back to the dashboard, loaded."""
+        try:
+            page.wait_for_url("**/dashboard/**", timeout=15000)
+        except PlaywrightTimeout:
+            return
+        loaded(page)
 
     def check(name, ok, detail="", page=None):
         report.append(("PASS" if ok else "FAIL", name, detail))
@@ -50,7 +98,7 @@ def run(options, out=None):
     def show(page, panel):
         page.goto(f"{page.dash}#{panel}")
         page.reload()
-        page.wait_for_timeout(1800)
+        loaded(page)
 
     def card(page, order_id):
         # Orders in look D (UI refresh ticket 06): open the Order by its link,
@@ -58,7 +106,7 @@ def run(options, out=None):
         if page.locator(".fth-orders").count():
             page.goto(f"{page.dash}#orders/{order_id}")
             page.reload()
-            page.wait_for_timeout(1500)
+            loaded(page)
             title = page.locator(
                 ".fth-orders-sub", has_text=re.compile(rf"^Order #{order_id}( |$)")
             )
@@ -83,7 +131,7 @@ def run(options, out=None):
         dialog.locator("select[name=kind]").select_option(kind)
         dialog.locator("textarea, input[name=note]").first.fill(note)
         dialog.get_by_role("button", name="Send report").click()
-        page.wait_for_timeout(1500)
+        until(page, lambda: order_now(target).get("problem_reported_at"), bool)
 
     def propose(buyer, key):
         token = api.login("businesses", buyer)
@@ -106,7 +154,7 @@ def run(options, out=None):
         # dialog with this Delivery ticked.
         card(mover, oid).get_by_role("button", name="Add to a Trip").click()
         mover.locator("dialog[open]").get_by_role("button", name="Create trip").click()
-        mover.wait_for_timeout(2000)
+        wait_for(mover.locator("#v3-trip-dialog"), "hidden")  # closes once saved
         check(
             "Mover: Create trip puts the Delivery on a Trip",
             "Trip #" in card(mover, oid).inner_text(),
@@ -114,11 +162,12 @@ def run(options, out=None):
         )
         card(mover, oid).get_by_role("button", name=re.compile("Picked up")).click()
         confirm_dialog(mover)
-        mover.wait_for_timeout(2000)
+        until(mover, lambda: order_now(oid)["status"], lambda s: s == "picked_up")
         status = api.order(oid)["status"]
         check("Mover: Picked up", status == "picked_up", status, mover)
         card(mover, oid).get_by_role("button", name=re.compile("Arrived")).click()
-        mover.wait_for_timeout(3000)
+        until(mover, lambda: order_now(oid)["status"], lambda s: s == "arrived")
+        loaded(mover)
         status = api.order(oid)["status"]
         check("Mover: Arrived (take photo)", status == "arrived", status, mover)
         vehicle_text = mover.locator("select").nth(1).inner_text()
@@ -139,7 +188,8 @@ def run(options, out=None):
             buyer.wait_for_url("**/fake-gcash/**")
             has_qr = buyer.locator(".qr svg").count() == 1
             buyer.get_by_role("button", name=re.compile(f"^{action}")).click()
-            buyer.wait_for_timeout(2000)
+            back_on_dashboard(buyer)
+            until(buyer, lambda: payment_status(target), lambda s: s == expected)
             status = (api.order(target).get("payment") or {}).get("status")
             check(
                 f"Buyer: Fake GCash {action} (QR shown: {has_qr})",
@@ -206,12 +256,16 @@ def run(options, out=None):
                 check(name, False, "button not shown", buyer2)
                 continue
             button.click()
-            buyer2.wait_for_timeout(500)
+            wait_for(buyer2.locator("dialog[open]"))
             buyer2.locator(f"dialog[open] input[value={choice}]").check()
             buyer2.locator("dialog[open]").get_by_role(
                 "button", name="Confirm choice"
             ).click()
-            buyer2.wait_for_timeout(1500)
+            until(
+                buyer2,
+                lambda: order_now(target, "demo_buyer2"),
+                lambda o: o["status"] == "cancelled" or o["fulfilment"] == choice,
+            )
             o = api.order(target, "demo_buyer2")
             if choice == "cancel":
                 ok = o["status"] == "cancelled"
@@ -234,7 +288,7 @@ def run(options, out=None):
         form.locator("input[name=farmer_shortfall]").fill("100.00")
         form.get_by_role("button", name="Settle").click()
         confirm_dialog(st)
-        st.wait_for_timeout(1000)
+        until(st, lambda: order_now(target).get("problem_settled_at"), bool)
         o = api.order(target)
         check(
             "Staff: Settle the reported problem",
@@ -264,7 +318,7 @@ def run(options, out=None):
         report_problem(buyer, target, "damaged", "Bruised")
         buyer.goto(checkout)
         buyer.get_by_role("button", name=re.compile("^Pay")).click()
-        buyer.wait_for_timeout(1500)
+        back_on_dashboard(buyer)
         st.goto(origin + "/dashboard/marketplace-orders/")
         sort = st.get_by_role("button", name="Mark sorted out")
         had = sort.count() > 0
@@ -311,12 +365,12 @@ def run(options, out=None):
         crop_more = farmer.locator(".farms-crop .farms-more-button").first
         crop_more.click()
         farmer.get_by_role("button", name="Operating expenses").first.click()
-        farmer.wait_for_timeout(1000)
         d = farmer.locator("dialog[open]")
+        wait_for(d)
         d.locator("[name=tag]").fill("Fertiliser")
         d.locator("[name=amount]").fill("250")
         d.get_by_role("button", name="Add expense").click()
-        farmer.wait_for_timeout(1500)
+        until(farmer, d.inner_text, lambda t: "Expense saved" in t or "Fertiliser" in t)
         text = d.inner_text()
         check(
             "Farmer: Add expense",
@@ -327,11 +381,15 @@ def run(options, out=None):
         farmer.keyboard.press("Escape")
         crop_more.click()
         farmer.get_by_role("button", name="Growth photos").first.click()
-        farmer.wait_for_timeout(1000)
         d = farmer.locator("dialog[open]")
+        wait_for(d)
         d.locator("input[type=file]").set_input_files(str(photo))
         d.get_by_role("button", name="Upload photo").click()
-        farmer.wait_for_timeout(2500)
+        until(
+            farmer,
+            d.inner_text,
+            lambda t: "Photo added" in t and "No growth photos yet" not in t,
+        )
         text = d.inner_text()
         check(
             "Farmer: Upload growth photo",

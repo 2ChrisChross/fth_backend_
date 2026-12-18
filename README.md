@@ -35,7 +35,12 @@ To see the portals with demo accounts, or to run the browser check (page
 screenshots and 21 scripted flows), use the development-only demo tools: see
 [tools/demo/README.md](tools/demo/README.md).
 
-On Render:
+On Render (the deploy is also written down as a Render Blueprint in
+[render.yaml](render.yaml): build, pre-deploy `migrate`, start and both cron
+jobs. It holds no values and is not connected yet; before connecting it, fill
+in the `OWNER` items and follow "Adopting the Blueprint" in
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) §3, so Render updates the
+existing services instead of creating second ones):
 
 - schedule `python manage.py run_daily_maintenance` as a daily cron job;
 - schedule `python manage.py process_order_deadlines` **every 15 minutes**.
