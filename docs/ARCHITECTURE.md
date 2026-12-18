@@ -5,7 +5,7 @@
 > and add an entry to [CHANGELOG.md](CHANGELOG.md) in the same piece of work.
 >
 > **Documented state:** branch `super-fth`, marketplace redesign tickets 01–13, 15 and 17–24 (2026-12-15).
-> **Last updated:** 2026-12-17.
+> **Last updated:** 2026-12-18.
 
 Related references (more detail, not repeated here):
 [WALKTHROUGH.md](WALKTHROUGH.md) (guided tour and change recipes),
@@ -163,6 +163,7 @@ presigned URL. Django then verifies the object and copies it to a permanent key
 | `PAYMENTS_GATEWAY` | settings, [payments/gateway.py](../payments/gateway.py) | Default `xendit`. `fake` uses **Fake GCash** ([payments/fake_gcash.py](../payments/fake_gcash.py)): no Xendit key needed, no money moves, Buyers pay on a page with a QR code. Refused (503) unless `DEBUG` is on. |
 | `PAYMENTS_LIVE_MODE` | settings | Default off (`1`/`true`/`yes` turn it on). While off, any key that is not a test key is refused, so no real money moves. Turn it on only after the legal opinion (ticket 16). |
 | `PAYMENT_RETURN_URL` | settings, [payments/views.py](../payments/views.py) | Where the gateway sends the Buyer after paying; default the Buyer web dashboard. `?payment=success&order=<id>` (or `payment=failed`) is appended. |
+| `LOG_LEVEL` | settings `LOGGING` | Level for the project's own loggers and Django's: default `INFO` (`CRITICAL` under `manage.py test`, so expected failures stay quiet; `assertLogs` still sees them). Other libraries log from `WARNING` up. |
 | `STAFF_ALERT_EMAILS` | settings, [movers/releases.py](../movers/releases.py) | Comma-separated Staff addresses emailed about Open Deliveries no Mover has chosen for 48 hours and about harvests short of their Preorders ([businesses/order_flow.py](../businesses/order_flow.py)). Empty (default): dashboard only. |
 
 For local development, settings read a git-ignored `.env` file in the repo
@@ -182,7 +183,23 @@ Other defaults:
 - **When `DEBUG` is off:** secure session and CSRF cookies, an HTTPS redirect,
   HSTS, and `X-Forwarded-Proto` is trusted. Always: `X_FRAME_OPTIONS=DENY` and
   HTTP-only session cookies.
-- **Not configured yet:** `LOGGING`. Email uses SMTP when `EMAIL_HOST` is set (Django 6.1 `MAILERS`), otherwise the console backend.
+- **Logging** (ops-safety ticket 01): `LOGGING` sends every log line to
+  stderr as `time LEVEL logger: message`, where Render collects it (no paid
+  log service). The app loggers (`businesses`, `dashboard`, `farmers`,
+  `fth_backend`, `movers`, `payments`, `shared`, `tools`) and `django` log at
+  `LOG_LEVEL`; other libraries at `WARNING`. This covers notification-channel
+  and Staff-email failures (`shared.notifications`), gateway and Payout
+  failures (`payments.*`), storage errors, failed deadline sweeps and failed
+  health checks, and Django's own request errors (500 tracebacks, which
+  before reached the console only with `DEBUG` on). Log lines name records by
+  id, not by phone number, email, address or secret. No error emails: `ADMINS`
+  is not set.
+- **Health check:** `GET /` ([shared/views.py](../shared/views.py) `index`,
+  unauthenticated) runs `SELECT 1` and one cache read, so it checks the
+  database and the `fth_cache` table. `200 {"message": "FTH API is
+  running."}` when both work, otherwise `503 {"message": "FTH API is
+  unavailable."}` with the cause only in the log (`shared.views`).
+- Email uses SMTP when `EMAIL_HOST` is set (Django 6.1 `MAILERS`), otherwise the console backend.
 - `TIME_ZONE` is `Asia/Manila` (`USE_TZ` on), since 2026-12-18. Datetimes
   are still stored in UTC; "today" (`timezone.localdate()`) and every day
   boundary turn over at Manila midnight: "Pickup Date not in the past",
@@ -2620,6 +2637,18 @@ settings.
      With payments unconfigured, Payouts simply stay pending. It sends no
      refunds: v3 has none (ticket 47).
 
+  **It fails safe and visibly** (ops-safety ticket 01): each of its seven
+  sweeps (payment reminders, overdue payments, unchosen Delivery alerts,
+  unchosen Delivery offers, unanswered Delivery offers, uncollected Buyer
+  Pickups, Payouts) runs even if an earlier one raised. A failure is logged
+  with its traceback (`ERROR businesses.management.commands.process_order_deadlines:
+  Deadline sweep <name> failed`), the summary lines of the sweeps that ran
+  are still printed, and the command ends with `CommandError: N of 7 deadline
+  sweeps failed: <names>`, so it exits 1 and Render marks the cron run
+  failed. A clean run ends with `All 7 deadline sweeps ran.` One failing
+  Order inside a sweep still stops the rest of that sweep until the next run.
+  `run_daily_maintenance` logs a failed step the same way.
+
   It no longer lapses unpaid Orders or completes Arrived ones (ticket 41):
   only the Buyer's Payment completes an Order. It is safe to run twice at
   once: each Order is locked and re-checked, and each Payout is locked before it
@@ -2934,7 +2963,6 @@ changelog) when it is fixed.
    - `check --deploy` reports mail.E001 until `EMAIL_HOST` is set on Render.
      It also warns that HSTS subdomains and preload are off, which is
      deliberate until there's a custom domain.
-   - No `LOGGING` configuration.
 2. **Fresh-database setup** depends on raw SQL and is not purely migration-driven.
 3. **Data rules on existing rows:** run `audit_data_integrity --validate`
    against production once its counts are zero. Enum duplicates are reported
@@ -2946,6 +2974,9 @@ changelog) when it is fixed.
    `python manage.py process_order_deadlines` (every 15 minutes). Without the
    second, unchosen Deliveries are never flagged, offered to the Buyer or
    cancelled when unanswered, uncollected Buyer Pickups never lapse, and interrupted Payouts are never resent.
+   A failed run is now visible (exit code 1, traceback in the logs, ops-safety
+   ticket 01), but nothing alerts anyone yet: watch Render's cron history or
+   set up Render's failure notifications.
 6. **Status columns that no flow keeps up to date:** `ORDERS.order_status`
    (v1/v2 use the reservation status, v3 uses `ORDER_TERMS.status`).
 7. **Not built:** SMS/push notification providers (the

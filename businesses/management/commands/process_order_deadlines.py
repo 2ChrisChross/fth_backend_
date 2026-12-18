@@ -19,14 +19,60 @@ completes by itself: an Order completes only when its Payment clears
 
 Safe to run concurrently or repeatedly: each Order and Payout is locked and
 re-checked before it changes, and a resent Payout reuses its idempotency key.
+
+Fails safe and visible (ops-safety ticket 01): every sweep runs even if an
+earlier one raises. Each failure is logged with its traceback (to stderr, see
+LOGGING in settings), and the command ends in an error, so the exit code is
+non-zero and the scheduler marks the run failed.
 """
 
-from django.core.management.base import BaseCommand
+import logging
+
+from django.core.management.base import BaseCommand, CommandError
 
 from businesses.lapses import lapse_uncollected_pickups
 from businesses.payment_window import flag_overdue_payments, remind_due_payments
 from movers.releases import alert_unchosen, cancel_unanswered, offer_unchosen_choice
 from payments.payouts import process_payouts
+
+logger = logging.getLogger(__name__)
+
+
+def sweeps():
+    """Each sweep's name (as logged and reported) and the function that runs
+    it, in order. Looked up per run, so a test can make one of them fail."""
+    return (
+        ("payment reminders", remind_due_payments),
+        ("overdue payments", flag_overdue_payments),
+        ("unchosen Delivery alerts", alert_unchosen),
+        ("unchosen Delivery offers", offer_unchosen_choice),
+        ("unanswered Delivery offers", cancel_unanswered),
+        ("uncollected Buyer Pickups", lapse_uncollected_pickups),
+        ("Payouts", process_payouts),
+    )
+
+
+# One summary line per group of sweeps, written when the whole group ran.
+REPORTS = (
+    (
+        ("payment reminders", "overdue payments"),
+        "Payments: {0} Buyer(s) reminded, {1} overdue order(s) flagged to Staff.",
+    ),
+    (
+        (
+            "unchosen Delivery alerts",
+            "unchosen Delivery offers",
+            "unanswered Delivery offers",
+        ),
+        "Open Deliveries: {0} flagged to Staff, {1} Buyers asked to cancel or "
+        "switch to Buyer Pickup, {2} unanswered cancelled.",
+    ),
+    (("uncollected Buyer Pickups",), "Uncollected Buyer Pickups: {0} lapsed."),
+    (
+        ("Payouts",),
+        "Payouts: {0[released]} released, {0[sent]} sent, {0[resent]} resent.",
+    ),
+)
 
 
 class Command(BaseCommand):
@@ -38,25 +84,21 @@ class Command(BaseCommand):
     )
 
     def handle(self, *args, **options):
-        reminded = remind_due_payments()
-        overdue = flag_overdue_payments()
-        self.stdout.write(
-            f"Payments: {reminded} Buyer(s) reminded, {overdue} overdue order(s) "
-            "flagged to Staff."
-        )
-        alerted = alert_unchosen()
-        offered = offer_unchosen_choice()
-        unanswered = cancel_unanswered()
-        self.stdout.write(
-            f"Open Deliveries: {alerted} flagged to Staff, {offered} Buyers asked "
-            f"to cancel or switch to Buyer Pickup, {unanswered} unanswered "
-            "cancelled."
-        )
-        lapsed = lapse_uncollected_pickups()
-        self.stdout.write(f"Uncollected Buyer Pickups: {lapsed} lapsed.")
-        payouts = process_payouts()
-        self.stdout.write(
-            "Payouts: {released} released, {sent} sent, {resent} resent.".format(
-                **payouts
+        results, failed = {}, []
+        planned = sweeps()
+        for name, sweep in planned:
+            try:
+                results[name] = sweep()
+            except Exception:  # keep going; report and fail at the end
+                logger.exception("Deadline sweep %s failed", name)
+                self.stderr.write(f"{name} failed; the traceback is in the log.")
+                failed.append(name)
+        for names, line in REPORTS:
+            if all(name in results for name in names):
+                self.stdout.write(line.format(*(results[name] for name in names)))
+        if failed:
+            raise CommandError(
+                f"{len(failed)} of {len(planned)} deadline sweeps failed: "
+                + ", ".join(failed)
             )
-        )
+        self.stdout.write(f"All {len(planned)} deadline sweeps ran.")
