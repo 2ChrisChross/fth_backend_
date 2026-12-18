@@ -15,8 +15,9 @@ const ROUTES = {order: "orders/{order_id}", delivery: "orders/{order_id}", messa
 
 const note = (id, fields = {}) => ({notification_id: id, kind: "order.accepted", title: `Order #${id} accepted`, body: "", data: {order_id: id, version: 3}, created_at: ago(1), read_at: null, ...fields});
 
-function inbox(items, {routes = ROUTES} = {}) {
+function inbox(items, {routes = ROUTES, look} = {}) {
     const page = loadPage({
+        look,
         scripts: ["shared/static/shared/format.js", "shared/static/shared/notifications.js"],
         hash: "notifications",
         elements: {"[data-notifications-root]": {dataset: {api: "/api/farmers", routes: JSON.stringify(routes)}}},
@@ -161,4 +162,21 @@ test("an Order notification shows the Order's stage now, its money, Pickup Date,
     const lines = page.within(accepted, /./).filter((node) => node.className === "fth-note-text").map((node) => node.textContent);
     assert.deepEqual(lines, ["Total ₱1,209.00 · Pickup today · ₱49.00/kg", "Dela Cruz Farm · Arayat, Pampanga · Bautista Hauling delivers"]);
     assert.equal(page.within(verified, /Pickup|Total/).length, 0);
+    // Ticket 18: on a phone an Order notification's text is cut to two lines,
+    // since its details say the rest; any other keeps its whole text.
+    assert.ok(accepted.classList.contains("has-order"));
+    assert.ok(!verified.classList.contains("has-order"));
+});
+
+// Ticket 18: a Strike Review's outcome has its own icon, not the default bell.
+test("each kind of notification has a fitting icon; a Strike Review's outcome shows a flag", async () => {
+    const named = {icon: (name) => `icon:${name}`};
+    const {page, entries, buttonOf} = inbox([
+        note(1, {kind: "strike.reviewed", title: "Your Strike was removed", data: {}}),
+        note(2, {kind: "order.accepted"}),
+        note(3, {kind: "something.new", data: {}}),
+    ], {look: named});
+    await page.settle();
+    const icons = entries().map((entry) => buttonOf(entry).children[0].textContent);
+    assert.deepEqual(icons, ["icon:flag", "icon:package", "icon:bell"]);
 });

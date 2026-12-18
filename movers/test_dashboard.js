@@ -128,7 +128,7 @@ test("Mine groups Deliveries into To do, On the road and Done, each saying its n
     const headings = page.find("mine-list", /^(To do|On the road|Done)$/).filter((node) => node.className === "fth-orders-group").map((node) => node.textContent);
     assert.deepEqual(headings, ["To do", "On the road", "Done"]);
     assert.equal(page.find("mine-list", /^Put it on a Trip before you collect it today\.$/).length, 1);
-    assert.ok(button(page, "mine-list", /^Add to trip$/).className.includes("is-primary"));
+    assert.ok(button(page, "mine-list", /^Add to a Trip$/).className.includes("is-primary"));
     // On a phone the open Delivery fills the screen, with a way back.
     assert.ok(button(page, "mine-list", /^All deliveries$/));
 });
@@ -153,14 +153,14 @@ test("addresses open in Maps, by the pin where there is one", async () => {
     assert.deepEqual(maps.map((link) => link.textContent), ["Purok 3, San Juan, Arayat, Pampanga", "12 Rizal St, Malolos, Bulacan"]);
 });
 
-test("Add to trip opens the Trip form with that Delivery ticked, and Create trip puts it on a Trip", async () => {
+test("Add to a Trip opens the Trip form with that Delivery ticked, and Create trip puts it on a Trip", async () => {
     const page = await moverOn("orders/12", {
         "/api/movers/v3/deliveries/": [delivery(12), delivery(13)],
         "/api/movers/drivers/": [{driver_id: 5, full_name: "Ana Cruz", phone_number: "+639171234567", licence_number: "N01"}],
         "/api/movers/vehicles/": [{vehicle_id: 2, truck_model: "Isuzu Elf", plate_number: "NBC 1234", max_weight_capacity_kg: "1000"}],
         "POST /api/movers/v3/trips/": () => ({status: 201, data: {trip_id: 9}}),
     });
-    button(page, "mine-list", /^Add to trip$/).click();
+    button(page, "mine-list", /^Add to a Trip$/).click();
     await page.settle();
     assert.equal(page.byId("v3-trip-dialog").open, true);
     const boxes = page.find("v3-trip-choices", /(?:)/).filter((node) => node.tagName === "INPUT");
@@ -255,7 +255,7 @@ test("the Trip form marks the Driver and Vehicle already on an active Trip, and 
         "/api/movers/vehicles/": [ELF, VAN],
         "/api/movers/trips/": [trip(4, {driver_id: 5, vehicle_id: 2})],
     });
-    button(page, "mine-list", /^Add to trip$/).click();
+    button(page, "mine-list", /^Add to a Trip$/).click();
     await page.settle();
     const form = page.byId("v3-trip-form");
     const options = (name) => form.elements[name].children.map((option) => [option.textContent, option.disabled]);
@@ -272,7 +272,7 @@ test("when every Driver is on an active Trip, the Trip form says so", async () =
         "/api/movers/vehicles/": [ELF, VAN],
         "/api/movers/trips/": [trip(4, {driver_id: 5, vehicle_id: 2})],
     });
-    button(page, "mine-list", /^Add to trip$/).click();
+    button(page, "mine-list", /^Add to a Trip$/).click();
     await page.settle();
     assert.match(page.byId("v3-trip-form").querySelector("[data-result]").textContent, /^Every Driver is on an active Trip/);
 });
@@ -364,10 +364,43 @@ test("a failed Payout on the Profile says what happened and what happens next", 
     assert.equal(page.find("mover-payout-list", /^Paid out$/).length, 1);
 });
 
-test("Older deliveries show the Trip form only while one still needs a Trip", async () => {
+test("Older Deliveries show the Trip form only while one still needs a Trip", async () => {
     const none = await moverOn("deliveries");
     assert.equal(none.byId("trip-plan").hidden, true);
     const some = await moverOn("deliveries", {"/api/movers/deliveries/": [{order_id: 2, reservation_status: "reserved", trip_id: null, quantity_kg: "10"}]});
     assert.equal(some.byId("trip-plan").hidden, false);
     assert.equal(some.find("deliveries", /^Needs a Trip$/).length, 1);
+});
+
+// The same Strikes card as the Buyer's Profile (ticket 18): a count badge,
+// always shown, then each Strike with what happened, the day and its Order.
+test("Profile Strikes read like the Buyer's: a badge, and each Strike with its reason, day, Order and Staff note", async () => {
+    const payouts = {paid_out_total: 0, upcoming_total: 0, payouts: []};
+    const none = await moverOn("profile", {"/api/movers/payouts/": payouts, "/api/movers/strikes/": {count: 0, strikes: []}});
+    assert.equal(none.byId("strike-count").textContent, "No Strikes");
+    assert.equal(none.byId("strike-count").hidden, false);
+    assert.match(none.byId("strike-count").className, /tone-done/);
+    assert.equal(none.find("strike-list", /Keep it up/).length, 0);
+    const one = await moverOn("profile", {"/api/movers/payouts/": payouts, "/api/movers/strikes/": {count: 1, strikes: [
+        {strike_id: 4, order_id: 12, reason: "late_release", reason_label: "Gave back late", note: "Called the Farm at 6 AM", created_at: "2026-12-16T02:00:00Z"},
+    ]}});
+    assert.equal(one.byId("strike-count").textContent, "1 Strike");
+    assert.match(one.byId("strike-count").className, /tone-danger/);
+    assert.equal(one.find("strike-list", /^Gave back late$/).filter((node) => node.tagName === "STRONG").length, 1);
+    assert.deepEqual(one.find("strike-list", /^Order #12$/).filter((node) => node.tagName === "A").map((node) => node.href), ["#orders/12"]);
+    assert.equal(one.find("strike-list", /^Staff note: Called the Farm at 6 AM$/).length, 1);
+});
+
+// Ticket 18: the Mover's questions and notes name the Buyer and the Farmer.
+test("Picked up and Arrived name the Buyer and the Farmer instead of their roles", async () => {
+    const named = delivery(14, {status: "picked_up", trip_id: 4, buyer_name: "Reyes Grocery", farmer_name: "Ana Dela Cruz"});
+    const ready = delivery(13, {trip_id: 4, buyer_name: "Reyes Grocery", farmer_name: "Ana Dela Cruz"});
+    const page = await moverOn("orders/13", {
+        "/api/movers/v3/deliveries/": [ready, named],
+        "POST /api/movers/v3/deliveries/13/picked-up/": () => ({data: {}}),
+    });
+    button(page, "mine-list", /^Picked up$/).click();
+    await page.settle();
+    assert.equal(page.asked[0].message, "Do this once the produce is on your Vehicle at the Farm. Reyes Grocery and Ana Dela Cruz are told.");
+    assert.deepEqual(said(page, "mine-list", /on the road/), ["Order #13 is on the road. Mark it arrived with a photo at Reyes Grocery."]);
 });

@@ -10,6 +10,8 @@
   shared format helper (fthFormat), the one place relative words live;
 - ``{{ number|phone }}``: "0917 123 4567" from a stored "+639171234567"
   (any other number as given); keep the stored form in ``tel:`` links;
+- ``{{ terms.get_status_display|status }}``: an Order Status as the portals
+  write it, "Picked up" (ticket 18);
 - ``{% person people user %}``: the Account's name, linked to its Account
   page when there is one (dashboard/people.py). ``label=`` shows another
   name, such as a Mover's, for the same link.
@@ -38,6 +40,14 @@ def _decimal(value):
     except InvalidOperation:
         return None
     return number if number.is_finite() else None
+
+
+@register.filter
+def status(label):
+    """An Order Status as the portals write it: "Picked up", not the
+    model's "Picked Up" (ticket 18)."""
+    label = str(label)
+    return label[:1] + label[1:].lower()
 
 
 @register.filter

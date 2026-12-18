@@ -97,6 +97,10 @@ svg.fth-icon { flex: none; width: 20px; height: 20px; fill: none; stroke: curren
 .tone-danger { --fth-tone: var(--fth-red); --fth-tone-soft: var(--fth-red-soft); }
 .tone-ended { --fth-tone: var(--fth-grey); --fth-tone-soft: var(--fth-grey-soft); }
 .fth-badge { display: inline-flex; align-items: center; gap: var(--fth-space-1); padding: 2px 10px; border-radius: 999px; background: var(--fth-tone-soft, var(--fth-grey-soft)); color: var(--fth-tone, var(--fth-grey)); font-size: var(--fth-text-small); font-weight: 700; line-height: 1.5; white-space: nowrap; }
+/* The Farmer's accent is a green close to "done" green, so the Farmer's
+   your-move badges are drawn darker, outlined on white: a filled light green
+   badge always means done (ticket 18, owner's decision of 2026-12-18). */
+.fth[data-portal="farmer"] .fth-badge.tone-you { padding: 1px 9px; border: 1px solid var(--fth-accent); background: var(--fth-surface); color: var(--fth-accent-hover); }
 .fth-count { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: var(--fth-accent); color: #fff; font-size: var(--fth-text-tiny); font-weight: 700; line-height: 1; }
 .fth-count:empty { display: none; }
 
@@ -104,6 +108,14 @@ svg.fth-icon { flex: none; width: 20px; height: 20px; fill: none; stroke: curren
 .fth-card { margin: 0 0 var(--fth-space-4); padding: var(--fth-space-4); border: 1px solid var(--fth-line); border-radius: var(--fth-radius-large); background: var(--fth-surface); }
 .fth-card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--fth-space-3); margin: 0 0 var(--fth-space-3); }
 .fth-card-head h2 { margin: 0; font-size: 18px; }
+
+/* A Profile value nobody gave reads "Not set", quieter than real values
+   (ticket 18: the same words in every portal). */
+.fth dd.is-empty { color: var(--fth-muted); font-weight: 400; }
+/* Sign out at the end of Profile on a phone, the same full-width button in
+   every portal. On a computer the sidebar has it, so the page doesn't. */
+.fth .fth-btn.fth-signout-page { margin-top: var(--fth-space-2); }
+@media (min-width: 900px) { .fth .fth-btn.fth-signout-page { display: none; } }
 
 /* ---- Empty state ---- */
 .fth-empty { display: grid; justify-items: center; gap: var(--fth-space-2); padding: var(--fth-space-6) var(--fth-space-4); border: 1px dashed var(--fth-grey-line); border-radius: var(--fth-radius-large); color: var(--fth-muted); text-align: center; }
@@ -160,6 +172,10 @@ svg.fth-icon { flex: none; width: 20px; height: 20px; fill: none; stroke: curren
 .fth-topbar .fth-brand { min-height: var(--fth-tap); }
 .fth-topbar .fth-brand-mark { width: 34px; height: 34px; border-radius: 10px; }
 .fth-topbar-actions { display: flex; align-items: center; gap: var(--fth-space-2); }
+/* The phone top bar's bell, when Notifications sit under More (ticket 18).
+   The count sits on the bell's top-right corner, as on the bottom tabs. */
+.fth-bell { position: relative; width: var(--fth-tap); padding: 0; color: var(--fth-ink); }
+.fth-bell .fth-count { position: absolute; top: 4px; left: calc(50% + 4px); }
 
 .fth-main { width: 100%; max-width: 1040px; margin: 0 auto; padding: var(--fth-space-5) var(--fth-space-4) calc(var(--fth-tabbar) + var(--fth-space-6) + env(safe-area-inset-bottom)); }
 

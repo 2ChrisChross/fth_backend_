@@ -5,6 +5,7 @@ They check what Staff see: which forms and links a page offers, what a
 confirmation says, and that the help stays short."""
 
 import os
+import re
 from decimal import Decimal
 from html.parser import HTMLParser
 from unittest import skipUnless
@@ -12,7 +13,7 @@ from unittest import skipUnless
 from django.contrib.auth import get_user_model
 from django.test import Client, TestCase
 
-from businesses.models import BulkBuyer, RateCardBand
+from businesses.models import BulkBuyer, OrderTerms, RateCardBand
 from businesses.test_cancellation import PAGE, MoneyTestBase
 from payments.models import Payment, Payout
 from shared.models import AccountCodeRequest, PayoutNumberChange, PhoneNumber, User
@@ -118,6 +119,37 @@ class OrdersPageTests(StaffPageTestBase):
         self.assertContains(page, f'<a href="{self.buyer_page}">Ana Reyes</a>')
         self.assertContains(
             page, f'<a href="{self.mover_page}">{self.haul.mover_name}</a>'
+        )
+
+    def test_history_uses_the_portals_words_and_leaves_an_empty_note_blank(self):
+        # Ticket 18: "Picked up" as in the portals, and no "-" for no note.
+        order_id = self.reported_problem()
+        page = self.page.get(detail(order_id)).content.decode()
+        history = page[page.index("<h2>History</h2>") :]
+        history = history[: history.index("</table>")]
+        rows = re.findall(r"<tr><td>.*?</tr>", history, re.S)
+        statuses = [re.findall(r"<td>(.*?)</td>", row, re.S)[1] for row in rows]
+        self.assertIn("Picked up", statuses)
+        self.assertNotIn("Picked Up", page)
+        for row in rows:
+            self.assertFalse(row.endswith("<td>-</td></tr>"), row)
+
+    def test_status_colours_follow_staff_as_the_viewer(self):
+        # Ticket 18, colour by viewer: for Staff an Arrived Order still waits
+        # for payment (amber) and an Unpaid one blocks the Buyer (red).
+        order_id = self.reported_problem()
+        self.assertContains(
+            self.page.get(detail(order_id)),
+            '<span class="fth-badge tone-wait">Arrived</span>',
+        )
+        OrderTerms.objects.filter(order_id=order_id).update(status="unpaid")
+        self.assertContains(
+            self.page.get(detail(order_id)),
+            '<span class="fth-badge tone-danger">Unpaid</span>',
+        )
+        self.assertContains(
+            self.page.get(f"{PAGE}all/"),
+            '<span class="fth-badge tone-danger">Unpaid</span>',
         )
 
     def test_orders_has_no_form_where_staff_type_an_order_number(self):

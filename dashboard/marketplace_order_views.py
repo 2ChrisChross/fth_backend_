@@ -38,6 +38,7 @@ from .permissions import (
     dashboard_permission_required,
     has_dashboard_permission,
 )
+from .templatetags.staff_look import status
 
 PAGE_SIZE = 50
 # The badge tone of each Order Status on Staff pages: in progress waits on
@@ -54,6 +55,10 @@ STATUS_TONES = {
 
 def status_tone(terms):
     return STATUS_TONES.get(terms.status, "ended")
+
+
+# The status filter's choices as the portals write them ("Picked up").
+STATUS_CHOICES = [(value, status(label)) for value, label in OrderTerms.Status.choices]
 
 
 GROUPS = {
@@ -129,7 +134,7 @@ def marketplace_order_list(request):
             ),
             "page_obj": page,
             "query_string": keep.urlencode(),
-            "statuses": OrderTerms.Status.choices,
+            "statuses": STATUS_CHOICES,
             "fulfilments": OrderTerms.Fulfilment.choices,
             "selected": {
                 "status": request.GET.get("status", "all"),

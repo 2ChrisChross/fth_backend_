@@ -83,7 +83,7 @@
         try {
             await post(`${API}/v3/orders/${current.order_id}/decline/`, {reason: declineForm.elements.reason.value.trim()});
             declineDialog.close();
-            showInfo(`${named(current)} declined. The Buyer is told.`);
+            showInfo(`${named(current)} declined. ${orders.party(current, "buyer", {start: true})} is told.`);
             await load();
         } catch (error) { declineForm.querySelector("[data-result]").textContent = error.message; }
     });
@@ -91,26 +91,28 @@
     // ---- The Farmer's action map for the Orders list ----
     function actionsFor(order) {
         const base = `${API}/v3/orders/${order.order_id}`;
+        // The Buyer by their Business, as on the Order (ticket 18).
+        const buyer = orders.party(order, "buyer"), Buyer = orders.party(order, "buyer", {start: true});
         const about = {order_id: order.order_id, crop_name: order.crop_name};
         return {
             accept: {label: "Accept", run: () => openAccept(order)},
             decline: {label: "Decline", run: () => openDecline(order)},
             picked_up: {label: "Picked up: I'm setting off", run: async () => {
-                const yes = await ask({title: `Mark ${named(order)} picked up?`, message: "Do this when the produce leaves your Farm. The Buyer is told it is on the way.", confirmLabel: "Picked up"});
+                const yes = await ask({title: `Mark ${named(order)} picked up?`, message: `Do this when the produce leaves your Farm. ${Buyer} is told it is on the way.`, confirmLabel: "Picked up"});
                 if (!yes) return;
                 await post(`${base}/picked-up/`);
                 showInfo(`${named(order)} is on the way. Mark it arrived with a photo at the business.`);
                 await load();
             }},
             collected: {label: `${order.buyer_name || "Buyer"} collected it`, run: async () => {
-                const yes = await ask({title: `Did the Buyer collect ${named(order)}?`, message: "The Buyer is then asked to pay, and the Order completes when they do. Your Payout follows their Payment.", confirmLabel: "Yes, collected"});
+                const yes = await ask({title: `Did ${buyer} collect ${named(order)}?`, message: `${Buyer} is then asked to pay, and the Order completes when they do. Your Payout follows their Payment.`, confirmLabel: "Yes, collected"});
                 if (!yes) return;
                 await post(`${base}/picked-up/`);
-                showInfo(`${named(order)} collected. The Buyer is asked to pay.`);
+                showInfo(`${named(order)} collected. ${Buyer} is asked to pay.`);
                 await load();
             }},
             arrived: {label: "Arrived (take photo)", run: async (progress) => {
-                const yes = await ask({title: `Mark ${named(order)} arrived?`, message: "Take a photo of the produce at the business. The Buyer is then asked to pay; your Payout follows their Payment.", confirmLabel: "Take photo"});
+                const yes = await ask({title: `Mark ${named(order)} arrived?`, message: `Take a photo of the produce at the business. ${Buyer} is then asked to pay; your Payout follows their Payment.`, confirmLabel: "Take photo"});
                 if (!yes) return;
                 const file = await orders.pickImage();
                 if (!file) return;
@@ -120,7 +122,7 @@
                 const token = await orders.uploadArrivalPhoto(api, `${base}/photo-slot/`, file);
                 progress("Marking it arrived…");
                 await post(`${base}/arrived/`, {photo: token});
-                showInfo(`${named(order)} marked arrived. The Buyer is asked to pay; your Payout follows their Payment.`);
+                showInfo(`${named(order)} marked arrived. ${Buyer} is asked to pay; your Payout follows their Payment.`);
                 await load();
             }},
             photo: {label: "Arrival photo", run: async () => {

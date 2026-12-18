@@ -44,16 +44,17 @@
 }
 
 /* ---- Marketplace: cards ---- */
-.buyer-market-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--fth-space-4); align-items: start; }
+.buyer-market-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--fth-space-4); align-items: stretch; }
 .buyer-market-grid > .fth-empty { grid-column: 1 / -1; }
-.buyer-card { overflow: hidden; border: 1px solid var(--fth-line); border-radius: var(--fth-radius-large); background: var(--fth-surface); }
+/* Cards in a row are the same height, their buttons at the bottom (ticket 18). */
+.buyer-card { display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--fth-line); border-radius: var(--fth-radius-large); background: var(--fth-surface); }
 .buyer-card-photo { aspect-ratio: 16 / 9; background: var(--fth-accent-soft); }
 /* On a phone a card without a photo keeps only a slim placeholder. */
 @media (max-width: 599px) { .buyer-card-photo.is-empty { aspect-ratio: 4 / 1; } }
 .buyer-card-photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .buyer-card-photo.is-empty { display: grid; place-items: center; color: var(--fth-accent); }
 .buyer-card-photo.is-empty svg.fth-icon { width: 40px; height: 40px; stroke-width: 1.5; }
-.buyer-card-body { display: grid; gap: var(--fth-space-1); padding: var(--fth-space-4); }
+.buyer-card-body { display: flex; flex: 1; flex-direction: column; gap: var(--fth-space-1); padding: var(--fth-space-4); }
 .buyer-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--fth-space-2); }
 .buyer-card-head h2 { margin: 0; font-size: 20px; line-height: 1.3; overflow-wrap: anywhere; }
 .buyer-card p { margin: 0; }
@@ -63,7 +64,7 @@
 .buyer-card-price span { color: var(--fth-muted); }
 .buyer-card-farm { font-weight: 600; }
 .buyer-card-stock { color: var(--fth-muted); font-size: var(--fth-text-small); }
-.buyer-card-actions { margin-top: var(--fth-space-3); }
+.buyer-card-actions { margin-top: auto; padding-top: var(--fth-space-3); }
 .buyer-card-actions .is-primary { flex: 1 1 auto; }
 .buyer-card-growing { margin-top: var(--fth-space-2); }
 .buyer-card-growing summary { display: flex; align-items: center; min-height: var(--fth-tap); color: var(--fth-accent); font-weight: 600; cursor: pointer; }
@@ -81,7 +82,6 @@
 .buyer-details > div { display: grid; gap: 2px; }
 .buyer-details dt { color: var(--fth-muted); font-size: var(--fth-text-small); }
 .buyer-details dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
-.buyer-details dd.is-empty { color: var(--fth-muted); font-weight: 400; }
 @media (min-width: 600px) {
     .buyer-details > div { grid-template-columns: 140px minmax(0, 1fr); align-items: baseline; gap: var(--fth-space-3); }
     .buyer-details dt { font-size: var(--fth-text); }
@@ -100,13 +100,6 @@
 .buyer-review-form { margin-top: var(--fth-space-2); }
 .buyer-review-form textarea { width: 100%; }
 .buyer-dashboard .fth-card .fth-how { margin: 0; }
-/* Sign out on a phone: a quiet button at the end of Profile. On a computer
-   it is in the sidebar. */
-.buyer-signout-phone { width: 100%; }
-@media (min-width: 900px) { .buyer-signout-phone { display: none; } }
-.buyer-bell { position: relative; width: var(--fth-tap); padding: 0; color: var(--fth-ink); }
-/* The count sits on the bell's top-right corner, as on the bottom tabs. */
-.buyer-bell .fth-count { position: absolute; top: 4px; left: calc(50% + 4px); }
 
 /* ---- Forms and dialogs ---- */
 .buyer-form { display: grid; gap: var(--fth-space-4); }

@@ -15,6 +15,9 @@
 .fth-staff .fth-main .staff-how li + li { margin-top: var(--fth-space-2); }
 .fth-staff .fth-main .staff-how p { margin: 0 0 var(--fth-space-2); }
 .fth-staff .fth-main .staff-more { margin: 0 0 var(--fth-space-4); }
+/* Recent Strikes fold away like "How this works", chevron and all (ticket 18). */
+.fth-staff .fth-main .fth-how.staff-more > summary { color: var(--fth-accent); }
+.fth-staff .fth-main .staff-more-body table { margin: 0; }
 .fth-staff .fth-main .staff-list { margin: 0 0 var(--fth-space-4); padding-left: 1.2em; }
 .fth-staff .fth-main .staff-notice { display: flex; align-items: flex-start; gap: var(--fth-space-2); max-width: none; padding: var(--fth-space-3) var(--fth-space-4); border: 1px solid var(--fth-amber-line); border-radius: var(--fth-radius); background: var(--fth-amber-soft); }
 .fth-staff .fth-main .staff-notice > svg.fth-icon { flex: none; margin-top: 2px; color: var(--fth-amber); }

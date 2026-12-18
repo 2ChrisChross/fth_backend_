@@ -13,7 +13,8 @@
 // (item.order, UI refresh ticket 19); under its text go the Order's stage as
 // a label and two short lines from ordersV3.noteDetails (orders_v3.js, loaded
 // by every portal): money and Pickup Date; Farm, place and travel. It spans
-// the row's width under the text, so a phone keeps it to two lines.
+// the row's width under the text, so a phone keeps it to two lines. There a
+// notification with details shows only two lines of its own text (ticket 18).
 (() => {
     "use strict";
     const root = document.querySelector("[data-notifications-root]");
@@ -71,7 +72,7 @@
                 return `${on || ""}${shown}`;
             });
     }
-    const ICONS = {order: "package", delivery: "truck", trip: "route", message: "message-circle", payout: "wallet", payout_number: "wallet", account: "badge-check", documents: "file-text", preorder: "sprout"};
+    const ICONS = {order: "package", delivery: "truck", trip: "route", message: "message-circle", payout: "wallet", payout_number: "wallet", account: "badge-check", documents: "file-text", preorder: "sprout", strike: "flag"};
     const icon = (name) => (look && look.icon ? look.icon(name) : node("span"));
 
     // What the Order is about now, or null for a notification without one.
@@ -116,7 +117,9 @@
         open.append(badge, words, meta);
         if (view) open.append(icon("chevron-right"));
         const about = orderDetails(item);
-        if (about) open.append(about);
+        // A phone cuts the text of an Order notification to two lines: its
+        // details and the Order a tap opens say the rest (ticket 18).
+        if (about) { open.append(about); entry.classList.add("has-order"); }
         open.addEventListener("click", async () => {
             try {
                 if (!item.read_at) {

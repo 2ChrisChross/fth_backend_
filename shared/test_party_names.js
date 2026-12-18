@@ -103,3 +103,31 @@ test("an Order notification's details: the Farm and its place, money, Pickup Dat
     // Once it is over, how it travels is no longer news.
     assert.deepEqual(details({...delivery, status: "completed"}, "mover").lines[1], "Dela Cruz Farm · Arayat, Pampanga");
 });
+
+// Ticket 18: the role words left on the Orders pages after ticket 19.
+test("a Buyer Pickup's history note names who collected it, from stored notes too", () => {
+    const collected = {
+        status: "picked_up", fulfilment: "buyer_pickup", delivery_fee: "0.00", mover: null,
+        history: [...HISTORY.slice(0, 2), {status: "picked_up", at: "2026-12-16T01:00:00Z", by: "farmer", note: "Collected by the Buyer"}],
+    };
+    const note = (role, fields = {}) => view({...collected, ...fields}, role).timeline[2].note;
+    assert.equal(note("farmer"), "Collected by Reyes Grocery");
+    assert.equal(note("buyer"), "You collected it");
+    assert.equal(note("farmer", {buyer_name: null}), "Collected by the Buyer");
+    // Any other note stays as written.
+    const other = {...collected, history: [{status: "cancelled", at: "2026-12-16T01:00:00Z", by: "staff", note: "Asked by the Buyer"}]};
+    assert.equal(view(other, "farmer").timeline[0].note, "Asked by the Buyer");
+});
+
+test("the Farmer's Payout waits for the Buyer by name", () => {
+    assert.deepEqual(view({}, "farmer").details.find(([label]) => label === "Your Payout"), ["Your Payout", "₱980.00 when Reyes Grocery pays"]);
+    assert.deepEqual(view({buyer_name: null}, "farmer").details.find(([label]) => label === "Your Payout"), ["Your Payout", "₱980.00 when the Buyer pays"]);
+});
+
+test("a page names an Order's parties for its own sentences, with the role word as a fallback", () => {
+    assert.equal(orders.party(order({}), "buyer"), "Reyes Grocery");
+    assert.equal(orders.party(order({}), "farmer"), "Ana Dela Cruz");
+    assert.equal(orders.party(order({}), "mover"), "Bautista Hauling");
+    assert.equal(orders.party(order({buyer_name: null}), "buyer"), "the Buyer");
+    assert.equal(orders.party(order({buyer_name: null}), "buyer", {start: true}), "The Buyer");
+});

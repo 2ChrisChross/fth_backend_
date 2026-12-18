@@ -6,7 +6,7 @@
 {% block extra_head %}<link rel="stylesheet" href="{% static 'dashboard/orders_money.css' %}">{% endblock %}
 {% block page %}
 <div class="staff-order-head tone-{{ tone }}">
-    <p class="staff-order-status"><span class="fth-badge tone-{{ tone }}">{{ terms.get_status_display }}</span>{% if can_settle %} <span class="fth-badge tone-danger">Problem reported</span>{% endif %}{% if terms.payment_overdue_at and terms.status != "unpaid" and terms.status != "completed" %} <span class="fth-badge tone-danger">Payment overdue</span>{% endif %}</p>
+    <p class="staff-order-status"><span class="fth-badge tone-{{ tone }}">{{ terms.get_status_display|status }}</span>{% if can_settle %} <span class="fth-badge tone-danger">Problem reported</span>{% endif %}{% if terms.payment_overdue_at and terms.status != "unpaid" and terms.status != "completed" %} <span class="fth-badge tone-danger">Payment overdue</span>{% endif %}</p>
     <p class="staff-order-what"><strong>{{ terms.quantity_kg|kg }} of {{ crop }}</strong>{% if terms.is_preorder %} · Preorder{% endif %} · {{ total|peso }}</p>
     <p class="staff-order-who">{% person people terms.order.buyer %}{% if business %} ({{ business.business_name }}){% endif %} buys from {% person people terms.farmer %}</p>
     {% if terms.status == "unpaid" %}<p class="staff-order-note">{% if terms.unpaid_block_lifted_at %}The Buyer's block was lifted {{ terms.unpaid_block_lifted_at|when }}.{% else %}This Order keeps the Buyer from proposing new Orders.{% endif %}</p>{% endif %}
@@ -100,7 +100,7 @@
     <thead><tr><th>When</th><th>Status</th><th>By</th><th>Note</th></tr></thead>
     <tbody>
     {% for change in history %}
-        <tr><td>{{ change.changed_at|when }}</td><td>{{ change.get_status_display }}</td><td>{{ change.get_changed_by_role_display }}{% if change.changed_by %} ({% person people change.changed_by %}){% endif %}</td><td>{{ change.note|default:"-" }}</td></tr>
+        <tr><td>{{ change.changed_at|when }}</td><td>{{ change.get_status_display|status }}</td><td>{{ change.get_changed_by_role_display }}{% if change.changed_by %} ({% person people change.changed_by %}){% endif %}</td><td>{{ change.note }}</td></tr>
     {% empty %}
         <tr><td colspan="4">No history.</td></tr>
     {% endfor %}

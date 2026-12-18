@@ -38,6 +38,10 @@
 /* ---- An Account's page: facts as label and value ---- */
 .fth-staff .staff-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0 var(--fth-space-5); margin: 0 0 var(--fth-space-4); padding: var(--fth-space-1) var(--fth-space-4); border: 1px solid var(--fth-line); border-radius: var(--fth-radius-large); background: var(--fth-surface); }
 .fth-staff .staff-facts > div { padding: var(--fth-space-3) 0; border-bottom: 1px solid var(--fth-line); }
+/* The last row's line would double the card's edge: each fact overlaps the
+   next by its line, and the card clips the last row's (ticket 18). */
+.fth-staff .staff-facts { overflow: hidden; padding-bottom: 0; }
+.fth-staff .staff-facts > div { margin-bottom: -1px; }
 .fth-staff .staff-facts dt { color: var(--fth-muted); font-size: var(--fth-text-small); font-weight: 600; }
 .fth-staff .staff-facts dd { margin: 2px 0 0; overflow-wrap: anywhere; font-weight: 600; }
 .fth-staff .staff-section { margin: 0 0 var(--fth-space-5); }

@@ -41,3 +41,10 @@ test("a Preorder's acceptance hint names the harvesting window when it is known"
         "This is a Preorder: no stock is held now. The Pickup Date must fall within your harvesting window. Harvest: Jan 10, 2030 to Jan 20, 2030.",
     );
 });
+
+// Ticket 18: the Buyer by name where the Order carries it (ticket 19).
+test("accepting names the Buyer by their Business", () => {
+    const proposed = order({buyer_name: "Reyes Grocery"});
+    assert.equal(wording.acceptHint(proposed), "Stock is held for Reyes Grocery, who pays once they have the produce.");
+    assert.equal(wording.accepted(proposed), "Order #9 accepted. Reyes Grocery pays once they have the produce.");
+});

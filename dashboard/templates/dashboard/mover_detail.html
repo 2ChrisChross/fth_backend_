@@ -9,8 +9,8 @@
 
 <h2>Mover</h2>
 <dl class="staff-facts">
-    <div><dt>Contact phone</dt><dd>{% if mover.contact_phone %}<a href="tel:{{ mover.contact_phone }}">{{ mover.contact_phone|phone }}</a>{% else %}Not given{% endif %}</dd></div>
-    <div><dt>Contact email</dt><dd>{{ mover.contact_email|default:"Not given" }}</dd></div>
+    <div><dt>Contact phone</dt><dd>{% if mover.contact_phone %}<a href="tel:{{ mover.contact_phone }}">{{ mover.contact_phone|phone }}</a>{% else %}Not set{% endif %}</dd></div>
+    <div><dt>Contact email</dt><dd>{{ mover.contact_email|default:"Not set" }}</dd></div>
     <div><dt>Address</dt><dd>{% include "dashboard/_account_address.html" with address=mover.address only %}</dd></div>
     <div><dt>Created</dt><dd>{% if mover.date_time_created %}{{ mover.date_time_created|day }}{% else %}Not recorded{% endif %}</dd></div>
     <div><dt>Payout number</dt><dd>{{ payout_number|phone|default:"None yet" }}</dd></div>
@@ -26,9 +26,9 @@
     {% for vehicle in vehicles %}
     <tr>
         <td data-label=""><span class="staff-name staff-plate">{{ vehicle.plate_number|default:"No plate" }}</span>{% if vehicle.body_label %}<span class="staff-sub">{{ vehicle.body_label }}</span>{% endif %}</td>
-        <td>{{ vehicle.truck_model|default:"Not given" }}</td>
-        <td>{% if vehicle.max_weight_capacity_kg %}{{ vehicle.max_weight_capacity_kg|floatformat:"-2g" }} kg{% else %}Not given{% endif %}{% if vehicle.max_volume_capacity_m3 %}<span class="staff-sub">{{ vehicle.max_volume_capacity_m3|floatformat:"-2g" }} m³</span>{% endif %}</td>
-        <td>{{ vehicle.is_refrigerated|yesno:"Yes,No,Not given" }}</td>
+        <td>{{ vehicle.truck_model|default:"Not set" }}</td>
+        <td>{% if vehicle.max_weight_capacity_kg %}{{ vehicle.max_weight_capacity_kg|floatformat:"-2g" }} kg{% else %}Not set{% endif %}{% if vehicle.max_volume_capacity_m3 %}<span class="staff-sub">{{ vehicle.max_volume_capacity_m3|floatformat:"-2g" }} m³</span>{% endif %}</td>
+        <td>{{ vehicle.is_refrigerated|yesno:"Yes,No,Not set" }}</td>
         <td>
             <form class="staff-condition" method="post" action="{% url 'movers:dashboard' %}">
                 {% csrf_token %}
@@ -55,9 +55,9 @@
     {% for driver in drivers %}
     <tr>
         <td data-label=""><span class="staff-name">{{ driver.full_name }}</span></td>
-        <td>{% if driver.phone_number %}<a href="tel:{{ driver.phone_number }}">{{ driver.phone_number|phone }}</a>{% else %}Not given{% endif %}</td>
+        <td>{% if driver.phone_number %}<a href="tel:{{ driver.phone_number }}">{{ driver.phone_number|phone }}</a>{% else %}Not set{% endif %}</td>
         <td>{{ driver.licence_number }}</td>
-        <td>{% if driver.licence_expiry %}{{ driver.licence_expiry|day }}{% else %}Not given{% endif %}</td>
+        <td>{% if driver.licence_expiry %}{{ driver.licence_expiry|day }}{% else %}Not set{% endif %}</td>
     </tr>
     {% empty %}
     <tr><td colspan="4">No Drivers yet.</td></tr>

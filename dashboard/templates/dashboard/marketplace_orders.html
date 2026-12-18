@@ -128,16 +128,16 @@
     {% endfor %}
     </tbody>
 </table>
-<details class="staff-more">
+<details class="fth-how staff-more">
     <summary>Recent Mover Strikes</summary>
-    <table>
+    <div class="staff-more-body"><table>
         <thead><tr><th>When</th><th>Mover</th><th>Order</th><th>Reason</th><th>Note</th><th>Recorded by</th></tr></thead>
         <tbody>
         {% for strike in strikes %}
             <tr><td>{{ strike.created_at|when }}</td><td>{% person people strike.mover.user label=strike.mover.mover_name %}</td><td>{% if strike.order_id %}<a href="{% url 'dashboard_marketplace_order_detail' strike.order_id %}">#{{ strike.order_id }}</a>{% else %}-{% endif %}</td><td>{{ strike.get_reason_display }}</td><td>{{ strike.note|default:"-" }}</td><td>{{ strike.recorded_by.username|default:"Automatic" }}</td></tr>
         {% endfor %}
         </tbody>
-    </table>
+    </table></div>
 </details>
 {% else %}
 <p class="staff-none">{% icon "circle-check" %}No Mover has a Strike.</p>
@@ -160,16 +160,16 @@
 <p class="staff-none">{% icon "circle-check" %}No Buyer has a Strike that counts.</p>
 {% endif %}
 {% if buyer_strikes %}
-<details class="staff-more">
+<details class="fth-how staff-more">
     <summary>Recent Buyer Strikes</summary>
-    <table>
+    <div class="staff-more-body"><table>
         <thead><tr><th>When</th><th>Buyer</th><th>Order</th><th>Reason</th><th>Note</th><th>Recorded by</th></tr></thead>
         <tbody>
         {% for strike in buyer_strikes %}
             <tr><td>{{ strike.created_at|when }}</td><td>{% person people strike.buyer %}</td><td><a href="{% url 'dashboard_marketplace_order_detail' strike.order_id %}">#{{ strike.order_id }}</a></td><td>{% if strike.removed_at %}<span class="fth-badge tone-ended">Removed after review</span> {% endif %}{{ strike.get_reason_display }}</td><td>{{ strike.note|default:"-" }}</td><td>{{ strike.recorded_by.username|default:"Automatic" }}</td></tr>
         {% endfor %}
         </tbody>
-    </table>
+    </table></div>
 </details>
 {% endif %}
 </section>

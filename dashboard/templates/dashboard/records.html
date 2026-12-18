@@ -64,11 +64,11 @@ dashboard/services.py build_dashboard_rows.
         <tr>
         {% if section == 'farmers' %}
             <td data-column="name" data-label=""><a class="staff-name" href="{% url 'farmers:detail' row.id %}">{{ row.name }}</a></td>
-            <td data-column="phone">{% if row.phone and row.phone != '-' %}<a href="tel:{{ row.phone }}">{{ row.phone|phone }}</a>{% else %}<span class="staff-muted">Not given</span>{% endif %}</td>
+            <td data-column="phone">{% if row.phone and row.phone != '-' %}<a href="tel:{{ row.phone }}">{{ row.phone|phone }}</a>{% else %}<span class="staff-muted">Not set</span>{% endif %}</td>
             <td data-column="location">{% if row.location and row.location != '-' %}{{ row.location }}{% else %}<span class="staff-muted">No Farm yet</span>{% endif %}</td>
             <td data-column="account"><span class="fth-badge {{ row.status_tone }}">{{ row.status_label }}</span></td>
             <td data-column="created">{% if row.created_at %}{{ row.created_at|day }}{% else %}<span class="staff-muted">Not recorded</span>{% endif %}</td>
-            <td data-column="farm_size" hidden>{% if row.farm_size is not None and row.farm_size != '-' %}{{ row.farm_size|floatformat:"-2g" }} ha{% else %}<span class="staff-muted">Not given</span>{% endif %}</td>
+            <td data-column="farm_size" hidden>{% if row.farm_size is not None and row.farm_size != '-' %}{{ row.farm_size|floatformat:"-2g" }} ha{% else %}<span class="staff-muted">Not set</span>{% endif %}</td>
         {% elif section == 'movers' %}
             <td data-column="mover" data-label=""><a class="staff-name" href="{% url 'movers:detail' row.id %}">{{ row.name }}</a><span class="staff-sub">{{ row.manager_name }}</span></td>
             <td data-column="vehicles">{% if row.vehicles %}<ul class="staff-vehicles">{% for vehicle in row.vehicles %}<li><span class="staff-plate">{{ vehicle.plate }}</span> <span class="fth-badge {{ vehicle.tone }}">{{ vehicle.condition }}</span></li>{% endfor %}</ul>{% else %}<span class="staff-muted">No Vehicles</span>{% endif %}</td>
@@ -81,7 +81,7 @@ dashboard/services.py build_dashboard_rows.
             <td data-column="account"><span class="fth-badge {{ row.status_tone }}">{{ row.status_label }}</span></td>
             <td data-column="created">{% if row.created_at %}{{ row.created_at|day }}{% else %}<span class="staff-muted">Not recorded</span>{% endif %}</td>
             <td data-column="registration" hidden>{{ row.registration_number }}</td>
-            <td data-column="address" hidden>{{ row.address|default:"Not given" }}</td>
+            <td data-column="address" hidden>{{ row.address|default:"Not set" }}</td>
         {% else %}
             <td>{{ row.created_at|when }}</td>
             <td>{% if row.who_url %}<a href="{{ row.who_url }}">{{ row.name }}</a>{% else %}{{ row.name }}{% endif %}{% if row.who_kind %}<span class="staff-sub">{{ row.who_kind }}</span>{% endif %}</td>

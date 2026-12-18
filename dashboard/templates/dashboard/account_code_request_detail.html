@@ -11,9 +11,9 @@
 <dl class="staff-facts">
     <div><dt>Name</dt><dd>{{ account.first_name }} {{ account.middle_name|default:"" }} {{ account.last_name }}</dd></div>
     <div><dt>Username</dt><dd>{{ account.username|default:"Not set" }}</dd></div>
-    <div><dt>Phone</dt><dd>{% if phone.mobile_number %}<a href="tel:{{ phone.mobile_number }}">{{ phone.mobile_number|phone }}</a>{% else %}Not given{% endif %}</dd></div>
-    <div><dt>Email</dt><dd>{{ email.email_address|default:"Not given" }}</dd></div>
-    <div><dt>Date of birth</dt><dd>{{ account.date_of_birth|date:"M j, Y"|default:"Not given" }}</dd></div>
+    <div><dt>Phone</dt><dd>{% if phone.mobile_number %}<a href="tel:{{ phone.mobile_number }}">{{ phone.mobile_number|phone }}</a>{% else %}Not set{% endif %}</dd></div>
+    <div><dt>Email</dt><dd>{{ email.email_address|default:"Not set" }}</dd></div>
+    <div><dt>Date of birth</dt><dd>{{ account.date_of_birth|date:"M j, Y"|default:"Not set" }}</dd></div>
     <div><dt>Home address</dt><dd>{% include "dashboard/_account_address.html" with address=account.personal_address only %}</dd></div>
     <div><dt>Verified</dt><dd>{% if account.is_verified == 1 %}Verified{% elif account.is_verified == 2 %}Rejected{% else %}Not yet{% endif %}{% if account.deleted_at %} · Account deleted{% endif %}</dd></div>
     <div><dt>Requested</dt><dd>{{ code_request.requested_at|when }}</dd></div>
@@ -27,10 +27,10 @@
     <div><dt>Name</dt><dd>{% firstof organization.business_name organization.mover_name "Not named" %}</dd></div>
     <div><dt>Address</dt><dd>{% include "dashboard/_account_address.html" with address=organization.address only %}</dd></div>
     {% if kind == 'movers' %}
-    <div><dt>Contact phone</dt><dd>{{ organization.contact_phone|phone|default:"Not given" }}</dd></div>
-    <div><dt>Contact email</dt><dd>{{ organization.contact_email|default:"Not given" }}</dd></div>
+    <div><dt>Contact phone</dt><dd>{{ organization.contact_phone|phone|default:"Not set" }}</dd></div>
+    <div><dt>Contact email</dt><dd>{{ organization.contact_email|default:"Not set" }}</dd></div>
     {% else %}
-    <div><dt>Registration number</dt><dd>{{ organization.registration_number|default:"Not given" }}</dd></div>
+    <div><dt>Registration number</dt><dd>{{ organization.registration_number|default:"Not set" }}</dd></div>
     {% endif %}
 </dl>
 {% if organization.pk %}<p><a href="{% if kind == 'businesses' %}{% url 'businesses:detail' organization.pk %}{% else %}{% url 'movers:detail' organization.pk %}{% endif %}">Open the {% if kind == 'businesses' %}Buyer{% else %}Mover{% endif %} page</a></p>{% endif %}
@@ -40,11 +40,11 @@
 <h2>First Vehicle</h2>
 {% if vehicle %}
 <dl class="staff-facts">
-    <div><dt>Plate number</dt><dd>{{ vehicle.plate_number|default:"Not given" }}</dd></div>
-    <div><dt>Model</dt><dd>{{ vehicle.truck_model|default:"Not given" }}</dd></div>
-    <div><dt>Weight cap</dt><dd>{% if vehicle.max_weight_capacity_kg %}{{ vehicle.max_weight_capacity_kg|floatformat:"-2g" }} kg{% else %}Not given{% endif %}</dd></div>
-    <div><dt>Volume cap</dt><dd>{% if vehicle.max_volume_capacity_m3 %}{{ vehicle.max_volume_capacity_m3|floatformat:"-2g" }} m³{% else %}Not given{% endif %}</dd></div>
-    <div><dt>Refrigerated</dt><dd>{{ vehicle.is_refrigerated|yesno:"Yes,No,Not given" }}</dd></div>
+    <div><dt>Plate number</dt><dd>{{ vehicle.plate_number|default:"Not set" }}</dd></div>
+    <div><dt>Model</dt><dd>{{ vehicle.truck_model|default:"Not set" }}</dd></div>
+    <div><dt>Weight cap</dt><dd>{% if vehicle.max_weight_capacity_kg %}{{ vehicle.max_weight_capacity_kg|floatformat:"-2g" }} kg{% else %}Not set{% endif %}</dd></div>
+    <div><dt>Volume cap</dt><dd>{% if vehicle.max_volume_capacity_m3 %}{{ vehicle.max_volume_capacity_m3|floatformat:"-2g" }} m³{% else %}Not set{% endif %}</dd></div>
+    <div><dt>Refrigerated</dt><dd>{{ vehicle.is_refrigerated|yesno:"Yes,No,Not set" }}</dd></div>
 </dl>
 {% else %}<p class="staff-muted">No Vehicle on record.</p>{% endif %}
 {% endif %}

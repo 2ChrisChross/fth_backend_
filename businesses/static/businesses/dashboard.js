@@ -180,7 +180,6 @@
         const actions = node("div", undefined, "fth-actions buyer-card-actions");
         actions.append(button(listing.is_preorder ? "Preorder" : "Order", () => openOrderDialog(listing), "is-primary", {icon: "package", near: body}));
         if (listing.farmer_id) actions.append(button("Message Farmer", () => window.messaging.start(listing.farmer_id), "", {icon: "message-circle", near: body}));
-        body.append(actions);
         const photos = (listing.stage_photos || []).filter((photo) => photo.photo_url);
         if (photos.length) {
             const details = node("details", undefined, "buyer-card-growing");
@@ -193,6 +192,8 @@
             });
             body.append(details);
         }
+        // The buttons last, so they line up at the foot of every card.
+        body.append(actions);
         card.append(photoBox(listing), body);
         return card;
     }
