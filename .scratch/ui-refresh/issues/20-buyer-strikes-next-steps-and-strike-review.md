@@ -19,12 +19,12 @@
 
 **Blocked by:** None (can start immediately). Ticket 18's Profile clean-up waits for this ticket.
 
-**Status:** ready-for-agent
+**Status:** resolved (merge 803718f)
 
-- [ ] Buyer Profile shows each Strike: what happened, the Order, the Staff note, what to do now
-- [ ] Buyer can ask for a review once per Strike within 30 days, with a reason; later or repeated requests are refused with a clear message
-- [ ] Staff see open Strike Reviews on Needs attention and on the Buyer's page; can remove or keep with a reply; audit-logged; permission-gated
-- [ ] A removed Strike stops counting everywhere a Buyer's Strike count is used, and Staff still see it marked removed
-- [ ] Buyer notified of the outcome and sees the review state on the Strike
-- [ ] Tests at the API seam (Buyer and Staff endpoints) and Staff page; migration included; demo seed has a Buyer with a Strike so it can be seen
-- [ ] ARCHITECTURE and CHANGELOG updated
+- [x] Buyer Profile shows each Strike: what happened, the Order, the Staff note, what to do now
+- [x] Buyer can ask for a review once per Strike within 30 days, with a reason; later or repeated requests are refused with a clear message
+- [x] Staff see open Strike Reviews on Needs attention and on the Buyer's page; can remove or keep with a reply; audit-logged; permission-gated
+- [x] A removed Strike stops counting everywhere a Buyer's Strike count is used, and Staff still see it marked removed
+- [x] Buyer notified of the outcome and sees the review state on the Strike
+- [x] Tests at the API seam (Buyer and Staff endpoints) and Staff page; migration included; demo seed has a Buyer with a Strike so it can be seen
+- [x] ARCHITECTURE and CHANGELOG updated
