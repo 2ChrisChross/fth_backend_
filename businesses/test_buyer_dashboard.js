@@ -91,7 +91,8 @@ test("each Order row names its Farm and its headline", async () => {
     const {page} = await buyerAt("orders");
     assert.equal(page.find("orders", /^#12 · Sunrise Farm$/).length, 1);
     assert.equal(page.find("orders", /^#15 · Hilltop Farm$/).length, 1);
-    assert.equal(page.find("orders", /^Waiting for the Farmer$/).length, 1);
+    // A Farmer with no name on file is named by their Farm (ticket 19).
+    assert.equal(page.find("orders", /^Waiting for Hilltop Farm$/).length, 1);
 });
 
 async function buyerWithdraws(answer) {
@@ -224,8 +225,8 @@ test("with nothing to do, Home says so and points to the Marketplace", async () 
     assert.equal(page.byId("home-you-section").hidden, true);
 });
 
-test("Message Farmer and Message Mover on an Order start a conversation that names the Order", async () => {
-    const carried = {...LATE_ORDER, mover: {user_id: 55, name: "Bautista Hauling"}};
+test("Message buttons on an Order name the Farmer and the Mover and start a conversation that names the Order", async () => {
+    const carried = {...LATE_ORDER, farmer_name: "Ana Dela Cruz", farmer_first_name: "Ana", mover: {user_id: 55, name: "Bautista Hauling"}};
     const page = loadPage({
         scripts: SCRIPTS,
         hash: "orders/12",
@@ -238,8 +239,8 @@ test("Message Farmer and Message Mover on an Order start a conversation that nam
     await page.settle();
     const started = [];
     page.window.messaging.start = (who, about) => { started.push([who, JSON.parse(JSON.stringify(about))]); };
-    button(page, /^Message Farmer$/).click();
-    button(page, /^Message Mover$/).click();
+    button(page, /^Message Ana$/).click();
+    button(page, /^Message Bautista Hauling$/).click();
     await page.settle();
     assert.deepEqual(started, [
         [9, {order_id: 12, crop_name: "Tomato"}],

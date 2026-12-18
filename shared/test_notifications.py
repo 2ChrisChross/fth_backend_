@@ -254,7 +254,9 @@ class NotificationTests(TestCase):
             user=self.farmer, kind=Kind.MESSAGE_RECEIVED
         )
         self.assertEqual(notifications.count(), 1)
-        self.assertEqual(notifications.get().title, "New message from Bea Buyer")
+        # A Buyer is named by their Business ("Buyer" here), not the person
+        # (UI refresh ticket 19).
+        self.assertEqual(notifications.get().title, "New message from Buyer")
         notifications.update(read_at="2026-12-08T00:00:00Z")
         buyer.post(url, {"body": "Again"}, format="json")
         self.assertEqual(notifications.count(), 2)

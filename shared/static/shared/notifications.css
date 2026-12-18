@@ -27,8 +27,20 @@
 .fth-note.is-unread .fth-note-title { font-weight: 700; }
 .fth-note.is-unread .fth-note-body { color: var(--fth-ink); }
 .fth-note.is-unread .fth-note-icon { background: var(--fth-surface); color: var(--fth-accent); }
+/* What an Order is about now (UI refresh ticket 19): a row of its own under
+   the text, lined up with it, across the width (under the time too). The
+   stage label, then two lines of one row each: parts that don't fit wrap
+   into the hidden second row, so a phone drops the last parts whole. */
+.fth-note-open { flex-wrap: wrap; }
+.fth-note-order { display: grid; flex: 0 0 100%; gap: 2px; min-width: 0; margin-top: calc(-1 * var(--fth-space-2)); padding-left: calc(40px + var(--fth-space-3)); color: var(--fth-muted); font-size: var(--fth-text-tiny); line-height: 1.5; }
+.fth-note-line { display: flex; align-items: center; gap: var(--fth-space-2); min-width: 0; }
+.fth-note-text { display: flex; flex: 1 1 auto; flex-wrap: wrap; min-width: 0; height: 1.5em; overflow: hidden; }
+.fth-note-part { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: pre; }
+.fth-note-stage { flex: none; padding: 0 8px; font-size: var(--fth-text-tiny); }
+.fth-note.is-unread .fth-note-stage { background: var(--fth-surface); }
 @media (max-width: 479px) {
     .fth-note-open { padding: var(--fth-space-3); gap: var(--fth-space-2); }
     .fth-note-icon { width: 32px; height: 32px; }
+    .fth-note-order { padding-left: calc(32px + var(--fth-space-2)); }
     .fth-note-icon svg.fth-icon { width: 18px; height: 18px; }
 }

@@ -31,7 +31,8 @@
 .fth-orders-rows { margin: 0; padding: 0; list-style: none; }
 .fth-orders-rows > li { border-bottom: 1px solid var(--fth-line); }
 .fth-orders-rows > li:last-child { border-bottom: 0; }
-.fth-orders-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "main side" "mini mini"; gap: 4px var(--fth-space-3); width: 100%; min-height: var(--fth-tap); padding: var(--fth-space-3) 14px; border: 0; border-left: 4px solid transparent; background: transparent; color: var(--fth-ink); font: inherit; text-align: left; cursor: pointer; }
+/* The crop keeps 9rem; a long headline (a Business or Mover name, ticket 19) wraps instead. */
+.fth-orders-row { display: grid; grid-template-columns: minmax(9rem, 1fr) auto; grid-template-areas: "main side" "mini mini"; gap: 4px var(--fth-space-3); width: 100%; min-height: var(--fth-tap); padding: var(--fth-space-3) 14px; border: 0; border-left: 4px solid transparent; background: transparent; color: var(--fth-ink); font: inherit; text-align: left; cursor: pointer; }
 .fth-orders-row:hover { background: var(--fth-grey-soft); }
 .fth-orders-row[aria-current="true"] { border-left-color: var(--fth-accent); background: var(--fth-accent-soft); }
 .fth-orders-row-main { grid-area: main; min-width: 0; }

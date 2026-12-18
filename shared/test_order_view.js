@@ -149,7 +149,9 @@ test("the Buyer's Details read in shared formats, and the Timeline names who did
         ["Pickup Date", "Tomorrow"],
         ["Pay by", "Tomorrow, 4:00 PM"],
     ]);
-    assert.deepEqual(shown.timeline[0], {label: "Proposed", when: "Mon, Dec 14, 10:00 AM", by: "Buyer", note: ""});
+    // The reader is "You"; the others by name (UI refresh ticket 19).
+    assert.deepEqual(shown.timeline[0], {label: "Proposed", when: "Mon, Dec 14, 10:00 AM", by: "You", note: ""});
+    assert.equal(shown.timeline[1].by, "Sunrise Farm");
 });
 
 test("the Farmer sees what to do from their side", () => {

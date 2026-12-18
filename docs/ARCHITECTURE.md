@@ -654,7 +654,16 @@ status change is written to **`ORDER_STATUS_CHANGES`** with who made it
 The Order data both sides see (`terms_data` in `order_flow.py`) includes
 `farm_name` (the name of the Farm the Crop grows on, or null; UI refresh
 ticket 04; the lists load the Farm with the Order through `TERMS_RELATED`, so
-it adds no query per Order),
+it adds no query per Order), `farm_area` (barangay, town and province of
+where it is collected, no street), `farmer_name` ("Ana Dela Cruz", or null
+without a first or last name) and `farmer_first_name` (UI refresh ticket 19;
+read-only, no extra query: `TERMS_RELATED` loads the Farmer and the pickup
+address). The Farmer's adds `buyer_name`, the Buyer's Business name (an
+annotation, no query per Order). A Mover's chosen Delivery
+(`chosen_delivery_data`, `v3/deliveries/`) adds `farm_name`, `farmer_name`,
+`farmer_first_name` and `buyer_name`; an Open Delivery names nobody, since
+its Mover is not yet a party of the Order. Names go only to the parties of
+that Order (the owner's decision of 2026-12-18),
 `mover` (name and Manager user id while a Mover holds the Delivery, so the
 portals can offer "Message Mover"; one extra query per Mover-carried Order),
 `pay_by` (when the 24 hours to pay run out, while the Buyer is asked to pay)
@@ -1348,6 +1357,26 @@ sequenceDiagram
   rows, or for Mover Managers without one, the Mover's `contact_email`.
 - **SMS / push:** write a class with `send(notification, email)` (copy
   `LogChannel`) and add it to `NOTIFICATION_CHANNELS`. Nothing else changes.
+- **Names, not roles (UI refresh ticket 19).** Texts name the other parties
+  of the Order through
+  [businesses/party_names.py](../businesses/party_names.py): a Farmer is
+  "Ana Dela Cruz of Dela Cruz Farm" (`OrderNames.farmer`), or "Ana Dela Cruz"
+  where the sentence names the Farm (`farmer_person`); a Buyer is their
+  Business name (`buyer`); a Mover is its `mover_name` (`mover`, the active
+  Delivery's Mover). A missing name falls back to the next most specific one
+  (the Farm for a Farmer with no first or last name), then to the role word
+  ("the Farmer"); never a username. Texts are written per reader, who is
+  "you"; `OrderNames(terms, viewer)` gives "you" for the viewer's own party.
+  `cap()` starts a sentence, `possessive()` gives "Reyes Grocery's". A
+  message's sender is named by `account_name(user)`: Business, else Mover,
+  else first and last name, else their first Farm, else "Someone". Email
+  carries the same title and body, so emails follow. Examples: the Buyer
+  reads "Ana Dela Cruz of Dela Cruz Farm accepted your order of 20.00 kg of
+  Tomato" and "Bautista Hauling picked up your 20.00 kg of Tomato"; the
+  Farmer "Reyes Grocery proposed an order of 20.00 kg of Tomato"; the Mover
+  "Reyes Grocery's order of 20.00 kg of Tomato from Ana Dela Cruz of Dela
+  Cruz Farm is complete." The v1/v2 texts (`order.placed`,
+  `delivery.assigned`, `trip.*`) are unchanged.
 
 | Kind | Sent to | When | Email |
 |---|---|---|---|
@@ -1380,14 +1409,24 @@ sequenceDiagram
 | `message.received` | Recipient | New message; at most one unread per conversation | no |
 
 Inbox routes, mounted under each role's prefix with that role's
-authentication (`notification_patterns(auth)`):
+authentication and Order loader (`notification_patterns(auth, orders)`):
 
 | Route | Purpose |
 |---|---|
-| `notifications/` | GET, newest first. `?unread=1`; supports `?limit=`/`?offset=`. Items: `notification_id, kind, title, body, data, created_at, read_at`. |
+| `notifications/` | GET, newest first. `?unread=1`; supports `?limit=`/`?offset=`. Items: `notification_id, kind, title, body, data, created_at, read_at, order`. |
 | `notifications/unread-count/` | GET `{"unread": n}` |
 | `notifications/<id>/read/` | POST: mark one read (404 for another user's) |
 | `notifications/read-all/` | POST `{"marked_read": n}` |
+
+`order` (UI refresh ticket 19, read-only) is the Order a notification's
+`data.order_id` names, **as it is now** and as the reader's own Orders API
+shows it, or `null`: the Buyer's `buyer_order_data`, the Farmer's
+`farmer_order_data`, the Mover's `chosen_delivery_data`. Each role's loader
+(`buyer_orders_by_id`, `farmer_orders_by_id`, `mover_orders_by_id`) reads
+only that reader's own Orders, one query set per page, so a reader no longer
+a party (a Mover who gave the Delivery back, or whose Order was withdrawn)
+and a v1/v2 order get `null`. `notifications/<id>/read/` returns the same
+shape.
 
 The three web dashboards include the shared widget
 ([shared/templates/shared/notifications.html](../shared/templates/shared/notifications.html),
@@ -1399,6 +1438,23 @@ of `data`, as in `orders/{order_id}`; a notification without that field opens
 the part before the `/` (ticket 07). The v3 `order.*`,
 `delivery.chosen/released/unchosen` kinds carry
 `{"order_id": n, "version": 3}` in `data` (`order_core.notify_order`).
+
+Under an Order notification's text the page shows what the Order is about
+now (ticket 19), from `item.order` through `ordersV3.noteDetails(order,
+role)` in [orders_v3.js](../shared/static/shared/orders_v3.js): the Order's
+stage as a small label (the Orders headline, so an old notification never
+misleads: "Ready to pay"), then two lines, each a list of parts, most
+needed first: the amount as the reader sees it ("Total ₱1,209.00", the
+Farmer's "Payout", the Mover's "Delivery Fee"), the Pickup Date and the
+price ("₱49.00/kg"); and the Farm, its place and how it travels ("Dela Cruz
+Farm · Arayat, Pampanga · Bautista Hauling delivers"; no travel once the
+Order is over). The block is a row of its own across the item, lined up with
+the text. Each line is one row high: parts that don't fit wrap into a
+hidden second row, so a 390 px phone drops a line's last parts whole
+(usually the price and the travel) instead of wrapping to more lines; the
+whole text is the block's `title`, and a tap opens the Order. The portal
+comes from `data-portal`. Older notifications show it too, since it comes
+from the Order, not the text.
 
 - **Buyer:** Order and Delivery notifications open `#orders/<order_id>`, the
   Order itself (ticket 06 selects it in the Orders view).
@@ -1949,12 +2005,28 @@ from the viewer's side:
 | `notes` | A reported problem and how Staff settled it |
 | `actions` | `[{key, kind, icon}]`, kind `primary`, `plain` or `danger`, icon the Lucide name drawn on its button (code review P2; a handler's own `icon` wins), main action first and destructive ones last. Keys: Buyer `pay`, `unchosen`, `withdraw`, `report`, `photo`, `message_farmer`, `message_mover`; Farmer `accept`, `decline`, `picked_up`, `collected`, `arrived`, `photo`, `message_buyer`, `message_mover`; Mover `add_to_trip`, `picked_up`, `arrived`, `give_back`, `photo`, `message_buyer`, `message_farmer`, and `choose` for an Open Delivery |
 | `details` | `[[label, value]]` for the Details list, in shared formats |
-| `timeline` | `[{label, when, by, note}]` from the Order's history |
+| `timeline` | `[{label, when, by, note}]` from the Order's history; `by` is "You" for the reader's own steps, the other party by name ("Ana Dela Cruz", "Reyes Grocery", "Bautista Hauling"), else the role word, "Staff" or "Automatic" |
 | `id`, `crop`, `farm`, `title`, `total`, `credit`, `search`, `rank` | Row text ("Tomato · 20 kg"), the Farm from the Order's own `farm_name`, the amount (the Delivery Fee for a Mover), the OpenStreetMap credit, the search text, and the sort rank (needs you and overdue first, ended last) |
 | `route` | Where a Mover's Delivery goes, by area: "Arayat, Pampanga → Malolos, Bulacan" ("Not set" for a blank side); `""` for an Order without areas |
 
 A Mover's Delivery uses `weight_kg` and `trip_id` where an Order has
 `quantity_kg`; the view reads both.
+
+**Names, not roles** (UI refresh ticket 19). `headline`, `next`, `details`
+("How it travels"), `notes` and `timeline` name the other parties from the
+Order's `farmer_name`/`farmer_first_name`/`farm_name`, `buyer_name` and
+`mover.name`: "Waiting for Ana", "Reyes Grocery collects tomorrow",
+"Bautista Hauling will carry it tomorrow", "Declined by Ana Dela Cruz.". A
+Farmer without a name is named by the Farm; without either, the role word as
+before. `ordersV3.messageLabel(order, key)` gives the message buttons'
+labels ("Message Ana", "Message Reyes Grocery", "Message Bautista Hauling";
+"Message Farmer" without a name); the three portals use it. The Farmer's
+collected button reads "Reyes Grocery collected it". So that a long name in
+a row's headline wraps instead of squeezing the crop, an Orders row keeps at
+least 9rem for the crop (`orders_list.css`).
+`ordersV3.noteDetails(order, role, now)` gives the Notifications page's
+`{stage, tone, lines}` (see "Notifications" in §12). Tested in
+`shared/test_party_names.js`.
 
 **The Farmer's own Payout** (ticket 09). For role `"farmer"`, `total` is
 what the Farmer gets, not what the Buyer pays: the produce, plus the

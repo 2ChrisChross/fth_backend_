@@ -24,6 +24,7 @@ from businesses.order_flow import (
     terms_data,
 )
 from businesses.orders_v3 import flow_error_response
+from businesses.party_names import annotated_buyer_name, with_buyer_name
 from shared.pagination import paginated_response
 from shared.throttles import ArrivalPhotoThrottle
 
@@ -41,17 +42,30 @@ class DeclineOrderSerializer(serializers.Serializer):
 
 
 def farmer_terms(user):
-    return with_buyer_record(
-        OrderTerms.objects.filter(farmer=user, order__deleted_at__isnull=True)
-        .select_related(*TERMS_RELATED)
-        .prefetch_related("order__status_changes")
+    return with_buyer_name(
+        with_buyer_record(
+            OrderTerms.objects.filter(farmer=user, order__deleted_at__isnull=True)
+            .select_related(*TERMS_RELATED)
+            .prefetch_related("order__status_changes")
+        )
     )
 
 
 def farmer_order_data(terms):
     """The v3 Order as the Farmer sees it: with the Buyer's record, so they
     know whom they're dealing with before accepting (ticket 48)."""
-    return terms_data(terms) | {"buyer_record": buyer_record_data(terms)}
+    return terms_data(terms) | {
+        "buyer_record": buyer_record_data(terms),
+        # The Buyer by their Business name (UI refresh ticket 19).
+        "buyer_name": annotated_buyer_name(terms),
+    }
+
+
+def farmer_orders_by_id(user, order_ids):
+    """The Farmer's own v3 Orders among ``order_ids``, as farmer_order_data,
+    for their notifications (UI refresh ticket 19)."""
+    terms = farmer_terms(user).filter(order_id__in=order_ids)
+    return {item.order_id: farmer_order_data(item) for item in terms}
 
 
 class FarmerOrdersV3View(FarmerView):

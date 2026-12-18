@@ -19,7 +19,9 @@ from shared.models import Order, PhoneNumber
 
 RUN_DATABASE_TESTS = os.environ.get("FTH_DATABASE_TESTS") == "1"
 COMPLETED = OrderTerms.Status.COMPLETED
-BUYER_FIELDS = {"buyer_id", "buyer_record"}
+# The Farmer, a party of the Order, also sees the Buyer's Business name (the
+# owner's decision of 2026-12-18, UI refresh ticket 19); nothing more.
+BUYER_FIELDS = {"buyer_id", "buyer_record", "buyer_name"}
 
 
 @skipUnless(RUN_DATABASE_TESTS, "Requires a preinitialized PostgreSQL test database")
@@ -75,8 +77,13 @@ class BuyerRecordTests(TripsV3TestBase):
         self.assertEqual(
             {key for key in mover_view if "buyer" in key}, {"buyer_record"}
         )
-        for data in (farmer_view, mover_view):
+        self.assertEqual(farmer_view["buyer_name"], "V3 Buyer")
+        for data, private in (
+            # The Buyer's username, street and phone number; and to a Mover
+            # not yet carrying it, the Business name too.
+            (farmer_view, ("v3_buyer", "Market", "9171234567")),
+            (mover_view, ("v3_buyer", "V3 Buyer", "Market", "9171234567")),
+        ):
             shown = json.dumps(data, default=str)
-            # The Buyer's username, Business name, street and phone number.
-            for private in ("v3_buyer", "V3 Buyer", "Market", "9171234567"):
-                self.assertNotIn(private, shown)
+            for text in private:
+                self.assertNotIn(text, shown)

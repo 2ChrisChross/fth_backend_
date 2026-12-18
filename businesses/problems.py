@@ -42,6 +42,7 @@ from .order_core import (
     produce_total,
 )
 from .order_flow import awaiting_status, pay_by, problem_open
+from .party_names import OrderNames, cap
 from .payment_window import payment_in_progress
 
 Status = OrderTerms.Status
@@ -79,8 +80,8 @@ def report_problem(buyer, order_id, kind, note):
     terms.save(update_fields=["problem_kind", "problem_reported_at", "problem_note"])
     title = f"Problem reported on Order #{terms.order_id}"
     body = (
-        f"The Buyer reported {REPORTED[kind]} produce. "
-        "Farm to Home Staff will review it and settle what the Buyer pays."
+        f"{cap(OrderNames(terms).buyer)} reported {REPORTED[kind]} produce. "
+        "Farm to Home Staff will review it and settle what they pay."
     )
     for user in farmer_and_carrier(terms):
         notify_order(user, Kind.ORDER_PROBLEM, title, body, terms)
@@ -214,14 +215,15 @@ def _tell_settled(terms, full):
             lines[terms.farmer].append(line.replace("Your", "your", 1))
         else:
             lines[carried_by] = [line]
+    buyer = OrderNames(terms).buyer
     for user, parts in lines.items():
         body = (
-            "Farm to Home settled the problem the Buyer reported. "
-            f"{' and '.join(parts)}, once the Buyer pays."
+            f"Farm to Home settled the problem {buyer} reported. "
+            f"{' and '.join(parts)}, once they pay."
         )
         if terms.settled_amount == 0:
             body = (
-                "Farm to Home settled the problem the Buyer reported: the Buyer "
-                "pays nothing, so no Payout is made for this Order."
+                f"Farm to Home settled the problem {buyer} reported: they pay "
+                "nothing, so no Payout is made for this Order."
             )
         notify_order(user, Kind.ORDER_PROBLEM_SETTLED, title, body, terms)

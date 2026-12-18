@@ -1,5 +1,11 @@
 """Notification inbox endpoints, mounted under each role's API by
-notification_patterns(authentication): /api/<role>/notifications/…"""
+notification_patterns(authentication, orders): /api/<role>/notifications/…
+
+``orders(user, order_ids)`` gives ``{order_id: data}``: each v3 Order the
+user is a party of, as that role's Orders API shows it now. A notification
+about one of them carries it as ``order`` (UI refresh ticket 19), so the page
+can say what the Order is about today, even for an old notification; any
+other notification has ``order: null``."""
 
 from django.db import transaction
 from django.shortcuts import get_object_or_404
@@ -13,7 +19,7 @@ from .models import Notification
 from .pagination import paginated_response
 
 
-def notification_data(notification):
+def notification_data(notification, order=None):
     return {
         "notification_id": notification.pk,
         "kind": notification.kind,
@@ -22,11 +28,27 @@ def notification_data(notification):
         "data": notification.data,
         "created_at": notification.created_at,
         "read_at": notification.read_at,
+        "order": order,
     }
+
+
+def order_id_of(notification):
+    value = (notification.data or {}).get("order_id")
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def with_orders(notifications, user, orders):
+    """notification_data for each, with the Order it is about, if any."""
+    ids = {order_id_of(item) for item in notifications} - {None}
+    found = orders(user, ids) if orders and ids else {}
+    return [
+        notification_data(item, found.get(order_id_of(item))) for item in notifications
+    ]
 
 
 class NotificationView(APIView):
     permission_classes = [IsAuthenticated]
+    orders = None
 
     def inbox(self, request):
         return Notification.objects.filter(user=request.user)
@@ -42,7 +64,7 @@ class NotificationsView(NotificationView):
         return paginated_response(
             request,
             notifications,
-            lambda page: [notification_data(item) for item in page],
+            lambda page: with_orders(list(page), request.user, self.orders),
         )
 
 
@@ -62,7 +84,7 @@ class ReadView(NotificationView):
             if notification.read_at is None:
                 notification.read_at = timezone.now()
                 notification.save(update_fields=["read_at"])
-        return Response(notification_data(notification))
+        return Response(with_orders([notification], request.user, self.orders)[0])
 
 
 class ReadAllView(NotificationView):
@@ -75,8 +97,8 @@ class ReadAllView(NotificationView):
         return Response({"marked_read": updated})
 
 
-def notification_patterns(authentication):
-    kwargs = {"authentication_classes": [authentication]}
+def notification_patterns(authentication, orders=None):
+    kwargs = {"authentication_classes": [authentication], "orders": orders}
     return [
         path(
             "notifications/",

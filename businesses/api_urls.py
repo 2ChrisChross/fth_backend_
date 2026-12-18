@@ -29,6 +29,7 @@ from .orders_v3 import (
     OrderV3ReportProblemView,
     OrderV3UnchosenChoiceView,
     OrderV3WithdrawView,
+    buyer_orders_by_id,
 )
 from .standing import BuyerStandingView
 from .views import register, verify_code
@@ -110,4 +111,4 @@ urlpatterns = [
 ]
 
 urlpatterns += conversation_patterns(BuyerAuthentication)
-urlpatterns += notification_patterns(BuyerAuthentication)
+urlpatterns += notification_patterns(BuyerAuthentication, buyer_orders_by_id)

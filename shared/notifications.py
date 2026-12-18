@@ -165,9 +165,11 @@ def notify_message(conversation, sender, recipient):
     ).exists()
     if exists:
         return None
-    name = " ".join(filter(None, [sender.first_name, sender.last_name])) or (
-        sender.username or "Someone"
-    )
+    # By the name the others know them by, never the username (UI refresh
+    # ticket 19).
+    from businesses.party_names import account_name
+
+    name = account_name(sender)
     return notify(
         recipient,
         Kind.MESSAGE_RECEIVED,

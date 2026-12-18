@@ -92,6 +92,13 @@ def buyer_order_data(terms):
     return data | {"payment": payment_data(live_payment(terms.order_id))}
 
 
+def buyer_orders_by_id(user, order_ids):
+    """The Buyer's own v3 Orders among ``order_ids``, as buyer_order_data,
+    for their notifications (UI refresh ticket 19)."""
+    terms = buyer_terms(user).filter(order_id__in=order_ids)
+    return {item.order_id: buyer_order_data(item) for item in terms}
+
+
 def listing_v3_data(listing, farmer_role):
     """The v1 listing fields plus what a v3 Buyer needs to order."""
     data = listing_data(listing, farmer_role)

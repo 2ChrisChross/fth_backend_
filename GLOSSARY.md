@@ -37,6 +37,10 @@ _Avoid_: Rider, logistics person
 A person on the Farm to Home team who reviews **Code Requests** and runs the dashboard; never an **Account**.
 _Avoid_: Admin, user
 
+**Party name**:
+How the parties of an **Order** are named to each other: a **Farmer** by first and last name with their **Farm** ("Ana Dela Cruz of Dela Cruz Farm", or just the person where the **Farm** is named anyway), a **Buyer** by their **Business** name, a **Mover** by its own name. A missing name gives way to the next most specific one (the **Farm** for a **Farmer** with no name), then to the role word; never a username. The reader is always "you", and names are shown only to the parties of that **Order**.
+_Avoid_: Display name, username, handle
+
 ### Verification
 
 **Code Request**:

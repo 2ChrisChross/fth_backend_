@@ -126,3 +126,39 @@ test("with nothing unread, the Unread view says so", async () => {
     await page.settle();
     assert.match(root.querySelector("[data-notification-status]").textContent, /You're all caught up/);
 });
+
+// UI refresh ticket 19: an Order notification shows what the Order is about
+// now, from the Order the server attaches for the reader.
+test("an Order notification shows the Order's stage now, its money, Pickup Date, Farm, place and travel", async () => {
+    const today = new Date().toLocaleDateString("en-CA", {timeZone: "Asia/Manila"});
+    const order = {
+        order_id: 12, status: "arrived", fulfilment: "mover", crop_name: "Tomato", quantity_kg: "20.00",
+        agreed_price_per_kg: "49.00", produce_total: "980.00", delivery_fee: "229.00", total: "1209.00",
+        pickup_date: today, payment_requested_at: ago(2), pay_by: ago(-22), has_arrival_photo: true, history: [],
+        farm_name: "Dela Cruz Farm", farm_area: {municipality_city: "Arayat", province: "Pampanga"},
+        farmer_name: "Ana Dela Cruz", farmer_first_name: "Ana", mover: {name: "Bautista Hauling", user_id: 30}, farmer_id: 9,
+    };
+    const items = [
+        note(1, {title: "Ana Dela Cruz of Dela Cruz Farm accepted your order of 20.00 kg of Tomato", order}),
+        note(2, {kind: "account.verified", title: "Your account is verified", data: {}, order: null}),
+    ];
+    const page = loadPage({
+        scripts: ["shared/static/shared/format.js", "shared/static/shared/orders_v3.js", "shared/static/shared/notifications.js"],
+        hash: "notifications",
+        elements: {"[data-notifications-root]": {dataset: {api: "/api/businesses", portal: "buyer", routes: JSON.stringify(ROUTES)}}},
+        api: async (url) => {
+            if (url.startsWith("/api/businesses/notifications/?")) return {data: {count: items.length, next: null, results: items}};
+            if (url.endsWith("unread-count/")) return {data: {unread: 2}};
+            return {data: {}};
+        },
+    });
+    await page.settle();
+    const list = page.query("[data-notifications-root]").querySelector("[data-notification-list]");
+    const entries = page.within(list, /./).filter((node) => node.tagName === "LI");
+    const [accepted, verified] = entries;
+    // The stage is the Order's now (it has since arrived), not "accepted".
+    assert.equal(page.within(accepted, /^Ready to pay$/).length, 1);
+    const lines = page.within(accepted, /./).filter((node) => node.className === "fth-note-text").map((node) => node.textContent);
+    assert.deepEqual(lines, ["Total ₱1,209.00 · Pickup today · ₱49.00/kg", "Dela Cruz Farm · Arayat, Pampanga · Bautista Hauling delivers"]);
+    assert.equal(page.within(verified, /Pickup|Total/).length, 0);
+});

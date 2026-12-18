@@ -19,11 +19,20 @@ from businesses.delivery_fees import business_address, pickup_address
 from businesses.models import OrderTerms
 from businesses.order_core import OrderFlowError, crop_label, locked_terms
 from businesses.orders_v3 import flow_error_response
+from businesses.party_names import (
+    OrderNames,
+    annotated_buyer_name,
+    business_name,
+    cap,
+    first_name,
+    person_name,
+    with_buyer_name,
+)
 from shared.notifications import Kind, notify
 from shared.pagination import paginated_response
 from shared.routing import ATTRIBUTION
 
-from .models import Delivery
+from .models import Delivery, Mover
 from .operations import MoverView, address_data, company_for
 
 TAKEN = "Another Mover has already chosen this Delivery."
@@ -86,8 +95,16 @@ def open_delivery_data(terms):
 
 
 def chosen_delivery_data(delivery):
+    """A Delivery the Mover chose: they are now a party of the Order, so it
+    names the Buyer and the Farmer (UI refresh ticket 19)."""
     terms = delivery.order.terms
     return open_delivery_data(terms) | {
+        "farm_name": OrderNames(terms).farm_name,
+        "farmer_name": person_name(terms.farmer),
+        "farmer_first_name": first_name(terms.farmer),
+        "buyer_name": annotated_buyer_name(delivery)
+        if hasattr(delivery, "buyer_business_name")
+        else business_name(terms.order.buyer),
         "delivery_id": delivery.pk,
         "status": terms.status,
         "trip_id": delivery.trip_id,
@@ -119,29 +136,63 @@ def choose(mover, user, order_id):
             )
     except IntegrityError:
         raise OrderFlowError(TAKEN) from None
-    title = f"{mover.mover_name} will carry Order #{order_id}"
-    body = (
-        f"{mover.mover_name} chose the delivery of {terms.quantity_kg} kg of "
-        f"{crop_label(terms)}. Pickup Date: {terms.pickup_date}."
-    )
+    names = OrderNames(terms, mover=mover)
+    title = f"{cap(names.mover)} will carry Order #{order_id}"
+    chose = f"{cap(names.mover)} chose the delivery of"
+    produce = f"{terms.quantity_kg} kg of {crop_label(terms)}"
+    when = f"Pickup Date: {terms.pickup_date}."
     data = {"order_id": order_id, "version": 3}
-    notify(terms.order.buyer, Kind.DELIVERY_CHOSEN, title, body, data)
-    notify(terms.farmer, Kind.DELIVERY_CHOSEN, title, body, data)
+    notify(
+        terms.order.buyer,
+        Kind.DELIVERY_CHOSEN,
+        title,
+        f"{chose} your {produce} from {names.farmer}. {when}",
+        data,
+    )
+    notify(
+        terms.farmer,
+        Kind.DELIVERY_CHOSEN,
+        title,
+        f"{chose} {produce} to {names.buyer}. {when}",
+        data,
+    )
     return delivery
+
+
+DELIVERY_RELATED = (
+    "order__terms__listing__calendar__pickup_address",
+    "order__terms__crop__farm__address",
+    "order__terms__crop__crop_type",
+    "order__terms__farmer",
+    "order__buyer",
+)
+
+
+def deliveries_of(mover):
+    """Every Delivery the Mover carries or carried, whatever its Order's
+    status, with what chosen_delivery_data reads."""
+    return with_buyer_name(
+        Delivery.objects.active().filter(mover=mover).select_related(*DELIVERY_RELATED)
+    )
 
 
 def deliveries_chosen_by(mover):
     return (
-        Delivery.objects.active()
-        .filter(mover=mover, order__terms__status__in=ACTIVE_STATUSES)
-        .select_related(
-            "order__terms__listing__calendar__pickup_address",
-            "order__terms__crop__farm__address",
-            "order__terms__crop__crop_type",
-            "order__buyer",
-        )
+        deliveries_of(mover)
+        .filter(order__terms__status__in=ACTIVE_STATUSES)
         .order_by("order__terms__pickup_date", "delivery_id")
     )
+
+
+def mover_orders_by_id(user, order_ids):
+    """The Deliveries among ``order_ids`` that the user's Mover still carries
+    or carried (not given back), as chosen_delivery_data, for their
+    notifications (UI refresh ticket 19)."""
+    mover = Mover.objects.filter(user=user, date_time_deleted__isnull=True).first()
+    if mover is None:
+        return {}
+    deliveries = deliveries_of(mover).filter(order_id__in=order_ids)
+    return {item.order_id: chosen_delivery_data(item) for item in deliveries}
 
 
 class OpenDeliveriesView(MoverView):

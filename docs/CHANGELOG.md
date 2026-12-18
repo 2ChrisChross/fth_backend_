@@ -27,6 +27,43 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-18 — Real names and Order details in Notifications and Orders (UI refresh ticket 19)
+**What:** Notifications and the Orders pages name people instead of roles.
+A Farmer is "Ana Dela Cruz of Dela Cruz Farm" (or "Ana Dela Cruz" where the
+Farm is named anyway), a Buyer their Business name, a Mover its name;
+missing names fall back to the Farm, then the role word, never a username
+(`businesses/party_names.py`). Every v3 Order notification text that spoke
+of another party now names it, e.g. the Buyer's "Order #12 accepted" became
+"Ana Dela Cruz of Dela Cruz Farm accepted your order of 20.00 kg of Tomato",
+the Farmer's "New order proposal: 20.00 kg of Tomato" became "Reyes Grocery
+proposed an order of 20.00 kg of Tomato", and the Mover's "The Buyer
+withdrew…" became "Reyes Grocery withdrew their order of 5.00 kg of
+Tomato". "New message from" names the sender the same way, no longer by
+username. The notification API attaches the Order each notification is
+about, as the reader's own Orders API shows it now (`order`), and the
+Notifications page shows under it the Order's stage as a label and two
+short lines: money and Pickup Date; Farm, place and travel. The Orders
+pages name people in headlines ("Waiting for Ana"), next steps, "How it
+travels", the Timeline ("Accepted · Ana Dela Cruz"; the reader's own steps
+read "You") and the message buttons ("Message Ana").
+**Why:** the owner wants the app to feel more human, especially for Buyers;
+an old notification should show where its Order stands today.
+**Migrations:** none.
+**API impact:** additive, read-only fields. Notifications gain `order`
+(object or null). v3 Orders (Buyer and Farmer) gain `farm_area`,
+`farmer_name`, `farmer_first_name`; the Farmer's also `buyer_name`. The
+Mover's `v3/deliveries/` items gain `farm_name`, `farmer_name`,
+`farmer_first_name`, `buyer_name` (Open Deliveries name nobody). Mobile
+apps that show notification text get the new wording with no change.
+**Config/ops:** none.
+**Files:** `businesses/party_names.py` (new), `shared/notification_api.py`,
+`shared/notifications.py`, `businesses/{order_flow,completion,cancellation,lapses,problems,payment_window,orders_v3}.py`,
+`farmers/orders_v3.py`, `movers/{open_deliveries,releases}.py`, the three
+`api_urls.py`, `shared/static/shared/{orders_v3,notifications}.js`,
+`notifications.css`, `orders_list.css` (the crop keeps 9rem beside a long
+headline), the three portals' Orders scripts; tests
+`businesses/test_party_names.py`, `shared/test_party_names.js`.
+
 ### 2026-12-18 — The server's days are Manila days (UI refresh ticket 20)
 **What:** `TIME_ZONE` is `Asia/Manila` (was UTC; `USE_TZ` stays on). Lapses
 and Pickup Date checks now turn over at Manila midnight, not 08:00

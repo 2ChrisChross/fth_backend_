@@ -288,8 +288,8 @@
                 const photo = await api(`${base}/photo/`);
                 window.open(photo.url, "_blank", "noopener");
             }},
-            message_buyer: {label: "Message Buyer", run: () => window.messaging.start(item.buyer_id, about)},
-            message_farmer: {label: "Message Farmer", run: () => window.messaging.start(item.farmer_id, about)},
+            message_buyer: {label: orders.messageLabel(item, "message_buyer"), run: () => window.messaging.start(item.buyer_id, about)},
+            message_farmer: {label: orders.messageLabel(item, "message_farmer"), run: () => window.messaging.start(item.farmer_id, about)},
         };
     }
     // Where to collect and deliver, each opening in Maps, and the Trip.

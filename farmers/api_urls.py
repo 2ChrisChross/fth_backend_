@@ -29,6 +29,7 @@ from .orders_v3 import (
     FarmerOrderV3PhotoSlotView,
     FarmerOrderV3PhotoView,
     FarmerOrderV3PickedUpView,
+    farmer_orders_by_id,
 )
 from .photos_v2 import (
     CropPhotoView,
@@ -246,4 +247,4 @@ urlpatterns = [
 ]
 
 urlpatterns += conversation_patterns(FarmerJWTAuthentication)
-urlpatterns += notification_patterns(FarmerJWTAuthentication)
+urlpatterns += notification_patterns(FarmerJWTAuthentication, farmer_orders_by_id)

@@ -27,6 +27,7 @@ from .order_core import (
     payment_total,
     record,
 )
+from .party_names import OrderNames, cap, possessive
 
 Status = OrderTerms.Status
 Role = OrderStatusChange.Role
@@ -70,8 +71,18 @@ def complete(terms, by, role, note="", paid=True):
     if paid:
         schedule_delivery_fee_payout(terms, carried_by)
     title = f"Order #{terms.order_id} completed"
-    body = f"The order of {terms.quantity_kg} kg of {crop_label(terms)} is complete."
-    for user in [terms.order.buyer, *farmer_and_carrier(terms, carried_by)]:
+    names = OrderNames(terms)
+    produce = f"{terms.quantity_kg} kg of {crop_label(terms)}"
+    notify_order(
+        terms.order.buyer,
+        Kind.ORDER_COMPLETED,
+        title,
+        f"Your order of {produce} from {names.farmer} is complete.",
+        terms,
+    )
+    for user in farmer_and_carrier(terms, carried_by):
+        source = "" if user.pk == terms.farmer_id else f" from {names.farmer}"
+        body = f"{cap(possessive(names.buyer))} order of {produce}{source} is complete."
         notify_order(user, Kind.ORDER_COMPLETED, title, body, terms)
     return terms
 
@@ -93,7 +104,8 @@ def collect_buyer_pickup(farmer, order_id):
         terms.order.buyer,
         Kind.ORDER_PAYMENT_REQUESTED,
         f"Pay for Order #{terms.order_id}",
-        f"You collected {terms.quantity_kg} kg of {crop_label(terms)}. "
+        f"You collected {terms.quantity_kg} kg of {crop_label(terms)} from "
+        f"{OrderNames(terms).farmer}. "
         f"Pay ₱{payment_total(terms)} with GCash from your Orders.",
         terms,
     )
