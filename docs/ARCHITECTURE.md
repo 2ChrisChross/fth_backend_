@@ -105,7 +105,7 @@ notification yet, and Staff mail verification codes by hand.
 | Auth tokens | djangorestframework-simplejwt 5.5.1, with custom revocation (the simplejwt blacklist app is not installed) |
 | Database | PostgreSQL only, via psycopg2. `DATABASE_URL` must be PostgreSQL. |
 | Object storage | Cloudflare R2 through boto3 (S3 API) |
-| Static files | WhiteNoise (`CompressedStaticFilesStorage`) |
+| Static files | WhiteNoise (`CompressedManifestStaticFilesStorage`: fingerprinted names; see "Static files" under Deployment) |
 | App server | gunicorn (Render) |
 | Maps | MapLibre GL 5.11 (npm) and OpenStreetMap Shortbread MBTiles served locally |
 | Road distance | Hosted OpenRouteService directions API (driving-car), called with `urllib` ([shared/routing.py](../shared/routing.py), ADR 0003) |
@@ -194,7 +194,8 @@ Other defaults:
 
 ### Deployment (Render)
 
-Build: install requirements, `collectstatic`, then `npm ci && python manage.py
+Build: install requirements, `collectstatic --noinput` (required, see
+"Static files" below), then `npm ci && python manage.py
 prepare_simulator_assets`. The last command downloads about 374 MB and installs
 about 490 MB of tiles. There is no deploy configuration file in the repository;
 the build is configured in the Render UI.
@@ -215,6 +216,38 @@ Required on Render:
   the webhook URL `https://<host>/api/payments/xendit/webhook/` registered in
   the Xendit dashboard for e-wallet and Payout callbacks.
 - `STAFF_ALERT_EMAILS` for unchosen-Delivery and Preorder-shortfall alerts (optional).
+
+#### Static files (since 2026-12-18)
+
+- **Production** (DEBUG off) uses `whitenoise.storage.CompressedManifestStaticFilesStorage`.
+  `collectstatic` writes each file twice, as `login_web.js` and
+  `login_web.<12-hex hash>.js`, plus `staticfiles.json` (the manifest).
+  `{% static %}` links the hashed name, which WhiteNoise serves with
+  `Cache-Control: max-age=315360000, public, immutable`; a changed file gets a
+  new name, so no browser keeps an old script after a deploy. A plain name
+  (anything built by hand) is still served, with `max-age=60`.
+- **`collectstatic` is required at build time.** Without the manifest every
+  page that uses `{% static %}` fails with a 500 ("Missing staticfiles
+  manifest entry"). It also fails the build if a CSS `url()` or a
+  `sourceMappingURL` comment names a missing file.
+- **Development** (DEBUG on, `runserver` and the demo):
+  `whitenoise.runserver_nostatic` (in `INSTALLED_APPS` before
+  `django.contrib.staticfiles`) stops runserver serving static files itself,
+  so the WhiteNoise middleware serves them from the app folders with
+  `Cache-Control: max-age=0, public` and a `Last-Modified`: the browser
+  revalidates on every load and gets a `304` if nothing changed.
+  `{% static %}` links plain names with DEBUG on, so no manifest is needed.
+- **Tests:** `manage.py test` forces DEBUG off but has no manifest, so
+  `TESTING` keeps `CompressedStaticFilesStorage`.
+  `shared/test_static_files.py` checks the production setting in a
+  subprocess, runs `collectstatic` with the manifest storage into a temporary
+  folder (the Farmer sign-in page must link `login_web.<hash>.js`, served
+  `immutable`), and checks runserver's handler sends `max-age=0` with DEBUG on.
+- No script builds a `/static/...` URL by hand: icons are an inline sprite
+  (`{% icon_sprite %}`, `fthLook.icon`), and the region JSON files reach the
+  scripts through `data-…-url="{% static %}"` attributes. MapLibre's JS and
+  CSS are served by views (`map/assets/…`, from `node_modules`), not static
+  files, and carry no cache headers.
 
 ## 4. Code layout
 
@@ -2741,7 +2774,12 @@ with `THROTTLE_*` environment variables. A limited request gets 429.
   helper), `shared/test_look.js` (accent never overrides the status colours)
   and `shared/test_look.py` (frame tabs and More, icons, the Buyer frame).
 - `shared/tests.py` checks that every `{% static %}` file referenced by a
-  template exists (static storage does not fail a render on a missing file).
+  template exists (the tests' plain static storage does not fail a render on a
+  missing file; production's manifest storage would, with a 500).
+- `shared/test_static_files.py`: production uses the manifest storage,
+  `collectstatic` with it succeeds and pages link hashed names, and
+  runserver sends `max-age=0` with DEBUG on (see "Static files" under
+  Deployment).
 - Seed commands (`seed_users`, `seed_farms`) refuse to run against a non-local
   database host.
 - Tests never call OpenRouteService: the v3 order tests stub road distance at

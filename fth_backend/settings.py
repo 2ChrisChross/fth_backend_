@@ -102,6 +102,9 @@ INSTALLED_APPS = [
     "django.contrib.contenttypes",
     "django.contrib.sessions",
     "django.contrib.messages",
+    # runserver leaves static files to WhiteNoise, which sends max-age=0 with
+    # DEBUG on, so the browser revalidates every script on every load.
+    "whitenoise.runserver_nostatic",
     "django.contrib.staticfiles",
     "rest_framework",
     "dashboard.apps.DashboardConfig",
@@ -203,10 +206,22 @@ USE_TZ = True
 
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+# Fingerprinted names: `collectstatic` writes app.<hash>.js plus a manifest,
+# `{% static %}` links the hashed name and WhiteNoise serves it as immutable
+# (max-age ten years), so a deploy never leaves a browser on an old script.
+# With DEBUG on, `{% static %}` links the plain name and WhiteNoise sends
+# max-age=0.
+# `manage.py test` forces DEBUG off but has no manifest (it comes from the
+# build's collectstatic), so tests keep the plain storage;
+# shared/test_static_files.py runs collectstatic with this storage instead.
 STORAGES = {
     "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
     "staticfiles": {
-        "BACKEND": "whitenoise.storage.CompressedStaticFilesStorage",
+        "BACKEND": (
+            "whitenoise.storage.CompressedStaticFilesStorage"
+            if TESTING
+            else "whitenoise.storage.CompressedManifestStaticFilesStorage"
+        ),
     },
 }
 

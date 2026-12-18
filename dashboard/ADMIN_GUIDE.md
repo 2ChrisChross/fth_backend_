@@ -337,7 +337,9 @@ picked up).
 - In Render's build command, run `python manage.py collectstatic --noinput`
   after installing requirements and before starting the server. WhiteNoise
   serves the collected dashboard assets. Do not rely on `DEBUG` to
-  serve static files in production.
+  serve static files in production. This step is required: it writes the
+  fingerprinted file names (`staff.<hash>.js`) and their manifest, and without
+  them every page fails with a server error.
 - Set a unique, high-entropy `SECRET_KEY` in the deployment environment; do not
   use the development fallback.
 - Set `DEBUG=False` and configure `ALLOWED_HOSTS` for the deployed domains.

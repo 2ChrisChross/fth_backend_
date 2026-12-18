@@ -62,6 +62,31 @@ dashboard/attention.py, dashboard/frame.py, dashboard/account_pages.py,
 dashboard/audit_entries.py, dashboard/marketplace_orders.py, Staff and Buyer
 templates, businesses/static/businesses/dashboard.js, tools/demo/seed.py.
 
+### 2026-12-18 — Fingerprinted static files (UI refresh ticket 22)
+**What:** Production static storage is now
+`whitenoise.storage.CompressedManifestStaticFilesStorage` (was
+`CompressedStaticFilesStorage`): `{% static %}` links `name.<hash>.js`,
+which WhiteNoise serves `max-age=315360000, public, immutable`, so a deploy
+can never leave a browser on an old script. In development
+`whitenoise.runserver_nostatic` hands static files from runserver (and the
+demo) to WhiteNoise, which sends `max-age=0` with DEBUG on, so the browser
+revalidates every load. `manage.py test` keeps the plain storage (`TESTING`),
+because the test runner forces DEBUG off and has no manifest.
+**Why:** Static responses had only `Last-Modified`, no `Cache-Control`, and
+names never changed, so browsers reused stale files heuristically. The
+owner's browser kept the pre-refresh `farmers/login_web.js` and Farmer
+sign-in failed with "Something went wrong reaching the server" before any
+request reached the server. Every user would hit this after each deploy.
+**Migrations:** none
+**API impact:** none. Static URLs change on every deploy that changes a
+file; the unhashed names still work (served with `max-age=60`).
+**Config/ops:** `python manage.py collectstatic --noinput` in the Render
+build is now **required** (it already ran there): without the manifest every
+page returns a 500. It also fails the build if a CSS `url()` or
+`sourceMappingURL` names a missing file.
+**Files:** `fth_backend/settings.py`, `shared/test_static_files.py` (new),
+`docs/ARCHITECTURE.md` (Deployment, "Static files"), `dashboard/ADMIN_GUIDE.md`.
+
 ### 2026-12-18 — The server's days are Manila days (UI refresh ticket 20)
 **What:** `TIME_ZONE` is `Asia/Manila` (was UTC; `USE_TZ` stays on). Lapses
 and Pickup Date checks now turn over at Manila midnight, not 08:00
