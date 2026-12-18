@@ -223,6 +223,9 @@ Required on Render:
 - `CSRF_TRUSTED_ORIGINS` for the web portals and the dashboard.
 - Run `python manage.py migrate` on every deploy. Among other things, it creates
   the rate-limit cache table.
+- Before the first deploy with deny-by-default Staff access (§13
+  "Permissions"), run `python manage.py list_ungrouped_staff` and put every
+  listed account in a group.
 - A daily cron job running `python manage.py run_daily_maintenance`.
 - A cron job **every 15 minutes** running
   `python manage.py process_order_deadlines` (payment reminders and overdue
@@ -450,7 +453,12 @@ All three roles share one token class, `FarmerRefreshToken`
   `BuyerProfileView` / `MoverProfileView`. Their bases set
   `authentication_classes = []`, so a bare mount refuses every request.
 - Revocation: refresh-token `jti`s go into `FARMER_REVOKED_REFRESH_TOKENS` on
-  rotation and logout. Expired rows are pruned only when a new token is revoked.
+  rotation and logout, for every role (`FarmerTokenRefreshSerializer` for
+  Farmers, `RefreshView` in shared/account_api.py for Buyers and Movers), so a
+  refresh token works once ([shared/test_token_rotation.py](../shared/test_token_rotation.py)).
+  simplejwt's own blacklist app is not installed and `SIMPLE_JWT` has no
+  `BLACKLIST_AFTER_ROTATION`. Expired rows are pruned only when a new token is
+  revoked.
 
 Web portals keep tokens in `sessionStorage`. Their `api()` helper retries once
 after a single-flight refresh.
@@ -1593,7 +1601,22 @@ no group includes, declared on the models they guard:
 | Auditor | view_dashboard_reports, view_dashboard_audit_logs, request_farmer_documents |
 | Support editor | manage_dashboard_records, request_farmer_documents |
 
-**Superusers, and active staff with no group at all, get every permission.**
+**Deny by default** (owner's decision, 2026-12-18; ops-safety ticket 02):
+`has_dashboard_permission(user, permission)` is true for an active superuser,
+and for other active Staff only when `user.has_perm()` gives the permission
+(through a group or granted directly). An active Staff account with no group
+and no direct permission opens no page: it can sign in, its home
+(`dashboard/attention.py` `needs_attention`, `no_permissions` when the menu
+has only Needs attention) says "You have no Staff permissions yet" and to ask
+an administrator, and every other Staff page answers 403. The menu
+(`staff_frame()`), the Needs attention queues (`queues(user)`) and the DRF
+permission classes in [farmers/permissions.py](../farmers/permissions.py) all
+go through the same function.
+
+`python manage.py list_ungrouped_staff`
+([dashboard/management/commands/list_ungrouped_staff.py](../dashboard/management/commands/list_ungrouped_staff.py))
+prints active, non-superuser Staff with no group and no direct permission.
+Run it before a deploy that changes Staff access.
 
 ### The Staff frame (UI refresh ticket 13)
 
@@ -2940,8 +2963,6 @@ changelog) when it is fixed.
    - `check --deploy` reports mail.E001 until `EMAIL_HOST` is set on Render.
      It also warns that HSTS subdomains and preload are off, which is
      deliberate until there's a custom domain.
-   - Ungrouped staff get full dashboard access, including the Payout
-     Numbers, Payouts and Marketplace Orders pages.
 2. **Fresh-database setup** depends on raw SQL and is not purely migration-driven.
 3. **Data rules on existing rows:** run `audit_data_integrity --validate`
    against production once its counts are zero. Enum duplicates are reported

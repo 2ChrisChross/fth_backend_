@@ -109,9 +109,9 @@ seed.
 The simulator changes real records in the configured database. Staff with
 dashboard-management permission can select a farmer and access or edit their
 records without that farmer's password, including unverified farmers. Review
-staff permissions before enabling it: by the existing dashboard policy,
-ungrouped staff also have full dashboard access. Keep `DEBUG=False` and take a
-verified database backup.
+staff permissions before enabling it: superusers and staff with
+`manage_dashboard_records` can use it (staff with no group have no dashboard
+access). Keep `DEBUG=False` and take a verified database backup.
 
 The live simulator is **off by default**, independently of `DEBUG`. To enable
 it, set `ENABLE_LIVE_SIMULATOR=true` in Render and redeploy. Set it to `false`

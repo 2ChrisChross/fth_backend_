@@ -26,8 +26,8 @@ from shared.models import (
 
 class DashboardFilterTests(TestCase):
     def setUp(self):
-        staff = get_user_model().objects.create_user(
-            username="filter_staff", password="unused", is_staff=True
+        staff = get_user_model().objects.create_superuser(
+            username="filter_staff", password="unused"
         )
         self.client.force_login(staff)
         self.farmer = User.objects.create(

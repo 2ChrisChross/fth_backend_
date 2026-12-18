@@ -25,7 +25,8 @@ dashboard features such as reports, verification requests, audit logs, the
 Rate Card, Payout Numbers, Payouts and Marketplace Orders. The Movers section is at `/dashboard/movers/` (formerly
 `/dashboard/logistics/`; old bookmarks give 404).
 
-Assign one or more groups to limit an account:
+Assign one or more groups to give an account its work (a Staff account with
+no group opens no page; see below):
 
 | Group | Access |
 | --- | --- |
@@ -47,9 +48,21 @@ who should do that work:
 | Marketplace Orders | `businesses.manage_orders` | Staff who settle problems, cancel Orders, sort out flagged Payments and record no-shows |
 | Lift the block on a Buyer (on an Unpaid Order's page) | `businesses.lift_unpaid_block`, as well as `businesses.manage_orders` | Staff trusted to let a Buyer who never paid propose again |
 
-Per the configured policy, an `is_staff` user with no groups also has full
-dashboard access, including these four pages; assign a role group to restrict
-that account.
+**Staff with no group get nothing (deny by default).** An `is_staff` account
+that is not a superuser and has no group (and no permission granted directly)
+can sign in, but opens no dashboard page: its home says "You have no Staff
+permissions yet" and asks it to see an administrator, and every other page
+answers 403. Put the account in a role group, or grant the page permissions
+above, to give it work. Superusers keep every permission.
+
+To find such accounts, run:
+
+```powershell
+python manage.py list_ungrouped_staff
+```
+
+It prints each active, non-superuser Staff account with no group and no direct
+permission (username, email, last sign-in), or says there are none.
 
 ## Verification Codes
 
@@ -146,8 +159,8 @@ cannot be delivered, only collected by the Buyer.
 - Every change is written to the audit log as `RATE_CARD_BAND_UPDATED`,
   `RATE_CARD_BAND_CREATED` or `RATE_CARD_BAND_DELETED`, with old and new
   values. Filter Audit Logs by target table `RATE_CARD_BANDS` to review them.
-- Access needs `businesses.manage_rate_card` (superusers, and ungrouped staff
-  under the current policy).
+- Access needs `businesses.manage_rate_card` (superusers have it; grant it to
+  other Staff in Django admin).
 
 ## Payout Numbers
 
@@ -391,6 +404,9 @@ The reason for a 503 is in the service's logs
   set `STAFF_ALERT_EMAILS` for unchosen-Delivery alerts.
 - Grant the Payout Numbers, Payouts and Marketplace Orders permissions to the
   staff who need them.
+- Before deploying the deny-by-default change (ops-safety ticket 02), run
+  `python manage.py list_ungrouped_staff` against production and put every
+  listed account in a group: after the deploy they open no dashboard page.
 - Run the test suite and lint before deployment:
 
 ```powershell

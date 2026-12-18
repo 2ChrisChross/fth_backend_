@@ -65,8 +65,9 @@ refresh tokens last seven days and rotate. Refresh revocations use
 `FARMER_REVOKED_REFRESH_TOKENS`, including for the shared account flows.
 
 [dashboard/permissions.py](dashboard/permissions.py) enforces staff roles.
-Superusers have access; importantly, a staff account with no groups is also
-granted full dashboard access by the current policy. POST forms use CSRF
+Superusers have access; other staff get only what their groups (or permissions
+granted directly) give them, so a staff account with no group opens no page
+(deny by default; `python manage.py list_ungrouped_staff` lists such accounts). POST forms use CSRF
 protection. Consult the admin guide before assigning roles.
 
 ## Key workflows

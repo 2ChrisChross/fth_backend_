@@ -356,11 +356,14 @@ REST_FRAMEWORK = {
     },
 }
 
+# A refresh retires the old refresh token through FarmerRefreshToken's own
+# revocation table (farmers/tokens.py, FARMER_REVOKED_REFRESH_TOKENS) for every
+# role (shared/test_token_rotation.py). simplejwt's blacklist app is not
+# installed and nothing reads BLACKLIST_AFTER_ROTATION, so it is left out.
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=15),
     "REFRESH_TOKEN_LIFETIME": timedelta(days=7),
     "ROTATE_REFRESH_TOKENS": True,
-    "BLACKLIST_AFTER_ROTATION": True,
     "USER_ID_FIELD": "user_id",
     "USER_ID_CLAIM": "user_id",
 }
