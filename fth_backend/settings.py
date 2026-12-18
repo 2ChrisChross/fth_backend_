@@ -285,6 +285,45 @@ else:
         }
     }
 
+# Logging (ops-safety ticket 01): everything goes to stderr, where Render
+# collects it; no paid log service. The project's own loggers and Django's log
+# at LOG_LEVEL (default INFO); other libraries only from WARNING up. Log lines
+# name records by id (Order 12, Payout 7), never phone numbers, emails,
+# addresses or secrets. Tests stay quiet unless LOG_LEVEL is set (assertLogs
+# still sees every record).
+LOG_LEVEL = (
+    os.environ.get("LOG_LEVEL", "").strip() or ("CRITICAL" if TESTING else "INFO")
+).upper()
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {
+        "plain": {"format": "{asctime} {levelname} {name}: {message}", "style": "{"},
+    },
+    "handlers": {
+        "console": {"class": "logging.StreamHandler", "formatter": "plain"},
+    },
+    "root": {"handlers": ["console"], "level": "WARNING"},
+    "loggers": {
+        # Django's own (request errors, 500 tracebacks) go to the same console;
+        # by default they would only reach it with DEBUG on.
+        "django": {"handlers": ["console"], "level": LOG_LEVEL, "propagate": False},
+        **{
+            app: {"level": LOG_LEVEL}
+            for app in (
+                "businesses",
+                "dashboard",
+                "farmers",
+                "fth_backend",
+                "movers",
+                "payments",
+                "shared",
+                "tools",
+            )
+        },
+    },
+}
+
 
 def throttle_rate(env_name, default):
     # Tests share one in-memory cache, so real limits would leak between tests;

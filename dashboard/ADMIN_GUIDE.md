@@ -332,6 +332,38 @@ other Movers, notifies the Buyer and Farmer, and is audited as
 `MOVER_NO_SHOW_STRIKE`. It works only while the Order is still Paid (not
 picked up).
 
+## Scheduled Jobs, Logs And The Health Check
+
+Two cron jobs keep the marketplace moving: `process_order_deadlines` every
+15 minutes and `run_daily_maintenance` once a day.
+
+**A failed run.** Render shows the run as failed (exit code 1). For
+`process_order_deadlines` it means at least one of its seven sweeps (payment
+reminders, overdue payments, unchosen Delivery alerts, unchosen Delivery
+offers, unanswered Delivery offers, uncollected Buyer Pickups, Payouts)
+raised an error. The other sweeps still ran. The last line names the ones
+that failed, for example
+`CommandError: 1 of 7 deadline sweeps failed: Payouts`. What it means for
+Staff: whatever that sweep does didn't happen this time (for example, no
+Payout was sent or resent). The next run, 15 minutes later, tries again, so
+one failure after a database hiccup is not a worry; the same sweep failing
+run after run is, and needs a developer.
+
+**Where to look.** In Render, open the cron job, then the failed run's logs.
+Each failure is a line like
+`ERROR businesses.management.commands.process_order_deadlines: Deadline sweep Payouts failed`
+followed by its traceback. The web service's logs (same format) show
+notification and email failures (`shared.notifications`), payment gateway and
+Payout problems (`payments.*`) and server errors (`django.request`). Set
+`LOG_LEVEL=WARNING` to see less, or `DEBUG` level only when investigating.
+
+**Health check.** `https://<host>/` answers `200 {"message": "FTH API is
+running."}` when the database and the cache table work, and
+`503 {"message": "FTH API is unavailable."}` otherwise. With `/` as its
+health check path, Render uses it to decide whether the service is healthy.
+The reason for a 503 is in the service's logs
+(`shared.views: Health check failed`).
+
 ## Production Checklist
 
 - In Render's build command, run `python manage.py collectstatic --noinput`

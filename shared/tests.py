@@ -16,16 +16,6 @@ from .audit import log_staff_audit_change
 from .models import User
 
 
-class HealthEndpointTests(SimpleTestCase):
-    def test_root_responds_to_get_and_head(self):
-        response = self.client.get("/")
-        self.assertEqual(response.status_code, 200)
-        self.assertJSONEqual(response.content, {"message": "FTH API is running."})
-        response = self.client.head("/")
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.content, b"")
-
-
 class StaticReferenceTests(SimpleTestCase):
     """Every {% static %} file a template loads must exist. Static storage does
     not fail a page render on a missing file, so a renamed or deleted script

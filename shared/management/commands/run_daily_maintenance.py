@@ -6,14 +6,19 @@ Runs, in order, and reports every step even if an earlier one fails:
 2. purge_rejected_account_documents  (buyer and movers documents)
 3. delete expired rows from FARMER_REVOKED_REFRESH_TOKENS
 
-Exits with an error if any step failed, so the scheduler can alert.
+Exits with an error if any step failed, so the scheduler can alert. Each
+failure is logged with its traceback (to stderr, see LOGGING in settings).
 """
+
+import logging
 
 from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
 from farmers.models import FarmerRevokedRefreshToken
+
+logger = logging.getLogger(__name__)
 
 
 class Command(BaseCommand):
@@ -36,6 +41,7 @@ class Command(BaseCommand):
                     stderr=self.stderr,
                 )
             except Exception as exc:  # keep going; report at the end
+                logger.exception("Daily maintenance step %s failed", name)
                 failures.append(f"{name}: {exc}")
                 self.stderr.write(f"{name} failed: {exc}")
 

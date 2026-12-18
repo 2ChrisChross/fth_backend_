@@ -6,8 +6,8 @@
 
 **Status:** ready-for-agent
 
-- [ ] A failure in any sweep no longer stops the later sweeps; each failure is logged with a traceback; exit code non-zero if any failed
-- [ ] `LOGGING` configured; existing `getLogger` users and the notification/gateway failure logs actually reach stdout/stderr
-- [ ] Health check: 200 with a minimal body when DB + cache work, 503 otherwise; no internals in the response; still unauthenticated and cheap
-- [ ] Tests for each of the above (a sweep that raises, exit code, health check up/down)
-- [ ] ARCHITECTURE (runtime/operations, §20 register) and CHANGELOG updated; ADMIN_GUIDE says what a failed cron run means and where to look
+- [x] A failure in any sweep no longer stops the later sweeps; each failure is logged with a traceback; exit code non-zero if any failed
+- [x] `LOGGING` configured; existing `getLogger` users and the notification/gateway failure logs actually reach stdout/stderr
+- [x] Health check: 200 with a minimal body when DB + cache work, 503 otherwise; no internals in the response; still unauthenticated and cheap
+- [x] Tests for each of the above (a sweep that raises, exit code, health check up/down)
+- [x] ARCHITECTURE (runtime/operations, §20 register) and CHANGELOG updated; ADMIN_GUIDE says what a failed cron run means and where to look
