@@ -63,6 +63,8 @@ def demo_environment(base, options):
         "PAYMENTS_GATEWAY": "fake",
         "OPENROUTESERVICE_API_KEY": "demo",
         "OPENROUTESERVICE_URL": f"http://127.0.0.1:{options.road_port}/",
+        # Only the local stand-in: the demo never asks a real routing server.
+        "ROUTING_PROVIDERS": "openrouteservice",
         # The emulator accepts any credentials; these are not secrets.
         "R2_ACCOUNT_ID": "demo",
         "R2_ACCESS_KEY_ID": "demo",

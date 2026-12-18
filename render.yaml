@@ -83,6 +83,7 @@ services:
       # Optional, documented in §3 "Environment variables" and the README; add
       # them in the dashboard when needed: ENABLE_LIVE_SIMULATOR,
       # ENABLE_MOCK_BUYERS, PAYMENT_RETURN_URL, SECURE_HSTS_SECONDS,
+      # OSRM_URL, ROUTING_PROVIDERS (road distance, ADR 0006),
       # NUM_PROXIES, THROTTLE_*. Leave DEBUG unset (off) and
       # PAYMENTS_LIVE_MODE off.
 

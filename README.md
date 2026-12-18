@@ -48,8 +48,9 @@ existing services instead of creating second ones):
   Buyer Pickups not collected within 3 days after their Pickup Date, and sends (or resends) Payouts. Without
   it none of these happen;
 - set `SECRET_KEY`, `ALLOWED_HOSTS` and `CSRF_TRUSTED_ORIGINS`;
-- set `OPENROUTESERVICE_API_KEY` (free at openrouteservice.org) so Delivery
-  Fees can be quoted. `OPENROUTESERVICE_URL` is optional.
+- Delivery Fees use the public OSRM server with no setup. Optionally set
+  `OPENROUTESERVICE_API_KEY` (free at openrouteservice.org) to ask
+  OpenRouteService first, and `OSRM_URL` for a self-hosted OSRM (ADR 0006).
 
 Payments (Xendit, GCash) are configured with these environment variables:
 

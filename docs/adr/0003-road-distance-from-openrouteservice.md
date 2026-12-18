@@ -12,3 +12,4 @@ The Delivery Fee depends on the road distance from the Farm to the Business, so 
 
 - Routes must credit OpenStreetMap ("© OpenStreetMap contributors") wherever they are shown.
 - The distance is fetched once, when the fee is quoted, and stored with the Order, so a later map update never changes a fee that has already been agreed.
+- ADR 0006 adds OSRM as a second source, asked when OpenRouteService has no key or is down.

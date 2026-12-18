@@ -246,7 +246,8 @@ The rules that matter most:
 3. Run `python manage.py migrate`.
 4. Create the daily cron job for `run_daily_maintenance`, and a cron job
    every 15 minutes for `process_order_deadlines`.
-5. Set `OPENROUTESERVICE_API_KEY` so Delivery Fees can be quoted.
+5. Delivery Fees use the public OSRM server with no setup. Set
+   `OPENROUTESERVICE_API_KEY` to ask OpenRouteService first (ADR 0006).
 6. Set `XENDIT_SECRET_KEY` (a test key) and `XENDIT_CALLBACK_TOKEN`, register
    `https://<host>/api/payments/xendit/webhook/` in the Xendit dashboard, and
    check a charge and a Payout in the sandbox (the Xendit field
@@ -265,7 +266,8 @@ The rules that matter most:
 | 401 on every call | Wrong prefix for the role, expired access token (refresh it), the password changed, or the account is not verified |
 | 429 | Rate limit; see API_GUIDE.md "Rate limits" and the `THROTTLE_*` settings |
 | 503 on uploads | R2 environment variables missing; run `check_r2` |
-| 503 "Road distance is not configured" on v3 quotes | `OPENROUTESERVICE_API_KEY` not set |
+| 503 "Road distance is not configured" on v3 quotes | No road-distance source: `OSRM_URL` empty and `OPENROUTESERVICE_API_KEY` not set, or `ROUTING_PROVIDERS` names neither |
+| 503 "Road distance is unavailable right now" | Every source is down or refusing; the log has a warning per source |
 | Unchosen Deliveries are never flagged or offered to the Buyer, Payouts stay "Sending" | The `process_order_deadlines` cron job is not running |
 | 503 on `pay/`, Payouts stay pending | `XENDIT_SECRET_KEY` missing, or a live key without `PAYMENTS_LIVE_MODE` |
 | Orders stay Arrived (or Picked Up) after the Buyer paid | The Xendit webhook is not registered, or `XENDIT_CALLBACK_TOKEN` does not match (the webhook answers 401) |

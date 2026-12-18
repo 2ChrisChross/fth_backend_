@@ -368,10 +368,23 @@ SIMPLE_JWT = {
     "USER_ID_CLAIM": "user_id",
 }
 
-# Road distance for Delivery Fees (ADR 0003, shared/routing.py). Without a key,
-# quoting a Delivery Fee fails with "Road distance is not configured."
+# Road distance for Delivery Fees (ADR 0003, ADR 0006, shared/routing.py).
+# Sources are asked in ROUTING_PROVIDERS order; one that has no key or URL, is
+# down or refuses is skipped. With none configured, quoting a Delivery Fee
+# fails with "Road distance is not configured."
+ROUTING_PROVIDERS = [
+    name.strip().lower()
+    for name in os.environ.get("ROUTING_PROVIDERS", "openrouteservice,osrm").split(",")
+    if name.strip()
+]
 OPENROUTESERVICE_API_KEY = os.environ.get("OPENROUTESERVICE_API_KEY", "")
 OPENROUTESERVICE_URL = os.environ.get("OPENROUTESERVICE_URL", "")
+# The public OSRM server by default (fair use: about one request a second;
+# results are cached for a week). Point it at a self-hosted OSRM when traffic
+# grows. Tests never reach the network: there it is empty unless a test sets it.
+OSRM_URL = os.environ.get(
+    "OSRM_URL", "" if TESTING else "https://router.project-osrm.org"
+).strip()
 
 # Payments (ticket 17, ADR 0002). Buyers pay through Xendit's GCash e-wallet
 # charges. Only Xendit test keys (xnd_development_...) work unless
