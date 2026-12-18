@@ -20,12 +20,12 @@ Orders pages: replace role words with names where a person is meant: e.g. "Messa
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** resolved (merge 0accb00)
 
-- [ ] New notification titles/bodies (and their emails) name the other parties as above, in every portal
-- [ ] Missing names fall back as above; never a username
-- [ ] Each Order notification shows Farm + place, price and total for that viewer, Pickup Date + travel, and the current stage label
-- [ ] Orders pages (Buyer, Farmer, Mover) name people instead of roles in buttons, timeline and headlines
-- [ ] The Notifications page keeps today's look; phone stays short (details on one or two lines)
-- [ ] Tests at the highest seam (notification API output, view-model output); demo flows still 21/21
-- [ ] ARCHITECTURE and CHANGELOG updated
+- [x] New notification titles/bodies (and their emails) name the other parties as above, in every portal
+- [x] Missing names fall back as above; never a username
+- [x] Each Order notification shows Farm + place, price and total for that viewer, Pickup Date + travel, and the current stage label
+- [x] Orders pages (Buyer, Farmer, Mover) name people instead of roles in buttons, timeline and headlines
+- [x] The Notifications page keeps today's look; phone stays short (details on one or two lines)
+- [x] Tests at the highest seam (notification API output, view-model output); demo flows still 21/21
+- [x] ARCHITECTURE and CHANGELOG updated
