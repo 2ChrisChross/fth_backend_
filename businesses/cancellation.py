@@ -29,6 +29,7 @@ from .order_audit import CausedBy, audit_order_ended
 from .order_core import OrderFlowError, crop_label, locked_terms, notify_order, record
 from .order_flow import release_stock
 from .payment_window import payment_in_progress
+from .strike_review import strike_notice
 from .strikes import strike_buyer
 
 Status = OrderTerms.Status
@@ -119,6 +120,7 @@ def cancel(
     buyer_body = body + " Nothing was paid, so nothing is owed."
     if buyer_strike is not None:
         buyer_body += " Staff recorded a Strike against you for this cancellation."
+        buyer_body += strike_notice(buyer_strike.reason)
     notify_order(terms.order.buyer, Kind.ORDER_CANCELLED, title, buyer_body, terms)
     notify_order(terms.farmer, Kind.ORDER_CANCELLED, title, body, terms)
     if mover_user is not None:

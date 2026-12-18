@@ -448,28 +448,79 @@
         if (!blocks.length) { box.replaceChildren(); return; }
         const text = node("div");
         const which = blocks.map((block) => `Order #${block.order_id}${block.crop_name ? ` (${block.crop_name})` : ""}`).join(", ");
-        text.append(node("strong", "You can't propose new Orders"), node("p", `${which} ${blocks.length === 1 ? "was" : "were"} closed as Unpaid. Contact Farm to Home to lift the block.`));
+        const settle = blocks[0].next_step || "Contact Farm to Home to lift the block.";
+        text.append(node("strong", "You can't propose new Orders"), node("p", `${which} ${blocks.length === 1 ? "was" : "were"} closed as Unpaid. ${settle}`));
         box.replaceChildren(window.fthLook.icon("ban"), text);
+    }
+    // One Strike (ticket 20): what happened, the Order, Staff's note, what to
+    // do now, and its Strike Review: asked, decided, or the offer to ask.
+    function strikeItem(strike) {
+        const item = node("li", undefined, strike.removed ? "is-removed" : "");
+        const head = node("span", undefined, "buyer-strike-head");
+        head.append(node("strong", strike.reason_label));
+        if (strike.removed) head.append(node("span", "Removed after review", "fth-badge tone-done"));
+        item.append(head);
+        const meta = node("span", undefined, "buyer-strike-meta");
+        meta.append(format.date(strike.created_at));
+        if (strike.order_id) {
+            const link = node("a", `Order #${strike.order_id}`); link.href = `#orders/${strike.order_id}`;
+            meta.append(" · ", link);
+        }
+        item.append(meta);
+        if (strike.note) item.append(node("span", `Staff note: ${strike.note}`, "buyer-strike-note"));
+        if (!strike.removed && strike.next_step) {
+            const step = node("p", undefined, "buyer-strike-step");
+            step.append(node("strong", "What to do now: "), strike.next_step);
+            item.append(step);
+        }
+        if (strike.review) item.append(reviewState(strike.review));
+        else if (strike.can_ask_review) item.append(reviewAsk(strike));
+        return item;
+    }
+    // "on Nov 3, 2026", or "today" / "yesterday" as the date helper says it.
+    function onDay(value) {
+        const shown = format.date(value);
+        return ["Today", "Tomorrow", "Yesterday"].includes(shown) ? shown.toLowerCase() : `on ${shown}`;
+    }
+    function reviewState(review) {
+        const box = node("p", undefined, `buyer-strike-review is-${review.state}`);
+        if (review.state === "asked") box.append(`Review asked ${onDay(review.asked_at)}. Farm to Home will reply here.`);
+        else if (review.state === "removed") box.append(node("strong", "Removed after review."), " It no longer counts against you.", review.reply ? ` Staff wrote: ${review.reply}` : "");
+        else box.append(node("strong", "Kept: "), review.reply);
+        return box;
+    }
+    function reviewAsk(strike) {
+        const wrap = node("div", undefined, "buyer-strike-ask");
+        const form = node("form", undefined, "buyer-form buyer-review-form"); form.hidden = true;
+        const reason = node("textarea"); reason.name = "reason"; reason.required = true; reason.maxLength = 500; reason.rows = 3;
+        const label = node("label", undefined, "fth-field");
+        label.append("Why was this Strike a mistake?", reason, node("span", `Ask once, until ${format.date(strike.review_until)}. Staff reply here and tell you.`, "fth-hint"));
+        const open = button("This was a mistake? Ask for a review", () => { form.hidden = false; open.hidden = true; reason.focus(); }, "is-quiet", {icon: "flag"});
+        const send = node("button", undefined, "fth-btn is-primary"); send.type = "submit"; send.append(node("span", "Ask for a review"));
+        const actions = node("div", undefined, "fth-actions");
+        actions.append(send, button("Cancel", () => { form.hidden = true; open.hidden = false; }));
+        form.append(label, actions);
+        form.addEventListener("submit", async (event) => {
+            event.preventDefault();
+            const text = reason.value.trim();
+            if (!text) { noteIn(form, "Tell Staff why you think this Strike was a mistake.", "danger"); return; }
+            send.disabled = true;
+            try {
+                await post(`${API}/strikes/${strike.strike_id}/review/`, {reason: text});
+                await loadStanding();
+            } catch (error) { noteIn(form, errorText(error), "danger"); } finally { send.disabled = false; }
+        });
+        wrap.append(open, form);
+        return wrap;
     }
     function renderStanding() {
         const strikes = standing ? standing.strikes : [];
+        const counted = standing ? standing.count : 0;
         const count = document.getElementById("strike-count");
-        count.textContent = strikes.length ? `${strikes.length} Strike${strikes.length === 1 ? "" : "s"}` : "No Strikes";
-        count.className = `fth-badge ${strikes.length ? "tone-danger" : "tone-done"}`;
+        count.textContent = counted ? `${counted} Strike${counted === 1 ? "" : "s"}` : "No Strikes";
+        count.className = `fth-badge ${counted ? "tone-danger" : "tone-done"}`;
         const list = document.getElementById("strike-list");
-        list.replaceChildren(...strikes.map((strike) => {
-            const item = node("li");
-            item.append(node("strong", strike.reason_label));
-            const meta = node("span", undefined, "buyer-strike-meta");
-            meta.append(format.date(strike.created_at));
-            if (strike.order_id) {
-                const link = node("a", `Order #${strike.order_id}`); link.href = `#orders/${strike.order_id}`;
-                meta.append(" · ", link);
-            }
-            item.append(meta);
-            if (strike.note) item.append(node("span", strike.note, "buyer-strike-note"));
-            return item;
-        }));
+        list.replaceChildren(...strikes.map(strikeItem));
         list.hidden = !strikes.length;
         const blocks = standing ? standing.unpaid_blocks : [];
         ["profile-block", "home-block"].forEach((id) => blockNotice(document.getElementById(id), blocks));

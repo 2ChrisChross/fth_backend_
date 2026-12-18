@@ -259,7 +259,7 @@ Required on Render:
 | [businesses/](../businesses/) | Businesses (`BULK_BUYERS`), v1/v2 order reservations, idempotent order requests, the v3 Order flow (`order_flow.py`, Buyer views in `orders_v3.py`), completion (`completion.py`), cancellation (`cancellation.py`), arrival photos (`arrival_photos.py`), Delivery Fees (`delivery_fees.py`) and the Rate Card model, the `process_order_deadlines` command, buyer V2 registration and uploads, buyer web portal |
 | [movers/](../movers/) | **App label `logistics`** (see below). Movers, vehicles, Drivers, trips, manifests, delivery assignments, operations API (`operations.py`), Open Deliveries (`open_deliveries.py`), v3 Trips and Delivery progress (`trips_v3.py`, `trip_progress.py`), releases, Strikes and unchosen Deliveries (`releases.py`), Mover V2 registration, Mover web portal |
 | [payments/](../payments/) | Payments and Payouts (ADR 0002; no refunds, ADR 0005). `gateway.py` (what the rest of the code sees: `get_gateway()`, the live-mode guard), `xendit.py` (**the only module that knows Xendit**), `fake_gcash.py` + `fake_gcash_views.py` + `templates/payments/` (Fake GCash, development only), `service.py` (start a Payment, apply charge events, clear a flagged Payment), `payouts.py`, `views.py` (`pay/` and the webhook) |
-| [dashboard/](../dashboard/) | Staff UI, permissions, verification queue, reports, message reports, filters, the Rate Card (`rate_card.py`), Payout Numbers (`payout_numbers.py`), Payouts (`payouts.py`) and Marketplace Orders (`marketplace_orders.py`) pages, Region III validation, map data serving, simulators |
+| [dashboard/](../dashboard/) | Staff UI, permissions, verification queue, reports, message reports, filters, the Rate Card (`rate_card.py`), Payout Numbers (`payout_numbers.py`), Payouts (`payouts.py`), Strike Reviews (`strike_reviews.py`) and Marketplace Orders (`marketplace_orders.py`) pages, Region III validation, map data serving, simulators |
 | [database_migrations/](../database_migrations/) | Historical raw SQL schema and local seeds. **Not** general upgrade scripts. |
 | [tools/demo/](../tools/demo/) | **Development only, never deployed.** The local demo and browser check (`python -m tools.demo`): reset and seed a demo database, serve it with Fake GCash and local stand-ins for road distance and photo storage, Orders in every state, skip-ahead, page screenshots, the 21 scripted flows and the button audit. Own requirements in `tools/demo/requirements.txt` (Playwright, moto). See §19. |
 
@@ -359,7 +359,9 @@ Root URLconf ([fth_backend/urls.py](../fth_backend/urls.py)), in order:
 
 `register/` (V1), `v2/register/upload-urls/`, `v2/register/`, `v2/reapply/`,
 `verify-code/`, `code-requests/`, `login/`, `token/refresh/`, `logout/`, `me/`,
-`strikes/` (own Strikes and Unpaid blocks; `businesses/standing.py`),
+`strikes/` (own Strikes and Unpaid blocks, each with its next step and
+Strike Review; `businesses/standing.py`), `strikes/<id>/review/` (POST:
+ask for a Strike Review),
 `listings/`, `delivery-companies/`, `orders/` (GET/POST V1), `v2/orders/`
 (idempotent POST), `orders/<id>/cancel/`, `v3/listings/`,
 `v3/listings/<id>/quote/`, `v3/orders/` (GET/POST), `v3/orders/<id>/`,
@@ -1276,8 +1278,44 @@ migrations keep the words `claim` and `unclaimed`.
   Payment request (ticket 43, §10). The Buyer's
   order object carries the cut-off as `withdraw_free_until`, and the Buyer
   portal warns before a withdrawal that records a Strike.
+- **Next steps and Strike Reviews**
+  ([businesses/strike_review.py](../businesses/strike_review.py), UI
+  refresh ticket 20; GLOSSARY: Strike Review). `next_step(reason)` is what
+  the Buyer should do now, one plain sentence or two per reason (the
+  Staff-cancellation one and an Unpaid block's `unpaid_block_step()` add
+  `CONTACT_PHONE` / `CONTACT_EMAIL` when set). `GET strikes/` returns it on
+  each Strike and Unpaid block, and the notifications that give a Strike
+  (late payment, lapsed Buyer Pickup, Staff cancellation) end with
+  `strike_notice(reason)`: the next step and the offer of a review. A
+  late withdrawal has no notification; the Buyer did it and was warned.
+  - **Asking** (`POST strikes/<id>/review/` `{reason}`, `ask_for_review()`):
+    one `STRIKE_REVIEWS` row (`businesses.StrikeReview`, one-to-one with the
+    Strike) per Strike, with a required reason of at most `REASON_MAX`
+    (500) characters, within `REVIEW_WINDOW` (30 days) of the Strike. Both
+    numbers live only in `strike_review.py`. Another Buyer's Strike is 404;
+    a second request or one after 30 days is 409 with a plain message; an
+    empty or long reason is 400 on `reason`. Each Strike in `GET strikes/`
+    carries `next_step`, `removed`, `review` (null, or `state` `asked` /
+    `removed` / `kept`, `reason`, `asked_at`, `reply`, `decided_at`),
+    `can_ask_review` and `review_until`; `count` leaves out removed
+    Strikes.
+  - **Deciding** (`decide_review()`, Staff page in §13): Staff with
+    `businesses.review_strikes` **remove** the Strike (`removed_at`,
+    `removed_by` on `BUYER_STRIKES`; reply optional) or **keep** it (reply
+    required). Audited on `BUYER_STRIKES` as
+    `BUYER_STRIKE_REMOVED_AFTER_REVIEW` / `BUYER_STRIKE_KEPT_AFTER_REVIEW`
+    with the reply and the Buyer's reason. The Buyer is notified
+    (`strike.reviewed`, in the app and by email; the Buyer portal opens
+    Profile).
+  - **A removed Strike stops counting everywhere:** every count uses
+    `BuyerStrike.objects.counting()` (the Buyer's `count`, the Buyer's
+    record Farmers and Movers see, the Staff Buyer page and Orders page
+    per-Buyer counts). Staff still see it in the history, marked "Removed
+    after review" with who and when.
+  - Mover Strikes have no review yet: a likely follow-up.
 - **Buyer's record** ([businesses/buyer_record.py](../businesses/buyer_record.py),
-  ticket 48): the Buyer's Strike count (`BUYER_STRIKES`, any reason) and
+  ticket 48): the Buyer's Strike count (`BUYER_STRIKES`, any reason, not
+  removed after a Strike Review) and
   number of Completed v3 Orders (not deleted). The Farmer and the Mover are
   paid only if the Buyer pays on receipt, so they see it before committing:
   `buyer_record` on every Farmer v3 Order and on each Open Delivery
@@ -1465,6 +1503,7 @@ no group includes, declared on the models they guard:
 | `payments.manage_payouts` | `Payout` (`payments.0002`) | Payouts |
 | `businesses.manage_orders` | `OrderTerms` (`businesses.0015`) | Marketplace Orders |
 | `businesses.lift_unpaid_block` | `OrderTerms` (`businesses.0026`) | Lift the block an Unpaid Order puts on its Buyer (on the Order page; needs `manage_orders` too) |
+| `businesses.review_strikes` | `BuyerStrike` (`businesses.0028`) | Strike Reviews; the decision form on a Buyer's page |
 
 | Group (migration 0005/0007) | Permissions |
 |---|---|
@@ -1484,7 +1523,7 @@ Staff navy.
   page's permission and its `MenuItem`, built with keywords, `href` the URL
   name until `staff_frame()` reverses it):
   - Needs attention;
-  - Accounts: Code Requests, Farmers, Buyers, Movers;
+  - Accounts: Code Requests, Farmers, Buyers, Movers, Strike Reviews;
   - Orders;
   - Money: Payouts, Payout numbers, Rate Card;
   - Reports: Reports, Message reports, Audit log.
@@ -1506,6 +1545,7 @@ Staff navy.
   | Failed Payouts | Payouts Failed or with no Payout number | Payouts `#needs-attention` | Payouts |
   | Waiting Code Requests | Farmer and account requests in Pending review | Code Requests `?status=pending_review` | Code Requests |
   | Payout number changes | Changes waiting for review | Payout numbers | Payout numbers |
+  | Strike Reviews | Strike Reviews not yet decided (`open_reviews()`) | Strike Reviews | Strike Reviews |
 
   Needs attention's badge is the sum. Staff land on the home
   (`/dashboard/`, `dashboard_home`) after signing in.
@@ -1616,6 +1656,10 @@ loaded in `extra_head`.
   (`/dashboard/businesses/<id>/`, `businesses:detail`,
   [dashboard/account_pages.py](../dashboard/account_pages.py)): Business
   and Buyer facts, the latest Code Request, Strikes and an Unpaid block.
+  The Strikes count leaves out removed ones; each Strike shows its Strike
+  Review (what the Buyer says, Staff's reply, who decided and when), a
+  removed one is marked with who removed it and when, and an open review
+  has the decision form for Staff with `businesses.review_strikes`.
 - **Movers** (`/dashboard/movers/`): one row per Mover (not per Vehicle)
   with its Mover Manager, Vehicles (plate and condition), Driver count,
   Verified and Created. Filter by Vehicle condition (`condition`), body
@@ -1691,6 +1735,16 @@ loaded in `extra_head`.
   and the last 50 decisions. Approve (confirmed), or reject with a reason;
   audited as `PAYOUT_NUMBER_APPROVED` / `PAYOUT_NUMBER_REJECTED` and
   the Account is notified.
+- **Strike Reviews** (`/dashboard/strike-reviews/`,
+  [dashboard/strike_reviews.py](../dashboard/strike_reviews.py), UI refresh
+  ticket 20, `businesses.review_strikes`): open Strike Reviews oldest first,
+  each with the Buyer's Business (linked to its page), the Strike, its
+  Order, Staff's note and what the Buyer says, and the last 30 decisions.
+  One form (`_strike_review_decision.html`) with a reply and two confirmed
+  buttons: **Remove the Strike** or **Keep the Strike** (reply needed). The
+  same form shows under an open review on the Buyer's page (§13 Accounts)
+  for Staff with the permission, and comes back there (`next`, only a
+  `/dashboard/` path).
 - **Payouts** (`/dashboard/payouts/`, [dashboard/payouts.py](../dashboard/payouts.py)):
   failed Payouts (with **Retry**, audited `PAYOUT_RETRIED`, which goes to
   the recipient's current Payout number) and Payouts with no number, Payouts
@@ -1705,8 +1759,9 @@ loaded in `extra_head`.
   ticket 43); **Payments to sort out** (flagged `needs_attention`; **Mark
   sorted out** with a note, audited `PAYMENT_SORTED_BY_STAFF`); Open
   Deliveries no Mover has chosen for 48 hours; Mover Strikes (per-Mover
-  count, the 50 latest); Buyer Strikes (per-Buyer count with their
-  Business and whether an Unpaid Order still blocks them, the 50 latest).
+  count, the 50 latest); Buyer Strikes (per-Buyer count of the Strikes that
+  count, with their Business and whether an Unpaid Order still blocks
+  them; the 50 latest, a removed one marked "Removed after review").
   Staff cancel an Order (who asked, reason, whether the Buyer gets a
   Strike; moves no money) or record a Mover no-show only on the Order's
   page; the page has no form to type an Order number. Its handler takes
@@ -1738,7 +1793,7 @@ These are browser test clients built on the same JSON API the mobile app uses.
 | Portal | Pages | Notes |
 |---|---|---|
 | Farmer (`/users/frontend_access/farmers/`) | `""` (V2 registration, four steps; see "Sign-in and registration" below), `login/` (sign in; an unverified Farmer is taken to the Verification Code form under "Trouble signing in?"), `dashboard/` (on the shared frame, see "The Farmer portal" below: **Home** with proposals to accept, Orders to hand over and the Farmer's Payouts; **Farms** (see "The Farms page" below): Crop cards with the Crop's stock and a **For sale** part whose Listings show price per kg, Listed/Hidden and who delivers, each edited in place (`PATCH listings/<id>/`, sending only changed fields so unchanged stock is never entered again; checked first by `listing_sale.js`), with rarely used actions under "More"; **Orders** (v3) in look D, with Accept (Pickup Date; a Preorder's is limited to the harvest window; the Farmer is told the Buyer pays once they have the produce, wording in `order_wording.js`), Decline (reason), Picked up, Arrived (take photo), Buyer collected, arrival photo and messaging; `#orders/<order_id>` opens that Order; messages; profile with the phone number and the Payout number panel), `address-check/` (POST), `map/…` (public tiles, glyphs, assets, lookup) | [farmers/static/farmers/](../farmers/static/farmers/); Home and Orders are in `orders_web.js`, the menu in [farmers/frame.py](../farmers/frame.py). Tokens are stored under `fth_access` and `fth_refresh`. |
-| Buyer (`/users/frontend_access/businesses/`) | `""` (V2 registration, four steps), `login/` (sign in; verify, request code and reapply under "Trouble signing in?"), `dashboard/` (**Home**, the default view: "To pay" and "Waiting on you", each row linking to `#orders/<order_id>`, plus any Unpaid block; **Marketplace** from `v3/listings/`: cards with crop, price per kg, Farm and its town (`farm_area`), a photo or placeholder and one Preorder badge, with search and filters by crop, Farm and in stock vs Preorder worked out in the browser, and a Propose dialog: quantity, Agreed Price, delivery or Buyer Pickup, and a live quote drawn as a receipt (Produce, Delivery Fee, Total, the map credit small); **Orders** (v3) in look D (see "Orders in look D" below), with Pay with GCash, Withdraw, Arrival photo, Report a problem, the unchosen-Delivery choice and messaging, plus earlier v1/v2 reservations; `#orders/<order_id>` opens the Orders view with that Order open; Message Farmer and Message Mover start a conversation naming the Order; messages; notifications (a bell in the phone top bar); profile with details, Strikes and any Unpaid block from `strikes/`) | [businesses/static/businesses/](../businesses/static/businesses/). The page sits in the shared frame (menu in [businesses/frame.py](../businesses/frame.py): Home, Marketplace, Orders, Messages, with Notifications and Profile under More on a phone; see "The shared look" below) and its own styles are in `buyer_look.css`; Withdraw and Cancel reservation ask in the shared confirm dialog. Tokens are stored under `fth_buyer_access` and `fth_buyer_refresh`. A proposal's idempotency key (`ordersV3.idempotencyKey()`: `crypto.randomUUID` where the browser offers it, otherwise a v4 UUID from `crypto.getRandomValues`, since plain `http://` pages on another address have no `randomUUID`) is kept in `sessionStorage` until the outcome is known (Retry pending proposal). The web portal no longer places v1/v2 reservations; those endpoints stay for the mobile apps. The gateway returns Buyers here with `?payment=…&order=…`, which shows a message and opens that Order (`#orders/<order_id>`). |
+| Buyer (`/users/frontend_access/businesses/`) | `""` (V2 registration, four steps), `login/` (sign in; verify, request code and reapply under "Trouble signing in?"), `dashboard/` (**Home**, the default view: "To pay" and "Waiting on you", each row linking to `#orders/<order_id>`, plus any Unpaid block; **Marketplace** from `v3/listings/`: cards with crop, price per kg, Farm and its town (`farm_area`), a photo or placeholder and one Preorder badge, with search and filters by crop, Farm and in stock vs Preorder worked out in the browser, and a Propose dialog: quantity, Agreed Price, delivery or Buyer Pickup, and a live quote drawn as a receipt (Produce, Delivery Fee, Total, the map credit small); **Orders** (v3) in look D (see "Orders in look D" below), with Pay with GCash, Withdraw, Arrival photo, Report a problem, the unchosen-Delivery choice and messaging, plus earlier v1/v2 reservations; `#orders/<order_id>` opens the Orders view with that Order open; Message Farmer and Message Mover start a conversation naming the Order; messages; notifications (a bell in the phone top bar; a `strike.reviewed` one opens Profile); profile with details, Strikes and any Unpaid block from `strikes/`: each Strike with its Order, Staff's note, "What to do now" and its Strike Review ("Review asked on …", "Removed after review", "Kept: <reply>", or "This was a mistake? Ask for a review" with a reason, ticket 20)) | [businesses/static/businesses/](../businesses/static/businesses/). The page sits in the shared frame (menu in [businesses/frame.py](../businesses/frame.py): Home, Marketplace, Orders, Messages, with Notifications and Profile under More on a phone; see "The shared look" below) and its own styles are in `buyer_look.css`; Withdraw and Cancel reservation ask in the shared confirm dialog. Tokens are stored under `fth_buyer_access` and `fth_buyer_refresh`. A proposal's idempotency key (`ordersV3.idempotencyKey()`: `crypto.randomUUID` where the browser offers it, otherwise a v4 UUID from `crypto.getRandomValues`, since plain `http://` pages on another address have no `randomUUID`) is kept in `sessionStorage` until the outcome is known (Retry pending proposal). The web portal no longer places v1/v2 reservations; those endpoints stay for the mobile apps. The gateway returns Buyers here with `?payment=…&order=…`, which shows a message and opens that Order (`#orders/<order_id>`). |
 | Mover (`/users/frontend_access/movers/`; the old `…/logistics/…` paths redirect here with 301) | `""` (V2 registration, four steps, with the Mover, first Vehicle and 7 documents), `login/` (sign in; verify, request code and reapply under "Trouble signing in?"), `dashboard/` (**Home**, the default view: today's pickups, what is on the road, the next pickups and the number of Open Deliveries, each linking to its Delivery; **Open** (Open Deliveries) and **Mine** (the Mover's own Deliveries) in look D, see "The Mover's pages" below; **Older deliveries** (v1/v2) with trip planning, shown only when the Mover has some; **Trips** as run sheets (start/complete for v1 Trips only); **Vehicles** and **Drivers** with add forms, Remove and busy marks (phone numbers tap-to-call); messages; notifications; profile with Payouts (a failed one explained), the Payout number panel and Strikes; see "Trips, Vehicles, Drivers and Profile" below) | [movers/static/movers/](../movers/static/movers/), pages in [movers/web_views.py](../movers/web_views.py) (they embed the body-type list). The page sits in the shared frame (menu in [movers/frame.py](../movers/frame.py)) and its own styles are in `mover_look.css`; every question is asked in the shared confirm dialog. Open Deliveries, Mine and v3 Trips show the road distance with "© OpenStreetMap contributors" (`roadDistance()` from the shared `orders_v3.js`, which the dashboard loads). Reuses the buyer `portal.js` and `login.js`, configured by `data-api` (`/api/movers`)/`data-storage`/`data-home` on `<body>`. Tokens are stored under `fth_movers_access` and `fth_movers_refresh` (was `fth_logistics_*`, so signed-in users had to sign in again once). |
 
 Portal pages do no server-side authentication. The protected data comes from
@@ -2510,6 +2565,7 @@ erDiagram
     MOVERS ||--o{ STRIKES : earns
     USERS ||--o{ BUYER_STRIKES : earns
     ORDERS ||--o{ BUYER_STRIKES : for
+    BUYER_STRIKES ||--o| STRIKE_REVIEWS : reviewed_by
     ORDERS ||--o| logistics_deliveryassignment : assigned
     logistics_deliveryassignment }o--|| MOVERS : to
     logistics_deliveryassignment }o--o| DELIVERY_TRIPS : on
@@ -2527,7 +2583,8 @@ erDiagram
 
 `RATE_CARD_BANDS` and `PAYMENT_GATEWAY_EVENTS` stand alone (no foreign keys).
 `STRIKES.recorded_by` and `BUYER_STRIKES.recorded_by` point to the Staff member
-(`auth_user`).
+(`auth_user`), as do `BUYER_STRIKES.removed_by` (a Strike removed after a
+Strike Review; `removed_at` set) and `STRIKE_REVIEWS.decided_by`.
 
 ### Tables by owner app
 
@@ -2535,7 +2592,7 @@ erDiagram
 |---|---|
 | shared (`api`) | USERS, ADDRESSES, PHONE_NUMBERS, EMAIL_ADDRESSES, ENUMERATED_VALUES, ELECTRONIC_DOCUMENTS, AUDIT_LOGS, ORDERS, ORDER_ITEMS, ORDER_STATUS_HISTORY, ACCOUNT_CODE_REQUESTS, NOTIFICATIONS, FARMER_MESSAGES (legacy), CONVERSATIONS, CONVERSATION_MESSAGES, MESSAGE_IMAGES, MESSAGE_BLOCKS, MESSAGE_REPORTS, PROVINCES, MUNICIPALITIES, BARANGAYS, PAYOUT_ACCOUNTS, PAYOUT_NUMBER_CHANGES, api_mockbuyer, api_mockbuyerreply |
 | farmers | FARMS, CROP_TYPES, CROPS, CROP_CALENDARS, CROP_STAGE_PHOTOS, CROP_OPERATING_EXPENSES, MARKETPLACE_LISTINGS, LISTING_OPERATING_EXPENSES, FARMER_CODE_REQUESTS, FARMER_DOCUMENT_REQUESTS, FARMER_REVOKED_REFRESH_TOKENS, FARMER_ADMIN_AUDIT_EVENTS |
-| businesses | BULK_BUYERS, businesses_orderreservation, businesses_orderrequest, businesses_buyerdocumentupload, ORDER_TERMS, ORDER_STATUS_CHANGES, RATE_CARD_BANDS, BUYER_STRIKES |
+| businesses | BULK_BUYERS, businesses_orderreservation, businesses_orderrequest, businesses_buyerdocumentupload, ORDER_TERMS, ORDER_STATUS_CHANGES, RATE_CARD_BANDS, BUYER_STRIKES, STRIKE_REVIEWS |
 | movers (app label `logistics`) | MOVERS (was LOGISTICS_COMPANIES), VEHICLES, DRIVERS, DELIVERY_TRIPS, TRIP_MANIFESTS, VEHICLE_STATUS_HISTORY, DELIVERIES, STRIKES, logistics_deliveryassignment, logistics_moverdocumentupload |
 | payments | PAYMENTS, PAYMENT_GATEWAY_EVENTS, PAYOUTS |
 
@@ -2803,3 +2860,6 @@ changelog) when it is fixed.
     Mover's Delivery data (`v3/deliveries/`) has the addresses but no phone
     numbers, so only Drivers' numbers are tap-to-call (ticket 11). Adding
     them needs its own server ticket.
+18. **Mover Strikes have no Strike Review.** Only Buyers can ask Staff to
+    look again at a Strike (UI refresh ticket 20); a Mover's Strikes stay
+    as recorded. Likely follow-up: the same review on `STRIKES`.

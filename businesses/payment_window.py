@@ -39,6 +39,7 @@ from .order_flow import (
     awaiting_status,
     problem_open,
 )
+from .strike_review import strike_notice
 from .strikes import strike_buyer
 
 Status = OrderTerms.Status
@@ -137,7 +138,8 @@ def flag_overdue_payments(now=None):
             f"Payment for Order #{terms.order_id} is overdue",
             f"You did not pay ₱{payment_total(terms)} within 24 hours, so a "
             "Strike was recorded against your Account. Pay with GCash from your "
-            "Orders; until you do, you can't propose new Orders.",
+            "Orders; until you do, you can't propose new Orders."
+            + strike_notice(BuyerStrike.Reason.LATE_PAYMENT),
             terms,
         )
 

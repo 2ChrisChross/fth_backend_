@@ -347,6 +347,13 @@ class RateCardBand(models.Model):
         ]
 
 
+class BuyerStrikeQuerySet(models.QuerySet):
+    def counting(self):
+        """The Strikes that count against their Buyer: not removed after a
+        Strike Review (ticket 20). Every count of a Buyer's Strikes uses it."""
+        return self.filter(removed_at__isnull=True)
+
+
 class BuyerStrike(models.Model):
     """A Strike against a Buyer (ticket 42; see GLOSSARY.md: Strike). Staff
     use them to judge which Buyers to trust and when to suspend an Account.
@@ -392,12 +399,64 @@ class BuyerStrike(models.Model):
         related_name="recorded_buyer_strikes",
     )
     created_at = models.DateTimeField(auto_now_add=True)
+    # Ticket 20: Staff removed it after a Strike Review. A removed Strike no
+    # longer counts against the Buyer (``BuyerStrike.objects.counting()``)
+    # but Staff still see it in the history.
+    removed_at = models.DateTimeField(null=True, blank=True)
+    removed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="removed_buyer_strikes",
+    )
+
+    objects = BuyerStrikeQuerySet.as_manager()
 
     class Meta:
         db_table = "BUYER_STRIKES"
         ordering = ("-created_at", "-strike_id")
+        permissions = [
+            (
+                "review_strikes",
+                "Can remove or keep a Buyer's Strike after a Strike Review",
+            ),
+        ]
         constraints = [
             models.UniqueConstraint(
                 fields=["order", "reason"], name="uq_buyer_strike_per_order_reason"
             )
         ]
+
+
+class StrikeReview(models.Model):
+    """A Buyer's request that Staff look again at one of their Strikes
+    (ticket 20; see GLOSSARY.md: Strike Review). One per Strike; open until
+    Staff decide to remove the Strike or keep it with a reply."""
+
+    class Decision(models.TextChoices):
+        REMOVED = "removed", "Removed"
+        KEPT = "kept", "Kept"
+
+    review_id = models.AutoField(primary_key=True)
+    strike = models.OneToOneField(
+        BuyerStrike, on_delete=models.PROTECT, related_name="review"
+    )
+    reason = models.CharField(max_length=500)
+    asked_at = models.DateTimeField(auto_now_add=True)
+    decision = models.CharField(
+        max_length=16, choices=Decision.choices, blank=True, default=""
+    )
+    reply = models.CharField(max_length=500, blank=True, default="")
+    decided_at = models.DateTimeField(null=True, blank=True)
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="decided_strike_reviews",
+    )
+
+    class Meta:
+        db_table = "STRIKE_REVIEWS"
+        ordering = ("asked_at", "review_id")

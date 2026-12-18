@@ -77,6 +77,17 @@ STAFF_MENU = (
         ),
     ),
     (
+        "businesses.review_strikes",
+        MenuItem(
+            key="strike_reviews",
+            label="Strike Reviews",
+            icon="history",
+            href="dashboard_strike_reviews",
+            group="Accounts",
+            phone_tab=False,
+        ),
+    ),
+    (
         "businesses.manage_orders",
         MenuItem(
             key="marketplace_orders",
