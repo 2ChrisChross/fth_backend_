@@ -359,8 +359,8 @@
             }},
             // The conversation starts with "Order #12 (Tomato): ", so the
             // Farmer or Mover sees which Order it is about.
-            message_farmer: {label: "Message Farmer", run: () => window.messaging.start(order.farmer_id, about)},
-            message_mover: {label: "Message Mover", run: () => window.messaging.start(order.mover.user_id, about)},
+            message_farmer: {label: orders.messageLabel(order, "message_farmer"), run: () => window.messaging.start(order.farmer_id, about)},
+            message_mover: {label: orders.messageLabel(order, "message_mover"), run: () => window.messaging.start(order.mover.user_id, about)},
         };
     }
     const orderList = window.fthOrdersList.create(orderBox, {

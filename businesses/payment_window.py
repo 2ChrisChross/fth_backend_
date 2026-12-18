@@ -39,6 +39,7 @@ from .order_flow import (
     awaiting_status,
     problem_open,
 )
+from .party_names import OrderNames, cap
 from .strike_review import strike_notice
 from .strikes import strike_buyer
 
@@ -209,15 +210,17 @@ def close_unpaid(order_id, staff_user, note="", request=None):
         note=note,
     )
     title = f"Order #{order_id} closed as Unpaid"
+    produce = f"{terms.quantity_kg} kg of {crop_label(terms)}"
     body = (
-        f"The Buyer never paid for the {terms.quantity_kg} kg of "
-        f"{crop_label(terms)}, so Farm to Home closed the Order as Unpaid."
+        f"{cap(OrderNames(terms).buyer)} never paid for the {produce}, so Farm to "
+        "Home closed the Order as Unpaid."
     )
     notify_order(
         terms.order.buyer,
         Kind.ORDER_UNPAID,
         title,
-        body + " It can no longer be paid, and you can't propose new Orders until "
+        f"You never paid for the {produce}, so Farm to Home closed the Order as "
+        "Unpaid. It can no longer be paid, and you can't propose new Orders until "
         "Farm to Home lifts the block.",
         terms,
     )

@@ -3,9 +3,10 @@ v3 Orders they have Completed.
 
 Since the Buyer pays on receipt (ADR 0005), the Farmer and the Mover carry the
 risk of not being paid, so they see this before committing: the Farmer on
-each v3 Order, the Mover on each Open Delivery. It is the only thing about
-the Buyer they see beyond what was shown before; no name, phone number or
-address.
+each v3 Order, the Mover on each Open Delivery. Beyond it, the Farmer and
+the Mover who chose the Delivery see only the Buyer's Business name (UI
+refresh ticket 19); no phone number or address, and an Open Delivery names
+nobody.
 
 ``with_buyer_record`` annotates a queryset of ``OrderTerms`` in one query;
 ``buyer_record_data`` reads the annotation.

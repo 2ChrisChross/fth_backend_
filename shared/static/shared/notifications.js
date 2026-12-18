@@ -8,6 +8,12 @@
 // field of the notification's data, as in "orders/{order_id}": a tap on an
 // Order's notification then opens that Order. Without the field (an older
 // notification) it opens the part before the "/", here "orders".
+//
+// An Order notification carries the Order as the reader sees it now
+// (item.order, UI refresh ticket 19); under its text go the Order's stage as
+// a label and two short lines from ordersV3.noteDetails (orders_v3.js, loaded
+// by every portal): money and Pickup Date; Farm, place and travel. It spans
+// the row's width under the text, so a phone keeps it to two lines.
 (() => {
     "use strict";
     const root = document.querySelector("[data-notifications-root]");
@@ -16,6 +22,7 @@
     const format = window.fthFormat;
     const base = `${root.dataset.api}/notifications/`;
     const routes = JSON.parse(root.dataset.routes || "{}");
+    const role = root.dataset.portal;
     const list = root.querySelector("[data-notification-list]");
     const status = root.querySelector("[data-notification-status]");
     const more = root.querySelector("[data-notification-more]");
@@ -67,6 +74,31 @@
     const ICONS = {order: "package", delivery: "truck", trip: "route", message: "message-circle", payout: "wallet", payout_number: "wallet", account: "badge-check", documents: "file-text", preorder: "sprout"};
     const icon = (name) => (look && look.icon ? look.icon(name) : node("span"));
 
+    // What the Order is about now, or null for a notification without one.
+    function orderDetails(item) {
+        if (!item.order || !role || !window.ordersV3 || !window.ordersV3.noteDetails) return null;
+        let shown;
+        try { shown = window.ordersV3.noteDetails(item.order, role); } catch { return null; }
+        const box = node("span", "fth-note-order");
+        const texts = shown.lines.map((parts) => parts.join(" · "));
+        shown.lines.forEach((parts, index) => {
+            const line = node("span", "fth-note-line");
+            if (index === 0) line.append(node("span", `fth-badge tone-${shown.tone} fth-note-stage`, shown.stage));
+            const words = node("span", "fth-note-text");
+            parts.forEach((text, at) => {
+                const part = node("span", "fth-note-part");
+                if (at) part.append(node("span", "fth-note-dot", " · "));
+                part.append(node("span", "", text));
+                words.append(part);
+            });
+            line.append(words);
+            box.append(line);
+        });
+        // A phone drops the parts that don't fit; the whole stays on hover.
+        box.title = [shown.stage, ...texts].join(" · ");
+        return box;
+    }
+
     function render(item) {
         const entry = node("li", item.read_at ? "fth-note" : "fth-note is-unread");
         const view = target(item);
@@ -83,6 +115,8 @@
         if (!item.read_at) meta.append(node("span", "fth-note-new", "New"));
         open.append(badge, words, meta);
         if (view) open.append(icon("chevron-right"));
+        const about = orderDetails(item);
+        if (about) open.append(about);
         open.addEventListener("click", async () => {
             try {
                 if (!item.read_at) {

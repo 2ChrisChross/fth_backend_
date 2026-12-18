@@ -35,7 +35,14 @@ from shared.models import Order, OrderItem
 from shared.notifications import Kind, email_staff, notify
 
 from .completion import complete
-from .delivery_fees import ATTRIBUTION, DeliveryFeeError, fee_for, quote
+from .delivery_fees import (
+    ATTRIBUTION,
+    DeliveryFeeError,
+    area,
+    fee_for,
+    pickup_address,
+    quote,
+)
 from .models import BuyerStrike, OrderRequest, OrderStatusChange, OrderTerms
 from .order_audit import CausedBy, audit_order_ended
 from .order_core import (
@@ -48,6 +55,7 @@ from .order_core import (
     produce_total,
     record,
 )
+from .party_names import OrderNames, cap, first_name, person_name
 from .strikes import is_late, strike_buyer
 
 Status = OrderTerms.Status
@@ -438,7 +446,8 @@ def propose(
     notify_order(
         farmer,
         Kind.ORDER_PROPOSED,
-        f"New order proposal: {quantity_kg} kg of {crop_label(terms)}",
+        f"{cap(OrderNames(terms).buyer)} proposed an order of {quantity_kg} kg of "
+        f"{crop_label(terms)}",
         f"Order #{order.pk} at ₱{agreed_price_per_kg}/kg. Accept or decline it.",
         terms,
     )
@@ -486,9 +495,9 @@ def accept(farmer, order_id, pickup_date):
     notify_order(
         terms.order.buyer,
         Kind.ORDER_ACCEPTED,
-        f"Order #{terms.order_id} accepted",
-        f"The Farmer accepted your order of {terms.quantity_kg} kg of "
-        f"{crop_label(terms)}; pickup on {pickup_date:%Y-%m-%d}. {to_pay}",
+        f"{cap(OrderNames(terms).farmer)} accepted your order of "
+        f"{terms.quantity_kg} kg of {crop_label(terms)}",
+        f"Order #{terms.order_id}: pickup on {pickup_date:%Y-%m-%d}. {to_pay}",
         terms,
     )
     return terms
@@ -502,16 +511,14 @@ def decline(farmer, order_id, reason=""):
     terms.decline_reason = (reason or "").strip()[:255]
     record(terms, Status.DECLINED, farmer, Role.FARMER, terms.decline_reason)
     terms.save(update_fields=["status", "decline_reason"])
-    body = (
-        f"The Farmer declined your order of {terms.quantity_kg} kg of "
-        f"{crop_label(terms)}."
-    )
+    body = f"Order #{terms.order_id}."
     if terms.decline_reason:
         body += f" Reason: {terms.decline_reason}"
     notify_order(
         terms.order.buyer,
         Kind.ORDER_DECLINED,
-        f"Order #{terms.order_id} declined",
+        f"{cap(OrderNames(terms).farmer)} declined your order of "
+        f"{terms.quantity_kg} kg of {crop_label(terms)}",
         body,
         terms,
     )
@@ -546,11 +553,11 @@ def withdraw(buyer, order_id, request=None):
         request=request,
         strike=strike is not None,
     )
-    title = f"Order #{terms.order_id} withdrawn"
-    body = (
-        f"The Buyer withdrew their order of {terms.quantity_kg} kg of "
-        f"{crop_label(terms)}."
+    title = (
+        f"{cap(OrderNames(terms).buyer)} withdrew their order of "
+        f"{terms.quantity_kg} kg of {crop_label(terms)}"
     )
+    body = f"Order #{terms.order_id}."
     notify_order(terms.farmer, Kind.ORDER_WITHDRAWN, title, body, terms)
     if mover_user is not None:
         notify_order(
@@ -613,6 +620,12 @@ def mark_paid(order_id, payment_reference):
     return True
 
 
+def carrier_name(names, role):
+    """Whoever carries the Order, by name: the Farmer delivering it, or its
+    Mover."""
+    return names.farmer_person if role == Role.FARMER else names.mover
+
+
 @transaction.atomic
 def mark_picked_up(order_id, by, role, **filters):
     """Whoever carries the Order collected the produce at the Farm:
@@ -623,11 +636,13 @@ def mark_picked_up(order_id, by, role, **filters):
     record(terms, Status.PICKED_UP, by, role)
     terms.picked_up_at = timezone.now()
     terms.save(update_fields=["status", "picked_up_at"])
+    names = OrderNames(terms)
     notify_order(
         terms.order.buyer,
         Kind.ORDER_PICKED_UP,
-        f"Order #{terms.order_id} picked up",
-        f"Your {terms.quantity_kg} kg of {crop_label(terms)} has left the Farm.",
+        f"{cap(carrier_name(names, role))} picked up your {terms.quantity_kg} kg "
+        f"of {crop_label(terms)}",
+        f"Order #{terms.order_id} has left {names.farm_name or 'the Farm'}.",
         terms,
     )
     return terms
@@ -659,10 +674,10 @@ def mark_arrived(order_id, by, role, photo_key, **filters):
     notify_order(
         terms.order.buyer,
         Kind.ORDER_PAYMENT_REQUESTED,
-        f"Order #{terms.order_id} arrived: pay for it",
-        f"Your {terms.quantity_kg} kg of {crop_label(terms)} was delivered. "
-        f"Pay ₱{payment_total(terms)} with GCash from your Orders, or report a "
-        "problem.",
+        f"{cap(carrier_name(OrderNames(terms), role))} delivered your "
+        f"{terms.quantity_kg} kg of {crop_label(terms)}: pay for it",
+        f"Order #{terms.order_id} arrived. Pay ₱{payment_total(terms)} with GCash "
+        "from your Orders, or report a problem.",
         terms,
     )
     return terms
@@ -785,6 +800,11 @@ def terms_data(terms):
         # Which Farm the Order comes from; None if the Crop's Farm is gone or
         # unnamed (UI refresh ticket 04).
         "farm_name": farm_name(terms),
+        # Where it is collected, without the street, and the Farmer by name,
+        # for the Order's parties only (UI refresh ticket 19).
+        "farm_area": area(pickup_address(terms.listing)),
+        "farmer_name": person_name(terms.farmer),
+        "farmer_first_name": first_name(terms.farmer),
         "buyer_id": order.buyer_id,
         "farmer_id": terms.farmer_id,
         "is_preorder": terms.is_preorder,
@@ -832,4 +852,10 @@ def terms_data(terms):
     }
 
 
-TERMS_RELATED = ("order", "listing", "crop__crop_type", "crop__farm")
+TERMS_RELATED = (
+    "order",
+    "farmer",
+    "listing__calendar__pickup_address",
+    "crop__crop_type",
+    "crop__farm__address",
+)

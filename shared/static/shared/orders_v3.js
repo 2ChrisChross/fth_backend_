@@ -42,6 +42,32 @@
     // wherever one is shown (ticket 13).
     const roadDistance = (item) => (item.distance_km === null || item.distance_km === undefined ? null : `${format().distance(item.distance_km)} by road (${item.route_attribution})`);
 
+    // The other parties by name (UI refresh ticket 19), from what the Orders
+    // APIs send each party: the Farmer as a person ("Ana Dela Cruz", else the
+    // Farm), "Ana" where a word or two must do, the Buyer by their Business,
+    // the Mover by its name. null where the server sent no name; callers then
+    // use the role word, as before. The reader is never named: they are "You".
+    function names(order) {
+        const farmer = order.farmer_name || order.farm_name || null;
+        return {
+            farmer,
+            farmerShort: order.farmer_first_name || farmer,
+            buyer: order.buyer_name || null,
+            mover: (order.mover && order.mover.name) || null,
+        };
+    }
+    const cap = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+    const possessive = (name) => `${name}'s`;
+    // "the Buyer" in a sentence, or their name.
+    const buyerIn = (order) => names(order).buyer || "the Buyer";
+    const farmerIn = (order) => names(order).farmer || "the Farmer";
+    const MESSAGE_WHO = {message_farmer: ["farmerShort", "Farmer"], message_buyer: ["buyer", "Buyer"], message_mover: ["mover", "Mover"]};
+    // "Message Ana", "Message Reyes Grocery"; "Message Farmer" without a name.
+    function messageLabel(order, key) {
+        const [field, word] = MESSAGE_WHO[key];
+        return `Message ${names(order)[field] || word}`;
+    }
+
     // The Buyer pays on receipt (ADR 0005): a Buyer Pickup once it is
     // collected (ticket 39), a delivered Order once it has arrived (ticket 40).
     const pickup = (order) => order.fulfilment === "buyer_pickup";
@@ -54,17 +80,18 @@
     // overdue until it is made, and the Buyer can't propose new Orders.
     const overdue = (order) => Boolean(order.payment_overdue_at) && owes(order);
     const payBy = (order, now) => (order.pay_by ? ` by ${lowerRelative(when(order.pay_by, now))}` : "");
-    const overdueText = (order, buyer) => (buyer ? `Your Payment of ${peso(order.total)} is overdue. Pay now, or report a problem; until you pay, you can't propose new Orders.` : "The Buyer's Payment is overdue; Farm to Home Staff are chasing it.");
+    const overdueText = (order, buyer) => (buyer ? `Your Payment of ${peso(order.total)} is overdue. Pay now, or report a problem; until you pay, you can't propose new Orders.` : `${cap(possessive(buyerIn(order)))} Payment is overdue; Farm to Home Staff are chasing it.`);
     // Instead of paying, a problem can be reported once while the Buyer is
     // asked to pay, even once it is overdue (ticket 44, decision of 2026-12-17).
     const canReport = (order) => owes(order) && !order.problem_reported_at;
     const problemText = (order) => (order.problem_reported_at ? `Problem reported${PROBLEM[order.problem_kind] ? ` (${PROBLEM[order.problem_kind]})` : ""}: ${order.problem_note || ""}` : null);
     // What Staff settled a problem at, and which Payout bears the shortfall.
-    function settledText(order) {
+    function settledText(order, role) {
         if (!order.problem_settled_at) return null;
         const full = Number(order.produce_total || 0) + (pickup(order) ? 0 : Number(order.delivery_fee || 0));
         const fee = Number(order.delivery_fee_shortfall || 0);
-        return `Settled at ${peso(order.total)} of ${peso(full)}: the Farmer's Payout is ${peso(order.farmer_shortfall)} less${fee ? `, the Delivery Fee ${peso(fee)} less` : ""}.`;
+        const payout = role === "farmer" ? "your" : possessive(farmerIn(order));
+        return `Settled at ${peso(order.total)} of ${peso(full)}: ${payout} Payout is ${peso(order.farmer_shortfall)} less${fee ? `, the Delivery Fee ${peso(fee)} less` : ""}.`;
     }
     const settledPay = (order, now) => `Staff settled the problem you reported. Pay ${peso(order.total)}${payBy(order, now)} to complete the Order.`;
 
@@ -134,15 +161,15 @@
         const pickupDay = onDay(order.pickup_date, now);
         switch (order.status) {
         case "proposed":
-            return buyer ? "Waiting for the Farmer to accept and set a Pickup Date." : "Accept with a Pickup Date, or decline.";
+            return buyer ? `Waiting for ${farmerIn(order)} to accept and set a Pickup Date.` : "Accept with a Pickup Date, or decline.";
         case "accepted": {
             if (pickup(order) && switchedLate(order)) {
                 const by = dayWord(collectBy(collectFrom(order)), now);
-                return buyer ? `Collect the produce at the Farm by ${by}. You pay ${peso(order.total)} once you have collected it. If it isn't collected by then, it lapses and you get a Strike.` : `The Buyer collects by ${by}. Mark it collected when they come.`;
+                return buyer ? `Collect the produce at the Farm by ${by}. You pay ${peso(order.total)} once you have collected it. If it isn't collected by then, it lapses and you get a Strike.` : `${cap(buyerIn(order))} collects by ${by}. Mark it collected when they come.`;
             }
-            if (pickup(order)) return buyer ? `Collect the produce at the Farm ${pickupDay}. You pay ${peso(order.total)} once you have collected it. If it isn't collected by ${dayWord(collectBy(order.pickup_date), now)}, it lapses and you get a Strike.` : `The Buyer collects ${pickupDay}. Mark it collected when they come.`;
+            if (pickup(order)) return buyer ? `Collect the produce at the Farm ${pickupDay}. You pay ${peso(order.total)} once you have collected it. If it isn't collected by ${dayWord(collectBy(order.pickup_date), now)}, it lapses and you get a Strike.` : `${cap(buyerIn(order))} collects ${pickupDay}. Mark it collected when they come.`;
             const toPay = buyer ? ` You pay ${peso(order.total)} once it has arrived.` : "";
-            if (order.fulfilment === "farmer_delivers") return buyer ? `The Farmer delivers ${pickupDay}.${toPay}` : `Deliver ${pickupDay}. Mark it picked up when you set off.`;
+            if (order.fulfilment === "farmer_delivers") return buyer ? `${cap(farmerIn(order))} delivers ${pickupDay}.${toPay}` : `Deliver ${pickupDay}. Mark it picked up when you set off.`;
             if (mover && order.open) return `Choose it to carry it: the first Mover to choose it gets it. You then collect it at the Farm ${pickupDay}.`;
             if (mover) return order.trip_id ? `Collect it at the Farm ${pickupDay}. Mark it picked up when you set off.` : `Put it on a Trip before you collect it ${pickupDay}.`;
             if (order.unchosen_choice_open) return "No Mover chose this delivery. Cancel it, or collect it yourself with no Delivery Fee.";
@@ -151,8 +178,8 @@
         case "picked_up":
             if (pickup(order) && problemOpen(order)) return "A problem was reported. Staff will settle it.";
             if (pickup(order) && overdue(order)) return overdueText(order, buyer);
-            if (pickup(order) && order.problem_settled_at) return buyer ? settledPay(order, now) : "Staff settled the problem. Waiting for the Buyer's Payment; your Payout follows.";
-            if (pickup(order)) return buyer ? `You collected it. Pay ${peso(order.total)}${payBy(order, now)} to complete the Order, or report a problem.` : "The Buyer collected it. Waiting for their Payment; your Payout follows.";
+            if (pickup(order) && order.problem_settled_at) return buyer ? settledPay(order, now) : `Staff settled the problem. Waiting for ${possessive(buyerIn(order))} Payment; your Payout follows.`;
+            if (pickup(order)) return buyer ? `You collected it. Pay ${peso(order.total)}${payBy(order, now)} to complete the Order, or report a problem.` : `${cap(buyerIn(order))} collected it. Waiting for their Payment; your Payout follows.`;
             if (mover || (order.fulfilment === "farmer_delivers" && !buyer)) return "Mark it arrived with a photo at the business.";
             return "On the way.";
         case "arrived":
@@ -160,20 +187,20 @@
             if (order.payment_requested_at) {
                 if (paid(order)) return "Payment received.";
                 if (overdue(order)) return overdueText(order, buyer);
-                if (order.problem_settled_at) return buyer ? settledPay(order, now) : "Staff settled the problem. Waiting for the Buyer's Payment; Payouts follow.";
-                return buyer ? `It arrived. Pay ${peso(order.total)}${payBy(order, now)} to complete the Order, or report a problem.` : "Arrived. Waiting for the Buyer's Payment; Payouts follow.";
+                if (order.problem_settled_at) return buyer ? settledPay(order, now) : `Staff settled the problem. Waiting for ${possessive(buyerIn(order))} Payment; Payouts follow.`;
+                return buyer ? `It arrived. Pay ${peso(order.total)}${payBy(order, now)} to complete the Order, or report a problem.` : `Arrived. Waiting for ${possessive(buyerIn(order))} Payment; Payouts follow.`;
             }
-            return mover ? "Delivered. Your Delivery Fee is paid out once the Buyer pays." : "Arrived.";
+            return mover ? `Delivered. Your Delivery Fee is paid out once ${buyerIn(order)} pays.` : "Arrived.";
         case "completed":
             return "Completed.";
         case "declined":
-            return order.decline_reason ? `Declined: ${order.decline_reason}` : "Declined by the Farmer.";
+            return order.decline_reason ? `Declined: ${order.decline_reason}` : `Declined by ${farmerIn(order)}.`;
         case "withdrawn":
-            return "Withdrawn by the Buyer.";
+            return buyer ? "Withdrawn by you." : `Withdrawn by ${buyerIn(order)}.`;
         case "lapsed":
             return switchedLate(order) ? "Lapsed: not collected within 3 days after switching to Buyer Pickup." : "Lapsed: not collected within 3 days after the Pickup Date.";
         case "unpaid":
-            return buyer ? "Closed as Unpaid: you never paid, so nobody was paid. You can't propose new Orders until Farm to Home lifts the block." : "Closed as Unpaid: the Buyer never paid, so nobody was paid.";
+            return buyer ? "Closed as Unpaid: you never paid, so nobody was paid. You can't propose new Orders until Farm to Home lifts the block." : `Closed as Unpaid: ${buyerIn(order)} never paid, so nobody was paid.`;
         case "cancelled": {
             const last = (order.history || []).filter((item) => item.status === "cancelled").pop();
             return last && last.note ? `Cancelled: ${last.note}` : "Cancelled.";
@@ -254,22 +281,23 @@
         if (problemOpen(order)) return "Problem reported";
         if (overdue(order)) return "Payment overdue";
         const buyer = role === "buyer";
+        const who = names(order);
         const day = dayWord(order.pickup_date, now);
         const readyToPay = () => (order.problem_settled_at ? "Settled: ready to pay" : "Ready to pay");
         switch (order.status) {
         case "proposed":
-            return buyer ? "Waiting for the Farmer" : "Accept or decline";
+            return buyer ? `Waiting for ${who.farmerShort || "the Farmer"}` : "Accept or decline";
         case "accepted":
             if (buyer && order.unchosen_choice_open) return "No Mover: your choice";
             if (pickup(order)) {
                 const by = switchedLate(order) ? `by ${dayWord(collectBy(collectFrom(order)), now)}` : day;
-                return buyer ? `Collect it ${by}` : `Buyer collects ${by}`;
+                return buyer ? `Collect it ${by}` : `${who.buyer || "Buyer"} collects ${by}`;
             }
             if (buyer) return `Coming ${day}`;
-            if (order.fulfilment === "farmer_delivers") return role === "farmer" ? `Deliver ${day}` : `Farmer delivers ${day}`;
+            if (order.fulfilment === "farmer_delivers") return role === "farmer" ? `Deliver ${day}` : `${who.farmerShort || "Farmer"} delivers ${day}`;
             if (role === "mover" && order.open) return `Pickup ${day}`;
             if (role === "mover") return order.trip_id ? `Collect it ${day}` : "Add to a Trip";
-            return order.mover ? `Mover collects ${day}` : "Waiting for a Mover";
+            return order.mover ? `${who.mover || "Mover"} collects ${day}` : "Waiting for a Mover";
         case "picked_up":
             if (pickup(order)) return paid(order) ? "Paid" : buyer ? readyToPay() : "Waiting for payment";
             if (role === "mover" || (role === "farmer" && order.fulfilment === "farmer_delivers")) return "Mark it arrived";
@@ -284,8 +312,8 @@
     }
 
     function travels(order, role) {
-        if (pickup(order)) return role === "buyer" ? "You collect it at the Farm" : "The Buyer collects it at the Farm";
-        if (order.fulfilment === "farmer_delivers") return role === "farmer" ? "You deliver it" : "The Farmer delivers";
+        if (pickup(order)) return role === "buyer" ? "You collect it at the Farm" : `${cap(buyerIn(order))} collects it at the Farm`;
+        if (order.fulfilment === "farmer_delivers") return role === "farmer" ? "You deliver it" : `${cap(farmerIn(order))} delivers`;
         if (role === "mover") return order.open ? "" : "You deliver it";
         return order.mover ? `${order.mover.name} delivers` : "A Mover delivers";
     }
@@ -349,6 +377,39 @@
         const from = areaText(order.pickup_area), to = areaText(order.dropoff_area);
         return order.pickup_area || order.dropoff_area ? `${from || "Not set"} → ${to || "Not set"}` : "";
     }
+    // Who changed an Order's status, for the Timeline: "You", the other
+    // party by name, else the role word; Staff and Automatic as they are.
+    function byWhom(order, role, by) {
+        if (!by) return "";
+        if (by === role) return "You";
+        const who = names(order);
+        return {buyer: who.buyer, farmer: who.farmer, mover: who.mover}[by] || BY[by] || by;
+    }
+
+    // What an Order notification shows under its text (UI refresh ticket
+    // 19), from the Order as it is now: the stage as a label, then two short
+    // lines, each a list of parts, most needed first: the money as the reader
+    // sees it, the Pickup Date and the price; the Farm, its place and how it
+    // travels. A narrow screen drops a line's last parts that don't fit.
+    function noteDetails(order, role, now = Date.now()) {
+        const shown = view(order, role, now);
+        const price = has(order.agreed_price_per_kg) ? `${peso(order.agreed_price_per_kg)}/kg` : "";
+        let money;
+        if (role === "mover") money = has(order.delivery_fee) ? `Delivery Fee ${peso(order.delivery_fee)}` : "";
+        else if (role === "farmer") money = shown.total ? `Payout ${shown.total}` : has(order.produce_total) ? `Produce ${peso(order.produce_total)}` : "";
+        else money = has(order.total) ? `Total ${peso(order.total)}` : "";
+        const pickupDay = order.pickup_date ? `Pickup ${dayWord(order.pickup_date, now)}` : "";
+        const where = areaText(order.farm_area || order.pickup_area);
+        // How it travels is news only while the Order is under way.
+        const over = ENDED.includes(order.status) || order.status === "completed";
+        return {
+            stage: shown.headline,
+            tone: shown.tone,
+            lines: [[money, pickupDay, price], [order.farm_name, where, over ? "" : travels(order, role)]]
+                .map((parts) => parts.filter(Boolean)).filter((parts) => parts.length),
+        };
+    }
+
     function view(order, role, now = Date.now()) {
         // An Open Delivery is an Accepted Order that no Mover has chosen yet.
         if (role === "mover" && order.open) order = {...order, status: "accepted", fulfilment: "mover"};
@@ -384,10 +445,10 @@
             icon,
             tracker: tracker(order, now),
             next: nextStep(order, role, now),
-            notes: [problemText(order), settledText(order)].filter(Boolean),
+            notes: [problemText(order), settledText(order, role)].filter(Boolean),
             actions,
             details: details(order, role, now),
-            timeline: (order.history || []).map((item) => ({label: STATUS[item.status] || item.status, when: when(item.at, now), by: BY[item.by] || item.by || "", note: item.note || ""})),
+            timeline: (order.history || []).map((item) => ({label: STATUS[item.status] || item.status, when: when(item.at, now), by: byWhom(order, role, item.by), note: item.note || ""})),
             credit: order.route_attribution ? `Road distance ${order.route_attribution}` : "",
             search: `${crop} ${farm} #${order.order_id} ${where}`.toLowerCase(),
             rank,
@@ -431,5 +492,5 @@
         return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
     }
 
-    window.ordersV3 = {STATUS, PROBLEM, problemText, settledText, FULFILMENT, ENDED, ACTIVE, when, roadDistance, buyerRecord, buyerActions, withdrawGivesStrike, collectBy, farmerActions, moverActions, steps, nextStep, view, pickImage, uploadArrivalPhoto, idempotencyKey};
+    window.ordersV3 = {STATUS, PROBLEM, problemText, settledText, FULFILMENT, ENDED, ACTIVE, when, roadDistance, buyerRecord, buyerActions, withdrawGivesStrike, collectBy, farmerActions, moverActions, steps, nextStep, view, noteDetails, messageLabel, pickImage, uploadArrivalPhoto, idempotencyKey};
 })();

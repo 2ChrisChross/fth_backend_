@@ -102,7 +102,7 @@
                 showInfo(`${named(order)} is on the way. Mark it arrived with a photo at the business.`);
                 await load();
             }},
-            collected: {label: "Buyer collected it", run: async () => {
+            collected: {label: `${order.buyer_name || "Buyer"} collected it`, run: async () => {
                 const yes = await ask({title: `Did the Buyer collect ${named(order)}?`, message: "The Buyer is then asked to pay, and the Order completes when they do. Your Payout follows their Payment.", confirmLabel: "Yes, collected"});
                 if (!yes) return;
                 await post(`${base}/picked-up/`);
@@ -127,8 +127,8 @@
                 const photo = await api(`${base}/photo/`);
                 window.open(photo.url, "_blank", "noopener");
             }},
-            message_buyer: {label: "Message Buyer", run: () => window.messaging.start(order.buyer_id, about)},
-            message_mover: {label: "Message Mover", run: () => window.messaging.start(order.mover.user_id, about)},
+            message_buyer: {label: orders.messageLabel(order, "message_buyer"), run: () => window.messaging.start(order.buyer_id, about)},
+            message_mover: {label: orders.messageLabel(order, "message_mover"), run: () => window.messaging.start(order.mover.user_id, about)},
         };
     }
     const orderList = window.fthOrdersList.create(document.getElementById("farmer-orders"), {

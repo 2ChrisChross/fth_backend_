@@ -34,6 +34,7 @@ from businesses.order_core import (
     record,
 )
 from businesses.order_flow import ANSWER_WITHIN, CANCEL, release_stock
+from businesses.party_names import OrderNames, cap, possessive
 from businesses.strikes import is_late
 from shared.audit import log_staff_audit_change
 from shared.models import Order
@@ -210,8 +211,8 @@ def offer_unchosen_choice(now=None):
                 terms.farmer,
                 Kind.DELIVERY_UNCHOSEN,
                 title,
-                "No Mover has chosen this delivery. The Buyer will cancel it "
-                "or collect it from the Farm.",
+                f"No Mover has chosen this delivery. {cap(OrderNames(terms).buyer)} "
+                "will cancel it or collect it from the Farm.",
                 terms,
             )
             offered += 1
@@ -282,8 +283,9 @@ def _cancel_unanswered(terms):
         terms.farmer,
         Kind.ORDER_CANCELLED,
         title,
-        f"No Mover chose the delivery of the {what} and the Buyer didn't "
-        "answer, so the Order was cancelled. The stock is back on your Crop.",
+        f"No Mover chose the delivery of the {what} and {OrderNames(terms).buyer} "
+        "didn't answer, so the Order was cancelled. The stock is back on your "
+        "Crop.",
         terms,
     )
 
@@ -329,15 +331,18 @@ def _cancel_unchosen(terms, buyer, request=None):
         reason="No Mover chose the Delivery",
     )
     title = f"Order #{terms.order_id} cancelled"
+    names = OrderNames(terms)
+    produce = f"{terms.quantity_kg} kg of {crop_label(terms)}"
     body = (
-        f"The order of {terms.quantity_kg} kg of {crop_label(terms)} was "
-        "cancelled because no Mover chose its delivery."
+        f"{cap(possessive(names.buyer))} order of {produce} was cancelled because "
+        "no Mover chose its delivery."
     )
     notify_order(
         buyer,
         Kind.ORDER_CANCELLED,
         title,
-        body + " Nothing was paid, so nothing is owed.",
+        f"Your order of {produce} from {names.farmer} was cancelled because no "
+        "Mover chose its delivery. Nothing was paid, so nothing is owed.",
         terms,
     )
     notify_order(terms.farmer, Kind.ORDER_CANCELLED, title, body, terms)
@@ -379,8 +384,8 @@ def _switch_to_buyer_pickup(terms, buyer, request=None):
         terms.farmer,
         Kind.DELIVERY_UNCHOSEN,
         title,
-        f"The Buyer will collect the {terms.quantity_kg} kg of {crop_label(terms)} "
-        "from the Farm. Mark it Picked Up when they do.",
+        f"{cap(OrderNames(terms).buyer)} will collect the {terms.quantity_kg} kg of "
+        f"{crop_label(terms)} from the Farm. Mark it Picked Up when they do.",
         terms,
     )
     notify_order(

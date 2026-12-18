@@ -26,6 +26,7 @@ from .models import BuyerStrike, OrderStatusChange, OrderTerms
 from .order_audit import CausedBy, audit_order_ended
 from .order_core import OrderFlowError, crop_label, locked_terms, notify_order, record
 from .order_flow import release_stock
+from .party_names import OrderNames, cap
 from .strike_review import strike_notice
 from .strikes import strike_buyer
 
@@ -89,11 +90,14 @@ def _lapse(terms):
     )
     title = f"Order #{terms.order_id} lapsed"
     what = f"{terms.quantity_kg} kg of {crop_label(terms)}"
+    names = OrderNames(terms)
+    farm = names.farm_name or "the Farm"
     notify_order(
         terms.order.buyer,
         Kind.ORDER_LAPSED,
         title,
-        f"You didn't collect the {what} within 3 days after {since}, so the "
+        f"You didn't collect the {what} at {farm} within 3 days after {since}, "
+        "so the "
         "Order has lapsed and you have a Strike. Nothing was paid, so nothing "
         "is owed." + strike_notice(BuyerStrike.Reason.UNCOLLECTED_PICKUP),
         terms,
@@ -102,7 +106,8 @@ def _lapse(terms):
         terms.farmer,
         Kind.ORDER_LAPSED,
         title,
-        f"The Buyer didn't collect the {what} within 3 days after {since}. The "
+        f"{cap(names.buyer)} didn't collect the {what} within 3 days after "
+        f"{since}. The "
         "Order has lapsed and the stock is back on your Crop.",
         terms,
     )

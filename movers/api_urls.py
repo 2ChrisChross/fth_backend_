@@ -18,6 +18,7 @@ from .open_deliveries import (
     ChooseDeliveryView,
     ChosenDeliveriesView,
     OpenDeliveriesView,
+    mover_orders_by_id,
 )
 from .operations import (
     DeliveriesView,
@@ -124,4 +125,4 @@ urlpatterns = [
 ]
 
 urlpatterns += conversation_patterns(MoverAuthentication)
-urlpatterns += notification_patterns(MoverAuthentication)
+urlpatterns += notification_patterns(MoverAuthentication, mover_orders_by_id)
