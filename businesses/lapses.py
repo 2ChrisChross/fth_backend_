@@ -27,6 +27,7 @@ from .order_audit import CausedBy, audit_order_ended
 from .order_core import OrderFlowError, crop_label, locked_terms, notify_order, record
 from .order_flow import release_stock
 from .party_names import OrderNames, cap
+from .strike_review import strike_notice
 from .strikes import strike_buyer
 
 Status = OrderTerms.Status
@@ -98,7 +99,7 @@ def _lapse(terms):
         f"You didn't collect the {what} at {farm} within 3 days after {since}, "
         "so the "
         "Order has lapsed and you have a Strike. Nothing was paid, so nothing "
-        "is owed.",
+        "is owed." + strike_notice(BuyerStrike.Reason.UNCOLLECTED_PICKUP),
         terms,
     )
     notify_order(

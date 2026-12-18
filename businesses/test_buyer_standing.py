@@ -5,6 +5,7 @@ Buyer's own Strikes and Unpaid block (Profile), and each Listing's Farm area
 import os
 from unittest import skipUnless
 
+from django.test import override_settings
 from django.utils import timezone
 
 from businesses.models import BuyerStrike, OrderTerms
@@ -58,6 +59,7 @@ class BuyerStandingTests(OrderFlowTestBase):
         self.assertEqual(data["strikes"][0]["note"], "Paid late")
         self.assertIn("created_at", data["strikes"][0])
 
+    @override_settings(CONTACT_PHONE="", CONTACT_EMAIL="")
     def test_an_order_closed_as_unpaid_blocks_the_buyer_until_staff_lift_it(self):
         blocked, lifted = self.order(), self.order()
         self.close_as_unpaid(blocked)
@@ -67,7 +69,13 @@ class BuyerStandingTests(OrderFlowTestBase):
 
         self.assertEqual(
             data["unpaid_blocks"],
-            [{"order_id": blocked.order_id, "crop_name": "V3 tomato"}],
+            [
+                {
+                    "order_id": blocked.order_id,
+                    "crop_name": "V3 tomato",
+                    "next_step": "Contact Farm to Home to settle it.",
+                }
+            ],
         )
 
     def test_only_a_signed_in_buyer_may_ask(self):

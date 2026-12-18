@@ -74,6 +74,12 @@ def _waiting_code_requests():
     )
 
 
+def _open_strike_reviews():
+    from businesses.strike_review import open_reviews
+
+    return open_reviews().count()
+
+
 def _waiting_payout_numbers():
     return PayoutNumberChange.objects.filter(
         status=PayoutNumberChange.Status.PENDING
@@ -134,6 +140,16 @@ QUEUES = (
         counter=_waiting_payout_numbers,
         url="dashboard_payout_numbers",
         menu="payout_numbers",
+    ),
+    Queue(
+        key="strike_reviews",
+        label="Strike Reviews",
+        hint="Buyers ask Staff to look again at a Strike. Remove it or keep it.",
+        icon="history",
+        permission="businesses.review_strikes",
+        counter=_open_strike_reviews,
+        url="dashboard_strike_reviews",
+        menu="strike_reviews",
     ),
 )
 

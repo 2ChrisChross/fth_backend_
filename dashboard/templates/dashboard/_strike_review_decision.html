@@ -1,0 +1,8 @@
+{% comment %}Staff decide one open Strike Review (ticket 20). Needs `review`; `next` is the page to come back to (default: Strike Reviews).{% endcomment %}
+<form method="post" action="{% url 'dashboard_strike_reviews' %}" class="staff-action-form staff-review-form">{% csrf_token %}<input type="hidden" name="review_id" value="{{ review.pk }}">{% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+    <label class="fth-field">Reply to the Buyer<span class="fth-hint">Needed to keep the Strike; the Buyer reads it.</span><textarea name="reply" maxlength="500" rows="2"></textarea></label>
+    <div class="fth-actions">
+        <button type="submit" name="action" value="remove" class="fth-btn is-primary" data-confirm="Remove the Strike on Order #{{ review.strike.order_id }}?" data-confirm-message="It no longer counts against the Buyer. Staff still see it, marked removed. The Buyer is told." data-confirm-tone="primary">Remove the Strike</button>
+        <button type="submit" name="action" value="keep" class="fth-btn" data-confirm="Keep the Strike on Order #{{ review.strike.order_id }}?" data-confirm-message="It keeps counting against the Buyer, who reads your reply." data-confirm-tone="primary">Keep the Strike</button>
+    </div>
+</form>

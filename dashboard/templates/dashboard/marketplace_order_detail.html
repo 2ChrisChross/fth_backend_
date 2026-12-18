@@ -108,7 +108,7 @@
 </table>
 {% if buyer_strikes %}
 <h3>Buyer Strikes on this Order</h3>
-<ul class="staff-list">{% for strike in buyer_strikes %}<li>{{ strike.created_at|when }} · {% person people terms.order.buyer %} · {{ strike.get_reason_display }}{% if strike.note %} · {{ strike.note }}{% endif %}{% if strike.recorded_by %} · recorded by {% person people strike.recorded_by %}{% endif %}</li>{% endfor %}</ul>
+<ul class="staff-list">{% for strike in buyer_strikes %}<li>{{ strike.created_at|when }} · {% person people terms.order.buyer %} · {% if strike.removed_at %}<span class="fth-badge tone-ended">Removed after review</span> {% endif %}{{ strike.get_reason_display }}{% if strike.note %} · {{ strike.note }}{% endif %}{% if strike.recorded_by %} · recorded by {% person people strike.recorded_by %}{% endif %}</li>{% endfor %}</ul>
 {% endif %}
 
 {% if deliveries or terms.fulfilment == "mover" %}

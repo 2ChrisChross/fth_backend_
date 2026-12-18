@@ -400,6 +400,66 @@ test("Profile lists each Strike with its reason and Order", async () => {
     assert.equal(page.within(items[1], /Order #/).length, 0);
 });
 
+// UI refresh ticket 20: each Strike says what happened, what to do now, and
+// offers a Strike Review once, within 30 days.
+const LATE_PAY_STRIKE = {strike_id: 4, order_id: 140, reason: "late_payment", reason_label: "Did not pay within 24 hours of the Payment request", note: "Reminded twice", next_step: "Pay within 24 hours of the Payment request on your next Orders.", created_at: "2026-11-02T03:00:00Z", removed: false, review: null, can_ask_review: true, review_until: "2026-12-02T03:00:00Z"};
+
+test("each Strike shows the Staff note and what to do now", async () => {
+    const page = await buyerHome([], {count: 1, unpaid_blocks: [], strikes: [LATE_PAY_STRIKE]});
+    const [item] = page.byId("strike-list").children;
+    assert.match(item.textContent, /Staff note: Reminded twice/);
+    assert.match(item.textContent, /What to do now: Pay within 24 hours of the Payment request on your next Orders\./);
+    assert.equal(page.within(item, /^This was a mistake\? Ask for a review$/).filter((node) => node.tagName === "BUTTON").length, 1);
+});
+
+test("the Buyer asks for a review with a reason, then sees it was asked", async () => {
+    let standing = {count: 1, unpaid_blocks: [], strikes: [LATE_PAY_STRIKE]};
+    const page = loadPage({
+        scripts: SCRIPTS,
+        api: async (url, options) => {
+            if (url === "/api/businesses/me/") return {data: {user_id: 7}};
+            if (url === "/api/businesses/strikes/4/review/") {
+                standing = {...standing, strikes: [{...LATE_PAY_STRIKE, can_ask_review: false, review: {state: "asked", reason: JSON.parse(options.body).reason, asked_at: "2026-11-03T03:00:00Z", reply: "", decided_at: null}}]};
+                return {status: 201, data: standing.strikes[0]};
+            }
+            if (url === "/api/businesses/strikes/") return {data: standing};
+            return {data: []};
+        },
+    });
+    await page.settle();
+    const [item] = page.byId("strike-list").children;
+    const form = page.within(item, /./).find((node) => node.tagName === "FORM");
+    assert.equal(form.hidden, true);
+    page.within(item, /^This was a mistake\? Ask for a review$/).find((node) => node.tagName === "BUTTON").click();
+    await page.settle();
+    assert.equal(form.hidden, false);
+    page.within(form, /^/).find((node) => node.tagName === "TEXTAREA").value = "  GCash was down.  ";
+    await form.listeners.submit[0]({preventDefault() {}});
+    await page.settle();
+
+    const sent = page.requests.find((request) => request.url === "/api/businesses/strikes/4/review/");
+    assert.deepEqual(JSON.parse(sent.body), {reason: "GCash was down."});
+    const [after] = page.byId("strike-list").children;
+    assert.match(after.textContent, /Review asked on Nov 3, 2026/);
+    assert.equal(page.within(after, /Ask for a review/).length, 0);
+});
+
+test("a removed Strike no longer counts, and a kept one shows Staff's reply", async () => {
+    const removed = {...LATE_PAY_STRIKE, strike_id: 5, removed: true, can_ask_review: false, review: {state: "removed", reason: "x", asked_at: "2026-11-03T03:00:00Z", reply: "", decided_at: "2026-11-04T03:00:00Z"}};
+    const kept = {...LATE_PAY_STRIKE, can_ask_review: false, review: {state: "kept", reason: "x", asked_at: "2026-11-03T03:00:00Z", reply: "The request was sent on time.", decided_at: "2026-11-04T03:00:00Z"}};
+    const page = await buyerHome([], {count: 1, unpaid_blocks: [], strikes: [removed, kept]});
+    assert.equal(page.byId("strike-count").textContent, "1 Strike");
+    const [first, second] = page.byId("strike-list").children;
+    assert.match(first.textContent, /Removed after review/);
+    assert.doesNotMatch(first.textContent, /What to do now/);
+    assert.match(second.textContent, /Kept: The request was sent on time\./);
+});
+
+test("an Unpaid block says how to settle it", async () => {
+    const page = await buyerHome([], {count: 0, strikes: [], unpaid_blocks: [{order_id: 140, crop_name: "Tomato", next_step: "Contact Farm to Home to settle it: call +63 900 000 0000."}]});
+    assert.match(page.byId("profile-block").textContent, /Contact Farm to Home to settle it: call \+63 900 000 0000\./);
+});
+
 test("an Unpaid block shows on Profile and Home, naming the Order and what it stops", async () => {
     const page = await buyerHome([], {count: 1, strikes: [], unpaid_blocks: [{order_id: 140, crop_name: "Tomato"}]});
     for (const id of ["profile-block", "home-block"]) {

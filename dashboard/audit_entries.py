@@ -6,7 +6,7 @@ Account. ``describe(logs)`` reads a page of AuditLog rows in a few queries.
 
 from django.urls import reverse
 
-from businesses.models import BulkBuyer
+from businesses.models import BulkBuyer, BuyerStrike
 from farmers.models import FarmerCodeRequest
 from movers.models import Mover, Strike, Vehicle
 from payments.models import Payment, Payout
@@ -32,6 +32,7 @@ TARGETS = {
     "PAYMENTS": "Payments",
     "PAYOUTS": "Payouts",
     "STRIKES": "Strikes",
+    "BUYER_STRIKES": "Buyer Strikes",
     "USERS": "Accounts",
     "BULK_BUYERS": "Buyers",
     "VEHICLES": "Vehicles",
@@ -140,6 +141,11 @@ def describe(logs, account_name):
             "pk", "order_id"
         )
     )
+    buyer_strikes = dict(
+        BuyerStrike.objects.filter(pk__in=_ids(logs, "BUYER_STRIKES")).values_list(
+            "pk", "order_id"
+        )
+    )
     buyers = set(
         BulkBuyer.objects.filter(pk__in=_ids(logs, "BULK_BUYERS")).values_list(
             "pk", flat=True
@@ -177,6 +183,9 @@ def describe(logs, account_name):
             return f"Payout for {label}", url
         if table == "STRIKES":
             label, url = order(strikes.get(target))
+            return f"Strike on {label}", url
+        if table == "BUYER_STRIKES":
+            label, url = order(buyer_strikes.get(target))
             return f"Strike on {label}", url
         if table == "VEHICLES":
             vehicle = vehicles.get(target)

@@ -25,6 +25,7 @@ from .simulator import (
     simulator_page,
     simulator_register,
 )
+from .strike_reviews import strike_reviews
 from .verification_views import verification_requests
 from .views import (
     DashboardLoginView,
@@ -62,6 +63,7 @@ urlpatterns = [
     path("dashboard/rate-card/", rate_card, name="dashboard_rate_card"),
     path("dashboard/payout-numbers/", payout_numbers, name="dashboard_payout_numbers"),
     path("dashboard/payouts/", payouts, name="dashboard_payouts"),
+    path("dashboard/strike-reviews/", strike_reviews, name="dashboard_strike_reviews"),
     path(
         "dashboard/marketplace-orders/",
         marketplace_orders,
