@@ -7,10 +7,15 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** resolved (merged in 39d0d7c)
 
 - [ ] Ungrouped non-superuser Staff get no dashboard permission; superusers unaffected; tests for both, and for a grouped user
 - [ ] Friendly no-permission page; no 500s anywhere for such a user (Needs attention, menus)
 - [ ] `list_ungrouped_staff` command with a test
 - [ ] Old refresh token refused after rotation, proven by a test
 - [ ] ADMIN_GUIDE ("Per the configured policy…") and ARCHITECTURE (§ Staff permissions, §20 item 1) and CHANGELOG updated; the deploy note says to run the command first
+
+## Notes from the build
+- Token test: the old refresh token was already refused (401) for all three roles before any change; the misleading `BLACKLIST_AFTER_ROTATION` setting was removed and the Farmer refresh now retires the old token like the others.
+- Follow-up (not done): the Farmer refresh path doesn't lock the User row as the Buyer/Mover path does, so two simultaneous refreshes with the same token could both succeed.
+- Before deploying: run `python manage.py list_ungrouped_staff` on production and put anyone listed into a group.
