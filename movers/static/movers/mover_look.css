@@ -73,7 +73,8 @@ body:not([data-legacy="shown"]) [data-menu-key="deliveries"] { display: none; }
 .mover-add { max-width: 640px; }
 
 /* ---- Lists of Vehicles, Drivers and older deliveries ---- */
-.mover-list { display: grid; align-items: start; gap: var(--fth-space-3); margin: 0 0 var(--fth-space-5); padding: 0; list-style: none; }
+/* Cards side by side are the same height (ticket 18). */
+.mover-list { display: grid; align-items: stretch; gap: var(--fth-space-3); margin: 0 0 var(--fth-space-5); padding: 0; list-style: none; }
 @media (min-width: 1024px) { .mover-list { grid-template-columns: 1fr 1fr; } }
 .mover-item { display: grid; align-content: start; gap: var(--fth-space-2); padding: var(--fth-space-4); border: 1px solid var(--fth-line); border-radius: var(--fth-radius-large); background: var(--fth-surface); }
 .mover-item-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fth-space-2) var(--fth-space-3); }
@@ -89,7 +90,9 @@ body:not([data-legacy="shown"]) [data-menu-key="deliveries"] { display: none; }
 .mover-trips > h2 { margin: var(--fth-space-5) 0 var(--fth-space-3); color: var(--fth-muted); font-size: var(--fth-text-small); letter-spacing: .06em; text-transform: uppercase; }
 .mover-trips > h2:first-child { margin-top: 0; }
 .mover-trip { margin: 0 0 var(--fth-space-3); border-left: 4px solid var(--fth-tone, var(--fth-line)); }
-.mover-trip-facts { display: grid; grid-template-columns: max-content 1fr; gap: var(--fth-space-1) var(--fth-space-4); margin: 0; }
+/* A fixed label column, so every Trip card's facts line up, with or
+   without a Pickup Date (ticket 18). */
+.mover-trip-facts { display: grid; grid-template-columns: 7em 1fr; gap: var(--fth-space-1) var(--fth-space-4); margin: 0; }
 .mover-trip-facts dt { color: var(--fth-muted); }
 .mover-trip-facts dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 .mover-trip-facts dd a { display: inline-flex; align-items: center; min-height: var(--fth-tap); margin: -10px 0; color: var(--fth-accent); }
@@ -116,8 +119,9 @@ body:not([data-legacy="shown"]) [data-menu-key="deliveries"] { display: none; }
 .mover-payouts > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--fth-space-1) var(--fth-space-3); min-height: var(--fth-tap); padding: var(--fth-space-2) 0; border-top: 1px solid var(--fth-line); }
 .mover-payouts .mover-sub { flex-basis: 100%; font-size: var(--fth-text-small); }
 .mover-payout-alert { margin: 0 0 var(--fth-space-3); }
-.mover-strikes { margin: 0 0 var(--fth-space-3); padding-left: var(--fth-space-5); }
-.mover-strikes li + li { margin-top: var(--fth-space-1); }
+/* Strikes as on the Buyer's Profile (ticket 18): a red-edged card each. */
+.mover-strikes { display: grid; gap: var(--fth-space-3); margin: 0 0 var(--fth-space-4); padding: 0; list-style: none; }
+.mover-strikes li { display: grid; gap: 2px; padding: var(--fth-space-3) var(--fth-space-3) var(--fth-space-3) var(--fth-space-4); border-left: 4px solid var(--fth-red); border-radius: var(--fth-radius); background: var(--fth-red-soft); }
+.mover-strike-meta { color: var(--fth-muted); font-size: var(--fth-text-small); overflow-wrap: anywhere; }
+.mover-strike-meta a { display: inline-flex; align-items: center; padding: 12px 0; margin: -12px 0; color: var(--fth-accent); font-weight: 600; }
 #mover-strikes .fth-how { margin: var(--fth-space-3) 0 0; }
-.signout-inline { margin-top: var(--fth-space-4); }
-@media (min-width: 900px) { .signout-inline { display: none; } }

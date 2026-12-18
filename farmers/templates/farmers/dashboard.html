@@ -70,9 +70,9 @@
 </section>
 
 <section id="view-profile" data-panel="profile" hidden>
-    <header class="fth-page-head"><h1>Profile</h1></header>
+    <header class="fth-page-head"><h1>Profile</h1><p class="fth-lead">Your Account, how you sign in and your Payout number.</p></header>
     <article class="fth-card" data-editable>
-        <div class="fth-card-head"><h2>Personal information</h2><button type="button" class="fth-btn is-quiet" data-edit>{% icon "pencil" %}Edit</button></div>
+        <div class="fth-card-head"><h2>Your details</h2><button type="button" class="fth-btn is-quiet" data-edit>{% icon "pencil" %}Edit</button></div>
         <dl class="farmer-details" id="profile-details" data-view-mode></dl>
         <form class="farmer-form" id="personal-form" data-edit-mode hidden novalidate>
             <label class="fth-field">First name<input name="first_name" type="text" maxlength="255" required autocomplete="given-name"></label>
@@ -116,7 +116,7 @@
         </form>
     </article>
     {% include "shared/payout_number.html" with payout_api="/api/farmers" %}
-    <button type="button" class="fth-btn is-block signout-inline" id="signout-profile">{% icon "log-out" %}<span>Sign out</span></button>
+    <button type="button" class="fth-btn is-block fth-signout-page" id="signout-profile">{% icon "log-out" %}<span>Sign out</span></button>
 </section>
 {% endblock %}
 {% block dialogs %}

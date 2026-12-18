@@ -26,7 +26,7 @@
 <details class="fth-how"><summary>How this works</summary><p>A Trip pairs one Driver with one Vehicle. Mark each Delivery picked up when it is on your Vehicle at the Farm, then arrived with a photo at the Buyer's business. A Trip completes itself when everything on it has arrived. Your Delivery Fee is paid out once the Buyer pays.</p></details>
 <div id="mine-list" class="fth-orders-mount"></div>
 </section>
-<section data-panel="deliveries" hidden><header class="fth-page-head"><h1>Older deliveries</h1><p class="fth-lead">Deliveries Buyers gave you before Open Deliveries. Plan a Trip for them here.</p></header>
+<section data-panel="deliveries" hidden><header class="fth-page-head"><h1>Older Deliveries</h1><p class="fth-lead">Deliveries Buyers gave you before Open Deliveries. Plan a Trip for them here.</p></header>
 <ul id="deliveries" class="mover-list"></ul>
 <article class="fth-card mover-add" id="trip-plan" hidden><div class="fth-card-head"><h2>{% icon "route" %} Plan a Trip</h2></div>
 <form id="trip-form" class="mover-form" novalidate>
@@ -38,7 +38,7 @@
 <div class="fth-actions"><button class="fth-btn is-primary">Plan Trip</button></div>
 </form></article></section>
 <section data-panel="trips" hidden><header class="fth-page-head"><h1>Trips</h1><p class="fth-lead">Each Trip as a run sheet: who drives, which Vehicle, and the stops in order.</p></header>
-<details class="fth-how"><summary>How this works</summary><p>A Trip pairs one Driver with one Vehicle and carries Deliveries up to the Vehicle's weight cap. Put Deliveries on a Trip from Mine. A Trip is in transit from its first pickup and completes itself once everything on it has arrived, which frees its Driver and Vehicle. Older Trips, planned from Older deliveries, are started and completed here by hand.</p></details>
+<details class="fth-how"><summary>How this works</summary><p>A Trip pairs one Driver with one Vehicle and carries Deliveries up to the Vehicle's weight cap. Put Deliveries on a Trip from Mine. A Trip is in transit from its first pickup and completes itself once everything on it has arrived, which frees its Driver and Vehicle. Older Trips, planned from Older Deliveries, are started and completed here by hand.</p></details>
 <div id="trips" class="mover-trips"></div>
 <p class="mover-credit" id="trips-credit" hidden></p></section>
 <section data-panel="vehicles" hidden><header class="fth-page-head"><h1>Vehicles</h1><p class="fth-lead">What your Drivers drive. A Trip is held to its Vehicle's weight cap.</p></header>
@@ -89,9 +89,9 @@
 <ul class="mover-payouts" id="mover-payout-list"></ul></article>
 {% include "shared/payout_number.html" with payout_api="/api/movers" %}
 <article class="fth-card" id="mover-strikes"><div class="fth-card-head"><h2>{% icon "flag" %} Strikes</h2><span id="strike-count" class="fth-badge" hidden></span></div>
-<div id="strike-list"></div>
+<ul id="strike-list" class="mover-strikes" hidden></ul>
 <details class="fth-how"><summary>How this works</summary><p>A Strike is recorded when you give a Delivery back less than 24 hours before its Pickup Date, or don't show up at the Farm. Staff use Strikes to decide which Movers to trust.</p></details></article>
-<button type="button" class="fth-btn is-block signout-inline" id="signout-mobile">{% icon "log-out" %}<span>Sign out</span></button></section>
+<button type="button" class="fth-btn is-block fth-signout-page" id="signout-mobile">{% icon "log-out" %}<span>Sign out</span></button></section>
 {% endblock %}
 {% block dialogs %}
 <dialog id="v3-trip-dialog" class="fth-dialog mover-trip-dialog" aria-labelledby="v3-trip-title"><form id="v3-trip-form" novalidate>

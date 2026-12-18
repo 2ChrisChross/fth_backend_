@@ -50,7 +50,7 @@
         const details = document.getElementById("profile-details");
         details.replaceChildren();
         window.farmerProfile.rows(profile).forEach(([label, value]) => {
-            details.append(node("dt", label), node("dd", value));
+            details.append(node("dt", label), node("dd", value, value === "Not set" ? "is-empty" : undefined));
         });
         document.getElementById("profile-phone").textContent = window.farmerProfile.phone(profile);
     }

@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Staff sign in | Farm to Home</title>
 <link rel="stylesheet" href="{% static 'shared/look.css' %}">
+<link rel="stylesheet" href="{% static 'shared/account.css' %}">
 <link rel="stylesheet" href="{% static 'dashboard/staff.css' %}">
 </head>
 {# The Staff sign-in, in the Staff accent (UI refresh ticket 13). #}
@@ -25,10 +26,9 @@
                 <input type="text" name="username" id="id_username" value="{{ form.username.value|default:'' }}" autocomplete="username" autocapitalize="none" autofocus required maxlength="{{ form.username.field.max_length|default:150 }}"{% if form.username.errors %} aria-invalid="true" aria-describedby="id_username_error"{% endif %}>
                 {% if form.username.errors %}<span class="fth-error" id="id_username_error">{{ form.username.errors|join:" " }}</span>{% endif %}
             </label>
-            <label class="fth-field" for="id_password">Password
-                <input type="password" name="password" id="id_password" autocomplete="current-password" required{% if form.password.errors %} aria-invalid="true" aria-describedby="id_password_error"{% endif %}>
-                {% if form.password.errors %}<span class="fth-error" id="id_password_error">{{ form.password.errors|join:" " }}</span>{% endif %}
-            </label>
+            <div class="fth-field"><label for="id_password">Password</label>
+                {% if form.password.errors %}{% include "shared/_password_input.html" with name="password" input_id="id_password" autocomplete="current-password" describedby="id_password_error" invalid=True %}<span class="fth-error" id="id_password_error">{{ form.password.errors|join:" " }}</span>{% else %}{% include "shared/_password_input.html" with name="password" input_id="id_password" autocomplete="current-password" %}{% endif %}
+            </div>
             <button type="submit" class="fth-btn is-primary is-block">{% icon "log-in" %}Sign in</button>
         </form>
         <details class="fth-how staff-signin-help">
@@ -37,5 +37,6 @@
         </details>
     </div>
 </main>
+<script src="{% static 'shared/account.js' %}"></script>
 </body>
 </html>

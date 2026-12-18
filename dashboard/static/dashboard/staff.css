@@ -59,7 +59,7 @@
 .fth-staff .staff-table-scroll, .fth-staff .fth-main .table-wrap { max-width: 100%; margin: 0 0 var(--fth-space-4); overflow-x: auto; border: 1px solid var(--fth-line); border-radius: var(--fth-radius-large); background: var(--fth-surface); }
 .fth-staff .fth-main table { width: 100%; margin: 0; border-collapse: collapse; border-radius: 0; background: var(--fth-surface); box-shadow: none; font-size: 15px; }
 .fth-staff .fth-main table:not(.staff-table-scroll table, .table-wrap table) { margin-bottom: var(--fth-space-4); border: 1px solid var(--fth-line); }
-.fth-staff .fth-main th, .fth-staff .fth-main td { padding: 10px 12px; border-bottom: 1px solid var(--fth-line); text-align: left; vertical-align: top; }
+.fth-staff .fth-main th, .fth-staff .fth-main td { padding: 10px 12px; border-bottom: 1px solid var(--fth-line); text-align: left; vertical-align: middle; }
 .fth-staff .fth-main thead th { background: var(--fth-grey-soft); color: var(--fth-muted); font-size: 13px; font-weight: 700; letter-spacing: .02em; white-space: nowrap; }
 .fth-staff .fth-main tbody th { color: var(--fth-muted); font-weight: 600; white-space: nowrap; }
 .fth-staff .fth-main tbody tr:last-child > * { border-bottom: 0; }

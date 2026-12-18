@@ -61,6 +61,19 @@
     // "the Buyer" in a sentence, or their name.
     const buyerIn = (order) => names(order).buyer || "the Buyer";
     const farmerIn = (order) => names(order).farmer || "the Farmer";
+    // An Order's party for a page's own sentence (ticket 18): "Reyes
+    // Grocery", else "the Buyer" ("The Buyer" with start).
+    const ROLE_WORD = {buyer: "the Buyer", farmer: "the Farmer", mover: "the Mover"};
+    function party(order, role, {start = false} = {}) {
+        const name = names(order)[role] || ROLE_WORD[role];
+        return start ? cap(name) : name;
+    }
+    // A history note the server wrote with a role word, read with the name.
+    // Notes are stored, so this also covers those written before ticket 18.
+    function historyNote(order, role, note) {
+        if (note !== "Collected by the Buyer") return note || "";
+        return role === "buyer" ? "You collected it" : `Collected by ${buyerIn(order)}`;
+    }
     const MESSAGE_WHO = {message_farmer: ["farmerShort", "Farmer"], message_buyer: ["buyer", "Buyer"], message_mover: ["mover", "Mover"]};
     // "Message Ana", "Message Reyes Grocery"; "Message Farmer" without a name.
     function messageLabel(order, key) {
@@ -359,7 +372,7 @@
         const payout = farmerPayout(order);
         if (!payout) return null;
         if (order.status === "completed") return `${peso(payout.amount)} · ${payout.paidOut ? "Paid out" : "On the way"}`;
-        return `${peso(payout.amount)} when the Buyer pays${payout.withFee ? " (produce and Delivery Fee)" : ""}`;
+        return `${peso(payout.amount)} when ${buyerIn(order)} pays${payout.withFee ? " (produce and Delivery Fee)" : ""}`;
     }
     // The amount on an Order's row: what the viewer pays (Buyer) or gets (Farmer).
     function rowAmount(order, role) {
@@ -421,8 +434,12 @@
         // it is their move (code review P9).
         const collect = role === "buyer" && order.status === "accepted" && pickup(order);
         const bucket = main || collect ? "you" : over ? "past" : "waiting";
+        // Colour by viewer (ticket 18): Arrived is done for the Mover, whose
+        // job it was, and waiting for everyone else; Closed as Unpaid is red
+        // for the Buyer, whom it blocks, and simply ended for the others.
         let tone = bucket === "you" ? "you" : "wait";
-        if (order.status === "completed") tone = "done";
+        if (order.status === "completed" || (order.status === "arrived" && role === "mover")) tone = "done";
+        else if (order.status === "unpaid" && role === "buyer") tone = "danger";
         else if (ENDED.includes(order.status)) tone = "ended";
         else if (overdue(order)) tone = "danger";
         const icon = {done: "circle-check", ended: "circle-x", danger: "triangle-alert"}[tone]
@@ -448,7 +465,7 @@
             notes: [problemText(order), settledText(order, role)].filter(Boolean),
             actions,
             details: details(order, role, now),
-            timeline: (order.history || []).map((item) => ({label: STATUS[item.status] || item.status, when: when(item.at, now), by: byWhom(order, role, item.by), note: item.note || ""})),
+            timeline: (order.history || []).map((item) => ({label: STATUS[item.status] || item.status, when: when(item.at, now), by: byWhom(order, role, item.by), note: historyNote(order, role, item.note)})),
             credit: order.route_attribution ? `Road distance ${order.route_attribution}` : "",
             search: `${crop} ${farm} #${order.order_id} ${where}`.toLowerCase(),
             rank,
@@ -492,5 +509,5 @@
         return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
     }
 
-    window.ordersV3 = {STATUS, PROBLEM, problemText, settledText, FULFILMENT, ENDED, ACTIVE, when, roadDistance, buyerRecord, buyerActions, withdrawGivesStrike, collectBy, farmerActions, moverActions, steps, nextStep, view, noteDetails, messageLabel, pickImage, uploadArrivalPhoto, idempotencyKey};
+    window.ordersV3 = {STATUS, PROBLEM, problemText, settledText, FULFILMENT, ENDED, ACTIVE, when, roadDistance, buyerRecord, buyerActions, withdrawGivesStrike, collectBy, farmerActions, moverActions, steps, nextStep, view, noteDetails, messageLabel, party, pickImage, uploadArrivalPhoto, idempotencyKey};
 })();

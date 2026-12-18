@@ -4,7 +4,6 @@
 {% block head %}<link rel="stylesheet" href="{% static 'shared/notifications.css' %}"><link rel="stylesheet" href="{% static 'shared/orders_list.css' %}"><link rel="stylesheet" href="{% static 'businesses/buyer_look.css' %}">{% endblock %}
 {% block body_class %} buyer-dashboard{% endblock %}
 {% block sidebar_foot %}<button type="button" class="fth-btn is-block" id="signout">{% icon "log-out" %}<span>Sign out</span></button>{% endblock %}
-{% block topbar_actions %}<a class="fth-btn is-quiet buyer-bell" href="#notifications" aria-label="Notifications">{% icon "bell" %}<span class="fth-count" data-notification-count></span></a>{% endblock %}
 {% block content %}
 <div id="banner" class="buyer-banner" role="alert" hidden></div>
 
@@ -59,7 +58,7 @@
 <ul id="strike-list" class="buyer-strikes"></ul>
 <details class="fth-how"><summary>How this works</summary><p>A Strike is recorded when you withdraw an Accepted Order less than 24 hours before its Pickup Date, don't pay within 24 hours of being asked, don't collect a Buyer Pickup, or when Staff cancel an Order and give one. Farmers and Movers see how many Strikes you have before they take on your Orders.</p><p>Each Strike says what to do next time. If you think one was a mistake, ask for a review under it within 30 days and say why. Staff look again and either remove it, so it no longer counts, or keep it and tell you why.</p></details>
 </article>
-<button type="button" class="fth-btn is-quiet buyer-signout-phone" id="signout-mobile">{% icon "log-out" %}<span>Sign out</span></button>
+<button type="button" class="fth-btn is-block fth-signout-page" id="signout-mobile">{% icon "log-out" %}<span>Sign out</span></button>
 </section>
 {% endblock %}
 {% block dialogs %}

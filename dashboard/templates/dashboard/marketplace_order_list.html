@@ -28,7 +28,7 @@
     {% for row in rows %}
         <tr>
             <td data-label="Order"><a href="{% url 'dashboard_marketplace_order_detail' row.terms.order_id %}">#{{ row.terms.order_id }}</a> · {{ row.terms.quantity_kg|kg }} of {{ row.crop }}{% if row.terms.is_preorder %} · Preorder{% endif %}<span class="staff-ref">{{ row.terms.get_fulfilment_display }}</span></td>
-            <td><span class="fth-badge tone-{{ row.tone }}">{{ row.terms.get_status_display }}</span>{% if row.problem %} <span class="fth-badge tone-danger">Problem</span>{% endif %}</td>
+            <td><span class="fth-badge tone-{{ row.tone }}">{{ row.terms.get_status_display|status }}</span>{% if row.problem %} <span class="fth-badge tone-danger">Problem</span>{% endif %}</td>
             <td>{% person people row.terms.order.buyer %}</td>
             <td>{% person people row.terms.farmer %}</td>
             <td>{% if row.terms.pickup_date %}{{ row.terms.pickup_date|when }}{% else %}-{% endif %}</td>

@@ -150,3 +150,13 @@ test("Arrived asks first, naming the Order and the photo it needs", async () => 
     assert.match(asked[0].message, /photo/);
     assert.equal(posts("/arrived/").length, 0);
 });
+
+// Ticket 18: the Farmer's questions name the Buyer, as the Orders page does.
+test("Collected asks about the Buyer by name and says who is asked to pay", async () => {
+    const named = {...PICKUP, buyer_name: "Reyes Grocery"};
+    const {page, asked} = await farmerAt("orders/12", {items: [named], answer: false});
+    button(page, "farmer-orders", /^Reyes Grocery collected it$/).click();
+    await page.settle();
+    assert.match(asked[0].title, /^Did Reyes Grocery collect Order #12/);
+    assert.match(asked[0].message, /^Reyes Grocery is then asked to pay/);
+});

@@ -98,13 +98,13 @@ def run(options, out=None):
     with sync_playwright() as p:
         browser = p.chromium.launch()
 
-        # 1. Mover: Add to trip -> Create trip -> Picked up -> Arrived (photo)
+        # 1. Mover: Add to a Trip -> Create trip -> Picked up -> Arrived (photo)
         oid = make("chosen")
         mover = portal(browser, "mover", "demo_mover")
         show(mover, "orders")
-        # Mine in look D (UI refresh ticket 11): Add to trip opens the Trip
+        # Mine in look D (UI refresh ticket 11): Add to a Trip opens the Trip
         # dialog with this Delivery ticked.
-        card(mover, oid).get_by_role("button", name="Add to trip").click()
+        card(mover, oid).get_by_role("button", name="Add to a Trip").click()
         mover.locator("dialog[open]").get_by_role("button", name="Create trip").click()
         mover.wait_for_timeout(2000)
         check(

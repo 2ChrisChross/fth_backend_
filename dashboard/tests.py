@@ -1,3 +1,4 @@
+import re
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
@@ -233,6 +234,16 @@ class DashboardSidebarTests(SimpleTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'name="username"')
         self.assertContains(response, 'name="password"')
+
+    def test_staff_can_show_the_password_as_in_the_other_portals(self):
+        # Ticket 18: the same show-password button as the three portals.
+        html = self.client.get("/dashboard/login/").content.decode()
+        toggle = re.search(r"<button[^>]*data-fth-reveal[^>]*>", html)
+        self.assertIsNotNone(toggle)
+        self.assertIn('aria-label="Show password"', toggle.group(0))
+        self.assertIn('id="id_password"', html)
+        self.assertIn("shared/account.js", html)
+        self.assertIn("shared/account.css", html)
 
     def test_the_staff_menu_shows_only_the_pages_a_role_opens(self):
         user = self.staff_request("/dashboard/").user

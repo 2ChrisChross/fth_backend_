@@ -224,3 +224,23 @@ test("the main actions carry an icon for their button, in every role (code revie
     assert.equal(icons(carrying, "mover").arrived, "camera");
     assert.equal(icons({status: "accepted", trip_id: 3}, "mover").picked_up, "truck");
 });
+
+// Colour by viewer (UI refresh ticket 18, owner's decision of 2026-12-18):
+// the same state can mean "done" to one party and "waiting" to another.
+test("an Arrived Order is green for the Mover, whose job is done, and amber for the Farmer and Buyer still waiting for payment", () => {
+    const waiting = {...ARRIVED, payment_requested_at: null, pay_by: null};
+    assert.equal(view(ARRIVED, "mover").tone, "done");
+    assert.equal(view(ARRIVED, "mover").icon, "circle-check");
+    assert.equal(view(ARRIVED, "farmer").tone, "wait");
+    assert.equal(view(waiting, "buyer").tone, "wait");
+    // Paying is still the Buyer's own move, drawn in their accent.
+    assert.equal(view(ARRIVED, "buyer").tone, "you");
+});
+
+test("an Order closed as Unpaid is red for the Buyer, whom it blocks, and grey for the Farmer and Mover", () => {
+    const unpaid = {status: "unpaid", mover: {name: "Haul", user_id: 30}};
+    assert.equal(view(unpaid, "buyer").tone, "danger");
+    assert.equal(view(unpaid, "buyer").bucket, "past");
+    assert.equal(view(unpaid, "farmer").tone, "ended");
+    assert.equal(view(unpaid, "mover").tone, "ended");
+});

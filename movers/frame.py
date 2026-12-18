@@ -18,7 +18,7 @@ MOVER_FRAME = Frame(
         MenuItem("orders", "Mine", "truck"),
         MenuItem("trips", "Trips", "route"),
         MenuItem("messages", "Messages", "message-circle", badge="data-unread"),
-        MenuItem("deliveries", "Older deliveries", "archive", phone_tab=False),
+        MenuItem("deliveries", "Older Deliveries", "archive", phone_tab=False),
         MenuItem("vehicles", "Vehicles", "car", phone_tab=False),
         MenuItem("drivers", "Drivers", "users", phone_tab=False),
         MenuItem(

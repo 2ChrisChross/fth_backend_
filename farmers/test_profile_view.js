@@ -11,20 +11,22 @@ vm.runInNewContext(fs.readFileSync(path.join(__dirname, "static", "farmers", "pr
 const profile = context.window.farmerProfile;
 const ANA = {first_name: "Ana", last_name: "Dela Cruz", username: "demo_farmer", phone_number: "+639170000201", is_verified: 1, preferred_area_unit: "hectare"};
 
-test("the Profile shows the phone number, formatted", () => {
+// The phone number has its own card with "Change" (ticket 18: it was shown twice).
+test("the Profile shows the phone number once, formatted, in its own card", () => {
     assert.deepEqual(JSON.parse(JSON.stringify(profile.rows(ANA))), [
         ["Name", "Ana Dela Cruz"],
         ["Username", "demo_farmer"],
-        ["Phone", "0917 000 0201"],
         ["Account", "Verified"],
         ["Area unit", "Hectares (ha)"],
     ]);
     assert.equal(profile.phone(ANA), "0917 000 0201");
 });
 
+// "Not set" in every portal's Profile (ticket 18).
 test("a missing value says so in words, never a dash", () => {
     const bare = profile.rows({username: "x", is_verified: 0});
-    assert.deepEqual(JSON.parse(JSON.stringify(bare.find(([label]) => label === "Phone"))), ["Phone", "Not on file"]);
+    assert.equal(profile.phone({}), "Not set");
+    assert.deepEqual(JSON.parse(JSON.stringify(bare.find(([label]) => label === "Name"))), ["Name", "Not set"]);
     assert.deepEqual(JSON.parse(JSON.stringify(bare.find(([label]) => label === "Account"))), ["Account", "Not verified yet"]);
     bare.forEach(([, value]) => assert.notEqual(value, "-"));
 });

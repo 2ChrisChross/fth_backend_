@@ -50,7 +50,7 @@ test("a Trip reads as a run sheet: plate, Driver, stops in order with their area
         load: "50 kg of 1,000 kg",
         eta: "",
         stops: [
-            {orderId: 13, title: "Rice · 30 kg", route: "Arayat, Pampanga → Capas, Tarlac", state: "Arrived", tone: "wait", href: "#orders/13"},
+            {orderId: 13, title: "Rice · 30 kg", route: "Arayat, Pampanga → Capas, Tarlac", state: "Arrived", tone: "done", href: "#orders/13"},
             {orderId: 12, title: "Tomato · 20 kg", route: "Arayat, Pampanga → Malolos, Bulacan", state: "Mark it arrived", tone: "you", href: "#orders/12"},
         ],
         older: false,

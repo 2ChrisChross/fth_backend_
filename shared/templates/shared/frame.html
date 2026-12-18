@@ -16,7 +16,7 @@
 <nav class="fth-nav" aria-label="Main">{% for item in frame.items %}{% include "shared/_frame_group.html" %}{% include "shared/_frame_link.html" with link_class="fth-nav-item" %}{% endfor %}</nav>
 <div class="fth-sidebar-foot">{% block sidebar_foot %}{% endblock %}</div>
 </aside>
-<header class="fth-topbar">{% include "shared/_frame_brand.html" %}<div class="fth-topbar-actions">{% block topbar_actions %}{% endblock %}</div></header>
+<header class="fth-topbar">{% include "shared/_frame_brand.html" %}<div class="fth-topbar-actions">{% block topbar_actions %}{% if frame.bell %}<a class="fth-btn is-quiet fth-bell" href="{{ frame.bell.url }}" aria-label="{{ frame.bell.label }}">{% icon "bell" %}<span class="fth-count" {{ frame.bell.badge }}></span></a>{% endif %}{% endblock %}</div></header>
 <main class="fth-main{% block main_class %}{% endblock %}" id="main">
 {% block content %}{% endblock %}
 </main>

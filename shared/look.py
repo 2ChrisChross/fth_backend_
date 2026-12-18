@@ -100,6 +100,12 @@ class Frame:
         return any(item.key == self.active for item in self.more)
 
     @property
+    def bell(self):
+        """The Notifications item when it sits under More on a phone: the
+        top bar then shows it as a bell with the unread count (ticket 18)."""
+        return next((item for item in self.more if item.key == "notifications"), None)
+
+    @property
     def home_url(self):
         return self.items[0].url if self.items else "#"
 

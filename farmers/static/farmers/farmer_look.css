@@ -21,7 +21,8 @@
 .farmer-dashboard .fth-page-head .fth-badge { font-size: var(--fth-text-small); letter-spacing: 0; }
 
 /* Home: what needs the Farmer, then their Payouts. */
-.farmer-home { display: grid; gap: 0 var(--fth-space-4); }
+/* Each card as tall as its content, not its neighbour (ticket 18). */
+.farmer-home { display: grid; align-items: start; gap: 0 var(--fth-space-4); }
 @media (min-width: 1024px) { .farmer-home { grid-template-columns: 1fr 1fr; } .farmer-home > :last-child { grid-column: 1 / -1; } }
 .farmer-home .fth-card > .fth-lead { margin: 0 0 var(--fth-space-3); }
 .farmer-home-list { display: grid; gap: var(--fth-space-2); margin: 0; padding: 0; list-style: none; }
@@ -62,8 +63,6 @@
 .farmer-dashboard .form-result.ok { color: var(--fth-green); }
 .farmer-dashboard .fth-dialog .fth-error:empty { display: none; }
 .farmer-dashboard .fth-dialog .fth-field { margin-top: var(--fth-space-3); }
-.farmer-dashboard .signout-inline { margin-top: var(--fth-space-2); }
-@media (min-width: 900px) { .farmer-dashboard .signout-inline { display: none; } }
 
 /* ---- Farms (UI refresh ticket 10; script farms_web.js) ----
    Farm cards hold Crop cards; each Crop card shows its stock and a

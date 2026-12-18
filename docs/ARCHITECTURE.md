@@ -1527,6 +1527,14 @@ whole text is the block's `title`, and a tap opens the Order. The portal
 comes from `data-portal`. Older notifications show it too, since it comes
 from the Order, not the text.
 
+On a phone (below 480 px) an Order notification (`li.has-order`) shows at
+most two lines of its own text and no chevron, so the title wraps less: its
+details and the Order a tap opens say the rest (ticket 18). The whole text
+stays in the page for screen readers and shows on a computer. A notification
+without an Order keeps its whole text. Each kind's prefix has an icon
+(`ICONS` in `notifications.js`); `strike.*` (a Strike Review's outcome)
+shows a flag.
+
 - **Buyer:** Order and Delivery notifications open `#orders/<order_id>`, the
   Order itself (ticket 06 selects it in the Orders view).
 - **Farmer:** they open Orders.
@@ -1850,7 +1858,7 @@ These are browser test clients built on the same JSON API the mobile app uses.
 |---|---|---|
 | Farmer (`/users/frontend_access/farmers/`) | `""` (V2 registration, four steps; see "Sign-in and registration" below), `login/` (sign in; an unverified Farmer is taken to the Verification Code form under "Trouble signing in?"), `dashboard/` (on the shared frame, see "The Farmer portal" below: **Home** with proposals to accept, Orders to hand over and the Farmer's Payouts; **Farms** (see "The Farms page" below): Crop cards with the Crop's stock and a **For sale** part whose Listings show price per kg, Listed/Hidden and who delivers, each edited in place (`PATCH listings/<id>/`, sending only changed fields so unchanged stock is never entered again; checked first by `listing_sale.js`), with rarely used actions under "More"; **Orders** (v3) in look D, with Accept (Pickup Date; a Preorder's is limited to the harvest window; the Farmer is told the Buyer pays once they have the produce, wording in `order_wording.js`), Decline (reason), Picked up, Arrived (take photo), Buyer collected, arrival photo and messaging; `#orders/<order_id>` opens that Order; messages; profile with the phone number and the Payout number panel), `address-check/` (POST), `map/…` (public tiles, glyphs, assets, lookup) | [farmers/static/farmers/](../farmers/static/farmers/); Home and Orders are in `orders_web.js`, the menu in [farmers/frame.py](../farmers/frame.py). Tokens are stored under `fth_access` and `fth_refresh`. |
 | Buyer (`/users/frontend_access/businesses/`) | `""` (V2 registration, four steps), `login/` (sign in; verify, request code and reapply under "Trouble signing in?"), `dashboard/` (**Home**, the default view: "To pay" and "Waiting on you", each row linking to `#orders/<order_id>`, plus any Unpaid block; **Marketplace** from `v3/listings/`: cards with crop, price per kg, Farm and its town (`farm_area`), a photo or placeholder and one Preorder badge, with search and filters by crop, Farm and in stock vs Preorder worked out in the browser, and a Propose dialog: quantity, Agreed Price, delivery or Buyer Pickup, and a live quote drawn as a receipt (Produce, Delivery Fee, Total, the map credit small); **Orders** (v3) in look D (see "Orders in look D" below), with Pay with GCash, Withdraw, Arrival photo, Report a problem, the unchosen-Delivery choice and messaging, plus earlier v1/v2 reservations; `#orders/<order_id>` opens the Orders view with that Order open; Message Farmer and Message Mover start a conversation naming the Order; messages; notifications (a bell in the phone top bar; a `strike.reviewed` one opens Profile); profile with details, Strikes and any Unpaid block from `strikes/`: each Strike with its Order, Staff's note, "What to do now" and its Strike Review ("Review asked on …", "Removed after review", "Kept: <reply>", or "This was a mistake? Ask for a review" with a reason, ticket 20)) | [businesses/static/businesses/](../businesses/static/businesses/). The page sits in the shared frame (menu in [businesses/frame.py](../businesses/frame.py): Home, Marketplace, Orders, Messages, with Notifications and Profile under More on a phone; see "The shared look" below) and its own styles are in `buyer_look.css`; Withdraw and Cancel reservation ask in the shared confirm dialog. Tokens are stored under `fth_buyer_access` and `fth_buyer_refresh`. A proposal's idempotency key (`ordersV3.idempotencyKey()`: `crypto.randomUUID` where the browser offers it, otherwise a v4 UUID from `crypto.getRandomValues`, since plain `http://` pages on another address have no `randomUUID`) is kept in `sessionStorage` until the outcome is known (Retry pending proposal). The web portal no longer places v1/v2 reservations; those endpoints stay for the mobile apps. The gateway returns Buyers here with `?payment=…&order=…`, which shows a message and opens that Order (`#orders/<order_id>`). |
-| Mover (`/users/frontend_access/movers/`; the old `…/logistics/…` paths redirect here with 301) | `""` (V2 registration, four steps, with the Mover, first Vehicle and 7 documents), `login/` (sign in; verify, request code and reapply under "Trouble signing in?"), `dashboard/` (**Home**, the default view: today's pickups, what is on the road, the next pickups and the number of Open Deliveries, each linking to its Delivery; **Open** (Open Deliveries) and **Mine** (the Mover's own Deliveries) in look D, see "The Mover's pages" below; **Older deliveries** (v1/v2) with trip planning, shown only when the Mover has some; **Trips** as run sheets (start/complete for v1 Trips only); **Vehicles** and **Drivers** with add forms, Remove and busy marks (phone numbers tap-to-call); messages; notifications; profile with Payouts (a failed one explained), the Payout number panel and Strikes; see "Trips, Vehicles, Drivers and Profile" below) | [movers/static/movers/](../movers/static/movers/), pages in [movers/web_views.py](../movers/web_views.py) (they embed the body-type list). The page sits in the shared frame (menu in [movers/frame.py](../movers/frame.py)) and its own styles are in `mover_look.css`; every question is asked in the shared confirm dialog. Open Deliveries, Mine and v3 Trips show the road distance with "© OpenStreetMap contributors" (`roadDistance()` from the shared `orders_v3.js`, which the dashboard loads). Reuses the buyer `portal.js` and `login.js`, configured by `data-api` (`/api/movers`)/`data-storage`/`data-home` on `<body>`. Tokens are stored under `fth_movers_access` and `fth_movers_refresh` (was `fth_logistics_*`, so signed-in users had to sign in again once). |
+| Mover (`/users/frontend_access/movers/`; the old `…/logistics/…` paths redirect here with 301) | `""` (V2 registration, four steps, with the Mover, first Vehicle and 7 documents), `login/` (sign in; verify, request code and reapply under "Trouble signing in?"), `dashboard/` (**Home**, the default view: today's pickups, what is on the road, the next pickups and the number of Open Deliveries, each linking to its Delivery; **Open** (Open Deliveries) and **Mine** (the Mover's own Deliveries) in look D, see "The Mover's pages" below; **Older Deliveries** (v1/v2) with trip planning, shown only when the Mover has some; **Trips** as run sheets (start/complete for v1 Trips only); **Vehicles** and **Drivers** with add forms, Remove and busy marks (phone numbers tap-to-call); messages; notifications; profile with Payouts (a failed one explained), the Payout number panel and Strikes; see "Trips, Vehicles, Drivers and Profile" below) | [movers/static/movers/](../movers/static/movers/), pages in [movers/web_views.py](../movers/web_views.py) (they embed the body-type list). The page sits in the shared frame (menu in [movers/frame.py](../movers/frame.py)) and its own styles are in `mover_look.css`; every question is asked in the shared confirm dialog. Open Deliveries, Mine and v3 Trips show the road distance with "© OpenStreetMap contributors" (`roadDistance()` from the shared `orders_v3.js`, which the dashboard loads). Reuses the buyer `portal.js` and `login.js`, configured by `data-api` (`/api/movers`)/`data-storage`/`data-home` on `<body>`. Tokens are stored under `fth_movers_access` and `fth_movers_refresh` (was `fth_logistics_*`, so signed-in users had to sign in again once). |
 
 Portal pages do no server-side authentication. The protected data comes from
 the JWT-protected API.
@@ -1943,7 +1951,9 @@ goes back to the foundation owner.
    - `main_class`;
    - `content`;
    - `sidebar_foot` (Sign out on a computer);
-   - `topbar_actions`;
+   - `topbar_actions` (by default a bell with the unread count,
+     `a.fth-bell`, when the menu's `notifications` item sits under More:
+     `Frame.bell`; Buyer, Farmer and Mover get it this way, ticket 18);
    - `dialogs`;
    - `scripts`.
 
@@ -1974,6 +1984,25 @@ The status colours are shared and never set per portal:
 - `--fth-green`: done;
 - `--fth-grey`: ended.
 
+**Colour by viewer** (ticket 18, owner's decision of 2026-12-18). A tone
+says what the state means *to the reader*, so the same Order Status can
+take different tones in different portals:
+
+| Status | Buyer | Farmer | Mover | Staff |
+|---|---|---|---|---|
+| Arrived | amber (waiting for payment; `tone-you` while Pay is their move) | amber | green (their job is done) | amber |
+| Closed as Unpaid | red (it blocks them) | grey | grey | red |
+
+The Order view-model (`ordersV3.view(order, role)`, so also Notifications
+and the Mover's Trip stops) applies it for the three portals;
+`dashboard/marketplace_order_views.py` `STATUS_TONES` for Staff.
+`shared/test_order_view.js` and `dashboard/test_orders_and_money_pages.py`
+pin both.
+
+**The Farmer's `tone-you`.** Farmer green is close to "done" green, so in
+the Farmer portal a `tone-you` badge is drawn darker and outlined on white;
+a filled light green badge always means done.
+
 `shared/test_look.js` checks both rules. Other tokens: `--fth-ink`,
 `--fth-muted`, `--fth-line`, `--fth-surface`, `--fth-space-1…6` (4–32 px),
 `--fth-radius`, `--fth-text` (16 px), `--fth-tap` (44 px).
@@ -2003,7 +2032,15 @@ The status colours are shared and never set per portal:
 - **Page head:** `fth-page-head`, with an `h1` and at most one
   `p.fth-lead`.
 - **"How this works":** `<details class="fth-how"><summary>How this
-  works</summary><p>…</p></details>`, closed by default.
+  works</summary><p>…</p></details>`, closed by default. Staff's "Recent …
+  Strikes" lists fold away the same way (`fth-how staff-more`).
+- **Profile values and Sign out** (ticket 18, the same in every portal): an
+  empty value reads "Not set" in `dd.is-empty` (muted); Staff pages say
+  "Not set" too. Sign out at the end of a phone's Profile is
+  `fth-btn is-block fth-signout-page`, hidden on a computer, where the
+  sidebar has it. Strikes are a card with a count badge ("No Strikes" in
+  green, "2 Strikes" in red) and one red-edged item per Strike (Buyer and
+  Mover; Farmers have no Strikes).
 - **Form fields:** `label.fth-field` around an input, select or textarea,
   with `.fth-hint` and `.fth-error`. Typed text is 16 px and fields are
   44 px tall.
@@ -2194,13 +2231,13 @@ list behaves as above.
 - **Mine** draws `v3/deliveries/` grouped To do (Accepted), On the road
   (Picked up) and Done (Arrived; Completed ones leave the list). The open
   Delivery shows its addresses as Maps links (by the pin where it has one)
-  and its Trip. "Add to trip" opens the Trip dialog (`#v3-trip-dialog`),
+  and its Trip. "Add to a Trip" opens the Trip dialog (`#v3-trip-dialog`),
   which lists only Deliveries that can go on a Trip, with this one ticked.
   Picked up asks first; Arrived takes a photo; Give back asks in a red dialog
   that states any Strike. `#orders/<order_id>` opens one; `#chosen` (before
   ticket 11) still opens Mine.
 - For a Mover, the view-model's `total` is the Delivery Fee.
-- The **Older deliveries** tab is drawn for every Mover and hidden by
+- The **Older Deliveries** tab is drawn for every Mover and hidden by
   `mover_look.css` until the page finds v1/v2 deliveries
   (`data-legacy="shown"` on `<body>`).
 - Notifications about an Order or Delivery open it under Mine; "Order
@@ -2231,7 +2268,7 @@ draws it.
 - **Trips** are drawn under On the road, Planned and Completed, each a card
   with the facts and the numbered stops; the OpenStreetMap credit shows once
   under the list. Older (v1) Trips keep Start Trip and Complete Trip.
-- **The pickers** (Trip dialog, Older deliveries) disable a busy option and
+- **The pickers** (Trip dialog, Older Deliveries) disable a busy option and
   start on a free pair; when none is free the form says why. The Trip dialog
   loads Drivers, Vehicles and Trips each time it opens.
 - **Vehicles** and **Drivers** list each one with "On Trip #N" while busy
@@ -2416,7 +2453,7 @@ before (§7).
 |---|---|---|
 | Page context | [shared/account_pages.py](../shared/account_pages.py) | `AccountPage` (a `TemplateView`) and `account_page_context()` add the contact details (`CONTACT_PHONE`, `CONTACT_EMAIL`). The "Testing page" note and PREVIEW use the documented `{% dev_mode %}` gate (`shared/templatetags/dev.py`, `DEBUG` on), code review S5. `Document(doc_type, label, counts, why, accept)` describes one registration document. |
 | Styles | [shared/static/shared/account.css](../shared/static/shared/account.css) | Sign-in card, recovery options, the registration layout, progress bar, map pin, document tiles. Loaded after `look.css`. |
-| Show password | [shared/static/shared/account.js](../shared/static/shared/account.js) | The eye button of `shared/_password_input.html`. |
+| Show password | [shared/static/shared/account.js](../shared/static/shared/account.js) | The eye button of `shared/_password_input.html`, on the three portals' sign-in and registration and on the Staff sign-in (ticket 18). |
 | Steps | [shared/static/shared/registration.js](../shared/static/shared/registration.js) | `window.fthRegister`: `start(form, {aliases, submit})`, `fieldErrors(data, aliases)`, `passwordRules(password)`, `serverError(body)`. Tested in `shared/test_registration.js`. |
 | Sign-in page | `shared/templates/shared/sign_in.html` | Blocks `portal`, `portal_label`, `sign_in`, `register_url`, `recovery`, `scripts`. Buyer and Mover include `shared/_sign_in_form.html` and `shared/_account_recovery.html` (used by `businesses/login.js`). |
 | Registration page | `shared/templates/shared/registration/base.html` | Blocks `portal`, `portal_label`, `login_url`, `root_attrs`, `eyebrow`, `headline`, `intro`, `main`, `scripts`. Partials: `_progress.html`, `_account.html`, `_address.html`, `_pin.html`, `_documents.html`, `_nav.html`. |

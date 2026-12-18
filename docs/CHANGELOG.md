@@ -27,6 +27,51 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-18 — Consistency gaps after the final check (UI refresh ticket 18)
+**What:** The four portals read as one product.
+- Colour by viewer (owner's decision): Arrived is green for the Mover and
+  amber for the Buyer, Farmer and Staff; Closed as Unpaid is red for the
+  Buyer and Staff, grey for the Farmer and Mover (Order view-model, so also
+  Notifications and Trip stops; Staff already matched and is now tested).
+- The Farmer's `tone-you` badges ("Accept or decline") are darker and
+  outlined on white, so only "done" is a filled light green badge.
+- Profiles: "Not set" for an empty value in every portal and on Staff pages
+  (was "Not on file" / "Not given"); the Mover's Strikes are a badge and
+  red-edged items like the Buyer's; Sign out is the same full-width button
+  at the end of a phone's Profile and hidden on a computer (the Mover's
+  showed twice); Farmer Profile has a lead and shows the phone number once.
+- Farmer and Mover phones get the Buyer's bell with the unread count in the
+  top bar (now drawn by the shared frame, `Frame.bell`).
+- Staff sign-in has the show-password button.
+- Staff tables centre cell text with their buttons; an Account page's fact
+  card no longer draws a line under its last row; "Recent Buyer/Mover
+  Strikes" fold away with a chevron like "How this works"; Order History
+  shows nothing for an empty note and writes "Picked up" (also in the
+  status badge and filter).
+- Words: "Add to a Trip" on the button and the badge; "Older Deliveries".
+- Mover Trip cards line up their facts with or without a Pickup Date; Farmer
+  Home cards no longer stretch to their neighbour; Mover Vehicles/Drivers
+  cards in a row and Marketplace cards are the same height, buttons at the
+  foot (Growing photos now sit above the buttons).
+- Follow-ups from tickets 19 and 20: `strike.reviewed` notifications show a
+  flag icon; the history note "Collected by the Buyer" reads "Collected by
+  Reyes Grocery" (or "You collected it" for the Buyer), also for stored
+  notes; the Farmer's Payout line, accept wording and Order dialogs, and the
+  Mover's Picked up / Arrived words name the Buyer and Farmer
+  (`ordersV3.party`); on a phone an Order notification's text is cut to two
+  lines and loses its chevron (its details say the rest).
+**Why:** Ticket 18's screenshot pass found each of these making the portals
+feel less like one product.
+**Migrations:** none
+**API impact:** none
+**Config/ops:** none
+**Files:** shared/static/shared/{orders_v3.js,look.css,notifications.js,notifications.css},
+shared/look.py, shared/templates/shared/{frame.html,_password_input.html},
+businesses/, farmers/, movers/ portal templates, JS and CSS,
+dashboard/marketplace_order_views.py, dashboard/templatetags/staff_look.py,
+dashboard/templates/dashboard/*.html, dashboard/static/dashboard/*.css,
+tools/demo/flows.py, tests alongside.
+
 ### 2026-12-18 — Real names and Order details in Notifications and Orders (UI refresh ticket 19)
 **What:** Notifications and the Orders pages name people instead of roles.
 A Farmer is "Ana Dela Cruz of Dela Cruz Farm" (or "Ana Dela Cruz" where the

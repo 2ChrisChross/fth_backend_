@@ -245,18 +245,20 @@
         const id = item.order_id;
         const base = `${API}/v3/deliveries/${id}`;
         const about = {order_id: id, crop_name: item.crop_name};
+        // The Buyer and the Farmer by name, as on the Order (ticket 18).
+        const buyer = orders.party(item, "buyer"), farmer = orders.party(item, "farmer");
         return {
-            add_to_trip: {label: "Add to trip", run: () => openTripDialog(id)},
+            add_to_trip: {label: "Add to a Trip", run: () => openTripDialog(id)},
             picked_up: {label: "Picked up", run: async () => {
                 const yes = await look.confirm({
                     title: `Mark Order #${id} (${crop(item)}) picked up?`,
-                    message: "Do this once the produce is on your Vehicle at the Farm. The Buyer and the Farmer are told.",
+                    message: `Do this once the produce is on your Vehicle at the Farm. ${orders.party(item, "buyer", {start: true})} and ${farmer} are told.`,
                     confirmLabel: "Picked up", cancelLabel: "Not yet", tone: "primary",
                 });
                 if (!yes) return;
                 await post(`${base}/picked-up/`);
                 await loadMine();
-                mineList.notice(id, `Order #${id} is on the road. Mark it arrived with a photo at the Buyer's business.`, "done");
+                mineList.notice(id, `Order #${id} is on the road. Mark it arrived with a photo at ${item.buyer_name || "the Buyer's business"}.`, "done");
             }},
             arrived: {label: "Arrived (take photo)", run: async (progress) => {
                 const file = await orders.pickImage();
@@ -268,7 +270,7 @@
                 progress("Marking it arrived…");
                 await post(`${base}/arrived/`, {photo: token});
                 await loadMine();
-                mineList.notice(id, `Order #${id} arrived. Your Delivery Fee is paid out once the Buyer pays.`, "done");
+                mineList.notice(id, `Order #${id} arrived. Your Delivery Fee is paid out once ${buyer} pays.`, "done");
             }},
             give_back: {label: "Give back", run: async () => {
                 const strike = lateToGiveBack(item)
@@ -309,7 +311,7 @@
     async function openTripDialog(orderId) {
         await Promise.all([loadDrivers(), loadVehicles(), loadTripList()]);
         fillPickers();
-        // The Deliveries the view-model offers "Add to trip" for.
+        // The Deliveries the view-model offers "Add to a Trip" for.
         const ready = mine.filter((item) => orders.view(item, "mover").actions.some((action) => action.key === "add_to_trip"));
         const result = v3TripForm.querySelector("[data-result]");
         result.textContent = cannotPlan();
@@ -360,7 +362,7 @@
         updateSelection();
         // The Trip form shows only while a delivery still needs a Trip.
         document.getElementById("trip-plan").hidden = !open.size;
-        if (!deliveries.length) { deliveryBox.replaceChildren(empty("archive", "No older deliveries", "Deliveries Buyers gave you before Open Deliveries show here.")); return; }
+        if (!deliveries.length) { deliveryBox.replaceChildren(empty("archive", "No older Deliveries", "Deliveries Buyers gave you before Open Deliveries show here.")); return; }
         deliveryBox.replaceChildren(...deliveries.map((item) => {
             const card = node("li", undefined, "mover-item");
             const head = node("div", undefined, "mover-item-head");
@@ -627,21 +629,32 @@
             return row;
         }));
         const count = document.getElementById("strike-count");
-        count.textContent = strikes.count ? `${strikes.count} Strike${strikes.count === 1 ? "" : "s"}` : "";
+        // The same card as the Buyer's Strikes (ticket 18): a badge, always
+        // shown, then each Strike: what happened, the day, its Order, Staff's note.
+        count.textContent = strikes.count ? `${strikes.count} Strike${strikes.count === 1 ? "" : "s"}` : "No Strikes";
         count.className = `fth-badge tone-${strikes.count ? "danger" : "done"}`;
-        count.hidden = !strikes.count;
+        count.hidden = false;
         const strikeBox = document.getElementById("strike-list");
-        if (!strikes.count) strikeBox.replaceChildren(node("p", "No Strikes. Keep it up.", "mover-sub"));
-        else {
-            const items = node("ul", undefined, "mover-strikes");
-            strikes.strikes.forEach((strike) => items.append(node("li", `${format.date(strike.created_at)} · ${strike.order_id ? `Order #${strike.order_id} · ` : ""}${strike.reason_label}${strike.note ? ` · ${strike.note}` : ""}`)));
-            strikeBox.replaceChildren(items);
+        strikeBox.replaceChildren(...strikes.strikes.map(strikeItem));
+        strikeBox.hidden = !strikes.strikes.length;
+    }
+    function strikeItem(strike) {
+        const item = node("li");
+        item.append(node("strong", strike.reason_label));
+        const meta = node("span", undefined, "mover-strike-meta");
+        meta.append(format.date(strike.created_at));
+        if (strike.order_id) {
+            const link = node("a", `Order #${strike.order_id}`); link.href = `#orders/${strike.order_id}`;
+            meta.append(" · ", link);
         }
+        item.append(meta);
+        if (strike.note) item.append(node("span", `Staff note: ${strike.note}`, "mover-strike-meta"));
+        return item;
     }
     function renderProfile() {
         const details = document.getElementById("profile-details"); details.replaceChildren();
         const company = profile.organization || {};
-        [["Name", [profile.first_name, profile.middle_name, profile.last_name].filter(Boolean).join(" ")], ["Username", profile.username], ["Phone", format.phone(profile.phone_number)], ["Company", company.mover_name], ["Company phone", format.phone(company.contact_phone)], ["Company email", company.contact_email]].forEach(([label, value]) => { details.append(node("dt", label), node("dd", value || "Not on file")); });
+        [["Name", [profile.first_name, profile.middle_name, profile.last_name].filter(Boolean).join(" ")], ["Username", profile.username], ["Phone", format.phone(profile.phone_number)], ["Company", company.mover_name], ["Company phone", format.phone(company.contact_phone)], ["Company email", company.contact_email]].forEach(([label, value]) => { details.append(node("dt", label), node("dd", value || "Not set", value ? "" : "is-empty")); });
     }
     document.getElementById("edit-profile").addEventListener("click", () => {
         ["username", "first_name", "middle_name", "last_name"].forEach((name) => { profileForm.elements[name].value = profile[name] || ""; });

@@ -6,8 +6,8 @@ Needs account and heading.
 <dl class="staff-facts">
     <div><dt>Name</dt><dd>{{ account.name }}</dd></div>
     <div><dt>Username</dt><dd>{{ account.user.username|default:"Not set" }}</dd></div>
-    <div><dt>Phone</dt><dd>{% if account.phone %}<a href="tel:{{ account.phone }}">{{ account.phone|phone }}</a>{% else %}Not given{% endif %}</dd></div>
-    <div><dt>Email</dt><dd>{{ account.email|default:"Not given" }}</dd></div>
+    <div><dt>Phone</dt><dd>{% if account.phone %}<a href="tel:{{ account.phone }}">{{ account.phone|phone }}</a>{% else %}Not set{% endif %}</dd></div>
+    <div><dt>Email</dt><dd>{{ account.email|default:"Not set" }}</dd></div>
     <div><dt>Verified</dt><dd><span class="fth-badge {{ account.verified_tone }}">{{ account.verified }}</span></dd></div>
     <div><dt>Code Request</dt><dd>{% if account.code_request %}{% if account.code_request_url %}<a href="{{ account.code_request_url }}">{{ account.code_request.get_status_display }}</a>{% else %}{{ account.code_request.get_status_display }}{% endif %} <span class="staff-sub">{{ account.code_request.requested_at|day }}</span>{% else %}None{% endif %}</dd></div>
 </dl>

@@ -1,6 +1,7 @@
 """The shared look's page frame and icons (UI refresh ticket 05)."""
 
 import re
+from unittest.mock import patch
 
 from django.test import SimpleTestCase
 
@@ -82,6 +83,50 @@ class BuyerFrameTests(SimpleTestCase):
     def test_nothing_is_loaded_from_other_sites(self):
         html = self.page()
         self.assertEqual(re.findall(r'(?:src|href)="(?:https?:)?//[^"]*"', html), [])
+
+
+class PhoneBellTests(SimpleTestCase):
+    """On a phone, Notifications sit under More in the Buyer, Farmer and
+    Mover portals, so the top bar has a bell with the unread count, the same
+    in all three (UI refresh ticket 18)."""
+
+    PAGES = {
+        "buyer": BUYER_DASHBOARD,
+        "farmer": "/users/frontend_access/farmers/dashboard/",
+        "mover": "/users/frontend_access/movers/dashboard/",
+    }
+
+    # The Mover page reads its body types from the database.
+    @patch("movers.web_views.enum_rows", return_value=[])
+    def test_each_portal_has_a_bell_with_the_unread_count_in_the_top_bar(self, rows):
+        for portal, url in self.PAGES.items():
+            with self.subTest(portal):
+                html = self.client.get(url).content.decode()
+                topbar = re.search(
+                    r'<header class="fth-topbar">.*?</header>', html, re.S
+                )[0]
+                bell = re.findall(
+                    r'<a class="fth-btn is-quiet fth-bell" href="#notifications"'
+                    r' aria-label="Notifications">(.*?)</a>',
+                    topbar,
+                    re.S,
+                )
+                self.assertEqual(len(bell), 1, topbar)
+                self.assertIn('<use href="#fth-i-bell"', bell[0])
+                self.assertIn(
+                    '<span class="fth-count" data-notification-count></span>', bell[0]
+                )
+
+    def test_a_portal_with_notifications_as_a_tab_has_no_bell(self):
+        frame = Frame(
+            "buyer",
+            "Buyer",
+            [
+                MenuItem("home", "Home", "house"),
+                MenuItem("notifications", "Notifications", "bell"),
+            ],
+        )
+        self.assertIsNone(frame.bell)
 
 
 class GroupedMenuTests(SimpleTestCase):

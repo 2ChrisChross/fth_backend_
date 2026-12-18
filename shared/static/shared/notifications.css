@@ -40,6 +40,13 @@
 .fth-note.is-unread .fth-note-stage { background: var(--fth-surface); }
 @media (max-width: 479px) {
     .fth-note-open { padding: var(--fth-space-3); gap: var(--fth-space-2); }
+    /* Ticket 18: an Order notification's text in at most two lines; its
+       details (above) and the Order a tap opens say the rest. The whole text
+       stays for screen readers and on a computer. */
+    /* The whole row opens it, so a phone gives the chevron's room to the
+       title, which then wraps less (ticket 18). */
+    .fth-note-open > svg.fth-icon { display: none; }
+    .fth-note.has-order .fth-note-body { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
     .fth-note-icon { width: 32px; height: 32px; }
     .fth-note-order { padding-left: calc(32px + var(--fth-space-2)); }
     .fth-note-icon svg.fth-icon { width: 18px; height: 18px; }
