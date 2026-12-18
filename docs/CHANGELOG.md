@@ -27,6 +27,38 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-18 — CI checks the working branch and the browser flows; the deploy as code (ops safety ticket 03)
+**What:**
+- CI also runs on pushes to `ui-refresh`.
+- A second CI job, `browser-flows`, runs the demo browser check headless:
+  PostgreSQL service, `tools/demo/requirements.txt`, Playwright Chromium
+  (`--with-deps`), `npm ci`, `tools.demo reset`, `serve` in the background,
+  a wait until the site answers, then the 21 flows. Failed flows' screenshots
+  and the server log are uploaded as the `flow-failures` artifact.
+- The flows wait for conditions instead of most fixed sleeps (network quiet
+  after a page load, the Trip dialog closing, the Order's state in the API,
+  the dialog text the check reads). What each flow checks is unchanged. The
+  six sleeps after Staff form posts stay.
+- `render.yaml`, a Render Blueprint: the web service (build: requirements,
+  `collectstatic`, `npm ci`, `prepare_simulator_assets`; pre-deploy
+  `migrate`; start `gunicorn fth_backend.wsgi:application`) and the two cron
+  jobs (`process_order_deadlines` every 15 minutes, `run_daily_maintenance`
+  daily). Every variable is `sync: false`; names, plans, regions,
+  `PYTHON_VERSION` and the daily time are marked for the owner.
+- `tools/test_deploy_config.py` checks both files.
+**Why:** CI ignored the working branch and the browser flows ran only by hand;
+the deploy existed only in Render's settings (ops safety review, 2026-12-18).
+**Migrations:** none
+**API impact:** none
+**Config/ops:** render.yaml does nothing until the owner connects it as a
+Blueprint; follow "Adopting the Blueprint" in ARCHITECTURE §3 so the existing
+hand-made services are updated, not duplicated. `pyyaml` added to
+`requirements-dev.txt` (for the test).
+**Files:** `.github/workflows/ci.yml`, `render.yaml`, `tools/demo/flows.py`,
+`tools/demo/browser.py`, `tools/test_deploy_config.py`,
+`requirements-dev.txt`, `README.md`, `tools/demo/README.md`,
+`docs/ARCHITECTURE.md`
+
 ### 2026-12-18 — Consistency gaps after the final check (UI refresh ticket 18)
 **What:** The four portals read as one product.
 - Colour by viewer (owner's decision): Arrived is green for the Mover and

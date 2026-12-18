@@ -1,0 +1,145 @@
+# Render Blueprint: the deploy as code (docs/ARCHITECTURE.md §3, "Deployment
+# (Render)"). It writes down what is today set by hand in the Render
+# dashboard: the web service and its two cron jobs.
+#
+# This repository is public. Never put a value here: every environment
+# variable is `sync: false`, so Render asks for it once, when the Blueprint is
+# first created, and never overwrites it afterwards.
+#
+# OWNER TO FILL before connecting this Blueprint (see "Adopting the Blueprint"
+# in docs/ARCHITECTURE.md §3):
+#   1. Each `name:` must be the EXACT name of the existing hand-made service.
+#      Render then applies this file to that service instead of creating a
+#      second one. A name that matches nothing creates a NEW service: a second
+#      deadline job would then run beside the old one.
+#   2. Add `plan:` and `region:` to each service, copied from the existing
+#      service (Render's defaults for a new service are plan 0.5c-512mb and
+#      region oregon; the docs do not say what is in use).
+#   3. Compare buildCommand / startCommand / schedules below with the
+#      dashboard before the first sync: a sync overwrites the dashboard values.
+
+services:
+  - type: web
+    name: OWNER-SET-web-service-name # OWNER: exact name of the existing web service
+    runtime: python
+    # OWNER: plan: <existing plan>   region: <existing region>
+    # Order as documented: requirements, collectstatic (required: it writes the
+    # static manifest), then the map renderer and the map tiles (~374 MB
+    # download, ~490 MB installed). `&&`: a failing step fails the build.
+    buildCommand: >-
+      pip install -r requirements.txt &&
+      python manage.py collectstatic --noinput &&
+      npm ci &&
+      python manage.py prepare_simulator_assets
+    # Runs before every deploy (Render: paid instance types only). Creates,
+    # among other things, the rate-limit cache table.
+    preDeployCommand: python manage.py migrate --noinput
+    # OWNER: confirm it matches the existing start command (WSGI_APPLICATION).
+    startCommand: gunicorn fth_backend.wsgi:application
+    healthCheckPath: /
+    envVars:
+      # OWNER: a fully qualified version, e.g. 3.14.x, the one the existing
+      # service runs (the docs say Python 3.14).
+      - key: PYTHON_VERSION
+        sync: false
+      - key: SECRET_KEY
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: ALLOWED_HOSTS
+        sync: false
+      - key: CSRF_TRUSTED_ORIGINS
+        sync: false
+      - key: OPENROUTESERVICE_API_KEY
+        sync: false
+      - key: XENDIT_SECRET_KEY
+        sync: false
+      - key: XENDIT_CALLBACK_TOKEN
+        sync: false
+      - key: R2_ACCOUNT_ID
+        sync: false
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: R2_BUCKET_NAME
+        sync: false
+      - key: R2_ENDPOINT_URL
+        sync: false
+      - key: EMAIL_HOST
+        sync: false
+      - key: EMAIL_HOST_USER
+        sync: false
+      - key: EMAIL_HOST_PASSWORD
+        sync: false
+      - key: DEFAULT_FROM_EMAIL
+        sync: false
+      - key: STAFF_ALERT_EMAILS
+        sync: false
+      - key: CONTACT_PHONE
+        sync: false
+      - key: CONTACT_EMAIL
+        sync: false
+      # Optional, documented in §3 "Environment variables" and the README; add
+      # them in the dashboard when needed: ENABLE_LIVE_SIMULATOR,
+      # ENABLE_MOCK_BUYERS, PAYMENT_RETURN_URL, SECURE_HSTS_SECONDS,
+      # NUM_PROXIES, THROTTLE_*. Leave DEBUG unset (off) and
+      # PAYMENTS_LIVE_MODE off.
+
+  # Every 15 minutes (ARCHITECTURE §16): payment reminders and overdue
+  # Payments, unchosen Deliveries, uncollected Buyer Pickups, Payouts.
+  - type: cron
+    name: OWNER-SET-deadlines-cron-name # OWNER: exact name of the existing job
+    runtime: python
+    # OWNER: plan: <existing plan>   region: <existing region>
+    schedule: "*/15 * * * *"
+    buildCommand: pip install -r requirements.txt
+    startCommand: python manage.py process_order_deadlines
+    envVars:
+      - key: PYTHON_VERSION
+        sync: false
+      - key: SECRET_KEY
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: XENDIT_SECRET_KEY
+        sync: false
+      - key: EMAIL_HOST
+        sync: false
+      - key: EMAIL_HOST_USER
+        sync: false
+      - key: EMAIL_HOST_PASSWORD
+        sync: false
+      - key: DEFAULT_FROM_EMAIL
+        sync: false
+      - key: STAFF_ALERT_EMAILS
+        sync: false
+
+  # Daily housekeeping (ARCHITECTURE §16): purges rejected documents in R2
+  # and expired revoked tokens.
+  - type: cron
+    name: OWNER-SET-daily-maintenance-cron-name # OWNER: exact name of the existing job
+    runtime: python
+    # OWNER: plan: <existing plan>   region: <existing region>
+    # Render schedules in UTC: 19:00 UTC is 03:00 in Manila.
+    # OWNER: copy the existing job's schedule if it differs.
+    schedule: "0 19 * * *"
+    buildCommand: pip install -r requirements.txt
+    startCommand: python manage.py run_daily_maintenance
+    envVars:
+      - key: PYTHON_VERSION
+        sync: false
+      - key: SECRET_KEY
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: R2_ACCOUNT_ID
+        sync: false
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: R2_BUCKET_NAME
+        sync: false
+      - key: R2_ENDPOINT_URL
+        sync: false

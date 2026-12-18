@@ -1,6 +1,7 @@
 """Signing in through the real pages, for the browser tools."""
 
 try:
+    from playwright.sync_api import TimeoutError as PlaywrightTimeout  # noqa: F401
     from playwright.sync_api import sync_playwright  # noqa: F401
 except ImportError as missing:
     raise SystemExit(

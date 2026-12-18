@@ -197,8 +197,60 @@ Other defaults:
 Build: install requirements, `collectstatic --noinput` (required, see
 "Static files" below), then `npm ci && python manage.py
 prepare_simulator_assets`. The last command downloads about 374 MB and installs
-about 490 MB of tiles. There is no deploy configuration file in the repository;
-the build is configured in the Render UI.
+about 490 MB of tiles.
+
+The deploy is written down in [render.yaml](../render.yaml), a Render
+Blueprint (since 2026-12-18). Until the owner connects it (below), the live
+services are still the ones configured by hand in the Render dashboard, and
+render.yaml changes nothing on Render. It describes:
+
+| Service | Type | Commands |
+|---|---|---|
+| web | `web`, `runtime: python` | build `pip install -r requirements.txt && python manage.py collectstatic --noinput && npm ci && python manage.py prepare_simulator_assets`; pre-deploy `python manage.py migrate --noinput`; start `gunicorn fth_backend.wsgi:application`; health check `/` |
+| Order deadlines | `cron`, `*/15 * * * *` | build `pip install -r requirements.txt`; run `python manage.py process_order_deadlines` |
+| Daily maintenance | `cron`, `0 19 * * *` (03:00 Manila; Render schedules in UTC) | build `pip install -r requirements.txt`; run `python manage.py run_daily_maintenance` |
+
+Every environment variable in it is `sync: false`: Render asks for the value
+once, when the Blueprint is first created, and ignores it on later syncs; the
+public repository never holds a value. Each cron job lists only what its
+command reads (database, `SECRET_KEY`, and Xendit and email for the deadline
+job, R2 for the daily one). `tools/test_deploy_config.py` checks the file
+parses, the commands and schedules above, that every management command it
+names exists, and that no variable carries a value.
+
+**Owner to fill** (marked `OWNER` in the file): each service's `name` (the
+exact name of the existing hand-made service), `plan` and `region` (not
+stated anywhere in the docs; Render's defaults for a new service are
+`0.5c-512mb` and `oregon`), `PYTHON_VERSION` (fully qualified, e.g. `3.14.x`),
+and a check that the start command and the daily job's time match the
+dashboard. `preDeployCommand` needs a paid instance type.
+
+**Adopting the Blueprint without breaking the hand-made services:**
+
+1. In the dashboard, note each existing service's exact name, plan, region,
+   build, pre-deploy and start commands, cron schedules and environment
+   variable names. (Render can also generate a Blueprint from the selected
+   services, without values, to compare against.)
+2. Put those names, plans and regions into render.yaml and make any command
+   or schedule that differs agree with the documented one on purpose, in a
+   reviewed commit. A name that matches an existing service makes Render
+   apply the file to that service; a name that matches nothing creates a
+   **new** service, so a second deadline job would run beside the old one.
+3. Back up the database. In Render, create the Blueprint from the repository
+   and branch, and read the plan it shows before applying: it must list
+   updates to the three existing services and no new service. Cancel if it
+   creates anything.
+4. When prompted for `sync: false` values, existing services keep their
+   current variables (Render preserves variables a Blueprint omits, and
+   ignores `sync: false` ones on an existing service); fill only those the
+   prompt requires.
+5. After the first sync, check a deploy log (build, migrate, start), the next
+   run of each cron job, and the site. From then on, change build, start or
+   schedule in render.yaml, not in the dashboard: a sync overwrites dashboard
+   edits. Auto Sync can be turned off in the Blueprint's settings to apply
+   changes by hand.
+6. Don't manage the same service from two Blueprints, and don't delete a
+   Blueprint-managed service by hand (the next sync recreates it).
 
 Required on Render:
 
@@ -2862,9 +2914,18 @@ with `THROTTLE_*` environment variables. A limited request gets 429.
   - `python -m ruff check .` and `python -m ruff format --check .`
     (applied migrations are excluded)
 - **CI** ([.github/workflows/ci.yml](../.github/workflows/ci.yml)) runs on
-  pushes to `main`, `fth-web-v2` and `super-fth`, and on pull requests. It
-  starts a PostgreSQL 17 service and runs everything above, plus a check that
-  production settings refuse to start without `SECRET_KEY`.
+  pushes to `main`, `ui-refresh`, `fth-web-v2` and `super-fth`, and on pull
+  requests. Two jobs, each with its own PostgreSQL 17 service:
+  - `test` runs everything above, plus a check that production settings
+    refuse to start without `SECRET_KEY`;
+  - `browser-flows` runs the demo browser check headless: installs
+    `tools/demo/requirements.txt`, `python -m playwright install --with-deps
+    chromium` and `npm ci`, then `python -m tools.demo --db fth_demo_ci reset`,
+    starts `serve` in the background, waits until `/dashboard/login/`
+    answers, and runs `flows` (all 21 must pass). On failure it uploads the
+    failed flows' screenshots and the server log as the `flow-failures`
+    artifact.
+  `tools/test_deploy_config.py` checks the triggers and the job's steps.
 - **Demo and browser check** ([tools/demo/](../tools/demo/README.md),
   development only). `python -m tools.demo [--db fth_demo…] [--port N]
   reset | serve | states | skip-ahead | screens | flows | audit`. Every
@@ -2877,8 +2938,13 @@ with `THROTTLE_*` environment variables. A limited request gets 429.
   arrival, Fake GCash pay and decline, Payouts, cancel-or-collect, report and
   settle, flagged Payment, Close as Unpaid and lift, Farmer expense and
   photo) are the UI refresh's browser quality bar; they need Playwright from
-  `tools/demo/requirements.txt`, which CI does not install. CI runs only the
-  `tools` unit tests.
+  `tools/demo/requirements.txt`, and CI runs them in its `browser-flows`
+  job. The flows wait for a condition (the page's network going quiet, a
+  dialog closing, the Order's state in the API) rather than fixed sleeps,
+  except after Staff form posts; a wait that runs out never fails a flow by
+  itself, the check after it does. Waits pause through Playwright
+  (`page.wait_for_timeout`), never `time.sleep`: the sync API runs event
+  handlers such as the file chooser only during its own calls.
 - The shared look (§14) is tested in `shared/test_format.js` (format
   helper), `shared/test_look.js` (accent never overrides the status colours)
   and `shared/test_look.py` (frame tabs and More, icons, the Buyer frame).
@@ -2922,7 +2988,9 @@ changelog) when it is fixed.
    full lists.
 5. **Cron jobs must be created in Render:**
    `python manage.py run_daily_maintenance` (daily) and
-   `python manage.py process_order_deadlines` (every 15 minutes). Without the
+   `python manage.py process_order_deadlines` (every 15 minutes). They are
+   written down in render.yaml, which takes effect only once the owner
+   adopts the Blueprint (§3 "Deployment (Render)"). Without the
    second, unchosen Deliveries are never flagged, offered to the Buyer or
    cancelled when unanswered, uncollected Buyer Pickups never lapse, and interrupted Payouts are never resent.
 6. **Status columns that no flow keeps up to date:** `ORDERS.order_status`
