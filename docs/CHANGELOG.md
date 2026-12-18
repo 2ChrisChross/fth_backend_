@@ -27,6 +27,39 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-18 — The deadline job fails safe and visibly; logging and a real health check (ops-safety ticket 01)
+**What:**
+- `process_order_deadlines` runs all seven sweeps even if one raises, logs
+  each failure with its traceback, still prints the other sweeps' summary
+  lines, and ends with `CommandError: N of 7 deadline sweeps failed: ...`
+  (exit code 1) so Render marks the run failed. A clean run ends with
+  `All 7 deadline sweeps ran.` Before, the first error stopped every later
+  sweep (Payouts included) with nothing in the logs.
+- `run_daily_maintenance` logs a failed step with its traceback (it already
+  carried on and exited non-zero).
+- `LOGGING`: one console handler to stderr; the app loggers and `django` at
+  `LOG_LEVEL` (default INFO), other libraries at WARNING. Notification,
+  gateway, Payout and storage failures, and Django's 500 tracebacks, now
+  reach Render's logs (before, only WARNING and up reached stderr through
+  Python's fallback, without logger names, and 500s not at all).
+- Health check `GET /`: checks the database (`SELECT 1`) and the cache table;
+  503 `{"message": "FTH API is unavailable."}` when either fails, the cause
+  only in the log.
+**Why:** Architecture review 2026-12-18, risk register 1 and 3: the system's
+correctness depends on the 15-minute job, which stopped at its first error and
+failed invisibly; there was no logging configuration or real health check.
+**Migrations:** none
+**API impact:** `GET /` can now return 503 (same JSON shape, a different
+message). No mobile-app change.
+**Config/ops:** new optional `LOG_LEVEL`. A failed deadline or maintenance run
+now shows as failed in Render's cron history; its traceback is in the job's
+logs. A health check on `/` (Render's, if pointed there) now fails when the database or cache table is down.
+**Files:** businesses/management/commands/process_order_deadlines.py,
+shared/management/commands/run_daily_maintenance.py, shared/views.py,
+fth_backend/settings.py, businesses/test_deadline_sweeps.py,
+shared/test_operations.py, shared/tests.py (health test moved),
+dashboard/ADMIN_GUIDE.md.
+
 ### 2026-12-18 — Consistency gaps after the final check (UI refresh ticket 18)
 **What:** The four portals read as one product.
 - Colour by viewer (owner's decision): Arrived is green for the Mover and
