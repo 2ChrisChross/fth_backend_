@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, ui-refresh, fth-web-v2, super-fth]
+    branches: [main, fth-web-v3, ui-refresh, fth-web-v2, super-fth]
   pull_request:
 
 permissions:

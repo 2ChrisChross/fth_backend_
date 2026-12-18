@@ -27,6 +27,18 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-18 — `fth-web-v3` is the server branch
+**What:** branch `fth-web-v3`, created from `ui-refresh` at `e5e7b24`, holds
+everything so far and is the branch the server deploys from. CI runs on its
+pushes.
+**Why:** the owner moves the server to one named branch, following
+`fth-web` and `fth-web-v2`.
+**Migrations:** none
+**API impact:** none
+**Config/ops:** point the Render services (or the Blueprint, when adopted)
+at `fth-web-v3`.
+**Files:** .github/workflows/ci.yml, docs/ARCHITECTURE.md
+
 ### 2026-12-18 — CI checks the working branch and the browser flows; the deploy as code (ops safety ticket 03)
 **What:**
 - CI also runs on pushes to `ui-refresh`.

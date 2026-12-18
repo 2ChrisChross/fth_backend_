@@ -6,6 +6,9 @@
 >
 > **Documented state:** branch `super-fth`, marketplace redesign tickets 01–13, 15 and 17–24 (2026-12-15).
 > **Last updated:** 2026-12-18.
+>
+> **Server branch:** `fth-web-v3` (from 2026-12-18). It holds everything from
+> `ui-refresh`, and the server deploys from it.
 
 Related references (more detail, not repeated here):
 [WALKTHROUGH.md](WALKTHROUGH.md) (guided tour and change recipes),
@@ -254,7 +257,7 @@ dashboard. `preDeployCommand` needs a paid instance type.
    apply the file to that service; a name that matches nothing creates a
    **new** service, so a second deadline job would run beside the old one.
 3. Back up the database. In Render, create the Blueprint from the repository
-   and branch, and read the plan it shows before applying: it must list
+   and branch (`fth-web-v3`, the server branch), and read the plan it shows before applying: it must list
    updates to the three existing services and no new service. Cancel if it
    creates anything.
 4. When prompted for `sync: false` values, existing services keep their
@@ -2966,8 +2969,8 @@ with `THROTTLE_*` environment variables. A limited request gets 429.
   - `python -m ruff check .` and `python -m ruff format --check .`
     (applied migrations are excluded)
 - **CI** ([.github/workflows/ci.yml](../.github/workflows/ci.yml)) runs on
-  pushes to `main`, `ui-refresh`, `fth-web-v2` and `super-fth`, and on pull
-  requests. Two jobs, each with its own PostgreSQL 17 service:
+  pushes to `main`, `fth-web-v3`, `ui-refresh`, `fth-web-v2` and `super-fth`,
+  and on pull requests. Two jobs, each with its own PostgreSQL 17 service:
   - `test` runs everything above, plus a check that production settings
     refuse to start without `SECRET_KEY`;
   - `browser-flows` runs the demo browser check headless: installs
