@@ -1,0 +1,58 @@
+{% extends "dashboard/base.html" %}
+{% load static look staff_look %}
+{% block title %}Strike Reviews | Staff{% endblock %}
+{% block page_title %}Strike Reviews{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'dashboard/orders_money.css' %}"><link rel="stylesheet" href="{% static 'dashboard/accounts.css' %}">{% endblock %}
+{% block page %}
+<p class="fth-lead staff-lead">Buyers who think a Strike was a mistake ask Staff to look again.</p>
+<details class="fth-how">
+    <summary>How this works</summary>
+    <div class="staff-how">
+        <p>A Buyer may ask for one review per Strike, within 30 days of it, and says why. Check the Order and decide.</p>
+        <p><strong>Remove</strong> the Strike if it was a mistake: it no longer counts against the Buyer, for Farmers, Movers or Staff, but stays in the history marked removed. <strong>Keep</strong> it with a reply saying why. Either way the Buyer is told, in the app and by email, and the decision goes in the audit log.</p>
+    </div>
+</details>
+
+<h2>Waiting for a decision {% if waiting %}<span class="fth-count">{{ waiting|length }}</span>{% endif %}</h2>
+{% if waiting %}
+<ul class="staff-changes" role="list">
+{% for review in waiting %}
+    <li class="fth-card staff-change staff-review">
+        <div class="staff-change-who">
+            <h3>{% if review.business %}<a href="{% url 'businesses:detail' review.business.business_id %}">{{ review.business.business_name }}</a>{% else %}{% person people review.strike.buyer %}{% endif %}</h3>
+            <p class="staff-ref">Asked {{ review.asked_at|when }}</p>
+        </div>
+        <dl class="staff-change-numbers">
+            <div><dt>Strike</dt><dd>{{ review.strike.get_reason_display }}<span class="staff-sub"><a href="{% url 'dashboard_marketplace_order_detail' review.strike.order_id %}">Order #{{ review.strike.order_id }}</a> · {{ review.strike.created_at|when }}</span></dd></div>
+            <div><dt>Staff note</dt><dd>{{ review.strike.note|default:"None" }}{% if review.strike.recorded_by %}<span class="staff-sub">by {{ review.strike.recorded_by.username }}</span>{% endif %}</dd></div>
+            <div><dt>The Buyer says</dt><dd><strong>{{ review.reason }}</strong></dd></div>
+        </dl>
+        <div class="staff-change-actions">{% include "dashboard/_strike_review_decision.html" %}</div>
+    </li>
+{% endfor %}
+</ul>
+{% else %}
+<p class="staff-none">{% icon "circle-check" %}No Strike Reviews are waiting.</p>
+{% endif %}
+
+<h2>Recent decisions</h2>
+{% if recent %}
+<table>
+    <thead><tr><th>Buyer</th><th>Strike</th><th>The Buyer said</th><th>Decision</th><th>Reply</th></tr></thead>
+    <tbody>
+    {% for review in recent %}
+        <tr>
+            <td>{% if review.business %}<a href="{% url 'businesses:detail' review.business.business_id %}">{{ review.business.business_name }}</a>{% else %}{% person people review.strike.buyer %}{% endif %}</td>
+            <td>{{ review.strike.get_reason_display }} · <a href="{% url 'dashboard_marketplace_order_detail' review.strike.order_id %}">#{{ review.strike.order_id }}</a></td>
+            <td>{{ review.reason }}</td>
+            <td><span class="fth-badge {% if review.decision == 'removed' %}tone-done{% else %}tone-danger{% endif %}">{{ review.get_decision_display }}</span> {{ review.decided_at|when }}{% if review.decided_by %} by {{ review.decided_by.username }}{% endif %}</td>
+            <td>{{ review.reply|default:"-" }}</td>
+        </tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<p class="staff-none">No decisions yet.</p>
+{% endif %}
+{% endblock %}
+{% block page_scripts %}<script src="{% static 'dashboard/when.js' %}"></script>{% endblock %}

@@ -1,6 +1,8 @@
 """The demo world: a Farmer with a Farm, two Buyers, a Mover with Vehicles and
-Drivers, and Staff. Every account's password is pages.PASSWORD."""
+Drivers, and Staff. Every account's password is pages.PASSWORD. The second
+Buyer has one Strike, so the Strike screens have something to show."""
 
+import uuid
 from datetime import timedelta
 from decimal import Decimal
 
@@ -9,6 +11,7 @@ from django.contrib.auth.hashers import make_password
 from django.utils import timezone
 
 from businesses.models import BulkBuyer
+from businesses.order_flow import BUYER_PICKUP, accept, propose, withdraw
 from farmers.models import Crop, CropCalendar, CropType, Farm, MarketplaceListing
 from movers.models import Driver, Mover, Vehicle
 from shared.models import Address, PayoutAccount, PhoneNumber, User
@@ -74,7 +77,7 @@ def seed():
         farm=farm, crop_type=tomato, available_stock_kg=Decimal("500")
     )
     calendar = CropCalendar.objects.create(crop=crop, pickup_address=farm_address)
-    MarketplaceListing.objects.create(
+    tomatoes = MarketplaceListing.objects.create(
         crop=crop,
         calendar=calendar,
         listing_title="Fresh tomatoes",
@@ -143,7 +146,25 @@ def seed():
     PayoutAccount.objects.create(user=farmer, gcash_number="+639170000201")
     PayoutAccount.objects.create(user=mover_user, gcash_number="+639170000202")
 
+    give_a_strike(buyer2, farmer, tomatoes, today)
+
     Staff = get_user_model()
     if not Staff.objects.filter(username=STAFF_USER).exists():
         Staff.objects.create_superuser(STAFF_USER, "staff@example.com", PASSWORD)
     print("Demo world ready. Password for every account:", PASSWORD)
+
+
+def give_a_strike(buyer, farmer, listing, today):
+    """The Buyer withdraws an Accepted Buyer Pickup on its Pickup Date: a
+    late withdrawal, so one Strike (UI refresh ticket 20). The stock goes
+    back to the Crop."""
+    terms, _ = propose(
+        buyer,
+        listing.pk,
+        Decimal("10.00"),
+        Decimal("40.00"),
+        str(uuid.uuid4()),
+        delivery_choice=BUYER_PICKUP,
+    )
+    accept(farmer, terms.order_id, today)
+    withdraw(buyer, terms.order_id)

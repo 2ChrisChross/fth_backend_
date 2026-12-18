@@ -8,6 +8,7 @@ from django.urls import reverse
 
 from businesses.models import BulkBuyer, BuyerStrike
 from businesses.order_flow import unpaid_blocks
+from businesses.strike_review import review_of
 from movers.models import Driver, Mover, Strike, Vehicle
 from shared.enums import enum_rows
 from shared.models import AccountCodeRequest, EmailAddress, PhoneNumber
@@ -74,10 +75,16 @@ def buyer_detail(request, business_id):
     )
     buyer = business.user
     strikes = (
-        list(BuyerStrike.objects.filter(buyer=buyer).select_related("order")[:20])
+        list(
+            BuyerStrike.objects.filter(buyer=buyer).select_related(
+                "removed_by", "review__decided_by"
+            )[:20]
+        )
         if buyer
         else []
     )
+    for strike in strikes:
+        strike.strike_review = review_of(strike)
     blocks = (
         list(unpaid_blocks().filter(order__buyer=buyer).order_by("order_id"))
         if buyer
@@ -92,7 +99,12 @@ def buyer_detail(request, business_id):
             "account": _account_facts(request, buyer, "businesses"),
             "strikes": strikes,
             "strike_count": (
-                BuyerStrike.objects.filter(buyer=buyer).count() if buyer else 0
+                BuyerStrike.objects.counting().filter(buyer=buyer).count()
+                if buyer
+                else 0
+            ),
+            "can_review_strikes": has_dashboard_permission(
+                request.user, "businesses.review_strikes"
             ),
             "unpaid_blocks": blocks,
             "can_open_orders": has_dashboard_permission(

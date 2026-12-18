@@ -33,7 +33,7 @@ def count_for_buyer(queryset, buyer_field):
 
 def with_buyer_record(terms):
     return terms.annotate(
-        buyer_strike_count=count_for_buyer(BuyerStrike.objects.all(), "buyer_id"),
+        buyer_strike_count=count_for_buyer(BuyerStrike.objects.counting(), "buyer_id"),
         buyer_completed_count=count_for_buyer(
             OrderTerms.objects.filter(
                 status=OrderTerms.Status.COMPLETED, order__deleted_at__isnull=True

@@ -59,7 +59,8 @@ REQUESTERS = dict(Requester.CHOICES)
 
 
 def buyer_strike_rows():
-    """Each Buyer with a Strike: how many, the latest, and their Business."""
+    """Each Buyer with a Strike that counts (not removed after a Strike
+    Review): how many, the latest, and their Business."""
     business = (
         BulkBuyer.objects.filter(
             user_id=OuterRef("buyer_id"), date_time_deleted__isnull=True
@@ -68,7 +69,8 @@ def buyer_strike_rows():
         .values("business_name")[:1]
     )
     return (
-        BuyerStrike.objects.values("buyer_id", "buyer__username")
+        BuyerStrike.objects.counting()
+        .values("buyer_id", "buyer__username")
         .annotate(
             strike_count=Count("strike_id"),
             last_strike=Max("created_at"),

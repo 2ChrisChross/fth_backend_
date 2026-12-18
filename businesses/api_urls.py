@@ -30,7 +30,7 @@ from .orders_v3 import (
     OrderV3UnchosenChoiceView,
     OrderV3WithdrawView,
 )
-from .standing import BuyerStandingView
+from .standing import BuyerStandingView, StrikeReviewView
 from .views import register, verify_code
 
 app_name = "businesses_api"
@@ -62,6 +62,11 @@ urlpatterns = [
     ),
     # The Buyer's own Strikes and Unpaid blocks (UI refresh ticket 08).
     path("strikes/", BuyerStandingView.as_view(), name="strikes"),
+    path(
+        "strikes/<int:strike_id>/review/",
+        StrikeReviewView.as_view(),
+        name="strike_review",
+    ),
     path("listings/", ListingsView.as_view(), name="listings"),
     path(
         "delivery-companies/",

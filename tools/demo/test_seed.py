@@ -62,3 +62,17 @@ class DemoWorldTests(TestCase):
             HTTP_AUTHORIZATION=f"Bearer {response.json()['access']}",
         )
         self.assertEqual(me.json()["phone_number"], "+639170000301")
+
+    def test_the_second_demo_buyer_has_a_strike_to_ask_a_review_of(self):
+        # UI refresh ticket 20: the Strike screens and Strike Review have
+        # something to show.
+        from businesses.models import BuyerStrike
+        from tools.demo.seed import seed
+
+        seed()
+
+        strike = BuyerStrike.objects.get(buyer__username="demo_buyer2")
+        self.assertEqual(strike.reason, BuyerStrike.Reason.LATE_WITHDRAWAL)
+        self.assertFalse(
+            BuyerStrike.objects.filter(buyer__username="demo_buyer").exists()
+        )

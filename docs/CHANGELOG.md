@@ -27,6 +27,41 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-18 — Strike next steps and Strike Reviews (UI refresh ticket 20)
+**What:** Each Buyer Strike now says what to do next, per reason, on the
+Buyer's Profile and at the end of the notification that gives it (late
+payment, lapsed Buyer Pickup, Staff cancellation), with the offer of a
+review; an Unpaid block says to contact Farm to Home (with `CONTACT_PHONE`
+/ `CONTACT_EMAIL`). A Buyer may ask for one **Strike Review** per Strike,
+within 30 days, with a reason (max 500 characters). Open reviews are a new
+"Strike Reviews" queue on Needs attention, a new Staff page under Accounts,
+and appear beside the Strike on the Buyer's Staff page. Staff with the new
+`businesses.review_strikes` permission remove the Strike (it stops counting
+everywhere: the Buyer's count, the Buyer's record Farmers and Movers see,
+Staff counts; Staff still see it marked removed with who and when) or keep
+it with a reply. Audited (`BUYER_STRIKE_REMOVED_AFTER_REVIEW` /
+`BUYER_STRIKE_KEPT_AFTER_REVIEW`); the Buyer is notified in the app and by
+email (`strike.reviewed`) and sees the state on the Strike. The demo seed
+gives `demo_buyer2` a late-withdrawal Strike. Mover Strikes have no review
+yet.
+**Why:** Owner, 2026-12-18: a Buyer who gets a Strike should understand the
+mistake and have a chance to right it.
+**Migrations:** businesses.0028_strike_review (`BUYER_STRIKES.removed_at`,
+`removed_by`; new `STRIKE_REVIEWS`; `review_strikes` permission).
+**API impact:** `GET /api/businesses/strikes/` adds `next_step`, `removed`,
+`review`, `can_ask_review`, `review_until` on each Strike and `next_step` on
+each Unpaid block; `count` leaves out removed Strikes. New
+`POST /api/businesses/strikes/<id>/review/` `{reason}` (201; 400 / 404 /
+409 refusals). `buyer_record.strikes` leaves out removed Strikes.
+**Config/ops:** give the Staff who judge Strikes `businesses.review_strikes`
+(ungrouped Staff and superusers already have it).
+**Files:** businesses/strike_review.py, businesses/standing.py,
+businesses/models.py, businesses/buyer_record.py, businesses/payment_window.py,
+businesses/lapses.py, businesses/cancellation.py, dashboard/strike_reviews.py,
+dashboard/attention.py, dashboard/frame.py, dashboard/account_pages.py,
+dashboard/audit_entries.py, dashboard/marketplace_orders.py, Staff and Buyer
+templates, businesses/static/businesses/dashboard.js, tools/demo/seed.py.
+
 ### 2026-12-18 — The server's days are Manila days (UI refresh ticket 20)
 **What:** `TIME_ZONE` is `Asia/Manila` (was UTC; `USE_TZ` stays on). Lapses
 and Pickup Date checks now turn over at Manila midnight, not 08:00
