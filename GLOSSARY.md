@@ -125,6 +125,10 @@ _Avoid_: Self-pickup, collection
 A mark against a **Mover** or a **Buyer** for letting an **Order** down. A **Mover** gets one for releasing a **Delivery** less than 24 hours before its **Pickup Date**, or for not showing up. A **Buyer** gets one for withdrawing less than 24 hours before the **Pickup Date**, not paying within 24 hours of the **Payment** request, or never collecting a **Buyer Pickup**; **Staff** may also give one when they cancel an **Order**. Refusing the produce at arrival without reporting a **Problem** is simply not paying, so it gives the late-payment Strike and no other. **Staff** use Strikes to judge whom to trust and when to suspend an **Account**.
 _Avoid_: Penalty, demerit
 
+**Strike Review**:
+A **Buyer**'s request that **Staff** look again at one of their **Strikes** because they believe it was a mistake. The **Buyer** sees why each Strike was given and what to do next, and may ask for one review per Strike, within 30 days of it. **Staff** either remove the Strike, so it no longer counts against the **Buyer** though **Staff** still see it in the history, or keep it with a reply; either way the **Buyer** is told.
+_Avoid_: Appeal, dispute (that is a **Problem**)
+
 **Vehicle**:
 A vehicle a **Mover** owns, with a cap on the weight and volume it can carry. A **Trip** is held to the weight cap only; the volume cap is information for the **Mover Manager**, because produce carries no volume.
 _Avoid_: Truck, unit
