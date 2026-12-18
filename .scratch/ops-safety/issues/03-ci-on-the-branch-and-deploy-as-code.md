@@ -7,9 +7,14 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** resolved (merged in 9cb8bfc)
 
 - [ ] CI triggers on `ui-refresh` pushes
 - [ ] Browser-flows job defined; run it locally the way CI would (same commands) and show 21/21
 - [ ] `render.yaml` matches the documented build/start/migrate/collectstatic and both cron jobs; no secret values; owner-to-fill items marked
 - [ ] README/ARCHITECTURE (deployment) and CHANGELOG updated, including how to adopt the Blueprint without breaking the existing hand-made services
+
+## Notes from the build
+- Owner to fill in `render.yaml` before connecting the Blueprint: the exact names of the three existing Render services (a name that matches nothing creates a duplicate, e.g. a second deadline job), `plan` and `region`, a full `PYTHON_VERSION`, confirm the gunicorn start command, and the daily job's time (set to `0 19 * * *` UTC = 03:00 Manila). Follow "Adopting the Blueprint" in ARCHITECTURE §3.
+- The CI browser-flows job has not run on GitHub yet (nothing pushed); its exact commands ran locally, 21/21 four times; run time 110 s → ~80 s.
+- Follow-ups (not done): six fixed sleeps after Staff form posts remain; ADMIN_GUIDE's test command is out of date (`shared.tests`, `..\env`).
