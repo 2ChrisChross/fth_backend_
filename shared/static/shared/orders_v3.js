@@ -73,11 +73,12 @@
     // A Buyer Pickup lapses if not collected within 3 days after its Pickup
     // Date (ticket 45): the last day to collect it, as YYYY-MM-DD. After a
     // switch to Buyer Pickup later than the Pickup Date, the 3 days count from
-    // the day of the switch (server days are UTC).
+    // the day of the switch in Manila (the server's days are Manila days).
     const COLLECT_WITHIN_DAYS = 3;
     const collectBy = (pickupDate) => new Date(Date.parse(`${pickupDate}T00:00:00Z`) + COLLECT_WITHIN_DAYS * 86400000).toISOString().slice(0, 10);
-    const switchedLate = (order) => Boolean(order.switched_to_pickup_at) && order.switched_to_pickup_at.slice(0, 10) > order.pickup_date;
-    const collectFrom = (order) => (switchedLate(order) ? order.switched_to_pickup_at.slice(0, 10) : order.pickup_date);
+    const switchDay = (order) => format().today(Date.parse(order.switched_to_pickup_at));
+    const switchedLate = (order) => Boolean(order.switched_to_pickup_at) && switchDay(order) > order.pickup_date;
+    const collectFrom = (order) => (switchedLate(order) ? switchDay(order) : order.pickup_date);
     const withdrawGivesStrike = (order, now = Date.now()) => Boolean(order.withdraw_free_until) && now >= time(order.withdraw_free_until);
 
     // The Buyer's record (ticket 48): the Farmer and the Mover are paid only

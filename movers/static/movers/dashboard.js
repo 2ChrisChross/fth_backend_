@@ -84,8 +84,8 @@
     // Today's calendar day in Manila, as the API writes Pickup Dates.
     const today = () => format.today();
     // Giving a Delivery back from 24 hours before its Pickup Date brings a
-    // Strike. The server's days start at midnight UTC (ARCHITECTURE §20).
-    const lateToGiveBack = (item) => Boolean(item.pickup_date) && Date.now() >= Date.parse(`${item.pickup_date}T00:00:00Z`) - DAY;
+    // Strike. The server's days start at midnight in Manila.
+    const lateToGiveBack = (item) => Boolean(item.pickup_date) && Date.now() >= Date.parse(`${item.pickup_date}T00:00:00+08:00`) - DAY;
     // A link that opens an address in Maps: by its pin where it has one.
     function mapsLink(address) {
         const query = (address && address.gps_coordinates) || place(address);

@@ -21,12 +21,13 @@ const delivery = (order_id, fields) => ({
     pickup_address: FARM, dropoff_address: SHOP, buyer_id: 7, farmer_id: 9, ...fields,
 });
 
-async function moverOn(hash, answers = {}, {confirm = async () => true} = {}) {
+async function moverOn(hash, answers = {}, {confirm = async () => true, now} = {}) {
     const asked = [];
     const page = loadPage({
         hash,
         body: {api: "/api/movers", login: "/movers/login/"},
         scripts: SCRIPTS,
+        now,
         look: {confirm: async (options) => { asked.push(options); return confirm(options); }},
         api: async (url, options) => {
             // An answer is the data, or a function giving {status, data}.
@@ -195,6 +196,20 @@ test("Give back asks in a red dialog that names the Order and the Strike, and sa
     assert.equal(page.asked[0].tone, "danger");
     assert.equal(sent(page, "/release/").length, 1);
     assert.deepEqual(said(page, "mine-list", /given back/), ["Order #12 was given back. A Strike was recorded."]);
+});
+
+test("Giving back warns of a Strike from Manila midnight, 24 hours before the Pickup Date", async () => {
+    // 04:00 on Dec 18 in Manila (still Dec 17 in UTC): the Pickup Date Dec 19
+    // is less than 24 hours away, counted from Manila midnight.
+    const early = Date.parse("2026-12-18T04:00:00+08:00");
+    const warned = async (now) => {
+        const page = await moverOn("orders/12", {"/api/movers/v3/deliveries/": [delivery(12, {pickup_date: "2026-12-19"})]}, {now});
+        button(page, "mine-list", /^Give back$/).click();
+        await page.settle();
+        return /records a Strike against you/.test(page.asked[0].message);
+    };
+    assert.equal(await warned(early), true);
+    assert.equal(await warned(Date.parse("2026-12-17T23:59:00+08:00")), false);
 });
 
 test("Drivers' phone numbers are tap-to-call", async () => {

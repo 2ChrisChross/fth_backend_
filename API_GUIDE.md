@@ -60,7 +60,10 @@ responses now also include `mover_name`.
 
 All request and response bodies are JSON (`Content-Type: application/json`)
 unless an entry says otherwise. Dates are `YYYY-MM-DD` and timestamps are ISO
-8601 in UTC. **Decimals come in two forms:** fields produced by a DRF
+8601 with an offset: serializer fields are in Philippine time (`+08:00`);
+values a view passes straight from the database may end in `Z` (UTC). Parse the offset; don't slice
+the date out of a timestamp. Days (Pickup Dates, "today") are Philippine
+days. **Decimals come in two forms:** fields produced by a DRF
 serializer are strings (`"12.50"`), and values the view builds by hand are
 numbers (`12.5`). Each entry says which; parse both defensively.
 
@@ -1561,7 +1564,7 @@ Withdraw a Proposed or Accepted Order (anything before Picked Up). Held stock go
 - **Request:** no body.
 - **Response:** 200 v3 order object (`status: "withdrawn"`) plus `"strike": true/false`.
 - **Effect:** held stock goes back to the Crop. A Delivery a Mover already chose is released (and leaves its Trip); that Mover gets `order.withdrawn` too. Audited as `ORDER_WITHDRAWN_BY_BUYER` (ticket 37).
-- **Strike (ticket 42):** withdrawing is free while the Order is Proposed, and once Accepted until **24 hours before the start of the Pickup Date** (midnight in the server's `TIME_ZONE`, UTC). Later, it records a **Buyer Strike** (`late_withdrawal`) and the response says `"strike": true`. The Buyer's order object gives the cut-off as `withdraw_free_until`.
+- **Strike (ticket 42):** withdrawing is free while the Order is Proposed, and once Accepted until **24 hours before the start of the Pickup Date** (midnight in the server's `TIME_ZONE`, Asia/Manila). Later, it records a **Buyer Strike** (`late_withdrawal`) and the response says `"strike": true`. The Buyer's order object gives the cut-off as `withdraw_free_until`.
 - **Errors:** 401. 404 `{"detail": "Order not found."}`. 409 `{"detail": "Only a Proposed or Accepted Order can be withdrawn."}` (already declined, withdrawn, lapsed, Picked Up or further on).
 
 #### POST /api/businesses/v3/orders/{order_id}/pay/
@@ -1612,7 +1615,7 @@ Routes: `movers/api_urls.py`. Views: `movers/views.py` (V1 register, verify-code
 - **Throttles:** an exceeded limit returns `429 {"detail": "Request was throttled. Expected available in N seconds."}` (DRF default). The `*_ip`/`*_account` rates come from `REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]`, each overridable by an env var: `login_ip` 100/h (`THROTTLE_LOGIN_IP`), `login_account` 10/h, `code_ip` 60/h, `code_account` 10/h, `refresh_ip` 600/h, `register_ip` 20/h. Account throttles are keyed on a body field (`username`, or `phone_number` then `username` for `code_account`), lowercased. The V2 scopes `movers_register_v2` (20/h) and `movers_upload_v2` (60/h) are hard-coded per IP and env vars cannot change them.
 - **Mover scoping:** every operations endpoint (vehicles, Drivers, deliveries, Open Deliveries, trips) first loads the caller's non-deleted `Mover`. If it has none, the response is `404`. Objects belonging to another Mover also return `404`.
 - **Opt-in pagination** (`shared/pagination.py`), on the list endpoints marked below. Without `?limit=` the response is a plain JSON array. With `?limit=N` (1–100) and optional `?offset=M` (≥0) the response is `{"count", "limit", "offset", "next", "previous", "results": [...]}`. A bad `limit`/`offset` returns `400 {"limit": "Must be a whole number from 1 to 100."}` / `{"offset": "Must be a whole number of 0 or more."}`.
-- **Number formats in responses:** vehicle capacities come from a DRF `DecimalField` and are **strings** (`"1000.00"`). `quantity_kg` and `weight_utilization_pct` are raw Decimals that DRF's JSON encoder writes as **numbers**. Datetimes are ISO 8601 UTC (`...Z`). Dates are `YYYY-MM-DD`.
+- **Number formats in responses:** vehicle capacities come from a DRF `DecimalField` and are **strings** (`"1000.00"`). `quantity_kg` and `weight_utilization_pct` are raw Decimals that DRF's JSON encoder writes as **numbers**. Datetimes are ISO 8601 with an offset (see the top of this guide). Dates are `YYYY-MM-DD`.
 
 **Address object** (`AddressInputSerializer`, used in registration):
 
@@ -2101,7 +2104,7 @@ A short-lived (5 minute) link to the arrival photo of a Delivery the caller's Mo
 
 #### POST /api/movers/v3/deliveries/{order_id}/release/
 Give back a chosen Delivery that is still **Accepted** (not picked up). It becomes an Open Delivery again for every Mover and leaves its Trip; a Planned Trip left empty is removed (kept on record but no longer listed by `GET /api/movers/trips/`), freeing its Carrier. The Buyer and the Farmer get `delivery.released`.
-- **Strike:** releasing **less than 24 hours before the start of the Pickup Date** records a **Strike** (`late_release`) against the Mover. Earlier releases are free. "Start of the Pickup Date" is midnight in the server's `TIME_ZONE`, which is UTC (08:00 Philippine time), so the cut-off is 08:00 Philippine time on the day before the Pickup Date.
+- **Strike:** releasing **less than 24 hours before the start of the Pickup Date** records a **Strike** (`late_release`) against the Mover. Earlier releases are free. "Start of the Pickup Date" is midnight in the server's `TIME_ZONE`, Asia/Manila, so the cut-off is midnight Philippine time at the start of the day before the Pickup Date.
 - **Auth:** Mover JWT (Bearer)
 - **Request:** no body.
 - **Response:** `200 {"order_id": 140, "released": true, "strike": false}`
@@ -2459,9 +2462,11 @@ or that may be worth changing. Fixed items are removed from this list.
 - **v3 responses without `payment`:** `POST v3/orders/` and `withdraw/` return
   the v3 order object without the Buyer's `payment` field; the other Buyer v3
   endpoints include it.
-- **Day boundaries use UTC** (`TIME_ZONE`): "Pickup Date not in the past",
-  the late-release and late-withdrawal Strike cut-offs, the Pickup Date offer to the Buyer and the lapse of an uncollected Buyer Pickup all
-  start their days at 08:00 Philippine time.
+- **Day boundaries are Philippine days** (`TIME_ZONE` Asia/Manila, since
+  2026-12-18): "Pickup Date not in the past", the late-release and
+  late-withdrawal Strike cut-offs, the Pickup Date offer to the Buyer, the
+  lapse of an uncollected Buyer Pickup and the growth photo's "not in the
+  future" check all turn over at midnight Philippine time.
 - **Xendit field names** for charges and Payouts (v2), and their webhooks,
   follow the documentation but are unverified against the sandbox.
 - **No v3 screens in the Farmer and Buyer web portals:** v3 Orders, payment

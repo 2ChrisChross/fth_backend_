@@ -118,6 +118,10 @@ test("a late switch to Buyer Pickup counts the 3 days from the switch (2026-12-1
     const early = {...switched, switched_to_pickup_at: "2026-12-19T05:00:00Z"};
     assert.match(orders.nextStep(early, "buyer", NOW), /^Collect the produce at the Farm on Sun, Dec 20\. .+ collected by Dec 23, 2026,/);
     assert.equal(orders.nextStep({...switched, status: "lapsed"}, "buyer"), "Lapsed: not collected within 3 days after switching to Buyer Pickup.");
+    // The day of the switch is the Manila day: 01:00 on Dec 21 in Manila is
+    // still Dec 20 in UTC, and that switch is after the Pickup Date.
+    const overnight = {...switched, switched_to_pickup_at: "2026-12-20T17:00:00Z"};
+    assert.equal(orders.nextStep(overnight, "buyer", NOW), "Collect the produce at the Farm by Dec 24, 2026. You pay ₱350.00 once you have collected it. If it isn't collected by then, it lapses and you get a Strike.");
 });
 
 test("withdrawing gives the Buyer a Strike only from 24 hours before the Pickup Date (ticket 42)", () => {

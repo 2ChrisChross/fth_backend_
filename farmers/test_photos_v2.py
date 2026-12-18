@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import UTC, date, datetime, timedelta
 from unittest import mock
 
 from django.test import SimpleTestCase
@@ -87,6 +87,20 @@ class StagePhotoInputTests(SimpleTestCase):
         )
         self.assertFalse(serializer.is_valid())
         self.assertEqual(set(serializer.errors), {"stage", "taken_on"})
+
+    def test_today_in_manila_is_not_the_future_before_8_am(self):
+        # 04:00 on 18 December in Manila is still 17 December in UTC.
+        early = datetime(2026, 12, 17, 20, 0, tzinfo=UTC)
+
+        def valid(taken_on):
+            serializer = photos_v2.StagePhotoInput(
+                data={"upload_token": "t", "stage": "growing", "taken_on": taken_on}
+            )
+            return serializer.is_valid()
+
+        with mock.patch("django.utils.timezone.now", return_value=early):
+            self.assertTrue(valid(date(2026, 12, 18)))
+            self.assertFalse(valid(date(2026, 12, 19)))
 
 
 class FarmCreateInputTests(SimpleTestCase):

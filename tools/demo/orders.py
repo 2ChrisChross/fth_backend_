@@ -3,6 +3,8 @@
 import datetime
 import uuid
 
+from django.utils import timezone
+
 from .api import Api
 from .skip_ahead import skip_ahead_in_thread
 
@@ -36,7 +38,7 @@ def make_order(api, stage, buyer="demo_buyer", pickup=False, days=2):
         return data
 
     if stage != "proposed":
-        date = (datetime.date.today() + datetime.timedelta(days=days)).isoformat()
+        date = (timezone.localdate() + datetime.timedelta(days=days)).isoformat()
         post(f"/api/farmers/v3/orders/{oid}/accept/", farmer, {"pickup_date": date})
     if pickup:
         if stage == "picked_up":

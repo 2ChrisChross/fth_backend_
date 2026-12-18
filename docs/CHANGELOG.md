@@ -27,6 +27,33 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-18 — The server's days are Manila days (UI refresh ticket 20)
+**What:** `TIME_ZONE` is `Asia/Manila` (was UTC; `USE_TZ` stays on). Lapses
+and Pickup Date checks now turn over at Manila midnight, not 08:00
+Philippine time: "Pickup Date not in the past", the late-release and
+late-withdrawal Strike cut-offs, the Pickup Date offer to the Buyer (no
+Mover chose the Delivery), the uncollected Buyer Pickup lapse, and the
+growth photo's "not in the future" check. Between 00:00 and 08:00 Manila the
+Farms page's default photo date was refused and the unchosen-Delivery offer
+came a day late; both now work. Times in notifications and Staff emails
+(pay-by deadlines) are now Philippine time. The Mover's "Give back" Strike
+warning and the Buyer Pickup "collect by" date after a late switch count
+Manila days in the browser too. The demo's Orders take their Pickup Date
+from the server's today (`timezone.localdate()`).
+**Why:** every user is in the Philippines; UTC days broke two demo flows
+every night (ARCHITECTURE §20 item 14).
+**Migrations:** none (aware datetimes are stored in UTC either way).
+**API impact:** serializer timestamps now end in `+08:00` instead of `Z`
+(the same instant); values passed straight from the database still end in
+`Z`. Clients must parse the offset, not slice the date from the string.
+**Config/ops:** none.
+**Files:** `fth_backend/settings.py`, `shared/static/shared/orders_v3.js`,
+`movers/static/movers/dashboard.js`, `dashboard/templatetags/staff_dates.py`
+(a naive datetime is still read as UTC), `tools/demo/orders.py`,
+`shared/fake_page.js` (`now` pins a test page's clock); tests in
+`farmers/test_photos_v2.py`, `movers/test_releases.py`,
+`movers/test_dashboard.js`, `shared/test_orders_v3.js`.
+
 ### 2026-12-18 — Code review fixes on the UI refresh (UI refresh ticket 19)
 **What:**
 - **Words:** Staff's "Verify by hand" dialogs say "without a Verification

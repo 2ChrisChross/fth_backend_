@@ -78,7 +78,7 @@ function descendants(root) {
 // that records what it asked and answers false. `elements` gives the elements
 // a script finds with document.querySelector their starting properties, e.g.
 // {"[data-messages-root]": {dataset: {api: "/api/farmers"}}}.
-function loadPage({scripts, api, hash = "", body = {}, look = {}, elements = {}}) {
+function loadPage({scripts, api, hash = "", body = {}, look = {}, elements = {}, now}) {
     const ids = new Map();
     const selected = new Map(Object.entries(elements).map(([selector, props]) => [selector, Object.assign(element(), props)]));
     const windowListeners = {};
@@ -136,6 +136,8 @@ function loadPage({scripts, api, hash = "", body = {}, look = {}, elements = {}}
         CustomEvent: class CustomEvent { constructor(type, init = {}) { this.type = type; this.detail = init.detail; } },
     };
     vm.createContext(context);
+    // Pin the page's clock (ms since 1970) when a test needs a set moment.
+    if (now !== undefined) vm.runInContext(`Date.now = () => ${Number(now)};`, context);
     scripts.forEach((script) => vm.runInContext(fs.readFileSync(path.join(ROOT, script), "utf8"), context));
     return {
         window,
