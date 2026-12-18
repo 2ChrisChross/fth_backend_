@@ -394,7 +394,8 @@ The reason for a 503 is in the service's logs
   database before applying schema changes.
 - Keep the physical code-mailing process restricted to authorized staff and
   review audit events regularly.
-- Set `OPENROUTESERVICE_API_KEY` so Delivery Fees can be quoted, and schedule
+- Delivery Fees use OpenRouteService when `OPENROUTESERVICE_API_KEY` is set,
+  and the public OSRM server otherwise (ADR 0006). Schedule
   `python manage.py process_order_deadlines` every 15 minutes alongside the
   daily `run_daily_maintenance` job. Without it unchosen Deliveries are not
   flagged, and Payouts are not resent.

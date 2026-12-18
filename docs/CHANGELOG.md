@@ -27,6 +27,32 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-18 — OSRM is a second source of road distance (ADR 0006)
+**What:** road distance comes from the sources in `ROUTING_PROVIDERS`, asked
+in order: OpenRouteService (when `OPENROUTESERVICE_API_KEY` is set), then
+OSRM at `OSRM_URL` (default the public server, router.project-osrm.org). A
+source with no key or URL is skipped; one that is down or refusing is logged
+as a warning and the next is asked. "No road route" from any source ends the
+search. OSRM requests limit snapping to 350 m per pin, as OpenRouteService
+does, so a pin far from a road is refused rather than routed from a distant
+road. Distances are still never guessed.
+**Why:** OpenRouteService was down, and with no key set no Delivery could be
+quoted at all.
+**Migrations:** none
+**API impact:** none. The same 400 and 503 messages; Delivery quotes now work
+without an OpenRouteService key. Distances from OSRM may differ by a few
+percent from OpenRouteService's; an accepted Order keeps its stored distance.
+**Config/ops:** new optional `ROUTING_PROVIDERS` (default
+`openrouteservice,osrm`) and `OSRM_URL` (default the public OSRM server; empty
+turns it off; empty under `manage.py test`). `OPENROUTESERVICE_API_KEY` is no
+longer required. The demo sets `ROUTING_PROVIDERS=openrouteservice` so it never
+asks a real router.
+**Files:** shared/routing.py, shared/test_routing.py, fth_backend/settings.py,
+tools/demo/safety.py, tools/demo/test_safety.py,
+docs/adr/0006-osrm-as-a-second-road-distance-source.md, docs/adr/0003-…,
+docs/ARCHITECTURE.md, docs/WALKTHROUGH.md, README.md, API_GUIDE.md,
+dashboard/ADMIN_GUIDE.md, render.yaml
+
 ### 2026-12-18 — `fth-web-v3` is the server branch
 **What:** branch `fth-web-v3`, created from `ui-refresh` at `e5e7b24`, holds
 everything so far and is the branch the server deploys from. CI runs on its

@@ -111,7 +111,7 @@ notification yet, and Staff mail verification codes by hand.
 | Static files | WhiteNoise (`CompressedManifestStaticFilesStorage`: fingerprinted names; see "Static files" under Deployment) |
 | App server | gunicorn (Render) |
 | Maps | MapLibre GL 5.11 (npm) and OpenStreetMap Shortbread MBTiles served locally |
-| Road distance | Hosted OpenRouteService directions API (driving-car), called with `urllib` ([shared/routing.py](../shared/routing.py), ADR 0003) |
+| Road distance | Hosted OpenRouteService directions API (driving-car), then OSRM (by default the public server) when it has no key or is down; both called with `urllib` ([shared/routing.py](../shared/routing.py), ADR 0003, ADR 0006) |
 | Payments | Xendit (GCash e-wallet charges, Payouts API v2), called with `urllib` from [payments/xendit.py](../payments/xendit.py) only (ADR 0002) |
 | Lint | Ruff ([pyproject.toml](../pyproject.toml)) |
 
@@ -158,8 +158,10 @@ presigned URL. Django then verifies the object and copies it to a permanent key
 | `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS`, `EMAIL_TIMEOUT` | settings | SMTP options; defaults 587, empty, empty, on, 10 s |
 | `DEFAULT_FROM_EMAIL` | settings | Sender address. Default `Farm to Home <no-reply@farmtohome.invalid>`; set a real one. |
 | `NOTIFICATION_CHANNELS` | settings | Comma-separated channel classes (§12). Default `shared.notifications.EmailChannel`. |
-| `OPENROUTESERVICE_API_KEY` | settings, [shared/routing.py](../shared/routing.py) | **Required for Delivery Fees.** Without it, Delivery quotes and proposals return 503 "Road distance is not configured."; Buyer Pickup still works. Free key at openrouteservice.org. |
+| `ROUTING_PROVIDERS` | settings, [shared/routing.py](../shared/routing.py) | Road-distance sources, asked in this order (ADR 0006). Default `openrouteservice,osrm`. A source with no key or URL, or one that is down or refusing, is skipped. If none is configured, Delivery quotes and proposals return 503 "Road distance is not configured."; Buyer Pickup still works. |
+| `OPENROUTESERVICE_API_KEY` | settings, [shared/routing.py](../shared/routing.py) | Turns on OpenRouteService, the first road-distance source. Free key at openrouteservice.org. Without it, OSRM is used. |
 | `OPENROUTESERVICE_URL` | settings | Optional. Default `https://api.openrouteservice.org/v2/directions/driving-car`. |
+| `OSRM_URL` | settings, [shared/routing.py](../shared/routing.py) | The OSRM server, the second road-distance source. Default `https://router.project-osrm.org`, the public server (fair use); empty turns OSRM off; empty by default under `manage.py test`. Point it at a self-hosted OSRM when traffic grows. |
 | `XENDIT_SECRET_KEY` | settings, [payments/gateway.py](../payments/gateway.py) | **Required for Payments and Payouts.** Without it `pay/` returns 503 and Payouts stay pending. Use a test key (`xnd_development_…`). |
 | `XENDIT_CALLBACK_TOKEN` | settings, [payments/xendit.py](../payments/xendit.py) | The "Verification token" from Xendit Dashboard → Settings → Webhooks. Without it every webhook is refused (401). |
 | `XENDIT_API_URL` | settings | Default `https://api.xendit.co` |
@@ -286,7 +288,7 @@ Required on Render:
   `python manage.py process_order_deadlines` (payment reminders and overdue
   Payments, unchosen Deliveries, uncollected Buyer Pickups and Payouts, §16;
   the daily job is not frequent enough).
-- `OPENROUTESERVICE_API_KEY` for Delivery Fees.
+- Road distance for Delivery Fees: nothing to set when the public OSRM server is acceptable; `OPENROUTESERVICE_API_KEY` adds OpenRouteService as the first source (ADR 0006).
 - `XENDIT_SECRET_KEY` (test key) and `XENDIT_CALLBACK_TOKEN` for Payments, and
   the webhook URL `https://<host>/api/payments/xendit/webhook/` registered in
   the Xendit dashboard for e-wallet and Payout callbacks.
@@ -1001,14 +1003,22 @@ ADR 0004):
   changes. `ORDERS.total_payment` = produce at the Agreed Price + fee.
 - `GET v3/listings/<id>/quote/` returns the same numbers before proposing.
 
-**Road distance** ([shared/routing.py](../shared/routing.py), ADR 0003):
-`road_distance_km(origin, destination)` posts the two `"lat, lng"` pins to
-OpenRouteService (driving-car, 10 s timeout) and returns km to 2 decimals. The
-result is cached for **7 days** per pair of pins in the shared cache. It never
-guesses: a missing key, an unreachable service, a bad or missing pin or no
-route raises `RoutingError`. A missing key or an unreachable service raises
-its subclass `RoutingUnavailable`, which the fee code turns into 503; the rest
-are 400. Wherever a distance is shown,
+**Road distance** ([shared/routing.py](../shared/routing.py), ADR 0003,
+ADR 0006): `road_distance_km(origin, destination)` asks the sources in
+`ROUTING_PROVIDERS` in turn and returns km to 2 decimals.
+`openrouteservice` posts the two `"lat, lng"` pins to OpenRouteService
+(driving-car) when `OPENROUTESERVICE_API_KEY` is set. `osrm` asks
+`OSRM_URL`'s `/route/v1/driving/` with a 350 m snapping radius per pin, the
+same limit OpenRouteService uses, so a pin far from any road is refused rather
+than snapped to a distant road. Each call has a 10 s timeout and sends a
+User-Agent. A source that is not configured is skipped. One that is down or
+refusing is logged as a warning and the next is asked. An answer of "no road
+route" (OSRM `NoRoute` or `NoSegment`) ends the search. The result is cached
+for **7 days** per pair of pins in the shared cache, whichever source gave it.
+It never guesses: no configured source, every source down, a bad or missing
+pin or no route raises `RoutingError`. No configured source or every source
+down raises its subclass `RoutingUnavailable`, which the fee code turns into
+503; the rest are 400. Wherever a distance is shown,
 `route_attribution` carries "© OpenStreetMap contributors", as the licence
 requires: on the Buyer's quote, the Buyer's and Farmer's Order, the Mover's
 Open and chosen Deliveries and v3 Trips. The portals show it beside the
@@ -3012,8 +3022,10 @@ with `THROTTLE_*` environment variables. A limited request gets 429.
   Deployment).
 - Seed commands (`seed_users`, `seed_farms`) refuse to run against a non-local
   database host.
-- Tests never call OpenRouteService: the v3 order tests stub road distance at
-  30 km, and `shared/test_routing.py` mocks the HTTP call.
+- Tests never call OpenRouteService or OSRM: the v3 order tests stub road
+  distance at 30 km, `shared/test_routing.py` mocks the HTTP call, and
+  `OSRM_URL` is empty under `manage.py test`. The demo sets
+  `ROUTING_PROVIDERS=openrouteservice`, so it only asks its local stand-in.
 - Tests never call Xendit or R2 for the new flows: `payments/tests.py` and
   `payments/test_payouts.py` fake the gateway, and the arrival-photo tests
   (`movers/test_trips_v3.py`) fake photo storage. Other v3 suites:
@@ -3052,8 +3064,9 @@ changelog) when it is fixed.
    (v1/v2 use the reservation status, v3 uses `ORDER_TERMS.status`).
 7. **Not built:** SMS/push notification providers (the
    channel hook exists), and the older `CROP_OPERATING_EXPENSES` has no API.
-8. **Delivery Fees need `OPENROUTESERVICE_API_KEY`.** Without it, Delivery
-   quotes and proposals return 503. ADR 0003 asks for about 20 real routes to
+8. **Delivery Fees depend on outside routers.** With no key they use the
+   public OSRM server, which is fair-use only and may block heavy traffic
+   (ADR 0006); a self-hosted OSRM is the way out. ADR 0003 asks for about 20 real routes to
    be checked by hand against Google Maps before Payments go live.
 9. **Buyer map pin:** the Buyer API treats a Business's `gps_coordinates` as
    optional, but Delivery quotes need it (a clear 400 otherwise).

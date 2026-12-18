@@ -1445,7 +1445,7 @@ as `{"delivery_choice": ["..."]}`). Nothing is ever guessed:
 
 | Status | Message |
 |---|---|
-| `503` | `Delivery Fee cannot be worked out: Road distance is not configured.` (no `OPENROUTESERVICE_API_KEY` on the server) |
+| `503` | `Delivery Fee cannot be worked out: Road distance is not configured.` (the server has no road-distance source; see ADR 0006) |
 | `503` | `Delivery Fee cannot be worked out: Road distance is unavailable right now.` |
 | `400` | `Delivery Fee cannot be worked out: The address has no map pin.` / `The address map pin is not valid.` (the Buyer's Business or the Farm has no usable pin) |
 | `400` | `Delivery Fee cannot be worked out: No road route was found between these places.` |

@@ -1,4 +1,4 @@
-"""Ticket 13: road distance from OpenRouteService, never a made-up number."""
+"""Road distance from OpenRouteService or OSRM, never made up (ticket 13, ADR 0006)."""
 
 import io
 import json
@@ -31,7 +31,7 @@ def fake_response(payload):
     return Response(json.dumps(payload).encode("utf-8"))
 
 
-@override_settings(OPENROUTESERVICE_API_KEY="test-key")
+@override_settings(OPENROUTESERVICE_API_KEY="test-key", OSRM_URL="")
 class RoadDistanceTests(SimpleTestCase):
     def setUp(self):
         cache.clear()
@@ -84,7 +84,160 @@ class RoadDistanceTests(SimpleTestCase):
             with self.subTest(value=value), self.assertRaises(RoutingError):
                 parse_gps(value)
 
-    @override_settings(OPENROUTESERVICE_API_KEY="")
+    @override_settings(OPENROUTESERVICE_API_KEY="", OSRM_URL="")
     def test_missing_key_is_reported(self):
+        with self.assertRaisesMessage(RoutingUnavailable, "not configured"):
+            road_distance_km(FARM, BUSINESS)
+
+
+def osrm_response(distance_m):
+    return fake_response(
+        {"code": "Ok", "routes": [{"distance": distance_m, "duration": 1}]}
+    )
+
+
+def osrm_http_error(code, status=400):
+    body = io.BytesIO(json.dumps({"code": code, "message": "x"}).encode("utf-8"))
+    return urllib.error.HTTPError("https://osrm.test", status, "Bad Request", {}, body)
+
+
+@override_settings(
+    OPENROUTESERVICE_API_KEY="",
+    OSRM_URL="https://osrm.test/",
+    ROUTING_PROVIDERS=["openrouteservice", "osrm"],
+)
+class OsrmTests(SimpleTestCase):
+    """ADR 0006: OSRM, on the same OpenStreetMap data, when OpenRouteService
+    has no key or is down. Still a real road route, never a guess."""
+
+    def setUp(self):
+        cache.clear()
+
+    def test_osrm_returns_km_and_sends_lng_lat_in_the_path(self):
+        with patch(
+            "shared.routing.urllib.request.urlopen",
+            return_value=osrm_response(98765.4),
+        ) as urlopen:
+            self.assertEqual(road_distance_km(FARM, BUSINESS), Decimal("98.77"))
+        request = urlopen.call_args.args[0]
+        self.assertEqual(request.get_method(), "GET")
+        self.assertTrue(
+            request.full_url.startswith(
+                "https://osrm.test/route/v1/driving/"
+                "120.588700,15.145000;120.984200,14.599500?"
+            ),
+            request.full_url,
+        )
+        self.assertIn("overview=false", request.full_url)
+        # A pin far from any road is refused, as OpenRouteService does (350 m).
+        self.assertIn("radiuses=350;350", request.full_url)
+        # The public OSRM server refuses requests without a real User-Agent.
+        self.assertTrue(request.get_header("User-agent"))
+
+    @override_settings(OPENROUTESERVICE_API_KEY="test-key")
+    def test_falls_back_to_osrm_when_openrouteservice_is_down(self):
+        with (
+            self.assertLogs("shared.routing", "WARNING"),
+            patch(
+                "shared.routing.urllib.request.urlopen",
+                side_effect=[urllib.error.URLError("down"), osrm_response(1500)],
+            ) as urlopen,
+        ):
+            self.assertEqual(road_distance_km(FARM, BUSINESS), Decimal("1.50"))
+        self.assertEqual(urlopen.call_count, 2)
+        self.assertIn("osrm.test", urlopen.call_args.args[0].full_url)
+
+    def test_uses_osrm_when_openrouteservice_has_no_key(self):
+        with patch(
+            "shared.routing.urllib.request.urlopen",
+            return_value=osrm_response(2000),
+        ) as urlopen:
+            self.assertEqual(road_distance_km(FARM, BUSINESS), Decimal("2.00"))
+        self.assertEqual(urlopen.call_count, 1)
+
+    @override_settings(OPENROUTESERVICE_API_KEY="test-key")
+    def test_no_route_is_an_answer_not_a_reason_to_ask_elsewhere(self):
+        with patch(
+            "shared.routing.urllib.request.urlopen",
+            return_value=fake_response({"routes": []}),
+        ) as urlopen:
+            with self.assertRaises(RoutingError) as raised:
+                road_distance_km(FARM, BUSINESS)
+        self.assertNotIsInstance(raised.exception, RoutingUnavailable)
+        self.assertEqual(urlopen.call_count, 1)
+
+    def test_osrm_no_route_or_no_road_near_a_pin_is_a_clear_error(self):
+        for code in ("NoRoute", "NoSegment"):
+            for outcome in (
+                osrm_http_error(code),
+                fake_response({"code": code, "routes": []}),
+            ):
+                with (
+                    self.subTest(code=code, outcome=type(outcome).__name__),
+                    patch(
+                        "shared.routing.urllib.request.urlopen",
+                        side_effect=outcome if isinstance(outcome, Exception) else None,
+                        return_value=None
+                        if isinstance(outcome, Exception)
+                        else outcome,
+                    ),
+                ):
+                    cache.clear()
+                    with self.assertRaisesMessage(RoutingError, "No road route"):
+                        road_distance_km(FARM, BUSINESS)
+
+    def test_osrm_refusing_or_down_is_unavailable(self):
+        for outcome in (
+            urllib.error.URLError("down"),
+            osrm_http_error("TooBig"),
+            osrm_http_error("", status=429),
+            fake_response({"code": "InvalidQuery"}),
+        ):
+            with (
+                self.subTest(outcome=repr(outcome)),
+                patch(
+                    "shared.routing.urllib.request.urlopen",
+                    side_effect=outcome if isinstance(outcome, Exception) else None,
+                    return_value=None if isinstance(outcome, Exception) else outcome,
+                ),
+                self.assertLogs("shared.routing", "WARNING"),
+            ):
+                cache.clear()
+                with self.assertRaisesMessage(RoutingUnavailable, "right now"):
+                    road_distance_km(FARM, BUSINESS)
+
+    @override_settings(OPENROUTESERVICE_API_KEY="test-key")
+    def test_every_source_down_is_unavailable_right_now(self):
+        with (
+            self.assertLogs("shared.routing", "WARNING"),
+            patch(
+                "shared.routing.urllib.request.urlopen",
+                side_effect=urllib.error.URLError("down"),
+            ) as urlopen,
+        ):
+            with self.assertRaisesMessage(RoutingUnavailable, "right now"):
+                road_distance_km(FARM, BUSINESS)
+        self.assertEqual(urlopen.call_count, 2)
+
+    @override_settings(
+        OPENROUTESERVICE_API_KEY="test-key",
+        ROUTING_PROVIDERS=["osrm", "openrouteservice"],
+    )
+    def test_sources_are_asked_in_the_configured_order(self):
+        with patch(
+            "shared.routing.urllib.request.urlopen",
+            return_value=osrm_response(3000),
+        ) as urlopen:
+            road_distance_km(FARM, BUSINESS)
+        self.assertEqual(urlopen.call_count, 1)
+        self.assertIn("osrm.test", urlopen.call_args.args[0].full_url)
+
+    @override_settings(OSRM_URL="")
+    def test_nothing_configured_is_reported(self):
+        with self.assertRaisesMessage(RoutingUnavailable, "not configured"):
+            road_distance_km(FARM, BUSINESS)
+
+    @override_settings(ROUTING_PROVIDERS=["google"])
+    def test_an_unknown_source_counts_as_not_configured(self):
         with self.assertRaisesMessage(RoutingUnavailable, "not configured"):
             road_distance_km(FARM, BUSINESS)

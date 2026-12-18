@@ -1,14 +1,24 @@
-"""Road distance between two addresses, from hosted OpenRouteService (ADR 0003).
+"""Road distance between two addresses (ADR 0003, ADR 0006).
 
 The Delivery Fee depends on the road distance from the Farm to the Business,
 so this returns a real driving route length, never a straight line or a guess.
-Results are cached for a week (same two points, same distance) to stay well
-inside the free quota. Wherever a route is shown, credit OpenStreetMap with
-ATTRIBUTION.
+Two sources, both routing on OpenStreetMap data, are asked in the order of
+`settings.ROUTING_PROVIDERS`:
+
+- `openrouteservice`: hosted OpenRouteService, needs OPENROUTESERVICE_API_KEY;
+- `osrm`: an OSRM server at OSRM_URL (by default the public OSRM server; a
+  self-hosted one later, as ADR 0003 planned).
+
+A source that is not configured, down or refusing is skipped for the next one.
+A source that answers "no road route" is believed: both read the same map, so
+asking the other would not change the answer. Results are cached for a week
+(same two points, same distance) to stay well inside free quotas. Wherever a
+route is shown, credit OpenStreetMap with ATTRIBUTION.
 """
 
 import hashlib
 import json
+import logging
 import math
 import urllib.error
 import urllib.request
@@ -17,10 +27,24 @@ from decimal import ROUND_HALF_UP, Decimal
 from django.conf import settings
 from django.core.cache import cache
 
+logger = logging.getLogger(__name__)
+
 ATTRIBUTION = "© OpenStreetMap contributors"
 DEFAULT_URL = "https://api.openrouteservice.org/v2/directions/driving-car"
 CACHE_SECONDS = 7 * 24 * 60 * 60
 TIMEOUT_SECONDS = 10
+# The public OSRM server refuses requests that carry no real User-Agent.
+USER_AGENT = "fth-backend-routing/1.0"
+# OSRM's answers for "no road between these places" and "no road near a pin".
+OSRM_NO_ROUTE_CODES = {"NoRoute", "NoSegment"}
+# OSRM snaps a pin to the nearest road however far away it is, so a pin in the
+# sea would still get a route. Allow what OpenRouteService allows: a road within
+# 350 m of each pin, else "no road route".
+SNAP_RADIUS_M = 350
+
+NOT_CONFIGURED = "Road distance is not configured."
+UNAVAILABLE = "Road distance is unavailable right now."
+NO_ROUTE = "No road route was found between these places."
 
 
 class RoutingError(Exception):
@@ -50,10 +74,21 @@ def parse_gps(value):
     return latitude, longitude
 
 
-def _request_distance_m(origin, destination):
-    api_key = getattr(settings, "OPENROUTESERVICE_API_KEY", "")
-    if not api_key:
-        raise RoutingUnavailable("Road distance is not configured.")
+def _checked_metres(distance):
+    try:
+        distance = float(distance)
+    except (TypeError, ValueError) as exc:
+        raise RoutingError(NO_ROUTE) from exc
+    if not math.isfinite(distance) or distance < 0:
+        raise RoutingError(NO_ROUTE)
+    return distance
+
+
+def _openrouteservice_configured():
+    return bool(getattr(settings, "OPENROUTESERVICE_API_KEY", ""))
+
+
+def _openrouteservice_distance_m(origin, destination):
     url = getattr(settings, "OPENROUTESERVICE_URL", "") or DEFAULT_URL
     body = json.dumps(
         {
@@ -69,23 +104,105 @@ def _request_distance_m(origin, destination):
         data=body,
         method="POST",
         headers={
-            "Authorization": api_key,
+            "Authorization": settings.OPENROUTESERVICE_API_KEY,
             "Content-Type": "application/json",
             "Accept": "application/json",
+            "User-Agent": USER_AGENT,
         },
     )
     try:
         with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
             payload = json.loads(response.read().decode("utf-8"))
     except (urllib.error.URLError, TimeoutError, ValueError) as exc:
-        raise RoutingUnavailable("Road distance is unavailable right now.") from exc
+        raise RoutingUnavailable(UNAVAILABLE) from exc
     try:
-        distance = float(payload["routes"][0]["summary"]["distance"])
-    except (KeyError, IndexError, TypeError, ValueError) as exc:
-        raise RoutingError("No road route was found between these places.") from exc
-    if not math.isfinite(distance) or distance < 0:
-        raise RoutingError("No road route was found between these places.")
-    return distance
+        distance = payload["routes"][0]["summary"]["distance"]
+    except (KeyError, IndexError, TypeError) as exc:
+        raise RoutingError(NO_ROUTE) from exc
+    return _checked_metres(distance)
+
+
+def _osrm_configured():
+    return bool(getattr(settings, "OSRM_URL", ""))
+
+
+def _osrm_code(error):
+    """The `code` OSRM put in an error response's JSON body, or ""."""
+    try:
+        return json.loads(error.read().decode("utf-8")).get("code", "")
+    except AttributeError, OSError, ValueError:
+        return ""
+
+
+def _osrm_distance_m(origin, destination):
+    # OSRM takes longitude,latitude pairs in the path.
+    points = (
+        f"{origin[1]:.6f},{origin[0]:.6f};{destination[1]:.6f},{destination[0]:.6f}"
+    )
+    url = (
+        f"{settings.OSRM_URL.rstrip('/')}/route/v1/driving/{points}"
+        "?overview=false&alternatives=false&steps=false"
+        f"&radiuses={SNAP_RADIUS_M};{SNAP_RADIUS_M}"
+    )
+    request = urllib.request.Request(
+        url,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": USER_AGENT},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        # OSRM answers "no route" with a 400 and a JSON code.
+        if _osrm_code(exc) in OSRM_NO_ROUTE_CODES:
+            raise RoutingError(NO_ROUTE) from exc
+        raise RoutingUnavailable(UNAVAILABLE) from exc
+    except (urllib.error.URLError, TimeoutError, ValueError) as exc:
+        raise RoutingUnavailable(UNAVAILABLE) from exc
+    code = payload.get("code") if isinstance(payload, dict) else None
+    if code in OSRM_NO_ROUTE_CODES:
+        raise RoutingError(NO_ROUTE)
+    if code != "Ok":
+        # A refused query is the server's or this code's fault, not the map's.
+        raise RoutingUnavailable(UNAVAILABLE)
+    try:
+        distance = payload["routes"][0]["distance"]
+    except (KeyError, IndexError, TypeError) as exc:
+        raise RoutingError(NO_ROUTE) from exc
+    return _checked_metres(distance)
+
+
+# name in settings.ROUTING_PROVIDERS -> (is it configured?, distance in metres)
+PROVIDERS = {
+    "openrouteservice": (_openrouteservice_configured, _openrouteservice_distance_m),
+    "osrm": (_osrm_configured, _osrm_distance_m),
+}
+
+
+def _request_distance_m(origin, destination):
+    """Ask each configured source in turn until one gives a distance or says
+    there is no route. Only "down" or "refusing" moves on to the next."""
+    failure = None
+    for name in getattr(settings, "ROUTING_PROVIDERS", ()):
+        provider = PROVIDERS.get(name)
+        if provider is None:
+            logger.warning("Unknown road-distance source %r, skipped.", name)
+            continue
+        configured, distance_m = provider
+        if not configured():
+            continue
+        try:
+            return distance_m(origin, destination)
+        except RoutingUnavailable as exc:
+            logger.warning(
+                "Road distance from %s failed (%s); trying the next source.",
+                name,
+                exc.__cause__ or exc,
+            )
+            failure = exc
+    if failure is None:
+        raise RoutingUnavailable(NOT_CONFIGURED)
+    raise failure
 
 
 def road_distance_km(origin_gps, destination_gps):

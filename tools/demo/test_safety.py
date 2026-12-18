@@ -66,6 +66,8 @@ class DemoEnvironmentTests(SimpleTestCase):
 
         self.assertEqual(env["PAYMENTS_GATEWAY"], "fake")
         self.assertEqual(env["OPENROUTESERVICE_URL"], "http://127.0.0.1:8765/")
+        # No fallback to a real routing server (ADR 0006).
+        self.assertEqual(env["ROUTING_PROVIDERS"], "openrouteservice")
         self.assertEqual(env["R2_ENDPOINT_URL"], "http://127.0.0.1:5050")
 
     def test_each_demo_database_keeps_its_photos_in_its_own_bucket(self):
