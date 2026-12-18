@@ -27,6 +27,38 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-18 — Staff deny by default; a refresh token works once (ops-safety ticket 02)
+**What:**
+- Staff access is deny by default (owner's decision, 2026-12-18): an active
+  Staff account that is not a superuser gets only the dashboard permissions its
+  groups (or direct grants) give it. Before, Staff with no group had every
+  permission. Superusers are unchanged. Such an account can still sign in; its
+  Needs attention home says "You have no Staff permissions yet" and to ask an
+  administrator, and its menu has only that page. Other Staff pages answer 403.
+- New `python manage.py list_ungrouped_staff`: active, non-superuser Staff with
+  no group and no direct permission.
+- Refresh tokens: a new test refreshes with each role's token and then tries
+  the old one; it was already refused (401) for Farmers, Buyers and Movers,
+  through `FARMER_REVOKED_REFRESH_TOKENS`. The misleading
+  `BLACKLIST_AFTER_ROTATION` setting (simplejwt's blacklist app is not
+  installed, and only the Farmer refresh read it) is removed; the Farmer
+  refresh now always retires the old token, like the other two roles.
+**Why:** Architecture review of 2026-12-18 (risk register): a new Staff
+account had full access, including Payouts and Marketplace Orders, until
+someone remembered to put it in a group.
+**Migrations:** none
+**API impact:** none for the apps. Staff-session API routes refuse Staff with
+no group (403).
+**Config/ops:** before deploying, run `python manage.py list_ungrouped_staff`
+in production and put every listed account in a group.
+**Files:** dashboard/permissions.py, dashboard/attention.py,
+dashboard/templates/dashboard/needs_attention.html,
+dashboard/management/commands/list_ungrouped_staff.py,
+dashboard/test_staff_access.py, shared/test_token_rotation.py,
+farmers/serializers.py, fth_backend/settings.py, tools/demo/test_seed.py,
+dashboard/ADMIN_GUIDE.md, docs/ARCHITECTURE.md, API_GUIDE.md,
+CODEBASE_GUIDE.md, README.md
+
 ### 2026-12-18 — Consistency gaps after the final check (UI refresh ticket 18)
 **What:** The four portals read as one product.
 - Colour by viewer (owner's decision): Arrived is green for the Mover and

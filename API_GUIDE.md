@@ -201,7 +201,7 @@ Everything below is derived from `farmers/api_urls.py`, the views in `farmers/vi
 **Farmer-specific notes** (the general [Conventions](#conventions) also apply)
 
 - **Farmer JWT (Bearer):** `Authorization: Bearer <access>`. The token must belong to a user whose role is Farmer, who is verified (`is_verified = 1`), not deleted, and whose password has not changed since the token was issued (tokens carry a `password_version` claim). Otherwise the response is `401`. A missing header also gives `401` `{"detail": "Authentication credentials were not provided."}`.
-- **Staff session:** Django session cookie of an active staff user (`is_staff`). Superusers, and staff users that belong to no group, pass every staff check; other staff need the named permission. Unsafe methods (POST) need a CSRF token (DRF `SessionAuthentication`). Failing auth or permission gives `403` (not 401).
+- **Staff session:** Django session cookie of an active staff user (`is_staff`). Superusers pass every staff check; other staff need the named permission (through a group or granted directly). Staff with no group and no permission pass none (deny by default). Unsafe methods (POST) need a CSRF token (DRF `SessionAuthentication`). Failing auth or permission gives `403` (not 401).
 - **Errors:** validation errors are `400` with DRF's shape `{"field": ["message"]}` (or `{"non_field_errors": [...]}`). Other errors are `{"detail": "..."}`.
 - **Throttling:** `429` `{"detail": "Request was throttled. Expected available in N seconds."}`. Configurable scopes (env var, default): `login_ip` (`THROTTLE_LOGIN_IP`, 100/hour), `login_account` (`THROTTLE_LOGIN_ACCOUNT`, 10/hour, keyed on `username` in the body), `code_ip` (60/hour), `code_account` (10/hour, keyed on `phone_number`, then `username`), `refresh_ip` (600/hour), `register_ip` (20/hour). Hard-coded scopes: `farmer_upload` 60/hour per IP, `farmer_register_v2` 20/hour per IP, `farmer_sensitive_change` 10/hour per user, `farmer_photo` 120/hour per user.
 - **Opt-in pagination:** list endpoints marked "paginated" return a plain JSON array by default. With `?limit=N` (1–100) and optional `?offset=M` (≥ 0) they return `{"count", "limit", "offset", "next", "previous", "results"}`. Bad values give `400` `{"limit": "Must be a whole number from 1 to 100."}` / `{"offset": "Must be a whole number of 0 or more."}`.
@@ -2359,7 +2359,7 @@ The buyer does not get a notification for v1/v2 orders they place or cancel them
 
 ## Web pages, dashboard and health check
 
-These routes are not part of the JSON API. Portal pages are static shells: the Mover and business portals call `/api/movers/` or `/api/businesses/` with a JWT kept in `sessionStorage`. "Staff" below means a Django session login with `is_staff`, redirecting to `/dashboard/login/` if absent. The listed dashboard permission is required only when the staff user belongs to a group. Superusers and staff with no groups pass. Lacking the permission → `403`.
+These routes are not part of the JSON API. Portal pages are static shells: the Mover and business portals call `/api/movers/` or `/api/businesses/` with a JWT kept in `sessionStorage`. "Staff" below means a Django session login with `is_staff`, redirecting to `/dashboard/login/` if absent. The listed dashboard permission is required for every staff user but superusers; staff with no group and no permission get only the Needs attention home, which tells them to ask an administrator. Lacking the permission → `403`.
 
 | Path | Method | Purpose | Auth |
 |---|---|---|---|
@@ -2418,7 +2418,7 @@ These routes are not part of the JSON API. Portal pages are static shells: the M
 | `/dashboard/local-map/tiles/<z>/<x>/<y>.pbf` | GET | Same as farmer tiles | Simulator gate |
 | `/dashboard/local-map/lookup/` | POST | Same as farmer map lookup (no rate limit) | Simulator gate |
 
-Permission codenames are in the `farmers.` app label (e.g. `farmers.manage_dashboard_records`), except `businesses.manage_rate_card`, `businesses.manage_orders`, `api.review_payout_number_changes` and `payments.manage_payouts`. No role group includes these four, so only superusers and ungrouped staff have them until they are granted in Django admin. **Simulator gate** (`dashboard/simulator.py`): with `ENABLE_LIVE_SIMULATOR`, staff with `manage_dashboard_records` may use it. Otherwise it needs `DEBUG` + `ENABLE_LOCAL_SIMULATOR`, a DB host of localhost, no `X-Forwarded-For`, a loopback client, and staff with `manage_dashboard_records`. Anything else gets `404`.
+Permission codenames are in the `farmers.` app label (e.g. `farmers.manage_dashboard_records`), except `businesses.manage_rate_card`, `businesses.manage_orders`, `api.review_payout_number_changes` and `payments.manage_payouts`. No role group includes these four, so only superusers have them until they are granted in Django admin. **Simulator gate** (`dashboard/simulator.py`): with `ENABLE_LIVE_SIMULATOR`, staff with `manage_dashboard_records` may use it. Otherwise it needs `DEBUG` + `ENABLE_LOCAL_SIMULATOR`, a DB host of localhost, no `X-Forwarded-For`, a loopback client, and staff with `manage_dashboard_records`. Anything else gets `404`.
 
 #### POST /users/frontend_access/farmers/address-check/
 Validates the farmer web form's two addresses with the same `check_address` rules that Mover V2 registration uses.

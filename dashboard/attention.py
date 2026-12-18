@@ -188,13 +188,17 @@ def needs_attention(request):
     from .frame import staff_frame
 
     found = queues(request.user)
+    frame = staff_frame(request.user, "home", found)
     return render(
         request,
         "dashboard/needs_attention.html",
         {
             "queues": found,
             "waiting": sum(queue.count for queue in found),
-            "frame": staff_frame(request.user, "home", found),
+            "frame": frame,
             "section": "home",
+            # Deny by default (ops-safety ticket 02): Staff with no group open
+            # no page but this one, which tells them to ask an administrator.
+            "no_permissions": all(item.key == "home" for item in frame.items),
         },
     )

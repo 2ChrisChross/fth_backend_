@@ -127,8 +127,9 @@ class FarmerTokenRefreshSerializer(TokenRefreshSerializer):
         # table, which does not hold farmers, so rotate the token here.
         data = {"access": str(refresh.access_token)}
         if api_settings.ROTATE_REFRESH_TOKENS:
-            if api_settings.BLACKLIST_AFTER_ROTATION:
-                refresh.blacklist()
+            # The old token works once, as for Buyers and Movers
+            # (shared/account_api.py RefreshView).
+            refresh.blacklist()
             refresh.set_jti()
             refresh.set_exp()
             refresh.set_iat()

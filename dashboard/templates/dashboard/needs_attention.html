@@ -3,6 +3,13 @@
 {% block title %}Needs attention | Staff{% endblock %}
 {% block page_title %}Needs attention{% endblock %}
 {% block page %}
+{% if no_permissions %}
+<div class="fth-empty" data-no-permissions>
+    {% icon "key-round" %}
+    <h2>You have no Staff permissions yet</h2>
+    <p>Your account can sign in, but no Staff page is open to it. Please ask an administrator to put you in a Staff group.</p>
+</div>
+{% else %}
 <p class="fth-lead staff-lead">{% if waiting %}What waits for Staff now. Open a queue to work through it.{% else %}Nothing needs you right now.{% endif %}</p>
 {% if queues %}
 <ul class="staff-queues" role="list">
@@ -26,5 +33,6 @@
     <h2>No queues for you</h2>
     <p>Your Staff role doesn't include any of the work queues. Use the menu to open your pages.</p>
 </div>
+{% endif %}
 {% endif %}
 {% endblock %}

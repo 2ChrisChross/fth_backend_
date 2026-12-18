@@ -20,8 +20,8 @@ from shared.models import (
 
 class AccountDetailIntegrationTests(TestCase):
     def setUp(self):
-        self.staff = get_user_model().objects.create_user(
-            username="reviewer", password="unused", is_staff=True
+        self.staff = get_user_model().objects.create_superuser(
+            username="reviewer", password="unused"
         )
         self.client.force_login(self.staff)
         self.personal = Address.objects.create(

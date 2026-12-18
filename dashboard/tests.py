@@ -72,11 +72,10 @@ class DashboardSidebarTests(SimpleTestCase):
             is_authenticated=True,
             is_active=True,
             is_staff=True,
-            is_superuser=False,
+            is_superuser=True,
             groups=MagicMock(),
             has_perm=MagicMock(return_value=False),
         )
-        request.user.groups.exists.return_value = False
         return request
 
     @patch("dashboard.views.database_ready_for_dashboard", return_value=False)
@@ -247,7 +246,7 @@ class DashboardSidebarTests(SimpleTestCase):
 
     def test_the_staff_menu_shows_only_the_pages_a_role_opens(self):
         user = self.staff_request("/dashboard/").user
-        user.groups.exists.return_value = True
+        user.is_superuser = False
         user.has_perm.side_effect = lambda permission: (
             permission
             in {
@@ -496,7 +495,8 @@ class DashboardPermissionTests(SimpleTestCase):
 
         self.assertTrue(has_dashboard_permission(user, "farmers.issue_farmer_codes"))
 
-    def test_ungrouped_staff_keeps_full_access(self):
+    def test_ungrouped_staff_get_no_permission(self):
+        # Deny by default (ops-safety ticket 02, owner's decision).
         groups = MagicMock()
         groups.exists.return_value = False
         user = SimpleNamespace(
@@ -508,8 +508,7 @@ class DashboardPermissionTests(SimpleTestCase):
             has_perm=MagicMock(return_value=False),
         )
 
-        self.assertTrue(has_dashboard_permission(user, "farmers.issue_farmer_codes"))
-        user.has_perm.assert_not_called()
+        self.assertFalse(has_dashboard_permission(user, "farmers.issue_farmer_codes"))
 
     def test_grouped_staff_must_have_the_required_permission(self):
         groups = MagicMock()

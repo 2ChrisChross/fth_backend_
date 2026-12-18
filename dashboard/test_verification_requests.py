@@ -6,12 +6,27 @@ from django.urls import reverse
 from farmers.models import FarmerCodeRequest
 from shared.models import AccountCodeRequest, User
 
+CODE_REQUEST_WORK = (
+    "view_farmer_code_requests",
+    "review_farmer_code_requests",
+    "issue_farmer_codes",
+    "manually_verify_farmer",
+)
+
 
 class CombinedVerificationQueueTests(TestCase):
     def setUp(self):
         self.staff = get_user_model().objects.create_user(
             username="queue_staff", password="unused", is_staff=True
         )
+        # Staff with no group open nothing (ops-safety ticket 02).
+        group = Group.objects.create(name="queue_staff_work")
+        group.permissions.add(
+            *Permission.objects.filter(
+                content_type__app_label="farmers", codename__in=CODE_REQUEST_WORK
+            )
+        )
+        self.staff.groups.add(group)
         self.client.force_login(self.staff)
         farmer = User.objects.create(first_name="Farmer", last_name="Applicant")
         buyer = User.objects.create(first_name="Buyer", last_name="Applicant")
@@ -135,7 +150,7 @@ class CombinedVerificationQueueTests(TestCase):
         group.permissions.add(
             Permission.objects.get(codename="view_farmer_code_requests")
         )
-        self.staff.groups.add(group)
+        self.staff.groups.set([group])
         session = self.client.session
         session["issued_farmer_code"] = {"request_id": self.farmer.pk, "code": "SECRET"}
         session.save()

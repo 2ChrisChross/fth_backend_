@@ -76,3 +76,16 @@ class DemoWorldTests(TestCase):
         self.assertFalse(
             BuyerStrike.objects.filter(buyer__username="demo_buyer").exists()
         )
+
+    def test_demo_staff_opens_every_staff_page_under_deny_by_default(self):
+        # Ops-safety ticket 02: Staff with no group open nothing, so the
+        # Staff flows need demo_staff to have every page (it's a superuser).
+        from django.contrib.auth import get_user_model
+
+        from dashboard.frame import STAFF_MENU, staff_frame
+        from tools.demo.seed import seed
+
+        seed()
+
+        staff = get_user_model().objects.get(username="demo_staff")
+        self.assertEqual(len(staff_frame(staff).items), len(STAFF_MENU))

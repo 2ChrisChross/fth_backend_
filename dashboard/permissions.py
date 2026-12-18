@@ -5,9 +5,11 @@ from django.core.exceptions import PermissionDenied
 
 
 def has_dashboard_permission(user, permission):
+    """Deny by default: superusers have every permission; other active Staff
+    only what their groups (or permissions granted directly) give them."""
     if not user.is_authenticated or not user.is_active or not user.is_staff:
         return False
-    if user.is_superuser or not user.groups.exists():
+    if user.is_superuser:
         return True
     permissions = (permission,) if isinstance(permission, str) else permission
     return any(user.has_perm(required) for required in permissions)
