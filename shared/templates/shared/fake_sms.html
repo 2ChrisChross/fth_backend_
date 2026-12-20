@@ -33,7 +33,7 @@
       <td>{{ sms.phone }}</td>
       <td>{{ sms.user_id|default:"" }}</td>
       <td>{{ sms.message_id }}</td>
-      <td class="text">{{ sms.text }}</td>
+      <td class="text">{{ sms.shown }}</td>
       <td>{{ sms.text|length }}</td>
     </tr>
     {% endfor %}

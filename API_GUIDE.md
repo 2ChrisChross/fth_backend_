@@ -2656,7 +2656,7 @@ The SMS provider calls this with each text received (capstone ticket 16).
 - **Errors:** `400 {"detail": "Not an inbound text."}`; `503 {"detail": "SMS is off."}` when `SMS_PROVIDER` is empty.
 
 #### GET, POST /api/sms/fake/
-**Development only:** the Fake SMS page lists the latest texts sent and received, newest first, and has a form (`phone`, `text`) that texts the server as any phone, handled like the webhook. 404 unless `DEBUG` is on and `SMS_PROVIDER=fake`.
+**Development only:** the Fake SMS page lists the latest texts sent and received, newest first, and has a form (`phone`, `text`) that texts the server as any phone, handled like the webhook. A Confirmation Code the fake provider texted shows in full there (the log keeps it masked), so a demo can reply `YES`. 404 unless `DEBUG` is on and `SMS_PROVIDER=fake`.
 
 ---
 

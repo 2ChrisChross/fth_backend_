@@ -75,6 +75,26 @@ class FakeSmsPageTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Payout of P5.00 for Order 77")
 
+    def test_the_page_shows_a_texted_code_that_the_log_masks(self):
+        """The log never keeps a Confirmation Code; the fake provider's own
+        record (this process only) lets a demo reply YES with it."""
+        fake_sms.clear()
+        sent = send_message(
+            PHONE,
+            "confirm.list",
+            "en",
+            secret=("code",),
+            code="4821",
+            kg="5",
+            crop="Tomato",
+            price="45.00",
+            farm="Dela Cruz Farm",
+        )
+        self.assertIn("YES ****", sent.text)
+        with override_settings(DEBUG=True):
+            response = self.client.get(self.url)
+        self.assertContains(response, "Reply YES 4821 within 10 min")
+
     def test_the_page_is_hidden_without_debug_or_the_fake_provider(self):
         self.assertEqual(self.client.get(self.url).status_code, 404)
         with override_settings(DEBUG=True, SMS_PROVIDER=""):

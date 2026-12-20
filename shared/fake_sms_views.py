@@ -11,7 +11,7 @@ from django.http import Http404
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_http_methods
 
-from .fake_sms import NAME, FakeSmsProvider
+from .fake_sms import NAME, OUTBOX, FakeSmsProvider
 from .models import SmsMessage
 from .sms import InboundSms, SmsUnavailable, get_provider
 
@@ -38,5 +38,11 @@ def fake_sms(request):
         if phone:
             receive(NAME, InboundSms(f"fake-page-{uuid.uuid4().hex}", phone, text))
         return redirect("sms:fake_sms")
-    texts = SmsMessage.objects.select_related("user")[:100]
+    texts = list(SmsMessage.objects.select_related("user")[:100])
+    # The log masks Confirmation Codes; the fake provider's record of what it
+    # "sent" (this process only, never stored) shows them, so a demo can reply
+    # YES. A text sent before a restart shows as logged.
+    sent = {item.provider_message_id: item.text for item in OUTBOX}
+    for sms in texts:
+        sms.shown = sent.get(sms.provider_message_id, sms.text)
     return render(request, "shared/fake_sms.html", {"texts": texts})
