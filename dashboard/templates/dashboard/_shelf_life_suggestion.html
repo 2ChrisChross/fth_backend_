@@ -1,0 +1,21 @@
+{# The suggested shelf life for one crop type (capstone ticket 24): from farmers/shelf_life_reference.py, never filled in for Staff. #}
+{% if suggestion %}
+<details class="staff-shelf-life-suggestion">
+    <summary>{% if suggestion.low_days %}Suggested: {{ suggestion.low_days }}{% if suggestion.high_days != suggestion.low_days %}–{{ suggestion.high_days }}{% endif %} day{{ suggestion.high_days|pluralize }} at room temperature{% else %}No room-temperature figure found{% endif %}</summary>
+    <div class="staff-ref">
+        {% if suggestion.low_days %}
+        <p>{% if suggestion.high_days != suggestion.low_days %}The low end, {{ suggestion.low_days }} day{{ suggestion.low_days|pluralize }}, is the safer choice. {% endif %}From trials without a cold chain, rounded down. An estimate for you to weigh, not a rule: you choose the shelf life.</p>
+        <ul>{% for figure in suggestion.room %}
+            <li><strong>{{ figure.figure }}</strong> at {{ figure.temperature }}. {{ figure.conditions }}. <a href="{{ figure.url }}" target="_blank" rel="noopener noreferrer">{{ figure.source }}</a>, checked {{ figure.checked|date:"M j, Y" }}.</li>
+        {% endfor %}</ul>
+        {% else %}
+        <p>Nothing is suggested: only cold-storage figures were found.</p>
+        <ul>{% for figure in suggestion.cold %}
+            <li>In cold storage ({{ figure.temperature }}): {{ figure.figure }}. Expect shorter without cooling. {{ figure.conditions }}. <a href="{{ figure.url }}" target="_blank" rel="noopener noreferrer">{{ figure.source }}</a>, checked {{ figure.checked|date:"M j, Y" }}.</li>
+        {% endfor %}</ul>
+        {% endif %}
+    </div>
+</details>
+{% else %}
+<span class="staff-ref">No published figure in Farm to Home's table.</span>
+{% endif %}

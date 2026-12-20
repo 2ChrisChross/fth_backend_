@@ -1,11 +1,13 @@
-"""Staff page for Crop Types and Produce Categories (capstone tickets 05, 01
-and 25).
+"""Staff page for Crop Types and Produce Categories (capstone tickets 05, 01,
+24 and 25).
 
 Staff name each crop type, choose its Produce Category and set its shelf life
 in days, from which each harvest's Freshness is estimated (blank: no
-Freshness). A crop type with no category cannot be listed by Farmers; the page
-lists those first, with the old free-text category the migration could not
-map.
+Freshness). Beside the shelf life they see a suggestion from published
+trials, with its source (farmers/shelf_life_reference.py, ticket 24); it is
+never filled in for them. A crop type with no category cannot be listed by
+Farmers; the page lists those first, with the old free-text category the
+migration could not map.
 
 The same page keeps the Produce Categories (ticket 25): fruit, vegetable,
 grain and legume are seeded, and Staff may add more, rename one or retire it.
@@ -24,6 +26,7 @@ from django.views.decorators.cache import never_cache
 
 from farmers.models import CropType, ProduceCategory
 from farmers.produce_categories import active_choices
+from farmers.shelf_life_reference import crop_type_suggestion
 from shared.audit import log_staff_audit_change
 from shared.models import AuditLog
 
@@ -93,10 +96,12 @@ def crop_types(request):
             messages.success(request, done)
         return redirect("dashboard_crop_types")
     rows = list(
-        CropType.objects.select_related("category").order_by(
-            "crop_name", "crop_type_id"
-        )
+        CropType.objects.select_related("category")
+        .prefetch_related("aliases")
+        .order_by("crop_name", "crop_type_id")
     )
+    for row in rows:
+        row.shelf_life_suggestion = crop_type_suggestion(row)
     editing = request.GET.get("edit", "")
     return render(
         request,

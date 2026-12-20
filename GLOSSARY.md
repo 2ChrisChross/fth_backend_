@@ -81,6 +81,10 @@ _Avoid_: Calendar status, phase
 An estimate of how fresh a **Crop**'s harvest is, from when it was harvested and its **Crop Type**'s shelf life: Fresh, Use soon (the last third of the shelf life) or Past. A harvest is good until its last good day, the day before harvest day plus the shelf life; the day after, it is Past and no longer offered. An **Order** keeps the Freshness of the harvest its stock came from. Never proof of quality.
 _Avoid_: Quality, expiry, grade, best-before day (say last good day)
 
+**Suggested shelf life**:
+What published trials found for how many days a **Crop Type** keeps at room temperature, without a cold chain, shown to **Staff** with its conditions and source beside the shelf life they type. The low end of its range is the safer choice; a crop with only cold-storage figures gets no number, only those figures labelled as cold storage. Never filled in for **Staff**.
+_Avoid_: Recommended shelf life, default shelf life, expiry
+
 **Listing**:
 An offer of a **Crop** on the marketplace at a price per kilogram, which also says whether the **Farmer** delivers; several Listings of one **Crop** share its stock.
 _Avoid_: Marketplace listing, product, post

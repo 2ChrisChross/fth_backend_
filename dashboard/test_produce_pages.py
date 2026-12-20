@@ -11,7 +11,7 @@ from unittest import skipUnless
 from django.test import Client, TestCase
 
 from dashboard.test_needs_attention import staff_user
-from farmers.models import CropType, ProduceCategory
+from farmers.models import CropAlias, CropType, ProduceCategory
 from shared.models import AuditLog
 
 RUN_DATABASE_TESTS = os.environ.get("FTH_DATABASE_TESTS") == "1"
@@ -288,3 +288,68 @@ class ProduceCategoriesPageTests(TestCase):
         self.assertEqual(refused.status_code, 403)
         self.herbs.refresh_from_db()
         self.assertIsNone(self.herbs.retired_at)
+
+
+@skipUnless(RUN_DATABASE_TESTS, "Requires a preinitialized PostgreSQL test database")
+class ShelfLifeSuggestionPageTests(TestCase):
+    """Beside each crop type's shelf life Staff see a suggestion from
+    published trials, with its source (capstone ticket 24); it is never
+    filled in for them."""
+
+    databases = {"default"} if RUN_DATABASE_TESTS else set()
+
+    def setUp(self):
+        self.page = signed_in(staff_user("shelf_clerk", "farmers.manage_crop_types"))
+
+    def row(self, name):
+        """The page's table row for crop type ``name``."""
+        html = self.page.get(CROP_TYPES).content.decode()
+        start = html.index(f"<strong>{name}</strong>")
+        return html[start : html.index("</tr>", start)]
+
+    def test_a_matched_crop_shows_its_room_temperature_range_and_source(self):
+        CropType.objects.create(crop_name="Mango", category="fruit")
+        row = self.row("Mango")
+        self.assertIn("Suggested: 5–10 days at room temperature", row)
+        self.assertIn("The low end, 5 days, is the safer choice.", row)
+        self.assertIn("<strong>10.3 days</strong> at 29.1 °C, 78% RH", row)
+        self.assertIn("Acedo, A.L. Jr. (1997)", row)
+        self.assertIn('href="https://transactions.nast.ph/', row)
+        self.assertIn("checked Dec 20, 2026", row)
+        self.assertIn("Not set: no Freshness", row)
+
+    def test_a_crop_type_is_matched_by_its_crop_alias(self):
+        eggplant = CropType.objects.create(crop_name="Purple eggplant")
+        CropAlias.objects.create(alias="talong", crop_type=eggplant)
+        self.assertIn(
+            "Suggested: 5 days at room temperature", self.row("Purple eggplant")
+        )
+
+    def test_a_cold_storage_only_crop_is_labelled_and_suggests_no_number(self):
+        CropType.objects.create(crop_name="Calamansi", category="fruit")
+        row = self.row("Calamansi")
+        self.assertIn("No room-temperature figure found", row)
+        self.assertIn(
+            "In cold storage (9–10 °C, 90% RH): 2 weeks. Expect shorter without"
+            " cooling.",
+            row,
+        )
+        self.assertNotIn("Suggested:", row)
+
+    def test_an_unknown_crop_has_no_suggestion(self):
+        CropType.objects.create(crop_name="Dragon fruit", category="fruit")
+        row = self.row("Dragon fruit")
+        self.assertIn("No published figure in Farm to Home", row)
+        self.assertNotIn("Suggested:", row)
+
+    def test_the_shelf_life_field_is_never_filled_in(self):
+        pechay = CropType.objects.create(crop_name="Pechay", category="vegetable")
+        page = self.page.get(CROP_TYPES, {"edit": pechay.pk})
+        self.assertContains(page, "Suggested: 2 days at room temperature", count=2)
+        self.assertContains(page, 'name="base_shelf_life_days"', count=2)
+        self.assertContains(
+            page,
+            'name="base_shelf_life_days" type="number" min="1" max="365" step="1"'
+            ' inputmode="numeric" value=""',
+            count=2,
+        )

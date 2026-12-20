@@ -689,6 +689,22 @@ Every query is scoped to the caller's farms.
   `v3/listings/?category=` (§ browse filters), whose choices are listed by
   `GET /api/businesses/v3/produce-categories/`. A retired category keeps its
   crop types and the Listings already up.
+- **Suggested shelf life** ([farmers/shelf_life_reference.py](../farmers/shelf_life_reference.py),
+  capstone ticket 24): a table kept in the code (no external service) of
+  shelf-life figures from primary sources (Acedo 1997, Acedo et al. 2009,
+  ACIAR 2019, USDA Agriculture Handbooks 66 and 668), each with its
+  figure, temperature, conditions, citation, URL and date checked
+  (research: `.scratch/capstone-scope/shelf-life-sources.md`).
+  `suggestion_for(names)` matches a crop type's name, then its Crop
+  Aliases, case and spaces ignored (`crop_type_suggestion(crop_type)`), and
+  returns the range of its room-temperature figures (whole days, rounded
+  down; the low end the safer choice), or, with only cold-storage figures,
+  those figures and no range. The Crop types page (§13) shows it beside
+  each shelf life and in the edit form; it never fills in
+  `base_shelf_life_days`, and no API returns it. Rows now: pechay,
+  kangkong, eggplant, mango, banana and garlic with room-temperature
+  figures; tomato, okra, calamansi, onion, bitter gourd, string bean,
+  squash and ginger with cold storage only.
 - **Freshness** ([farmers/freshness.py](../farmers/freshness.py), capstone
   ticket 01): `CROPS.harvested_at` and `expires_at` hold the current
   harvest. `record_harvest()` starts one when the Farmer enters stock for a
@@ -2352,7 +2368,10 @@ loaded in `extra_head`.
   ignored; delete is offered and allowed only while no crop type uses it
   (the foreign key is `PROTECT` too). Audited as `PRODUCE_CATEGORY_ADDED`,
   `_RENAMED`, `_RETIRED`, `_RESTORED`, `_DELETED` on `PRODUCE_CATEGORIES`
-  with `{slug, name, retired}` before and after.
+  with `{slug, name, retired}` before and after. Each shelf life shows the
+  suggested shelf life (ticket 24, `_shelf_life_suggestion.html`, a
+  `<details>` with each figure and its linked source), as does the edit
+  form; the field itself is never filled in.
 - **Regional crop calendar** (`/dashboard/crop-types/<id>/calendar/`,
   [dashboard/regional_calendar.py](../dashboard/regional_calendar.py),
   capstone ticket 08, `farmers.manage_crop_types`, opened from each row of
@@ -3721,3 +3740,16 @@ changelog) when it is fixed.
     legumes" (paper Delimitation 3), whatever Staff added. Nothing stops
     Staff adding a category the paper excludes (processed food, livestock);
     the page says fresh produce only.
+29. **The suggested shelf life covers few crops** (capstone ticket 24).
+    Room-temperature figures exist for 6 crops (pechay, kangkong, eggplant,
+    mango, banana, garlic) from single trials, mostly one cultivar and one
+    season, some from 1997; 8 more show cold storage only. Tomato's
+    Philippine room-temperature figure is left out because the scanned
+    paper is not legible enough, okra's because it is an uncited claim in a
+    review, and calamansi's and onion's because no primary source was
+    opened. Acedo 1997 gives mango and banana identical figures, which may
+    be a printing error (the row says so). Mushrooms and grains have no row.
+    A crop type is matched only by its exact name or a Crop Alias, so
+    "Carabao mango" matches but "Mango (Carabao)" does not until Staff add
+    the alias. Figures are cited, not copied; NAST's and ACIAR's licence
+    terms were not checked with them.

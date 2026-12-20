@@ -229,6 +229,37 @@ Category cannot be listed; Listings already on the marketplace stay.
   offered to Buyers. Leave it blank for no Freshness. A new shelf life
   applies to harvests entered from then on. Freshness is an estimate, not
   proof of quality.
+- **Suggested shelf life** (capstone ticket 24). Under each shelf life, and
+  in the edit form, the page shows what published trials found for that
+  crop, matched by the crop type's name or one of its Crop names (case
+  ignored). Open it to see each figure, where and how it was measured, the
+  source (a link) and the day it was checked. How to read it:
+  - "Suggested: 5–10 days at room temperature" comes from trials without a
+    cold chain, as our Farmers sell. It is rounded down. The low end is the
+    safer choice: a shorter shelf life only ends a harvest's Freshness
+    sooner, while a longer one can offer Buyers produce that has turned.
+    Read the conditions: a trial at 29 °C with fruit picked green may not
+    match how your Farmers harvest.
+  - "No room-temperature figure found" means only cold-storage figures
+    exist. They are shown as "In cold storage (9–10 °C, 90% RH): 2 weeks.
+    Expect shorter without cooling." and no number is suggested.
+  - "No published figure in Farm to Home's table" means nothing was found
+    yet for that crop.
+  - Nothing is filled in for you: you always type the shelf life, and the
+    suggestion never changes a saved one.
+- **Adding a row (developers).** The table is
+  [farmers/shelf_life_reference.py](../farmers/shelf_life_reference.py).
+  Add a `Reference` with the crop's usual English and Filipino names and a
+  `Figure` per figure: `kind` (`ROOM` or `COLD`), the figure in your own
+  words, the temperature and humidity, the conditions (maturity, packaging,
+  place), the citation with its page or table, the URL, and the day you
+  checked it (`checked`). For a room-temperature figure set `low_days` and
+  `high_days`, rounded down. Only use a figure you read yourself in the
+  primary source: leave out numbers you could not read or saw only quoted
+  elsewhere, and never paste text from the paper. Say where the research
+  is kept (`.scratch/capstone-scope/shelf-life-sources.md`) and run
+  `farmers.test_shelf_life_reference`, which checks every row has its
+  source, URL, conditions and date.
 - A notice at the top names each crop type that needs a category, with the
   old category text the upgrade could not map (for example "Spice" or
   "Mushroom"). Open it, choose a category and save.

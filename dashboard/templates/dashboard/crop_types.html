@@ -10,6 +10,7 @@
     <div class="staff-how">
         <p>Farm to Home supports fresh fruits and vegetables, grains and legumes, not processed food or livestock. A crop type with no Produce Category can't be listed until you choose one; Listings already on the marketplace stay.</p>
         <p>You keep the Produce Categories below: add one, rename it, or retire it. A retired category takes no new Listings and is no longer offered for a crop type; Listings already up stay, and its crop types keep it. A category a crop type uses can't be deleted. Its key never changes, so the apps keep working after a rename.</p>
+        <p>Beside each shelf life is a suggestion from published trials without a cold chain, with the conditions and the source: the low end is the safer choice. Where only cold-storage figures were found, nothing is suggested, because produce kept without cooling lasts far shorter. You always type the number yourself.</p>
         <p>Freshness is an estimate from the harvest date and the shelf life, not proof of quality. A new shelf life applies to harvests entered from then on. After its best-before day a harvest is no longer offered to Buyers.</p>
         <p>Every change is recorded in the audit log.</p>
     </div>
@@ -28,7 +29,7 @@
         <tr{% if editing and editing.pk == row.pk %} class="is-editing"{% endif %}>
             <td data-label="Crop type"><strong>{{ row.crop_name|default:"No name" }}</strong></td>
             <td data-label="Category">{% if row.category %}{{ row.category.name }}{% if row.category.is_retired %} <span class="fth-badge tone-ended">Retired: no new Listings</span>{% endif %}{% else %}No category: can't be listed{% endif %}</td>
-            <td data-label="Shelf life">{% if row.base_shelf_life_days %}{{ row.base_shelf_life_days }} day{{ row.base_shelf_life_days|pluralize }}{% else %}Not set: no Freshness{% endif %}</td>
+            <td data-label="Shelf life">{% if row.base_shelf_life_days %}{{ row.base_shelf_life_days }} day{{ row.base_shelf_life_days|pluralize }}{% else %}Not set: no Freshness{% endif %}{% include "dashboard/_shelf_life_suggestion.html" with suggestion=row.shelf_life_suggestion %}</td>
             <td data-label=""><div class="staff-row-actions"><a class="fth-btn" href="?edit={{ row.pk }}#edit">{% icon "pencil" %}Edit</a><a class="fth-btn" href="{% url 'dashboard_regional_calendar' row.pk %}">{% icon "calendar" %}Calendar</a></div></td>
         </tr>
     {% endfor %}
@@ -44,6 +45,7 @@
     <form method="post" class="staff-action-form">{% csrf_token %}
         <input type="hidden" name="crop_type_id" value="{{ editing.pk }}">
         {% include "dashboard/_crop_type_fields.html" with crop_type=editing %}
+        <div class="staff-shelf-life-help"><p class="fth-hint">Shelf life suggestion for {{ editing.crop_name|default:"this crop type" }}. You choose the number; it is never filled in for you.</p>{% include "dashboard/_shelf_life_suggestion.html" with suggestion=editing.shelf_life_suggestion %}</div>
         <div class="fth-actions">
             <button type="submit" class="fth-btn is-primary" data-confirm="Save {{ editing.crop_name|default:'the crop type' }}?" data-confirm-message="Farmers' new Listings and harvests use it from now on." data-confirm-tone="primary" data-confirm-label="Save crop type">Save crop type</button>
             <a class="fth-btn is-quiet" href="{% url 'dashboard_crop_types' %}">Cancel</a>

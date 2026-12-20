@@ -27,6 +27,28 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-20 — Suggested shelf life for Staff, with its source (capstone ticket 24)
+**What:** the Crop types page shows, under each crop type's shelf life and
+in its edit form, a suggested shelf life from a table kept in the code
+(`farmers/shelf_life_reference.py`): room-temperature (no cold chain)
+figures from primary sources, each with its temperature, conditions,
+citation, URL and date checked. The range is in whole days, rounded down,
+and its low end is marked the safer choice. Crops with only cold-storage
+figures show "No room-temperature figure found" and those figures labelled
+"In cold storage (…)", with no number suggested. Crop types match by name or
+Crop Alias, case ignored. Nothing is filled in for Staff; no service is
+called. New glossary term: Suggested shelf life.
+**Why:** owner's grilling Q1 and Q15–Q18: Staff want a number with its
+reason and source, without AI or a live service.
+**Migrations:** none
+**API impact:** none (Staff page only).
+**Config/ops:** none.
+**Files:** farmers/shelf_life_reference.py, dashboard/crop_types.py,
+dashboard/templates/dashboard/crop_types.html,
+dashboard/templates/dashboard/_shelf_life_suggestion.html,
+dashboard/static/dashboard/orders_money.css, dashboard/ADMIN_GUIDE.md,
+GLOSSARY.md.
+
 ### 2026-12-20 — Staff keep the Produce Categories (capstone ticket 25)
 **What:** Produce Categories become a table (`PRODUCE_CATEGORIES`) instead
 of ticket 05's four fixed choices. Fruit, vegetable, grain and legume are
