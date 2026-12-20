@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fake SMS · Development only</title>
+<style>
+  body { font-family: system-ui, sans-serif; background: #f4f4f0; color: #1d1d1b; margin: 0; }
+  main { max-width: 60rem; margin: 2rem auto; background: #fff; border-radius: 12px; padding: 1.5rem; }
+  .banner { background: #fff3cd; border: 1px solid #e0c46c; border-radius: 8px; padding: .5rem .75rem; font-size: .85rem; }
+  table { width: 100%; border-collapse: collapse; margin: 1rem 0 2rem; font-size: .9rem; }
+  th, td { text-align: left; padding: .4rem .5rem; border-bottom: 1px solid #e6e6e0; vertical-align: top; }
+  td.text { font-family: ui-monospace, monospace; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<main>
+  <p class="banner"><strong>Development only.</strong> Fake SMS: nothing is sent to a phone. These are the latest texts the server sent and received, newest first.</p>
+  <h1>Texts</h1>
+  {% if texts %}
+  <table>
+    <tr><th>When</th><th></th><th>Phone</th><th>Account</th><th>Message</th><th>Text</th><th>Chars</th></tr>
+    {% for sms in texts %}
+    <tr>
+      <td>{{ sms.created_at|date:"m/d H:i:s" }}</td>
+      <td>{{ sms.get_direction_display }}{% if sms.status == "failed" %} (failed){% endif %}</td>
+      <td>{{ sms.phone }}</td>
+      <td>{{ sms.user_id|default:"" }}</td>
+      <td>{{ sms.message_id }}</td>
+      <td class="text">{{ sms.text }}</td>
+      <td>{{ sms.text|length }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}
+  <p>No texts yet.</p>
+  {% endif %}
+</main>
+</body>
+</html>

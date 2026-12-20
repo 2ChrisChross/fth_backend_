@@ -84,8 +84,9 @@ services:
       # them in the dashboard when needed: ENABLE_LIVE_SIMULATOR,
       # ENABLE_MOCK_BUYERS, PAYMENT_RETURN_URL, SECURE_HSTS_SECONDS,
       # OSRM_URL, ROUTING_PROVIDERS (road distance, ADR 0006),
-      # NUM_PROXIES, THROTTLE_*. Leave DEBUG unset (off) and
-      # PAYMENTS_LIVE_MODE off.
+      # NUM_PROXIES, THROTTLE_*, SMS_PROVIDER (empty: SMS off, ADR 0007;
+      # set it on the cron jobs too once a provider is chosen, ticket 20).
+      # Leave DEBUG unset (off) and PAYMENTS_LIVE_MODE off.
 
   # Every 15 minutes (ARCHITECTURE §16): payment reminders and overdue
   # Payments, unchosen Deliveries, uncollected Buyer Pickups, Payouts.

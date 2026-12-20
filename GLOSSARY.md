@@ -144,3 +144,17 @@ _Avoid_: Crew, logistics person
 **Trip**:
 One run by a **Carrier** that picks up and drops off one or more **Deliveries**, from different **Farms** to different **Buyers**, up to its **Vehicle**'s cap.
 _Avoid_: Manifest, route, run
+
+### SMS
+
+**Text**:
+One SMS that Farm to Home sends to or receives from an **Account**'s phone: at most 160 characters of plain ASCII, always worded from the **Message Catalogue**. Texts go only to a phone that is **Verified** with its **Account**.
+_Avoid_: Message (that is a conversation message), SMS notification
+
+**Message Catalogue**:
+The one list of every **Text** Farm to Home sends, by message id, with each message in every SMS language. English is the only SMS language now; a new language is new catalogue entries, never new code. Command words are the same in every language.
+_Avoid_: Templates, translations
+
+**SMS Setting**:
+Whether an **Account** gets **Texts**, in which SMS language, and for which notifications. It is off until the **Account** turns it on.
+_Avoid_: SMS opt-in, subscription

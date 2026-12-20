@@ -1,0 +1,27 @@
+# Two-way SMS through one port, with senders known by phone and changes confirmed by a texted code
+
+Farmers on keypad phones must be able to use Farm to Home by text (the paper's Objective 2): get Order updates, post and update Listings, log expenses and answer proposals. So SMS is two-way. Every text goes in and out through one port, `shared/sms.py`, the way Payments go through `payments/gateway.py`; no other code talks to an SMS provider. `SMS_PROVIDER` chooses the provider: `fake` (development and tests) sends nothing and records every text; empty, the production default until the owner chooses a provider (capstone ticket 20), turns SMS off, which is logged and never an error. The real provider's adapter (ticket 21) is the only code that knows its API.
+
+**A sender is identified by their phone number.** One phone belongs to at most one Account, and a text is believed to come from the Account whose phone is Verified and matches. Caller ID on SMS can be spoofed, so **every command that changes something is confirmed**: the server replies to the Account's phone with a summary and a one-time 4-digit code ("Reply YES 4821 to confirm"), valid 10 minutes, usable once, and only from that same phone. A spoofer never receives the code, because it goes to the real phone. Read-only commands (HELP, ORDERS, SUGGEST) answer at once, also only to the Account's own phone.
+
+**Every text comes from one message catalogue** (`shared/sms_catalogue.py`), keyed by message id, one dict per language. English is the only language now; two more come later. Each Account has an SMS language (default `en`). Adding a language is adding catalogue entries only, no code change: the choice of languages comes from the catalogue, and a message a language lacks yet is sent in English. Command words (HELP, ORDERS, YES, LIST, STOCK, PRICE, EXP, SUGGEST, ACCEPT, DECLINE, PICKED, VERIFY) are the same in every language, so instructions and parsing never depend on the language. A text is at most 160 characters of plain ASCII, so it is one SMS in GSM 7-bit: values are made ASCII ("Peñaranda" becomes "Penaranda"), money is written "P49.00", and names and notes are cut to fit while numbers never are.
+
+**A leading service keyword is accepted.** A shared provider number may deliver a text only if it starts with our keyword, so `FTH LIST tomato 100 45` and `LIST tomato 100 45` mean the same. The keyword is the `SMS_KEYWORD` setting (default `FTH`, any case; empty means none).
+
+The inbound webhook (`/api/sms/inbound/`) is authenticated by a shared token compared in constant time, rate-limited, and idempotent on the provider's message id. It answers the provider the same way whoever sent the text, and an unknown number gets at most one help text a day, so nothing reveals whether a number has an Account. Every command and its outcome is in the audit log. Log lines name records by id, never phone numbers or texts.
+
+Farmers without smartphones are registered by Staff and verify by texting `VERIFY <code>` with the Verification Code that is still mailed on paper (ADR 0001 stands).
+
+## Considered Options
+
+- **One-way SMS (notifications only).** Cheaper and needs no inbound number, but keypad-phone Farmers could not post Listings or answer proposals, which the paper requires.
+- **Trust the sender's number without confirmation.** Simpler for the Farmer, but a spoofed number could create Listings, accept or decline Orders in someone else's name.
+- **A PIN set at registration instead of a texted code.** One message fewer, but a PIN has to be remembered and reset, and a spoofer who learns it can act at any time; a texted code proves the phone itself.
+- **Texts written in code per message.** Faster to start, but every new language would mean code changes in many places.
+
+## Consequences
+
+- Every change by SMS costs two texts out and two in (the command, the code, YES, the result). Ticket 20 weighs this in the provider's price.
+- The fake provider and the Fake SMS page (`/api/sms/fake/`, DEBUG only) let the whole flow be tried without a provider.
+- A 4-digit code has 10,000 values. Throttles per phone and a limit on wrong codes keep guessing hopeless within 10 minutes; a Farmer who gets a code they did not ask for can ignore it.
+- SMS commands call the same services as the API and the Order flow, so the rules are never written twice.

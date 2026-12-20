@@ -7,6 +7,18 @@ Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`
 unless an entry names another. Mover apps use `/api/movers/` (see
 "The Mover API is `/api/movers/`" below).
 
+## SMS setting (2026-12-20, capstone ticket 15)
+
+Every role (`/api/farmers/`, `/api/businesses/`, `/api/movers/`) has a new
+`sms-settings/` endpoint: `GET` gives `{"enabled", "language", "languages",
+"kinds", "available_kinds", "default_kinds", "phone_number",
+"phone_verified"}`; `PUT`/`PATCH` change `enabled`, `language` and `kinds`.
+SMS is off until the Account turns it on; texts then go to the Account's
+Verified phone for the kinds chosen. `payout.sent` notifications now also
+carry `data.payout_id`. **App change:** optional; add a "Text messages"
+switch and the list of `available_kinds` (with their `label`) to Profile.
+Show the `languages` choice only once there is more than one.
+
 ## Buyer standing and Farm area (2026-12-18, UI refresh ticket 08)
 
 Two additive, read-only changes under `/api/businesses/`:

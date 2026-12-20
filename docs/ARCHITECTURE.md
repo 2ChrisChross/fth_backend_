@@ -96,8 +96,9 @@ to Home sends the Farmer's **Payout** and the Delivery Fee to whoever carried
 it. Payments run against the Xendit
 **sandbox** only until `PAYMENTS_LIVE_MODE` is set. In development,
 `PAYMENTS_GATEWAY=fake` swaps Xendit for **Fake GCash**: a checkout page
-served by this backend, with a QR code to scan with a phone (§12). There is no push/SMS
-notification yet, and Staff mail verification codes by hand.
+served by this backend, with a QR code to scan with a phone (§12). Order
+updates can be texted (two-way SMS through one port, ADR 0007, §12 "SMS");
+there is no push notification, and Staff mail verification codes by hand.
 
 ## 2. Technology stack
 
@@ -157,7 +158,8 @@ presigned URL. Django then verifies the object and copies it to a permanent key
 | `EMAIL_HOST` | settings | Turns on SMTP for the `default` mailer. Without it email is printed to the console and `check --deploy` reports mail.E001. |
 | `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS`, `EMAIL_TIMEOUT` | settings | SMTP options; defaults 587, empty, empty, on, 10 s |
 | `DEFAULT_FROM_EMAIL` | settings | Sender address. Default `Farm to Home <no-reply@farmtohome.invalid>`; set a real one. |
-| `NOTIFICATION_CHANNELS` | settings | Comma-separated channel classes (§12). Default `shared.notifications.EmailChannel`. |
+| `NOTIFICATION_CHANNELS` | settings | Comma-separated channel classes (§12). Default `shared.notifications.EmailChannel,shared.sms_notifications.SmsChannel` (SMS since capstone ticket 15). |
+| `SMS_PROVIDER` | settings, [shared/sms.py](../shared/sms.py) | The SMS provider (ADR 0007). `fake` ([shared/fake_sms.py](../shared/fake_sms.py)) sends nothing and records every text; it is the default with `DEBUG` on and under `manage.py test`. Empty, the production default until a provider is chosen (ticket 20), turns SMS off: texts are skipped and logged, never an error. |
 | `ROUTING_PROVIDERS` | settings, [shared/routing.py](../shared/routing.py) | Road-distance sources, asked in this order (ADR 0006). Default `openrouteservice,osrm`. A source with no key or URL, or one that is down or refusing, is skipped. If none is configured, Delivery quotes and proposals return 503 "Road distance is not configured."; Buyer Pickup still works. |
 | `OPENROUTESERVICE_API_KEY` | settings, [shared/routing.py](../shared/routing.py) | Turns on OpenRouteService, the first road-distance source. Free key at openrouteservice.org. Without it, OSRM is used. |
 | `OPENROUTESERVICE_URL` | settings | Optional. Default `https://api.openrouteservice.org/v2/directions/driving-car`. |
@@ -1516,7 +1518,8 @@ sequenceDiagram
   farmer document requests, Payout number requests and decisions, a Payout
   waiting for a number), to the user's active `EMAIL_ADDRESSES`
   rows, or for Mover Managers without one, the Mover's `contact_email`.
-- **SMS / push:** write a class with `send(notification, email)` (copy
+- **SMS** (`shared.sms_notifications.SmsChannel`, capstone ticket 15): see
+  "SMS" below. **Push:** write a class with `send(notification, email)` (copy
   `LogChannel`) and add it to `NOTIFICATION_CHANNELS`. Nothing else changes.
 - **Names, not roles (UI refresh ticket 19).** Texts name the other parties
   of the Order through
@@ -1638,6 +1641,67 @@ shows a flag.
   their Orders views can select one Order.
 - `payout_number.*` notifications open Profile; `payout.*` open Home (Farmer)
   or Profile (Mover).
+
+### SMS (ADR 0007)
+
+Two-way SMS for Farmers on keypad phones (the paper's Objective 2). Built in
+capstone tickets 15-19; the real provider is chosen in ticket 20 and wired in
+ticket 21.
+
+```mermaid
+flowchart LR
+    N[notify] -->|after commit| C[SmsChannel]
+    C --> P[shared/sms.py send_message]
+    P --> K[shared/sms_catalogue.py render]
+    P --> V[provider: fake / real]
+    P --> L[(SMS_MESSAGES)]
+```
+
+- **The port** ([shared/sms.py](../shared/sms.py)): `send_message(phone,
+  message_id, language, user=…, secret=…, **values)` renders a catalogue
+  message, sends it through the provider `SMS_PROVIDER` names and logs it in
+  `SMS_MESSAGES` (`api.0025`; values named in `secret`, such as confirmation
+  codes, are masked there). It returns the logged row, or `None` when SMS is
+  off or the provider failed; it never raises. A provider has `name` and
+  `send(phone, text) -> provider message id`. `fake`
+  ([shared/fake_sms.py](../shared/fake_sms.py)) keeps texts in `OUTBOX` (one
+  process) for tests and sends nothing; the **Fake SMS page**
+  (`/api/sms/fake/`, DEBUG and `fake` only, otherwise 404) lists the logged
+  texts. Empty `SMS_PROVIDER` (production until ticket 20): nothing is sent,
+  an INFO line is logged. Log lines name the message id and Account id, never
+  the phone or the text.
+- **The message catalogue** ([shared/sms_catalogue.py](../shared/sms_catalogue.py)):
+  every SMS text, keyed by message id, one dict per language in `CATALOGUE`.
+  English (`en`) has every message; a language that lacks one falls back to
+  English, and `languages()` (what an Account may choose) is the catalogue's
+  keys, so **adding a language is adding a dict, no code change**. Command
+  words stay English in every language. `render()` makes values plain ASCII
+  (GSM 7-bit: "ñ" → "n", money as "P49.00"), cuts free text (`TEXT_WIDTHS`:
+  crop 20, name 24, reason 40, …) and, if the text is still over 160
+  characters, cuts the longest free text further; numbers are never cut.
+  `shared/test_sms_catalogue.py` renders every English message with the
+  longest realistic values.
+- **SMS setting** (`SMS_SETTINGS`, one row per Account, `shared.models.SmsSetting`):
+  `enabled` (default off; no row means off), `language` (default `en`),
+  `kinds` (null means the role's defaults). API: `GET/PUT/PATCH
+  {role}/sms-settings/` ([shared/sms_settings_api.py](../shared/sms_settings_api.py),
+  mounted by `sms_setting_patterns(auth)` under each role), and a "Text
+  messages" panel on each portal's Profile
+  ([shared/templates/shared/sms_setting.html](../shared/templates/shared/sms_setting.html),
+  [shared/static/shared/sms_setting.js](../shared/static/shared/sms_setting.js)).
+- **SMS notifications** ([shared/sms_notifications.py](../shared/sms_notifications.py)):
+  `SmsChannel` texts a notification when the Account turned SMS on, chose
+  that kind, and the Account and its phone are Verified
+  (`PHONE_NUMBERS.is_verified = 1`). `SMS_KINDS` lists the kinds each role
+  may have texted and the defaults (Farmer: `order.proposed`, `payout.sent`;
+  Buyer: `order.accepted`, `order.picked_up`, `order.payment_requested`;
+  Mover Manager: `payout.sent`). The text is the catalogue message named
+  after the kind, filled from the Order as it is now (number, kg, crop,
+  Agreed Price, Pickup Date as MM/DD, total); `payout.sent` reads the Payout
+  named by the notification's new `payout_id`. There is no separate
+  "arrived" kind: an Arrived Order texts the Buyer `order.payment_requested`.
+  Like every channel it runs after commit and a failure is logged by
+  `deliver()`, never raised.
 
 ## 13. Staff dashboard
 
@@ -2816,7 +2880,7 @@ Strike Review; `removed_at` set) and `STRIKE_REVIEWS.decided_by`.
 
 | App | Tables |
 |---|---|
-| shared (`api`) | USERS, ADDRESSES, PHONE_NUMBERS, EMAIL_ADDRESSES, ENUMERATED_VALUES, ELECTRONIC_DOCUMENTS, AUDIT_LOGS, ORDERS, ORDER_ITEMS, ORDER_STATUS_HISTORY, ACCOUNT_CODE_REQUESTS, NOTIFICATIONS, FARMER_MESSAGES (legacy), CONVERSATIONS, CONVERSATION_MESSAGES, MESSAGE_IMAGES, MESSAGE_BLOCKS, MESSAGE_REPORTS, PROVINCES, MUNICIPALITIES, BARANGAYS, PAYOUT_ACCOUNTS, PAYOUT_NUMBER_CHANGES, api_mockbuyer, api_mockbuyerreply |
+| shared (`api`) | USERS, ADDRESSES, PHONE_NUMBERS, EMAIL_ADDRESSES, ENUMERATED_VALUES, ELECTRONIC_DOCUMENTS, AUDIT_LOGS, ORDERS, ORDER_ITEMS, ORDER_STATUS_HISTORY, ACCOUNT_CODE_REQUESTS, NOTIFICATIONS, FARMER_MESSAGES (legacy), CONVERSATIONS, CONVERSATION_MESSAGES, MESSAGE_IMAGES, MESSAGE_BLOCKS, MESSAGE_REPORTS, PROVINCES, MUNICIPALITIES, BARANGAYS, PAYOUT_ACCOUNTS, PAYOUT_NUMBER_CHANGES, SMS_MESSAGES, SMS_SETTINGS, api_mockbuyer, api_mockbuyerreply |
 | farmers | FARMS, CROP_TYPES, CROPS, CROP_CALENDARS, CROP_STAGE_PHOTOS, CROP_OPERATING_EXPENSES, MARKETPLACE_LISTINGS, LISTING_OPERATING_EXPENSES, FARMER_CODE_REQUESTS, FARMER_DOCUMENT_REQUESTS, FARMER_REVOKED_REFRESH_TOKENS, FARMER_ADMIN_AUDIT_EVENTS |
 | businesses | BULK_BUYERS, businesses_orderreservation, businesses_orderrequest, businesses_buyerdocumentupload, ORDER_TERMS, ORDER_STATUS_CHANGES, RATE_CARD_BANDS, BUYER_STRIKES, STRIKE_REVIEWS |
 | movers (app label `logistics`) | MOVERS (was LOGISTICS_COMPANIES), VEHICLES, DRIVERS, DELIVERY_TRIPS, TRIP_MANIFESTS, VEHICLE_STATUS_HISTORY, DELIVERIES, STRIKES, logistics_deliveryassignment, logistics_moverdocumentupload |
@@ -2914,7 +2978,7 @@ Latest migration per app:
 
 | App | Latest migration |
 |---|---|
-| shared/api | `0024_delivery_chosen_kinds` |
+| shared/api | `0025_sms_messages_and_settings` |
 | farmers | `0015_who_carries_the_order` |
 | businesses | `0027_switched_to_pickup_at` |
 | logistics (package `movers/`) | `0013_trip_soft_delete` |
@@ -3062,8 +3126,13 @@ changelog) when it is fixed.
    set up Render's failure notifications.
 6. **Status columns that no flow keeps up to date:** `ORDERS.order_status`
    (v1/v2 use the reservation status, v3 uses `ORDER_TERMS.status`).
-7. **Not built:** SMS/push notification providers (the
-   channel hook exists), and the older `CROP_OPERATING_EXPENSES` has no API.
+7. **Not built:** a real SMS provider (ADR 0007: SMS is off in production
+   until the owner chooses one, capstone tickets 20-21; the `fake` provider
+   works in development), push notifications (the channel hook exists), and
+   the older `CROP_OPERATING_EXPENSES` has no API. Once a provider is set,
+   the `process_order_deadlines` cron job needs `SMS_PROVIDER` and the
+   provider's credentials too, since it sends notifications.
+   `SMS_MESSAGES` has no retention rule yet.
 8. **Delivery Fees depend on outside routers.** With no key they use the
    public OSRM server, which is fair-use only and may block heavy traffic
    (ADR 0006); a self-hosted OSRM is the way out. ADR 0003 asks for about 20 real routes to

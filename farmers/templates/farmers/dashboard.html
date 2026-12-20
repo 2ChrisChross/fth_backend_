@@ -116,6 +116,7 @@
         </form>
     </article>
     {% include "shared/payout_number.html" with payout_api="/api/farmers" %}
+    {% include "shared/sms_setting.html" with sms_api="/api/farmers" %}
     <button type="button" class="fth-btn is-block fth-signout-page" id="signout-profile">{% icon "log-out" %}<span>Sign out</span></button>
 </section>
 {% endblock %}
@@ -312,6 +313,7 @@
 <script src="{% static 'shared/notifications.js' %}" defer></script>
 {% if enable_mock_buyers %}<script src="{% static 'farmers/mock_buyers.js' %}" defer></script>{% endif %}
 <script src="{% static 'shared/payout_number.js' %}" defer></script>
+<script src="{% static 'shared/sms_setting.js' %}" defer></script>
 <script src="{% static 'shared/orders_v3.js' %}" defer></script>
 <script src="{% static 'shared/orders_list.js' %}" defer></script>
 <script src="{% static 'farmers/listing_sale.js' %}" defer></script>

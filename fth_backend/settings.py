@@ -264,11 +264,13 @@ DEFAULT_FROM_EMAIL = os.environ.get(
 )
 
 # Where notifications go besides the in-app inbox (shared/notifications.py).
-# Comma-separated dotted paths; add an SMS or push channel here.
+# Comma-separated dotted paths. The SMS channel texts only Accounts that turned
+# SMS on, and nothing while SMS_PROVIDER is empty (ADR 0007).
 NOTIFICATION_CHANNELS = [
     path.strip()
     for path in os.environ.get(
-        "NOTIFICATION_CHANNELS", "shared.notifications.EmailChannel"
+        "NOTIFICATION_CHANNELS",
+        "shared.notifications.EmailChannel,shared.sms_notifications.SmsChannel",
     ).split(",")
     if path.strip()
 ]
@@ -400,3 +402,11 @@ PAYMENTS_LIVE_MODE = os.environ.get("PAYMENTS_LIVE_MODE", "").strip().lower() in
 )
 # Where the gateway sends the Buyer back; defaults to the Buyer web dashboard.
 PAYMENT_RETURN_URL = os.environ.get("PAYMENT_RETURN_URL", "").strip()
+
+# SMS (capstone tickets 15-21, ADR 0007): texts go through one provider port
+# (shared/sms.py). "fake" records texts and sends nothing (the default with
+# DEBUG on and under tests). Empty, the production default until a provider
+# is chosen (ticket 20), turns SMS off: nothing is sent, which is logged.
+SMS_PROVIDER = os.environ.get(
+    "SMS_PROVIDER", "fake" if DEBUG or TESTING else ""
+).strip()

@@ -88,6 +88,7 @@
 <div id="mover-payout-alerts"></div>
 <ul class="mover-payouts" id="mover-payout-list"></ul></article>
 {% include "shared/payout_number.html" with payout_api="/api/movers" %}
+{% include "shared/sms_setting.html" with sms_api="/api/movers" %}
 <article class="fth-card" id="mover-strikes"><div class="fth-card-head"><h2>{% icon "flag" %} Strikes</h2><span id="strike-count" class="fth-badge" hidden></span></div>
 <ul id="strike-list" class="mover-strikes" hidden></ul>
 <details class="fth-how"><summary>How this works</summary><p>A Strike is recorded when you give a Delivery back less than 24 hours before its Pickup Date, or don't show up at the Farm. Staff use Strikes to decide which Movers to trust.</p></details></article>
@@ -105,4 +106,4 @@
 <div class="fth-dialog-actions"><button type="button" class="fth-btn" data-close>Cancel</button><button class="fth-btn is-primary">Create Trip</button></div>
 </form></dialog>
 {% endblock %}
-{% block scripts %}{{ body_type_labels|json_script:"body-types" }}<script src="{% static 'businesses/portal.js' %}"></script><script src="{% static 'shared/orders_v3.js' %}"></script><script src="{% static 'shared/orders_list.js' %}"></script><script src="{% static 'movers/fleet.js' %}"></script><script src="{% static 'shared/messages.js' %}" defer></script><script src="{% static 'shared/notifications.js' %}" defer></script><script src="{% static 'shared/payout_number.js' %}" defer></script><script src="{% static 'movers/dashboard.js' %}" defer></script>{% endblock %}
+{% block scripts %}{{ body_type_labels|json_script:"body-types" }}<script src="{% static 'businesses/portal.js' %}"></script><script src="{% static 'shared/orders_v3.js' %}"></script><script src="{% static 'shared/orders_list.js' %}"></script><script src="{% static 'movers/fleet.js' %}"></script><script src="{% static 'shared/messages.js' %}" defer></script><script src="{% static 'shared/notifications.js' %}" defer></script><script src="{% static 'shared/payout_number.js' %}" defer></script><script src="{% static 'shared/sms_setting.js' %}" defer></script><script src="{% static 'movers/dashboard.js' %}" defer></script>{% endblock %}

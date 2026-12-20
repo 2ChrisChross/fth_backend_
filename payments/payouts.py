@@ -194,7 +194,7 @@ def apply_payout_event(event, gateway_name, payload):
                 f"Payout for Order #{payout.order_id} sent",
                 f"₱{payout.amount} was sent to your GCash "
                 f"{masked(payout.gcash_number)}.",
-                {"order_id": payout.order_id},
+                {"order_id": payout.order_id, "payout_id": payout.pk},
             )
             return "succeeded"
         if event.status == "failed":

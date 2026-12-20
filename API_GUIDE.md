@@ -21,8 +21,9 @@ entry here in the same commit, along with `docs/ARCHITECTURE.md` and
 5. [Payments webhook (`/api/payments/`)](#payments-webhook-apipayments)
 6. [Conversations (all roles)](#conversations-all-roles)
 7. [Notifications (all roles)](#notifications-all-roles)
-8. [Web pages, dashboard and health check](#web-pages-dashboard-and-health-check)
-9. [Known quirks](#known-quirks)
+8. [SMS (all roles)](#sms-all-roles)
+9. [Web pages, dashboard and health check](#web-pages-dashboard-and-health-check)
+10. [Known quirks](#known-quirks)
 
 ---
 
@@ -2346,7 +2347,7 @@ Mark every unread notification as read.
 | `delivery.released` | Buyer and Farmer | `{"order_id": int, "version": 3}` | the Mover releases the Delivery, or Staff record a no-show; it is open again | no |
 | `delivery.unchosen` | Buyer and Farmer | `{"order_id": int, "version": 3}` | on the Pickup Date no Mover has chosen it (Buyer: cancel or switch to Buyer Pickup), and again when the Buyer switches to Buyer Pickup | no |
 | `payout.needs_number` | Farmer or Mover Manager | `{"order_id": int}` | a Payout is waiting because they have no Payout number (once per Payout) | yes |
-| `payout.sent` | Farmer or Mover Manager | `{"order_id": int}` | a Payout succeeded (body shows the masked number) | no |
+| `payout.sent` | Farmer or Mover Manager | `{"order_id": int, "payout_id": int}` (`payout_id` since capstone ticket 15) | a Payout succeeded (body shows the masked number) | no |
 | `payout_number.requested` / `.approved` / `.rejected` | Farmer or Mover Manager | `{}` | a Payout number change is requested, approved or rejected by Staff (with the reason) | yes |
 | `trip.planned` | buyer and farmer of every order on the trip | `{"order_id": int, "trip_id": int}` | a Mover Manager creates a trip (status 1) | no |
 | `trip.in_transit` | same | same | trip status changes to 2 | no |
@@ -2354,6 +2355,52 @@ Mark every unread notification as read.
 | `message.received` | the other conversation participant | `{"conversation_id": int}` | a message is sent. **At most one unread notification per conversation:** no new one is created while an unread one for that conversation exists. Title: `New message from <name>` | no |
 
 The buyer does not get a notification for v1/v2 orders they place or cancel themselves. A buyer can get the `account.*` kinds, the v3 `order.*` kinds except `order.proposed`, `order.withdrawn` and `order.problem`, the `delivery.chosen` / `released` / `unchosen` kinds, `trip.*` and `message.received`. Account notifications sent before verification are in the inbox once the user can log in. Email goes to the user's non-deleted email addresses, or, for Mover Managers with none, to the Mover's contact email.
+
+---
+
+## SMS (all roles)
+
+Farm to Home texts Order updates to Accounts that turn SMS on (capstone ticket 15, ADR 0007). Texts go to the Account's phone only while the Account and its phone are Verified. Each text is at most 160 characters of plain ASCII (one SMS), always names the Order number, and comes from one message catalogue in the Account's SMS language (`en` only for now; more languages are added to the catalogue later, and the API lists them in `languages`). Texts are sent after the event commits; a failed text is logged and never affects the request. With no SMS provider configured on the server (`SMS_PROVIDER` empty), nothing is texted.
+
+**SMS setting object**
+```json
+{"enabled": true, "language": "en", "languages": ["en"],
+ "kinds": ["order.proposed", "payout.sent"],
+ "available_kinds": [{"kind": "order.proposed", "label": "A Buyer proposes an Order", "default": true}, ...],
+ "default_kinds": ["order.proposed", "payout.sent"],
+ "phone_number": "+639171234567", "phone_verified": true}
+```
+- `kinds`: the notification kinds texted. Until the Account chooses, the defaults for its role (`default_kinds`).
+- `available_kinds`: what the role may have texted, in display order, with an English label for the screen.
+
+| kind | Farmer | Buyer | Mover Manager | on by default |
+|---|---|---|---|---|
+| `order.proposed` | yes | | | yes |
+| `order.accepted` | | yes | | yes |
+| `order.declined` | | yes | | |
+| `order.withdrawn` | yes | | yes | |
+| `order.cancelled` | yes | yes | yes | |
+| `delivery.chosen` | yes | yes | | |
+| `order.picked_up` | | yes | | yes |
+| `order.payment_requested` (Arrived, or a Buyer Pickup collected) | | yes | | yes |
+| `order.completed` | yes | yes | yes | |
+| `payout.sent` | yes | | yes | yes |
+
+Example texts: `FTH Order 101: Reyes Grocery proposes 10kg Tomato at P35.00/kg. Reply ACCEPT 101 MM/DD (pickup date) or DECLINE 101` and `FTH: Payout of P350.00 for Order 101 was sent to your GCash.`
+
+#### GET {role}/sms-settings/
+`/api/farmers/sms-settings/`, `/api/businesses/sms-settings/`, `/api/movers/sms-settings/`.
+- **Auth:** the role's JWT (Bearer)
+- **Response:** 200 SMS setting object. SMS is off by default.
+
+#### PUT {role}/sms-settings/ (or PATCH)
+- **Auth:** the role's JWT (Bearer)
+- **Request:** any of `{"enabled": bool, "language": "en", "kinds": ["order.proposed", ...]}`; fields left out keep their value.
+- **Response:** 200 SMS setting object.
+- **Errors:** 400 for a language not in `languages`, or a kind not in `available_kinds`.
+
+#### GET /api/sms/fake/
+**Development only:** the Fake SMS page lists the latest texts sent and received, newest first. 404 unless `DEBUG` is on and `SMS_PROVIDER=fake`.
 
 ---
 

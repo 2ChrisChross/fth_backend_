@@ -27,6 +27,35 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-20 — SMS port and SMS notifications (capstone ticket 15, ADR 0007)
+**What:** every SMS goes through one port, `shared/sms.py` (`send_message`),
+with the provider chosen by `SMS_PROVIDER`: `fake` records texts and sends
+nothing (the default with DEBUG on and in tests), empty turns SMS off (the
+production default until ticket 20; skipped and logged, never an error).
+Every text comes from one Message Catalogue (`shared/sms_catalogue.py`),
+keyed by message id, English only for now; a new language is a new dict
+there. Texts are at most 160 characters of plain ASCII: values are made
+ASCII, free text is cut to fit, numbers never. A new notification channel,
+`SmsChannel`, texts an Account's Verified phone the notification kinds it
+chose (defaults per role: Order proposed, accepted, picked up, payment
+requested, Payout sent), after commit; a failure is logged. Each Account has
+an SMS Setting (on/off, language, kinds), off by default, in a new
+`{role}/sms-settings/` endpoint and a "Text messages" panel on each portal's
+Profile. Every text is logged in `SMS_MESSAGES`; the Fake SMS page
+(`/api/sms/fake/`, DEBUG only) lists them. `payout.sent` notifications carry
+`payout_id`. ADR 0007 records the SMS design.
+**Why:** the paper's Objective 2: Farmers on keypad phones get Order updates
+by text.
+**Migrations:** api.0025_sms_messages_and_settings
+**API impact:** new `GET/PUT/PATCH /api/{farmers,businesses,movers}/sms-settings/`;
+`payout.sent` `data` adds `payout_id`. Additive; no app change needed.
+**Config/ops:** new `SMS_PROVIDER` (leave empty in production for now);
+`NOTIFICATION_CHANNELS` default adds `shared.sms_notifications.SmsChannel`.
+**Files:** shared/sms.py, shared/fake_sms.py, shared/fake_sms_views.py,
+shared/sms_catalogue.py, shared/sms_notifications.py,
+shared/sms_settings_api.py, shared/models.py, portal templates,
+docs/adr/0007-two-way-sms-through-one-port.md
+
 ### 2026-12-18 — OSRM is a second source of road distance (ADR 0006)
 **What:** road distance comes from the sources in `ROUTING_PROVIDERS`, asked
 in order: OpenRouteService (when `OPENROUTESERVICE_API_KEY` is set), then
