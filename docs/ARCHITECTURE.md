@@ -297,8 +297,8 @@ Required on Render:
 - A daily cron job running `python manage.py run_daily_maintenance`.
 - A cron job **every 15 minutes** running
   `python manage.py process_order_deadlines` (payment reminders and overdue
-  Payments, unchosen Deliveries, uncollected Buyer Pickups and Payouts, §16;
-  the daily job is not frequent enough).
+  Payments, unchosen Deliveries, uncollected Buyer Pickups, Payouts and the
+  day-3 Ratings Due reminder, §16; the daily job is not frequent enough).
 - Road distance for Delivery Fees: nothing to set when the public OSRM server is acceptable; `OPENROUTESERVICE_API_KEY` adds OpenRouteService as the first source (ADR 0006).
 - `XENDIT_SECRET_KEY` (test key) and `XENDIT_CALLBACK_TOKEN` for Payments, and
   the webhook URL `https://<host>/api/payments/xendit/webhook/` registered in
@@ -443,7 +443,7 @@ Root URLconf ([fth_backend/urls.py](../fth_backend/urls.py)), in order:
 | Mock buyers (flag) | `mock-buyers/`, `mock-buyers/<id>/`, `mock-buyers/<id>/replies/<message_id>/` |
 | Staff (session auth) | `admin/code-requests/…` (list, detail, review, issue-code, mark-mailed), `admin/farmers/<id>/document-requests/`, `admin/document-requests/<id>/revoke/`, `admin/farmers/<id>/verify/` |
 | Messaging and notifications | `conversations/…`, `notifications/…` (see §12) |
-| Ratings | `ratings/to-give/`, `ratings/orders/<id>/`, `ratings/orders/<id>/<buyer\|mover>/` (PUT), `ratings/received/`, `ratings/summary/` (§10 "Ratings"; the same under the Buyer and Mover APIs) |
+| Ratings | `ratings/to-give/`, `ratings/orders/<id>/`, `ratings/orders/<id>/<buyer\|mover>/` (PUT), `ratings/received/`, `ratings/summary/`; Ratings Due: `ratings/due/`, `ratings/due/orders/<id>/skip/` (POST), `ratings/due/skip-all/` (POST) (§10 "Ratings" and "Ratings Due"; the same under the Buyer and Mover APIs) |
 
 ### Buyer API (`/api/businesses/`)
 
@@ -1512,6 +1512,65 @@ holds no Order rules.
   `dashboard/_ratings.html` (`staff_ratings(user)`): the summary and every
   Rating received, hidden ones marked, with comment state and `about`.
 
+### Ratings Due (capstone ticket 40)
+
+See GLOSSARY.md: Ratings Due. Code:
+[businesses/ratings_due.py](../businesses/ratings_due.py) (the rules),
+[businesses/ratings_gate.py](../businesses/ratings_gate.py) (the
+permission), [businesses/ratings_due_api.py](../businesses/ratings_due_api.py)
+(the endpoints, mounted by `rating_patterns`). No table of its own: it is
+worked out from `ORDER_TERMS` and `RATINGS` on each request. Research:
+`.scratch/capstone-scope/rating-gate-research.md`, a soft gate, never a
+full lock.
+
+- **When:** `due(user)` lists the Orders, newest completed first, that are
+  Completed, whose Manila day of completion plus 3 (`DUE_FROM_DAY`) has
+  come, whose window is still open (`is_open`, the same `window_closes_at`
+  as the Ratings), and on which the person has not answered everyone they
+  rate. Each item is an Order to rate (`order_ratings_data`) with
+  `due_since`. Only Accounts (`shared.models.User`, not deleted) are ever
+  due: Staff are Django users and never Accounts.
+- **Clearing:** any answer (stars or "No opinion"). `skip(user, order_id)`
+  answers everyone not yet answered on an Order with `answer(...,
+  no_opinion=True)`, in one transaction, so it is final and reveals like any
+  answer; it works on any Order in its window. `skip_all(user)` skips every
+  Order in `due(user)`.
+- **The backstop:** `NoRatingsDue`, a DRF permission added after
+  `IsAuthenticated` to the views that start new business, and to no others:
+  `FarmerListingsView`, `FarmerListingDetailView`, `ListingPricingView`,
+  `ListingCalendarView` (Farmers); `OrdersView` (v1, and v2 through
+  `OrdersV2View`), `OrdersV3View`, `OrdersV3BatchView` (Buyers);
+  `ChooseDeliveryView`, `ChooseGroupView`, `TripsV3View`, `TripsView`
+  (Movers). Safe methods always pass, so the same views still list. A view
+  may define `ratings_due_passes(request)`: `FarmerListingDetailView` lets a
+  body of only `{"is_active": false}` through (taking a Listing down). The
+  refusal is `RatingsPending`, a 403 `APIException` whose body is
+  `{"code": "ratings_pending", "detail", "count", "orders"}`, the Orders
+  kept as they are (not turned into strings). Because only those views
+  carry it, the steps of Orders under way, payments, Payouts, Problems,
+  reviews, messages, notifications, the Profile and the Rating endpoints
+  can never be held up.
+- **Cost:** one query for the person's Completed Orders on day 3 to 7 on
+  each gated write, plus a few per such Order; nothing on reads.
+- **Reminder:** `remind_due()` in `process_order_deadlines` (§16), from
+  `REMIND_FROM_HOUR` (08:00) Manila: for each Completed Order on day 3 to 7
+  it locks the Order (`locked_terms`) and sends `rating.due` to each party
+  still owing a Rating who has no `rating.due` for that Order yet (looked up
+  by `data.order_id`), so each person is reminded once per Order, on day 3,
+  or at the next run after an outage. `rating.due` is a Farmer SMS kind, on
+  by default. There is no day-5 reminder.
+- **Web portals:** the rating screen
+  ([shared/templates/shared/ratings_due.html](../shared/templates/shared/ratings_due.html),
+  `shared/ratings_due.js`), included beside the Ratings panel on each
+  portal's dashboard: on load, after sign-in, it calls `ratings/due/` and,
+  when anything is due, moves its `<dialog>` to `<body>` and opens it as a
+  modal. Each Order offers stars or "No opinion" per person (one Save per
+  Order), "Skip this Order" and "Skip all N Orders"; both skips ask "Skip
+  anyway?" in their own dialog with **Rate now** as the focused main button
+  (Escape keeps the Order). "Later" closes it and remembers the due Order
+  ids in `sessionStorage`, so it opens again only for a newly due Order in
+  that browser session. It refreshes the Ratings panel after each change.
+
 ### Lock order
 
 To avoid deadlocks, code that changes an Order locks rows in one order:
@@ -2066,8 +2125,9 @@ shows a flag.
   the Payouts on Profile.
 - Tickets 09 and 11 switch the Farmer and Mover to `orders/{order_id}` once
   their Orders views can select one Order.
-- In every portal `order.rate_requested` opens Profile, where the Ratings
-  panel lists the Orders to rate (capstone ticket 37).
+- In every portal `order.rate_requested` and `rating.*` (`rating.due`,
+  ticket 40) open Profile, where the Ratings panel lists the Orders to rate
+  (capstone ticket 37). The rating screen opens by itself on the next load.
 - `payout_number.*` notifications open Profile; `payout.*` open Home (Farmer)
   or Profile (Mover).
 
@@ -3443,17 +3503,21 @@ settings.
   3. releases Payouts whose recipient now has a number, sends pending Payouts, and resends attempts stuck in
      `sending` for 10 minutes with the same reference (`process_payouts`).
      With payments unconfigured, Payouts simply stay pending. It sends no
-     refunds: v3 has none (ticket 47).
+     refunds: v3 has none (ticket 47);
+  4. from 08:00 Manila on day 3 after an Order completed, sends
+     `rating.due` once to each person still owing a Rating on it
+     (`remind_due`, capstone ticket 40, §10 "Ratings Due"). Each Order is
+     locked while its reminders are checked and sent.
 
-  **It fails safe and visibly** (ops-safety ticket 01): each of its seven
+  **It fails safe and visibly** (ops-safety ticket 01): each of its eight
   sweeps (payment reminders, overdue payments, unchosen Delivery alerts,
   unchosen Delivery offers, unanswered Delivery offers, uncollected Buyer
-  Pickups, Payouts) runs even if an earlier one raised. A failure is logged
+  Pickups, Payouts, Ratings Due reminders) runs even if an earlier one raised. A failure is logged
   with its traceback (`ERROR businesses.management.commands.process_order_deadlines:
   Deadline sweep <name> failed`), the summary lines of the sweeps that ran
-  are still printed, and the command ends with `CommandError: N of 7 deadline
+  are still printed, and the command ends with `CommandError: N of 8 deadline
   sweeps failed: <names>`, so it exits 1 and Render marks the cron run
-  failed. A clean run ends with `All 7 deadline sweeps ran.` One failing
+  failed. A clean run ends with `All 8 deadline sweeps ran.` One failing
   Order inside a sweep still stops the rest of that sweep until the next run.
   `run_daily_maintenance` logs a failed step the same way.
 
@@ -4029,3 +4093,16 @@ changelog) when it is fixed.
     for the Mover), and Consolidation Groups don't carry averages. A
     Mover's Ratings are kept on its Manager's Account, so a Mover whose
     Manager changes keeps its Ratings only if the Account stays the same.
+    Ticket 40 has since added Ratings Due (gap 35).
+35. **Ratings Due is a soft gate, and only on the API** (capstone ticket
+    40). It holds up only the endpoints listed in §10 "Ratings Due"; a new
+    endpoint that starts new business must add `NoRatingsDue` itself, or
+    it is not gated. SMS Commands are not gated yet: an SMS-only Farmer can
+    still `LIST` while due, and is texted `rating.due` without a way to rate
+    by text, until ticket 41. A Mover with Ratings Due cannot plan a Trip
+    for Deliveries it chose before day 3 until it rates or skips (owner's
+    choice: planning a new Trip is new business). `due()` is worked out on
+    each gated write (one query when nothing is due). The portal's "Later"
+    is remembered per browser session, not per sign-in. Reminders are
+    looked up by `data.order_id` in `NOTIFICATIONS`, with no index on it;
+    the query is per Order on day 3 to 7, so fine at pilot volume.

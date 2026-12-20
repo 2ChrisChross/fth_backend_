@@ -79,6 +79,12 @@ CATALOGUE = {
             "FTH Order {order}: how did {kg}kg {crop} go? Please rate it by "
             "{date}. Ratings help everyone on Farm to Home."
         ),
+        # Capstone ticket 40, the day-3 reminder; ticket 41 adds how to rate
+        # by text.
+        "rating.due": (
+            "FTH Order {order}: please rate {kg}kg {crop} by {date}, or skip it, "
+            "to keep using Farm to Home. Ratings help everyone."
+        ),
         "delivery.chosen": "FTH Order {order}: {name} will carry {kg}kg {crop}.",
         "payout.sent": (
             "FTH: Payout of P{amount} for Order {order} was sent to your GCash."

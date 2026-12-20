@@ -100,7 +100,7 @@ not for app clients.
 |---|---|---|
 | `400` | Validation failed | `{"field": ["message", …], …}`, or `{"non_field_errors": [...]}`, or `{"detail": "..."}` |
 | `401` | Missing, expired or wrong-role token, or bad credentials | `{"detail": "..."}` |
-| `403` | Authenticated but not allowed (for example, messaging blocked) | `{"detail": "..."}` |
+| `403` | Authenticated but not allowed (for example, messaging blocked) | `{"detail": "..."}`. `{"code": "ratings_pending", ...}` when new business waits for Ratings Due (see [Ratings Due](#ratings-due-rate-or-skip-first)) |
 | `404` | Not found, **or not yours**. The API does not reveal other users' records. | `{"detail": "..."}` |
 | `409` | Conflict with the current state (already used, wrong status, active trip…) | `{"detail": "..."}`, sometimes with a `code`, or `{"field": ["message"]}` |
 | `429` | Rate limited | `{"detail": "Request was throttled. Expected available in N seconds."}` plus a `Retry-After` header |
@@ -2643,6 +2643,7 @@ Mark every unread notification as read.
 | `order.completed` | Buyer, Farmer, and the Mover if one carried it | `{"order_id": int, "version": 3}` | the Buyer's Payment clears (an Arrived Order or a Picked Up Buyer Pickup), or Staff settle a reported problem at nothing | no |
 | `order.shared_pickup_suggested` | Farmer | `{"order_id": int, "version": 3}` | **once per Order** (capstone ticket 28), after a Farmer accepts an Order a Mover carries: to the Farmer of each Open Delivery (not yet chosen by a Mover) that now has other Farms in the same town shipping to the same drop-off area in its window (`pooling.nearby_farms` above 0), and whose Farmer has not said yes to Shared pickup. That is the accepted Order and the nearby ones it joined. Body: the counts (never which Farms) and "Orders open to shared pickup are shown to Movers first, so yours may be picked up sooner." Open the Order's Shared pickup panel on tap | no |
 | `order.rate_requested` | Buyer, Farmer, and the Mover if one carried it | `{"order_id": int, "version": 3, "rate_by": "YYYY-MM-DD"}` | the Order completes (however it completes). Title `How did Order #12 go?`, body `Rate it by Dec 27.`; `rate_by` is the last Manila day to rate (capstone ticket 37; see Ratings) | no |
+| `rating.due` | Buyer, Farmer, and the Mover if one carried it | `{"order_id": int, "version": 3, "rate_by": "YYYY-MM-DD"}` | day 3 after the Order completed (from 08:00 Manila), once, to each of them still owing a Rating on it. Title `Rate your Orders to keep using Farm to Home`, body `Order #12 is waiting for your Rating. Rate it or skip it by Dec 27.` Open the rating screen (capstone ticket 40; see Ratings Due) | no |
 | `delivery.chosen` | Buyer and Farmer | `{"order_id": int, "version": 3}` | a Mover chooses the Open Delivery (title names the Mover) | no |
 | `delivery.released` | Buyer and Farmer | `{"order_id": int, "version": 3}` | the Mover releases the Delivery, or Staff record a no-show; it is open again | no |
 | `load.ready` | Mover Manager | `{"order_ids": [int, ...], "version": 3}` | a Consolidation Group became a Ready Load and every Delivery in it passes the Mover's saved Open Delivery filters (no saved filters: every Ready Load). With `fits_my_vehicles` saved, the whole group must also fit one of the Mover's Vehicles as one load (capstone ticket 34). Once per Mover per group (the same Orders); a group that gains or loses a Delivery is announced again. Sent when a Farmer accepts an Order a Mover carries, a Delivery is given back, or Staff change a threshold (capstone ticket 11) | no |
@@ -2667,7 +2668,7 @@ Capstone ticket 37 (see GLOSSARY.md: Rating). After a v3 Order reaches **Complet
 - **Never show the App Store or Play review prompt** (`SKStoreReviewController`, Play In-App Review) during the rating flow or right after someone rates or skips. A Rating here is of another person on an Order, not of the app; mixing the two confuses people and breaks the store rules on asking for reviews.
 - A Rating is hidden from the person rated until both have answered each other, or the 7 days end. Say so next to the Save button ("Hidden until they rate you, or until Dec 27 ends").
 - Comments are checked by Staff before anyone but their writer sees them (ticket 39). Show the writer "Waiting for Staff" until then.
-- Ratings Due (ticket 40) will add a rating screen when the app opens, "Skip this Order" and "Skip all", and a `403 ratings_pending` answer on actions that start new business. It is not built yet; build the screens below so that it can use them.
+- **Ratings Due (ticket 40):** from day 3 after an Order completes, the person is asked to rate or skip before they start new business. Show the rating screen when the app opens and after sign-in; handle `403 ratings_pending` on the actions that start new business. See [Ratings Due](#ratings-due-rate-or-skip-first) below.
 
 **Who rates whom:**
 - Buyer → Farmer, and → Mover when a Mover carried the Order.
@@ -2749,6 +2750,58 @@ The person's revealed Ratings, newest first; supports `?limit`/`offset`. Each:
 The person's own Profile summary: `{"average": "4.3" | null, "count": 2, "shown_from": 3, "comments": [...]}`. `count` is shown even below 3; `average` from 3. `comments` are all approved comments, newest first.
 
 **Notification:** `order.rate_requested` when an Order completes, to each party (see Notification kinds). SMS-only Farmers get it as a text: `FTH Order 12: how did 10kg Tomato go? Please rate it by 12/27. Ratings help everyone on Farm to Home.` Rating by text comes with ticket 41.
+
+### Ratings Due: rate or skip first
+
+Capstone ticket 40 (see GLOSSARY.md: Ratings Due). Rules in `businesses/ratings_due.py`.
+
+**When:** from 00:00 Manila on **day 3** after an Order's `completed_at` (completed Dec 20: from Dec 23) until the person has answered everyone they rate on it (stars or "No opinion"), or until its window closes (00:00 Manila after `rate_by`, Dec 28). Then it ends on its own. Staff are never Accounts and never have Ratings Due. Each person's Ratings Due are their own: other people's answers, good or bad, never hold anyone up.
+
+**What it holds up (`403 ratings_pending`):** only actions that start new business, and only writes (reading always works):
+| Role | Endpoints |
+|---|---|
+| Farmer | `POST listings/`, `PATCH listings/{id}/` (except a body of only `{"is_active": false}`: taking a Listing down always works), `PATCH listings/{id}/pricing/`, `PATCH listings/{id}/calendar/` |
+| Buyer | `POST v3/orders/`, `POST v3/orders/batch/`, and the older `POST orders/` and `POST v2/orders/` |
+| Mover | `POST open-deliveries/{order_id}/choose/`, `POST open-deliveries/groups/choose/`, `POST v3/trips/`, `POST trips/` |
+
+**What always works, while due:** the steps of an Order already under way (accept, decline, withdraw, pick up, arrive, hand over, release, cancel, a Trip's stops and status), paying, Payouts and the Payout number, reporting a Problem, Strike Reviews (and Rating Reviews, ticket 39), messages, notifications, the Profile, account deletion, and giving Ratings.
+
+**The answer:**
+```json
+403 {"code": "ratings_pending",
+     "detail": "Rate the people on your Completed Orders first, or skip them. Then try again. Ratings help everyone on Farm to Home find people they can trust.",
+     "count": 1,
+     "orders": [<Order with Ratings Due>]}
+```
+On `ratings_pending`, open the rating screen with `orders` (no need to fetch again) and keep what the person was doing, so they can send it again once they have answered.
+
+**Order with Ratings Due:** an Order to rate (above) plus `due_since`, the Manila day it became due:
+```json
+{"order_id": 12, "crop_name": "Tomato", "quantity_kg": "10.00",
+ "completed_at": "2026-12-20T01:00:00Z", "rate_by": "2026-12-27", "due_since": "2026-12-23", "open": true,
+ "people": [{"rated": "farmer", "name": "Ana Dela Cruz of Dela Cruz Farm", "rating": null, "can_answer": true}]}
+```
+`rating: null` marks a person still to answer.
+
+**The rating screen (app and portals):**
+- **Call `GET {role}/ratings/due/` when the app opens (cold start and back from the background after a while) and right after sign-in.** When `count` is above 0, show the rating screen first, before the home screen.
+- List every Order with Ratings Due, newest first. For each person to answer: 1 to 5 stars or **No opinion** (optional comment with stars), saved with `PUT {role}/ratings/orders/{order_id}/{rated}/` as usual. Make it as quick as possible: one tap per person and one Save per Order.
+- **Skip this Order** answers everyone not yet answered on that Order with "No opinion". **Skip all** does that for every Order on the screen; its button says how many ("Skip all 3 Orders").
+- Both skips ask first. Title `Skip Order #12?` or `Skip all 3 Orders?`, text: "Ratings help you and everyone on Farm to Home find people they can trust, and we really appreciate them. Skip anyway?", with **Rate now** as the main (highlighted, focused) button and **Skip** as the other. Back or Escape is Rate now, never Skip.
+- Skipping is final and counts as an answer, so it reveals the other person's Rating of them (see Hidden until both answer).
+- **Later** closes the screen. Show it again on the next opening or sign-in (the portals wait until a new Order becomes due within the same browser session).
+- **Never show the App Store or Play review prompt** on this screen, after saving or skipping, or anywhere in the rating flow.
+
+#### GET {role}/ratings/due/
+`200 {"count": 1, "orders": [<Order with Ratings Due>, ...]}`, newest completed first; `{"count": 0, "orders": []}` when nothing is due.
+
+#### POST {role}/ratings/due/orders/{order_id}/skip/
+"Skip this Order". No body. `200 {"skipped": [12], "due": <GET due/>}`. Works on any Order still in its window, due yet or not; people already answered keep their answers. 404 for an Order the person is not on; 409 once its 7 days ended.
+
+#### POST {role}/ratings/due/skip-all/
+"Skip all": skips every Order with Ratings Due (not those before day 3). No body. `200 {"skipped": [12, 9], "due": <GET due/>}`.
+
+**Reminder:** `rating.due` on day 3 (sent from 08:00 Manila by the deadlines job), once per person and Order, to each person still owing a Rating on it: title `Rate your Orders to keep using Farm to Home`, body `Order #12 is waiting for your Rating. Rate it or skip it by Dec 27.` Open the rating screen on tap. There is no day-5 reminder. SMS-only Farmers get it as a text: `FTH Order 12: please rate 10kg Tomato by 12/27, or skip it, to keep using Farm to Home. Ratings help everyone.`
 
 ---
 

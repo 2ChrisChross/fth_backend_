@@ -23,6 +23,8 @@ FARMER_KINDS = [
     "order.picked_up",
     "order.completed",
     "order.shared_pickup_suggested",  # ticket 28
+    "order.rate_requested",  # ticket 37
+    "rating.due",  # ticket 40
     "payout.sent",
 ]
 

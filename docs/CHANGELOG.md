@@ -27,6 +27,44 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-20 — Ratings Due: rate or skip first (capstone ticket 40)
+**What:** from day 3 after an Order's completion (Manila days) until the
+person has answered everyone they rate on it, or the 7 days end
+(`window_closes_at`), the person has Ratings Due. Actions that start new
+business answer `403 ratings_pending` with the Orders to rate: posting and
+editing Listings (taking one down still works), proposing Orders (v1, v2, v3
+and batch), choosing Deliveries and Consolidation Groups, and planning new
+Trips. One DRF permission, `NoRatingsDue`, on those views only; everything
+under way, payments, Payouts, Problems, reviews, messages and giving Ratings
+pass. New `GET ratings/due/`, `POST ratings/due/orders/<id>/skip/` and
+`POST ratings/due/skip-all/` for every role: a skip answers everyone not yet
+answered with "No opinion" and is final. A rating screen opens first in each
+portal when the person has Ratings Due, with "Are you sure?" before either
+skip (Rate now is the main button). The deadlines job sends `rating.due` on
+day 3 from 08:00 Manila, once per person and Order (a Farmer SMS kind, on by
+default). Staff are never Accounts and never have Ratings Due.
+**Why:** owner grilling R14, R17-R20, R22, R23 and the rate-to-continue
+request; research in `.scratch/capstone-scope/rating-gate-research.md` (a
+soft gate, never a full lock).
+**Migrations:** none.
+**API impact:** new endpoints and `403 ratings_pending` above; new
+notification kind `rating.due`; the Farmer's default SMS kinds add it.
+Mobile apps must show the rating screen on opening and sign-in, handle
+`ratings_pending`, and never show the store review prompt near rating
+(MOBILE_API_CHANGELOG).
+**Config/ops:** none new: `process_order_deadlines` (the existing
+15-minute cron job) gains the "Ratings Due reminders" sweep.
+**Files:** businesses/ratings_due.py, businesses/ratings_due_api.py,
+businesses/ratings_gate.py, businesses/ratings_api.py, the gated views in
+businesses/commerce.py, businesses/orders_v3.py, farmers/marketplace.py,
+movers/open_deliveries.py, movers/consolidation_groups.py,
+movers/trips_v3.py, movers/operations.py,
+businesses/management/commands/process_order_deadlines.py,
+shared/notifications.py, shared/sms_notifications.py, shared/sms_catalogue.py,
+shared/templates/shared/ratings_due.html, shared/static/shared/ratings_due.js,
+shared/static/shared/ratings.css, the three portal dashboards,
+businesses/test_ratings_due.py, shared/test_ratings_due.js.
+
 ### 2026-12-20 — Ratings after delivery (capstone ticket 37)
 **What:** after a v3 Order is Completed, each party rates the others within
 7 Manila days (rate by the completion day plus 7): Buyer and Farmer rate

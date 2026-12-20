@@ -31,6 +31,7 @@ from businesses.party_names import (
     with_buyer_name,
 )
 from businesses.ratings import summaries
+from businesses.ratings_gate import NoRatingsDue
 from shared.notifications import Kind, notify
 from shared.pagination import paginated_response
 from shared.routing import ATTRIBUTION
@@ -252,6 +253,9 @@ class OpenDeliveryFiltersView(MoverView):
 
 
 class ChooseDeliveryView(MoverView):
+    # New business waits while Ratings are Due (ticket 40).
+    permission_classes = [*MoverView.permission_classes, NoRatingsDue]
+
     def post(self, request, order_id):
         mover = company_for(request.user)
         try:

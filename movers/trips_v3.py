@@ -24,6 +24,7 @@ from businesses.models import OrderStatusChange, OrderTerms
 from businesses.order_core import OrderFlowError
 from businesses.order_flow import mark_arrived, mark_picked_up
 from businesses.orders_v3 import flow_error_response
+from businesses.ratings_gate import NoRatingsDue
 from shared.throttles import ArrivalPhotoThrottle
 
 from .models import Delivery, DeliveryTrip, TripManifest
@@ -66,6 +67,9 @@ def suggested_trip_data(trip_id, suggestion):
 class TripsV3View(MoverView):
     """POST /api/movers/v3/trips/: put chosen Deliveries on a Trip and, with
     `optimize`, have the server suggest their stop order."""
+
+    # New business waits while Ratings are Due (ticket 40).
+    permission_classes = [*MoverView.permission_classes, NoRatingsDue]
 
     def post(self, request):
         company = company_for(request.user)

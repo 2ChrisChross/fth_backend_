@@ -16,6 +16,9 @@ completes by itself: an Order completes only when its Payment clears
 3. Payouts (ticket 19): release Payouts whose recipient has since added a
    Payout number, send anything pending, and resend attempts that were
    interrupted.
+4. Ratings Due (capstone ticket 40): from 08:00 in Manila on day 3 after an
+   Order completed, send ``rating.due`` once to each person still owing a
+   Rating on it.
 
 Safe to run concurrently or repeatedly: each Order and Payout is locked and
 re-checked before it changes, and a resent Payout reuses its idempotency key.
@@ -32,6 +35,7 @@ from django.core.management.base import BaseCommand, CommandError
 
 from businesses.lapses import lapse_uncollected_pickups
 from businesses.payment_window import flag_overdue_payments, remind_due_payments
+from businesses.ratings_due import remind_due
 from movers.releases import alert_unchosen, cancel_unanswered, offer_unchosen_choice
 from payments.payouts import process_payouts
 
@@ -49,6 +53,7 @@ def sweeps():
         ("unanswered Delivery offers", cancel_unanswered),
         ("uncollected Buyer Pickups", lapse_uncollected_pickups),
         ("Payouts", process_payouts),
+        ("Ratings Due reminders", remind_due),
     )
 
 
@@ -72,6 +77,7 @@ REPORTS = (
         ("Payouts",),
         "Payouts: {0[released]} released, {0[sent]} sent, {0[resent]} resent.",
     ),
+    (("Ratings Due reminders",), "Ratings Due: {0} reminder(s) sent."),
 )
 
 
@@ -79,8 +85,8 @@ class Command(BaseCommand):
     help = (
         "Remind and flag unpaid Orders, flag unchosen Open Deliveries, cancel "
         "those whose Buyer never answered, lapse "
-        "uncollected Buyer Pickups, send due Payouts, and run the other v3 "
-        "Order deadlines."
+        "uncollected Buyer Pickups, send due Payouts, remind people with "
+        "Ratings Due, and run the other v3 Order deadlines."
     )
 
     def handle(self, *args, **options):

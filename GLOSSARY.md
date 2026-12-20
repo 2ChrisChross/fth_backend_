@@ -166,7 +166,7 @@ An answer to a **Rating** with no stars and no comment. It counts as answering, 
 _Avoid_: Skip (that is answering every Rating on an **Order** with No opinion, under **Ratings Due**), N/A
 
 **Ratings Due**:
-A person's state from day 3 after a **Completed** **Order** until they rate or skip it ("No opinion"), or its 7 days end: they are asked to rate first, and meanwhile can only finish work already under way. Skipping is final for that **Order**.
+A person's state from day 3 after a **Completed** **Order** (Manila days) until they have answered everyone they rate on it, by rating or skipping, or its 7 days end: the rating screen comes first when they open the app or sign in, and they cannot start new business (post or edit **Listings**, propose **Orders**, choose **Deliveries**, plan new **Trips**) until they answer. Work already under way, paying, **Payouts**, **Problems**, reviews and messages always carry on. Skipping ("Skip this Order", "Skip all") answers everyone not yet answered with **No opinion**; it is final for that **Order**. Only the person's own answers clear it; **Staff** never have Ratings Due.
 _Avoid_: Rating lock, rating block
 
 **Rating Review**:

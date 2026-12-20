@@ -57,6 +57,8 @@ SMS_KINDS = {
     Kind.ORDER_RATE_REQUESTED: SmsKind(
         "Rate an Order once it is complete", (FARMER,), (FARMER,)
     ),
+    # Capstone ticket 40: the day-3 reminder, on by default like the ask.
+    Kind.RATING_DUE: SmsKind("Reminder: an Order still to rate", (FARMER,), (FARMER,)),
     Kind.PAYOUT_SENT: SmsKind("A Payout is sent", (FARMER, MOVER), (FARMER, MOVER)),
 }
 
@@ -169,8 +171,8 @@ def message_values(notification):
         values["name"] = values["buyer"]
     elif notification.kind == Kind.DELIVERY_CHOSEN:
         values["name"] = values["mover"]
-    elif notification.kind == Kind.ORDER_RATE_REQUESTED:
-        # The last day to rate, month first (capstone ticket 37).
+    elif notification.kind in (Kind.ORDER_RATE_REQUESTED, Kind.RATING_DUE):
+        # The last day to rate, month first (capstone tickets 37 and 40).
         try:
             last_day = date.fromisoformat(data.get("rate_by") or "")
         except ValueError:

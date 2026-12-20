@@ -76,7 +76,7 @@
 
 <section id="view-notifications" data-panel="notifications" hidden>
     <header class="fth-page-head"><h1>Notifications</h1><p class="fth-lead">Orders, deliveries, messages and account updates.</p></header>
-    {% include "shared/notifications.html" with notification_api="/api/farmers" routes='{"message":"messages","order.rate_requested":"profile","order":"orders/{order_id}","delivery":"orders/{order_id}","trip":"orders","payout_number":"profile","payout":"home"}' %}
+    {% include "shared/notifications.html" with notification_api="/api/farmers" routes='{"message":"messages","order.rate_requested":"profile","rating":"profile","order":"orders/{order_id}","delivery":"orders/{order_id}","trip":"orders","payout_number":"profile","payout":"home"}' %}
 </section>
 
 <section id="view-messages" data-panel="messages" hidden>
@@ -144,6 +144,7 @@
     </article>
     {% include "shared/payout_number.html" with payout_api="/api/farmers" %}
     {% include "shared/ratings.html" with ratings_api="/api/farmers" %}
+    {% include "shared/ratings_due.html" with ratings_api="/api/farmers" %}
     {% include "shared/sms_setting.html" with sms_api="/api/farmers" %}
     <button type="button" class="fth-btn is-block fth-signout-page" id="signout-profile">{% icon "log-out" %}<span>Sign out</span></button>
 </section>
@@ -345,6 +346,7 @@
 <script src="{% static 'shared/payout_number.js' %}" defer></script>
 <script src="{% static 'shared/sms_setting.js' %}" defer></script>
 <script src="{% static 'shared/ratings.js' %}" defer></script>
+<script src="{% static 'shared/ratings_due.js' %}" defer></script>
 <script src="{% static 'shared/orders_v3.js' %}" defer></script>
 <script src="{% static 'shared/orders_list.js' %}" defer></script>
 <script src="{% static 'farmers/listing_sale.js' %}" defer></script>
