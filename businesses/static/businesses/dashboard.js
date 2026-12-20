@@ -179,6 +179,8 @@
         if (listing.farmer_delivers) body.append(node("p", "The Farmer delivers", "buyer-card-stock"));
         // Freshness is an estimate, so it always comes with its wording (capstone ticket 01).
         if (listing.freshness) body.append(node("p", format.freshness(listing.freshness), `buyer-card-fresh is-${listing.freshness.level}`), node("p", format.FRESHNESS_NOTE, "buyer-card-note"));
+        // A Preorder's typical season is for planning only (capstone ticket 08).
+        if (listing.regional_season) body.append(node("p", `${listing.regional_season.availability} A typical season, not a guarantee of the harvest.`, "buyer-card-note"));
         const actions = node("div", undefined, "fth-actions buyer-card-actions");
         actions.append(button(listing.is_preorder ? "Preorder" : "Order", () => openOrderDialog(listing), "is-primary", {icon: "package", near: body}));
         if (listing.farmer_id) actions.append(button("Message Farmer", () => window.messaging.start(listing.farmer_id), "", {icon: "message-circle", near: body}));

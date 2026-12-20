@@ -28,6 +28,12 @@ test("a Listing card gives its Freshness, labelled an estimate, and none when th
     assert.equal(page.find("listings", /^An estimate from the harvest date and the crop's shelf life, not proof of quality\.$/).length, 1);
 });
 
+test("a Preorder Listing card gives its typical season, for planning only (capstone ticket 08)", async () => {
+    const season = {season_id: 1, area: "Pampanga", availability: "Usually available from January to May (Pampanga).", summary: "Tomato is usually harvested in Pampanga from January to April."};
+    const page = await buyerOnMarketplace({listings: [{...LISTING, is_preorder: true, regional_season: season}, {...LISTING, listing_id: 6, crop_name: "Okra", regional_season: null}]});
+    assert.equal(page.find("listings", /^Usually available from January to May \(Pampanga\)\. A typical season, not a guarantee of the harvest\.$/).length, 1);
+});
+
 const orderButton = (page) => page.find("listings", /^Order$/).find((node) => node.tagName === "BUTTON");
 const ordersLoads = (page) => page.requests.filter((request) => request.url === "/api/businesses/v3/orders/" && request.method === "GET").length;
 

@@ -589,6 +589,24 @@ Lists the crop types a Farmer may list (for the listing form).
 - **Response:** `200` `[{"crop_type_id": 1, "crop_name": "Rice", "category": "grain"}]`, sorted by name. Not paginated. `category` is one of `fruit`, `vegetable`, `grain` or `legume` (paper Delimitation 3: fresh fruits and vegetables, grains and legumes); group the picker by it. A crop type Staff have not given a supported category is left out: it cannot be listed.
 - **Errors:** `401`.
 
+#### GET /api/farmers/crop-types/{crop_type_id}/calendar/
+A crop type's **Regional Crop Calendar** (capstone ticket 08): the seasons Staff recorded for when it is usually planted, harvested and available in Central Luzon. Show it beside the Farmer's own crop calendar while they plan. It is informational only: always show `disclaimer` with it, never present it as a guarantee of yield.
+- **Auth:** Farmer JWT (Bearer)
+- **Response:** `200`
+```json
+{"crop_type_id": 3, "crop_name": "Tomato",
+ "disclaimer": "Typical seasons in Central Luzon, for planning only: not a guarantee of yield.",
+ "seasons": [{"season_id": 1, "area": "Pampanga",
+              "planting": {"from_month": 10, "to_month": 11},
+              "harvest": {"from_month": 1, "to_month": 4},
+              "available": {"from_month": 1, "to_month": 5},
+              "note": "Lowland, dry season", "source": "DA Region III",
+              "summary": "Tomato is usually planted in Pampanga from October to November and harvested from January to April.",
+              "availability": "Usually available from January to May (Pampanga)."}]}
+```
+Months are `1`–`12`; a range may run across the new year (`{"from_month": 11, "to_month": 2}` is November to February). `planting` is `null` when Staff did not record it; `available` is the harvest months when Staff did not record availability. `summary` and `availability` are ready-made English sentences (one month reads "in July"). `seasons` is `[]` when there are none, sorted by the first harvest month then area.
+- **Errors:** `401`; `404` unknown crop type.
+
 #### GET /api/farmers/crops/
 Lists the farmer's crops on non-deleted farms (by `crop_id`).
 - **Auth:** Farmer JWT (Bearer)
@@ -1521,6 +1539,7 @@ Listings a Buyer can order from in v3, ordered by `listing_id`. Includes Preorde
 | `harvesting_start`, `harvesting_end` | the harvesting window (`YYYY-MM-DD` or `null`) |
 | `farm_area` | where the produce is collected, without the street: `{"barangay", "municipality_city", "province"}` of the Listing calendar's pickup address, else the Farm's address; `null` when neither has one (added 2026-12-18, UI refresh ticket 08) |
 | `freshness` | the Crop's current harvest as a [Freshness object](#listings-calendars-expenses-and-pricing), or `null`; a Crop past its best-before day is left out of the feed (capstone ticket 01) |
+| `regional_season` | Preorder Listings only: the season of the crop type's Regional Crop Calendar whose harvest or availability months include the month the Listing's harvest starts, in the shape of a `seasons` item of [`crop-types/{id}/calendar/`](#get-apifarmerscrop-typescrop_type_idcalendar); show its `availability` and say it is a typical season, not a guarantee of the harvest. `null` for other Listings or when no season matches (capstone ticket 08) |
 
 - **Errors:** 400 bad pagination. 401.
 

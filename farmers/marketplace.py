@@ -27,6 +27,7 @@ from .models import (
     MarketplaceListing,
 )
 from .reference_prices import latest_for, reference_price_data
+from .regional_calendar import calendar_data
 
 
 class FarmerView(APIView):
@@ -425,6 +426,14 @@ class CropTypesView(FarmerView):
                 .values("crop_type_id", "crop_name", "category")
             )
         )
+
+
+class CropTypeCalendarView(FarmerView):
+    """A crop type's regional crop calendar (capstone ticket 08): its typical
+    seasons in Central Luzon, for planning only."""
+
+    def get(self, request, crop_type_id):
+        return Response(calendar_data(get_object_or_404(CropType, pk=crop_type_id)))
 
 
 class CropsView(FarmerView):

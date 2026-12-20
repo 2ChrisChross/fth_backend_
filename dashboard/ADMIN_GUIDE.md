@@ -189,6 +189,26 @@ Listings already on the marketplace stay.
 - Access needs `farmers.manage_crop_types` (superusers have it; grant it to
   other Staff in Django admin).
 
+## Regional crop calendar
+
+Each row of **Crop types** has a **Calendar** button
+(`/dashboard/crop-types/<id>/calendar/`, same permission
+`farmers.manage_crop_types`). It keeps when the crop type is usually planted,
+harvested and available in Central Luzon.
+
+- Add one season per area or time of year: the area (for example Pampanga),
+  the harvest months (required), the planting months and availability months
+  (optional: availability is the harvest months when blank), a note and the
+  source (for example DA Region III). A range may cross the new year,
+  November to February.
+- Farmers see the seasons while they fill a Listing's crop calendar ("Tomato
+  is usually harvested in Pampanga from January to April."), and Buyers see
+  the matching season on Preorder Listings. Both are told it is for planning
+  only, not a guarantee of yield.
+- Edit and Delete are confirmed. Every change is written to the audit log as
+  `REGIONAL_SEASON_CREATED`, `REGIONAL_SEASON_UPDATED` or
+  `REGIONAL_SEASON_DELETED` (target table `REGIONAL_CROP_SEASONS`).
+
 ## Reference Prices
 
 The **Reference Prices** page (`/dashboard/reference-prices/`, menu Produce)

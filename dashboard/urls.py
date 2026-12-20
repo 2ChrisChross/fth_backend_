@@ -16,6 +16,7 @@ from .payout_numbers import payout_numbers
 from .payouts import payouts
 from .rate_card import rate_card
 from .reference_prices import reference_prices
+from .regional_calendar import regional_calendar
 from .simulator import (
     simulator_farmer_api,
     simulator_farmer_detail,
@@ -64,6 +65,11 @@ movers_urlpatterns = [
 urlpatterns = [
     path("dashboard/rate-card/", rate_card, name="dashboard_rate_card"),
     path("dashboard/crop-types/", crop_types, name="dashboard_crop_types"),
+    path(
+        "dashboard/crop-types/<int:crop_type_id>/calendar/",
+        regional_calendar,
+        name="dashboard_regional_calendar",
+    ),
     path(
         "dashboard/reference-prices/",
         reference_prices,

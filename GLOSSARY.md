@@ -61,6 +61,10 @@ _Avoid_: Approved, activated
 A kind of produce Farm to Home supports, such as Tomato or Mango, kept by **Staff** with its category (fruit, vegetable, grain or legume) and its shelf life in days. A Crop Type with no category cannot be listed; processed food and livestock are never supported.
 _Avoid_: Product, commodity, produce type
 
+**Regional Crop Calendar**:
+The seasons **Staff** record for a **Crop Type** in Central Luzon: the months it is usually planted, harvested and available, by area, with a source. **Farmers** read it while planning a **Crop**'s own crop calendar and **Buyers** see it on **Preorder** Listings. Informational only, never a guarantee of yield; a **Farmer**'s own crop calendar is separate.
+_Avoid_: Crop calendar (that is the **Farmer**'s own, per Listing), harvest schedule, forecast
+
 **Crop**:
 A **Farmer**'s batch of one **Crop Type** on a **Farm**; it holds the stock that its **Listings** sell from.
 _Avoid_: Product, produce batch

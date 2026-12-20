@@ -76,6 +76,15 @@
         return rows;
     }
 
+    // A crop type's regional crop calendar as lines to show beside a
+    // Listing's own calendar (capstone ticket 08), or [] when it has no
+    // seasons. The disclaimer always comes last: never a guarantee.
+    function regionalLines(calendar) {
+        if (!calendar || !(calendar.seasons || []).length) return [];
+        const lines = calendar.seasons.map((season) => [season.summary, season.availability, season.note].filter(Boolean).join(" "));
+        return [...lines, calendar.disclaimer];
+    }
+
     // The latest Reference Price in one line (capstone ticket 03), or ""
     // when Staff recorded none: a reference, never a set price.
     function reference(price) {
@@ -122,5 +131,5 @@
             .filter((group) => group.types.length);
     }
 
-    window.farmCrops = {group, stock, area, place, calendarRows, suggestion, reference, freshness, cropTypeGroups, CROP_STAGES, SQUARE_METERS, UNIT_NAMES};
+    window.farmCrops = {group, stock, area, place, calendarRows, suggestion, reference, regionalLines, freshness, cropTypeGroups, CROP_STAGES, SQUARE_METERS, UNIT_NAMES};
 })();

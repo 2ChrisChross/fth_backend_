@@ -27,6 +27,34 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-20 — Regional crop calendar (capstone ticket 08)
+**What:** Staff keep a Regional Crop Calendar per crop type
+(`/dashboard/crop-types/<id>/calendar/`, opened by the Calendar button on
+Crop types, permission `farmers.manage_crop_types`): seasons by area, with
+harvest months, optional planting and availability months, a note and a
+source. Add, edit and delete are confirmed and audited
+(`REGIONAL_SEASON_CREATED`, `_UPDATED`, `_DELETED`). New
+`GET /api/farmers/crop-types/{id}/calendar/` gives the seasons with
+ready-made sentences and a disclaimer; the Farms page shows them in the crop
+calendar dialog. Buyer v3 Listings add `regional_season` on Preorder
+Listings, shown on the Buyer's Preorder card. Informational only: a Farmer's
+own calendar is unchanged and nothing is checked against it.
+**Why:** paper Objectives Farmer 1 and Admin 3; production risk (Chapter II).
+**Migrations:** farmers.0019_regional_crop_calendar
+**API impact:** new Farmer endpoint; additive `regional_season` on
+`GET /api/businesses/v3/listings/` (see farmers/MOBILE_API_CHANGELOG.md).
+**Config/ops:** none. Staff enter the seasons; none are seeded.
+**Files:** farmers/models.py, farmers/regional_calendar.py,
+farmers/marketplace.py, farmers/api_urls.py, businesses/orders_v3.py,
+dashboard/regional_calendar.py, dashboard/templates/dashboard/regional_calendar.html,
+_regional_season_fields.html, crop_types.html, dashboard/urls.py,
+farmers/templates/farmers/dashboard.html, farmers/static/farmers/farm_crops.js,
+farms_web.js, farmer_look.css, businesses/static/businesses/dashboard.js; tests
+farmers/test_regional_calendar.py, dashboard/test_regional_calendar_page.py,
+farmers/test_farms_page.js, businesses/test_buyer_dashboard.js; API_GUIDE.md,
+docs/ARCHITECTURE.md, GLOSSARY.md (Regional Crop Calendar),
+dashboard/ADMIN_GUIDE.md
+
 ### 2026-12-20 — DA Reference Prices (capstone ticket 03)
 **What:** Staff record Reference Prices per crop type on a new page,
 Reference Prices (menu Produce, permission `farmers.manage_reference_prices`):

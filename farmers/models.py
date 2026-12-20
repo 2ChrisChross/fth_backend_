@@ -71,6 +71,61 @@ class CropType(models.Model):
         ]
 
 
+def month_in_range(field):
+    return models.Q(**{f"{field}__gte": 1, f"{field}__lte": 12}) | models.Q(
+        **{f"{field}__isnull": True}
+    )
+
+
+def both_or_neither(first, last):
+    return models.Q(**{f"{first}__isnull": True, f"{last}__isnull": True}) | models.Q(
+        **{f"{first}__isnull": False, f"{last}__isnull": False}
+    )
+
+
+class RegionalSeason(models.Model):
+    """One season of a crop type's regional crop calendar (capstone ticket
+    08; GLOSSARY: Regional Crop Calendar): the months it is usually planted,
+    harvested and available in an area of Central Luzon. Months are 1-12 and
+    a range may run across the new year. Informational only."""
+
+    season_id = models.AutoField(primary_key=True)
+    crop_type = models.ForeignKey(
+        CropType, on_delete=models.CASCADE, related_name="regional_seasons"
+    )
+    area = models.CharField(max_length=255)
+    planting_from_month = models.PositiveSmallIntegerField(null=True, blank=True)
+    planting_to_month = models.PositiveSmallIntegerField(null=True, blank=True)
+    harvest_from_month = models.PositiveSmallIntegerField()
+    harvest_to_month = models.PositiveSmallIntegerField()
+    # Blank: available in the harvest months.
+    available_from_month = models.PositiveSmallIntegerField(null=True, blank=True)
+    available_to_month = models.PositiveSmallIntegerField(null=True, blank=True)
+    note = models.TextField(blank=True, default="", db_default="")
+    source = models.CharField(max_length=255)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "REGIONAL_CROP_SEASONS"
+        constraints = [
+            models.CheckConstraint(
+                condition=month_in_range("planting_from_month")
+                & month_in_range("planting_to_month")
+                & models.Q(harvest_from_month__gte=1, harvest_from_month__lte=12)
+                & models.Q(harvest_to_month__gte=1, harvest_to_month__lte=12)
+                & month_in_range("available_from_month")
+                & month_in_range("available_to_month"),
+                name="regional_season_months_valid",
+            ),
+            models.CheckConstraint(
+                condition=both_or_neither("planting_from_month", "planting_to_month")
+                & both_or_neither("available_from_month", "available_to_month"),
+                name="regional_season_ranges_whole",
+            ),
+        ]
+
+
 class ReferencePrice(models.Model):
     """What a crop type sold for at a market on a day, as Staff recorded it
     by hand (capstone ticket 03; GLOSSARY: Reference Price). A reference,

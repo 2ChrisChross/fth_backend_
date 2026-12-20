@@ -617,6 +617,21 @@
             });
         }
         calendarDialog.showModal();
+        showRegionalCalendar(listing);
+    }
+    // The crop type's typical seasons beside the dates (capstone ticket 08).
+    async function showRegionalCalendar(listing) {
+        const box = document.getElementById("calendar-reference");
+        box.hidden = true;
+        box.replaceChildren();
+        if (!listing.crop_type_id) return;
+        const result = await portal.api(`${API}/crop-types/${listing.crop_type_id}/calendar/`).catch(() => null);
+        if (calendarListing !== listing || !result || !result.ok) return;
+        const lines = crops.regionalLines(result.data);
+        if (!lines.length) return;
+        box.append(node("h3", "Usual seasons in Central Luzon"));
+        lines.forEach((line, index) => box.append(node("p", line, index === lines.length - 1 ? "farms-sub" : null)));
+        box.hidden = false;
     }
     calendarForm.addEventListener("submit", (event) => {
         event.preventDefault();

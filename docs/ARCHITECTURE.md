@@ -424,7 +424,7 @@ Root URLconf ([fth_backend/urls.py](../fth_backend/urls.py)), in order:
 | Verification and recovery | `verify-code/`, `code-requests/`, `recover/` |
 | Document requests (credentials in the body) | `document-requests/`, `document-requests/<id>/submit/` (V1 URL), `v2/document-requests/<id>/upload-url/`, `v2/document-requests/<id>/submit/` |
 | Farms | `farms/` (GET/POST), `farms/<id>/` (PATCH), `v2/farms/` (POST with validated address), `v2/farms/<id>/photo/` |
-| Crops | `crop-types/`, `crops/`, `v2/crops/<id>/photo/`, `v2/crops/<id>/stage-photos/[<photo_id>/]` |
+| Crops | `crop-types/`, `crop-types/<id>/calendar/` (Regional Crop Calendar), `crops/`, `v2/crops/<id>/photo/`, `v2/crops/<id>/stage-photos/[<photo_id>/]` |
 | Uploads | `v2/uploads/` (image slot) |
 | Listings | `listings/` (GET/POST), `listings/<id>/` (PATCH), `listings/<id>/calendar/` (dates and `crop_stage`), `listings/<id>/expenses/[<expense_id>/]`, `listings/<id>/pricing/` |
 | Orders | `orders/` (v1/v2, read-only), `v3/orders/`, `v3/orders/<id>/`, `v3/orders/<id>/accept/`, `v3/orders/<id>/decline/`, and for Orders the Farmer carries `v3/orders/<id>/picked-up/` (also marks a Buyer Pickup collected, which requests its Payment), `photo-slot/`, `arrived/`, `photo/` |
@@ -701,6 +701,18 @@ Every query is scoped to the caller's farms.
   reported" when it is unset and "No calendar" when there is no calendar.
   Nothing waits for a Crop Stage: a Preorder's Payout goes out when the
   Buyer's Payment clears, like any other (ticket 41).
+- **Regional Crop Calendar** ([farmers/regional_calendar.py](../farmers/regional_calendar.py),
+  `REGIONAL_CROP_SEASONS`, capstone ticket 08): per crop type, any number
+  of seasons (area, planting months optional, harvest months, availability
+  months optional (the harvest months otherwise), note, source). Months are
+  1–12 and a range may cross the new year; constraints keep them in range and
+  each range whole. `GET crop-types/<id>/calendar/` returns them with
+  sentences ("Tomato is usually harvested in Pampanga from January to
+  April.") and a disclaimer; the Farms page's crop calendar dialog shows
+  them; a v3 Preorder Listing's `regional_season` is the first season whose
+  harvest or availability months include its `harvesting_start` month
+  (one query per Preorder Listing in the feed). Informational only: nothing
+  checks a Listing's calendar against it.
 - **Preorders:** a calendar with an expected quantity and both harvesting
   dates, on a Crop with no stock, lets the Listing take v3 Preorders (§10).
 - **Expenses and pricing:** `LISTING_OPERATING_EXPENSES` (tag, amount ≥ 0, date).
@@ -1953,6 +1965,15 @@ loaded in `extra_head`.
   another crop type has (case ignored) or a category other than the four is
   refused. Audited as `CROP_TYPE_CREATED` / `CROP_TYPE_UPDATED` with old
   and new values. No delete: Crops keep their type.
+- **Regional crop calendar** (`/dashboard/crop-types/<id>/calendar/`,
+  [dashboard/regional_calendar.py](../dashboard/regional_calendar.py),
+  capstone ticket 08, `farmers.manage_crop_types`, opened from each row of
+  Crop types): the crop type's seasons with their sentences, Edit
+  (`?edit=<id>`), Delete (confirmed, red) and Add. It refuses a missing area
+  or source, missing or out-of-range harvest months, and a planting or
+  availability range with only one end. Audited as
+  `REGIONAL_SEASON_CREATED`, `_UPDATED` and `_DELETED` (target table
+  `REGIONAL_CROP_SEASONS`, old and new values).
 - **Reference Prices** (`/dashboard/reference-prices/`,
   [dashboard/reference_prices.py](../dashboard/reference_prices.py), capstone
   ticket 03, `farmers.manage_reference_prices`, menu group Produce): the
@@ -2827,6 +2848,7 @@ erDiagram
     FARMS ||--o{ CROPS : grows
     CROPS }o--|| CROP_TYPES : of_type
     CROP_TYPES ||--o{ REFERENCE_PRICES : priced_by
+    CROP_TYPES ||--o{ REGIONAL_CROP_SEASONS : usually_grown
     CROPS ||--o{ CROP_CALENDARS : scheduled_by
     CROPS ||--o{ CROP_STAGE_PHOTOS : documented_by
     CROPS ||--o{ MARKETPLACE_LISTINGS : listed_as
@@ -2883,7 +2905,7 @@ Strike Review; `removed_at` set) and `STRIKE_REVIEWS.decided_by`.
 | App | Tables |
 |---|---|
 | shared (`api`) | USERS, ADDRESSES, PHONE_NUMBERS, EMAIL_ADDRESSES, ENUMERATED_VALUES, ELECTRONIC_DOCUMENTS, AUDIT_LOGS, ORDERS, ORDER_ITEMS, ORDER_STATUS_HISTORY, ACCOUNT_CODE_REQUESTS, NOTIFICATIONS, FARMER_MESSAGES (legacy), CONVERSATIONS, CONVERSATION_MESSAGES, MESSAGE_IMAGES, MESSAGE_BLOCKS, MESSAGE_REPORTS, PROVINCES, MUNICIPALITIES, BARANGAYS, PAYOUT_ACCOUNTS, PAYOUT_NUMBER_CHANGES, api_mockbuyer, api_mockbuyerreply |
-| farmers | FARMS, CROP_TYPES, REFERENCE_PRICES, CROPS, CROP_CALENDARS, CROP_STAGE_PHOTOS, CROP_OPERATING_EXPENSES, MARKETPLACE_LISTINGS, LISTING_OPERATING_EXPENSES, FARMER_CODE_REQUESTS, FARMER_DOCUMENT_REQUESTS, FARMER_REVOKED_REFRESH_TOKENS, FARMER_ADMIN_AUDIT_EVENTS |
+| farmers | FARMS, CROP_TYPES, REFERENCE_PRICES, REGIONAL_CROP_SEASONS, CROPS, CROP_CALENDARS, CROP_STAGE_PHOTOS, CROP_OPERATING_EXPENSES, MARKETPLACE_LISTINGS, LISTING_OPERATING_EXPENSES, FARMER_CODE_REQUESTS, FARMER_DOCUMENT_REQUESTS, FARMER_REVOKED_REFRESH_TOKENS, FARMER_ADMIN_AUDIT_EVENTS |
 | businesses | BULK_BUYERS, businesses_orderreservation, businesses_orderrequest, businesses_buyerdocumentupload, ORDER_TERMS, ORDER_STATUS_CHANGES, RATE_CARD_BANDS, BUYER_STRIKES, STRIKE_REVIEWS |
 | movers (app label `logistics`) | MOVERS (was LOGISTICS_COMPANIES), VEHICLES, DRIVERS, DELIVERY_TRIPS, TRIP_MANIFESTS, VEHICLE_STATUS_HISTORY, DELIVERIES, STRIKES, logistics_deliveryassignment, logistics_moverdocumentupload |
 | payments | PAYMENTS, PAYMENT_GATEWAY_EVENTS, PAYOUTS |
@@ -2919,6 +2941,7 @@ These are the constraints enforced in the database itself:
   | `rate_band_weight_positive`, `rate_band_fees_nonnegative` | `RATE_CARD_BANDS` weight > 0, fees ≥ 0 |
   | `crop_type_category_supported` | `CROP_TYPES.category` is fruit, vegetable, grain or legume (`farmers.0016`) |
   | `reference_price_range_valid` | `REFERENCE_PRICES` low ≥ 0 and high ≥ low (`farmers.0018`) |
+  | `regional_season_months_valid`, `regional_season_ranges_whole` | `REGIONAL_CROP_SEASONS` months are 1–12; planting and availability have both ends or neither (`farmers.0019`) |
   | `vehicle_weight_capacity_positive`, `vehicle_volume_capacity_positive` | `VEHICLES` capacities > 0 |
   | `driver_name_present` | `DRIVERS.full_name` not empty |
   | `payment_amount_positive` | `PAYMENTS.amount` > 0 |
@@ -2983,7 +3006,7 @@ Latest migration per app:
 | App | Latest migration |
 |---|---|
 | shared/api | `0024_delivery_chosen_kinds` |
-| farmers | `0018_reference_prices` |
+| farmers | `0019_regional_crop_calendar` |
 | businesses | `0029_order_freshness_of_held_stock` |
 | logistics (package `movers/`) | `0013_trip_soft_delete` |
 | payments | `0005_remove_refunds_and_owed` |

@@ -300,6 +300,23 @@ test("the crop calendar never sends a delivery date", async () => {
     assert.equal(bodyOf(patch[0]).harvesting_end, "2027-01-20");
 });
 
+test("the crop calendar shows the regional crop calendar of the crop type as a reference, never a guarantee (capstone ticket 08)", async () => {
+    const seasons = {crop_type_id: 3, crop_name: "Tomato", disclaimer: "Typical seasons in Central Luzon, for planning only: not a guarantee of yield.", seasons: [
+        {season_id: 1, area: "Pampanga", note: "Dry season", summary: "Tomato is usually harvested in Pampanga from January to April.", availability: "Usually available from January to May (Pampanga)."},
+    ]};
+    const {page, sent} = await farmsPage({reply: (url) => (url === "/api/farmers/crop-types/3/calendar/" ? {data: seasons} : null)});
+    buttons(page, cropCard(page, "Tomato"), /^Add crop calendar$/)[0].click();
+    await page.settle();
+    assert.equal(sent("GET", /\/crop-types\/3\/calendar\/$/).length, 1);
+    assert.equal(page.find("calendar-reference", /^Tomato is usually harvested in Pampanga from January to April\. Usually available from January to May \(Pampanga\)\. Dry season$/).length, 1);
+    assert.equal(page.find("calendar-reference", /^Typical seasons in Central Luzon, for planning only: not a guarantee of yield\.$/).length, 1);
+    assert.equal(page.byId("calendar-reference").hidden, false);
+    const none = await farmsPage({reply: (url) => (url === "/api/farmers/crop-types/3/calendar/" ? {data: {...seasons, seasons: []}} : null)});
+    buttons(none.page, cropCard(none.page, "Tomato"), /^Add crop calendar$/)[0].click();
+    await none.page.settle();
+    assert.equal(none.page.byId("calendar-reference").hidden, true, "nothing to show without seasons");
+});
+
 test("a Farm shows its size in the Farmer's unit, or says it isn't set", async () => {
     const {page} = await farmsPage({farms: [FARM, {...FARM, farm_id: 2, farm_name: null, farm_size_hectares: "0.00"}]});
     assert.equal(page.find("farm-list", /^2\.5 ha · Sitio Malinis, Sapangbato, City of Angeles, Pampanga$/).length, 1);

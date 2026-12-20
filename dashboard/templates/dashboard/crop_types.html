@@ -28,7 +28,7 @@
             <td data-label="Crop type"><strong>{{ row.crop_name|default:"No name" }}</strong></td>
             <td data-label="Category">{% if row.category %}{{ row.category_label }}{% else %}No category: can't be listed{% endif %}</td>
             <td data-label="Shelf life">{% if row.base_shelf_life_days %}{{ row.base_shelf_life_days }} day{{ row.base_shelf_life_days|pluralize }}{% else %}Not set: no Freshness{% endif %}</td>
-            <td data-label=""><div class="staff-row-actions"><a class="fth-btn" href="?edit={{ row.pk }}#edit">{% icon "pencil" %}Edit</a></div></td>
+            <td data-label=""><div class="staff-row-actions"><a class="fth-btn" href="?edit={{ row.pk }}#edit">{% icon "pencil" %}Edit</a><a class="fth-btn" href="{% url 'dashboard_regional_calendar' row.pk %}">{% icon "calendar" %}Calendar</a></div></td>
         </tr>
     {% endfor %}
     </tbody>

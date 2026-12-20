@@ -7,6 +7,20 @@ Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`
 unless an entry names another. Mover apps use `/api/movers/` (see
 "The Mover API is `/api/movers/`" below).
 
+## Regional crop calendar (2026-12-20, capstone ticket 08)
+
+New `GET /api/farmers/crop-types/{id}/calendar/`: the crop type's typical
+seasons in Central Luzon (`area`, `planting`, `harvest`, `available` as
+`{from_month, to_month}`, `note`, `source`, and the ready-made sentences
+`summary` and `availability`), with a `disclaimer`. Buyer
+`GET /api/businesses/v3/listings/` adds `regional_season` (Preorder Listings
+only, else `null`).
+
+**App change:** in the Farmer's crop calendar form, fetch the calendar for the
+Listing's `crop_type_id` and show each season's `summary` with the
+`disclaimer`. On a Buyer Preorder card, show `regional_season.availability`
+and "A typical season, not a guarantee of the harvest." Both are optional.
+
 ## Reference Prices in pricing (2026-12-20, capstone ticket 03)
 
 `GET listings/{id}/pricing/` (and `PATCH`) add `reference_price`: `{"low",

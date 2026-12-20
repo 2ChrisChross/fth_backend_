@@ -1,0 +1,17 @@
+<div class="staff-fields">
+    <label class="fth-field">Area<input name="area" maxlength="255" value="{{ season.area|default:'' }}" required><span class="fth-hint">For example Pampanga, or Central Luzon</span></label>
+    <label class="fth-field">Source<input name="source" maxlength="255" value="{{ season.source|default:'' }}" required><span class="fth-hint">For example DA Region III</span></label>
+</div>
+<div class="staff-fields">
+    <label class="fth-field">Harvested from<select name="harvest_from_month" required><option value="">Choose…</option>{% for number, name in months %}<option value="{{ number }}"{% if season.harvest_from_month == number %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+    <label class="fth-field">Harvested to<select name="harvest_to_month" required><option value="">Choose…</option>{% for number, name in months %}<option value="{{ number }}"{% if season.harvest_to_month == number %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+</div>
+<div class="staff-fields">
+    <label class="fth-field">Planted from<select name="planting_from_month"><option value="">Not set</option>{% for number, name in months %}<option value="{{ number }}"{% if season.planting_from_month == number %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+    <label class="fth-field">Planted to<select name="planting_to_month"><option value="">Not set</option>{% for number, name in months %}<option value="{{ number }}"{% if season.planting_to_month == number %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+</div>
+<div class="staff-fields">
+    <label class="fth-field">Available from<select name="available_from_month"><option value="">As harvested</option>{% for number, name in months %}<option value="{{ number }}"{% if season.available_from_month == number %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+    <label class="fth-field">Available to<select name="available_to_month"><option value="">As harvested</option>{% for number, name in months %}<option value="{{ number }}"{% if season.available_to_month == number %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+</div>
+<label class="fth-field">Note<textarea name="note" rows="2" maxlength="1000">{{ season.note|default:'' }}</textarea><span class="fth-hint">Optional, for example “Lowland, dry season”</span></label>

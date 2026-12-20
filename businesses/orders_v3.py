@@ -11,6 +11,7 @@ from rest_framework import serializers
 from rest_framework.response import Response
 
 from farmers.freshness import crop_freshness
+from farmers.regional_calendar import season_for_harvest
 from payments.service import live_payment, payment_data
 from shared.pagination import paginated_response
 from shared.registration import resolve_enum_order_id
@@ -117,6 +118,12 @@ def listing_v3_data(listing, farmer_role):
             "farm_area": area(pickup_address(listing)),
             # An estimate from the harvest and the shelf life (ticket 01).
             "freshness": crop_freshness(listing.crop),
+            # A Preorder's typical season, for planning only (ticket 08).
+            "regional_season": season_for_harvest(
+                listing.crop.crop_type, calendar.harvesting_start
+            )
+            if preorder
+            else None,
         }
     )
     return data
