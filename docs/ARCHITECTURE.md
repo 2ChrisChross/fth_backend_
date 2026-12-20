@@ -1848,13 +1848,15 @@ no group includes, declared on the models they guard:
 | `businesses.review_strikes` | `BuyerStrike` (`businesses.0028`) | Strike Reviews; the decision form on a Buyer's page |
 | `farmers.manage_crop_types` | `CropType` (`farmers.0016`) | Crop types |
 | `farmers.manage_reference_prices` | `ReferencePrice` (`farmers.0018`) | Reference Prices |
+| `logistics.manage_weight_thresholds` | `WeightThreshold` (`logistics.0017`) | Weight thresholds |
+| `farmers.view_marketplace_monitoring` | `MarketplaceListing` (`farmers.0020`; granted to Auditor and Support editor by `farmers.0021`) | Listings, Consolidation |
 
 | Group (migration 0005/0007) | Permissions |
 |---|---|
 | Reviewer | view_farmer_applications, view_farmer_code_requests, review_farmer_code_requests, manually_verify_farmer, request_farmer_documents |
 | Code-mail clerk | view_farmer_code_requests, issue_farmer_codes, request_farmer_documents |
-| Auditor | view_dashboard_reports, view_dashboard_audit_logs, request_farmer_documents |
-| Support editor | manage_dashboard_records, request_farmer_documents |
+| Auditor | view_dashboard_reports, view_dashboard_audit_logs, request_farmer_documents, view_marketplace_monitoring (0021) |
+| Support editor | manage_dashboard_records, request_farmer_documents, view_marketplace_monitoring (0021) |
 
 **Deny by default** (owner's decision, 2026-12-18; ops-safety ticket 02):
 `has_dashboard_permission(user, permission)` is true for an active superuser,
@@ -2099,6 +2101,20 @@ loaded in `extra_head`.
   replaced). Refuses non-numbers, 0 or less and 1,000,000 kg or more.
   Audited as `WEIGHT_THRESHOLD_CREATED`, `_UPDATED` and `_DELETED` (target
   table `WEIGHT_THRESHOLDS`); each save announces any new Ready Loads.
+- **Consolidation** (`/dashboard/consolidation/`) and **Listings**
+  (`/dashboard/listings/`), [dashboard/monitoring.py](../dashboard/monitoring.py),
+  capstone ticket 14, `farmers.view_marketplace_monitoring` (Auditor and
+  Support editor), menu groups Orders and Produce; read-only (`require_safe`,
+  POST is 405, nothing audited). Consolidation lists `current_groups()` with
+  `load_status()` against `weight_thresholds()`, whether a Farmer is open to
+  a shared pickup and each Delivery (linked to the Order page), then
+  `chosen_groups()`: active Deliveries sharing a `chosen_group` whose Orders
+  are Accepted, Picked up or Arrived, with the Mover and `chosen_at`.
+  Listings (`filtered_listings`: active/not, crop type, province of the Farm
+  or the pickup address, search by number, title, crop, Farm or Farmer; 50 a
+  page) shows Farm and Farmer, crop, stock, price per kg, Freshness
+  (`farmers.freshness.freshness`), Preorder room (`preorder_room` for a
+  Preorder Listing) and active or not.
 - **Crop types** (`/dashboard/crop-types/`,
   [dashboard/crop_types.py](../dashboard/crop_types.py), capstone ticket 05,
   `farmers.manage_crop_types`, menu group Produce): every crop type with its
@@ -3181,7 +3197,7 @@ Latest migration per app:
 | App | Latest migration |
 |---|---|
 | shared/api | `0024_delivery_chosen_kinds` |
-| farmers | `0019_regional_crop_calendar` |
+| farmers | `0021_grant_staff_monitoring_permission` |
 | businesses | `0031_order_open_to_shared_pickup` |
 | logistics (package `movers/`) | `0017_weight_thresholds_and_ready_loads` |
 | payments | `0005_remove_refunds_and_owed` |
@@ -3436,3 +3452,7 @@ changelog) when it is fixed.
     Business addresses. Fine for one Farmer's few Accepted Orders. It
     counts Farms by the pickup's town name as typed (case and spaces
     ignored), like Consolidation Groups.
+26. **Staff monitoring pages work out groups per request** (capstone ticket
+    14): the Consolidation page computes every current group as Movers'
+    GET does, and computes Preorder room per Preorder Listing on the
+    Listings page (one query each, 50 a page at most). Fine at pilot scale.

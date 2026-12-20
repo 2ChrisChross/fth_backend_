@@ -1,0 +1,53 @@
+{% extends "dashboard/base.html" %}
+{% load static look staff_look %}
+{% block title %}Listings | Staff{% endblock %}
+{% block page_title %}Listings{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'dashboard/orders_money.css' %}">{% endblock %}
+{% block page %}
+<p class="fth-lead staff-lead">Every Listing on the marketplace, newest first. This page only shows them: Farmers change their own Listings.</p>
+<form class="staff-toolbar" method="get" role="search">
+    <label class="fth-field staff-toolbar-search">Search<input name="q" type="search" value="{{ selected.q }}" placeholder="Listing #, title, crop, Farm or Farmer"></label>
+    <label class="fth-field">Shown to Buyers<select name="status">
+        <option value="all" {% if selected.status == 'all' %}selected{% endif %}>All</option>
+        <option value="active" {% if selected.status == 'active' %}selected{% endif %}>Active</option>
+        <option value="inactive" {% if selected.status == 'inactive' %}selected{% endif %}>Not active</option>
+    </select></label>
+    <label class="fth-field">Crop type<select name="crop_type">
+        <option value="">Any</option>
+        {% for crop_type in crop_types %}<option value="{{ crop_type.pk }}" {% if selected.crop_type == crop_type.pk|stringformat:"s" %}selected{% endif %}>{{ crop_type.crop_name }}</option>{% endfor %}
+    </select></label>
+    <label class="fth-field">Province<select name="province">
+        <option value="">Any</option>
+        {% for name in provinces %}<option value="{{ name }}" {% if selected.province|lower == name|lower %}selected{% endif %}>{{ name }}</option>{% endfor %}
+    </select></label>
+    <button type="submit" class="fth-btn is-primary">{% icon "search" %}Search</button>
+</form>
+{% if rows %}
+<table>
+    <thead><tr><th>Listing</th><th>Farm</th><th>Stock</th><th>Price</th><th>Freshness</th><th>Preorder room</th><th>State</th></tr></thead>
+    <tbody>
+    {% for row in rows %}
+        <tr>
+            <td data-label="Listing">#{{ row.listing.listing_id }} · <strong>{{ row.listing.listing_title|default:"Untitled" }}</strong><span class="staff-ref">{{ row.crop }}</span></td>
+            <td data-label="Farm">{% if row.farm %}{{ row.farm.farm_name|default:"Farm" }}{% if row.farm.address %}<span class="staff-ref">{{ row.farm.address.municipality_city }}, {{ row.farm.address.province }}</span>{% endif %}<span class="staff-ref">{% person people row.farm.user %}</span>{% else %}-{% endif %}</td>
+            <td data-label="Stock">{{ row.stock|kg }}</td>
+            <td data-label="Price">{{ row.listing.listing_price_per_kg|peso }} per kg</td>
+            <td data-label="Freshness">{% if row.freshness %}<span class="fth-badge tone-{{ row.freshness.tone }}">{{ row.freshness.text }}</span>{% else %}-{% endif %}</td>
+            <td data-label="Preorder room">{% if row.preorder_room is not None %}Preorder: {{ row.preorder_room|kg }} room{% else %}-{% endif %}</td>
+            <td data-label="State">{% if row.active %}<span class="fth-badge tone-done">Active</span>{% else %}<span class="fth-badge tone-ended">Not active</span>{% endif %}</td>
+        </tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<div class="fth-empty">{% icon "search" %}<h2>No Listings match</h2><p>Try another search or filter.</p></div>
+{% endif %}
+{% if page_obj.paginator.num_pages > 1 %}
+    <nav class="pagination" aria-label="Pages">
+        <span>Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+        {% if page_obj.has_previous %}<a href="?{{ query_string }}&amp;page={{ page_obj.previous_page_number }}">Previous</a>{% endif %}
+        {% if page_obj.has_next %}<a href="?{{ query_string }}&amp;page={{ page_obj.next_page_number }}">Next</a>{% endif %}
+    </nav>
+{% endif %}
+<p class="fth-hint">Freshness is an estimate from the harvest date and the crop's shelf life, not proof of quality.</p>
+{% endblock %}

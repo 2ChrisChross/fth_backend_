@@ -28,6 +28,8 @@ EVERY_PAGE_PERMISSION = (
     "farmers.manage_crop_types",
     "farmers.manage_reference_prices",
     "farmers.view_dashboard_reports",
+    "logistics.manage_weight_thresholds",
+    "farmers.view_marketplace_monitoring",
 )
 
 

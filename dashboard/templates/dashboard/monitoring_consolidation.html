@@ -1,0 +1,40 @@
+{% extends "dashboard/base.html" %}
+{% load static look staff_look %}
+{% block title %}Consolidation | Staff{% endblock %}
+{% block page_title %}Consolidation{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'dashboard/orders_money.css' %}">{% endblock %}
+{% block page %}
+<p class="fth-lead staff-lead">The Consolidation Groups Farm to Home suggests to Movers now, and the groups Movers chose that are still under way.</p>
+<details class="fth-how">
+    <summary>How this works</summary>
+    <div class="staff-how">
+        <p>Open Deliveries from one province going to one town, with Pickup Dates within a few days (3, or the shortest shelf life among them), are suggested as one group. A group that reaches its province's weight threshold is a Ready Load. Groups with a Farmer open to a shared pickup come first.</p>
+        <p>Groups are worked out each time the page opens; nothing here changes them. Weight thresholds are set on the Weight thresholds page.</p>
+    </div>
+</details>
+
+<h2>Suggested groups</h2>
+{% for item in suggested %}
+<section class="fth-card staff-group">
+    <h3>{{ item.group.order_ids|length }} Deliveries · {{ item.group.total_kg|kg }} to {{ item.dropoff_area.municipality_city }}, {{ item.dropoff_area.province }}</h3>
+    <p>{% if item.ready %}<span class="fth-badge tone-done">Ready Load</span>{% else %}Needs {{ item.kg_to_threshold|kg }} more to be a Ready Load ({{ item.threshold_kg|kg }}).{% endif %}
+    {% if item.open_to_shared_pickup %} <span class="fth-badge tone-wait">Farmer open to a shared pickup</span>{% endif %}
+    No Mover chose it yet. Pickup {{ item.group.pickup_from|date:"M j" }}{% if item.group.pickup_to != item.group.pickup_from %} to {{ item.group.pickup_to|date:"M j" }}{% endif %} · {{ item.group.total_delivery_fee|peso }} in Delivery Fees.</p>
+    {% include "dashboard/_monitoring_deliveries.html" with rows=item.deliveries %}
+</section>
+{% empty %}
+<div class="fth-empty">{% icon "truck" %}<h2>No Consolidation Groups</h2><p>No two Open Deliveries go to one town in one window right now.</p></div>
+{% endfor %}
+
+<h2>Groups Movers chose</h2>
+{% for item in chosen %}
+<section class="fth-card staff-group">
+    <h3>{{ item.deliveries|length }} Deliveries · {{ item.total_kg|kg }} to {{ item.dropoff_area.municipality_city }}, {{ item.dropoff_area.province }}</h3>
+    <p>Chosen by {{ item.mover.mover_name }} {{ item.chosen_at|when }}.</p>
+    {% include "dashboard/_monitoring_deliveries.html" with rows=item.deliveries %}
+</section>
+{% empty %}
+<p class="fth-hint">No group a Mover chose is under way.</p>
+{% endfor %}
+{% endblock %}
+{% block page_scripts %}<script src="{% static 'dashboard/when.js' %}"></script>{% endblock %}

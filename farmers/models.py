@@ -345,6 +345,13 @@ class MarketplaceListing(models.Model):
     class Meta:
         managed = True
         db_table = "MARKETPLACE_LISTINGS"
+        permissions = [
+            # Staff monitoring pages, read-only (capstone ticket 14).
+            (
+                "view_marketplace_monitoring",
+                "Can view every Listing and the Consolidation Groups",
+            ),
+        ]
         constraints = [
             models.CheckConstraint(
                 condition=models.Q(markup_per_kg__gte=0),

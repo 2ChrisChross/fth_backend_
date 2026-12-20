@@ -27,6 +27,28 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-20 — Staff monitoring of Listings and groups (capstone ticket 14)
+**What:** two read-only Staff pages. **Listings** (`/dashboard/listings/`,
+menu Produce): every Listing with Farm and Farmer, crop, stock, price,
+Freshness, Preorder room and active or not, filtered by state, crop type,
+province and search, 50 a page. **Consolidation**
+(`/dashboard/consolidation/`, menu Orders): the Consolidation Groups
+suggested now with Ready Load status and their Deliveries, then the groups
+Movers chose that are still under way. New permission
+`farmers.view_marketplace_monitoring`, granted to the Auditor and Support
+editor groups.
+**Why:** paper Objective Admin 2.
+**Migrations:** farmers.0020_staff_monitoring_permission,
+farmers.0021_grant_staff_monitoring_permission
+**API impact:** none.
+**Config/ops:** Staff in Auditor or Support editor see two new menu items.
+**Files:** dashboard/monitoring.py, dashboard/templates/dashboard/
+monitoring_listings.html, monitoring_consolidation.html,
+_monitoring_deliveries.html, dashboard/urls.py, dashboard/frame.py,
+farmers/models.py; tests dashboard/test_monitoring_pages.py,
+dashboard/test_staff_access.py; dashboard/ADMIN_GUIDE.md,
+docs/ARCHITECTURE.md
+
 ### 2026-12-20 — Group pooling for Farmers (capstone ticket 12)
 **What:** a Farmer's Accepted, Mover-carried v3 Order adds `pooling`: how
 many other Farms in the same town ship to the same drop-off area within one

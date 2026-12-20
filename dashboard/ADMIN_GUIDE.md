@@ -32,8 +32,8 @@ no group opens no page; see below):
 | --- | --- |
 | `Reviewer` | View farmer applications and documents, approve/reject code requests, and manually verify farmers. |
 | `Code-mail clerk` | View the code-request queue, issue codes, and record mailing. The plaintext code is shown only on issuance. |
-| `Auditor` | View reports and audit logs. |
-| `Support editor` | View and manage ordinary farmer, bulk-buyer, and Mover records. |
+| `Auditor` | View reports and audit logs, and the read-only Listings and Consolidation pages. |
+| `Support editor` | View and manage ordinary farmer, bulk-buyer, and Mover records, and view the Listings and Consolidation pages. |
 
 Django combines permissions from all assigned groups. Superusers have all
 permissions. Some pages have their own permission, which **no group
@@ -189,6 +189,29 @@ told once (`load.ready`).
   `WEIGHT_THRESHOLDS`).
 - Access needs `logistics.manage_weight_thresholds`, which no group includes
   (superusers have it; grant it in Django admin).
+
+## Listings and Consolidation (monitoring)
+
+Two read-only pages for watching the marketplace (capstone ticket 14). Both
+need `farmers.view_marketplace_monitoring`, which the `Auditor` and
+`Support editor` groups have (migration `farmers.0021`); nothing on them
+changes data, so they write no audit entries.
+
+- **Listings** (`/dashboard/listings/`, menu Produce): every Listing, newest
+  first, 50 a page, with its Farm and Farmer, crop, stock, price per kg,
+  Freshness (an estimate from the harvest date and shelf life), Preorder
+  room (80% of the expected harvest less the Preorders already taken, for a
+  Listing with no stock yet) and whether Buyers see it. Filter by active or
+  not, crop type and province (the Farm's or the pickup address's), and
+  search by Listing number, title, crop, Farm or Farmer.
+- **Consolidation** (`/dashboard/consolidation/`, menu Orders): the
+  Consolidation Groups suggested to Movers right now, each with its total
+  weight, drop-off town, Pickup Dates, Delivery Fees, Ready Load status
+  against its Weight threshold, whether a Farmer is open to a shared pickup,
+  and its Deliveries (linked to the Order's page); then the groups Movers
+  chose as one (`Delivery.chosen_group`) whose Orders are still Accepted,
+  Picked up or Arrived, with the Mover and when they chose them. Suggested
+  groups are worked out when the page opens, as Movers see them.
 
 ## Crop types
 

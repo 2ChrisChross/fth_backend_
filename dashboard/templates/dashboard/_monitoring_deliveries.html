@@ -1,0 +1,13 @@
+{% load staff_look %}<table>
+    <thead><tr><th>Order</th><th>From</th><th>Pickup Date</th><th>Status</th></tr></thead>
+    <tbody>
+    {% for row in rows %}
+        <tr>
+            <td data-label="Order"><a href="{% url 'dashboard_marketplace_order_detail' row.terms.order_id %}">#{{ row.terms.order_id }}</a> · {{ row.terms.quantity_kg|kg }} of {{ row.crop }}</td>
+            <td data-label="From">{% if row.pickup_area.municipality_city %}{{ row.pickup_area.municipality_city }}, {{ row.pickup_area.province }}{% else %}-{% endif %}</td>
+            <td data-label="Pickup Date">{% if row.terms.pickup_date %}{{ row.terms.pickup_date|when }}{% else %}-{% endif %}</td>
+            <td data-label="Status">{{ row.status|status }}{% if row.trip %} · on Trip #{{ row.trip }}{% endif %}</td>
+        </tr>
+    {% endfor %}
+    </tbody>
+</table>
