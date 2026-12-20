@@ -167,6 +167,13 @@ class DeliveryTrip(models.Model):
     current_delivery_target = models.CharField(max_length=255, null=True, blank=True)
     trip_status = models.BigIntegerField(null=True, blank=True)
     deleted_at = models.DateTimeField(null=True, blank=True)
+    # The Suggested Stop Order's road length and driving time (capstone
+    # ticket 13), and when it was suggested; empty when the Trip has none.
+    route_km = models.DecimalField(
+        max_digits=10, decimal_places=2, null=True, blank=True
+    )
+    route_minutes = models.PositiveIntegerField(null=True, blank=True)
+    route_suggested_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         managed = True
@@ -201,6 +208,13 @@ class TripManifest(models.Model):
         related_name="trip_manifests",
     )
     dropoff_sequence = models.SmallIntegerField(null=True, blank=True)
+    # The Suggested Stop Order (capstone ticket 13): where this Order's pickup
+    # comes among the Trip's pickups, and the minutes from the first pickup to
+    # its pickup and to its drop-off along the suggested route. All empty
+    # until a stop order is suggested, and cleared when the Trip changes.
+    pickup_sequence = models.SmallIntegerField(null=True, blank=True)
+    pickup_minutes = models.PositiveIntegerField(null=True, blank=True)
+    dropoff_minutes = models.PositiveIntegerField(null=True, blank=True)
 
     class Meta:
         managed = True

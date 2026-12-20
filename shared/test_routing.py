@@ -15,6 +15,7 @@ from shared.routing import (
     parse_gps,
     road_distance_km,
     road_route,
+    travel_matrix,
 )
 
 FARM = "15.1450, 120.5887"
@@ -305,3 +306,92 @@ class TravelTimeTests(SimpleTestCase):
             ):
                 cache.clear()
                 self.assertEqual(road_route(FARM, BUSINESS), (Decimal("1.00"), None))
+
+
+THIRD = "14.8400, 120.8100"
+
+
+@override_settings(OPENROUTESERVICE_API_KEY="test-key", OSRM_URL="")
+class TravelMatrixTests(SimpleTestCase):
+    """Ticket 13: travel times between every pair of a Trip's places."""
+
+    def setUp(self):
+        cache.clear()
+
+    def test_openrouteservice_matrix_sends_lng_lat_and_reads_both_metrics(self):
+        answer = {
+            "durations": [[0, 600.4, 900], [610, 0, None], [905, 300, 0]],
+            "distances": [[0, 10000, 15000], [10100, 0, None], [15100, 5000, 0]],
+        }
+        with patch(
+            "shared.routing.urllib.request.urlopen", return_value=fake_response(answer)
+        ) as urlopen:
+            matrix = travel_matrix([FARM, BUSINESS, THIRD])
+        request = urlopen.call_args.args[0]
+        self.assertIn("/v2/matrix/driving-car", request.full_url)
+        self.assertEqual(request.get_header("Authorization"), "test-key")
+        body = json.loads(request.data)
+        self.assertEqual(body["locations"][0], [120.5887, 15.145])
+        self.assertEqual(sorted(body["metrics"]), ["distance", "duration"])
+        self.assertEqual(matrix.seconds[0][1], 600.4)
+        # No road between two places is None, never a guess.
+        self.assertIsNone(matrix.seconds[1][2])
+        self.assertIsNone(matrix.metres[1][2])
+        self.assertEqual(matrix.metres[2][0], 15100)
+
+    @override_settings(OSRM_URL="https://osrm.test/")
+    def test_falls_back_to_the_osrm_table_and_caches_the_matrix(self):
+        osrm = fake_response(
+            {
+                "code": "Ok",
+                "durations": [[0, 60], [70, 0]],
+                "distances": [[0, 1000], [1100, 0]],
+            }
+        )
+        with (
+            self.assertLogs("shared.routing", "WARNING"),
+            patch(
+                "shared.routing.urllib.request.urlopen",
+                side_effect=[urllib.error.URLError("down"), osrm],
+            ) as urlopen,
+        ):
+            matrix = travel_matrix([FARM, BUSINESS])
+            again = travel_matrix([FARM, BUSINESS])
+        self.assertEqual(urlopen.call_count, 2)
+        url = urlopen.call_args.args[0].full_url
+        self.assertTrue(
+            url.startswith(
+                "https://osrm.test/table/v1/driving/"
+                "120.588700,15.145000;120.984200,14.599500?"
+            ),
+            url,
+        )
+        self.assertIn("annotations=duration,distance", url)
+        self.assertIn("radiuses=350;350", url)
+        self.assertEqual(matrix.seconds, [[0, 60], [70, 0]])
+        self.assertEqual(again, matrix)
+
+    def test_a_matrix_of_the_wrong_shape_is_unavailable_not_guessed(self):
+        for answer in (
+            {"durations": [[0, 60]], "distances": [[0, 1], [1, 0]]},
+            {"durations": [[0, 60], [60, 0]]},
+            {"error": "quota"},
+            [],
+        ):
+            with (
+                self.subTest(answer=answer),
+                self.assertLogs("shared.routing", "WARNING"),
+                patch(
+                    "shared.routing.urllib.request.urlopen",
+                    return_value=fake_response(answer),
+                ),
+            ):
+                cache.clear()
+                with self.assertRaises(RoutingUnavailable):
+                    travel_matrix([FARM, BUSINESS])
+
+    def test_too_many_places_are_refused_before_asking(self):
+        with patch("shared.routing.urllib.request.urlopen") as urlopen:
+            with self.assertRaisesMessage(RoutingError, "at most 100"):
+                travel_matrix([FARM] * 101)
+        urlopen.assert_not_called()

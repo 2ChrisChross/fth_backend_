@@ -7,6 +7,27 @@ Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`
 unless an entry names another. Mover apps use `/api/movers/` (see
 "The Mover API is `/api/movers/`" below).
 
+## Suggested Stop Order (2026-12-20, capstone ticket 13)
+
+Under `/api/movers/`, additive:
+
+- `POST v3/trips/` takes optional `optimize: true`: once the Trip is planned,
+  the server suggests its stop order. **New** `POST v3/trips/{trip_id}/optimize/`
+  does the same for a Planned v3 Trip (`409` once it is on the road).
+- Both answer with the trip object plus `optimized` (boolean) and
+  `optimize_detail` (why the Mover's order was kept, else `null`). When no
+  router answers, the Trip is still planned, in the Mover's order.
+- Trip objects add `pickup_order_ids` and `route` (`{"suggestion": true,
+  "estimate": true, "total_km", "total_minutes", "suggested_at", "stops":
+  [{"kind": "pickup" | "dropoff", "sequence", "order_id",
+  "minutes_from_start", "arrives_at"}]}`), both `null` until a stop order is
+  suggested, and each `stops` item adds `pickup_sequence`. With a suggestion,
+  `order_ids` (drop-off order) may change.
+
+**App change:** optional; offer "Suggest stop order" on a Planned Trip, show
+the pickups and drop-offs in the suggested order, and label it a
+suggestion. Show `optimize_detail` when `optimized` is `false`.
+
 ## Travel time and ETA (2026-12-20, capstone ticket 02)
 
 Additive, read-only fields; nothing existing changes:

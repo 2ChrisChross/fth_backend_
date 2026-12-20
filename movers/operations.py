@@ -1,3 +1,4 @@
+from datetime import timedelta
 from decimal import Decimal
 
 from django.core.exceptions import ObjectDoesNotExist
@@ -11,7 +12,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from businesses.eta import order_eta
+from businesses.eta import eta_data, order_eta
 from businesses.models import OrderReservation
 from shared.account_api import MoverAuthentication
 from shared.enums import enum_rows
@@ -165,7 +166,11 @@ def trip_data(trip):
     # Delivery is picked up and arrives; "v1" Trips are started and completed
     # by hand.
     flow = "v3" if trip.deliveries.exists() else "v1"
-    stops = trip_stops(trip)
+    rows = trip_stops(trip)
+    stops = [
+        {key: value for key, value in row.items() if not key.startswith("_")}
+        for row in rows
+    ]
     # The ETA the Mover typed, else the last drop-off's estimate once it has
     # a clock time (capstone ticket 02).
     eta, estimated = trip.eta, False
@@ -187,6 +192,9 @@ def trip_data(trip):
         "weight_utilization_pct": trip.weight_utilization_pct,
         "order_ids": [stop["order_id"] for stop in stops],
         "stops": stops,
+        # The Suggested Stop Order (capstone ticket 13), or None.
+        "pickup_order_ids": pickup_order_ids(trip, stops),
+        "route": route_data(trip, rows),
     }
 
 
@@ -198,23 +206,106 @@ def manifest_terms(manifest):
         return None
 
 
-def trip_stops(trip):
-    """The Trip's drop-offs in order, each with its Order's ETA (an
-    estimate, or None; capstone ticket 02)."""
-    manifests = trip.manifests.order_by("dropoff_sequence").select_related(
-        "order__terms"
+def trip_started_at(trip, terms_list):
+    """When the Trip's first pickup happened, or None before it."""
+    times = [terms.picked_up_at for terms in terms_list if terms and terms.picked_up_at]
+    return min(times) if times else None
+
+
+def along_route(started, minutes):
+    """The clock time `minutes` after the first pickup, or None."""
+    if started is None or minutes is None:
+        return None
+    return started + timedelta(minutes=minutes)
+
+
+def stop_eta(terms, manifest, started, suggested):
+    """A drop-off's ETA (capstone tickets 02 and 13): the Order's own, or,
+    on a Trip with a Suggested Stop Order that has started, the first
+    pickup plus the minutes along the route to this drop-off."""
+    eta = order_eta(terms) if terms is not None else None
+    arrives_at = along_route(started, manifest.dropoff_minutes) if suggested else None
+    if eta is None or arrives_at is None:
+        return eta
+    return eta_data(
+        timezone.localdate(arrives_at), arrives_at, manifest.dropoff_minutes
     )
-    stops = []
-    for manifest in manifests:
-        terms = manifest_terms(manifest)
-        stops.append(
-            {
-                "order_id": manifest.order_id,
-                "dropoff_sequence": manifest.dropoff_sequence,
-                "eta": order_eta(terms) if terms is not None else None,
-            }
+
+
+def trip_stops(trip):
+    """The Trip's drop-offs in order, each with its ETA (an estimate, or
+    None) and its place among the pickups when a stop order was suggested."""
+    manifests = list(
+        trip.manifests.order_by("dropoff_sequence", "manifest_id").select_related(
+            "order__terms"
         )
-    return stops
+    )
+    terms_list = [manifest_terms(manifest) for manifest in manifests]
+    started = trip_started_at(trip, terms_list)
+    suggested = trip.route_suggested_at is not None
+    return [
+        {
+            "order_id": manifest.order_id,
+            "dropoff_sequence": manifest.dropoff_sequence,
+            "pickup_sequence": manifest.pickup_sequence,
+            "eta": stop_eta(terms, manifest, started, suggested),
+            "_manifest": manifest,
+            "_started": started,
+        }
+        for manifest, terms in zip(manifests, terms_list)
+    ]
+
+
+def pickup_order_ids(trip, stops):
+    if trip.route_suggested_at is None:
+        return None
+    ordered = sorted(stops, key=lambda stop: stop["pickup_sequence"] or 0)
+    return [stop["order_id"] for stop in ordered]
+
+
+def route_data(trip, stops):
+    """The Suggested Stop Order as a route: every pickup, then every
+    drop-off, with minutes from the first pickup and, once it happened, a
+    clock time. A suggestion and an estimate (Delimitation 6)."""
+    if trip.route_suggested_at is None:
+        return None
+    started = stops[0]["_started"] if stops else None
+
+    def stop(kind, item, sequence, minutes):
+        return {
+            "kind": kind,
+            "sequence": sequence,
+            "order_id": item["order_id"],
+            "minutes_from_start": minutes,
+            "arrives_at": along_route(started, minutes),
+        }
+
+    pickups = sorted(stops, key=lambda item: item["pickup_sequence"] or 0)
+    return {
+        "suggestion": True,
+        "estimate": True,
+        "suggested_at": trip.route_suggested_at,
+        "total_km": trip.route_km,
+        "total_minutes": trip.route_minutes,
+        "stops": [
+            stop(
+                "pickup",
+                item,
+                item["pickup_sequence"],
+                item["_manifest"].pickup_minutes,
+            )
+            for item in pickups
+        ]
+        + [
+            stop(
+                "dropoff",
+                item,
+                item["dropoff_sequence"],
+                item["_manifest"].dropoff_minutes,
+            )
+            for item in stops
+        ],
+    }
 
 
 def address_data(address):

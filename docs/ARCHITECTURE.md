@@ -111,7 +111,7 @@ notification yet, and Staff mail verification codes by hand.
 | Static files | WhiteNoise (`CompressedManifestStaticFilesStorage`: fingerprinted names; see "Static files" under Deployment) |
 | App server | gunicorn (Render) |
 | Maps | MapLibre GL 5.11 (npm) and OpenStreetMap Shortbread MBTiles served locally |
-| Road distance | Hosted OpenRouteService directions API (driving-car), then OSRM (by default the public server) when it has no key or is down; both called with `urllib` ([shared/routing.py](../shared/routing.py), ADR 0003, ADR 0006) |
+| Road distance | Hosted OpenRouteService directions and matrix APIs (driving-car), then OSRM `route` and `table` (by default the public server) when it has no key or is down; both called with `urllib` ([shared/routing.py](../shared/routing.py), ADR 0003, ADR 0006, ADR 0007) |
 | Payments | Xendit (GCash e-wallet charges, Payouts API v2), called with `urllib` from [payments/xendit.py](../payments/xendit.py) only (ADR 0002) |
 | Lint | Ruff ([pyproject.toml](../pyproject.toml)) |
 
@@ -161,6 +161,7 @@ presigned URL. Django then verifies the object and copies it to a permanent key
 | `ROUTING_PROVIDERS` | settings, [shared/routing.py](../shared/routing.py) | Road-distance sources, asked in this order (ADR 0006). Default `openrouteservice,osrm`. A source with no key or URL, or one that is down or refusing, is skipped. If none is configured, Delivery quotes and proposals return 503 "Road distance is not configured."; Buyer Pickup still works. |
 | `OPENROUTESERVICE_API_KEY` | settings, [shared/routing.py](../shared/routing.py) | Turns on OpenRouteService, the first road-distance source. Free key at openrouteservice.org. Without it, OSRM is used. |
 | `OPENROUTESERVICE_URL` | settings | Optional. Default `https://api.openrouteservice.org/v2/directions/driving-car`. |
+| `OPENROUTESERVICE_MATRIX_URL` | settings, [shared/routing.py](../shared/routing.py) | Optional. The travel-time matrix for the Suggested Stop Order (ADR 0007). Default `https://api.openrouteservice.org/v2/matrix/driving-car`. The demo points it at its stand-in. |
 | `OSRM_URL` | settings, [shared/routing.py](../shared/routing.py) | The OSRM server, the second road-distance source. Default `https://router.project-osrm.org`, the public server (fair use); empty turns OSRM off; empty by default under `manage.py test`. Point it at a self-hosted OSRM when traffic grows. |
 | `XENDIT_SECRET_KEY` | settings, [payments/gateway.py](../payments/gateway.py) | **Required for Payments and Payouts.** Without it `pay/` returns 503 and Payouts stay pending. Use a test key (`xnd_development_…`). |
 | `XENDIT_CALLBACK_TOKEN` | settings, [payments/xendit.py](../payments/xendit.py) | The "Verification token" from Xendit Dashboard → Settings → Webhooks. Without it every webhook is refused (401). |
@@ -1355,6 +1356,26 @@ migrations keep the words `claim` and `unclaimed`.
   Trips), and `stops`: each drop-off in sequence with its Order's ETA
   (ticket 02). The Trip's `eta` is the one the Mover typed, else the last
   stop's clock-time ETA once there is one (`eta_is_estimate: true`).
+- **Suggested Stop Order** (capstone ticket 13, ADR 0007):
+  `POST v3/trips/` with `optimize: true`, or `POST v3/trips/<id>/optimize/`
+  on a Planned Trip ([movers/route_suggestion.py](../movers/route_suggestion.py)).
+  The Trip's Farm and Business pins (deduplicated) go to
+  `shared.routing.travel_matrix` outside any transaction (OpenRouteService
+  `matrix`, else OSRM `table`, in `ROUTING_PROVIDERS` order; at most 100
+  places; cached 7 days). [movers/stop_order.py](../movers/stop_order.py) is
+  pure: every pickup before any drop-off; nearest-neighbour chains from a
+  (last pickup, first drop-off) pair, improved by 2-opt and single-stop moves
+  within each half, from as many of the closest pairs as `100³ / size³`
+  allows; ties keep the Mover's order. Then, under the Trip's lock and only
+  if it is still Planned with the same Deliveries (else 409), the manifests
+  get `pickup_sequence`, `dropoff_sequence`, `pickup_minutes` and
+  `dropoff_minutes` (from the first pickup), and the Trip `route_km`,
+  `route_minutes`, `route_suggested_at`. No answer, a missing pin or no road
+  between two stops keeps the Mover's order (`optimized: false` with
+  `optimize_detail`). `trip_data` adds `pickup_order_ids` and `route`; after
+  the first pickup each stop's ETA is that pickup time plus its minutes
+  along the route. `leave_trip` clears the suggestion
+  (`route_suggestion.clear_suggestion`).
 - **Progress** ([movers/trip_progress.py](../movers/trip_progress.py)): each
   Delivery is marked Picked Up (it must be on a Trip) and Arrived (with a
   photo) on its own, through `order_flow`. In the same transaction
@@ -2379,7 +2400,7 @@ draws it.
 
 | Call | Gives |
 |---|---|
-| `sheets(trips, {deliveries, older, vehicles, drivers}, now?)` | Each Trip as a run sheet: `title`, `status` and `tone` (In transit `you`, Planned `wait`, Completed `done`), `group` (`road`, `planned`, `done`), `vehicle` ("NBC 1234 · Isuzu Elf"), `driver` and `phone`, `pickup` (the earliest stop's Pickup Date), `load` ("40 kg of 1,000 kg"), `eta` (the Mover's, or the worked-out one with "· estimate", ticket 02), `stops` in drop-off order (`title` "Tomato · 20 kg", `route` by area, `eta` the stop's ETA text when known, `state` and `tone` the Order view-model's headline and tone for the Mover, `href` `#orders/<id>`), `older` (a v1 Trip). Sorted on the road, planned, completed, newest first. A stop no longer in Mine (completed) reads "Order #11", and the Trip's weight then comes from `weight_utilization_pct` × the Vehicle's cap. |
+| `sheets(trips, {deliveries, older, vehicles, drivers}, now?)` | Each Trip as a run sheet: `title`, `status` and `tone` (In transit `you`, Planned `wait`, Completed `done`), `group` (`road`, `planned`, `done`), `vehicle` ("NBC 1234 · Isuzu Elf"), `driver` and `phone`, `pickup` (the earliest stop's Pickup Date), `load` ("40 kg of 1,000 kg"), `eta` (the Mover's, or the worked-out one with "· estimate", ticket 02), `canSuggest` (a Planned v3 Trip: the card shows "Suggest stop order", which posts `v3/trips/<id>/optimize/` and shows `optimize_detail` when the order was kept), `suggestion` ("Suggested stop order: 70 km, about 1 h 10 min of driving (a suggestion, not counting stops)") and `pickupOrder` (stop titles in pickup order, shown as "Pick up in this order"), ticket 13; `stops` in drop-off order (`title` "Tomato · 20 kg", `route` by area, `eta` the stop's ETA text when known, `state` and `tone` the Order view-model's headline and tone for the Mover, `href` `#orders/<id>`), `older` (a v1 Trip). Sorted on the road, planned, completed, newest first. A stop no longer in Mine (completed) reads "Order #11", and the Trip's weight then comes from `weight_utilization_pct` × the Vehicle's cap. |
 | `busy(trips)` | `{drivers: {id: tripId}, vehicles: {id: tripId}}` for Planned and In transit Trips: the Carriers the server would refuse |
 | `driverChoices(drivers, trips)`, `vehicleChoices(vehicles, trips)` | Picker options `{value, label, busy}`, a busy one labelled "· on Trip #4" |
 | `vehicleFacts(vehicle, bodyTypes)` | "Up to 1,000 kg · 12 m³ · Closed van · Refrigerated" |
@@ -2933,7 +2954,7 @@ Latest migration per app:
 | shared/api | `0024_delivery_chosen_kinds` |
 | farmers | `0015_who_carries_the_order` |
 | businesses | `0029_order_travel_minutes` |
-| logistics (package `movers/`) | `0013_trip_soft_delete` |
+| logistics (package `movers/`) | `0014_suggested_stop_order` |
 | payments | `0005_remove_refunds_and_owed` |
 
 The original tables come from
@@ -3040,7 +3061,9 @@ with `THROTTLE_*` environment variables. A limited request gets 429.
   database host.
 - Tests never call OpenRouteService or OSRM: the v3 order tests stub the
   road route at 30 km and 45 minutes, `shared/test_routing.py`,
-  `businesses/test_eta.py` and `movers/test_trip_eta.py` mock the HTTP call,
+  `businesses/test_eta.py`, `movers/test_trip_eta.py` and
+  `movers/test_route_optimization.py` mock the HTTP call
+  (`movers/test_stop_order.py` checks the optimizer on fixed matrices),
   and
   `OSRM_URL` is empty under `manage.py test`. The demo sets
   `ROUTING_PROVIDERS=openrouteservice`, so it only asks its local stand-in.
@@ -3086,6 +3109,10 @@ changelog) when it is fixed.
    public OSRM server, which is fair-use only and may block heavy traffic
    (ADR 0006); a self-hosted OSRM is the way out. ADR 0003 asks for about 20 real routes to
    be checked by hand against Google Maps before Payments go live.
+   The Suggested Stop Order (ticket 13) needs a matrix: OpenRouteService's
+   free plan allows 59 places, the public OSRM server about 100, and the
+   server asks for at most 100, so a bigger Trip keeps the Mover's order. Its
+   minutes leave out loading at each Farm, so stop ETAs along it run early.
    The ETA (capstone ticket 02) is the router's free-flow driving time: it
    leaves out loading, traffic and the other stops on a Trip, so it is shown
    only as an estimate. Orders quoted before 2026-12-20 have no travel time

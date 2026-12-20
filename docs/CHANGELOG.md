@@ -27,6 +27,35 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-20 — Suggested Stop Order for v3 Trips (capstone ticket 13, ADR 0007)
+**What:** the server can suggest a Planned v3 Trip's stop order: every pickup
+first, ending at the Farm nearest the drop-offs, then the drop-offs in order
+of travel time. `shared/routing.travel_matrix` asks OpenRouteService
+`matrix`, else OSRM `table` (same sources and order as road distance; at most
+100 places; cached 7 days; never guessed). `movers/stop_order.py` (pure)
+chains nearest neighbours and improves with 2-opt and single-stop moves from
+several starts, deterministically. `movers/route_suggestion.py` stores
+`pickup_sequence`, `dropoff_sequence`, `pickup_minutes`, `dropoff_minutes`
+on the manifests and `route_km`, `route_minutes`, `route_suggested_at` on the
+Trip; a Delivery leaving the Trip clears it. After the first pickup, stop ETAs
+follow the route. When no router answers, the Mover's order is kept and the
+answer says why. The Mover's Trip card gains "Suggest stop order", the pickup
+order and the route's km and time, labelled a suggestion. The demo stand-in
+answers matrix requests.
+**Why:** the paper's Logistics 4 objective (multi-stop route optimization).
+**Migrations:** logistics.0014_suggested_stop_order
+**API impact:** `POST /api/movers/v3/trips/` takes `optimize`; new
+`POST /api/movers/v3/trips/{id}/optimize/`; both add `optimized` and
+`optimize_detail`. Trip objects add `pickup_order_ids`, `route` and
+`stops[].pickup_sequence`. Mobile app: optional.
+**Config/ops:** optional `OPENROUTESERVICE_MATRIX_URL` (defaults to
+OpenRouteService's own). Nothing to set otherwise.
+**Files:** shared/routing.py, movers/stop_order.py, movers/route_suggestion.py,
+movers/trips_v3.py, movers/operations.py, movers/trip_progress.py,
+movers/models.py, movers/api_urls.py, movers/static/movers/fleet.js,
+movers/static/movers/dashboard.js, fth_backend/settings.py,
+tools/demo/serve.py, tools/demo/safety.py, docs/adr/0007, tests.
+
 ### 2026-12-20 — ETA from road travel time (capstone ticket 02)
 **What:** road routing returns the travel time with the distance
 (`shared/routing.road_route` → `RoadRoute(distance_km, travel_minutes)`:

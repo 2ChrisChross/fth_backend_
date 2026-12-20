@@ -41,3 +41,15 @@ class RoadStandInTests(SimpleTestCase):
         self.assertGreater(route.distance_km, 50)
         self.assertIsNotNone(route.travel_minutes)
         self.assertGreater(route.travel_minutes, 60)
+
+    def test_a_matrix_has_times_and_distances_between_every_pair(self):
+        third = "14.8400, 120.8100"
+        with override_settings(OPENROUTESERVICE_MATRIX_URL=self.url + "matrix"):
+            matrix = routing.travel_matrix([FARM, BUSINESS, third])
+        self.assertEqual(len(matrix.seconds), 3)
+        self.assertEqual(matrix.seconds[0][0], 0)
+        self.assertGreater(matrix.seconds[0][1], 3600)
+        self.assertGreater(matrix.metres[1][2], 0)
+        # The same roads as a single route.
+        route = routing.road_route(FARM, BUSINESS)
+        self.assertEqual(round(matrix.metres[0][1] / 1000, 2), float(route.distance_km))

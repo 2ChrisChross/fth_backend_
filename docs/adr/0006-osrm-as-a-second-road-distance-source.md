@@ -17,3 +17,4 @@ A source that answers "no road route" ends the search. Both read the same map, s
 - The two sources can differ by a few percent on the same route. That is harmless: the distance is fixed when the Farmer accepts and stored with the Order.
 - Farm and Business pins are sent to whichever source answers. Both are third-party services, as OpenRouteService already was.
 - The same answer from either source also gives the driving time, which the ETA uses (capstone ticket 02). It is cached and stored with the distance. A source that sends a distance with no time still prices the Delivery; only the ETA is left out.
+- The Suggested Stop Order (ADR 0007) asks the same sources, in the same order, for a travel-time matrix: OpenRouteService `matrix`, then OSRM `table`.

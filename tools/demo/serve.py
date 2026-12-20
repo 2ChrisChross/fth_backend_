@@ -39,17 +39,31 @@ def road_metres(a, b):
     return round(km(a, b) * ROAD_FACTOR * 1000, 1)
 
 
+def road_seconds(metres):
+    return round(metres / ROAD_SPEED_M_PER_S)
+
+
 class RoadDistance(BaseHTTPRequestHandler):
-    """Stands in for OpenRouteService directions: the straight-line distance
-    times 1.3 at 40 km/h, as {"routes": [{"summary": {"distance": metres,
-    "duration": seconds}}]}."""
+    """Stands in for OpenRouteService on the same made-up roads (1.3 times
+    the straight line at 40 km/h): directions ({"coordinates": [a, b]}) as
+    {"routes": [{"summary": {"distance", "duration"}}]}, and the matrix
+    ({"locations": [...]}, capstone ticket 13) as {"durations", "distances"}."""
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        a, b = body["coordinates"]
-        metres = road_metres(a, b)
-        summary = {"distance": metres, "duration": round(metres / ROAD_SPEED_M_PER_S)}
-        data = json.dumps({"routes": [{"summary": summary}]}).encode()
+        if "locations" in body:
+            points = body["locations"]
+            metres = [[road_metres(a, b) for b in points] for a in points]
+            answer = {
+                "durations": [[road_seconds(m) for m in row] for row in metres],
+                "distances": metres,
+            }
+        else:
+            a, b = body["coordinates"]
+            metres = road_metres(a, b)
+            summary = {"distance": metres, "duration": road_seconds(metres)}
+            answer = {"routes": [{"summary": summary}]}
+        data = json.dumps(answer).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.end_headers()

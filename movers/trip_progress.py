@@ -16,6 +16,7 @@ from .models import TRIP_COMPLETED as COMPLETED
 from .models import TRIP_IN_TRANSIT as IN_TRANSIT
 from .models import TRIP_PLANNED as PLANNED
 from .models import DeliveryTrip, TripManifest
+from .route_suggestion import clear_suggestion
 
 DONE = (OrderTerms.Status.ARRIVED, OrderTerms.Status.COMPLETED)
 
@@ -45,6 +46,8 @@ def leave_trip(delivery):
     if trip_id is None:
         return
     TripManifest.objects.filter(trip_id=trip_id, order_id=delivery.order_id).delete()
+    # Its suggested stop order (ticket 13) no longer fits the Trip.
+    clear_suggestion(trip_id)
     delivery.trip = None
     delivery.save(update_fields=["trip"])
     advance_trip(trip_id)

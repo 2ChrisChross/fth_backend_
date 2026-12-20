@@ -1988,13 +1988,21 @@ Lists **v1/v2** orders assigned to the caller's Mover (`DeliveryAssignment`), or
  "trip_status": 1, "eta": "2026-12-12T08:00:00Z", "eta_is_estimate": false,
  "weight_utilization_pct": 62.5,
  "order_ids": [101, 103],
- "stops": [{"order_id": 101, "dropoff_sequence": 1,
+ "stops": [{"order_id": 101, "dropoff_sequence": 1, "pickup_sequence": 2,
             "eta": {"estimate": true, "arrives_on": "2026-12-12", "arrives_at": null, "travel_minutes": 45}},
-           {"order_id": 103, "dropoff_sequence": 2, "eta": null}]}
+           {"order_id": 103, "dropoff_sequence": 2, "pickup_sequence": 1, "eta": null}],
+ "pickup_order_ids": [103, 101],
+ "route": {"suggestion": true, "estimate": true, "suggested_at": "2026-12-11T09:00:00Z",
+           "total_km": 70.0, "total_minutes": 70,
+           "stops": [{"kind": "pickup", "sequence": 1, "order_id": 103, "minutes_from_start": 0, "arrives_at": null},
+                     {"kind": "pickup", "sequence": 2, "order_id": 101, "minutes_from_start": 20, "arrives_at": null},
+                     {"kind": "dropoff", "sequence": 1, "order_id": 101, "minutes_from_start": 50, "arrives_at": null},
+                     {"kind": "dropoff", "sequence": 2, "order_id": 103, "minutes_from_start": 70, "arrives_at": null}]}}
 ```
 `route_attribution` is `"© OpenStreetMap contributors"` on a v3 Trip, whose Deliveries are priced by road distance, and `null` on a v1 Trip. Show it with the Trip's route.
 `driver_id` is the **Driver record** (`null` for Trips made before Drivers existed) and `driver_name` its name. `planned_by` is the Mover Manager's user id. (**Changed:** before Drivers, `driver_id` held the Mover Manager's user id; that value is now `planned_by`.) `flow` is `"v3"` when the Trip carries chosen v3 Deliveries, else `"v1"`. `order_ids` are in drop-off sequence (the order given at creation). `weight_utilization_pct` is a number (2 dp).
 `stops` (added 2026-12-20, capstone ticket 02) lists the drop-offs in the same order, each with its Order's `eta` (the [v3 ETA object](#orders-v3), an estimate; `null` for a v1 Order or when unknown).
+**Suggested Stop Order** (added 2026-12-20, capstone ticket 13): `pickup_order_ids` (the Orders in pickup order) and `route` are `null` until the server suggested a stop order ([`optimize`](#post-apimoversv3tripstrip_idoptimize)); each stop's `pickup_sequence` is `null` then too. `route` lists every pickup, then every drop-off (one entry per Order; Orders at the same place follow each other with the same `minutes_from_start`), with `minutes_from_start` along the route from the first pickup and, once the Trip's first Delivery is Picked Up, `arrives_at` = that pickup time + `minutes_from_start`. On such a Trip each drop-off's `eta.arrives_at` also follows the route (`eta.travel_minutes` is then the minutes from the first pickup). `total_km` (may be `null` if the router sent no distances) and `total_minutes` cover the drive from the first pickup to the last drop-off. It is a **suggestion** and an estimate (Delimitation 6): driving time only, no time for loading or traffic. A Delivery leaving the Trip clears the suggestion (`route` and `pickup_order_ids` back to `null`); the drop-off order stays.
 `eta` is the ETA the Mover typed when planning the Trip; when none was typed, it defaults to the last stop's `eta.arrives_at` once that has a clock time (after pickup), with `eta_is_estimate: true`; label it as an estimate then. `eta` is `null` when neither is known; `eta_is_estimate` is `false` for a typed ETA or none.
 
 #### GET /api/movers/trips/
@@ -2088,14 +2096,21 @@ The caller's chosen Deliveries that are still Accepted, Picked Up or Arrived (no
 #### POST /api/movers/v3/trips/
 Put chosen Deliveries on one **v3 Trip** with one Carrier. The Deliveries can come from different Farms and go to different Buyers.
 - **Auth:** Mover JWT (Bearer)
-- **Request:** the same fields as `POST trips/`: `driver_id`, `vehicle_id`, `order_ids` (1–100, unique, in drop-off order) and optional `eta`.
+- **Request:** the same fields as `POST trips/`: `driver_id`, `vehicle_id`, `order_ids` (1–100, unique, in drop-off order) and optional `eta`, plus optional `optimize` (boolean, default `false`, capstone ticket 13): after the Trip is saved, the server suggests its stop order as [`optimize/`](#post-apimoversv3tripstrip_idoptimize) does.
 - **Rules** (in one transaction; the Driver, then the Vehicle, then the Deliveries are locked):
   1. Driver and Vehicle are the Mover's own (else `404`) and not on a Trip in progress (else `409`, as above).
   2. Every order is a Delivery this Mover chose, not released, **Accepted** (not picked up), and not on a Trip yet. Otherwise `400 {"order_ids": ["Each order must be a Delivery you chose that is not picked up or on a Trip yet."]}`.
   3. Total `quantity_kg` fits the Vehicle's **weight** cap. Otherwise `400 {"order_ids": ["These Deliveries exceed the vehicle's weight cap."]}`. Volume is **not** checked: Orders carry no volume.
 - **Effect:** a Trip with status 1 and `weight_utilization_pct`, `TRIP_MANIFESTS` rows in drop-off order, and each Delivery linked to the Trip. No notification is sent.
-- **Response:** `201` trip object (`flow: "v3"`).
+- **Response:** `201` trip object (`flow: "v3"`) plus `optimized` (boolean) and `optimize_detail` (string or `null`), as for `optimize/`. Without `optimize` they are `false` and `null`. A suggestion that cannot be made never fails the request: the Trip is planned in the Mover's order.
 - **Errors:** `400`, `401`, `404`, `409`.
+
+#### POST /api/movers/v3/trips/{trip_id}/optimize/
+Have the server suggest the stop order of one of the Mover's **Planned** v3 Trips (capstone ticket 13). All pickups come first, worked through so the last Farm is the one nearest the drop-offs, then the drop-offs in order of travel time. Built from a travel-time matrix of the Trip's Farms and Businesses (OpenRouteService `matrix`, else OSRM `table`, ADR 0007): a nearest-neighbour start, then 2-opt and single-stop moves, from several starts; the same Trip always gets the same order. The Trip's drop-off order (`order_ids`, `dropoff_sequence`) and pickup order (`pickup_order_ids`, `pickup_sequence`) are rewritten and `route` is set. Asking again re-suggests.
+- **Auth:** Mover JWT (Bearer)
+- **Request:** no body.
+- **Response:** `200` trip object plus `optimized` and `optimize_detail`. `optimized: false` means nothing changed and the Mover's order stands; `optimize_detail` says why, for example `"Road travel times are unavailable right now, so your stop order was kept."`, `"No road route was found between some of the stops. Your stop order was kept."`, or a map-pin message ending `"Your stop order was kept."`. Nothing is ever guessed.
+- **Errors:** `401`. `404` (not a v3 Trip of this Mover, or removed). `409 {"detail": "Only a Planned Trip's stop order can be suggested."}` (In transit or Completed: the order is then the Driver's), `409 {"detail": "The Trip changed while its stop order was worked out. Try again."}`.
 
 **How a v3 Trip moves:** it becomes **In transit (2)** at its first pickup and
 **Completed (3)** once every Delivery still on it has arrived, which frees the

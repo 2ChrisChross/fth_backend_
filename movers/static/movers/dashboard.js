@@ -430,6 +430,7 @@
     }
     function tripCard(sheet, trip) {
         const card = node("article", undefined, `fth-card mover-trip tone-${sheet.tone}`);
+        card.dataset.tripId = String(sheet.id);
         const head = node("div", undefined, "mover-item-head");
         const title = node("h3", sheet.title);
         head.append(title, node("span", sheet.status, `fth-badge tone-${sheet.tone}`));
@@ -460,6 +461,29 @@
             li.append(inner); stops.append(li);
         });
         card.append(stops);
+        // The Suggested Stop Order (capstone ticket 13): the pickups in
+        // their order, the route's length and time, labelled a suggestion.
+        if (sheet.pickupOrder.length) {
+            card.append(node("h4", "Pick up in this order", "mover-stops-head"));
+            const pickups = node("ol", undefined, "mover-stops");
+            sheet.pickupOrder.forEach((title) => { const li = node("li", undefined, "mover-stop"); li.append(node("span", title)); pickups.append(li); });
+            card.append(pickups);
+        }
+        if (sheet.suggestion) card.append(node("p", sheet.suggestion, "mover-credit"));
+        if (sheet.canSuggest) {
+            const slot = node("div");
+            const suggest = button("Suggest stop order", async () => {
+                const answer = await api(`${API}/v3/trips/${trip.trip_id}/optimize/`, {method: "POST"});
+                await loadTrips();
+                if (!answer.optimized && answer.optimize_detail) {
+                    const card = [...tripBox.querySelectorAll("article")].find((item) => item.dataset.tripId === String(trip.trip_id));
+                    (card || tripBox).append(notice(answer.optimize_detail, "wait"));
+                }
+            }, {icon: "route", onError: (error) => slot.replaceChildren(notice(error.message, "danger"))});
+            const actions = node("div", undefined, "fth-actions");
+            actions.append(suggest);
+            card.append(actions, slot);
+        }
         // Older (v1) Trips are started and completed by hand; v3 Trips move on their own.
         if (sheet.older && trip.trip_status !== 3) {
             const slot = node("div");
