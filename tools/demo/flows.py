@@ -1,4 +1,4 @@
-"""The 21 scripted browser flows: walk the stateful flows through the real pages
+"""The 22 scripted browser flows: walk the stateful flows through the real pages
 and check each result on the server. Prints PASS or FAIL per flow; exits 1 if
 any fail, with a screenshot of each failure in OUT."""
 
@@ -13,6 +13,57 @@ from .browser import PlaywrightTimeout, sign_in, sign_in_staff, sync_playwright
 from .orders import JPEG, make_order
 from .pages import PORTALS
 from .skip_ahead import skip_ahead_in_thread
+
+# A phone held upright, as the owner's (capstone ticket 49): touch, not a mouse.
+PHONE = {
+    "viewport": {"width": 360, "height": 640},
+    "has_touch": True,
+    "is_mobile": True,
+}
+
+
+def more_items_reachable(page):
+    """Open the phone's More panel and touch-scroll it both ways. Returns
+    (first item reached, last item reached, still open): each item counts as
+    reached once it is wholly on the screen and above the bottom tab bar."""
+    page.locator("[data-fth-more-toggle]").tap()
+    panel = page.locator("[data-fth-more]")
+    panel.wait_for(state="visible")
+    items = panel.locator(".fth-nav-item")
+    cdp = page.context.new_cdp_session(page)
+
+    def shown(item):
+        box = item.bounding_box()
+        tabbar = page.locator(".fth-tabbar").bounding_box()
+        return box["y"] >= 0 and box["y"] + box["height"] <= tabbar["y"]
+
+    def swipe(x, y, finger_moves):
+        """A finger drags `finger_moves` px down (up if negative) from (x, y).
+        Real touch events: headless Chromium ignores a synthesized touch
+        scroll gesture."""
+        touch = "Input.dispatchTouchEvent"
+        cdp.send(touch, {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})
+        for step in range(1, 11):
+            point = {"x": x, "y": y + finger_moves * step / 10}
+            cdp.send(touch, {"type": "touchMove", "touchPoints": [point]})
+            page.wait_for_timeout(16)
+        cdp.send(touch, {"type": "touchEnd", "touchPoints": []})
+        page.wait_for_timeout(300)
+
+    def reach(item, finger_moves):
+        for _ in range(8):
+            if shown(item):
+                return True
+            box = panel.bounding_box()
+            # A finger on the middle of the panel's part on the screen.
+            top = max(box["y"], 0)
+            bottom = min(box["y"] + box["height"], page.viewport_size["height"])
+            swipe(box["x"] + box["width"] / 2, (top + bottom) / 2, finger_moves)
+        return shown(item)
+
+    first = reach(items.first, 200)  # finger down: back to the top
+    last = reach(items.last, -200)  # finger up: on to the end
+    return first, last, panel.is_visible()
 
 
 def run(options, out=None):
@@ -397,6 +448,19 @@ def run(options, out=None):
             "No growth photos yet" not in text,
             text[-150:].replace("\n", " "),
             farmer,
+        )
+
+        # 9. Phone: the Staff dashboard's More panel (18 items, taller than
+        # the screen) scrolls to its first and last items (ticket 49)
+        phone = browser.new_context(**PHONE).new_page()
+        sign_in_staff(phone, origin)
+        phone.goto(origin + "/dashboard/")
+        first, last, still_open = more_items_reachable(phone)
+        check(
+            "Phone: More menu scrolls to its first and last items",
+            first and last and still_open,
+            f"first: {first}, last: {last}, open: {still_open}",
+            phone,
         )
 
         for pg in (mover, buyer, buyer2, farmer):

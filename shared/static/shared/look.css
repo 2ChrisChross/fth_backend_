@@ -187,7 +187,12 @@ svg.fth-icon { flex: none; width: 20px; height: 20px; fill: none; stroke: curren
 .fth-tab .fth-count { position: absolute; top: 2px; left: calc(50% + 6px); }
 .fth-tab-label { max-width: 100%; overflow-wrap: anywhere; }
 
-.fth-more { position: fixed; left: 8px; right: 8px; bottom: calc(var(--fth-tabbar) + 8px + env(safe-area-inset-bottom)); z-index: 40; padding: var(--fth-space-2); border: 1px solid var(--fth-line); border-radius: var(--fth-radius-large); background: var(--fth-surface); box-shadow: var(--fth-shadow-pop); }
+/* More can hold more items than a phone is tall (the Staff dashboard has 18),
+   so it is never taller than the screen above the tab bar, less an 8px gap
+   at the top, and scrolls by itself; scrolling it never moves the page
+   behind (capstone ticket 49). 100dvh follows a phone's address bar; 100vh
+   is the fallback for older browsers. */
+.fth-more { position: fixed; left: 8px; right: 8px; bottom: calc(var(--fth-tabbar) + 8px + env(safe-area-inset-bottom)); z-index: 40; max-height: calc(100vh - var(--fth-tabbar) - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); max-height: calc(100dvh - var(--fth-tabbar) - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow-y: auto; overscroll-behavior: contain; padding: var(--fth-space-2); border: 1px solid var(--fth-line); border-radius: var(--fth-radius-large); background: var(--fth-surface); box-shadow: var(--fth-shadow-pop); }
 .fth-more .fth-nav-item { min-height: 48px; }
 
 @media (min-width: 900px) {

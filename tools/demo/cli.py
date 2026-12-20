@@ -39,7 +39,7 @@ def parser():
     screens = sub.add_parser("screens", help="screenshot every portal page")
     screens.add_argument("out", type=Path)
     screens.add_argument("portals", nargs="*", help="buyer farmer mover staff")
-    flows = sub.add_parser("flows", help="run the 21 scripted browser flows")
+    flows = sub.add_parser("flows", help="run the 22 scripted browser flows")
     flows.add_argument("--out", type=Path, help="screenshots of failed flows")
     audit = sub.add_parser("audit", help="click every button and record results")
     audit.add_argument("out", type=Path)

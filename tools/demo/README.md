@@ -1,7 +1,7 @@
 # Demo and browser check (development only)
 
 A local demo of all four portals with demo accounts, plus a browser check:
-screenshots of every page and 21 scripted flows. Use it to see a UI change
+screenshots of every page and 22 scripted flows. Use it to see a UI change
 working and to check nothing broke. Nothing here is deployed.
 
 ## Set up once
@@ -38,7 +38,7 @@ before the command:
 | `states` | Creates Orders in every state (needs the website running) |
 | `skip-ahead ORDER HOURS` | Pretends HOURS have passed for one Order, then runs the deadline job |
 | `screens OUT [portal ...]` | Screenshots every page of every portal (`buyer farmer mover staff`) at 390 and 1366 px wide into `OUT`, with `index.json` and `index.html` |
-| `flows [--out DIR]` | Runs the 21 scripted flows; prints PASS or FAIL per flow and exits 1 if any fail. Screenshots of failures go to `DIR` (default: a temp folder). |
+| `flows [--out DIR]` | Runs the 22 scripted flows; prints PASS or FAIL per flow and exits 1 if any fail. Screenshots of failures go to `DIR` (default: a temp folder). |
 | `audit OUT [portal ...]` | Clicks every visible button (`buyer buyer2 farmer mover staff`) and records what each did in `OUT/results.json` |
 
 The demo uses Fake GCash, so Buyers pay on a local page and no money moves.

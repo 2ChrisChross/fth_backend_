@@ -79,3 +79,17 @@ test("field borders reach 3:1 against white and every page tint", () => {
     }
     assert.ok(declarations(".fth-field input").includes("border: 1px solid var(--fth-grey-line)"));
 });
+
+// The phone's More panel holds every menu item that isn't a tab: 18 on the
+// Staff dashboard, taller than any phone. It must stay on the screen and
+// scroll by itself, or its first items can't be reached (owner 2026-12-21,
+// capstone ticket 49).
+test("the phone's More panel fits the screen and scrolls by itself", () => {
+    const more = declarations(".fth-more");
+    const maxHeights = more.filter((d) => d.startsWith("max-height:"));
+    assert.ok(maxHeights.some((d) => /100vh/.test(d)), `a 100vh fallback: ${maxHeights}`);
+    assert.ok(maxHeights.some((d) => /100dvh/.test(d)), `the dynamic viewport height, so it fits under a phone's address bar: ${maxHeights}`);
+    for (const d of maxHeights) assert.match(d, /var\(--fth-tabbar\)/, `bounded above the tab bar: ${d}`);
+    assert.ok(more.includes("overflow-y: auto"), "scrolls when taller than the space");
+    assert.ok(more.includes("overscroll-behavior: contain"), "scrolling it never scrolls the page behind");
+});
