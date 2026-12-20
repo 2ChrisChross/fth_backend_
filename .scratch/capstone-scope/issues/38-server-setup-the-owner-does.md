@@ -12,6 +12,7 @@
 - [ ] PAYMENT_RETURN_URL
 - [ ] The two address fixes
 - [ ] Waiting accounts reviewed
+- [ ] After deploying ticket 30: run `python manage.py repair_calendar_pickup_addresses --dry-run`, then `--apply`, once on Render (Shell)
 - [ ] Firebase project (when ticket 35 is built)
 
 ## Comments
