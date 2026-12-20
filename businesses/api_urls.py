@@ -23,6 +23,7 @@ from .commerce import (
 from .orders_v3 import (
     ListingQuoteV3View,
     ListingsV3View,
+    OrdersV3BatchView,
     OrdersV3View,
     OrderV3ArrivalPhotoView,
     OrderV3DetailView,
@@ -87,6 +88,7 @@ urlpatterns = [
         name="v3_listing_quote",
     ),
     path("v3/orders/", OrdersV3View.as_view(), name="v3_orders"),
+    path("v3/orders/batch/", OrdersV3BatchView.as_view(), name="v3_orders_batch"),
     path(
         "v3/orders/<int:order_id>/",
         OrderV3DetailView.as_view(),

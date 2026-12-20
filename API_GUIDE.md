@@ -1593,6 +1593,19 @@ Propose an Order. It starts **Proposed**, holds no stock, and the Farmer gets an
 - **Response:** 201 v3 order object (new), or 200 (idempotent replay).
 - **Errors:** 400 field validation (`idempotency_key` must be a UUID, `delivery_choice` a valid choice). 400 `{"listing_id": ["Listing is not available."]}`. 400 `{"quantity_kg": ["The Listing does not have that much stock."]}`. 400 `{"quantity_kg": ["Preorders on this Crop are limited to 80% of the expected harvest; that much is not available."]}`. 400 `{"quantity_kg": ["Order total is too large."]}` (total ≥ 10,000,000,000). 400/503 Delivery Fee errors (table above, under `delivery_choice`). 409 `{"detail": "This request key was already used for a different order."}`. 409 `{"detail": "Your Payment for an earlier Order is overdue. Pay for it before proposing a new Order."}` while one of the Buyer's Orders is unpaid 24 hours after its Payment request (ticket 43; paying it lifts this; an idempotent replay is still answered). 409 `{"detail": "An earlier Order of yours was closed as Unpaid. Contact Farm to Home before proposing a new Order."}` once Staff closed such an Order as Unpaid, until Staff lift the block. 401.
 
+#### POST /api/businesses/v3/orders/batch/
+Propose several Orders together, possibly from different Farms (capstone ticket 07; the paper's Bulk Buyer 2). Each item is exactly the body of `POST v3/orders/` and becomes its own v3 Order; each Farmer then accepts or declines their own, and nothing else links the Orders.
+- **Auth:** Buyer JWT (Bearer)
+- **Request:** `{"items": [<item>, ...]}`, 1 to 20 items, each with its own `idempotency_key` (400 `{"items": ["Give each item its own idempotency_key."]}` otherwise).
+- **All or nothing:** the items are proposed in order in one transaction, with the same checks as a single proposal (stock or Preorder room, the Listing, the Delivery Fee, the Overdue and Unpaid blocks). If any item fails, no Order is kept, no idempotency key is used up and no Farmer is told; the answer reports every item's error in its place.
+- **Idempotency:** per item, as for `POST v3/orders/`. Sending the same items again returns the same Orders with **200**; an item's key reused with other terms is refused (409) for that item.
+- **Response:** **201** (200 when every item was a replay)
+```json
+{"orders": [<v3 order object>, <v3 order object>], "total": 2865.0}
+```
+  `orders` are in the order of `items`; `total` adds up each Order's `total` (produce plus Delivery Fee), which the Buyer pays Order by Order as each one reaches them.
+- **Errors:** 400 field validation, item by item: `{"items": [{}, {"quantity_kg": ["Ensure this value is greater than or equal to 0.01."]}]}`. When items fail their checks: `{"detail": "No Order was proposed. Fix the items marked and send them again.", "items": [{}, {"quantity_kg": ["The Listing does not have that much stock."]}]}`, where `{}` is an item that would have gone through and each failed item has the error `POST v3/orders/` gives (`{"field": ["message"]}` or `{"detail": "message"}`). When every item fails for the same reason (the Overdue or Unpaid block, say), `detail` is that message. The status is the failed items' own status when they share one (400, 409 for the blocks and reused keys, 503 when road distance is unavailable), else 400. 401.
+
 #### GET /api/businesses/v3/orders/{order_id}/
 One of the Buyer's v3 Orders, with its full status history.
 - **Auth:** Buyer JWT (Bearer)

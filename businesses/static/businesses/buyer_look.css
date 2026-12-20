@@ -132,3 +132,19 @@
 .buyer-receipt-credit { display: block; margin-top: var(--fth-space-2); color: var(--fth-muted); font-size: var(--fth-text-tiny); }
 .buyer-receipt-note { margin: 0; color: var(--fth-muted); }
 .buyer-receipt-note.is-error { color: var(--fth-red); }
+
+/* The selection proposed together (capstone ticket 07): one row per item
+   with its quote, then the total. */
+.buyer-basket { margin: 0 0 var(--fth-space-4); }
+.buyer-basket .fth-card-head h2 { display: flex; align-items: center; gap: var(--fth-space-2); }
+.buyer-basket .fth-lead { margin: 0 0 var(--fth-space-3); }
+.buyer-basket-items { display: grid; gap: var(--fth-space-2); margin: 0 0 var(--fth-space-3); padding: 0; list-style: none; }
+.buyer-basket-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--fth-space-3); align-items: center; padding: var(--fth-space-3); border: 1px solid var(--fth-line); border-radius: var(--fth-radius); background: var(--fth-surface); }
+.buyer-basket-item.is-error { border-color: var(--fth-red-line); background: var(--fth-red-soft); }
+.buyer-basket-main { display: grid; min-width: 0; }
+.buyer-basket-sub { color: var(--fth-muted); font-size: var(--fth-text-small); }
+.buyer-basket-error { color: var(--fth-red); font-size: var(--fth-text-small); font-weight: 600; }
+.buyer-basket-side { display: flex; align-items: center; gap: var(--fth-space-2); }
+.buyer-basket-amount { font-weight: 700; white-space: nowrap; }
+.buyer-basket-total { margin: 0 0 var(--fth-space-3); font-weight: 700; }
+.buyer-basket .buyer-form-error:empty { display: none; }

@@ -27,6 +27,28 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-20 — Propose to several Farms at once (capstone ticket 07)
+**What:** `POST /api/businesses/v3/orders/batch/` takes 1 to 20 items, each
+the body of `POST v3/orders/` with its own idempotency key, and proposes one
+v3 Order per item in one transaction: all or nothing, with each item's error
+reported in its place (status: the failed items' common status, else 400).
+Every single-proposal rule applies, the Overdue and Unpaid blocks included;
+replaying the same items returns the same Orders. The Buyer web Propose
+dialog gets "Add to selection"; "Your selection" on the Marketplace quotes
+each item, shows the total and proposes them all, keeping the body for
+Retry when the outcome is unknown. The Order model does not change.
+**Why:** the paper's Bulk Buyer 2 (selection from one or more Farmers).
+**Migrations:** none
+**API impact:** new endpoint; Buyer apps may add a selection
+(MOBILE_API_CHANGELOG). `flow_error_body()` now builds single-proposal
+errors too (same shapes as before).
+**Config/ops:** none
+**Files:** businesses/orders_v3.py, businesses/api_urls.py,
+businesses/test_orders_batch.py, businesses/static/businesses/dashboard.js,
+businesses/templates/businesses/dashboard.html,
+businesses/static/businesses/buyer_look.css, businesses/test_buyer_basket.js,
+API_GUIDE.md, farmers/MOBILE_API_CHANGELOG.md, docs/ARCHITECTURE.md
+
 ### 2026-12-20 — Farmer analytics (capstone ticket 04)
 **What:** `GET /api/farmers/analytics/?from=&to=` (default the last 90
 Philippine days, at most 366) gives the Farmer's active Listings and, over

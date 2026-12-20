@@ -286,13 +286,22 @@
     function pending() { const value = sessionStorage.getItem(pendingKey()); return value ? JSON.parse(value) : null; }
     function refreshPending() { pendingBox.hidden = !pending(); }
     function clearPending() { sessionStorage.removeItem(pendingKey()); refreshPending(); }
-    // The idempotency key is stored before sending, so an unknown outcome can
-    // be retried without placing a second Order.
+    // The idempotency keys are stored before sending, so an unknown outcome
+    // can be retried without placing a second Order. A payload with `items`
+    // is a selection proposed together (capstone ticket 07).
+    // Every message in a server answer, as one line.
+    const said = (value) => (typeof value === "string" ? value
+        : Array.isArray(value) ? value.map(said).filter(Boolean).join(" ")
+            : value && typeof value === "object" ? Object.values(value).map(said).filter(Boolean).join(" ") : "");
+    class ProposalRefused extends Error {
+        constructor(data) { super(said(data && data.detail !== undefined ? data.detail : data) || "The order could not be proposed."); this.data = data; }
+    }
     async function sendProposal(payload) {
         sessionStorage.setItem(pendingKey(), JSON.stringify(payload)); refreshPending();
+        const together = Array.isArray(payload.items);
         let response;
         try {
-            response = await portal.api(`${V3}/orders/`, {method: "POST", body: JSON.stringify(payload)});
+            response = await portal.api(together ? `${V3}/orders/batch/` : `${V3}/orders/`, {method: "POST", body: JSON.stringify(payload)});
         } catch (error) {
             throw new Error("The proposal outcome is unknown. Use Retry pending proposal before proposing again.");
         }
@@ -301,13 +310,88 @@
                 throw new Error("The proposal outcome is unknown. Use Retry pending proposal before proposing again.");
             }
             clearPending();
+            if (together) throw new ProposalRefused(response.data);
             throw new Error(portal.flatten(response.data) || "The order could not be proposed.");
         }
         clearPending();
         if (orderDialog.open) orderDialog.close();
+        if (together) {
+            emptyBasket();
+            const ids = response.data.orders.map((order) => `#${order.order_id}`);
+            pendingNotice = {orderId: null, text: `${ids.length === 1 ? "Order" : "Orders"} ${ids.join(", ")} proposed, ${format.money(response.data.total)} in all. Each Farmer will accept or decline theirs.`, tone: "done"};
+            goTo("orders");
+            return;
+        }
         pendingNotice = {orderId: response.data.order_id, text: `Order #${response.data.order_id} proposed. The Farmer will accept or decline it.`, tone: "done"};
         goTo(`orders/${response.data.order_id}`);
     }
+
+    // The selection: Listings, possibly from different Farms, each with its
+    // own quote, proposed together through v3/orders/batch/ (all or nothing).
+    // It lives on this page only; leaving the portal empties it.
+    let basket = [];
+    const basketBox = document.getElementById("basket");
+    const basketItems = document.getElementById("basket-items");
+    const basketResult = document.getElementById("basket-result");
+    function emptyBasket() { basket = []; renderBasket(); }
+    function itemLine(item) {
+        const quote = item.quote;
+        if (item.error) return node("span", item.error, "buyer-basket-error");
+        if (!quote) return node("span", "Working out the price…", "buyer-basket-sub");
+        const fee = quote.fulfilment === "buyer_pickup" ? "Buyer Pickup, no Delivery Fee" : `Delivery Fee ${format.money(quote.delivery_fee)}`;
+        return node("span", `${format.weight(quote.quantity_kg)} × ${format.money(quote.agreed_price_per_kg)} = ${format.money(quote.produce_total)} · ${fee}`, "buyer-basket-sub");
+    }
+    function renderBasket() {
+        basketBox.hidden = !basket.length;
+        document.getElementById("basket-count").textContent = basket.length ? `${basket.length} item${basket.length === 1 ? "" : "s"}` : "";
+        basketItems.replaceChildren(...basket.map((item, index) => {
+            const row = node("li", undefined, item.error ? "buyer-basket-item is-error" : "buyer-basket-item");
+            const main = node("span", undefined, "buyer-basket-main");
+            main.append(node("strong", `${cropOf(item.listing)} from ${item.listing.farm_name || "the Farm"}`), itemLine(item));
+            const side = node("span", undefined, "buyer-basket-side");
+            side.append(node("span", item.quote ? format.money(item.quote.total) : "", "buyer-basket-amount"), button("Remove", () => { basket.splice(index, 1); basketResult.textContent = ""; renderBasket(); }, "is-quiet"));
+            row.append(main, side);
+            return row;
+        }));
+        const quoted = basket.every((item) => item.quote);
+        const total = basket.reduce((sum, item) => sum + (item.quote ? Number(item.quote.total) : 0), 0);
+        document.getElementById("basket-total").textContent = basket.length ? (quoted ? `Total ${format.money(total)}, paid Order by Order once each one reaches you.` : "Working out the total…") : "";
+        document.getElementById("basket-propose").disabled = !basket.length || !quoted;
+    }
+    async function quoteItem(item) {
+        const {payload} = item;
+        const params = new URLSearchParams({quantity_kg: payload.quantity_kg, agreed_price_per_kg: payload.agreed_price_per_kg, delivery_choice: payload.delivery_choice});
+        const response = await portal.api(`${V3}/listings/${payload.listing_id}/quote/?${params}`);
+        if (response.ok) { item.quote = response.data; item.error = ""; } else item.error = portal.flatten(response.data) || "The price could not be worked out.";
+        renderBasket();
+    }
+    document.getElementById("add-to-basket").addEventListener("click", () => {
+        if (!orderForm.reportValidity() || !currentListing) return;
+        const e = orderForm.elements;
+        const item = {listing: currentListing, payload: {listing_id: currentListing.listing_id, quantity_kg: e.quantity_kg.value, agreed_price_per_kg: Number(e.agreed_price_per_kg.value).toFixed(2), delivery_choice: e.delivery_choice.value}, quote: null, error: ""};
+        basket.push(item);
+        basketResult.textContent = "";
+        orderDialog.close();
+        renderBasket();
+        quoteItem(item).catch(showError);
+    });
+    renderBasket();
+    document.getElementById("basket-clear").addEventListener("click", () => { basketResult.textContent = ""; emptyBasket(); });
+    document.getElementById("basket-propose").addEventListener("click", async (event) => {
+        if (!basket.length) return;
+        if (pending()) { noteIn(pendingBox, "Retry the pending proposal before proposing another order.", "danger"); goTo("orders"); return; }
+        const send = event.currentTarget; send.disabled = true;
+        basketResult.textContent = "";
+        try {
+            await sendProposal({items: basket.map((item) => ({...item.payload, idempotency_key: orders.idempotencyKey()}))});
+        } catch (error) {
+            // Nothing was proposed; each item says what stopped it.
+            const answers = error.data && Array.isArray(error.data.items) ? error.data.items : [];
+            basket.forEach((item, index) => { item.error = said(answers[index]); });
+            renderBasket();
+            basketResult.textContent = error.message;
+        } finally { send.disabled = !basket.length; }
+    });
     orderForm.addEventListener("submit", async (event) => {
         event.preventDefault();
         if (!orderForm.reportValidity() || !currentListing) return;

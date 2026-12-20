@@ -7,6 +7,20 @@ Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`
 unless an entry names another. Mover apps use `/api/movers/` (see
 "The Mover API is `/api/movers/`" below).
 
+## Buyers propose to several Farms at once (2026-12-20, capstone ticket 07)
+
+**Buyer apps** (`/api/businesses/`): new `POST v3/orders/batch/` with
+`{"items": [...]}`, 1 to 20 items, each exactly the body of `POST v3/orders/`
+with its own `idempotency_key`. It answers `201 {"orders": [...], "total"}`
+(200 when all were replays), one v3 Order per item in the items' order. All
+or nothing: if any item fails, no Order is made and the answer is
+`{"detail", "items": [{}, {"quantity_kg": [...]}, ...]}`, one entry per item
+(`{}` for an item that was fine). Keep the whole body, keys included, until
+you know the outcome, and resend it unchanged to retry. Nothing changes for
+Farmers: each Order arrives as its own proposal.
+
+**App change:** optional; a selection (cart) screen for Buyers.
+
 ## Farmer analytics (2026-12-20, capstone ticket 04)
 
 New, read-only: `GET analytics/?from=YYYY-MM-DD&to=YYYY-MM-DD` (both
