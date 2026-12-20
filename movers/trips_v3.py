@@ -38,7 +38,12 @@ from .operations import (
     trip_data,
 )
 from .releases import release
-from .route_suggestion import Suggestion, suggest
+from .route_suggestion import (
+    StopOrderInvalid,
+    Suggestion,
+    save_stop_order,
+    suggest,
+)
 from .trip_progress import advance_trip
 
 MOVER = OrderStatusChange.Role.MOVER
@@ -142,6 +147,43 @@ class TripOptimizeView(MoverView):
         except OrderFlowError as error:
             return flow_error_response(error)
         return Response(suggested_trip_data(trip.pk, suggestion))
+
+
+class StopOrderInputSerializer(serializers.Serializer):
+    # Every Order on the Trip once, in the order the Carrier collects them.
+    pickup_order_ids = serializers.ListField(
+        child=serializers.IntegerField(min_value=1), allow_empty=False
+    )
+    # The drop-off order, as `order_ids` in the Trip data; kept if left out.
+    order_ids = serializers.ListField(
+        child=serializers.IntegerField(min_value=1), allow_empty=False, required=False
+    )
+
+
+class TripStopsView(MoverView):
+    """PUT /api/movers/v3/trips/{trip_id}/stops/: save the Mover's own
+    pickup and drop-off order on one of their Planned v3 Trips (capstone
+    ticket 31)."""
+
+    def put(self, request, trip_id):
+        company = company_for(request.user)
+        trip = get_object_or_404(
+            DeliveryTrip.objects.filter(deleted_at__isnull=True),
+            pk=trip_id,
+            pk__in=Delivery.objects.filter(mover=company).values("trip_id"),
+        )
+        serializer = StopOrderInputSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        try:
+            save_stop_order(trip.pk, data["pickup_order_ids"], data.get("order_ids"))
+        except StopOrderInvalid as invalid:
+            raise serializers.ValidationError(invalid.errors) from invalid
+        except OrderFlowError as error:
+            return flow_error_response(error)
+        return Response(
+            trip_data(DeliveryTrip.objects.select_related("driver").get(pk=trip.pk))
+        )
 
 
 def carried_by(company):

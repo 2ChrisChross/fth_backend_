@@ -163,9 +163,86 @@ def suggest(trip_id):
     return Suggestion(True, None)
 
 
+class StopOrderInvalid(Exception):
+    """The stop order sent does not fit the Trip: {field: message}."""
+
+    def __init__(self, errors):
+        super().__init__(errors)
+        self.errors = errors
+
+
+EVERY_ORDER_ONCE = "List every Order on this Trip once."
+NOT_PLANNED_TO_SAVE = "Only a Planned Trip's stop order can be changed."
+
+
+def _sequence(field, order_ids, on_trip):
+    """{order_id: sequence from 1} for a list holding every Order once."""
+    if order_ids is None:
+        return None
+    if len(order_ids) != len(set(order_ids)) or set(order_ids) != on_trip:
+        raise StopOrderInvalid({field: [EVERY_ORDER_ONCE]})
+    return {order_id: rank for rank, order_id in enumerate(order_ids, start=1)}
+
+
+def save_stop_order(trip_id, pickup_order_ids, dropoff_order_ids=None):
+    """Store the Mover's own stop order on a Planned Trip (capstone ticket
+    31): the pickup order and, if given, the drop-off order. Each list holds
+    every Order on the Trip once, else StopOrderInvalid; a Trip that is not
+    Planned raises OrderFlowError (409).
+
+    A changed order is the Mover's, not a suggestion: the suggested route
+    and its minutes are dropped. Sending the order already stored changes
+    nothing, so a Suggested Stop Order the Mover keeps stays a suggestion."""
+    with transaction.atomic():
+        trip = DeliveryTrip.objects.select_for_update().get(pk=trip_id)
+        if trip.trip_status != PLANNED or trip.deleted_at is not None:
+            raise OrderFlowError(NOT_PLANNED_TO_SAVE)
+        manifests = list(trip.manifests.select_for_update())
+        on_trip = {manifest.order_id for manifest in manifests}
+        pickups = _sequence("pickup_order_ids", pickup_order_ids, on_trip)
+        dropoffs = _sequence("order_ids", dropoff_order_ids, on_trip)
+        current_dropoffs = {
+            manifest.order_id: rank
+            for rank, manifest in enumerate(
+                sorted(
+                    manifests,
+                    key=lambda m: (m.dropoff_sequence or 0, m.manifest_id),
+                ),
+                start=1,
+            )
+        }
+        unchanged = all(
+            manifest.pickup_sequence == pickups[manifest.order_id]
+            for manifest in manifests
+        ) and (dropoffs is None or dropoffs == current_dropoffs)
+        if unchanged:
+            return
+        for manifest in manifests:
+            manifest.pickup_sequence = pickups[manifest.order_id]
+            if dropoffs is not None:
+                manifest.dropoff_sequence = dropoffs[manifest.order_id]
+            manifest.pickup_minutes = manifest.dropoff_minutes = None
+        TripManifest.objects.bulk_update(
+            manifests,
+            [
+                "pickup_sequence",
+                "dropoff_sequence",
+                "pickup_minutes",
+                "dropoff_minutes",
+            ],
+        )
+        trip.route_km = trip.route_minutes = trip.route_suggested_at = None
+        trip.save(update_fields=["route_km", "route_minutes", "route_suggested_at"])
+
+
 def clear_suggestion(trip_id):
     """The Trip's Deliveries changed: its suggested route no longer fits.
-    The drop-off order stays; the Mover can ask for a new suggestion."""
+    The drop-off order stays; the Mover can ask for a new suggestion. A
+    pickup order the Mover saved (ticket 31) stays too, like the drop-off
+    order: only a suggestion is dropped."""
+    trip = DeliveryTrip.objects.filter(pk=trip_id).first()
+    if trip is None or trip.route_suggested_at is None:
+        return
     TripManifest.objects.filter(trip_id=trip_id).update(
         pickup_sequence=None, pickup_minutes=None, dropoff_minutes=None
     )

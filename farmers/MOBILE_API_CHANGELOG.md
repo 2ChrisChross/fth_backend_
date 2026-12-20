@@ -7,6 +7,47 @@ Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`
 unless an entry names another. Mover apps use `/api/movers/` (see
 "The Mover API is `/api/movers/`" below).
 
+## Road distances between stops for Mover apps (2026-12-20, capstone ticket 32)
+
+Under `/api/movers/`, additive. **New** `POST v3/road-matrix/` with
+`{"stops": [{"latitude", "longitude"}, ...]}` (2 to 25 stops) answers
+`{"km": [[...]], "minutes": [[...]], "estimate": true,
+"route_attribution": "© OpenStreetMap contributors"}`: `km[a][b]` and
+`minutes[a][b]` for the drive from stop `a` to stop `b`, `null` where no
+road joins them. Cached for 7 days per list of stops; limited to 60
+requests an hour per Mover Manager (`429` past that). `400` for a bad
+pin or the wrong number of stops; `503` when no road router answers.
+
+**App change:** optional. Use these road figures instead of straight-line
+distance × a road factor when planning a route. On `503` or `429` keep the
+app's own estimate (the server never sends a guess). Label times as
+estimates and show `route_attribution`. Ask once per set of stops, not on
+every redraw.
+
+## The Mover's own stop order on a Trip (2026-12-20, capstone ticket 31)
+
+Under `/api/movers/`, additive. **New** `PUT v3/trips/{trip_id}/stops/` with
+`{"pickup_order_ids": [...], "order_ids": [...]}` saves the Mover's own
+order on a Planned v3 Trip: `pickup_order_ids` (required) and `order_ids`
+(the drop-off order, optional; kept if left out) each list every Order on
+the Trip once. Answers `200` with the trip object; `400` on the field when
+an Order is missing, repeated or not on the Trip; `404` for a Trip that is
+not the Mover's; `409` once the Trip is In transit or Completed. Trip
+objects add `stop_order_source`: `"suggested"` (a Suggested Stop Order,
+`route` set) or `"mover"` (the Mover's own; `route` is `null`).
+`pickup_order_ids` is now also set for a Mover's own pickup order.
+
+Saving a changed order drops a Suggested Stop Order and its minutes along
+the route (stop ETAs fall back to each Order's own). Saving the order the
+Trip already has changes nothing. `POST v3/trips/{trip_id}/optimize/`
+still replaces the order, but only when the Mover taps it. A Delivery
+leaving the Trip keeps the Mover's own pickup order for the rest.
+
+**App change:** optional. When the Mover reorders a Planned Trip's stops in
+the app, PUT both lists and redraw from the answer. Read
+`stop_order_source` to label the order "Suggested" or "Your order", and
+don't call `optimize/` unless the Mover asks for a suggestion.
+
 ## Group pooling (2026-12-20, capstone ticket 12)
 
 The Farmer's v3 Orders add `open_to_shared_pickup` (boolean) and `pooling`:

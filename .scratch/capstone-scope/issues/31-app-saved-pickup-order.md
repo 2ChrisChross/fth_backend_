@@ -6,12 +6,19 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved (branch cap-31-32-trip-order-and-road-matrix)
 
-- [ ] Endpoint accepts the app's pickup and drop-off order
-- [ ] Validation: every Order once, Planned only, the Mover's Trip only
-- [ ] Trip data says whether the order is the Mover's or suggested
-- [ ] Tests: save, wrong set of Orders, not Planned, another Mover's Trip, suggest after save
-- [ ] Docs in the same change: API_GUIDE.md, farmers/MOBILE_API_CHANGELOG.md, docs/ARCHITECTURE.md, docs/CHANGELOG.md, GLOSSARY.md for new terms
+- [x] Endpoint accepts the app's pickup and drop-off order
+- [x] Validation: every Order once, Planned only, the Mover's Trip only
+- [x] Trip data says whether the order is the Mover's or suggested
+- [x] Tests: save, wrong set of Orders, not Planned, another Mover's Trip, suggest after save
+- [x] Docs in the same change: API_GUIDE.md, farmers/MOBILE_API_CHANGELOG.md, docs/ARCHITECTURE.md, docs/CHANGELOG.md, GLOSSARY.md for new terms
 
 ## Comments
+
+Decisions made while building (no one was available to ask; the conservative option was taken):
+- **Endpoint:** `PUT v3/trips/{id}/stops/`, not `PATCH v3/trips/{id}/` (no such v3 route exists, and v1's `PATCH trips/{id}/` changes status). The body mirrors the trip object: `pickup_order_ids` (required) and `order_ids` (drop-off order, optional, kept if left out).
+- **No migration.** Whose order it is comes from what is stored: `stop_order_source` is `"suggested"` while `route_suggested_at` is set, else `"mover"`.
+- **Saving a changed order drops the suggestion and its minutes** (they belong to the suggested route). Saving exactly the order already stored is a no-op, so an app that re-sends a suggestion it kept doesn't lose its ETAs.
+- **A Delivery leaving keeps the Mover's own pickup order** for the rest (like the drop-off order); only a suggestion is cleared, as before.
+- **The Mover website shows the saved pickup order** ("Pick up in this order") but has no editor for it; noted in ARCHITECTURE §20.

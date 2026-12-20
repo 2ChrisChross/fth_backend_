@@ -107,6 +107,13 @@ class ArrivalPhotoThrottle(UserThrottle):
     scope = "arrival_photo"
 
 
+class RoadMatrixThrottle(UserThrottle):
+    """The Mover app's road matrix (capstone ticket 32): each new list of
+    stops is a request to a free, fair-use road router (ADR 0006)."""
+
+    scope = "road_matrix"
+
+
 LOGIN_THROTTLES = [LoginIPThrottle, LoginAccountThrottle]
 CODE_THROTTLES = [CodeIPThrottle, CodeAccountThrottle]
 CREDENTIAL_THROTTLES = [CodeIPThrottle, LoginAccountThrottle]

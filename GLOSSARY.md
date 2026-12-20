@@ -202,7 +202,7 @@ A **Consolidation Group** whose total weight has reached the **Weight Threshold*
 _Avoid_: Full truck, dispatch
 
 **Suggested Stop Order**:
-The order in which Farm to Home suggests a **Trip** visits its stops: every pickup first, ending at the **Farm** nearest the drop-offs, then the drop-offs in order of travel time. It is worked out from road travel times and is only a suggestion; the **Mover Manager** may keep their own order, and it is dropped when a **Delivery** leaves the **Trip**.
+The order in which Farm to Home suggests a **Trip** visits its stops: every pickup first, ending at the **Farm** nearest the drop-offs, then the drop-offs in order of travel time. It is worked out from road travel times and is only a suggestion; the **Mover Manager** may keep or save their own order instead, which replaces it and stays until they ask for a new suggestion. A Suggested Stop Order is dropped when a **Delivery** leaves the **Trip**; the **Mover Manager**'s own order is kept for the rest.
 _Avoid_: Optimized route, route plan, routing
 
 ### SMS
