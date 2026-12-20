@@ -1,9 +1,11 @@
-"""Staff page for Crop Types (capstone ticket 05).
+"""Staff page for Crop Types (capstone tickets 05 and 01).
 
-Staff name each crop type and choose its category: fruit, vegetable, grain or
-legume (paper Delimitation 3). A crop type with no category cannot be listed
-by Farmers; the page lists those first, with the old free-text category the
-migration could not map. Every change is written to the audit log.
+Staff name each crop type, choose its category: fruit, vegetable, grain or
+legume (paper Delimitation 3), and set its shelf life in days, from which
+each harvest's Freshness is estimated (blank: no Freshness). A crop type with
+no category cannot be listed by Farmers; the page lists those first, with the
+old free-text category the migration could not map. Every change is written
+to the audit log.
 """
 
 from django.contrib import messages
@@ -19,7 +21,8 @@ from .frame import staff_frame
 from .permissions import dashboard_permission_required
 
 PERMISSION = "farmers.manage_crop_types"
-FIELDS = ("crop_name", "category")
+FIELDS = ("crop_name", "category", "base_shelf_life_days")
+MAX_SHELF_LIFE_DAYS = 365
 CATEGORY_LABELS = dict(CropType.Category.choices)
 
 
@@ -31,6 +34,14 @@ def parse(post, crop_type_id):
     """Cleaned values for one crop type, or (None, error)."""
     name = " ".join((post.get("crop_name") or "").split())
     category = (post.get("category") or "").strip() or None
+    shelf_life = (post.get("base_shelf_life_days") or "").strip()
+    if shelf_life and not (
+        shelf_life.isdigit() and 1 <= int(shelf_life) <= MAX_SHELF_LIFE_DAYS
+    ):
+        return None, (
+            f"Shelf life is a whole number of days from 1 to {MAX_SHELF_LIFE_DAYS}"
+            ", or blank for no Freshness."
+        )
     if not name:
         return None, "Enter the crop type's name."
     if len(name) > 255:
@@ -42,7 +53,11 @@ def parse(post, crop_type_id):
         same_name = same_name.exclude(pk=crop_type_id)
     if same_name.exists():
         return None, f"There is already a crop type called {name}."
-    return {"crop_name": name, "category": category}, None
+    return {
+        "crop_name": name,
+        "category": category,
+        "base_shelf_life_days": int(shelf_life) if shelf_life else None,
+    }, None
 
 
 @never_cache

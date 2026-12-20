@@ -655,6 +655,26 @@ Every query is scoped to the caller's farms.
   ignored). What it could not map (in the review seed: Spice, Mushroom) is
   kept in `unmapped_category`, printed by the migration and listed on the
   Crop types page until Staff choose a category.
+- **Freshness** ([farmers/freshness.py](../farmers/freshness.py), capstone
+  ticket 01): `CROPS.harvested_at` and `expires_at` hold the current
+  harvest. `record_harvest()` starts one when the Farmer enters stock for a
+  Crop with none (`POST listings/` mode B with stock, `PATCH listings/{id}/`
+  from 0 or unset) or reports the Crop Stage `harvesting` /
+  `ready_for_delivery`; `stock_entered_at` (`farmers.0017`) tells a harvest
+  whose stock ran out (the next stock entry starts a new one) from one
+  reported but not yet stocked (stock entered then keeps its time).
+  `expires_at` is 00:00 in Manila on the best-before day: the harvest's
+  Philippine day plus the crop type's `base_shelf_life_days` (none: no
+  Freshness). `freshness()` gives `{harvested_at, best_before, days_left,
+  level}` with `level` `fresh`, `use_soon` (`days_left` ≤ a third of the
+  shelf life) or `past` (from the best-before day), in Philippine days. It
+  is on the Farmer's Listings, the Buyer's `v3/listings/`, v3 Orders (§10)
+  and Mover Deliveries (§11). The v1 and v3 feeds and `hold_stock` already
+  leave out Crops whose `expires_at` has passed. The portals show it with
+  "An estimate from the harvest date and the crop's shelf life, not proof
+  of quality." (`fthFormat.freshness` and `FRESHNESS_NOTE` in
+  `shared/format.js`; Order details in `shared/orders_v3.js`, the Buyer's
+  Listing cards and the Farmer's Crop cards).
 - **Crop:** belongs to a farm and has a crop type, `available_stock_kg`,
   `price_per_kg`, an image and stage photos (land_preparation, planting,
   growing, harvesting, packing; at most 10 per stage). **Stock belongs to the
@@ -776,12 +796,16 @@ and `problem_settled_at` / `settled_amount` / `farmer_shortfall` /
 `unchosen_alerted_at` / `unchosen_offered_at`, `switched_to_pickup_at` (when
 the Buyer switched an unchosen Delivery to Buyer Pickup) and
 `unpaid_block_lifted_at` (Staff lifted the block an Unpaid Order puts on its
-Buyer; review fixes of 2026-12-17). Every
+Buyer; review fixes of 2026-12-17), and `harvested_at` / `expires_at` (the
+Freshness of the harvest its stock was held from, copied from the Crop by
+`hold_stock` and, for a Preorder, by `enter_stock`; capstone ticket 01). Every
 status change is written to **`ORDER_STATUS_CHANGES`** with who made it
 (`buyer`, `farmer`, `mover`, `staff` or `system`) and an optional note.
 
 The Order data both sides see (`terms_data` in `order_flow.py`) includes
-`farm_name` (the name of the Farm the Crop grows on, or null; UI refresh
+`freshness` (`order_freshness()`: the held harvest's once `stock_held`, else
+the Crop's current harvest; ticket 01; the Mover's Open and chosen
+Deliveries carry the same), `farm_name` (the name of the Farm the Crop grows on, or null; UI refresh
 ticket 04; the lists load the Farm with the Order through `TERMS_RELATED`, so
 it adds no query per Order), `farm_area` (barangay, town and province of
 where it is collected, no street), `farmer_name` ("Ana Dela Cruz", or null
@@ -1915,7 +1939,7 @@ loaded in `extra_head`.
 - **Crop types** (`/dashboard/crop-types/`,
   [dashboard/crop_types.py](../dashboard/crop_types.py), capstone ticket 05,
   `farmers.manage_crop_types`, menu group Produce): every crop type with its
-  category; a notice names those with no category (with the old text the
+  category and shelf life in days (1–365, blank: no Freshness; ticket 01); a notice names those with no category (with the old text the
   migration could not map) and links to their edit form. Edit
   (`?edit=<id>`) and add are separate confirmed forms; a blank name, a name
   another crop type has (case ignored) or a category other than the four is
@@ -2939,8 +2963,8 @@ Latest migration per app:
 | App | Latest migration |
 |---|---|
 | shared/api | `0024_delivery_chosen_kinds` |
-| farmers | `0016_crop_type_categories` |
-| businesses | `0027_switched_to_pickup_at` |
+| farmers | `0017_crop_stock_entered_at` |
+| businesses | `0029_order_freshness_of_held_stock` |
 | logistics (package `movers/`) | `0013_trip_soft_delete` |
 | payments | `0005_remove_refunds_and_owed` |
 

@@ -363,6 +363,8 @@
         names.append(node("h3", crop.name));
         if (crop.batch) names.append(node("p", `Batch ${crop.batch}`, "farms-sub"));
         names.append(node("p", crops.stock(crop), "farms-stock"));
+        // Freshness is an estimate, so it comes with its wording (capstone ticket 01).
+        if (crop.freshness) names.append(node("p", crops.freshness(crop), `farms-fresh is-${crop.freshness.level}`), node("p", window.fthFormat.FRESHNESS_NOTE, "farms-sub"));
         const cropPhoto = `${API}/v2/crops/${crop.crop_id}/photo/`;
         const items = [
             {label: rows.length ? "Edit crop calendar" : "Add crop calendar", icon: "calendar", run: () => openCalendar(listing, calendar)},

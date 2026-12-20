@@ -30,6 +30,7 @@
                     batch: listing.batch_number || "",
                     stock: listing.available_stock_kg,
                     image_url: listing.image_url || null,
+                    freshness: listing.freshness || null,
                     listings: [],
                 });
             }
@@ -93,6 +94,14 @@
         };
     }
 
+    // The harvest's Freshness in one line (capstone ticket 01), or "" with
+    // none; a harvest past its best-before day is no longer offered to Buyers.
+    function freshness(crop) {
+        if (!crop.freshness) return "";
+        const line = format().freshness(crop.freshness);
+        return crop.freshness.level === "past" ? `${line}. Buyers no longer see this stock.` : line;
+    }
+
     // The crop types for the Add crop picker, grouped by category in this
     // order (capstone ticket 05); a category with no crop type is left out.
     const CATEGORIES = [["fruit", "Fruits"], ["vegetable", "Vegetables"], ["grain", "Grains"], ["legume", "Legumes"]];
@@ -102,5 +111,5 @@
             .filter((group) => group.types.length);
     }
 
-    window.farmCrops = {group, stock, area, place, calendarRows, suggestion, cropTypeGroups, CROP_STAGES, SQUARE_METERS, UNIT_NAMES};
+    window.farmCrops = {group, stock, area, place, calendarRows, suggestion, freshness, cropTypeGroups, CROP_STAGES, SQUARE_METERS, UNIT_NAMES};
 })();

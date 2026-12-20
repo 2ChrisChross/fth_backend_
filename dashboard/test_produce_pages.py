@@ -85,7 +85,14 @@ class CropTypesPageTests(TestCase):
         mung = CropType.objects.get(crop_name="Mung Bean")
         self.assertEqual(mung.category, "legume")
         _, new = audit("CROP_TYPE_CREATED")
-        self.assertEqual(new, {"crop_name": "Mung Bean", "category": "legume"})
+        self.assertEqual(
+            new,
+            {
+                "crop_name": "Mung Bean",
+                "category": "legume",
+                "base_shelf_life_days": None,
+            },
+        )
 
     def test_a_blank_name_a_duplicate_or_an_unsupported_category_is_refused(self):
         for post, error in (
@@ -97,3 +104,48 @@ class CropTypesPageTests(TestCase):
                 page = self.page.post(CROP_TYPES, post, follow=True)
                 self.assertContains(page, error)
         self.assertEqual(CropType.objects.count(), 2)
+
+    def test_staff_set_a_shelf_life_or_leave_it_blank_for_no_freshness(self):
+        self.page.post(
+            CROP_TYPES,
+            {
+                "crop_type_id": self.tomato.pk,
+                "crop_name": "Tomato",
+                "category": "vegetable",
+                "base_shelf_life_days": "7",
+            },
+        )
+        self.tomato.refresh_from_db()
+        self.assertEqual(self.tomato.base_shelf_life_days, 7)
+        old, new = audit("CROP_TYPE_UPDATED")
+        self.assertEqual(
+            (old["base_shelf_life_days"], new["base_shelf_life_days"]), (None, 7)
+        )
+        self.assertContains(self.page.get(CROP_TYPES), "7 days")
+        self.page.post(
+            CROP_TYPES,
+            {
+                "crop_type_id": self.tomato.pk,
+                "crop_name": "Tomato",
+                "category": "vegetable",
+            },
+        )
+        self.tomato.refresh_from_db()
+        self.assertIsNone(self.tomato.base_shelf_life_days)
+
+    def test_a_shelf_life_must_be_a_whole_number_of_days_from_1_to_365(self):
+        for value in ("0", "-3", "2.5", "366", "soon"):
+            with self.subTest(value=value):
+                page = self.page.post(
+                    CROP_TYPES,
+                    {
+                        "crop_type_id": self.tomato.pk,
+                        "crop_name": "Tomato",
+                        "category": "vegetable",
+                        "base_shelf_life_days": value,
+                    },
+                    follow=True,
+                )
+                self.assertContains(page, "Shelf life is a whole number of days")
+        self.tomato.refresh_from_db()
+        self.assertIsNone(self.tomato.base_shelf_life_days)

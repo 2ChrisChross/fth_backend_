@@ -27,6 +27,41 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-20 — Shelf life and Freshness (capstone ticket 01)
+**What:** Staff set each crop type's shelf life in days on the Crop types
+page (blank: no Freshness; audited with the other crop-type fields). A
+harvest starts when the Farmer enters stock for a Crop that has none, or
+reports the Crop Stage harvesting or ready for delivery; it is set once per
+harvest, and stock entered after the last harvest's stock ran out starts a
+new one (`CROPS.stock_entered_at`). `expires_at` is 00:00 in Manila on the
+best-before day (harvest day + shelf life). A `freshness` object
+`{harvested_at, best_before, days_left, level}` (`fresh`, `use_soon` in the
+last third of the shelf life, `past`) is on the Farmer's Listings, the
+Buyer's `v3/listings/`, v3 Orders (Buyer and Farmer) and the Mover's Open and
+chosen Deliveries. An Order keeps the Freshness of the harvest its stock was
+held from (`ORDER_TERMS.harvested_at` / `expires_at`). Past-best-before Crops
+stay out of `v3/listings/` as before. The Buyer's Listing cards, the
+Farmer's Crop cards and every Order's details show it with "An estimate from
+the harvest date and the crop's shelf life, not proof of quality."
+**Why:** paper Objectives Farmer 5 and Buyer 4, Admin 3 (shelf-life values);
+Delimitation 6 (estimates are labelled).
+**Migrations:** farmers.0017_crop_stock_entered_at,
+businesses.0029_order_freshness_of_held_stock
+**API impact:** additive `freshness` field on the objects above (see
+farmers/MOBILE_API_CHANGELOG.md). Apps must show the estimate wording.
+**Config/ops:** set shelf lives on the Crop types page; crop types with none
+show no Freshness. Crops harvested before this change have no harvest time
+until their next harvest entry.
+**Files:** farmers/freshness.py, farmers/models.py, farmers/marketplace.py,
+businesses/models.py, businesses/order_flow.py, businesses/orders_v3.py,
+movers/open_deliveries.py, dashboard/crop_types.py and templates,
+shared/static/shared/format.js, orders_v3.js,
+businesses/static/businesses/dashboard.js, buyer_look.css,
+farmers/static/farmers/farm_crops.js, farms_web.js, farmer_look.css; tests
+farmers/test_freshness.py, test_harvest_freshness.py,
+businesses/test_freshness_v3.py, dashboard/test_produce_pages.py and the JS
+tests; API_GUIDE.md, docs/ARCHITECTURE.md, GLOSSARY.md (Freshness)
+
 ### 2026-12-20 — Supported produce categories (capstone ticket 05)
 **What:** `CROP_TYPES.category` is one of `fruit`, `vegetable`, `grain` or
 `legume`, or empty (database check `crop_type_category_supported`), per the

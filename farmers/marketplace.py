@@ -17,6 +17,7 @@ from shared.pagination import paginated_response
 from . import r2
 from .authentication import FarmerJWTAuthentication
 from .crop_stages import STAGE_KEYS, stage_key, stage_orderings
+from .freshness import crop_freshness, record_harvest
 from .models import (
     Crop,
     CropCalendar,
@@ -327,7 +328,21 @@ def farmer_listing_data(listing):
         "farmer_delivers": listing.farmer_delivers,
         "calendar_id": listing.calendar_id,
         "image_url": crop_image_url(crop),
+        # An estimate from the harvest and the shelf life (ticket 01).
+        "freshness": crop_freshness(crop),
     }
+
+
+# Reporting these Crop Stages says the Crop is harvested (ticket 01).
+HARVESTED_STAGES = ("harvesting", "ready_for_delivery")
+
+
+def harvest_on_stock_entry(crop, new_stock):
+    """Stock entered for a Crop that has none starts (or stocks) its harvest."""
+    old = crop.available_stock_kg
+    if new_stock > 0 and not (old and old > 0):
+        record_harvest(crop, stock_entered=True)
+        crop.save(update_fields=["harvested_at", "expires_at", "stock_entered_at"])
 
 
 def owned_listings(user):
@@ -544,6 +559,14 @@ class ListingCalendarView(FarmerView):
             serializer.instance = copy_calendar(calendar)
         # A schedule edit keeps the Farmer's reported Crop Stage (ticket 07).
         saved = serializer.save()
+        if request.data.get("crop_stage") in HARVESTED_STAGES:
+            crop = (
+                Crop.objects.select_for_update(of=("self",))
+                .select_related("crop_type")
+                .get(pk=listing.crop_id)
+            )
+            record_harvest(crop, stock_entered=False)
+            crop.save(update_fields=["harvested_at", "expires_at", "stock_entered_at"])
         if listing.calendar_id != saved.pk:
             listing.calendar = saved
             listing.save(update_fields=["calendar"])
@@ -614,13 +637,16 @@ class FarmerListingsView(FarmerView):
             )
             crop_type = get_object_or_404(CropType, pk=data["crop_type_id"])
             refuse_unsupported(crop_type, "crop_type_id")
-            crop = Crop.objects.create(
+            crop = Crop(
                 farm=farm,
                 crop_type=crop_type,
                 batch_number=data.get("batch_number", ""),
                 available_stock_kg=data["available_stock_kg"],
                 price_per_kg=data["price_per_kg"],
             )
+            if crop.available_stock_kg > 0:
+                record_harvest(crop, stock_entered=True)
+            crop.save()
             calendar = CropCalendar.objects.create(
                 crop=crop, pickup_address=farm.address
             )
@@ -650,6 +676,12 @@ class FarmerListingDetailView(FarmerView):
             # Accepted Preorders take their share of the stock first (ticket 26).
             from businesses.order_flow import enter_stock
 
+            harvest_on_stock_entry(
+                Crop.objects.select_for_update(of=("self",))
+                .select_related("crop_type")
+                .get(pk=listing.crop_id),
+                data["available_stock_kg"],
+            )
             crop = enter_stock(listing.crop_id, data["available_stock_kg"])
         else:
             crop = Crop.objects.select_for_update().get(pk=listing.crop_id)

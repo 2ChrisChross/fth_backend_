@@ -18,6 +18,7 @@ from businesses.buyer_record import buyer_record_data, with_buyer_record
 from businesses.delivery_fees import business_address, pickup_address
 from businesses.models import OrderTerms
 from businesses.order_core import OrderFlowError, crop_label, locked_terms
+from businesses.order_flow import order_freshness
 from businesses.orders_v3 import flow_error_response
 from businesses.party_names import (
     OrderNames,
@@ -91,6 +92,8 @@ def open_delivery_data(terms):
         "distance_km": terms.distance_km,
         "delivery_fee": terms.delivery_fee,
         "route_attribution": ATTRIBUTION if terms.distance_km is not None else None,
+        # An estimate, not proof of quality (capstone ticket 01).
+        "freshness": order_freshness(terms),
     }
 
 

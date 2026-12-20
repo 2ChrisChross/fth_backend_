@@ -345,6 +345,8 @@
         if (role === "farmer") add("Your Payout", farmerPayoutText(order));
         add("How it travels", travels(order, role));
         add("Pickup Date", format().date(order.pickup_date, now));
+        // An estimate, never proof of quality (capstone ticket 01).
+        if (order.freshness) add("Freshness", `${format().freshness(order.freshness, now)}. ${format().FRESHNESS_NOTE}`);
         if (order.pay_by && owes(order)) add("Pay by", when(order.pay_by, now));
         add("Buyer's record", buyerRecord(order.buyer_record));
         return rows;

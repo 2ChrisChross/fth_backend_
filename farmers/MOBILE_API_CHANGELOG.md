@@ -7,6 +7,30 @@ Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`
 unless an entry names another. Mover apps use `/api/movers/` (see
 "The Mover API is `/api/movers/`" below).
 
+## Freshness (2026-12-20, capstone ticket 01)
+
+A `freshness` field, `{"harvested_at", "best_before", "days_left", "level"}`
+or `null`, is added to:
+
+- the Farmer's Listing object (`listings/`, `POST listings/`, `PATCH
+  listings/{id}/`);
+- each Buyer `v3/listings/` item (`/api/businesses/`);
+- every v3 Order object, for the Buyer and the Farmer;
+- the Mover's Open and chosen Deliveries (`/api/movers/open-deliveries/`,
+  `v3/deliveries/`).
+
+`level` is `fresh`, `use_soon` (the last third of the shelf life) or `past`;
+`best_before` is a Philippine date. It is `null` when there is no harvest time
+or the crop type has no shelf life. A harvest starts when the Farmer enters
+stock for a Crop with none, or reports the Crop Stage `harvesting` or
+`ready_for_delivery`; an Order keeps the Freshness of the harvest its stock
+came from. A Crop past its best-before day leaves `v3/listings/`.
+
+**App change:** show the level and best-before date on Listings, Orders and
+Deliveries, always with the words "An estimate from the harvest date and the
+crop's shelf life, not proof of quality." (paper Delimitation 6). On the
+Farmer's Crop, say that stock past its best-before day is no longer offered.
+
 ## Crop types have a category (2026-12-20, capstone ticket 05)
 
 - `GET crop-types/` adds `category` to each item: `fruit`, `vegetable`,

@@ -244,3 +244,12 @@ test("an Order closed as Unpaid is red for the Buyer, whom it blocks, and grey f
     assert.equal(view(unpaid, "farmer").tone, "ended");
     assert.equal(view(unpaid, "mover").tone, "ended");
 });
+
+test("an Order's Details give its Freshness with the estimate wording, for every party (capstone ticket 01)", () => {
+    const freshness = {harvested_at: "2026-12-14T08:00:00+08:00", best_before: "2026-12-18", days_left: 2, level: "use_soon"};
+    for (const role of ["buyer", "farmer", "mover"]) {
+        assert.deepEqual(view({status: "accepted", freshness}, role).details.find(([label]) => label === "Freshness"),
+            ["Freshness", "Use soon · best before Fri, Dec 18. An estimate from the harvest date and the crop's shelf life, not proof of quality."], role);
+    }
+    assert.ok(!view({status: "accepted", freshness: null}).details.some(([label]) => label === "Freshness"));
+});

@@ -100,6 +100,10 @@
 .farms-crop-names { flex: 1; min-width: 0; }
 .farms-crop-names h3 { margin: 0; font-size: 18px; line-height: 1.3; }
 .farms-stock { margin: 0; font-weight: 700; }
+/* Freshness (capstone ticket 01): green, amber in its last third, red once past. */
+.farms-fresh { margin: 0; font-size: var(--fth-text-small); font-weight: 600; color: var(--fth-green); }
+.farms-fresh.is-use_soon { color: var(--fth-amber); }
+.farms-fresh.is-past { color: var(--fth-red); }
 .farms-calendar { display: flex; flex-wrap: wrap; gap: var(--fth-space-1) var(--fth-space-4); margin: var(--fth-space-3) 0 0; }
 .farms-calendar div { display: flex; gap: var(--fth-space-1); font-size: var(--fth-text-small); }
 .farms-calendar dt { color: var(--fth-muted); }

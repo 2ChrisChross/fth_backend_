@@ -5,13 +5,13 @@ const {loadPage} = require("../shared/fake_page.js");
 const SCRIPTS = ["shared/static/shared/format.js", "shared/static/shared/orders_v3.js", "shared/static/shared/orders_list.js", "businesses/static/businesses/dashboard.js"];
 const LISTING = {listing_id: 5, crop_name: "Tomato", farm_name: "Sunrise Farm", price_per_kg: "40.00", available_stock_kg: "100", farmer_id: 9};
 
-async function buyerOnMarketplace({pendingProposal = false} = {}) {
+async function buyerOnMarketplace({pendingProposal = false, listings = [LISTING]} = {}) {
     const page = loadPage({
         scripts: SCRIPTS,
         hash: "marketplace",
         api: async (url, options) => {
             if (url === "/api/businesses/me/") return {data: {user_id: 7}};
-            if (url === "/api/businesses/v3/listings/") return {data: [LISTING]};
+            if (url === "/api/businesses/v3/listings/") return {data: listings};
             if (url === "/api/businesses/v3/orders/" && options.method === "POST") return {status: 201, data: {order_id: 42}};
             return {data: url === "/api/businesses/strikes/" ? {strikes: [], unpaid_blocks: []} : []};
         },
@@ -20,6 +20,13 @@ async function buyerOnMarketplace({pendingProposal = false} = {}) {
     await page.settle();
     return page;
 }
+
+test("a Listing card gives its Freshness, labelled an estimate, and none when there is no harvest date (capstone ticket 01)", async () => {
+    const fresh = {...LISTING, freshness: {harvested_at: "2027-02-20T08:00:00+08:00", best_before: "2027-03-01", days_left: 9, level: "fresh"}};
+    const page = await buyerOnMarketplace({listings: [fresh, {...LISTING, listing_id: 6, crop_name: "Okra", freshness: null}]});
+    assert.equal(page.find("listings", /^Fresh · best before Mar 1, 2027$/).length, 1);
+    assert.equal(page.find("listings", /^An estimate from the harvest date and the crop's shelf life, not proof of quality\.$/).length, 1);
+});
 
 const orderButton = (page) => page.find("listings", /^Order$/).find((node) => node.tagName === "BUTTON");
 const ordersLoads = (page) => page.requests.filter((request) => request.url === "/api/businesses/v3/orders/" && request.method === "GET").length;

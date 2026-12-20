@@ -4,4 +4,5 @@
         <option value=""{% if crop_type and not crop_type.category %} selected{% endif %}>No category: can't be listed</option>
         {% for value, label in categories %}<option value="{{ value }}"{% if crop_type.category == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
     </select></label>
+    <label class="fth-field">Shelf life (days)<input name="base_shelf_life_days" type="number" min="1" max="365" step="1" inputmode="numeric" value="{{ crop_type.base_shelf_life_days|default_if_none:'' }}"><span class="fth-hint">Blank: no Freshness shown.</span></label>
 </div>

@@ -58,7 +58,7 @@ _Avoid_: Approved, activated
 ### Marketplace
 
 **Crop Type**:
-A kind of produce Farm to Home supports, such as Tomato or Mango, kept by **Staff** with its category: fruit, vegetable, grain or legume. A Crop Type with no category cannot be listed; processed food and livestock are never supported.
+A kind of produce Farm to Home supports, such as Tomato or Mango, kept by **Staff** with its category (fruit, vegetable, grain or legume) and its shelf life in days. A Crop Type with no category cannot be listed; processed food and livestock are never supported.
 _Avoid_: Product, commodity, produce type
 
 **Crop**:
@@ -68,6 +68,10 @@ _Avoid_: Product, produce batch
 **Crop Stage**:
 Where the **Farmer** plans or reports a **Crop** to be in its life: Land Preparation, Planting, Growing, Harvesting, Packing, Ready for Delivery or Delivered. It describes the whole **Crop**, never the state of any single **Order**.
 _Avoid_: Calendar status, phase
+
+**Freshness**:
+An estimate of how fresh a **Crop**'s harvest is, from when it was harvested and its **Crop Type**'s shelf life: Fresh, Use soon (the last third of the shelf life) or Past its best-before day, after which it is no longer offered. An **Order** keeps the Freshness of the harvest its stock came from. Never proof of quality.
+_Avoid_: Quality, expiry, grade
 
 **Listing**:
 An offer of a **Crop** on the marketplace at a price per kilogram, which also says whether the **Farmer** delivers; several Listings of one **Crop** share its stock.

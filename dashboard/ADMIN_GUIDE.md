@@ -171,13 +171,20 @@ vegetable, grain or legume. Farm to Home supports only these (no processed
 food or livestock), so a crop type with no category cannot be listed;
 Listings already on the marketplace stay.
 
+- **Shelf life** is how many days a crop type keeps after harvest (1–365).
+  Each harvest's Freshness (Fresh, Use soon, Past its best-before day) is
+  estimated from it, and a harvest past its best-before day is no longer
+  offered to Buyers. Leave it blank for no Freshness. A new shelf life
+  applies to harvests entered from then on. Freshness is an estimate, not
+  proof of quality.
 - A notice at the top names each crop type that needs a category, with the
   old category text the upgrade could not map (for example "Spice" or
   "Mushroom"). Open it, choose a category and save.
 - Edit and Add each ask before saving. A blank name, a name another crop
   type already has (case ignored) and any other category are refused.
 - Every change is written to the audit log as `CROP_TYPE_CREATED` or
-  `CROP_TYPE_UPDATED`, with old and new values (target table `CROP_TYPES`).
+  `CROP_TYPE_UPDATED`, with old and new values, shelf life included (target
+  table `CROP_TYPES`).
 - Access needs `farmers.manage_crop_types` (superusers have it; grant it to
   other Staff in Django admin).
 
