@@ -8,7 +8,7 @@
 
 **Status:** ready-for-human
 
-- [ ] Xendit keys, webhook token and webhook URL. The URL goes in **Payout → Payouts v2** now, and in **Payments API → Payment Status** and **Payment Request Status** once ticket 42 is built (the account has no e-wallet row). Until then, `PAYMENTS_GATEWAY=fake` on Render tests payments without Xendit.
+- [ ] Xendit keys, webhook token and webhook URL. The URL goes in **Payout → Payouts v2** now, and in **Payments API → Payment Status** and **Payment Request Status** once ticket 42 is built (the account has no e-wallet row). Fake GCash (`PAYMENTS_GATEWAY=fake`) runs only with `DEBUG` on, so it cannot be used on Render: until ticket 42 is built, test payments on a local demo.
 - [ ] PAYMENT_RETURN_URL
 - [ ] The two address fixes
 - [ ] Waiting accounts reviewed
