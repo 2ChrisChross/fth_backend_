@@ -7,6 +7,14 @@ Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`
 unless an entry names another. Mover apps use `/api/movers/` (see
 "The Mover API is `/api/movers/`" below).
 
+## SMS Listings (2026-12-20, capstone ticket 17)
+
+Farmers can now also text `LIST`, `STOCK`, `PRICE`, `EXP` and `SUGGEST` (see
+"SMS Commands" in API_GUIDE.md). A Listing made or changed by text looks the
+same as one made in the app; its title is the crop's name. **App change:**
+none. Refresh Listings when the screen opens, as a Listing may have changed by
+text.
+
 ## SMS Commands (2026-12-20, capstone ticket 16)
 
 Farmers can now text `HELP`, `ORDERS` and `YES <code>` to Farm to Home's SMS

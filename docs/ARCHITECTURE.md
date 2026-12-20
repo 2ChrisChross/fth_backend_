@@ -1742,6 +1742,19 @@ flowchart LR
   proposed and accepted Orders, newest first, each `<order> <crop> <kg>kg
   P<price> new` or `… pickup MM/DD`; when they don't fit one Text it shows
   as many as fit and how many there are (`orders.list_more`).
+  Ticket 17 adds `LIST <crop> <kg> <price> [F<farm>]`, `STOCK <listing>
+  <kg>`, `PRICE <listing> <price>`, `EXP <listing> <amount> <note>` (each
+  asks for a Confirmation Code; the actions `list`, `stock`, `price`, `exp`)
+  and read-only `SUGGEST <listing>` (`listing_pricing_data`, an estimate).
+  Each handler validates with the Farmer API's serializer
+  (`CropListingInput`, `CropListingUpdate`, `ListingOperatingExpenseSerializer`)
+  before asking, and the action calls the same service as the API
+  (`farmers/marketplace.py`: `create_listing`, `update_listing`,
+  `add_expense`), which checks again at `YES`; a refusal is
+  `reply.not_done` with the serializer's first error. A crop is found by
+  `CROP_TYPES.crop_name` (any case), then by a **Crop Alias**
+  (`CROP_ALIASES`, `farmers.0016`) that Staff keep on the Crop names page. A
+  Farmer with several Farms is asked to end LIST with `F<farm id>`.
 - **Audit**: every inbound Text is in `AUDIT_LOGS`, target `SMS_MESSAGES`
   and the Text's id: `SMS_COMMAND` (user the sender; `{"command",
   "reply"}`), `SMS_FROM_UNKNOWN_NUMBER` (no user) or `SMS_THROTTLED`. No
@@ -1768,6 +1781,7 @@ no group includes, declared on the models they guard:
 | `businesses.manage_orders` | `OrderTerms` (`businesses.0015`) | Marketplace Orders |
 | `businesses.lift_unpaid_block` | `OrderTerms` (`businesses.0026`) | Lift the block an Unpaid Order puts on its Buyer (on the Order page; needs `manage_orders` too) |
 | `businesses.review_strikes` | `BuyerStrike` (`businesses.0028`) | Strike Reviews; the decision form on a Buyer's page |
+| `farmers.manage_crop_aliases` | `CropAlias` (`farmers.0016`) | Crop names |
 
 | Group (migration 0005/0007) | Permissions |
 |---|---|
@@ -1998,6 +2012,12 @@ loaded in `extra_head`.
   `Vehicle.current_health_status` (0–3) only. A Business's status is its
   owner Account's Verified / Pending / Rejected state, shown read-only;
   posting a status for a Business returns 403.
+- **Crop names** (`/dashboard/crop-names/`, [dashboard/crop_names.py](../dashboard/crop_names.py),
+  permission `farmers.manage_crop_aliases`, capstone ticket 17): the other
+  names Farmers may text in `LIST` for each crop type. Add stores the name
+  lower case and refuses an empty or over-long name, one already used and a
+  crop type's own name; remove is one button per name. Audited as
+  `CROP_ALIAS_ADDED` / `CROP_ALIAS_REMOVED` (target `CROP_ALIASES`).
 - **Rate Card** (`/dashboard/rate-card/`, [dashboard/rate_card.py](../dashboard/rate_card.py),
   permission `businesses.manage_rate_card`): each band with its weight range
   and what a 10 km Order costs (`EXAMPLE_KM`), and when the card last
@@ -2928,7 +2948,7 @@ Strike Review; `removed_at` set) and `STRIKE_REVIEWS.decided_by`.
 | App | Tables |
 |---|---|
 | shared (`api`) | USERS, ADDRESSES, PHONE_NUMBERS, EMAIL_ADDRESSES, ENUMERATED_VALUES, ELECTRONIC_DOCUMENTS, AUDIT_LOGS, ORDERS, ORDER_ITEMS, ORDER_STATUS_HISTORY, ACCOUNT_CODE_REQUESTS, NOTIFICATIONS, FARMER_MESSAGES (legacy), CONVERSATIONS, CONVERSATION_MESSAGES, MESSAGE_IMAGES, MESSAGE_BLOCKS, MESSAGE_REPORTS, PROVINCES, MUNICIPALITIES, BARANGAYS, PAYOUT_ACCOUNTS, PAYOUT_NUMBER_CHANGES, SMS_MESSAGES, SMS_SETTINGS, SMS_CONFIRMATIONS, api_mockbuyer, api_mockbuyerreply |
-| farmers | FARMS, CROP_TYPES, CROPS, CROP_CALENDARS, CROP_STAGE_PHOTOS, CROP_OPERATING_EXPENSES, MARKETPLACE_LISTINGS, LISTING_OPERATING_EXPENSES, FARMER_CODE_REQUESTS, FARMER_DOCUMENT_REQUESTS, FARMER_REVOKED_REFRESH_TOKENS, FARMER_ADMIN_AUDIT_EVENTS |
+| farmers | FARMS, CROP_TYPES, CROP_ALIASES, CROPS, CROP_CALENDARS, CROP_STAGE_PHOTOS, CROP_OPERATING_EXPENSES, MARKETPLACE_LISTINGS, LISTING_OPERATING_EXPENSES, FARMER_CODE_REQUESTS, FARMER_DOCUMENT_REQUESTS, FARMER_REVOKED_REFRESH_TOKENS, FARMER_ADMIN_AUDIT_EVENTS |
 | businesses | BULK_BUYERS, businesses_orderreservation, businesses_orderrequest, businesses_buyerdocumentupload, ORDER_TERMS, ORDER_STATUS_CHANGES, RATE_CARD_BANDS, BUYER_STRIKES, STRIKE_REVIEWS |
 | movers (app label `logistics`) | MOVERS (was LOGISTICS_COMPANIES), VEHICLES, DRIVERS, DELIVERY_TRIPS, TRIP_MANIFESTS, VEHICLE_STATUS_HISTORY, DELIVERIES, STRIKES, logistics_deliveryassignment, logistics_moverdocumentupload |
 | payments | PAYMENTS, PAYMENT_GATEWAY_EVENTS, PAYOUTS |
@@ -3026,7 +3046,7 @@ Latest migration per app:
 | App | Latest migration |
 |---|---|
 | shared/api | `0026_sms_confirmations_and_inbound_ids` |
-| farmers | `0015_who_carries_the_order` |
+| farmers | `0016_crop_aliases` |
 | businesses | `0027_switched_to_pickup_at` |
 | logistics (package `movers/`) | `0013_trip_soft_delete` |
 | payments | `0005_remove_refunds_and_owed` |
@@ -3180,7 +3200,9 @@ changelog) when it is fixed.
    the older `CROP_OPERATING_EXPENSES` has no API. Once a provider is set,
    the `process_order_deadlines` cron job needs `SMS_PROVIDER` and the
    provider's credentials too, since it sends notifications.
-   `SMS_MESSAGES` has no retention rule yet.
+   `SMS_MESSAGES` has no retention rule yet. SMS `LIST` can't set a batch
+   number, a harvest calendar or Farmer Delivers (use the app), and a
+   Confirmation Code's change is checked again only at `YES`.
 8. **Delivery Fees depend on outside routers.** With no key they use the
    public OSRM server, which is fair-use only and may block heavy traffic
    (ADR 0006); a self-hosted OSRM is the way out. ADR 0003 asks for about 20 real routes to

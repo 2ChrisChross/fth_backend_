@@ -31,6 +31,8 @@ LONG_VALUES = {
     "farms": "F12 Dela Cruz Farm, F15 Upper Farm, F19 Lowland Farm; " * 6,
     "word": "SOMETHINGVERYLONGTHATISNOTACOMMAND" * 3,
     "count": "999",
+    "detail": "Only a proposed Order can be accepted, and this one is not " * 4,
+    "total": "9999999999.99",
     "suggested": "99999.99",
     "reference": "99999.99",
 }

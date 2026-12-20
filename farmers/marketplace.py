@@ -444,11 +444,18 @@ class ListingExpensesView(FarmerView):
         return Response(ListingOperatingExpenseSerializer(expenses, many=True).data)
 
     def post(self, request, listing_id):
-        listing = self.get_listing(request, listing_id)
-        serializer = ListingOperatingExpenseSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        serializer.save(listing=listing)
-        return Response(serializer.data, status=201)
+        expense = add_expense(request.user, listing_id, request.data)
+        return Response(ListingOperatingExpenseSerializer(expense).data, status=201)
+
+
+def add_expense(user, listing_id, data):
+    """Log an operating expense on one of the Farmer's Listings, validated as
+    the expenses API does (the EXP SMS Command, ticket 17). Returns the
+    expense; raises ValidationError, or Http404 for a Listing not theirs."""
+    listing = get_object_or_404(owned_listings(user), pk=listing_id)
+    serializer = ListingOperatingExpenseSerializer(data=data)
+    serializer.is_valid(raise_exception=True)
+    return serializer.save(listing=listing)
 
 
 class ListingExpenseDetailView(FarmerView):
@@ -560,95 +567,108 @@ class FarmerListingsView(FarmerView):
             lambda page: [farmer_listing_data(listing) for listing in page],
         )
 
-    @transaction.atomic
     def post(self, request):
         serializer = CropListingInput(data=request.data)
         serializer.is_valid(raise_exception=True)
-        data = serializer.validated_data
-        if "crop_id" in data:
-            crop = get_object_or_404(
-                Crop.objects.select_for_update(of=("self",)).select_related("farm"),
-                pk=data["crop_id"],
-                farm__user=request.user,
-                farm__deleted_at__isnull=True,
-                deleted_at__isnull=True,
-            )
-            if crop.crop_type_id is None:
-                raise serializers.ValidationError(
-                    {"crop_id": "This crop has no crop type and cannot be listed."}
-                )
-            if "batch_number" in data:
-                crop.batch_number = data["batch_number"]
-                crop.save(update_fields=["batch_number"])
-            calendar = crop.calendars.order_by("-calendar_id").first()
-            if calendar is not None:
-                calendar = copy_calendar(calendar)
-            else:
-                calendar = CropCalendar.objects.create(
-                    crop=crop, pickup_address=crop.farm.address
-                )
-        else:
-            farm = get_object_or_404(
-                Farm.objects.select_for_update(),
-                pk=data["farm_id"],
-                user=request.user,
-                deleted_at__isnull=True,
-            )
-            crop_type = get_object_or_404(CropType, pk=data["crop_type_id"])
-            crop = Crop.objects.create(
-                farm=farm,
-                crop_type=crop_type,
-                batch_number=data.get("batch_number", ""),
-                available_stock_kg=data["available_stock_kg"],
-                price_per_kg=data["price_per_kg"],
-            )
-            calendar = CropCalendar.objects.create(
-                crop=crop, pickup_address=farm.address
-            )
-        listing = MarketplaceListing.objects.create(
-            crop=crop,
-            calendar=calendar,
-            listing_title=data["title"],
-            listing_price_per_kg=data["price_per_kg"],
-            is_active=int(data["is_active"]),
-            farmer_delivers=data["farmer_delivers"],
-            created_at=timezone.now(),
-        )
+        listing = create_listing(request.user, serializer.validated_data)
         return Response(farmer_listing_data(listing), status=201)
 
 
-class FarmerListingDetailView(FarmerView):
-    @transaction.atomic
-    def patch(self, request, listing_id):
-        listing = get_object_or_404(
-            owned_listings(request.user).select_for_update(of=("self",)),
-            pk=listing_id,
+@transaction.atomic
+def create_listing(user, data):
+    """A new Listing from CropListingInput's validated ``data``: on an existing
+    Crop of the Farmer's, or a new Crop on one of their Farms. The Farmer API
+    and the LIST SMS Command (ticket 17) both use it. Raises Http404 for a
+    Farm, Crop or crop type that isn't there or isn't theirs."""
+    if "crop_id" in data:
+        crop = get_object_or_404(
+            Crop.objects.select_for_update(of=("self",)).select_related("farm"),
+            pk=data["crop_id"],
+            farm__user=user,
+            farm__deleted_at__isnull=True,
+            deleted_at__isnull=True,
         )
-        serializer = CropListingUpdate(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        data = serializer.validated_data
-        if "available_stock_kg" in data:
-            # Accepted Preorders take their share of the stock first (ticket 26).
-            from businesses.order_flow import enter_stock
-
-            crop = enter_stock(listing.crop_id, data["available_stock_kg"])
-        else:
-            crop = Crop.objects.select_for_update().get(pk=listing.crop_id)
+        if crop.crop_type_id is None:
+            raise serializers.ValidationError(
+                {"crop_id": "This crop has no crop type and cannot be listed."}
+            )
         if "batch_number" in data:
             crop.batch_number = data["batch_number"]
-        if "price_per_kg" in data:
-            crop.price_per_kg = data["price_per_kg"]
-            listing.listing_price_per_kg = data["price_per_kg"]
-        if "title" in data:
-            listing.listing_title = data["title"]
-        if "is_active" in data:
-            listing.is_active = int(data["is_active"])
-        if "farmer_delivers" in data:
-            listing.farmer_delivers = data["farmer_delivers"]
-        crop.save()
-        listing.save()
-        listing.crop = crop
+            crop.save(update_fields=["batch_number"])
+        calendar = crop.calendars.order_by("-calendar_id").first()
+        if calendar is not None:
+            calendar = copy_calendar(calendar)
+        else:
+            calendar = CropCalendar.objects.create(
+                crop=crop, pickup_address=crop.farm.address
+            )
+    else:
+        farm = get_object_or_404(
+            Farm.objects.select_for_update(),
+            pk=data["farm_id"],
+            user=user,
+            deleted_at__isnull=True,
+        )
+        crop_type = get_object_or_404(CropType, pk=data["crop_type_id"])
+        crop = Crop.objects.create(
+            farm=farm,
+            crop_type=crop_type,
+            batch_number=data.get("batch_number", ""),
+            available_stock_kg=data["available_stock_kg"],
+            price_per_kg=data["price_per_kg"],
+        )
+        calendar = CropCalendar.objects.create(crop=crop, pickup_address=farm.address)
+    listing = MarketplaceListing.objects.create(
+        crop=crop,
+        calendar=calendar,
+        listing_title=data["title"],
+        listing_price_per_kg=data["price_per_kg"],
+        is_active=int(data["is_active"]),
+        farmer_delivers=data["farmer_delivers"],
+        created_at=timezone.now(),
+    )
+    return listing
+
+
+class FarmerListingDetailView(FarmerView):
+    def patch(self, request, listing_id):
+        serializer = CropListingUpdate(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        listing = update_listing(request.user, listing_id, serializer.validated_data)
         return Response(farmer_listing_data(listing))
+
+
+@transaction.atomic
+def update_listing(user, listing_id, data):
+    """Change one of the Farmer's Listings with CropListingUpdate's validated
+    ``data``. Entering stock lets accepted Preorders take their share first
+    (ticket 26). The Farmer API and the STOCK and PRICE SMS Commands (ticket
+    17) both use it. Raises Http404 for a Listing that isn't theirs."""
+    listing = get_object_or_404(
+        owned_listings(user).select_for_update(of=("self",)),
+        pk=listing_id,
+    )
+    if "available_stock_kg" in data:
+        from businesses.order_flow import enter_stock
+
+        crop = enter_stock(listing.crop_id, data["available_stock_kg"])
+    else:
+        crop = Crop.objects.select_for_update().get(pk=listing.crop_id)
+    if "batch_number" in data:
+        crop.batch_number = data["batch_number"]
+    if "price_per_kg" in data:
+        crop.price_per_kg = data["price_per_kg"]
+        listing.listing_price_per_kg = data["price_per_kg"]
+    if "title" in data:
+        listing.listing_title = data["title"]
+    if "is_active" in data:
+        listing.is_active = int(data["is_active"])
+    if "farmer_delivers" in data:
+        listing.farmer_delivers = data["farmer_delivers"]
+    crop.save()
+    listing.save()
+    listing.crop = crop
+    return listing
 
 
 def delivery_status(order):

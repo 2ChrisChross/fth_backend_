@@ -99,6 +99,17 @@ STAFF_MENU = (
         ),
     ),
     (
+        "farmers.manage_crop_aliases",
+        MenuItem(
+            key="crop_names",
+            label="Crop names",
+            icon="sprout",
+            href="dashboard_crop_names",
+            group="Orders",
+            phone_tab=False,
+        ),
+    ),
+    (
         "payments.manage_payouts",
         MenuItem(
             key="payouts",

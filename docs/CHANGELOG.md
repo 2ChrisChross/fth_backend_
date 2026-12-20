@@ -27,6 +27,20 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-20 — SMS Listings, stock and expenses (capstone ticket 17)
+**What:** Farmers can text `LIST <crop> <kg> <price> [F<farm>]`,
+`STOCK <listing> <kg>`, `PRICE <listing> <price>`, `EXP <listing> <amount>
+<what for>` (each confirmed with a Confirmation Code) and `SUGGEST <listing>`
+(read-only, an estimate). The commands call the same services as the Farmer
+API, now extracted in `farmers/marketplace.py`: `create_listing`,
+`update_listing` and `add_expense`, and validate with the API's serializers.
+Crops match a crop type's name or a Crop Alias that Staff keep on the new
+**Crop names** dashboard page (`/dashboard/crop-names/`, permission
+`farmers.manage_crop_aliases`, audited `CROP_ALIAS_ADDED`/`_REMOVED`).
+**Why:** the paper's Objective 2: Listings and expenses by text.
+**Migrations:** farmers.0016_crop_aliases
+**API impact:** none; the Farmer Listing endpoints behave as before.
+
 ### 2026-12-20 — Inbound SMS, sender by phone, Confirmation Codes (capstone ticket 16)
 **What:** `POST /api/sms/inbound/` receives texts from the SMS provider:
 believed only with `X-SMS-Token` = `SMS_INBOUND_TOKEN` (constant time),

@@ -432,3 +432,20 @@ class FarmerAdminAuditEvent(models.Model):
         managed = True
         db_table = "FARMER_ADMIN_AUDIT_EVENTS"
         ordering = ["-created_at"]
+
+
+class CropAlias(models.Model):
+    """Another name for a crop type that Farmers may text (capstone ticket
+    17), such as "kamatis" for Tomato. Staff keep the list on the dashboard's
+    Crop names page; names are matched without regard to case."""
+
+    alias = models.CharField(max_length=60, unique=True)
+    crop_type = models.ForeignKey(
+        CropType, on_delete=models.CASCADE, related_name="aliases"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "CROP_ALIASES"
+        ordering = ["alias"]
+        permissions = [("manage_crop_aliases", "Can edit the crop names Farmers text")]

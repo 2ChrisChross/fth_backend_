@@ -1,0 +1,45 @@
+{% extends "dashboard/base.html" %}
+{% load static look staff_look %}
+{% block title %}Crop names | Staff{% endblock %}
+{% block page_title %}Crop names{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'dashboard/orders_money.css' %}">{% endblock %}
+{% block page %}
+<p class="fth-lead staff-lead">Other names Farmers may text for a crop, such as “kamatis” for Tomato.</p>
+<details class="fth-how">
+    <summary>How this works</summary>
+    <div class="staff-how">
+        <p>A Farmer lists produce by text with LIST and the crop's name. Farm to Home matches the crop's own name or one of these, in any case.</p>
+        <p>Each name belongs to one crop. Every change is recorded in the audit log.</p>
+    </div>
+</details>
+<table class="staff-rate-card">
+    <thead><tr><th>Crop</th><th>Other names</th></tr></thead>
+    <tbody>
+    {% for crop_type in crop_types %}
+        <tr>
+            <td data-label="Crop"><strong>{{ crop_type.crop_name|default:"(no name)" }}</strong></td>
+            <td data-label="Other names">
+                <div class="staff-row-actions">
+                {% for alias in crop_type.aliases.all %}
+                    <form method="post">{% csrf_token %}<input type="hidden" name="delete" value="{{ alias.pk }}"><button type="submit" class="fth-btn is-quiet" data-confirm="Remove “{{ alias.alias }}”?" data-confirm-message="Farmers can no longer text it for {{ crop_type.crop_name }}." data-confirm-label="Remove">{{ alias.alias }} {% icon "x" %}<span class="fth-sr-only">Remove</span></button></form>
+                {% empty %}<span class="staff-ref">None</span>{% endfor %}
+                </div>
+            </td>
+        </tr>
+    {% empty %}
+        <tr><td colspan="2">No crops yet.</td></tr>
+    {% endfor %}
+    </tbody>
+</table>
+<section class="fth-card staff-action" aria-labelledby="add-title">
+    <h2 id="add-title">Add a name</h2>
+    <form method="post" class="staff-action-form">{% csrf_token %}
+        <div class="staff-fields">
+            <label class="fth-field">Crop<select name="crop_type" required>{% for crop_type in crop_types %}<option value="{{ crop_type.pk }}">{{ crop_type.crop_name|default:"(no name)" }}</option>{% endfor %}</select></label>
+            <label class="fth-field">Name Farmers text<input name="alias" maxlength="60" required autocomplete="off"></label>
+        </div>
+        <div class="fth-actions"><button type="submit" class="fth-btn is-primary">{% icon "plus" %}Add name</button></div>
+    </form>
+</section>
+{% endblock %}
+{% block page_scripts %}{% endblock %}

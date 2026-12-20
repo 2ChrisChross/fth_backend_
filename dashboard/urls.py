@@ -8,6 +8,7 @@ from .account_views import (
     account_document_view,
 )
 from .attention import needs_attention
+from .crop_names import crop_names
 from .farmer_views import farmer_detail
 from .marketplace_order_views import marketplace_order_detail, marketplace_order_list
 from .marketplace_orders import marketplace_orders
@@ -61,6 +62,7 @@ movers_urlpatterns = [
 
 urlpatterns = [
     path("dashboard/rate-card/", rate_card, name="dashboard_rate_card"),
+    path("dashboard/crop-names/", crop_names, name="dashboard_crop_names"),
     path("dashboard/payout-numbers/", payout_numbers, name="dashboard_payout_numbers"),
     path("dashboard/payouts/", payouts, name="dashboard_payouts"),
     path("dashboard/strike-reviews/", strike_reviews, name="dashboard_strike_reviews"),

@@ -33,6 +33,28 @@ class ParseError(Exception):
 
 
 CODE = re.compile(r"^\d{4}$")
+AMOUNT = re.compile(r"^\d{1,10}(\.\d{1,2})?$")
+FARM = re.compile(r"^F(\d{1,9})$", re.IGNORECASE)
+NUMBER = re.compile(r"^#?(\d{1,9})$")
+
+
+def amount(word):
+    """A weight or a peso amount as typed: "1,000kg", "P45.50", "45".
+    Returns the plain number as a string, or None. At most 2 decimals."""
+    text = word.upper().replace(",", "")
+    for prefix in ("PHP", "P", "\u20b1"):
+        if text.startswith(prefix):
+            text = text[len(prefix) :]
+            break
+    if text.endswith("KG"):
+        text = text[:-2]
+    return text if AMOUNT.match(text) else None
+
+
+def record_number(word):
+    """A Listing or Order number: "12" or "#12"."""
+    match = NUMBER.match(word)
+    return int(match.group(1)) if match else None
 
 
 def no_args(words):
@@ -49,10 +71,63 @@ def yes_args(words):
     return {"code": words[0]}
 
 
+def list_args(words):
+    """LIST <crop> <kg> <price> [F<farm>]: the crop may be several words."""
+    farm = FARM.match(words[-1]) if words else None
+    if farm:
+        words = words[:-1]
+    if len(words) < 3:
+        raise ParseError("usage.list")
+    kg, price = amount(words[-2]), amount(words[-1])
+    crop = " ".join(words[:-2])
+    if kg is None or price is None or amount(crop) is not None:
+        raise ParseError("usage.list")
+    return {
+        "crop": crop,
+        "kg": kg,
+        "price": price,
+        "farm": int(farm.group(1)) if farm else None,
+    }
+
+
+def listing_and_amount(name, usage):
+    def grammar(words):
+        if len(words) != 2:
+            raise ParseError(usage)
+        listing, value = record_number(words[0]), amount(words[1])
+        if listing is None or value is None:
+            raise ParseError(usage)
+        return {"listing": listing, name: value}
+
+    return grammar
+
+
+def exp_args(words):
+    """EXP <listing> <amount> <note>: the note may be several words."""
+    if len(words) < 3:
+        raise ParseError("usage.exp")
+    listing, value = record_number(words[0]), amount(words[1])
+    if listing is None or value is None:
+        raise ParseError("usage.exp")
+    return {"listing": listing, "amount": value, "note": " ".join(words[2:])}
+
+
+def suggest_args(words):
+    if len(words) != 1 or record_number(words[0]) is None:
+        raise ParseError("usage.suggest")
+    return {"listing": record_number(words[0])}
+
+
 GRAMMARS = {
     "HELP": help_args,
     "ORDERS": no_args,
     "YES": yes_args,
+    # Ticket 17: Listings, stock and expenses.
+    "LIST": list_args,
+    "STOCK": listing_and_amount("kg", "usage.stock"),
+    "PRICE": listing_and_amount("price", "usage.price"),
+    "EXP": exp_args,
+    "SUGGEST": suggest_args,
 }
 
 

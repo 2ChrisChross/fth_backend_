@@ -36,13 +36,14 @@ no group opens no page; see below):
 | `Support editor` | View and manage ordinary farmer, bulk-buyer, and Mover records. |
 
 Django combines permissions from all assigned groups. Superusers have all
-permissions. Four pages have their own permission, which **no group
+permissions. Five pages have their own permission, which **no group
 includes**; grant it in Django admin (user → User permissions) to the staff
 who should do that work:
 
 | Page | Permission | Who needs it |
 | --- | --- | --- |
 | Rate Card | `businesses.manage_rate_card` | Staff who set Delivery Fees |
+| Crop names | `farmers.manage_crop_aliases` | Staff who keep the other crop names Farmers may text |
 | Payout Numbers | `api.review_payout_number_changes` | Staff who approve GCash number changes |
 | Payouts | `payments.manage_payouts` | Staff who watch and retry Payouts |
 | Marketplace Orders | `businesses.manage_orders` | Staff who settle problems, cancel Orders, sort out flagged Payments and record no-shows |
@@ -160,6 +161,24 @@ cannot be delivered, only collected by the Buyer.
   `RATE_CARD_BAND_CREATED` or `RATE_CARD_BAND_DELETED`, with old and new
   values. Filter Audit Logs by target table `RATE_CARD_BANDS` to review them.
 - Access needs `businesses.manage_rate_card` (superusers have it; grant it to
+  other Staff in Django admin).
+
+## Crop names
+
+The **Crop names** page (`/dashboard/crop-names/`, in the menu under Orders)
+keeps the other names Farmers may text for a crop. A Farmer lists produce by
+SMS with `LIST <crop> <kg> <price>` (for example `LIST kamatis 100 45`); Farm
+to Home matches the crop's own name first, then these names, in any case.
+
+- Pick the crop, type the name and choose **Add name**. Names are stored lower
+  case with single spaces.
+- The page refuses an empty name, a name over 60 characters, a name already
+  used for any crop, and a crop's own name.
+- Remove a name with its button; Farmers can no longer text it, and Listings
+  already made are not changed.
+- Every change is written to the audit log as `CROP_ALIAS_ADDED` or
+  `CROP_ALIAS_REMOVED` (target table `CROP_ALIASES`).
+- Access needs `farmers.manage_crop_aliases` (superusers have it; grant it to
   other Staff in Django admin).
 
 ## Payout Numbers

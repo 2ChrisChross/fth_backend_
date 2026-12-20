@@ -166,3 +166,7 @@ _Avoid_: SMS keyword, text command
 **Confirmation Code**:
 The one-time 4-digit code Farm to Home texts back for an **SMS Command** that changes something; the change happens only when the **Farmer** replies `YES` and the code from the same phone within 10 minutes. It is never a **Verification Code**.
 _Avoid_: OTP, PIN, SMS code
+
+**Crop Alias**:
+Another name a **Farmer** may text for a crop type in an **SMS Command**, such as "kamatis" for Tomato. **Staff** keep the list; a name belongs to one crop type only.
+_Avoid_: Synonym, nickname

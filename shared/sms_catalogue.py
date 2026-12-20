@@ -34,6 +34,7 @@ TEXT_WIDTHS = {
     "reason": 40,
     "note": 30,
     "word": 12,
+    "detail": 120,
     "items": 150,
     "farms": 150,
 }
@@ -71,8 +72,8 @@ CATALOGUE = {
         ),
         # Replies to SMS Commands (shared/sms_inbound.py, ticket 16).
         "reply.help": (
-            "FTH commands: ORDERS (your Orders). Changes are confirmed with "
-            "YES <code>. Send HELP and a command, e.g. HELP ORDERS."
+            "FTH commands: ORDERS, LIST, STOCK, PRICE, EXP, SUGGEST. Send HELP "
+            "and a command to learn it, e.g. HELP LIST. Confirm changes with YES."
         ),
         "reply.help_other": (
             "FTH texts you updates on your Orders. Commands by text are for "
@@ -117,6 +118,78 @@ CATALOGUE = {
         "orders.list_more": "FTH {count} Orders, newest: {items}. More in the app.",
         "orders.item_proposed": "{order} {crop} {kg}kg P{price} new",
         "orders.item_accepted": "{order} {crop} {kg}kg P{price} pickup {date}",
+        "reply.not_done": "FTH: Not done: {detail}",
+        # Listings, stock and expenses (farmers/sms_commands.py, ticket 17).
+        "usage.list": (
+            "FTH: Send LIST <crop> <kg> <price per kg>, e.g. LIST tomato 100 45. "
+            "With several Farms add the Farm, e.g. LIST tomato 100 45 F12."
+        ),
+        "usage.stock": (
+            "FTH: Send STOCK <Listing no.> <kg> to set the stock for sale, e.g. "
+            "STOCK 12 80. Accepted Preorders take theirs first."
+        ),
+        "usage.price": (
+            "FTH: Send PRICE <Listing no.> <price per kg>, e.g. PRICE 12 52."
+        ),
+        "usage.exp": (
+            "FTH: Send EXP <Listing no.> <amount> <what for>, e.g. EXP 12 350 "
+            "fertilizer."
+        ),
+        "usage.suggest": (
+            "FTH: Send SUGGEST <Listing no.> for a price per kg worked out from "
+            "your expenses, e.g. SUGGEST 12."
+        ),
+        "reply.crop_unknown": (
+            "FTH: We don't know the crop {crop}. Use its name as in the app, e.g. "
+            "LIST tomato 100 45."
+        ),
+        "reply.no_farm": "FTH: Add your Farm in the app first, then send LIST again.",
+        "reply.which_farm": (
+            "FTH: Which Farm? Send LIST again ending with one of: {farms}"
+        ),
+        "reply.farm_unknown": "FTH: You have no Farm F{farm}. Your Farms: {farms}",
+        "reply.listing_unknown": (
+            "FTH: You have no Listing {listing}. Listing numbers are in the app "
+            "and in the reply to LIST."
+        ),
+        "confirm.list": (
+            "FTH: List {kg}kg {crop} at P{price}/kg from {farm}? Reply YES {code} "
+            "within 10 min to confirm. Not you? Ignore this."
+        ),
+        "confirm.stock": (
+            "FTH: Set Listing {listing} {crop} stock to {kg}kg? Reply YES {code} "
+            "within 10 min to confirm. Not you? Ignore this."
+        ),
+        "confirm.price": (
+            "FTH: Change Listing {listing} {crop} to P{price}/kg? Reply YES {code} "
+            "within 10 min to confirm. Not you? Ignore this."
+        ),
+        "confirm.exp": (
+            "FTH: Log P{amount} for {note} on Listing {listing}? Reply YES {code} "
+            "within 10 min to confirm. Not you? Ignore this."
+        ),
+        "done.list": (
+            "FTH: Listing {listing} is up: {kg}kg {crop} at P{price}/kg. Change it "
+            "with STOCK {listing} <kg> or PRICE {listing} <price>."
+        ),
+        "done.stock": "FTH: Listing {listing} {crop} now has {kg}kg for sale.",
+        "done.price": "FTH: Listing {listing} {crop} is now P{price}/kg.",
+        "done.exp": (
+            "FTH: Logged P{amount} for {note} on Listing {listing}. Expenses so "
+            "far: P{total}."
+        ),
+        "suggest.price": (
+            "FTH Listing {listing} {crop}: suggested P{suggested}/kg from P{total} "
+            "of expenses over {kg}kg expected. An estimate, not a set price."
+        ),
+        "suggest.no_expenses": (
+            "FTH Listing {listing}: no expenses yet. Log them with EXP {listing} "
+            "<amount> <what for>, then send SUGGEST {listing}."
+        ),
+        "suggest.no_quantity": (
+            "FTH Listing {listing}: set the expected harvest in the app first, "
+            "then send SUGGEST {listing}."
+        ),
     },
 }
 
