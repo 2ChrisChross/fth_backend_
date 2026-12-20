@@ -1,0 +1,14 @@
+{% load look staff_look %}{# An Account's timeline (capstone ticket 47, MoJ Timeline): {% load staff_timeline %}{% account_timeline user %}. Empty for Staff who may not read the audit log. #}{% if timeline %}<section class="staff-section staff-timeline" data-account-timeline aria-labelledby="account-timeline-title">
+<h2 id="account-timeline-title">Account history</h2>
+<p class="staff-section-lead">Everything the audit log holds about this Account, newest first.</p>
+{% if timeline.entries %}<ol class="staff-timeline-list">
+{% for entry in timeline.entries %}<li class="staff-timeline-item">
+<h3 class="staff-timeline-what">{{ entry.action }}</h3>
+<p class="staff-timeline-by">by {% if entry.who_url %}<a href="{{ entry.who_url }}">{{ entry.name }}</a>{% else %}{{ entry.name }}{% endif %}{% if entry.who_kind == "Staff" %} (Staff){% endif %} · {% if entry.created_at %}{{ entry.created_at|when }}{% else %}time not recorded{% endif %}</p>
+{% if entry.target %}<p class="staff-timeline-about">About {% if entry.target_url %}<a href="{{ entry.target_url }}">{{ entry.target }}</a>{% else %}{{ entry.target }}{% endif %}</p>{% endif %}
+{% if entry.reason %}<p class="staff-timeline-note">{{ entry.reason }}</p>{% endif %}
+</li>
+{% endfor %}</ol>
+{% if timeline.more %}<p><a class="staff-link" href="{% url 'dashboard_audit_logs' %}">Older entries are in the Audit log</a></p>{% endif %}
+{% else %}<p class="staff-none">Nothing recorded yet.</p>{% endif %}
+</section>{% endif %}

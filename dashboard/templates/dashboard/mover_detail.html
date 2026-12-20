@@ -71,4 +71,5 @@
     {% empty %}<li class="staff-none">No Strikes.</li>{% endfor %}
 </ul>
 {% if ratings %}{% include "dashboard/_ratings.html" %}{% endif %}
+{% load staff_timeline %}{% account_timeline account.user %}
 {% endblock %}

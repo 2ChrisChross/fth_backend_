@@ -81,4 +81,6 @@
     {% for event in audit_events %}<li>{{ event.label }} by {{ event.staff_user__username|default:"unknown Staff" }} <span class="staff-sub">{{ event.created_at|when }}</span></li>
     {% empty %}<li class="staff-none">No Staff activity yet.</li>{% endfor %}
 </ul>
+{# The Account's timeline (capstone ticket 47), kept apart from the review and code actions above. #}
+{% load staff_timeline %}{% account_timeline account %}
 {% endblock %}

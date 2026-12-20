@@ -59,6 +59,8 @@
 
 {% if ratings %}{% include "dashboard/_ratings.html" %}{% endif %}
 
+{% load staff_timeline %}{% account_timeline farmer %}
+
 {% if can_manage_records %}
 <section class="staff-danger-zone" aria-labelledby="danger-zone">
     <h2 id="danger-zone">Delete this Farmer</h2>
