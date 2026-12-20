@@ -32,7 +32,7 @@ After pulling new code, run `python manage.py migrate` on your local database
 as well.
 
 To see the portals with demo accounts, or to run the browser check (page
-screenshots and 25 scripted flows), use the development-only demo tools: see
+screenshots and 26 scripted flows), use the development-only demo tools: see
 [tools/demo/README.md](tools/demo/README.md).
 
 On Render (the deploy is also written down as a Render Blueprint in

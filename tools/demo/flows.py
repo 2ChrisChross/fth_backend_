@@ -1,4 +1,4 @@
-"""The 25 scripted browser flows: walk the stateful flows through the real pages
+"""The 26 scripted browser flows: walk the stateful flows through the real pages
 and check each result on the server. Prints PASS or FAIL per flow; exits 1 if
 any fail, with a screenshot of each failure in OUT."""
 
@@ -20,6 +20,8 @@ PHONE = {
     "has_touch": True,
     "is_mobile": True,
 }
+# The same phone held sideways: wide enough for Staff tables, with the tab bar.
+PHONE_SIDEWAYS = {**PHONE, "viewport": {"width": 740, "height": 360}}
 
 
 def more_items_reachable(page):
@@ -584,6 +586,24 @@ def run(options, out=None):
             not cut,
             "; ".join(cut),
             buyer_phone,
+        )
+
+        # 12. Phone sideways: the Staff Columns menu opens between the top bar
+        # and the tab bar (it ran under the tab bar; ticket 49)
+        sideways = browser.new_context(**PHONE_SIDEWAYS).new_page()
+        sign_in_staff(sideways, origin)
+        sideways.goto(origin + "/dashboard/farmers/")
+        sideways.get_by_role("button", name="Columns").tap()
+        menu = sideways.locator(".column-menu").bounding_box()
+        top = sideways.locator(".fth-topbar").bounding_box()
+        bar = sideways.locator(".fth-tabbar").bounding_box()
+        menu_top, menu_end = menu["y"], menu["y"] + menu["height"]
+        top_end = top["y"] + top["height"]
+        check(
+            "Phone sideways: the Columns menu stays between the bars",
+            menu_top >= top_end and menu_end <= bar["y"],
+            f"menu {menu_top:.0f}-{menu_end:.0f}, bars {top_end:.0f}, {bar['y']:.0f}",
+            sideways,
         )
 
         for pg in (mover, buyer, buyer2, farmer):

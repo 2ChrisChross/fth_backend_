@@ -152,12 +152,23 @@
         menu.hidden = true;
         menuButton.setAttribute("aria-expanded", "false");
     }
+    // The menu stays 8px inside the screen, below the phone's top bar and
+    // above its bottom tab bar, which a phone held sideways shows over the
+    // table (capstone ticket 49); it scrolls when that leaves too little room.
+    function edge(selector, side, otherwise) {
+        const bar = document.querySelector(selector);
+        return bar && getComputedStyle(bar).display !== "none" ? bar.getBoundingClientRect()[side] : otherwise;
+    }
     function openMenu(x, y) {
+        const gap = 8;
+        const ceiling = edge(".fth-topbar", "bottom", 0) + gap;
+        const floor = edge(".fth-tabbar", "top", window.innerHeight) - gap;
         menu.hidden = false;
         menuButton.setAttribute("aria-expanded", "true");
+        menu.style.maxHeight = `${Math.max(120, floor - ceiling)}px`;
         const rect = menu.getBoundingClientRect();
-        menu.style.left = `${Math.max(0, Math.min(x, window.innerWidth - rect.width))}px`;
-        menu.style.top = `${Math.max(0, Math.min(y, window.innerHeight - rect.height))}px`;
+        menu.style.left = `${Math.max(gap, Math.min(x, window.innerWidth - rect.width - gap))}px`;
+        menu.style.top = `${Math.max(ceiling, Math.min(y, floor - rect.height))}px`;
     }
     menuButton.addEventListener("click", () => {
         if (!menu.hidden) {
