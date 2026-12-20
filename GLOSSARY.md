@@ -66,7 +66,7 @@ A **Crop Type** a **Farmer** asks for, with a name and a **Produce Category**, t
 _Avoid_: Crop request, custom crop, pending crop
 
 **Produce Category**:
-A group of **Crop Types** that Farm to Home sells, such as fruit, vegetable, grain or legume, kept by **Staff**, who may add more. A retired Produce Category takes no new **Listings**; those already up stay.
+A group of **Crop Types** that Farm to Home sells, such as fruit, vegetable, grain, legume or nuts, kept by **Staff**, who may add more. A retired Produce Category takes no new **Listings**; those already up stay.
 _Avoid_: Category on its own, type, class
 
 **Regional Crop Calendar**:
@@ -244,7 +244,7 @@ A **Farmer**'s **Account** that **Staff** registered for someone without a smart
 _Avoid_: Offline account, feature-phone account
 
 **Crop Alias**:
-Another name a **Farmer** may text for a crop type in an **SMS Command**, such as "kamatis" for Tomato. **Staff** keep the list; a name belongs to one crop type only.
+Another name a **Farmer** may text for a crop type in an **SMS Command**, such as "kamatis" for Tomato, usually its local name. **Staff** keep the list; a name belongs to one crop type only.
 _Avoid_: Synonym, nickname
 
 **SMS Tester**:

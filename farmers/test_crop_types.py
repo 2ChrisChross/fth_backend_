@@ -23,6 +23,14 @@ RUN_DATABASE_TESTS = os.environ.get("FTH_DATABASE_TESTS") == "1"
 PASSWORD = "TestPassword!482"
 
 
+def without_seeded_crop_types():
+    """Start from no Crop Types, as before farmers.0026 seeded the Region III
+    list (ticket 44), for a test whose expectation needs a Crop Type table of
+    its own: removes every Crop Type no Crop uses, with its aliases. A
+    TestCase rolls it back."""
+    CropType.objects.filter(crops=None).delete()
+
+
 def farmer_client(username):
     """A verified Farmer with one Farm, and an API client signed in as them."""
     farmer = User.objects.create(
@@ -53,6 +61,8 @@ class SupportedCategoryTests(TestCase):
     databases = {"default"} if RUN_DATABASE_TESTS else set()
 
     def setUp(self):
+        # The list is every Crop Type; leave out the seeded ones (ticket 44).
+        without_seeded_crop_types()
         self.api, self.farm = farmer_client("category_farmer")
         self.tomato = CropType.objects.create(crop_name="Tomato", category="vegetable")
         self.mango = CropType.objects.create(crop_name="Mango", category="fruit")
@@ -162,6 +172,9 @@ class CategoryMigrationTests(TestCase):
             cursor.execute(
                 'ALTER TABLE "CROP_TYPES" ALTER COLUMN category TYPE varchar(255)'
             )
+        # The migration ran before any Crop Type was seeded (ticket 44); after
+        # the ALTERs, which PostgreSQL refuses with the deletes' checks pending.
+        without_seeded_crop_types()
         for name in old:
             CropType.objects.create(crop_name=name)
         for name, text in old.items():

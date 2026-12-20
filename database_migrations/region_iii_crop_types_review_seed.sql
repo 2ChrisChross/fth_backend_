@@ -1,4 +1,15 @@
--- REVIEW DRAFT: Region III crop-type candidates, not an automatic migration.
+-- Region III crop types: the readable source list.
+--
+-- APPLIED AUTOMATICALLY: migration farmers.0026_region_iii_crop_types (capstone
+-- ticket 44) now applies this list on every `migrate`, including after a wipe,
+-- with each crop's local names as Crop Aliases. It keeps its own frozen copy,
+-- so editing this file changes no database; a change here needs a new
+-- migration. Running this file by hand is no longer needed. The owner's
+-- decisions of 2026-12-20 are applied here and in the migration: Pechay 2 days
+-- (S29's measured trial, not S9); the weakest figures (Taro, Mature Coconut,
+-- Duhat, Asparagus, Radish, Spinach, Baby Corn, Basil, Lime, Banana,
+-- Pineapple) are NULL for Staff to fill; Cashew and Pili Nut are in a new
+-- Produce Category "Nuts" (key nut); plant parts stay separate rows.
 --
 -- This catalogue is not exhaustive and does not establish that each crop is
 -- commercially available in every province. Regional evidence includes farm
@@ -12,10 +23,11 @@
 -- 3. Decide whether the categories and distinction between pepper types
 --    suit the application. A category is the key of a Produce Category
 --    Staff keep (fruit, vegetable, grain or legume are seeded; capstone
---    tickets 05 and 25); root crops, ginger and the mushrooms are
---    vegetables. This script updates shelf life for matching names
---    with an estimate but leaves their names and categories unchanged. For
---    rows with NULL estimates it preserves existing values.
+--    tickets 05 and 25; nut by farmers.0026, ticket 44, and below if
+--    missing); root crops, ginger and the mushrooms are vegetables. This
+--    script fills in the shelf life of a matching name only where it is
+--    empty, never overwriting one Staff set, and leaves names and
+--    categories unchanged.
 -- 4. Run only with explicit approval on the intended PostgreSQL database.
 --    This file inserts reference types, not farm crops or stock.
 --
@@ -133,9 +145,13 @@
 -- S37: FAO edible-aroids compendium: taro corms unfit after 5-10 days in
 --      traditional ambient storage; midpoint 8 (secondary compilation).
 -- https://www.fao.org/fileadmin/user_upload/inpho/docs/Post_Harvest_Compendium_-_Edible_aroids.pdf
--- S9 is also used for radish, spinach, baby corn and basil (3-7 days,
---      midpoint 5). That UPLB infographic gives no conditions and may assume
---      bagging; measured trials found pechay 2.3 days (S29's paper).
+-- S9 gave radish, spinach, baby corn and basil 3-7 days (midpoint 5). That
+--      UPLB infographic gives no conditions and may assume bagging; measured
+--      trials found pechay 2.3 days (S29's paper), so pechay is 2 and those
+--      four are NULL (owner, 2026-12-20).
+-- Left NULL as too weak (owner, 2026-12-20), sources kept for Staff: Banana
+--      (S18), Pineapple (S19), Duhat (S26), Mature Coconut (S28), Lime (S23,
+--      S24), Asparagus (S36), Taro (S37).
 --
 -- The lock prevents concurrent writes while this script checks and inserts.
 -- It cannot prevent future inserts of duplicates. There is no unique name
@@ -185,6 +201,14 @@ BEGIN;
 
 LOCK TABLE "CROP_TYPES" IN SHARE ROW EXCLUSIVE MODE;
 
+-- Cashew and Pili Nut need the Nuts category (farmers.0026 adds it too).
+INSERT INTO "PRODUCE_CATEGORIES" ("slug", "name", "created_at")
+SELECT 'nut', 'Nuts', now()
+WHERE NOT EXISTS (
+    SELECT 1 FROM "PRODUCE_CATEGORIES"
+    WHERE "slug" = 'nut' OR lower("name") = 'nuts'
+);
+
 CREATE TEMPORARY TABLE crop_type_review_seed (
     crop_name TEXT PRIMARY KEY,
     category TEXT,
@@ -208,7 +232,7 @@ VALUES
     ('Sponge Gourd', 'vegetable', NULL),       -- R1; patola
     ('Bottle Gourd', 'vegetable', 10),         -- R1; upo, S15
     ('Onion', 'vegetable', NULL),              -- R2, R3; sibuyas
-    ('Pechay', 'vegetable', 5),                -- R8; bok choy, S9
+    ('Pechay', 'vegetable', 2),                -- R8; bok choy, S29 (Acedo 1997)
     ('Lettuce', 'vegetable', 7),               -- R8; S14
     ('Peanut', 'legume', NULL),                -- R2, R3; mani
     ('Mung Bean', 'legume', NULL),             -- R2, R3; monggo
@@ -222,8 +246,8 @@ VALUES
     ('Ginger', 'vegetable', NULL),             -- R9; luya; was 'Spice'
     ('Oyster Mushroom', 'vegetable', NULL),    -- R4; kabuteng pamaypay; was 'Mushroom'
     ('Paddy Straw Mushroom', 'vegetable', 1),  -- R4; kabuteng saging, S13; was 'Mushroom'
-    ('Banana', 'fruit', 11),                   -- R10; saging; Saba, Lakatan, Latundan, Bungulan; S18
-    ('Pineapple', 'fruit', 3),                 -- R10; pinya; S19
+    ('Banana', 'fruit', NULL),                 -- R10; saging; Saba, Lakatan, Latundan, Bungulan; S18 weak
+    ('Pineapple', 'fruit', NULL),              -- R10; pinya; S19 weak
     ('Papaya', 'fruit', NULL),                 -- R10; ripe; Hawaiian, Solo, native
     ('Melon', 'fruit', NULL),                  -- R10; honeydew, muskmelon/cantaloupe
     ('Star Apple', 'fruit', NULL),             -- R10; kaimito, caimito
@@ -235,7 +259,7 @@ VALUES
     ('Guyabano', 'fruit', 6),                  -- R10; soursop; S21
     ('Pomelo', 'fruit', NULL),                 -- R10; suha
     ('Atis', 'fruit', 4),                      -- R10; sugar apple; S22
-    ('Duhat', 'fruit', 4),                     -- R10; Java plum; S26
+    ('Duhat', 'fruit', NULL),                  -- R10; Java plum; S26 weak
     ('Dragon Fruit', 'fruit', NULL),           -- R10; pitaya
     ('Rambutan', 'fruit', NULL),               -- R10
     ('Breadfruit', 'fruit', NULL),             -- R10; rimas
@@ -245,7 +269,7 @@ VALUES
     ('Sineguelas', 'fruit', NULL),             -- R10; siniguelas, Spanish plum
     ('Lemon', 'fruit', NULL),                  -- R10; limon
     ('Makopa', 'fruit', NULL),                 -- R10; wax apple
-    ('Lime', 'fruit', 14),                     -- R10; dayap; S23, S24
+    ('Lime', 'fruit', NULL),                   -- R10; dayap; S23, S24 weak
     ('Mabolo', 'fruit', NULL),                 -- R10; velvet apple
     ('Bignay', 'fruit', NULL),                 -- R10
     ('Aratiles', 'fruit', NULL),               -- R10; Jamaican cherry; PSA Aratelis (Manzanita)
@@ -259,15 +283,15 @@ VALUES
     ('Orange', 'fruit', NULL),                 -- R10; kahel
     ('Lipote', 'fruit', NULL),                 -- R10
     ('Young Coconut', 'fruit', 5),             -- R12; buko; S27
-    ('Mature Coconut', 'fruit', 120),          -- R12; niyog; S28
-    ('Cashew', 'fruit', NULL),                 -- R12; kasoy; raw nuts, no nut category
-    ('Pili Nut', 'fruit', NULL),               -- R12; pili; no nut category
+    ('Mature Coconut', 'fruit', NULL),         -- R12; niyog; S28 weak
+    ('Cashew', 'nut', NULL),                   -- R12; kasoy; raw nuts
+    ('Pili Nut', 'nut', NULL),                 -- R12; pili
     ('Kangkong', 'vegetable', 1),              -- R11; water spinach, swamp cabbage; S16
-    ('Taro', 'vegetable', 8),                  -- R11; gabi, corms; S37
+    ('Taro', 'vegetable', NULL),               -- R11; gabi, corms; S37 weak
     ('Taro Leaves', 'vegetable', NULL),        -- R11; dahon ng gabi, with stem
     ('Taro Runners', 'vegetable', NULL),       -- R11; gabi runner
     ('Garlic', 'vegetable', 45),               -- R11; bawang, dried bulb; S17
-    ('Radish', 'vegetable', 5),                -- R11; labanos; S9
+    ('Radish', 'vegetable', NULL),             -- R11; labanos; S9 weak
     ('Greater Yam', 'vegetable', NULL),        -- R11; ubi, purple yam
     ('Lesser Yam', 'vegetable', NULL),         -- R11; tugi; PSA Tugue
     ('Arrowroot', 'vegetable', NULL),          -- R11; uraro
@@ -284,7 +308,7 @@ VALUES
     ('Alugbati', 'vegetable', 2),              -- R11; Malabar spinach; S30
     ('Jute Mallow', 'vegetable', 2),           -- R11; saluyot; S33
     ('Mustard Greens', 'vegetable', 1),        -- R11; mustasa; S32
-    ('Spinach', 'vegetable', 5),               -- R11; S9
+    ('Spinach', 'vegetable', NULL),            -- R11; S9 weak
     ('Amaranth', 'vegetable', NULL),           -- R11; kulitis
     ('Chinese Cabbage', 'vegetable', NULL),    -- R11; wombok, pechay Baguio
     ('Edible Fern', 'vegetable', 2),           -- R11; pako; S30
@@ -304,14 +328,14 @@ VALUES
     ('Kamias', 'vegetable', NULL),             -- R11; bilimbi; PSA lists it as a vegetable
     ('Bamboo Shoots', 'vegetable', NULL),      -- R11; labong
     ('Coconut Pith', 'vegetable', NULL),       -- R11; ubod
-    ('Baby Corn', 'vegetable', 5),             -- R11; young corn; S9
-    ('Asparagus', 'vegetable', 5),             -- R11; S36, S9
+    ('Baby Corn', 'vegetable', NULL),          -- R11; young corn; S9 weak
+    ('Asparagus', 'vegetable', NULL),          -- R11; S36, S9 weak
     ('Winged Bean', 'vegetable', NULL),        -- R11; sigarilyas, pods
     ('Snap Bean', 'vegetable', 3),             -- R11; habichuelas, Baguio beans, Kentucky beans; S35
     ('Cowpea', 'vegetable', NULL),             -- R11; paayap, green pods
     ('Spring Onion', 'vegetable', NULL),       -- R11; sibuyas dahon
     ('Chinese Celery', 'vegetable', NULL),     -- R11; kinchay
-    ('Basil', 'vegetable', 5),                 -- R11; balanoy; S9
+    ('Basil', 'vegetable', NULL),              -- R11; balanoy; S9 weak
     ('Lemongrass', 'vegetable', NULL),         -- R11; tanglad
     ('Pandan Leaves', 'vegetable', NULL),      -- R11; pandan
     ('Oregano', 'vegetable', NULL),            -- R12; Philippine oregano
@@ -341,7 +365,7 @@ SET "base_shelf_life_days" = seed.base_shelf_life_days
 FROM crop_type_review_seed AS seed
 WHERE lower(btrim(existing."crop_name")) = lower(btrim(seed.crop_name))
     AND seed.base_shelf_life_days IS NOT NULL
-    AND existing."base_shelf_life_days" IS DISTINCT FROM seed.base_shelf_life_days;
+    AND existing."base_shelf_life_days" IS NULL;
 
 INSERT INTO "CROP_TYPES" ("crop_name", "category", "base_shelf_life_days")
 SELECT seed.crop_name, seed.category, seed.base_shelf_life_days

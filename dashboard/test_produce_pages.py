@@ -12,6 +12,7 @@ from django.test import Client, TestCase
 
 from dashboard.test_needs_attention import staff_user
 from farmers.models import CropAlias, CropType, ProduceCategory
+from farmers.test_crop_types import without_seeded_crop_types
 from shared.models import AuditLog
 
 RUN_DATABASE_TESTS = os.environ.get("FTH_DATABASE_TESTS") == "1"
@@ -37,6 +38,8 @@ class CropTypesPageTests(TestCase):
     databases = {"default"} if RUN_DATABASE_TESTS else set()
 
     def setUp(self):
+        # The page lists every Crop Type; leave out the seeded ones (ticket 44).
+        without_seeded_crop_types()
         self.staff = staff_user("produce_clerk", "farmers.manage_crop_types")
         self.page = signed_in(self.staff)
         self.tomato = CropType.objects.create(crop_name="Tomato", category="vegetable")
@@ -303,6 +306,7 @@ class ShelfLifeSuggestionPageTests(TestCase):
     databases = {"default"} if RUN_DATABASE_TESTS else set()
 
     def setUp(self):
+        without_seeded_crop_types()
         self.page = signed_in(staff_user("shelf_clerk", "farmers.manage_crop_types"))
 
     def row(self, name):
