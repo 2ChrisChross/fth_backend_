@@ -6,11 +6,24 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved (branch cap-23-26-good-until-and-analytics)
 
-- [ ] Completed figures by `completed_at`; others by proposal day
-- [ ] Card copy says which day each figure counts on
-- [ ] Tests: an Order proposed in October and completed in January counts its revenue in January; a Manila midnight boundary
-- [ ] Docs in the same change: API_GUIDE.md, farmers/MOBILE_API_CHANGELOG.md, docs/ARCHITECTURE.md, docs/CHANGELOG.md, GLOSSARY.md for new terms
+- [x] Completed figures by `completed_at`; others by proposal day
+- [x] Card copy says which day each figure counts on
+- [x] Tests: an Order proposed in October and completed in January counts its revenue in January; a Manila midnight boundary
+- [x] Docs in the same change: API_GUIDE.md, farmers/MOBILE_API_CHANGELOG.md, docs/ARCHITECTURE.md, docs/CHANGELOG.md, GLOSSARY.md for new terms
 
 ## Comments
+
+- 2026-12-20 (agent): Built. Decisions, taken without anyone to ask:
+  - "Says which date each figure uses" is a `counted_on` object in the
+    answer: `orders`, `orders_by_status` and `estimated_revenue` →
+    `proposed_at`; `kg_sold` and `revenue` → `completed_at`.
+  - A Completed Order with no `completed_at` (completed before the field
+    was recorded) counts its sale on its proposal day, so old sales are not
+    dropped from every range.
+  - `orders_by_status.completed` stays on the proposal day as the ticket
+    says, so it can differ from the Orders behind a month's revenue; the
+    docs and the mobile changelog warn not to derive one from the other.
+  - Range edges are now Manila midnights explicitly, not the server's
+    current zone (the same while `TIME_ZONE` is Asia/Manila).

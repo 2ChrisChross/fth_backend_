@@ -7,6 +7,45 @@ Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`
 unless an entry names another. Mover apps use `/api/movers/` (see
 "The Mover API is `/api/movers/`" below).
 
+## Farmer analytics count sales on the day they complete (2026-12-20, capstone ticket 26)
+
+In `GET analytics/`, `kg_sold` and `revenue` (in `totals`, `by_crop`,
+`by_month` and `preorders`) now count each Completed Order on the day it was
+completed (`completed_at`, Philippine days), not the day it was proposed. An
+Order proposed in October and completed in January adds to January's revenue
+and is still one of October's `orders`. `orders`, `orders_by_status` and
+`estimated_revenue` still count on the day the Order was proposed. The answer
+adds `counted_on`: `{"orders": "proposed_at", "orders_by_status":
+"proposed_at", "estimated_revenue": "proposed_at", "kg_sold": "completed_at",
+"revenue": "completed_at"}`. A `by_crop` row can now have revenue but no
+`orders` in the range.
+
+**App change:** on an Analytics screen, say which day each figure counts on,
+as the web does: "Revenue and kilograms sold count on the day each Order was
+completed; Order counts and estimated amounts on the day it was proposed."
+Do not work out revenue from `orders_by_status.completed`: they can differ.
+
+## Freshness names the last good day (2026-12-20, capstone ticket 23)
+
+Every Freshness object (Farmer Listings, Buyer `v3/listings/`, v3 Orders for
+the Buyer and the Farmer, Mover Open and chosen Deliveries) adds
+`good_until`: the **last good day**, the last day the harvest is offered, a
+Philippine date (`YYYY-MM-DD`). A 7-day shelf life harvested on Dec 18 is
+good until Dec 24; it is `past` from Dec 25. The rule is unchanged: a 7-day
+shelf life is still 7 days on sale, and `level` and `days_left` mean what
+they did (`days_left` is `1` on the last good day).
+
+`best_before` is **deprecated**. It is the day after `good_until` (the first
+day the harvest is gone), kept so existing apps keep working, and will be
+removed in a later version.
+
+**App change:** show "Good until Thu, Dec 24" from `good_until` wherever the
+app showed the best-before date, with the level ("Fresh · good until Thu,
+Dec 24"; for `past`, "Past · was good until Thu, Dec 24") and the estimate
+wording as before. Stop reading `best_before`; no screen should say "best
+before". On the Farmer's Crop, say that stock past its last good day is no
+longer offered.
+
 ## Reference Prices per crop type (2026-12-20, capstone ticket 33)
 
 Each `GET /api/farmers/crop-types/` item adds `reference_price`, and new

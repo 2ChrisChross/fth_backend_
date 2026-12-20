@@ -438,7 +438,7 @@ Root URLconf ([fth_backend/urls.py](../fth_backend/urls.py)), in order:
 | Listings | `listings/` (GET/POST), `listings/<id>/` (PATCH), `listings/<id>/calendar/` (dates and `crop_stage`), `listings/<id>/expenses/[<expense_id>/]`, `listings/<id>/pricing/` |
 | Orders | `orders/` (v1/v2, read-only), `v3/orders/`, `v3/orders/<id>/`, `v3/orders/<id>/accept/`, `v3/orders/<id>/decline/`, and for Orders the Farmer carries `v3/orders/<id>/picked-up/` (also marks a Buyer Pickup collected, which requests its Payment), `photo-slot/`, `arrived/`, `photo/` |
 | Payouts | `payout-number/` (GET/PUT), `payouts/` (GET: own Payouts and totals; `payments/my_payouts.py`) |
-| Analytics | `analytics/` (GET `?from=&to=`: active Listings, Orders by status, kg sold, revenue and estimated revenue, per Crop and per month; [farmers/analytics.py](../farmers/analytics.py), capstone ticket 04) |
+| Analytics | `analytics/` (GET `?from=&to=`: active Listings, Orders by status, kg sold, revenue and estimated revenue, per Crop and per month; [farmers/analytics.py](../farmers/analytics.py), capstone tickets 04, 26) |
 | Mock buyers (flag) | `mock-buyers/`, `mock-buyers/<id>/`, `mock-buyers/<id>/replies/<message_id>/` |
 | Staff (session auth) | `admin/code-requests/…` (list, detail, review, issue-code, mark-mailed), `admin/farmers/<id>/document-requests/`, `admin/document-requests/<id>/revoke/`, `admin/farmers/<id>/verify/` |
 | Messaging and notifications | `conversations/…`, `notifications/…` (see §12) |
@@ -681,23 +681,28 @@ Every query is scoped to the caller's farms.
   kept in `unmapped_category`, printed by the migration and listed on the
   Crop types page until Staff choose a category.
 - **Freshness** ([farmers/freshness.py](../farmers/freshness.py), capstone
-  ticket 01): `CROPS.harvested_at` and `expires_at` hold the current
+  tickets 01 and 23): `CROPS.harvested_at` and `expires_at` hold the current
   harvest. `record_harvest()` starts one when the Farmer enters stock for a
   Crop with none (`POST listings/` mode B with stock, `PATCH listings/{id}/`
   from 0 or unset) or reports the Crop Stage `harvesting` /
   `ready_for_delivery`; `stock_entered_at` (`farmers.0017`) tells a harvest
   whose stock ran out (the next stock entry starts a new one) from one
   reported but not yet stocked (stock entered then keeps its time).
-  `expires_at` is 00:00 in Manila on the best-before day: the harvest's
+  `expires_at` (`expires_at_for()`) is 00:00 in Manila on the harvest's
   Philippine day plus the crop type's `base_shelf_life_days` (none: no
-  Freshness). `freshness()` gives `{harvested_at, best_before, days_left,
-  level}` with `level` `fresh`, `use_soon` (`days_left` ≤ a third of the
-  shelf life) or `past` (from the best-before day), in Philippine days. It
+  Freshness): the day after the **last good day**. `freshness()` gives
+  `{harvested_at, good_until, best_before, days_left, level}`: `good_until`
+  is the last good day (ticket 23; a 7-day harvest from Dec 18 is good
+  until Dec 24), `best_before` the day after (deprecated, kept for older
+  apps), `days_left` the days on sale from today (1 on the last good day),
+  `level` `fresh`, `use_soon` (`days_left` ≤ a third of the shelf life) or
+  `past` (from the day after the last good day), in Philippine days. It
   is on the Farmer's Listings, the Buyer's `v3/listings/`, v3 Orders (§10)
   and Mover Deliveries (§11). The v1 and v3 feeds and `hold_stock` already
   leave out Crops whose `expires_at` has passed. The portals show it with
   "An estimate from the harvest date and the crop's shelf life, not proof
-  of quality." (`fthFormat.freshness` and `FRESHNESS_NOTE` in
+  of quality." (`fthFormat.freshness`, "Fresh · good until Thu, Dec 24" or
+  "Past · was good until Thu, Dec 24", and `FRESHNESS_NOTE` in
   `shared/format.js`; Order details in `shared/orders_v3.js`, the Buyer's
   Listing cards and the Farmer's Crop cards).
 - **Crop:** belongs to a farm and has a crop type, `available_stock_kg`,
@@ -761,10 +766,14 @@ Every query is scoped to the caller's farms.
   themselves or the Buyer collects it
   ([farmers/orders_v3.py](../farmers/orders_v3.py)).
 - **Analytics** ([farmers/analytics.py](../farmers/analytics.py), capstone
-  ticket 04): `GET analytics/?from=&to=` sums the Farmer's v3 Orders over a
-  range of Philippine days (default the last 90, at most 366). An Order
-  counts on the day it was proposed, so all figures in one answer come from
-  the same Orders. Per group (all, each Crop, each month): Orders by status;
+  tickets 04 and 26): `GET analytics/?from=&to=` sums the Farmer's v3 Orders
+  over a range of Philippine days (default the last 90, at most 366). Kg sold
+  and revenue count each Completed Order on its `completed_at` day (ticket
+  26; `proposed_at` when `completed_at` is unset, for Orders completed before
+  it was recorded); Orders, Orders by status and estimated revenue on the
+  `proposed_at` day. `COUNTED_ON` says so and is in the answer as
+  `counted_on`. Two queries: Orders proposed in the range and Orders
+  completed in it. Per group (all, each Crop, each month): Orders by status;
   kg sold and revenue from Completed Orders (produce at the Agreed Price less
   the Farmer's Problem shortfall: the Payout amount, no Delivery Fees);
   estimated revenue from Accepted, Picked Up and Arrived Orders; and the same
@@ -2345,7 +2354,8 @@ loaded in `extra_head`.
   Listings (`filtered_listings`: active/not, crop type, province of the Farm
   or the pickup address, search by number, title, crop, Farm or Farmer; 50 a
   page) shows Farm and Farmer, crop, stock, price per kg, Freshness
-  (`farmers.freshness.freshness`), Preorder room (`preorder_room` for a
+  (`farmers.freshness.freshness`, "Fresh · good until Thu, Dec 24 (3 days
+  left)", ticket 23), Preorder room (`preorder_room` for a
   Preorder Listing) and active or not.
 - **Crop types** (`/dashboard/crop-types/`,
   [dashboard/crop_types.py](../dashboard/crop_types.py), capstone ticket 05,
@@ -3002,8 +3012,10 @@ has a `data-orders-count` badge.
   per month for revenue (one series in the accent, at most 24 px wide, 4 px
   rounded top, only the tallest labelled; every column has its amount as
   its accessible name and title), the months as a table under "Each month
-  as a table", and a table per Crop. The hint says Orders count on the day
-  they were proposed and that estimated amounts may change.
+  as a table", and a table per Crop. The hint says revenue and kilograms
+  sold count on the day each Order was completed, Order counts and
+  estimated amounts on the day it was proposed (ticket 26), and that
+  estimated amounts may change.
 
 Tests: `farmers/test_farmer_dashboard.js` (Home, Orders, deep link and
 dialogs, in `shared/fake_page.js`), `test_farmer_analytics.js` (Your sales),
@@ -3682,11 +3694,12 @@ changelog) when it is fixed.
     skips the catalogue check, and Staff confirm the area. The catalogue can
     grow later. Farmer V1 `register/` (legacy) still stores
     addresses unchecked.
-21. **Farmer analytics count by proposal day** (capstone ticket 04). A
-    month's revenue is from the Orders proposed that month, even if they
-    completed later, so a long Preorder shows its revenue in the month it
-    was proposed. Counting sales by completion day instead would need a
-    second date per figure; revisit if Farmers find it confusing. Analytics
+21. **Farmer analytics use two days** (capstone tickets 04 and 26). Kg sold
+    and revenue count on the completion day, Order counts and estimates on
+    the proposal day, so a month's `orders_by_status.completed` is not the
+    number of Orders behind its revenue; the answer's `counted_on` and the
+    card's hint say which is which. A Completed Order without `completed_at`
+    (completed before it was recorded) counts on its proposal day. Analytics
     are summed in Python per request, fine for one Farmer's Orders; a Farmer
     with many thousands would need it in SQL.
 22. **The Buyer's selection is not saved** (capstone ticket 07). It lives
@@ -3737,3 +3750,8 @@ changelog) when it is fixed.
     address is a Farm address (`address_type` `farm`) that is not its Farm's
     current one; a calendar with none, or with another kind of address, is
     left alone. Remove this item once it has run on production.
+29. **Freshness still sends `best_before`** (capstone ticket 23). It is the
+    day after `good_until`, deprecated and kept only for mobile apps built
+    before ticket 23. Remove it once the apps read `good_until`.
+    `farmers.freshness.best_before_for` is likewise an old name for
+    `expires_at_for`.

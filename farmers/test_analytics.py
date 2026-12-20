@@ -1,5 +1,7 @@
-"""Farmer analytics (capstone ticket 04): GET /api/farmers/analytics/ over
-fixed v3 Orders, including deleted and cancelled ones."""
+"""Farmer analytics (capstone tickets 04 and 26): GET /api/farmers/analytics/
+over fixed v3 Orders, including deleted and cancelled ones. Completed revenue
+and kg sold count on the day each Order completed; the rest on the day it was
+proposed."""
 
 import os
 from datetime import UTC, datetime, timedelta
@@ -30,6 +32,28 @@ def utc(text):
 @skipUnless(RUN_DATABASE_TESTS, "Requires a preinitialized PostgreSQL test database")
 class FarmerAnalyticsTests(TestCase):
     databases = {"default"} if RUN_DATABASE_TESTS else set()
+
+    @classmethod
+    def order(cls, on, crop, status, kg, price, proposed, **extra):
+        deleted = extra.pop("deleted", False)
+        farmer = extra.pop("farmer", cls.farmer)
+        row = Order.objects.create(
+            buyer=cls.buyer,
+            total_payment=0,
+            created_at=proposed,
+            deleted_at=proposed if deleted else None,
+        )
+        return OrderTerms.objects.create(
+            order=row,
+            listing=on,
+            crop=crop,
+            farmer=farmer,
+            status=status,
+            quantity_kg=Decimal(kg),
+            agreed_price_per_kg=Decimal(price),
+            proposed_at=proposed,
+            **extra,
+        )
 
     @classmethod
     def setUpTestData(cls):
@@ -75,32 +99,19 @@ class FarmerAnalyticsTests(TestCase):
         other_crop = Crop.objects.create(farm=other_farm, crop_type=tomato)
         others = listing(other_crop)
 
-        def order(on, crop, status, kg, price, proposed, **extra):
-            deleted = extra.pop("deleted", False)
-            farmer = extra.pop("farmer", cls.farmer)
-            row = Order.objects.create(
-                buyer=cls.buyer,
-                total_payment=0,
-                created_at=proposed,
-                deleted_at=proposed if deleted else None,
-            )
-            return OrderTerms.objects.create(
-                order=row,
-                listing=on,
-                crop=crop,
-                farmer=farmer,
-                status=status,
-                quantity_kg=Decimal(kg),
-                agreed_price_per_kg=Decimal(price),
-                proposed_at=proposed,
-                **extra,
-            )
-
+        order = cls.order
+        cls.tomatoes = tomatoes
         tomato_crop, squash_crop = cls.tomato, cls.squash
         # In October (Philippine days): 1.50 kg × ₱10.03 = ₱15.045, which
         # rounds half-up to ₱15.05.
         order(
-            tomatoes, tomato_crop, S.COMPLETED, "1.50", "10.03", utc("2026-10-05T02:00")
+            tomatoes,
+            tomato_crop,
+            S.COMPLETED,
+            "1.50",
+            "10.03",
+            utc("2026-10-05T02:00"),
+            completed_at=utc("2026-10-07T02:00"),
         )
         # 00:30 on 1 October in Manila is still 30 September in UTC.
         order(tomatoes, tomato_crop, S.CANCELLED, "50", "40", utc("2026-09-30T16:30"))
@@ -113,6 +124,7 @@ class FarmerAnalyticsTests(TestCase):
             "40",
             utc("2026-11-10T02:00"),
             farmer_shortfall=Decimal("100"),
+            completed_at=utc("2026-11-12T02:00"),
         )
         order(
             squashes,
@@ -136,8 +148,17 @@ class FarmerAnalyticsTests(TestCase):
             "40",
             utc("2026-11-15T02:00"),
             deleted=True,
+            completed_at=utc("2026-11-16T02:00"),
         )
-        order(tomatoes, tomato_crop, S.COMPLETED, "99", "40", utc("2026-11-30T16:30"))
+        order(
+            tomatoes,
+            tomato_crop,
+            S.COMPLETED,
+            "99",
+            "40",
+            utc("2026-11-30T16:30"),
+            completed_at=utc("2026-12-01T02:00"),
+        )
         order(
             others,
             other_crop,
@@ -146,6 +167,7 @@ class FarmerAnalyticsTests(TestCase):
             "40",
             utc("2026-11-15T02:00"),
             farmer=other_farmer,
+            completed_at=utc("2026-11-16T02:00"),
         )
 
     def setUp(self):
@@ -268,6 +290,83 @@ class FarmerAnalyticsTests(TestCase):
         # 366 days is the most.
         response = self.analytics(**{"from": "2025-11-30", "to": "2026-11-30"})
         self.assertEqual(response.status_code, 200, response.data)
+
+    def test_the_answer_says_which_day_each_figure_counts_on(self):
+        self.assertEqual(
+            self.analytics(**RANGE).data["counted_on"],
+            {
+                "orders": "proposed_at",
+                "orders_by_status": "proposed_at",
+                "estimated_revenue": "proposed_at",
+                "kg_sold": "completed_at",
+                "revenue": "completed_at",
+            },
+        )
+
+    def test_revenue_counts_in_the_month_the_order_completed(self):
+        # Ticket 26: proposed in October, completed in January.
+        self.order(
+            self.tomatoes,
+            self.tomato,
+            S.COMPLETED,
+            "4",
+            "50",
+            utc("2026-10-20T02:00"),
+            completed_at=utc("2027-01-08T02:00"),
+        )
+        autumn = self.analytics(**RANGE).data
+        october = autumn["by_month"][0]
+        # Counted as an Order in October, but not as a sale there.
+        self.assertEqual(october["orders"], 3)
+        self.assertEqual(october["orders_by_status"]["completed"], 2)
+        self.assertEqual(october["revenue"], Decimal("15.05"))
+        self.assertEqual(autumn["totals"]["kg_sold"], Decimal("11.50"))
+        self.assertEqual(autumn["totals"]["revenue"], Decimal("315.05"))
+
+        winter = self.analytics(**{"from": "2026-12-01", "to": "2027-01-31"}).data
+        january = winter["by_month"][1]
+        self.assertEqual(january["month"], "2027-01")
+        self.assertEqual(january["revenue"], Decimal("200.00"))
+        self.assertEqual(january["kg_sold"], Decimal("4.00"))
+        # Proposed in October, so not an Order of January.
+        self.assertEqual(january["orders"], 0)
+        self.assertEqual(january["orders_by_status"]["completed"], 0)
+        # The crop counts January's sale, though only December's Order.
+        tomato = next(c for c in winter["by_crop"] if c["crop_id"] == self.tomato.pk)
+        self.assertEqual((tomato["orders"], tomato["revenue"]), (1, Decimal("4160.00")))
+        # The Dec 1 Order (proposed 00:30 on Dec 1 in Manila) is December's.
+        self.assertEqual(winter["by_month"][0]["revenue"], Decimal("3960.00"))
+        self.assertEqual(winter["totals"]["revenue"], Decimal("4160.00"))
+
+    def test_completion_counts_on_its_philippine_day(self):
+        # 23:59 on Nov 30 in Manila counts in November; 00:00 on Dec 1 does
+        # not, though both are Nov 30 in UTC.
+        for completed, kg in (("2026-11-30T15:59", "1"), ("2026-11-30T16:00", "2")):
+            self.order(
+                self.tomatoes,
+                self.tomato,
+                S.COMPLETED,
+                kg,
+                "10",
+                utc("2026-09-01T02:00"),
+                completed_at=utc(completed),
+            )
+        november = self.analytics(**RANGE).data["by_month"][1]
+        self.assertEqual(november["kg_sold"], Decimal("11.00"))
+        self.assertEqual(november["revenue"], Decimal("310.00"))
+        december = self.analytics(**{"from": "2026-12-01", "to": "2026-12-01"}).data
+        self.assertEqual(december["totals"]["kg_sold"], Decimal("101.00"))
+
+    def test_a_completed_order_with_no_completion_time_counts_on_its_proposal_day(
+        self,
+    ):
+        # Orders completed before completion times were recorded.
+        self.order(
+            self.tomatoes, self.tomato, S.COMPLETED, "3", "10", utc("2026-10-10T02:00")
+        )
+        october = self.analytics(**RANGE).data["by_month"][0]
+        self.assertEqual(october["kg_sold"], Decimal("4.50"))
+        self.assertEqual(october["revenue"], Decimal("45.05"))
 
     def test_only_a_signed_in_farmer_sees_analytics(self):
         self.assertEqual(APIClient().get(URL).status_code, 401)

@@ -6,11 +6,26 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved (branch cap-23-26-good-until-and-analytics)
 
-- [ ] `good_until` in every Freshness object (Listings, v3 Orders, Deliveries, Staff pages)
-- [ ] Every portal says "Good until <day>"; no screen says "best before"
-- [ ] Tests: a 7-day harvest from Dec 18 is good until Dec 24 and Past on Dec 25 (Manila days)
-- [ ] Docs in the same change: API_GUIDE.md, farmers/MOBILE_API_CHANGELOG.md, docs/ARCHITECTURE.md, docs/CHANGELOG.md, GLOSSARY.md for new terms
+- [x] `good_until` in every Freshness object (Listings, v3 Orders, Deliveries, Staff pages)
+- [x] Every portal says "Good until <day>"; no screen says "best before"
+- [x] Tests: a 7-day harvest from Dec 18 is good until Dec 24 and Past on Dec 25 (Manila days)
+- [x] Docs in the same change: API_GUIDE.md, farmers/MOBILE_API_CHANGELOG.md, docs/ARCHITECTURE.md, docs/CHANGELOG.md, GLOSSARY.md for new terms
 
 ## Comments
+
+- 2026-12-20 (agent): Built. Decisions, taken without anyone to ask:
+  - The portal line keeps the level first: "Fresh · good until Thu, Dec 24",
+    "Use soon · good until Tomorrow", "Past · was good until Thu, Dec 24".
+    The Staff Listings page adds the days left: "Fresh · good until Thu,
+    Dec 24 (3 days left)".
+  - `days_left` is unchanged (days on sale from today, today included: 1 on
+    the last good day), so existing apps keep their meaning.
+  - `expires_at` (stored on Crops and Order terms) is unchanged, so no
+    migration and no data change. `best_before_for` is renamed
+    `expires_at_for`; the old name stays as an alias so other branches'
+    tests keep working (ARCHITECTURE §20 item 28: remove with `best_before`).
+  - `fthFormat.freshness` falls back to `best_before` − 1 day when
+    `good_until` is missing (a cached answer from an older server).
+  - SMS texts never mentioned the best-before day, so none changed.

@@ -121,7 +121,11 @@ class CropTypesPageTests(TestCase):
         self.assertEqual(
             (old["base_shelf_life_days"], new["base_shelf_life_days"]), (None, 7)
         )
-        self.assertContains(self.page.get(CROP_TYPES), "7 days")
+        page = self.page.get(CROP_TYPES)
+        self.assertContains(page, "7 days")
+        # Ticket 23: the page explains Freshness by the last good day.
+        self.assertContains(page, "7 days on sale")
+        self.assertNotContains(page, "best-before")
         self.page.post(
             CROP_TYPES,
             {

@@ -10,7 +10,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from businesses.test_orders_v3 import OrderFlowTestBase
-from farmers.freshness import best_before_for
+from farmers.freshness import expires_at_for
 from farmers.models import Crop, CropCalendar, CropType, MarketplaceListing
 from shared.models import Address
 
@@ -199,7 +199,7 @@ class BrowseFilterTests(OrderFlowTestBase):
     def harvested(self, listing_id, days_ago, shelf_life=9):
         moment = timezone.now() - timedelta(days=days_ago)
         Crop.objects.filter(marketplace_listings=listing_id).update(
-            harvested_at=moment, expires_at=best_before_for(moment, shelf_life)
+            harvested_at=moment, expires_at=expires_at_for(moment, shelf_life)
         )
 
     def test_freshness_fresh_keeps_listings_whose_harvest_is_estimated_fresh(self):

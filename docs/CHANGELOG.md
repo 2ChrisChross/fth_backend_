@@ -27,6 +27,49 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-20 — Farmer analytics count sales on the day they complete (capstone ticket 26)
+**What:** in `GET /api/farmers/analytics/`, `kg_sold` and `revenue` count
+each Completed Order in the range and month of its `completed_at` (Manila
+days; the proposal day for an Order completed before `completed_at` was
+recorded). Order counts, `orders_by_status` and `estimated_revenue` stay on
+the proposal day. The answer adds `counted_on`, naming the date each figure
+uses, and the "Your sales" card's hint says the same.
+**Why:** an Order proposed in October and completed in January is a
+January sale (owner, grilling Q2).
+**Migrations:** none
+**API impact:** changed figures and a new `counted_on` field; mobile apps
+with an Analytics screen should say which day each figure counts on
+(farmers/MOBILE_API_CHANGELOG.md).
+**Config/ops:** none
+**Files:** farmers/analytics.py, farmers/templates/farmers/dashboard.html,
+farmers/static/farmers/analytics_web.js (comment), farmers/test_analytics.py,
+farmers/test_registration_web.py.
+
+### 2026-12-20 — Freshness names the last good day (capstone ticket 23)
+**What:** every Freshness object adds `good_until`, the last good day (the
+harvest's Philippine day plus the shelf life, less one): a 7-day harvest
+from Dec 18 is good until Dec 24 and Past on Dec 25. The rule is unchanged
+(7 days on sale), and so are `expires_at`, `level` and `days_left`.
+`best_before` (the day after) stays, deprecated. Every portal says "Fresh ·
+good until Thu, Dec 24" or "Past · was good until Thu, Dec 24"
+(`fthFormat.freshness`); the Staff Listings page says "Fresh · good until
+Thu, Dec 24 (3 days left)", and the Crop types page and the Admin guide
+explain the last good day. No screen says "best before".
+`farmers.freshness.best_before_for` is now `expires_at_for` (the old name
+is kept).
+**Why:** a "best before" day that was already the first day a harvest is
+gone read as one more day on sale (owner, grilling Q1).
+**Migrations:** none
+**API impact:** additive: `good_until` on Farmer Listings, Buyer
+`v3/listings/`, v3 Orders and Mover Deliveries. Mobile apps should show it
+and stop reading `best_before` (farmers/MOBILE_API_CHANGELOG.md).
+**Config/ops:** none
+**Files:** farmers/freshness.py, shared/static/shared/format.js,
+farmers/static/farmers/farm_crops.js, dashboard/monitoring.py,
+dashboard/templates/dashboard/crop_types.html, dashboard/ADMIN_GUIDE.md,
+farmers/models.py (comment), tests in farmers, businesses, dashboard and
+shared.
+
 ### 2026-12-20 — Reference Prices per crop type for the price screen (capstone ticket 33)
 **What:** each `GET /api/farmers/crop-types/` item adds `reference_price`
 (all crop types' latest prices in one query), and new

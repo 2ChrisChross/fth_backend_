@@ -197,8 +197,9 @@ class Crop(models.Model):
     )
     crop_image_url = models.CharField(max_length=500, null=True, blank=True)
     image_storage_key = models.CharField(max_length=255, null=True, blank=True)
-    # The current harvest's Freshness (capstone ticket 01, farmers/freshness.py):
-    # when it was harvested, and 00:00 in Manila on its best-before day.
+    # The current harvest's Freshness (capstone tickets 01 and 23,
+    # farmers/freshness.py): when it was harvested, and 00:00 in Manila on
+    # the day after its last good day.
     harvested_at = models.DateTimeField(null=True, blank=True)
     expires_at = models.DateTimeField(null=True, blank=True)
     # When the Farmer first entered stock for the current harvest; once that

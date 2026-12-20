@@ -29,7 +29,7 @@
             <details class="fth-how"><summary>Recent Payouts</summary><ul class="farmer-home-list" id="home-payouts" aria-label="Recent Payouts"></ul></details>
         </article>
     </div>
-    {# Analytics (capstone ticket 04; analytics_web.js): v3 Orders by the day they were proposed. #}
+    {# Analytics (capstone tickets 04, 26; analytics_web.js): sales by the day they completed, Orders and estimates by the day they were proposed. #}
     <article class="fth-card farmer-analytics" aria-labelledby="analytics-title">
         <div class="fth-card-head"><h2 id="analytics-title">{% icon "chart-column" %}Your sales</h2></div>
         <form id="analytics-form" class="farmer-analytics-range" novalidate>
@@ -37,7 +37,7 @@
             <label class="fth-field">To <input name="to" type="date"></label>
             <button type="submit" class="fth-btn">Show</button>
         </form>
-        <p class="fth-hint">Empty dates show the last 90 days. Orders count on the day they were proposed. Estimated amounts are from Accepted and on-the-way Orders at their Agreed Price, and may still change.</p>
+        <p class="fth-hint">Empty dates show the last 90 days. Revenue and kilograms sold count on the day each Order was completed; Order counts and estimated amounts on the day it was proposed. Estimated amounts are from Accepted and on-the-way Orders at their Agreed Price, and may still change.</p>
         <p class="fth-error" id="analytics-error" role="alert"></p>
         <p class="fth-lead" id="analytics-summary" role="status"></p>
         <div class="farmer-home-money farmer-analytics-totals" id="analytics-totals"></div>

@@ -22,9 +22,9 @@ async function buyerOnMarketplace({pendingProposal = false, listings = [LISTING]
 }
 
 test("a Listing card gives its Freshness, labelled an estimate, and none when there is no harvest date (capstone ticket 01)", async () => {
-    const fresh = {...LISTING, freshness: {harvested_at: "2027-02-20T08:00:00+08:00", best_before: "2027-03-01", days_left: 9, level: "fresh"}};
+    const fresh = {...LISTING, freshness: {harvested_at: "2027-02-20T08:00:00+08:00", good_until: "2027-02-28", best_before: "2027-03-01", days_left: 9, level: "fresh"}};
     const page = await buyerOnMarketplace({listings: [fresh, {...LISTING, listing_id: 6, crop_name: "Okra", freshness: null}]});
-    assert.equal(page.find("listings", /^Fresh · best before Mar 1, 2027$/).length, 1);
+    assert.equal(page.find("listings", /^Fresh · good until Feb 28, 2027$/).length, 1);
     assert.equal(page.find("listings", /^An estimate from the harvest date and the crop's shelf life, not proof of quality\.$/).length, 1);
 });
 

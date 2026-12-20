@@ -22,6 +22,7 @@ from businesses.delivery_fees import business_address, pickup_address
 from businesses.models import OrderTerms
 from businesses.order_core import crop_label
 from businesses.order_flow import is_preorder_listing, preorder_room
+from dashboard.templatetags.staff_dates import day
 from farmers.freshness import PAST, USE_SOON, freshness
 from farmers.models import CropType, MarketplaceListing
 from movers.consolidation_groups import (
@@ -79,15 +80,19 @@ def filtered_listings(params):
 
 
 def freshness_line(crop):
+    """The Freshness named by its last good day, as the portals do (ticket
+    23): "Fresh · good until Thu, Dec 24 (3 days left)"."""
     fresh = freshness(crop.harvested_at, crop.expires_at)
     if fresh is None:
         return None
+    good_until = day(fresh["good_until"])
     if fresh["level"] == PAST:
-        text = "Past its best-before day"
+        text = f"Past · was good until {good_until}"
     else:
         days = fresh["days_left"]
         label = "Use soon" if fresh["level"] == USE_SOON else "Fresh"
-        text = f"{label}, {days} day{'' if days == 1 else 's'} left"
+        left = f"{days} day{'' if days == 1 else 's'} left"
+        text = f"{label} · good until {good_until} ({left})"
     return {"text": text, "tone": FRESHNESS_TONES.get(fresh["level"], "done")}
 
 

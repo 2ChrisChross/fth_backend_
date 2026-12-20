@@ -728,15 +728,15 @@ Listing object (hand-built; decimals are **numbers**):
 {"listing_id": 11, "farm_id": 3, "crop_id": 7, "crop_type_id": 1, "crop_name": "Rice",
  "batch_number": "B-01", "title": "Fresh rice", "available_stock_kg": 120.0, "price_per_kg": 45.5,
  "is_active": true, "farmer_delivers": false, "calendar_id": 20, "image_url": "https://... or null",
- "freshness": {"harvested_at": "...", "best_before": "2026-12-27", "days_left": 7, "level": "fresh"}}
+ "freshness": {"harvested_at": "...", "good_until": "2026-12-26", "best_before": "2026-12-27", "days_left": 7, "level": "fresh"}}
 ```
-**Freshness object** (capstone ticket 01; on Listings, v3 Orders and Mover Deliveries):
+**Freshness object** (capstone tickets 01 and 23; on Listings, v3 Orders and Mover Deliveries):
 ```json
-{"harvested_at": "2026-12-20T07:30:00+08:00", "best_before": "2026-12-27", "days_left": 7, "level": "fresh"}
+{"harvested_at": "2026-12-20T07:30:00+08:00", "good_until": "2026-12-26", "best_before": "2026-12-27", "days_left": 7, "level": "fresh"}
 ```
-An estimate from the harvest time and the crop type's shelf life (`base_shelf_life_days`, set by Staff), **not proof of quality**: every app must show it with that wording. `best_before` is the harvest's Philippine day plus the shelf life (`YYYY-MM-DD`); from 00:00 that day in Manila the harvest is `past`. `days_left` counts Philippine days from today to `best_before` (`0` once past). `level` is `fresh`, `use_soon` (the last third of the shelf life: `days_left` at most a third of it) or `past`. The whole field is `null` when there is no harvest time or the crop type has no shelf life.
+An estimate from the harvest time and the crop type's shelf life (`base_shelf_life_days`, set by Staff), **not proof of quality**: every app must show it with that wording. `good_until` (added 2026-12-20, ticket 23) is the **last good day**, the last day the harvest is offered (`YYYY-MM-DD`, a Philippine date): the harvest's Philippine day plus the shelf life, less one. A 7-day shelf life harvested on Dec 18 is good until Dec 24, 7 days on sale; from 00:00 on Dec 25 in Manila the harvest is `past`. Show it as "Good until Thu, Dec 24". `best_before` is **deprecated**: it is the day after `good_until`, the first day the harvest is gone, kept only for apps written before ticket 23; do not show it. `days_left` counts the Philippine days on sale from today, today included (`1` on the last good day, `0` once past). `level` is `fresh`, `use_soon` (the last third of the shelf life: `days_left` at most a third of it) or `past`. The whole field is `null` when there is no harvest time or the crop type has no shelf life.
 
-A **harvest** starts when the Farmer enters stock for a Crop that has none (`POST listings/` mode B with stock above 0, or `PATCH listings/{id}/` with `available_stock_kg` above 0 when the Crop's stock is 0 or unset), or reports the Crop Stage `harvesting` or `ready_for_delivery`. It is set once per harvest: stock entered after reporting the stage keeps the harvest time; topping up or selling part of the stock changes nothing; only stock entered after the last harvest's stock ran out starts a new harvest. A Crop past its `best_before` is not offered in `v3/listings/` and cannot be ordered.
+A **harvest** starts when the Farmer enters stock for a Crop that has none (`POST listings/` mode B with stock above 0, or `PATCH listings/{id}/` with `available_stock_kg` above 0 when the Crop's stock is 0 or unset), or reports the Crop Stage `harvesting` or `ready_for_delivery`. It is set once per harvest: stock entered after reporting the stage keeps the harvest time; topping up or selling part of the stock changes nothing; only stock entered after the last harvest's stock ran out starts a new harvest. A Crop past its `good_until` is not offered in `v3/listings/` and cannot be ordered.
 
 The listing object also has `freshness` (above). `available_stock_kg` is the crop's stock; `price_per_kg` is the listing price. `farmer_delivers` is `true` when the Farmer carries Orders from this Listing themselves ("Farmer delivers"); otherwise a Mover carries delivered Orders. Only listings whose crop and farm are not deleted are visible; others give `404`.
 
@@ -960,18 +960,18 @@ A short-lived (5 minute) link to the arrival photo of any v3 Order on the Farmer
 ### Analytics
 
 #### GET /api/farmers/analytics/
-The Farmer's basic analytics (capstone ticket 04; the paper's Farmer 8), from their own v3 Orders only. Deleted Orders and v1/v2 Orders are not counted.
+The Farmer's basic analytics (capstone tickets 04 and 26; the paper's Farmer 8), from their own v3 Orders only. Deleted Orders and v1/v2 Orders are not counted.
 - **Auth:** Farmer JWT (Bearer)
 - **Query:** `from`, `to` (optional, `YYYY-MM-DD`, Philippine days, both included). `to` defaults to today; `from` to 89 days before `to` (so the default is the last 90 days). At most 366 days.
-- **Which Orders:** an Order counts on the day it was **proposed** (Philippine time), in the range and in that month, so every figure in one answer comes from the same Orders. Preorders are counted with the others and also on their own under `preorders`.
+- **Which day counts** (changed 2026-12-20, ticket 26): `kg_sold` and `revenue` count on the day each Order was **completed** (`completed_at`, Philippine time), so a sale counts in the range and the month it happened; a Completed Order from before completion times were recorded counts on the day it was proposed. `orders`, `orders_by_status` and `estimated_revenue` count on the day the Order was **proposed** (`proposed_at`). So an Order proposed in October and completed in January is one of October's `orders` (and `completed` there), and its revenue is January's. `counted_on` in the answer names the date each figure uses. Preorders are counted with the others and also on their own under `preorders`.
 - **Figures** (in `totals`, each `by_crop` row and each `by_month` row):
 
 | field | meaning |
 |---|---|
 | orders | Orders proposed in the period |
 | orders_by_status | a count for every Order Status (`proposed` … `unpaid`), 0 when none |
-| kg_sold | kilograms of Completed Orders |
-| revenue | Completed Orders: the produce at the Agreed Price, less the Farmer's share of a Problem Staff settled. This is what the Farmer's Payout is made of; Delivery Fees are not included, even when the Farmer delivered |
+| kg_sold | kilograms of the Orders completed in the period |
+| revenue | Orders completed in the period: the produce at the Agreed Price, less the Farmer's share of a Problem Staff settled. This is what the Farmer's Payout is made of; Delivery Fees are not included, even when the Farmer delivered |
 | estimated_revenue | Accepted, Picked Up and Arrived Orders: the produce at the Agreed Price. An estimate: these Orders may still end otherwise |
 | preorders | `{orders, kg_sold, revenue, estimated_revenue}` for the Preorders among them |
 
@@ -980,6 +980,8 @@ The Farmer's basic analytics (capstone ticket 04; the paper's Farmer 8), from th
 ```json
 {
   "from": "2026-10-01", "to": "2026-11-30",
+  "counted_on": {"orders": "proposed_at", "orders_by_status": "proposed_at", "estimated_revenue": "proposed_at",
+                 "kg_sold": "completed_at", "revenue": "completed_at"},
   "active_listings": 2,
   "totals": {"orders": 7, "kg_sold": 11.5, "revenue": 315.05, "estimated_revenue": 860.0,
              "orders_by_status": {"proposed": 1, "accepted": 1, "picked_up": 1, "arrived": 1, "completed": 2,
@@ -992,7 +994,7 @@ The Farmer's basic analytics (capstone ticket 04; the paper's Farmer 8), from th
                 "orders_by_status": {"…": 0}, "preorders": {"…": 0}}]
 }
 ```
-  `active_listings` counts the Farmer's active Listings now (on Farms and Crops that are not deleted), not over the range. `by_crop` has one row per Crop that has an active Listing or an Order in the range, by crop name (`crop_name` is the crop type's name, or `"produce"`; `farm_name` may be `null`). `by_month` has every month the range touches, oldest first, including empty ones.
+  `active_listings` counts the Farmer's active Listings now (on Farms and Crops that are not deleted), not over the range. `by_crop` has one row per Crop that has an active Listing, an Order proposed in the range or an Order completed in it, by crop name (`crop_name` is the crop type's name, or `"produce"`; `farm_name` may be `null`). `by_month` has every month the range touches, oldest first, including empty ones.
 - **Errors:** `400` `{"from": ["Date has wrong format. Use one of these formats instead: YYYY-MM-DD."]}` (or `to`); `400` `{"to": ["The end date must be on or after the start date."]}`; `400` `{"to": ["Choose a range of at most 366 days."]}`; `401`.
 
 ---
@@ -1652,7 +1654,7 @@ Listings a Buyer can order from in v3, ordered by `listing_id` unless filtered o
 | `preorder_available_kg` | Preorder kg still available (80% of the expected quantity minus accepted Preorders); `null` when not a Preorder Listing |
 | `harvesting_start`, `harvesting_end` | the harvesting window (`YYYY-MM-DD` or `null`) |
 | `farm_area` | where the produce is collected, without the street: `{"barangay", "municipality_city", "province"}` of the Listing calendar's pickup address, else the Farm's address; `null` when neither has one (added 2026-12-18, UI refresh ticket 08) |
-| `freshness` | the Crop's current harvest as a [Freshness object](#listings-calendars-expenses-and-pricing), or `null`; a Crop past its best-before day is left out of the feed (capstone ticket 01) |
+| `freshness` | the Crop's current harvest as a [Freshness object](#listings-calendars-expenses-and-pricing), or `null`; a Crop past its last good day (`good_until`) is left out of the feed (capstone tickets 01, 23) |
 | `regional_season` | Preorder Listings only: the season of the crop type's Regional Crop Calendar whose harvest or availability months include the month the Listing's harvest starts, in the shape of a `seasons` item of [`crop-types/{id}/calendar/`](#get-apifarmerscrop-typescrop_type_idcalendar); show its `availability` and say it is a typical season, not a guarantee of the harvest. `null` for other Listings or when no season matches (capstone ticket 08) |
 
 - **Errors:** `400` naming each refused filter, never an empty list for a value that names nothing: for example `{"category": ["\"meat\" is not a valid choice."]}`, `{"crop_type_id": ["No crop type has this id."]}`, `{"province": ["Not a Region III province."]}`, `{"municipality_city": ["Not a Region III city or municipality."]}` (or `"Not a city or municipality of Tarlac."` with `province=Tarlac`), `{"harvest_to": ["Must not be before harvest_from."]}`, or with `kind=available`, `{"harvest_from": ["Listings with stock have no harvest ahead: harvest dates are for Preorders."]}`. `400` bad pagination. 401.

@@ -80,6 +80,13 @@ class FarmerRegistrationWebTests(SimpleTestCase):
         # Home's "Your sales" (capstone ticket 04).
         self.assertContains(dashboard, 'id="analytics-form"')
         self.assertContains(dashboard, "farmers/analytics_web.js")
+        # Ticket 26: the card says which day each figure counts on.
+        self.assertContains(
+            dashboard,
+            "Revenue and kilograms sold count on the day each Order was completed;"
+            " Order counts and estimated amounts on the day it was proposed.",
+        )
+        self.assertNotContains(dashboard, "Orders count on the day they were proposed")
 
     def test_address_check_explains_unconfirmed_pin(self):
         unpinned = {**BALER, "gps_coordinates": ""}

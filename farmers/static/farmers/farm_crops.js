@@ -115,7 +115,7 @@
     }
 
     // The harvest's Freshness in one line (capstone ticket 01), or "" with
-    // none; a harvest past its best-before day is no longer offered to Buyers.
+    // none; a harvest past its last good day is no longer offered to Buyers.
     function freshness(crop) {
         if (!crop.freshness) return "";
         const line = format().freshness(crop.freshness);

@@ -1,10 +1,19 @@
-"""Farmer analytics (capstone ticket 04; the paper's Farmer 8).
+"""Farmer analytics (capstone tickets 04 and 26; the paper's Farmer 8).
 
 ``GET /api/farmers/analytics/?from=&to=`` sums the Farmer's v3 Orders in a
-range of Philippine days (default: the last 90 days, today included). An
-Order counts on the day it was proposed, in the range and in that month, so
-every figure in one answer comes from the same Orders. Deleted Orders are
-left out; v1/v2 Orders have no OrderTerms and are never counted.
+range of Philippine days (default: the last 90 days, today included). Each
+figure counts on one day of the Order, in the range and in that month
+(``COUNTED_ON``, also in the answer):
+
+- ``kg_sold`` and ``revenue`` on the day the Order completed
+  (``completed_at``; for an Order completed before that was recorded, the
+  day it was proposed), so a sale counts when it happened (ticket 26);
+- ``orders``, ``orders_by_status`` and ``estimated_revenue`` on the day it
+  was proposed (``proposed_at``).
+
+An Order proposed in October and completed in January is one of October's
+Orders and one of January's sales. Deleted Orders are left out; v1/v2
+Orders have no OrderTerms and are never counted.
 
 For each group (all Orders, each Crop, each month):
 
@@ -25,6 +34,7 @@ Money and kilograms are rounded half-up to 0.01, per Order and in each sum.
 from datetime import datetime, time, timedelta
 from decimal import Decimal
 
+from django.db.models import Q
 from django.utils import timezone
 from rest_framework import serializers
 from rest_framework.response import Response
@@ -32,6 +42,7 @@ from rest_framework.response import Response
 from businesses.models import OrderTerms
 from businesses.order_core import money, produce_total
 
+from .freshness import MANILA
 from .marketplace import FarmerView, owned_listings
 
 DEFAULT_DAYS = 90
@@ -39,6 +50,14 @@ MAX_DAYS = 366
 ZERO = Decimal("0.00")
 STATUS = OrderTerms.Status
 IN_PROGRESS = (STATUS.ACCEPTED, STATUS.PICKED_UP, STATUS.ARRIVED)
+PROPOSED_AT, COMPLETED_AT = "proposed_at", "completed_at"
+COUNTED_ON = {
+    "orders": PROPOSED_AT,
+    "orders_by_status": PROPOSED_AT,
+    "estimated_revenue": PROPOSED_AT,
+    "kg_sold": COMPLETED_AT,
+    "revenue": COMPLETED_AT,
+}
 
 
 class AnalyticsRangeSerializer(serializers.Serializer):
@@ -88,15 +107,28 @@ def empty_figures():
     }
 
 
-def add_order(figures, terms):
+def _groups(figures, terms):
+    return (figures, figures["preorders"]) if terms.is_preorder else (figures,)
+
+
+def add_proposed(figures, terms):
+    """The figures counted on the day ``terms`` was proposed."""
     figures["orders_by_status"][terms.status] += 1
-    for sums in (figures, figures["preorders"]) if terms.is_preorder else (figures,):
+    for sums in _groups(figures, terms):
         sums["orders"] += 1
-        if terms.status == STATUS.COMPLETED:
-            sums["kg_sold"] += terms.quantity_kg
-            sums["revenue"] += produce_total(terms) - terms.farmer_shortfall
-        elif terms.status in IN_PROGRESS:
+        if terms.status in IN_PROGRESS:
             sums["estimated_revenue"] += produce_total(terms)
+
+
+def add_sale(figures, terms):
+    """The figures of a Completed Order, counted on the day it completed."""
+    for sums in _groups(figures, terms):
+        sums["kg_sold"] += terms.quantity_kg
+        sums["revenue"] += produce_total(terms) - terms.farmer_shortfall
+
+
+def sale_moment(terms):
+    return terms.completed_at or terms.proposed_at
 
 
 def rounded(figures):
@@ -122,20 +154,15 @@ def crop_name(crop):
 
 def farmer_analytics(user, start, end):
     """The analytics answer for ``user`` over Philippine days start..end."""
-    zone = timezone.get_current_timezone()
-    since = timezone.make_aware(datetime.combine(start, time.min), zone)
-    until = timezone.make_aware(
-        datetime.combine(end + timedelta(days=1), time.min), zone
-    )
-    terms = (
-        OrderTerms.objects.filter(
-            farmer=user,
-            order__deleted_at__isnull=True,
-            proposed_at__gte=since,
-            proposed_at__lt=until,
-        )
-        .select_related("crop__crop_type", "crop__farm")
-        .order_by("order_id")
+    since = datetime.combine(start, time.min, tzinfo=MANILA)
+    until = datetime.combine(end + timedelta(days=1), time.min, tzinfo=MANILA)
+    mine = OrderTerms.objects.filter(
+        farmer=user, order__deleted_at__isnull=True
+    ).select_related("crop__crop_type", "crop__farm")
+    proposed = mine.filter(proposed_at__gte=since, proposed_at__lt=until)
+    sales = mine.filter(status=STATUS.COMPLETED).filter(
+        Q(completed_at__gte=since, completed_at__lt=until)
+        | Q(completed_at__isnull=True, proposed_at__gte=since, proposed_at__lt=until)
     )
     listings = (
         owned_listings(user)
@@ -160,10 +187,14 @@ def farmer_analytics(user, start, end):
 
     for listing in listings:
         crop_figures(listing.crop)["active_listings"] += 1
-    for item in terms:
-        month = timezone.localtime(item.proposed_at).strftime("%Y-%m")
+    for item in proposed.order_by("order_id"):
+        month = timezone.localtime(item.proposed_at, MANILA).strftime("%Y-%m")
         for figures in (totals, by_month[month], crop_figures(item.crop)):
-            add_order(figures, item)
+            add_proposed(figures, item)
+    for item in sales.order_by("order_id"):
+        month = timezone.localtime(sale_moment(item), MANILA).strftime("%Y-%m")
+        for figures in (totals, by_month[month], crop_figures(item.crop)):
+            add_sale(figures, item)
 
     crops = sorted(
         by_crop.values(), key=lambda row: (row["crop_name"].casefold(), row["crop_id"])
@@ -171,6 +202,7 @@ def farmer_analytics(user, start, end):
     return {
         "from": start.isoformat(),
         "to": end.isoformat(),
+        "counted_on": dict(COUNTED_ON),
         "active_listings": len(listings),
         "totals": rounded(totals),
         "by_crop": [rounded(row) for row in crops],
