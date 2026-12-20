@@ -8,7 +8,7 @@ from unittest import skipUnless
 from django.test import TestCase
 
 from farmers.models import CropAlias, CropType
-from farmers.test_crop_types import farmer_client
+from farmers.test_crop_types import farmer_client, without_seeded_crop_types
 
 RUN_DATABASE_TESTS = os.environ.get("FTH_DATABASE_TESTS") == "1"
 PROPOSALS = "/api/farmers/crop-types/proposals/"
@@ -19,6 +19,7 @@ class ProposingTests(TestCase):
     databases = {"default"} if RUN_DATABASE_TESTS else set()
 
     def setUp(self):
+        without_seeded_crop_types()
         self.api, self.farm = farmer_client("proposing_farmer")
         self.tomato = CropType.objects.create(crop_name="Tomato", category="vegetable")
 
@@ -123,6 +124,7 @@ class OnlyTheProposerSeesItTests(TestCase):
     databases = {"default"} if RUN_DATABASE_TESTS else set()
 
     def setUp(self):
+        without_seeded_crop_types()
         self.api, self.farm = farmer_client("seeing_farmer")
         self.other, _ = farmer_client("not_the_proposer")
         CropType.objects.create(crop_name="Tomato", category="vegetable")
@@ -161,6 +163,7 @@ class FarmUseOnlyTests(TestCase):
     databases = {"default"} if RUN_DATABASE_TESTS else set()
 
     def setUp(self):
+        without_seeded_crop_types()
         self.api, self.farm = farmer_client("farm_use_farmer")
         self.tomato = CropType.objects.create(crop_name="Tomato", category="vegetable")
         self.proposed = waiting_proposal(self.api)
@@ -286,6 +289,7 @@ class DecidedProposalTests(TestCase):
     databases = {"default"} if RUN_DATABASE_TESTS else set()
 
     def setUp(self):
+        without_seeded_crop_types()
         from django.contrib.auth import get_user_model
 
         self.staff = get_user_model().objects.create_user(

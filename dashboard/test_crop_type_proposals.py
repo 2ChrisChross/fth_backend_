@@ -12,6 +12,7 @@ from django.test import TestCase, override_settings
 from dashboard.test_needs_attention import staff_user
 from dashboard.test_produce_pages import CROP_TYPES, audit, signed_in
 from farmers.models import Crop, CropAlias, CropType, Farm
+from farmers.test_crop_types import without_seeded_crop_types
 from shared import fake_sms
 from shared.models import Address, Notification, PhoneNumber, SmsSetting, User
 from shared.registration import resolve_enum_order_id
@@ -51,6 +52,7 @@ class ProposalQueueTests(TestCase):
     databases = {"default"} if RUN_DATABASE_TESTS else set()
 
     def setUp(self):
+        without_seeded_crop_types()
         self.staff = staff_user("proposal_clerk", "farmers.manage_crop_types")
         self.page = signed_in(self.staff)
         self.tomato = CropType.objects.create(crop_name="Tomato", category="vegetable")
@@ -114,6 +116,7 @@ class DecisionTests(TestCase):
     databases = {"default"} if RUN_DATABASE_TESTS else set()
 
     def setUp(self):
+        without_seeded_crop_types()
         self.staff = staff_user("decision_clerk", "farmers.manage_crop_types")
         self.page = signed_in(self.staff)
         self.tomato = CropType.objects.create(crop_name="Tomato", category="vegetable")
@@ -277,6 +280,7 @@ class OtherStaffPagesTests(TestCase):
     databases = {"default"} if RUN_DATABASE_TESTS else set()
 
     def setUp(self):
+        without_seeded_crop_types()
         from django.contrib.auth import get_user_model
 
         self.page = signed_in(
@@ -339,6 +343,7 @@ class DecisionTextTests(TestCase):
     PHONE = "+639171110431"
 
     def setUp(self):
+        without_seeded_crop_types()
         self.page = signed_in(staff_user("text_clerk", "farmers.manage_crop_types"))
         self.tomato = CropType.objects.create(crop_name="Tomato", category="vegetable")
         self.farmer, _ = farmer("texted_farmer")
