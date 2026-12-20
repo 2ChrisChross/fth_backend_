@@ -11,6 +11,7 @@
 - [ ] Port with a fake provider and settings
 - [ ] SmsChannel with per-kind opt-in and 160-character templates
 - [ ] Profile setting in API and portals
+- [ ] Every text comes from a message catalogue keyed by message id (English only now; each Account has an SMS language, default `en`, so two more languages can be added later as catalogue entries only)
 - [ ] ADR for SMS
 - [ ] Tests: opt-in, length, failure isolation
 - [ ] Docs in the same change: API_GUIDE.md, farmers/MOBILE_API_CHANGELOG.md, docs/ARCHITECTURE.md, docs/CHANGELOG.md, GLOSSARY.md for new terms

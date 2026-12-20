@@ -14,6 +14,10 @@ Most of the paper's scope is already built: verified accounts for the four kinds
 - **Estimates are labelled as estimates** (Delimitation 6): freshness, ETA, price suggestions, consolidation windows and routes. Freshness is "not proof of quality"; a reference price is "a reference, not a set price".
 - **Kilograms stay the only unit** for stock, Orders and fees. Other selling units are an open question (see the doc), not part of this scope.
 - No new paid service other than the SMS provider, and that only with the owner's say (ticket 20).
+- **SMS texts are English for now; two more languages come later** (owner, 2026-12-20). Every SMS text comes from one message catalogue keyed by message id, with English as the only language now. Each Account has an SMS language (default `en`), and command words stay the same in every language. Adding a language must mean adding catalogue entries only, not code changes.
+- **Farmer registration checks Region III addresses** (owner, 2026-12-20; ticket 22), as Buyer and Mover registration and new Farms already do (Delimitation 1).
+- **Test seams** (owner, 2026-12-20): each endpoint over HTTP, as the repo's tests already do, plus the rule modules with many cases tested directly: freshness levels, consolidation grouping, the stop-order optimizer and the SMS command parser. Only outside services are faked: the road router and the SMS provider.
+- **Shipping** (owner, 2026-12-20): each ticket on its own branch, merged into `fth-web-v3` locally when its tests pass. Nothing is pushed until the owner says so.
 
 ## Standing rules for every ticket
 - Vertical slices: model, API, web portal where a portal shows that area, tests, and docs in the same change.
@@ -45,5 +49,6 @@ Most of the paper's scope is already built: verified accounts for the four kinds
 | 19 | Staff-assisted registration and SMS VERIFY | Farmer 1, Admin 1 | 16 |
 | 20 | Choose an SMS provider (human) | Delimitation 2 | — |
 | 21 | Real SMS provider adapter | Objective 2 | 15, 20 |
+| 22 | Region III check on Farmer registration | Delimitation 1 | — |
 
-01–05, 07–09, 13, 15 and 20 can start at once (11 tickets). 06 waits for 01 and 05; 10 unlocks 11, 12 and 14; 16 unlocks 17–19; 21 waits for 15 and 20.
+01–05, 07–09, 13, 15, 20 and 22 can start at once (12 tickets). 06 waits for 01 and 05; 10 unlocks 11, 12 and 14; 16 unlocks 17–19; 21 waits for 15 and 20.
