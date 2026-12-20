@@ -8,7 +8,9 @@
   body { font-family: system-ui, sans-serif; background: #f4f4f0; color: #1d1d1b; margin: 0; }
   main { max-width: 52rem; margin: 2rem auto; background: #fff; border-radius: 12px; padding: 1.5rem; }
   .banner { background: #fff3cd; border: 1px solid #e0c46c; border-radius: 8px; padding: .5rem .75rem; font-size: .85rem; }
-  table { width: 100%; border-collapse: collapse; margin: 1rem 0 2rem; font-size: .9rem; }
+  /* On a phone a table scrolls sideways in its box, not the page (ticket 49). */
+  .table-wrap { overflow-x: auto; margin: 1rem 0 2rem; }
+  table { width: 100%; border-collapse: collapse; font-size: .9rem; }
   th, td { text-align: left; padding: .4rem .5rem; border-bottom: 1px solid #e6e6e0; }
   form { display: inline; }
   button { padding: .3rem .6rem; border-radius: 6px; border: 1px solid #888; background: #fff; cursor: pointer; }
@@ -19,7 +21,7 @@
   <p class="banner"><strong>Development only.</strong> Fake GCash Payouts: nothing is sent. Mark each pretend Payout received or failed, as GCash would report it.</p>
   <h1>Waiting</h1>
   {% if waiting %}
-  <table>
+  <div class="table-wrap"><table>
     <tr><th>Payout</th><th>Order</th><th>For</th><th>To</th><th>GCash</th><th>Amount</th><th></th></tr>
     {% for payout in waiting %}
     <tr>
@@ -35,18 +37,18 @@
       </td>
     </tr>
     {% endfor %}
-  </table>
+  </table></div>
   {% else %}
   <p>No pretend Payouts are waiting.</p>
   {% endif %}
   <h1>Finished</h1>
   {% if finished %}
-  <table>
+  <div class="table-wrap"><table>
     <tr><th>Payout</th><th>Order</th><th>To</th><th>Amount</th><th>Status</th></tr>
     {% for payout in finished %}
     <tr><td>{{ payout.reference_id }}</td><td>#{{ payout.order_id }}</td><td>{{ payout.recipient.username }}</td><td>₱{{ payout.amount }}</td><td>{{ payout.get_status_display }}</td></tr>
     {% endfor %}
-  </table>
+  </table></div>
   {% else %}
   <p>None yet.</p>
   {% endif %}
