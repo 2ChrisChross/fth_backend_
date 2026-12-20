@@ -7,6 +7,50 @@ Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`
 unless an entry names another. Mover apps use `/api/movers/` (see
 "The Mover API is `/api/movers/`" below).
 
+## Staff-registered Farmers and VERIFY by text (2026-12-20, capstone ticket 19)
+
+Staff can now register a Farmer without a smartphone; that Farmer verifies by
+texting `VERIFY <code>` (see "SMS Commands" in API_GUIDE.md). `verify-code/`
+is unchanged. **App change:** none. Such a Farmer has no password until they
+set one through account recovery, so the app's sign-in screen needs nothing
+new.
+
+## SMS Orders (2026-12-20, capstone ticket 18)
+
+Farmers can now text `ACCEPT`, `DECLINE` and `PICKED` for their Orders (see
+"SMS Commands" in API_GUIDE.md); `ARRIVED` stays in the app. An Order changed
+by text sends the same notifications as one changed in the app. **App
+change:** none. Refresh Orders when the screen opens, as an Order may have
+been answered by text.
+
+## SMS Listings (2026-12-20, capstone ticket 17)
+
+Farmers can now also text `LIST`, `STOCK`, `PRICE`, `EXP` and `SUGGEST` (see
+"SMS Commands" in API_GUIDE.md). A Listing made or changed by text looks the
+same as one made in the app; its title is the crop's name. **App change:**
+none. Refresh Listings when the screen opens, as a Listing may have changed by
+text.
+
+## SMS Commands (2026-12-20, capstone ticket 16)
+
+Farmers can now text `HELP`, `ORDERS` and `YES <code>` to Farm to Home's SMS
+number from their Verified phone (see "SMS Commands" in API_GUIDE.md). The
+provider calls the new `POST /api/sms/inbound/`; it is not for apps. **App
+change:** none. Optionally say on Profile that a keypad phone can be used by
+text.
+
+## SMS setting (2026-12-20, capstone ticket 15)
+
+Every role (`/api/farmers/`, `/api/businesses/`, `/api/movers/`) has a new
+`sms-settings/` endpoint: `GET` gives `{"enabled", "language", "languages",
+"kinds", "available_kinds", "default_kinds", "phone_number",
+"phone_verified"}`; `PUT`/`PATCH` change `enabled`, `language` and `kinds`.
+SMS is off until the Account turns it on; texts then go to the Account's
+Verified phone for the kinds chosen. `payout.sent` notifications now also
+carry `data.payout_id`. **App change:** optional; add a "Text messages"
+switch and the list of `available_kinds` (with their `label`) to Profile.
+Show the `languages` choice only once there is more than one.
+
 ## Regional crop calendar (2026-12-20, capstone ticket 08)
 
 New `GET /api/farmers/crop-types/{id}/calendar/`: the crop type's typical

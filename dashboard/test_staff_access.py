@@ -27,6 +27,8 @@ EVERY_PAGE_PERMISSION = (
     "businesses.manage_rate_card",
     "farmers.manage_crop_types",
     "farmers.manage_reference_prices",
+    "farmers.manage_crop_aliases",
+    "farmers.register_farmers",
     "farmers.view_dashboard_reports",
 )
 

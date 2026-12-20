@@ -1,0 +1,171 @@
+"""SMS notifications (capstone ticket 15, ADR 0008).
+
+``SmsChannel`` is a notification channel (``NOTIFICATION_CHANNELS``): after
+the event commits, it texts the Account's verified phone when the Account
+turned SMS on and chose that notification kind. The text is the catalogue
+message named after the kind (``shared/sms_catalogue.py``) in the Account's
+SMS language, filled from the Order as it is now. Kinds without a catalogue
+message are never texted. Like every channel, a failure is logged by
+``shared.notifications.deliver`` and never breaks the request.
+"""
+
+from dataclasses import dataclass
+from decimal import Decimal
+
+from .models import PhoneNumber, SmsSetting
+from .notifications import Kind
+from .registration import resolve_enum_order_id
+from .sms import send_message
+from .sms_catalogue import DEFAULT_LANGUAGE
+
+FARMER, BUYER, MOVER = "Farmer", "Bulk_Buyer", "Mover_Manager"
+
+
+@dataclass(frozen=True)
+class SmsKind:
+    label: str
+    roles: tuple
+    default: bool = False
+
+
+# What each role may have texted, and what is on by default.
+SMS_KINDS = {
+    Kind.ORDER_PROPOSED: SmsKind("A Buyer proposes an Order", (FARMER,), True),
+    Kind.ORDER_ACCEPTED: SmsKind("The Farmer accepts your Order", (BUYER,), True),
+    Kind.ORDER_DECLINED: SmsKind("The Farmer declines your Order", (BUYER,)),
+    Kind.ORDER_WITHDRAWN: SmsKind("The Buyer withdraws an Order", (FARMER, MOVER)),
+    Kind.ORDER_CANCELLED: SmsKind(
+        "An Order is cancelled", (FARMER, BUYER, MOVER), False
+    ),
+    Kind.DELIVERY_CHOSEN: SmsKind("A Mover chooses the Delivery", (FARMER, BUYER)),
+    Kind.ORDER_PICKED_UP: SmsKind("Your Order is picked up", (BUYER,), True),
+    Kind.ORDER_PAYMENT_REQUESTED: SmsKind(
+        "Your Order arrived or was collected: pay for it", (BUYER,), True
+    ),
+    Kind.ORDER_COMPLETED: SmsKind("An Order is complete", (FARMER, BUYER, MOVER)),
+    Kind.PAYOUT_SENT: SmsKind("A Payout is sent", (FARMER, MOVER), True),
+}
+
+
+def role_name(user):
+    for name in (FARMER, BUYER, MOVER):
+        if user.role is not None and user.role == resolve_enum_order_id("role", name):
+            return name
+    return None
+
+
+def kinds_for(user):
+    """The kinds this Account's role may have texted, in display order."""
+    role = role_name(user)
+    return [kind for kind, sms in SMS_KINDS.items() if role in sms.roles]
+
+
+def default_kinds(user):
+    return [kind for kind in kinds_for(user) if SMS_KINDS[kind].default]
+
+
+def sms_setting(user):
+    """The Account's SmsSetting; unsaved defaults (off) if it has none."""
+    setting = SmsSetting.objects.filter(user=user).first()
+    return setting or SmsSetting(user=user, enabled=False, language=DEFAULT_LANGUAGE)
+
+
+def chosen_kinds(setting):
+    if setting.kinds is None:
+        return default_kinds(setting.user)
+    return list(setting.kinds)
+
+
+def verified_phone(user):
+    """The Account's phone, if the Account is Verified and so is the phone."""
+    if user.is_verified != 1 or user.deleted_at is not None:
+        return None
+    phone = (
+        PhoneNumber.objects.filter(user=user, is_verified=1)
+        .exclude(mobile_number__isnull=True)
+        .exclude(mobile_number="")
+        .order_by("phone_id")
+        .first()
+    )
+    return phone.mobile_number if phone else None
+
+
+def weight(value):
+    """20.50 -> '20.5', 20.00 -> '20'."""
+    text = format(Decimal(value), "f")
+    return text.rstrip("0").rstrip(".") if "." in text else text
+
+
+def money(value):
+    return f"{Decimal(value):,.2f}"
+
+
+def order_values(order_id):
+    from businesses.models import OrderTerms
+    from businesses.order_core import crop_label, payment_total
+    from businesses.party_names import OrderNames
+
+    terms = (
+        OrderTerms.objects.select_related(
+            "crop__crop_type", "crop__farm", "listing", "order__buyer", "farmer"
+        )
+        .filter(order_id=order_id)
+        .first()
+    )
+    if terms is None:
+        return None
+    names = OrderNames(terms)
+    return {
+        "order": terms.order_id,
+        "kg": weight(terms.quantity_kg),
+        "crop": crop_label(terms),
+        "price": money(terms.agreed_price_per_kg),
+        "amount": money(payment_total(terms)),
+        "date": f"{terms.pickup_date:%m/%d}" if terms.pickup_date else "",
+        "reason": terms.decline_reason or "",
+        "buyer": names.buyer,
+        "mover": names.mover,
+    }
+
+
+def message_values(notification):
+    """The values for the notification's catalogue message, or None."""
+    data = notification.data or {}
+    if notification.kind == Kind.PAYOUT_SENT:
+        from payments.models import Payout
+
+        payout = Payout.objects.filter(
+            pk=data.get("payout_id"), recipient=notification.user
+        ).first()
+        if payout is None:
+            return None
+        return {"order": payout.order_id, "amount": money(payout.amount)}
+    if "order_id" not in data:
+        return None
+    values = order_values(data["order_id"])
+    if values is None:
+        return None
+    if notification.kind == Kind.ORDER_PROPOSED:
+        values["name"] = values["buyer"]
+    elif notification.kind == Kind.DELIVERY_CHOSEN:
+        values["name"] = values["mover"]
+    return values
+
+
+class SmsChannel:
+    """Texts the notification kinds an Account chose to its verified phone."""
+
+    def send(self, notification, email):
+        if notification.kind not in SMS_KINDS:
+            return
+        user = notification.user
+        setting = sms_setting(user)
+        if not setting.enabled or notification.kind not in chosen_kinds(setting):
+            return
+        phone = verified_phone(user)
+        if phone is None:
+            return
+        values = message_values(notification)
+        if values is None:
+            return
+        send_message(phone, notification.kind, setting.language, user=user, **values)

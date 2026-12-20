@@ -1,0 +1,319 @@
+"""Every SMS text Farm to Home sends, by message id and language (ADR 0008).
+
+``CATALOGUE`` holds one dict per language, keyed by message id. English
+(``en``) is the only language now and must have every message; two more
+languages come later. Adding one means adding a dict here, nothing else:
+``languages()`` (what an Account may choose) comes from these keys, and a
+message a language lacks yet is sent in English.
+
+Command words (HELP, ORDERS, YES, LIST, ...) are the same in every language,
+so a translation keeps them as they are.
+
+``render`` fills a message with values. Texts must fit one SMS: at most 160
+characters of plain ASCII (GSM 7-bit; one "₱" or "ñ" would make the phone
+network send the text as Unicode, with 70 characters per text). So values
+are made plain ASCII ("Peñaranda" becomes "Penaranda") and money is written
+"P49.00". Names and notes are cut to fit; numbers are never cut.
+``shared/test_sms_catalogue.py`` renders every English message with the
+longest realistic values.
+"""
+
+import string
+import unicodedata
+
+DEFAULT_LANGUAGE = "en"
+SMS_LIMIT = 160
+
+# The longest a free-text value may be in a text; render() cuts more if the
+# whole text would still be too long. Other placeholders are numbers, dates
+# and codes, which are never cut.
+TEXT_WIDTHS = {
+    "crop": 20,
+    "name": 24,
+    "farm": 24,
+    "reason": 40,
+    "note": 30,
+    "word": 12,
+    "status": 12,
+    "change": 12,
+    "detail": 120,
+    "items": 150,
+    "farms": 150,
+}
+SHORTEST = 3
+# Printable ASCII that a GSM phone shows as one character.
+_NOT_GSM_BASIC = str.maketrans("", "", "[]{}~^\\|`")
+
+CATALOGUE = {
+    "en": {
+        # Notifications (shared/sms_notifications.py), by notification kind.
+        "order.proposed": (
+            "FTH Order {order}: {name} proposes {kg}kg {crop} at P{price}/kg. "
+            "Reply ACCEPT {order} MM/DD (pickup date) or DECLINE {order}"
+        ),
+        "order.accepted": (
+            "FTH Order {order}: {kg}kg {crop} was accepted. Pickup {date}. "
+            "You pay P{amount} once you have it."
+        ),
+        "order.declined": "FTH Order {order}: {kg}kg {crop} was declined. {reason}",
+        "order.withdrawn": "FTH Order {order}: the Buyer withdrew {kg}kg {crop}.",
+        "order.cancelled": (
+            "FTH Order {order}: {kg}kg {crop} was cancelled. See the app for why."
+        ),
+        "order.picked_up": (
+            "FTH Order {order}: your {kg}kg {crop} was picked up and is on its way."
+        ),
+        "order.payment_requested": (
+            "FTH Order {order}: {kg}kg {crop} is with you. Pay P{amount} with "
+            "GCash in the app, or report a problem there."
+        ),
+        "order.completed": "FTH Order {order}: {kg}kg {crop} is complete. Thank you.",
+        "delivery.chosen": "FTH Order {order}: {name} will carry {kg}kg {crop}.",
+        "payout.sent": (
+            "FTH: Payout of P{amount} for Order {order} was sent to your GCash."
+        ),
+        # Replies to SMS Commands (shared/sms_inbound.py, ticket 16).
+        "reply.help": (
+            "FTH commands: ORDERS ACCEPT DECLINE PICKED LIST STOCK PRICE EXP "
+            "SUGGEST. Send HELP and one to learn it, e.g. HELP LIST. Confirm "
+            "with YES."
+        ),
+        "reply.help_other": (
+            "FTH texts you updates on your Orders. Commands by text are for "
+            "Farmers. Change your texts in the app under Profile."
+        ),
+        "reply.farmers_only": (
+            "FTH: Commands by text are for Farmers. Please use the app for this."
+        ),
+        "reply.unknown": "FTH: {word} is not a command. Send HELP for the list.",
+        "reply.unknown_sender": (
+            "FTH: This number is not on a verified Farm to Home Account. To "
+            "register, use the app or ask Farm to Home Staff. Got a code letter? "
+            "Send VERIFY and the code."
+        ),
+        "reply.error": (
+            "FTH: Something went wrong and nothing was changed. Please try again later."
+        ),
+        "reply.code_none_open": (
+            "FTH: There is nothing to confirm. Codes last 10 minutes; send the "
+            "command again for a new one."
+        ),
+        "reply.code_wrong": (
+            "FTH: That code is not right. Reply YES and the 4-digit code we texted you."
+        ),
+        "reply.code_expired": (
+            "FTH: That code has expired and nothing was changed. Send the "
+            "command again for a new one."
+        ),
+        "reply.code_cancelled": (
+            "FTH: Too many wrong codes, so nothing was changed. Send the command "
+            "again for a new code."
+        ),
+        "usage.yes": (
+            "FTH: To confirm a change, reply YES and the 4-digit code we texted "
+            "you, e.g. YES 4821."
+        ),
+        "usage.orders": (
+            "FTH: Send ORDERS for your proposed and accepted Orders: number, "
+            "crop, kg, price, and the Pickup Date once accepted."
+        ),
+        "orders.none": "FTH: You have no proposed or accepted Orders.",
+        "orders.list": "FTH Orders: {items}",
+        "orders.list_more": "FTH {count} Orders, newest: {items}. More in the app.",
+        "orders.item_proposed": "{order} {crop} {kg}kg P{price} new",
+        "orders.item_accepted": "{order} {crop} {kg}kg P{price} pickup {date}",
+        "reply.not_done": "FTH: Not done: {detail}",
+        # Listings, stock and expenses (farmers/sms_commands.py, ticket 17).
+        "usage.list": (
+            "FTH: Send LIST <crop> <kg> <price per kg>, e.g. LIST tomato 100 45. "
+            "With several Farms add the Farm, e.g. LIST tomato 100 45 F12."
+        ),
+        "usage.stock": (
+            "FTH: Send STOCK <Listing no.> <kg> to set the stock for sale, e.g. "
+            "STOCK 12 80. Accepted Preorders take theirs first."
+        ),
+        "usage.price": (
+            "FTH: Send PRICE <Listing no.> <price per kg>, e.g. PRICE 12 52."
+        ),
+        "usage.exp": (
+            "FTH: Send EXP <Listing no.> <amount> <what for>, e.g. EXP 12 350 "
+            "fertilizer."
+        ),
+        "usage.suggest": (
+            "FTH: Send SUGGEST <Listing no.> for a price per kg worked out from "
+            "your expenses, e.g. SUGGEST 12."
+        ),
+        "reply.crop_unknown": (
+            "FTH: We don't know the crop {crop}. Use its name as in the app, e.g. "
+            "LIST tomato 100 45."
+        ),
+        "reply.no_farm": "FTH: Add your Farm in the app first, then send LIST again.",
+        "reply.which_farm": (
+            "FTH: Which Farm? Send LIST again ending with one of: {farms}"
+        ),
+        "reply.farm_unknown": "FTH: You have no Farm F{farm}. Your Farms: {farms}",
+        "reply.listing_unknown": (
+            "FTH: You have no Listing {listing}. Listing numbers are in the app "
+            "and in the reply to LIST."
+        ),
+        "confirm.list": (
+            "FTH: List {kg}kg {crop} at P{price}/kg from {farm}? Reply YES {code} "
+            "within 10 min to confirm. Not you? Ignore this."
+        ),
+        "confirm.stock": (
+            "FTH: Set Listing {listing} {crop} stock to {kg}kg? Reply YES {code} "
+            "within 10 min to confirm. Not you? Ignore this."
+        ),
+        "confirm.price": (
+            "FTH: Change Listing {listing} {crop} to P{price}/kg? Reply YES {code} "
+            "within 10 min to confirm. Not you? Ignore this."
+        ),
+        "confirm.exp": (
+            "FTH: Log P{amount} for {note} on Listing {listing}? Reply YES {code} "
+            "within 10 min to confirm. Not you? Ignore this."
+        ),
+        "done.list": (
+            "FTH: Listing {listing} is up: {kg}kg {crop} at P{price}/kg. Change it "
+            "with STOCK {listing} <kg> or PRICE {listing} <price>."
+        ),
+        "done.stock": "FTH: Listing {listing} {crop} now has {kg}kg for sale.",
+        "done.price": "FTH: Listing {listing} {crop} is now P{price}/kg.",
+        "done.exp": (
+            "FTH: Logged P{amount} for {note} on Listing {listing}. Expenses so "
+            "far: P{total}."
+        ),
+        "suggest.price": (
+            "FTH Listing {listing} {crop}: suggested P{suggested}/kg from P{total} "
+            "of expenses over {kg}kg expected. An estimate, not a set price."
+        ),
+        "suggest.no_expenses": (
+            "FTH Listing {listing}: no expenses yet. Log them with EXP {listing} "
+            "<amount> <what for>, then send SUGGEST {listing}."
+        ),
+        # Orders (farmers/sms_commands.py, ticket 18).
+        "usage.accept": (
+            "FTH: Send ACCEPT <Order no.> <pickup date>, e.g. ACCEPT 12 12/24 or "
+            "ACCEPT 12 2026-12-24."
+        ),
+        "usage.decline": (
+            "FTH: Send DECLINE <Order no.> and a reason if you like, e.g. "
+            "DECLINE 12 sold out."
+        ),
+        "usage.picked": (
+            "FTH: Send PICKED <Order no.> when the Buyer collects it or you set "
+            "off with it, e.g. PICKED 12."
+        ),
+        "reply.arrived_in_app": (
+            "FTH: Mark an Order Arrived in the app; it needs a photo of the "
+            "produce at the Business."
+        ),
+        "reply.order_unknown": (
+            "FTH: You have no Order {order}. Send ORDERS for your open Orders."
+        ),
+        "reply.order_status": (
+            "FTH: Order {order} is {status}, so it can't be {change}. Send "
+            "ORDERS for your open Orders."
+        ),
+        "reply.mover_picks_up": (
+            "FTH: A Mover carries Order {order}; the Mover marks it Picked Up."
+        ),
+        "confirm.accept": (
+            "FTH: Accept Order {order}: {kg}kg {crop} at P{price}/kg, pickup "
+            "{date}? Reply YES {code} within 10 min to confirm."
+        ),
+        "confirm.decline": (
+            "FTH: Decline Order {order}: {kg}kg {crop} from {name}? Reply YES "
+            "{code} within 10 min to confirm."
+        ),
+        "confirm.collected": (
+            "FTH: Did the Buyer collect Order {order}: {kg}kg {crop}? Reply YES "
+            "{code} within 10 min and we ask them to pay P{amount}."
+        ),
+        "confirm.picked": (
+            "FTH: Set off with Order {order}: {kg}kg {crop}? Reply YES {code} "
+            "within 10 min to mark it Picked Up."
+        ),
+        "done.accept": "FTH Order {order} accepted: pickup {date}. The Buyer is told.",
+        "done.decline": "FTH Order {order} declined. The Buyer is told.",
+        "done.collected": (
+            "FTH Order {order} collected. The Buyer is asked to pay P{amount}."
+        ),
+        "done.picked": (
+            "FTH Order {order} is Picked Up. Mark it Arrived in the app, with a "
+            "photo, at the Business."
+        ),
+        # Verifying by text (farmers/sms_commands.py, ticket 19).
+        "usage.verify": (
+            "FTH: Send VERIFY and the Verification Code from your letter, e.g. "
+            "VERIFY ABCD-2345."
+        ),
+        "verify.done": (
+            "FTH: Your Account is Verified. Send HELP for the commands you can "
+            "text, e.g. ORDERS."
+        ),
+        "verify.already": (
+            "FTH: Your Account is already Verified. Send HELP for the commands."
+        ),
+        "verify.wrong": (
+            "FTH: That code is not right, has expired or was not mailed yet. "
+            "Check your letter, then send VERIFY and the code again."
+        ),
+        "verify.documents": (
+            "FTH: Staff asked you for more documents. Send them first, or ask "
+            "Staff for help, then send VERIFY and your code again."
+        ),
+        "verify.too_many": (
+            "FTH: Too many tries. Wait an hour, then send VERIFY and your code again."
+        ),
+        "suggest.no_quantity": (
+            "FTH Listing {listing}: set the expected harvest in the app first, "
+            "then send SUGGEST {listing}."
+        ),
+    },
+}
+
+
+def languages():
+    """The SMS languages an Account may choose: those in the catalogue."""
+    return sorted(CATALOGUE)
+
+
+def template(message_id, language=DEFAULT_LANGUAGE):
+    """The message in ``language``, or in English if that language lacks it.
+    An id English lacks is a programming error (KeyError)."""
+    messages = CATALOGUE.get(language) or {}
+    return messages.get(message_id) or CATALOGUE[DEFAULT_LANGUAGE][message_id]
+
+
+def plain(value):
+    """``value`` as printable plain ASCII on one line."""
+    text = unicodedata.normalize("NFKD", str(value))
+    text = text.encode("ascii", "ignore").decode("ascii").translate(_NOT_GSM_BASIC)
+    return " ".join("".join(c for c in text if c.isprintable()).split())
+
+
+def cut(value, width):
+    return value[:width].rstrip(" ,;:-")
+
+
+def render(message_id, language=DEFAULT_LANGUAGE, **values):
+    """The text of ``message_id`` with ``values``, at most 160 characters of
+    plain ASCII. Free text is cut to its width, then the longest is cut
+    further while the text is too long."""
+    pattern = template(message_id, language)
+    names = {name for _, name, _, _ in string.Formatter().parse(pattern) if name}
+    filled = {name: plain(values.get(name, "")) for name in names}
+    for name in names & set(TEXT_WIDTHS):
+        filled[name] = cut(filled[name], TEXT_WIDTHS[name])
+    text = pattern.format(**filled)
+    while len(text) > SMS_LIMIT:
+        cuttable = [n for n in names & set(TEXT_WIDTHS) if len(filled[n]) > SHORTEST]
+        if not cuttable:
+            break
+        longest = max(cuttable, key=lambda n: len(filled[n]))
+        over = len(text) - SMS_LIMIT
+        filled[longest] = cut(
+            filled[longest], max(SHORTEST, len(filled[longest]) - over)
+        )
+        text = pattern.format(**filled)
+    return " ".join(text.split())[:SMS_LIMIT]

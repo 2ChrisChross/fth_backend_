@@ -210,6 +210,8 @@ class StaffFrameTests(TestCase):
             ("/dashboard/rate-card/", "rate_card"),
             ("/dashboard/crop-types/", "crop_types"),
             ("/dashboard/reference-prices/", "reference_prices"),
+            ("/dashboard/crop-names/", "crop_names"),
+            ("/dashboard/register-farmer/", "register_farmer"),
             ("/dashboard/payout-numbers/", "payout_numbers"),
             ("/dashboard/payouts/", "payouts"),
             ("/dashboard/marketplace-orders/", "marketplace_orders"),

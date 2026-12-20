@@ -46,6 +46,8 @@ urlpatterns = [
         include(("movers.api_urls", "movers_api"), namespace="logistics_api"),
     ),
     path("api/payments/", include("payments.urls")),
+    # SMS (ADR 0008): the Fake SMS page, and the inbound webhook (ticket 16).
+    path("api/sms/", include("shared.sms_urls")),
     path("api/", include("shared.api_urls")),
     path("", views.index, name="index"),
 ]

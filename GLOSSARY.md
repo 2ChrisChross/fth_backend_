@@ -172,3 +172,33 @@ _Avoid_: Arrival time, delivery time, schedule
 **Suggested Stop Order**:
 The order in which Farm to Home suggests a **Trip** visits its stops: every pickup first, ending at the **Farm** nearest the drop-offs, then the drop-offs in order of travel time. It is worked out from road travel times and is only a suggestion; the **Mover Manager** may keep their own order, and it is dropped when a **Delivery** leaves the **Trip**.
 _Avoid_: Optimized route, route plan, routing
+
+### SMS
+
+**Text**:
+One SMS that Farm to Home sends to or receives from an **Account**'s phone: at most 160 characters of plain ASCII, always worded from the **Message Catalogue**. Texts go only to a phone that is **Verified** with its **Account**.
+_Avoid_: Message (that is a conversation message), SMS notification
+
+**Message Catalogue**:
+The one list of every **Text** Farm to Home sends, by message id, with each message in every SMS language. English is the only SMS language now; a new language is new catalogue entries, never new code. Command words are the same in every language.
+_Avoid_: Templates, translations
+
+**SMS Setting**:
+Whether an **Account** gets **Texts**, in which SMS language, and for which notifications. It is off until the **Account** turns it on.
+_Avoid_: SMS opt-in, subscription
+
+**SMS Command**:
+A **Text** a **Farmer** sends Farm to Home to see or change something, such as `ORDERS`, `LIST`, `ACCEPT` or `YES`, from the phone of their **Verified** **Account**. The words are the same in every SMS language, and an optional `FTH` before them is ignored.
+_Avoid_: SMS keyword, text command
+
+**Confirmation Code**:
+The one-time 4-digit code Farm to Home texts back for an **SMS Command** that changes something; the change happens only when the **Farmer** replies `YES` and the code from the same phone within 10 minutes. It is never a **Verification Code**.
+_Avoid_: OTP, PIN, SMS code
+
+**SMS-only Account**:
+A **Farmer**'s **Account** that **Staff** registered for someone without a smartphone. **Texts** are on, no app password is shown, and the **Farmer** verifies it by texting `VERIFY` and the mailed **Verification Code**.
+_Avoid_: Offline account, feature-phone account
+
+**Crop Alias**:
+Another name a **Farmer** may text for a crop type in an **SMS Command**, such as "kamatis" for Tomato. **Staff** keep the list; a name belongs to one crop type only.
+_Avoid_: Synonym, nickname

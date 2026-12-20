@@ -1,0 +1,14 @@
+/* The shared SMS setting panel (capstone ticket 15), on the shared look's
+   tokens: whether the Account is texted, and which updates. */
+.fth-sms { color: var(--fth-ink); font-family: var(--fth-font); font-size: var(--fth-text); line-height: 1.5; }
+.fth-sms .fth-card-head { margin-bottom: var(--fth-space-1); }
+.fth-sms .fth-card-head h2 { color: var(--fth-ink); }
+.fth-sms-lead { margin: 0; color: var(--fth-muted); font-size: var(--fth-text-small); }
+.fth-sms-form { display: grid; gap: var(--fth-space-3); max-width: 420px; margin-top: var(--fth-space-3); }
+.fth-sms-kinds { display: grid; gap: var(--fth-space-1); margin: 0; padding: 0; border: 0; }
+.fth-sms-kinds legend { padding: 0; font-weight: 600; }
+.fth-sms-kinds[disabled] { opacity: .55; }
+.fth-sms-check { display: flex; align-items: center; gap: var(--fth-space-3); min-height: var(--fth-tap); }
+.fth-sms-check input { width: 22px; height: 22px; margin: 0; accent-color: var(--fth-accent); }
+.fth-sms-result { margin: var(--fth-space-2) 0 0; color: var(--fth-green); font-size: var(--fth-text-small); }
+.fth-sms-result:empty { display: none; }

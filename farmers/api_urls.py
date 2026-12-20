@@ -4,6 +4,7 @@ from payments.my_payouts import FarmerPayoutsView
 from shared.conversation_urls import conversation_patterns
 from shared.notification_api import notification_patterns
 from shared.payout_numbers import FarmerPayoutNumberView
+from shared.sms_settings_api import sms_setting_patterns
 
 from .analytics import FarmerAnalyticsView
 from .authentication import FarmerJWTAuthentication
@@ -256,3 +257,4 @@ urlpatterns = [
 
 urlpatterns += conversation_patterns(FarmerJWTAuthentication)
 urlpatterns += notification_patterns(FarmerJWTAuthentication, farmer_orders_by_id)
+urlpatterns += sms_setting_patterns(FarmerJWTAuthentication)

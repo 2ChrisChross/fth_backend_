@@ -94,6 +94,16 @@ class FarmerRegistrationV2Serializer(FarmerRegistrationSerializer):
             raise serializers.ValidationError(
                 {"password_confirm": ["The passwords do not match."]}
             )
+        self.check_farm_area(attrs)
+        attrs.setdefault("farm_house_number", "")
+        self.check_region(attrs)
+        self.read_uploads(attrs)
+        attrs["document_urls"] = []
+        attrs["document_type_names"] = []
+        return attrs
+
+    def check_farm_area(self, attrs):
+        """The farm size in its unit, stored in hectares within the limits."""
         unit = attrs["farm_size_unit"]
         hectares = to_hectares(attrs["farm_size"], unit)
         if not MIN_HECTARES <= hectares <= MAX_HECTARES:
@@ -106,9 +116,11 @@ class FarmerRegistrationV2Serializer(FarmerRegistrationSerializer):
                 }
             )
         attrs["farm_size"] = hectares
-        attrs.setdefault("farm_house_number", "")
-        # Delimitation 1: both addresses are in the Region III catalogue and
-        # match their map pins, as for Buyers, Movers and new Farms.
+
+    def check_region(self, attrs):
+        """Delimitation 1 (ticket 22): both addresses are in the Region III
+        catalogue and match their map pins, as for Buyers, Movers and new
+        Farms. Checked before the uploads are read."""
         errors = {
             name: [error]
             for name, address in (
@@ -119,6 +131,9 @@ class FarmerRegistrationV2Serializer(FarmerRegistrationSerializer):
         }
         if errors:
             raise serializers.ValidationError(errors)
+
+    def read_uploads(self, attrs):
+        """One signed upload for each of the five document types."""
         try:
             payloads = [r2.read_upload_token(token) for token in attrs["uploads"]]
         except r2.UploadError as exc:
@@ -128,9 +143,6 @@ class FarmerRegistrationV2Serializer(FarmerRegistrationSerializer):
                 {"uploads": ["Upload one file for each of the five document types."]}
             )
         attrs["upload_payloads"] = payloads
-        attrs["document_urls"] = []
-        attrs["document_type_names"] = []
-        return attrs
 
 
 def _extension(content_type):

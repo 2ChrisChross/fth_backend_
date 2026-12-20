@@ -573,3 +573,104 @@ class PayoutNumberChange(models.Model):
         permissions = [
             ("review_payout_number_changes", "Can review Payout number changes"),
         ]
+
+
+class SmsMessage(models.Model):
+    """One text sent or received through the SMS port (shared/sms.py, ADR
+    0007). Secret values, such as confirmation codes, are masked in ``text``."""
+
+    class Direction(models.TextChoices):
+        OUT = "out", "Sent"
+        IN = "in", "Received"
+
+    class Status(models.TextChoices):
+        SENT = "sent", "Sent"
+        FAILED = "failed", "Failed"
+        RECEIVED = "received", "Received"
+
+    sms_id = models.BigAutoField(primary_key=True)
+    direction = models.CharField(max_length=3, choices=Direction.choices)
+    user = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="sms_messages",
+    )
+    phone = models.CharField(max_length=32)
+    # The catalogue message id of a text sent (shared/sms_catalogue.py).
+    message_id = models.CharField(max_length=50, blank=True, default="")
+    text = models.TextField()
+    provider = models.CharField(max_length=30)
+    provider_message_id = models.CharField(max_length=100, blank=True, default="")
+    status = models.CharField(max_length=10, choices=Status.choices)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        db_table = "SMS_MESSAGES"
+        ordering = ["-created_at", "-sms_id"]
+        indexes = [
+            models.Index(
+                fields=["phone", "direction", "-created_at"],
+                name="sms_phone_idx",
+            )
+        ]
+        constraints = [
+            # Inbound texts are handled once per provider message id
+            # (capstone ticket 16).
+            models.UniqueConstraint(
+                fields=["provider", "provider_message_id"],
+                condition=models.Q(direction="in") & ~models.Q(provider_message_id=""),
+                name="uq_inbound_sms_provider_message",
+            )
+        ]
+
+
+class SmsSetting(models.Model):
+    """An Account's SMS setting (capstone ticket 15): whether it is texted,
+    in which SMS language, and which notification kinds. Without a row SMS is
+    off, in English, with the default kinds (shared/sms_notifications.py)."""
+
+    user = models.OneToOneField(
+        User, on_delete=models.CASCADE, primary_key=True, related_name="sms_setting"
+    )
+    enabled = models.BooleanField(default=False)
+    # A language of the SMS message catalogue (shared/sms_catalogue.py).
+    language = models.CharField(max_length=10, default="en")
+    # Notification kinds texted; null means the defaults for the Account's role.
+    kinds = models.JSONField(null=True, blank=True)
+    # An SMS-only Account (capstone ticket 19): a Farmer Staff registered for
+    # a keypad phone, with no app password shown. SMS is on for these.
+    sms_only = models.BooleanField(default=False)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "SMS_SETTINGS"
+
+
+class SmsConfirmation(models.Model):
+    """A change asked for by SMS, waiting for ``YES <code>`` from the same
+    phone (capstone ticket 16, ADR 0008; shared/sms_confirmations.py). Only a
+    digest of the 4-digit Confirmation Code is kept."""
+
+    confirmation_id = models.BigAutoField(primary_key=True)
+    user = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name="sms_confirmations"
+    )
+    phone = models.CharField(max_length=32)
+    # What YES carries out: a key of farmers.sms_commands.ACTIONS, and its
+    # arguments.
+    action = models.CharField(max_length=30)
+    params = models.JSONField(default=dict)
+    code_digest = models.CharField(max_length=64)
+    wrong_codes = models.SmallIntegerField(default=0)
+    created_at = models.DateTimeField(default=timezone.now)
+    expires_at = models.DateTimeField()
+    used_at = models.DateTimeField(null=True, blank=True)
+    cancelled_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "SMS_CONFIRMATIONS"
+        indexes = [
+            models.Index(fields=["user", "phone", "expires_at"], name="sms_confirm_idx")
+        ]

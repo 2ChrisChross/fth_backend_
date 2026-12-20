@@ -12,6 +12,7 @@ from shared.account_api import (
 from shared.conversation_urls import conversation_patterns
 from shared.notification_api import notification_patterns
 from shared.payout_numbers import MoverPayoutNumberView
+from shared.sms_settings_api import sms_setting_patterns
 
 from . import registration_v2
 from .open_deliveries import (
@@ -138,3 +139,4 @@ urlpatterns = [
 
 urlpatterns += conversation_patterns(MoverAuthentication)
 urlpatterns += notification_patterns(MoverAuthentication, mover_orders_by_id)
+urlpatterns += sms_setting_patterns(MoverAuthentication)

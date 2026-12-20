@@ -1,0 +1,14 @@
+{% load static %}{# Shared SMS setting panel (capstone ticket 15). Include with sms_api="/api/farmers", "/api/businesses" or "/api/movers". #}
+<link rel="stylesheet" href="{% static 'shared/sms_setting.css' %}">
+<article class="fth fth-card fth-sms" data-sms-setting data-api="{{ sms_api }}" aria-labelledby="sms-setting-title">
+    <div class="fth-card-head"><h2 id="sms-setting-title">Text messages</h2></div>
+    <p class="fth-sms-lead" data-phone>Loading…</p>
+    <form class="fth-sms-form" data-sms-form hidden novalidate>
+        <label class="fth-sms-check"><input type="checkbox" name="enabled"><span>Text me updates</span></label>
+        <fieldset class="fth-sms-kinds" data-kinds><legend>What to text</legend></fieldset>
+        <p class="fth-hint">Texts are short and always name the Order number. Standard SMS rates may apply.</p>
+        <div class="fth-actions"><button class="fth-btn is-primary" type="submit">Save</button></div>
+        <p class="fth-error" data-error role="alert"></p>
+    </form>
+    <p class="fth-sms-result" data-result role="status"></p>
+</article>

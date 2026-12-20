@@ -55,6 +55,17 @@ STAFF_MENU = (
         ),
     ),
     (
+        "farmers.register_farmers",
+        MenuItem(
+            key="register_farmer",
+            label="Register a Farmer",
+            icon="user",
+            href="dashboard_register_farmer",
+            group="Accounts",
+            phone_tab=False,
+        ),
+    ),
+    (
         "farmers.manage_dashboard_records",
         MenuItem(
             key="businesses",
@@ -96,6 +107,17 @@ STAFF_MENU = (
             href="dashboard_marketplace_orders",
             group="Orders",
             phone_tab=True,
+        ),
+    ),
+    (
+        "farmers.manage_crop_aliases",
+        MenuItem(
+            key="crop_names",
+            label="Crop names",
+            icon="sprout",
+            href="dashboard_crop_names",
+            group="Orders",
+            phone_tab=False,
         ),
     ),
     (

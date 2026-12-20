@@ -43,7 +43,7 @@ def farm_address(data):
 
 
 @transaction.atomic
-def create_farmer_registration(data, request, staff_user=None):
+def create_farmer_registration(data, request, staff_user=None, audit_values=None):
     phone_number = normalize_phone(data["phonenumber"])
     username = data["username"]
     first_name = data["firstname"]
@@ -148,6 +148,7 @@ def create_farmer_registration(data, request, staff_user=None):
                 "phone_number": phone_number,
                 "farm_id": farm.farm_id,
                 "code_request_id": code_request.request_id,
+                **(audit_values or {}),
             },
             request=request,
         )

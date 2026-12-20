@@ -27,6 +27,100 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-20 — Staff-assisted registration and SMS VERIFY (capstone ticket 19)
+**What:** a Staff dashboard page, **Register a Farmer**
+(`/dashboard/register-farmer/`, permission `farmers.register_farmers`, in no
+group), takes V2 registration's fields and the five documents (stored in R2
+by the server) and makes an **SMS-only** Account: `SMS_SETTINGS.sms_only`
+and `enabled` on, a random password nobody sees, a username made from the
+phone when Staff leave it empty. The audit log's `CREATE` entry names the
+Staff member (`registered_by: "Staff"`, `sms_only: true`). Review and the
+mailed code are unchanged. The Farmer texts `VERIFY <code>` from the
+registered phone; it runs `farmers/verification.verify_farmer_code`, now
+shared with `POST /api/farmers/verify-code/`, under the same `code_account`
+limit per phone, audited `SMS_VERIFY`.
+**Why:** the paper's Farmer 1 and Admin 1: Farmers without smartphones.
+**Migrations:** api.0027_sms_only_accounts, farmers.0021_staff_registers_farmers
+**API impact:** none; `verify-code/` answers as before.
+
+### 2026-12-20 — SMS Orders (capstone ticket 18)
+**What:** Farmers can text `ACCEPT <order> <pickup date>` (`12/24` or
+`2026-12-24`, Philippine time; a month/day takes the year nearest today),
+`DECLINE <order> [reason]` and `PICKED <order>`, each confirmed with a
+Confirmation Code and carried out by `businesses/order_flow.py` as in the
+Farmer API. `ARRIVED` answers that Arrived needs the app (a photo). The
+picked-up rule is now one service, `farmers/orders_v3.farmer_picked_up`,
+used by `POST v3/orders/<id>/picked-up/` and `PICKED`; the past-date rule is
+`order_flow.check_pickup_date`, used by `accept()` and `ACCEPT`.
+**Why:** the paper's Objective 2: answering proposals by text.
+**Migrations:** none
+**API impact:** none. `picked-up/` answers as before.
+
+### 2026-12-20 — SMS Listings, stock and expenses (capstone ticket 17)
+**What:** Farmers can text `LIST <crop> <kg> <price> [F<farm>]`,
+`STOCK <listing> <kg>`, `PRICE <listing> <price>`, `EXP <listing> <amount>
+<what for>` (each confirmed with a Confirmation Code) and `SUGGEST <listing>`
+(read-only, an estimate). The commands call the same services as the Farmer
+API, now extracted in `farmers/marketplace.py`: `create_listing`,
+`update_listing` and `add_expense`, and validate with the API's serializers.
+Crops match a crop type's name or a Crop Alias that Staff keep on the new
+**Crop names** dashboard page (`/dashboard/crop-names/`, permission
+`farmers.manage_crop_aliases`, audited `CROP_ALIAS_ADDED`/`_REMOVED`).
+**Why:** the paper's Objective 2: Listings and expenses by text.
+**Migrations:** farmers.0020_crop_aliases
+**API impact:** none; the Farmer Listing endpoints behave as before.
+
+### 2026-12-20 — Inbound SMS, sender by phone, Confirmation Codes (capstone ticket 16)
+**What:** `POST /api/sms/inbound/` receives texts from the SMS provider:
+believed only with `X-SMS-Token` = `SMS_INBOUND_TOKEN` (constant time),
+throttled per IP and per phone, handled once per provider message id, and
+answered the same whoever sent it. The sender is the Account Verified with a
+Verified phone matching the number; an unknown number gets one help text a
+day. The SMS Command parser (`shared/sms_parser.py`) ignores case, extra
+spaces and an optional leading `SMS_KEYWORD` (default `FTH`). Farmers can
+send `HELP [command]`, `ORDERS` and `YES <code>`; Confirmation Codes
+(`shared/sms_confirmations.py`) are 4 digits, 10 minutes, one use, same
+phone, stored as a digest, and three wrong codes cancel them. Every inbound
+text is audited (`SMS_COMMAND`, `SMS_FROM_UNKNOWN_NUMBER`, `SMS_THROTTLED`)
+without the phone. The Fake SMS page can text the server as any phone.
+**Why:** the paper's Objective 2: two-way SMS for Farmers on keypad phones.
+**Migrations:** api.0026_sms_confirmations_and_inbound_ids
+**API impact:** new `POST /api/sms/inbound/` (for the provider). No app change.
+**Config/ops:** new `SMS_INBOUND_TOKEN`, `SMS_KEYWORD`, `SMS_TEXTS_PER_HOUR`,
+`THROTTLE_SMS_INBOUND_IP`.
+**Files:** shared/sms_inbound.py, shared/sms_parser.py,
+shared/sms_confirmations.py, farmers/sms_commands.py, shared/sms_catalogue.py,
+shared/fake_sms.py, shared/fake_sms_views.py, shared/models.py
+
+### 2026-12-20 — SMS port and SMS notifications (capstone ticket 15, ADR 0008)
+**What:** every SMS goes through one port, `shared/sms.py` (`send_message`),
+with the provider chosen by `SMS_PROVIDER`: `fake` records texts and sends
+nothing (the default with DEBUG on and in tests), empty turns SMS off (the
+production default until ticket 20; skipped and logged, never an error).
+Every text comes from one Message Catalogue (`shared/sms_catalogue.py`),
+keyed by message id, English only for now; a new language is a new dict
+there. Texts are at most 160 characters of plain ASCII: values are made
+ASCII, free text is cut to fit, numbers never. A new notification channel,
+`SmsChannel`, texts an Account's Verified phone the notification kinds it
+chose (defaults per role: Order proposed, accepted, picked up, payment
+requested, Payout sent), after commit; a failure is logged. Each Account has
+an SMS Setting (on/off, language, kinds), off by default, in a new
+`{role}/sms-settings/` endpoint and a "Text messages" panel on each portal's
+Profile. Every text is logged in `SMS_MESSAGES`; the Fake SMS page
+(`/api/sms/fake/`, DEBUG only) lists them. `payout.sent` notifications carry
+`payout_id`. ADR 0008 records the SMS design.
+**Why:** the paper's Objective 2: Farmers on keypad phones get Order updates
+by text.
+**Migrations:** api.0025_sms_messages_and_settings
+**API impact:** new `GET/PUT/PATCH /api/{farmers,businesses,movers}/sms-settings/`;
+`payout.sent` `data` adds `payout_id`. Additive; no app change needed.
+**Config/ops:** new `SMS_PROVIDER` (leave empty in production for now);
+`NOTIFICATION_CHANNELS` default adds `shared.sms_notifications.SmsChannel`.
+**Files:** shared/sms.py, shared/fake_sms.py, shared/fake_sms_views.py,
+shared/sms_catalogue.py, shared/sms_notifications.py,
+shared/sms_settings_api.py, shared/models.py, portal templates,
+docs/adr/0008-two-way-sms-through-one-port.md
+
 ### 2026-12-20 — Regional crop calendar (capstone ticket 08)
 **What:** Staff keep a Regional Crop Calendar per crop type
 (`/dashboard/crop-types/<id>/calendar/`, opened by the Calendar button on

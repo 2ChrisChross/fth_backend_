@@ -125,33 +125,33 @@ def carried_terms(user, order_id):
     )
 
 
-class FarmerOrderV3PickedUpView(FarmerView):
-    """Picked Up: the Farmer set off with a Farmer-delivered Order, or the
-    Buyer collected a Buyer Pickup Order, which requests its Payment
-    (ticket 39)."""
+def farmer_picked_up(farmer, order_id):
+    """Picked Up, as the Farmer marks it: they set off with a Farmer-delivered
+    Order, or the Buyer collected a Buyer Pickup Order, which requests its
+    Payment (ticket 39). The Farmer API and the PICKED SMS Command (ticket 18)
+    both use it. Raises Http404 for an Order that isn't theirs or that a
+    Mover carries, and OrderFlowError when its state doesn't allow it."""
+    terms = get_object_or_404(
+        farmer_terms(farmer),
+        order_id=order_id,
+        fulfilment__in=(FARMER_DELIVERS, BUYER_PICKUP),
+    )
+    if not terms.fulfilment_rules.delivered:  # the Buyer collected it
+        return collect_buyer_pickup(farmer, order_id)
+    return mark_picked_up(
+        order_id, farmer, FARMER, farmer=farmer, fulfilment=FARMER_DELIVERS
+    )
 
+
+class FarmerOrderV3PickedUpView(FarmerView):
     def post(self, request, order_id):
-        terms = get_object_or_404(
-            farmer_terms(request.user),
-            order_id=order_id,
-            fulfilment__in=(FARMER_DELIVERS, BUYER_PICKUP),
-        )
         try:
-            if not terms.fulfilment_rules.delivered:  # the Buyer collected it
-                collect_buyer_pickup(request.user, order_id)
-                return Response(
-                    farmer_order_data(farmer_terms(request.user).get(order_id=order_id))
-                )
-            mark_picked_up(
-                order_id,
-                request.user,
-                FARMER,
-                farmer=request.user,
-                fulfilment=FARMER_DELIVERS,
-            )
+            farmer_picked_up(request.user, order_id)
         except OrderFlowError as error:
             return flow_error_response(error)
-        return Response(farmer_order_data(carried_terms(request.user, order_id)))
+        return Response(
+            farmer_order_data(farmer_terms(request.user).get(order_id=order_id))
+        )
 
 
 class FarmerOrderV3PhotoSlotView(FarmerView):

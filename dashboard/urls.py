@@ -7,7 +7,9 @@ from .account_views import (
     account_code_requests,
     account_document_view,
 )
+from .assisted_registration import register_farmer
 from .attention import needs_attention
+from .crop_names import crop_names
 from .crop_types import crop_types
 from .farmer_views import farmer_detail
 from .marketplace_order_views import marketplace_order_detail, marketplace_order_list
@@ -74,6 +76,12 @@ urlpatterns = [
         "dashboard/reference-prices/",
         reference_prices,
         name="dashboard_reference_prices",
+    ),
+    path("dashboard/crop-names/", crop_names, name="dashboard_crop_names"),
+    path(
+        "dashboard/register-farmer/",
+        register_farmer,
+        name="dashboard_register_farmer",
     ),
     path("dashboard/payout-numbers/", payout_numbers, name="dashboard_payout_numbers"),
     path("dashboard/payouts/", payouts, name="dashboard_payouts"),

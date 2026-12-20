@@ -66,6 +66,7 @@
 <ul id="strike-list" class="buyer-strikes"></ul>
 <details class="fth-how"><summary>How this works</summary><p>A Strike is recorded when you withdraw an Accepted Order less than 24 hours before its Pickup Date, don't pay within 24 hours of being asked, don't collect a Buyer Pickup, or when Staff cancel an Order and give one. Farmers and Movers see how many Strikes you have before they take on your Orders.</p><p>Each Strike says what to do next time. If you think one was a mistake, ask for a review under it within 30 days and say why. Staff look again and either remove it, so it no longer counts, or keep it and tell you why.</p></details>
 </article>
+{% include "shared/sms_setting.html" with sms_api="/api/businesses" %}
 <button type="button" class="fth-btn is-block fth-signout-page" id="signout-mobile">{% icon "log-out" %}<span>Sign out</span></button>
 </section>
 {% endblock %}
@@ -103,4 +104,4 @@
 <div class="fth-dialog-actions"><button type="button" class="fth-btn" data-close>Not now</button><button class="fth-btn is-primary">Confirm choice</button></div>
 </form></dialog>
 {% endblock %}
-{% block scripts %}<script src="{% static 'businesses/portal.js' %}"></script><script src="{% static 'shared/orders_v3.js' %}"></script><script src="{% static 'shared/orders_list.js' %}"></script><script src="{% static 'shared/messages.js' %}" defer></script><script src="{% static 'shared/notifications.js' %}" defer></script><script src="{% static 'businesses/dashboard.js' %}" defer></script>{% endblock %}
+{% block scripts %}<script src="{% static 'businesses/portal.js' %}"></script><script src="{% static 'shared/orders_v3.js' %}"></script><script src="{% static 'shared/orders_list.js' %}"></script><script src="{% static 'shared/messages.js' %}" defer></script><script src="{% static 'shared/notifications.js' %}" defer></script><script src="{% static 'shared/sms_setting.js' %}" defer></script><script src="{% static 'businesses/dashboard.js' %}" defer></script>{% endblock %}
