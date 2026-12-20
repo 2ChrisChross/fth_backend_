@@ -167,6 +167,15 @@ class OrderCommandParserTests(SimpleTestCase):
             with self.subTest(text=text):
                 self.assertEqual(error_of(text).message_id, "usage.picked")
 
+    def test_share_and_noshare_take_an_order(self):
+        """Ticket 28: Shared pickup by text."""
+        self.assertEqual(parse("SHARE 12"), Command("SHARE", {"order": 12}))
+        self.assertEqual(parse("fth noshare #12"), Command("NOSHARE", {"order": 12}))
+        for word in ("SHARE", "NOSHARE"):
+            for text in (word, f"{word} 7 8", f"{word} tomato"):
+                with self.subTest(text=text):
+                    self.assertEqual(error_of(text).message_id, f"usage.{word.lower()}")
+
     def test_arrived_stays_in_the_app(self):
         self.assertEqual(error_of("ARRIVED 7").message_id, "reply.arrived_in_app")
 

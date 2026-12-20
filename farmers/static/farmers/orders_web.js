@@ -148,6 +148,8 @@
             const when = pool.window_start === pool.window_end ? `on ${day(pool.window_start)}` : `between ${day(pool.window_start)} and ${day(pool.window_end)}`;
             box.append(node("p", `${farms} shipping ${format.weight(pool.total_kg)} to ${where} ${when}.`, "farmer-pooling-line"));
         }
+        // Capstone ticket 28: the owner's words; never promise a faster pickup.
+        box.append(node("p", "Orders open to shared pickup are shown to Movers first, so yours may be picked up sooner.", "farmer-pooling-why"));
         box.append(node("p", "A Mover may carry Orders from nearby Farms together. Farm to Home never shows which Farms or whose they are.", "fth-hint"));
         const open = Boolean(order.open_to_shared_pickup);
         const toggle = node("button", open ? "Not open to a shared pickup" : "I'm open to a shared pickup", `fth-btn${open ? "" : " is-primary"}`);

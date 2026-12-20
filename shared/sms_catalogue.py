@@ -68,15 +68,21 @@ CATALOGUE = {
             "GCash in the app, or report a problem there."
         ),
         "order.completed": "FTH Order {order}: {kg}kg {crop} is complete. Thank you.",
+        # Ticket 28: the owner's words, never a promise of a faster pickup.
+        "order.shared_pickup_suggested": (
+            "FTH Order {order}: Nearby Farms ship there too. Orders open to "
+            "shared pickup are shown to Movers first, so yours may be picked up "
+            "sooner. Reply SHARE {order}"
+        ),
         "delivery.chosen": "FTH Order {order}: {name} will carry {kg}kg {crop}.",
         "payout.sent": (
             "FTH: Payout of P{amount} for Order {order} was sent to your GCash."
         ),
         # Replies to SMS Commands (shared/sms_inbound.py, ticket 16).
         "reply.help": (
-            "FTH commands: ORDERS ACCEPT DECLINE PICKED LIST STOCK PRICE EXP "
-            "SUGGEST. Send HELP and one to learn it, e.g. HELP LIST. Confirm "
-            "with YES."
+            "FTH commands: ORDERS ACCEPT DECLINE PICKED SHARE NOSHARE LIST STOCK "
+            "PRICE EXP SUGGEST. Send HELP and one to learn it, e.g. HELP LIST. "
+            "Confirm with YES."
         ),
         "reply.help_other": (
             "FTH texts you updates on your Orders. Commands by text are for "
@@ -232,6 +238,44 @@ CATALOGUE = {
         "confirm.picked": (
             "FTH: Set off with Order {order}: {kg}kg {crop}? Reply YES {code} "
             "within 10 min to mark it Picked Up."
+        ),
+        # Shared pickup (farmers/sms_commands.py, ticket 28).
+        "usage.share": (
+            "FTH: Send SHARE <Order no.> so a Mover may carry an Accepted Order "
+            "with Orders from nearby Farms, e.g. SHARE 12. NOSHARE 12 undoes it."
+        ),
+        "usage.noshare": (
+            "FTH: Send NOSHARE <Order no.> to stop an Order travelling with "
+            "Orders from nearby Farms, e.g. NOSHARE 12. SHARE 12 opens it again."
+        ),
+        "reply.not_shareable": (
+            "FTH: Order {order} can't be shared. Only an Accepted Order a Mover "
+            "carries can be, before it is picked up."
+        ),
+        "reply.share_already": (
+            "FTH Order {order} is already open to shared pickup. Send NOSHARE "
+            "{order} to undo it."
+        ),
+        "reply.noshare_already": (
+            "FTH Order {order} is not open to shared pickup. Send SHARE {order} "
+            "to open it."
+        ),
+        "confirm.share": (
+            "FTH: Open Order {order}: {kg}kg {crop} to shared pickup with nearby "
+            "Farms? Reply YES {code} within 10 min to confirm. Not you? Ignore "
+            "this."
+        ),
+        "confirm.noshare": (
+            "FTH: Close Order {order}: {kg}kg {crop} to shared pickup? Reply YES "
+            "{code} within 10 min to confirm. Not you? Ignore this."
+        ),
+        "done.share": (
+            "FTH Order {order} is open to shared pickup. Orders open to shared "
+            "pickup are shown to Movers first, so yours may be picked up sooner."
+        ),
+        "done.noshare": (
+            "FTH Order {order} is no longer open to shared pickup. Send SHARE "
+            "{order} to open it again."
         ),
         "done.accept": "FTH Order {order} accepted: pickup {date}. The Buyer is told.",
         "done.decline": "FTH Order {order} declined. The Buyer is told.",

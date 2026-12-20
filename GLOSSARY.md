@@ -190,7 +190,7 @@ Two or more **Open Deliveries** that Farm to Home suggests one **Mover** carries
 _Avoid_: Batch, bundle, pool (for a **Farmer**'s view, say nearby **Farms**), load (a heavy enough group is a **Ready Load**)
 
 **Shared pickup**:
-A **Farmer**'s word that one **Order** may travel with **Orders** from nearby **Farms**: **Consolidation Groups** that hold such an **Order** are suggested to **Movers** first. Before choosing, the **Farmer** sees how many other **Farms** in the same town ship to the same drop-off area in one window, and their total weight, never which **Farms** they are.
+A **Farmer**'s word that one **Order** may travel with **Orders** from nearby **Farms**: **Consolidation Groups** that hold such an **Order** are suggested to **Movers** first. Before choosing, the **Farmer** sees how many other **Farms** in the same town ship to the same drop-off area in one window, and their total weight, never which **Farms** they are. Copy says "Orders open to shared pickup are shown to Movers first, so yours may be picked up sooner", never a promise. **Farmers** say it in the app or with the **SMS Commands** `SHARE` and `NOSHARE`, and are reminded once per **Order** when nearby **Farms** ship the same way.
 _Avoid_: Pooling (in copy for people), carpool
 
 **Weight Threshold**:

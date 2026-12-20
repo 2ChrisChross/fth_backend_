@@ -154,19 +154,17 @@ def shipping_terms():
     )
 
 
-def pooling_for(terms):
-    """Group pooling for the Farmer's Order ``terms`` (capstone ticket 12):
-    how many other Farms in the same town ship to the same drop-off area
-    within one window of it, and their total kg. Counts only: never which
-    Farms, whose, or where exactly. None unless the Order is Accepted and a
-    Mover carries it, and other Farms are shipping so."""
+def pooling_matches(terms):
+    """[(OrderTerms, Candidate)] of other Farms' Orders that pool with the
+    Farmer's Order ``terms`` (capstone ticket 12): Accepted, carried by a
+    Mover, picked up in the same town, going to the same drop-off area within
+    one window of it. Empty unless ``terms`` is itself such an Order."""
     if (
         terms.status != OrderTerms.Status.ACCEPTED
         or terms.fulfilment != OrderTerms.Fulfilment.MOVER
         or terms.pickup_date is None
     ):
-        return None
-    own = candidate_for(terms)
+        return []
     # No window is longer than WINDOW_DAYS, so nothing further off can fit.
     reach = timedelta(days=WINDOW_DAYS - 1)
     others = (
@@ -178,9 +176,29 @@ def pooling_for(terms):
         .exclude(order_id=terms.order_id)
         .exclude(crop__farm_id=terms.crop.farm_id)
     )
-    partners = pooling_partners(own, [candidate_for(item) for item in others])
+    candidates = {item.order_id: (item, candidate_for(item)) for item in others}
+    partners = pooling_partners(
+        candidate_for(terms), [candidate for _, candidate in candidates.values()]
+    )
+    return [candidates[item.order_id] for item in partners]
+
+
+def pooling_partner_terms(terms):
+    """The Orders that pool with ``terms`` (ticket 28 nudges their Farmers).
+    For the server only: never shown to another Farmer."""
+    return [item for item, _ in pooling_matches(terms)]
+
+
+def pooling_for(terms):
+    """Group pooling for the Farmer's Order ``terms`` (capstone ticket 12):
+    how many other Farms in the same town ship to the same drop-off area
+    within one window of it, and their total kg. Counts only: never which
+    Farms, whose, or where exactly. None unless the Order is Accepted and a
+    Mover carries it, and other Farms are shipping so."""
+    partners = [candidate for _, candidate in pooling_matches(terms)]
     if not partners:
         return None
+    own = candidate_for(terms)
     dates = [own.pickup_date, *(item.pickup_date for item in partners)]
     return {
         "nearby_farms": len({item.farm_id for item in partners}),

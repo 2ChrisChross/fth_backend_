@@ -17,9 +17,9 @@ from shared.models import Address, User
 RUN_DATABASE_TESTS = os.environ.get("FTH_DATABASE_TESTS") == "1"
 
 
-@skipUnless(RUN_DATABASE_TESTS, "Requires a preinitialized PostgreSQL test database")
-class GroupPoolingTests(ConsolidationTestBase):
-    """The Farm is in Capas, Tarlac; a neighbour's Farm is in Capas too."""
+class PoolingTestBase(ConsolidationTestBase):
+    """The Farm is in Capas, Tarlac; a neighbour's Farm is in Capas too.
+    Shared by the Shared pickup tests (capstone tickets 12 and 28)."""
 
     @classmethod
     def setUpTestData(cls):
@@ -65,6 +65,14 @@ class GroupPoolingTests(ConsolidationTestBase):
         self.assertEqual(response.status_code, 200, response.data)
         return response.data
 
+    def terms_of(self, order_id):
+        from businesses.models import OrderTerms
+
+        return OrderTerms.objects.filter(order_id=order_id)
+
+
+@skipUnless(RUN_DATABASE_TESTS, "Requires a preinitialized PostgreSQL test database")
+class GroupPoolingTests(PoolingTestBase):
     def test_a_farmer_sees_how_many_nearby_farms_ship_to_the_same_town(self):
         mine = self.order(days=1)
         self.neighbour_order(kg="15.00", days=2)
@@ -148,8 +156,3 @@ class GroupPoolingTests(ConsolidationTestBase):
             self.neighbour_api.put(url, body, format="json").status_code, 404
         )
         self.assertEqual(self.farmer_api.put(url, {}, format="json").status_code, 400)
-
-    def terms_of(self, order_id):
-        from businesses.models import OrderTerms
-
-        return OrderTerms.objects.filter(order_id=order_id)

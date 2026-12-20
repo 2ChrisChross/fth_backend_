@@ -30,6 +30,7 @@ from shared.pagination import paginated_response
 from shared.throttles import ArrivalPhotoThrottle
 
 from .marketplace import FarmerView
+from .shared_pickup import NotShareable, set_shared_pickup
 
 
 class AcceptOrderSerializer(serializers.Serializer):
@@ -129,19 +130,10 @@ class FarmerOrderV3SharedPickupView(FarmerView):
         serializer = SharedPickupSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         terms = get_object_or_404(farmer_terms(request.user), order_id=order_id)
-        if (
-            terms.status != OrderTerms.Status.ACCEPTED
-            or terms.fulfilment != OrderTerms.Fulfilment.MOVER
-        ):
-            return Response(
-                {
-                    "detail": "Only an accepted Order a Mover carries can be "
-                    "shared, before it is picked up."
-                },
-                status=409,
-            )
-        terms.open_to_shared_pickup = serializer.validated_data["open_to_shared_pickup"]
-        terms.save(update_fields=["open_to_shared_pickup"])
+        try:
+            set_shared_pickup(terms, serializer.validated_data["open_to_shared_pickup"])
+        except NotShareable as refused:
+            return Response({"detail": str(refused)}, status=409)
         return Response(farmer_order_data(terms))
 
 

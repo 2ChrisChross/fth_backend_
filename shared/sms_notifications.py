@@ -47,6 +47,10 @@ SMS_KINDS = {
         "Your Order arrived or was collected: pay for it", (BUYER,), (BUYER,)
     ),
     Kind.ORDER_COMPLETED: SmsKind("An Order is complete", (FARMER, BUYER, MOVER)),
+    # Off for Farmers with the app; SMS-only Farmers have it (ticket 28).
+    Kind.ORDER_SHARED_PICKUP_SUGGESTED: SmsKind(
+        "Nearby Farms ship the same way: share the pickup?", (FARMER,)
+    ),
     Kind.PAYOUT_SENT: SmsKind("A Payout is sent", (FARMER, MOVER), (FARMER, MOVER)),
 }
 

@@ -7,6 +7,24 @@ Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`
 unless an entry names another. Mover apps use `/api/movers/` (see
 "The Mover API is `/api/movers/`" below).
 
+## Shared pickup nudge and SHARE by text (2026-12-20, capstone ticket 28)
+
+New notification kind `order.shared_pickup_suggested` for Farmers, data
+`{"order_id", "version": 3}`, at most once per Order: nearby Farms ship to
+the same drop-off area in the Order's window and the Farmer has not said
+yes to Shared pickup. Its body has counts only. `GET sms-settings/` offers
+it to Farmers (off by default with the app; on for SMS-only Accounts). The
+`PUT v3/orders/{id}/shared-pickup/` endpoint is unchanged; SMS Farmers can
+now do the same with `SHARE <order>` and `NOSHARE <order>`.
+
+**App change (mobile developers: please add this):**
+- On the Shared pickup panel of an Accepted Order a Mover carries, show
+  exactly "Orders open to shared pickup are shown to Movers first, so yours
+  may be picked up sooner." Do not say the Order will be picked up sooner
+  or faster.
+- Open the Order's Shared pickup panel when an
+  `order.shared_pickup_suggested` notification is tapped.
+
 ## SMS-only Farmers get every Order text (2026-12-20, capstone ticket 27)
 
 Farmers now get the in-app notification `order.picked_up` (data

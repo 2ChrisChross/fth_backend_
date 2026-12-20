@@ -27,6 +27,30 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-20 — Shared pickup: the nudge and SHARE by text (capstone ticket 28)
+**What:** the Shared pickup panel says "Orders open to shared pickup are
+shown to Movers first, so yours may be picked up sooner." (never a
+promise). After a Farmer accepts an Order a Mover carries, the Farmer of
+that Order and of each nearby Open Delivery it now pools with gets
+`order.shared_pickup_suggested` once per Order, unless they already said
+yes (counts only, never which Farms; texted to SMS-only Farmers with "Reply
+SHARE <order>"). New SMS Commands `SHARE <order>` and `NOSHARE <order>`,
+each confirmed with a Confirmation Code, set the same flag as `PUT
+v3/orders/<id>/shared-pickup/` through one rule
+(`farmers/shared_pickup.set_shared_pickup`); the API's 409 cases are
+replies. HELP lists them.
+**Why:** grilling Q7, Q11, Q12: Farmers should learn, honestly, that saying
+yes helps, and SMS-only Farmers need a way to say it.
+**Migrations:** none
+**API impact:** new notification kind `order.shared_pickup_suggested` and
+SMS kind for Farmers; panel copy for the mobile app. See
+farmers/MOBILE_API_CHANGELOG.md.
+**Config/ops:** none
+**Files:** farmers/shared_pickup.py, farmers/apps.py, farmers/orders_v3.py,
+farmers/sms_commands.py, farmers/static/farmers/orders_web.js,
+movers/consolidation_groups.py, shared/notifications.py,
+shared/sms_catalogue.py, shared/sms_parser.py, shared/sms_notifications.py
+
 ### 2026-12-20 — SMS-only Farmers get every Order text (capstone ticket 27)
 **What:** an SMS-only Account (a Farmer Staff registered for a keypad phone,
 ticket 19) has every Farmer SMS kind on by default: proposed, withdrawn,

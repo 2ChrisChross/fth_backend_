@@ -172,6 +172,9 @@ test("an Order a Mover carries says how many nearby Farms ship to the same town,
     assert.ok(line, "the pooling line is shown");
     assert.match(line.textContent, /between (today|tomorrow|.*Dec 21) and .*Dec 23\.$/);
     assert.ok(page.find("farmer-orders", /never shows which Farms/).length);
+    // Capstone ticket 28: the owner's words, never a promise.
+    assert.ok(page.find("farmer-orders", /^Orders open to shared pickup are shown to Movers first, so yours may be picked up sooner\.$/).length);
+    assert.equal(page.find("farmer-orders", /will be picked up|faster/).length, 0);
     button(page, "farmer-orders", /^I'm open to a shared pickup$/).click();
     await page.settle();
     const put = page.requests.filter((request) => request.method === "PUT" && request.url.endsWith("/v3/orders/18/shared-pickup/"));

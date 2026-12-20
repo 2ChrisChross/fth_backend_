@@ -1523,7 +1523,24 @@ migrations keep the words `claim` and `unclaimed`.
   returns counts only (`nearby_farms` distinct Farms, `total_kg`, the date
   span, this Order's drop-off town), or `None`. The Farmer portal's open
   Order shows a "Shared pickup" panel (`orders_web.js`, `extra`) with the
-  line and an "I'm open to a shared pickup" toggle.
+  line, the owner's wording "Orders open to shared pickup are shown to
+  Movers first, so yours may be picked up sooner." (ticket 28; never a
+  promise) and an "I'm open to a shared pickup" toggle.
+- **Shared pickup nudge and SMS** (capstone ticket 28,
+  [farmers/shared_pickup.py](../farmers/shared_pickup.py)):
+  `set_shared_pickup(terms, value)` is the one rule (Accepted and
+  Mover-carried, else `NotShareable`), used by the PUT and by the SMS
+  Commands `SHARE` / `NOSHARE`. `pooling_matches(terms)` in
+  `consolidation_groups.py` is now what `pooling_for` counts, and
+  `pooling_partner_terms(terms)` gives the partner Orders to the server
+  only. The farmers app connects `delivery_opened` (`FarmersConfig.ready`);
+  after the acceptance commits, `suggest_shared_pickup(order_id)` sends
+  `order.shared_pickup_suggested` to the Farmer of the accepted Order and of
+  each partner, each only while it is an Open Delivery, its Farmer has not
+  said yes and its `pooling_for` is not `None`, and only once per Order: the
+  row is locked and an existing notification for that Order stops a second
+  one. A failure is logged, never raised. No table or migration: the
+  notification itself is the record.
 - **v3 Trips** (`POST v3/trips/`, `TripsV3View`): the Mover's own chosen,
   unreleased, Accepted Deliveries that are on no Trip yet, from any Farms to any
   Buyers, on one Carrier, within the Vehicle's **weight cap only** (Orders
@@ -1978,6 +1995,11 @@ flowchart LR
   nearest today, so a day just gone stays in the past and is refused by
   `order_flow.check_pickup_date`. `ARRIVED` is refused by the parser
   (`reply.arrived_in_app`), and a Mover's Order by `PICKED`.
+  Ticket 28 adds `SHARE <order>` / `NOSHARE <order>` (actions `share`,
+  `noshare`; `reply.not_shareable` for any Order but an Accepted one a Mover
+  carries, `reply.share_already` / `reply.noshare_already` with no code when
+  nothing would change), through `farmers/shared_pickup.set_shared_pickup`,
+  which checks again at `YES` with the row locked.
 - **Audit**: every inbound Text is in `AUDIT_LOGS`, target `SMS_MESSAGES`
   and the Text's id: `SMS_COMMAND` (user the sender; `{"command",
   "reply"}`), `SMS_FROM_UNKNOWN_NUMBER` (no user) or `SMS_THROTTLED`. No
@@ -3568,6 +3590,13 @@ changelog) when it is fixed.
    `order.problem_settled`, `order.unpaid`, `delivery.released`,
    `delivery.unchosen` and `preorder.short` (capstone ticket 27 covered the
    kinds the owner listed).
+   The Shared pickup nudge (`order.shared_pickup_suggested`, capstone ticket
+   28) is sent when an Order is accepted, so an Order that gains nearby
+   Farms only when a Delivery is given back or a Pickup Date changes is not
+   nudged then. A Farmer who said no (`NOSHARE`, or the toggle) before any
+   nearby Farm shipped can still get the nudge once, since only "yes" is
+   stored. `HELP` now lists 11 commands in 151 of its 160 characters; more
+   commands (ticket 41) will need a shorter HELP or a second page.
 8. **Delivery Fees depend on outside routers.** With no key they use the
    public OSRM server, which is fair-use only and may block heavy traffic
    (ADR 0006); a self-hosted OSRM is the way out. ADR 0003 asks for about 20 real routes to
