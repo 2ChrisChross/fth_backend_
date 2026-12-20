@@ -23,8 +23,9 @@ entry here in the same commit, along with `docs/ARCHITECTURE.md` and
 7. [Notifications (all roles)](#notifications-all-roles)
 8. [Ratings (all roles)](#ratings-all-roles)
 9. [SMS (all roles)](#sms-all-roles)
-10. [Web pages, dashboard and health check](#web-pages-dashboard-and-health-check)
-11. [Known quirks](#known-quirks)
+10. [Push notifications (all roles)](#push-notifications-all-roles)
+11. [Web pages, dashboard and health check](#web-pages-dashboard-and-health-check)
+12. [Known quirks](#known-quirks)
 
 ---
 
@@ -2832,6 +2833,37 @@ The SMS provider calls this with each text received (capstone ticket 16).
 **Development only:** the Fake SMS page lists the latest texts sent and received, newest first, and has a form (`phone`, `text`) that texts the server as any phone, handled like the webhook. A Confirmation Code the fake provider texted shows in full there (the log keeps it masked), so a demo can reply `YES`. 404 unless `DEBUG` is on and `SMS_PROVIDER=fake`.
 
 ---
+
+## Push notifications (all roles)
+
+Capstone ticket 35, ADR 0010. Every notification in the inbox is also pushed to the phones the Account registered, through Firebase Cloud Messaging (FCM), so the phone shows it while the app is closed. Mounted under `/api/farmers/`, `/api/businesses/` and `/api/movers/`, each with that role's JWT. Push is sent after commit, like every channel; a failed push is logged and never affects the request. Until the owner's Firebase project is set on the server (capstone ticket 38) push is off: devices still register, nothing is sent, and `push_available` is `false`.
+
+**What a push carries:** the notification's `title` and `body` (the body left out when empty), and `data` with every value a string: `notification_id`, `kind`, and each key of the notification's `data` (numbers and lists as JSON text: `"order_id": "101"`). Open the screen from `kind` and `data` the way the inbox does, and mark it read with `POST {role}/notifications/{notification_id}/read/`.
+
+#### POST {role}/devices/
+Register this phone's FCM registration token. Call it after sign-in, whenever the FCM SDK gives a new token, and at least once each time the app starts. One row per token: a token already registered moves to the Account that registered it last (someone else signed in on the phone). An Account keeps its 10 most recently registered phones; an 11th forgets the one registered longest ago.
+- **Auth:** the role's JWT (Bearer)
+- **Request:** `{"token": "<FCM registration token>", "platform": "android" | "ios"}`; `platform` is optional.
+- **Response:** 201 when new, 200 when the token was already registered: `{"token": "...", "platform": "android", "registered_at": "2026-12-20T03:12:00Z", "last_seen_at": "2026-12-20T03:12:00Z"}`.
+- **Errors:** 400 for a missing or empty token, one longer than 1024 characters or with spaces, or another `platform`.
+
+#### DELETE {role}/devices/
+Forget this phone's token. Call it on sign-out, before the session's tokens are dropped. A token FCM says is no longer valid (the app was uninstalled) is removed by the server on its own.
+- **Auth:** the role's JWT (Bearer)
+- **Request:** `{"token": "..."}`, or `?token=...` for clients that send no body with DELETE.
+- **Response:** 204, also when the token was not this Account's (nothing changes then, and the answer does not say whose it is).
+- **Errors:** 400 without a token.
+
+#### GET {role}/push-settings/
+The Account's push switch. Push is on until the Account turns it off; the phone itself asks the person first (the OS permission prompt).
+- **Auth:** the role's JWT (Bearer)
+- **Response:** 200 `{"enabled": true, "devices": 1, "push_available": false}`: `devices` is how many phones are registered; `push_available` is `false` while the server has no push provider.
+
+#### PUT {role}/push-settings/ (or PATCH)
+- **Auth:** the role's JWT (Bearer)
+- **Request:** `{"enabled": false}`
+- **Response:** 200, as GET. Turned off, nothing is pushed to any of the Account's phones; the inbox, email and SMS are unchanged.
+- **Errors:** 400 without `enabled`.
 
 ## Web pages, dashboard and health check
 

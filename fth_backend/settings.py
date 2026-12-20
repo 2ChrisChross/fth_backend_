@@ -273,12 +273,15 @@ DEFAULT_FROM_EMAIL = os.environ.get(
 
 # Where notifications go besides the in-app inbox (shared/notifications.py).
 # Comma-separated dotted paths. The SMS channel texts only Accounts that turned
-# SMS on, and nothing while SMS_PROVIDER is empty (ADR 0008).
+# SMS on, and nothing while SMS_PROVIDER is empty (ADR 0008). The push channel
+# pushes to the phones an Account registered, and nothing while push is off
+# (ADR 0010).
 NOTIFICATION_CHANNELS = [
     path.strip()
     for path in os.environ.get(
         "NOTIFICATION_CHANNELS",
-        "shared.notifications.EmailChannel,shared.sms_notifications.SmsChannel",
+        "shared.notifications.EmailChannel,shared.sms_notifications.SmsChannel,"
+        "shared.push.PushChannel",
     ).split(",")
     if path.strip()
 ]
@@ -432,3 +435,17 @@ SMS_KEYWORD = os.environ.get("SMS_KEYWORD", "FTH").strip()
 # Texts one phone may send in an hour; beyond that they are logged and
 # ignored, with no reply (each reply costs a text).
 SMS_TEXTS_PER_HOUR = int(os.environ.get("SMS_TEXTS_PER_HOUR", "30"))
+
+# Push notifications to phones (capstone ticket 35, ADR 0010): through one
+# port (shared/push.py). "fake" records pushes and sends nothing (the default
+# with DEBUG on and under tests); "fcm", the production default, sends through
+# Firebase Cloud Messaging once the owner's Firebase service account is set
+# (ticket 38), and until then push is off, which is logged. Empty turns push
+# off. The service account key is the JSON file Firebase gives, either whole
+# in FCM_SERVICE_ACCOUNT_JSON or as a file (a Render secret file) named by
+# FCM_SERVICE_ACCOUNT_FILE. Never commit it.
+PUSH_PROVIDER = os.environ.get(
+    "PUSH_PROVIDER", "fake" if DEBUG or TESTING else "fcm"
+).strip()
+FCM_SERVICE_ACCOUNT_JSON = os.environ.get("FCM_SERVICE_ACCOUNT_JSON", "").strip()
+FCM_SERVICE_ACCOUNT_FILE = os.environ.get("FCM_SERVICE_ACCOUNT_FILE", "").strip()

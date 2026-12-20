@@ -243,6 +243,16 @@ _Avoid_: Offline account, feature-phone account
 Another name a **Farmer** may text for a crop type in an **SMS Command**, such as "kamatis" for Tomato. **Staff** keep the list; a name belongs to one crop type only.
 _Avoid_: Synonym, nickname
 
+### Push
+
+**Push**:
+A notification shown on an **Account**'s **Device** while the app is closed, with the same title and words as in the app's notifications. Every notification is pushed, unless the **Account** turned pushes off.
+_Avoid_: Alert, FCM message
+
+**Device**:
+A phone on which an **Account** signed in to the app and let it show notifications; Farm to Home knows it only by the token the phone gave. A phone is the **Device** of one **Account** at a time, the last one to sign in on it. Signing out removes it, and so does FCM saying the app is gone from the phone.
+_Avoid_: Token (that is how a Device is known), handset
+
 ### Messaging
 
 **Conversation**:

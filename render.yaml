@@ -86,7 +86,10 @@ services:
       # OSRM_URL, ROUTING_PROVIDERS (road distance, ADR 0006),
       # NUM_PROXIES, THROTTLE_*, SMS_PROVIDER (empty: SMS off, ADR 0008;
       # set it on the cron jobs too once a provider is chosen, ticket 20),
-      # SMS_INBOUND_TOKEN, SMS_KEYWORD, SMS_TEXTS_PER_HOUR.
+      # SMS_INBOUND_TOKEN, SMS_KEYWORD, SMS_TEXTS_PER_HOUR,
+      # FCM_SERVICE_ACCOUNT_JSON or FCM_SERVICE_ACCOUNT_FILE (push, ADR 0010,
+      # ticket 38: a secret; set it on the deadlines cron job too, and add
+      # cryptography to requirements.txt), PUSH_PROVIDER (default fcm).
       # Leave DEBUG unset (off) and PAYMENTS_LIVE_MODE off.
 
   # Every 15 minutes (ARCHITECTURE §16): payment reminders and overdue

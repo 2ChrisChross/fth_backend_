@@ -7,6 +7,44 @@ Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`
 unless an entry names another. Mover apps use `/api/movers/` (see
 "The Mover API is `/api/movers/`" below).
 
+## Push notifications (2026-12-20, capstone ticket 35)
+
+All three apps. Every notification in the inbox is now also pushed to the
+phone through Firebase Cloud Messaging (FCM), so it shows while the app is
+closed. New endpoints under each role (`/api/farmers/`, `/api/businesses/`,
+`/api/movers/`), full payloads in API_GUIDE.md "Push notifications (all
+roles)":
+
+- `POST devices/` `{"token": "<FCM registration token>", "platform":
+  "android" | "ios"}`: 201 new, 200 when already registered. 400 for an
+  empty token, one over 1024 characters or with spaces.
+- `DELETE devices/` `{"token": "..."}` (or `?token=...`): 204, always.
+- `GET`/`PUT`/`PATCH push-settings/` `{"enabled": bool}`: the Account's push
+  switch, on by default. GET also gives `devices` (how many phones) and
+  `push_available` (`false` until the server's Firebase project is set,
+  ticket 38).
+
+A push has the notification's `title` and `body`, and `data` with every
+value a string: `notification_id`, `kind`, and the notification's own
+`data` keys (`"order_id": "101"`).
+
+**App change:** required for push; nothing breaks without it (the inbox
+works as before).
+- Add Firebase Cloud Messaging to the app, with the owner's Firebase project
+  (`google-services.json` for Android, `GoogleService-Info.plist` for iOS,
+  ticket 38). Use the FCM registration token (for Expo apps the native
+  device token, `getDevicePushTokenAsync`, not an Expo push token).
+- Ask the phone's permission to show notifications (Android 13+ and iOS ask
+  the person), then `POST devices/` with the token after every sign-in,
+  each time the app starts, and whenever FCM gives a new token.
+- On sign-out, `DELETE devices/` with the token **before** dropping the
+  session's tokens, so the next person on the phone doesn't get them.
+- Tapping a push opens the screen for `kind` and `data`, as tapping the same
+  notification in the inbox does, and marks it read with
+  `POST notifications/{notification_id}/read/`.
+- Add a "Push notifications" switch to the settings (`push-settings/`). When
+  `push_available` is `false`, say that phone notifications are not on yet.
+
 ## Ratings after delivery (2026-12-20, capstone ticket 37)
 
 All three apps. After a v3 Order is Completed, each party rates the others
