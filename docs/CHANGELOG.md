@@ -27,6 +27,35 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-20 — Open Delivery filters and saved defaults (capstone ticket 09)
+**What:** `GET /api/movers/open-deliveries/` takes filters, checked by
+`movers/open_delivery_filters.py`: `max_km` (road distance),
+`max_km_to_pickup` and `max_km_from_dropoff` (straight-line km from the
+Mover's registered address to the pickup and drop-off map pins; a Delivery
+without a pin at that end is left out), `pickup_from`/`pickup_to`,
+`min_kg`/`max_kg`, `min_lead_days`/`max_lead_days` (days from today in
+Manila to the Pickup Date) and `sort` (`pickup_date`, `fee`, `fee_per_km`,
+`weight`, `distance`, `-` for descending). A refused filter is a 400 naming
+it; a Mover whose address has no map pin is told why for the two
+straight-line filters. `GET`/`PUT /api/movers/open-deliveries/filters/`
+reads and replaces the Mover's saved defaults (`Mover.open_delivery_filters`).
+The Mover web Open Deliveries page shows Sort and Pickup within, the rest
+behind "Filters", with Apply, Save as my defaults and Clear all, and starts
+from the saved defaults.
+**Why:** the paper's Logistics 2 (Movers filter jobs by distance, date,
+weight and lead time).
+**Migrations:** logistics.0014_mover_saved_open_delivery_filters (adds
+`MOVERS.open_delivery_filters`, JSON, default `{}`).
+**API impact:** additive; no mobile change needed. See
+farmers/MOBILE_API_CHANGELOG.md.
+**Config/ops:** none. No router is asked for a filter: straight-line km are
+worked out on the server (ADR 0003 still holds for fees).
+**Files:** movers/open_delivery_filters.py, movers/open_deliveries.py,
+movers/api_urls.py, movers/models.py, movers/templates/movers/dashboard.html,
+movers/static/movers/dashboard.js, movers/static/movers/mover_look.css,
+movers/test_open_delivery_filters.py, movers/test_straight_line.py,
+movers/test_dashboard.js, movers/test_web.py.
+
 ### 2026-12-18 — OSRM is a second source of road distance (ADR 0006)
 **What:** road distance comes from the sources in `ROUTING_PROVIDERS`, asked
 in order: OpenRouteService (when `OPENROUTESERVICE_API_KEY` is set), then

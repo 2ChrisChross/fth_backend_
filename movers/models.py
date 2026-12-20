@@ -30,6 +30,9 @@ class Mover(models.Model):
     contact_email = models.CharField(max_length=255)
     date_time_created = models.DateTimeField(null=True, blank=True)
     date_time_deleted = models.DateTimeField(null=True, blank=True)
+    # The Open Delivery filters the Mover saved as their defaults (capstone
+    # ticket 09), as checked by movers.open_delivery_filters; {} for none.
+    open_delivery_filters = models.JSONField(default=dict, blank=True)
 
     class Meta:
         managed = True

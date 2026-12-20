@@ -2035,10 +2035,37 @@ once a Mover chooses the Delivery:
 `status` is the Order Status (`accepted`, `picked_up` or `arrived`). `buyer_id` and `farmer_id` are for messaging.
 
 #### GET /api/movers/open-deliveries/
-All Open Deliveries, ordered by Pickup Date then `order_id`. One still unchosen on its Pickup Date leaves the list once its Buyer is offered cancelling or Buyer Pickup. **Supports opt-in pagination.**
+All Open Deliveries, ordered by Pickup Date then `order_id`, unless filtered or sorted (capstone ticket 09). One still unchosen on its Pickup Date leaves the list once its Buyer is offered cancelling or Buyer Pickup. **Supports opt-in pagination** (`count` counts the filtered list).
 - **Auth:** Mover JWT (Bearer)
-- **Response:** `200 [open delivery, ...]`
-- **Errors:** `400` bad pagination, `401`, `404` (no Mover).
+- **Query (all optional, combined with AND; an empty value counts as not sent; code: `movers/open_delivery_filters.py`):**
+
+  | Parameter | Keeps Open Deliveries whose… |
+  |---|---|
+  | `max_km` | road distance (`distance_km`, the one the Delivery Fee was worked out from) is at most this many km |
+  | `max_km_to_pickup` | pickup area's map pin is at most this many **straight-line** km from the Mover's registered (company) address |
+  | `max_km_from_dropoff` | drop-off area's map pin is at most this many **straight-line** km from the Mover's registered address |
+  | `pickup_from`, `pickup_to` | Pickup Date is on or after / on or before this date (`YYYY-MM-DD`) |
+  | `min_kg`, `max_kg` | weight (`weight_kg`) is at least / at most this |
+  | `min_lead_days`, `max_lead_days` | Pickup Date is at least / at most this many days from today (Manila); `0` is today. Whole numbers, 0 to 366 |
+
+  `sort` is one of `pickup_date` (the default), `fee` (`delivery_fee`), `fee_per_km` (`delivery_fee` / `distance_km`), `weight` and `distance` (road distance): lowest or soonest first, or highest or latest first with a leading `-` (for example `sort=-fee`). Ties go by Pickup Date, then `order_id`; a Delivery with no road distance sorts last for `distance` and `fee_per_km`.
+
+  Km and kg are numbers of 0 or more with up to 2 decimal places. **Straight-line km** are as the crow flies: no route is fetched for a filter, so they are shorter than the road and are labelled "straight line" wherever they are shown. A Delivery Fee never uses them (ADR 0003, ADR 0006). A Delivery whose pickup or drop-off area has no map pin is left out by the straight-line filter for that end.
+- **Response:** `200 [open delivery, ...]` (the objects are unchanged).
+- **Errors:** `400` naming each refused filter, for example `{"max_kg": ["Must not be less than min_kg."]}`, `{"sort": ["\"nearest\" is not a valid choice."]}`, or, when the Mover's registered address has no map pin, `{"max_km_to_pickup": ["Your company address has no map pin, so the distance from it can't be worked out. Ask Farm to Home to add the pin."]}` (the same for `max_km_from_dropoff`). `pickup_to`, `max_kg` and `max_lead_days` must not be below their lower bound. `400` bad pagination, `401`, `404` (no Mover).
+
+#### GET, PUT /api/movers/open-deliveries/filters/
+The Mover's saved default filters (capstone ticket 09), stored on the Mover (`MOVERS.open_delivery_filters`), so every Mover Manager of that Mover and every device starts from them. The list above never applies them by itself: a client reads them when it opens Open Deliveries and sends them as query parameters.
+- **Auth:** Mover JWT (Bearer)
+- **GET response:** `200` every filter name, `null` where none is saved:
+  ```json
+  {"max_km": null, "max_km_to_pickup": 25.0, "max_km_from_dropoff": null,
+   "pickup_from": null, "pickup_to": null, "min_kg": 100.0, "max_kg": null,
+   "min_lead_days": null, "max_lead_days": 3, "sort": "-fee"}
+  ```
+- **PUT request:** the filters to save, with the same names and rules as the query parameters (strings or numbers). It **replaces** what was saved; missing, `null` or empty values are not saved, so `{}` clears them. Other names are ignored.
+- **PUT response:** `200`, the saved filters as in GET.
+- **Errors:** `400` as for the list (nothing is saved), `401`, `404` (no Mover).
 
 #### POST /api/movers/open-deliveries/{order_id}/choose/
 Give the Open Delivery to the caller's Mover. The Order is locked and a partial unique constraint (`uq_one_active_delivery_per_order`) allows one active Delivery per Order, so only one Mover can win. The Buyer and the Farmer get `delivery.chosen` with the Mover's name.

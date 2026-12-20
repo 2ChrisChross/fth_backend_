@@ -404,3 +404,68 @@ test("Picked up and Arrived name the Buyer and the Farmer instead of their roles
     assert.equal(page.asked[0].message, "Do this once the produce is on your Vehicle at the Farm. Reyes Grocery and Ana Dela Cruz are told.");
     assert.deepEqual(said(page, "mine-list", /on the road/), ["Order #13 is on the road. Mark it arrived with a photo at Reyes Grocery."]);
 });
+
+// Capstone ticket 09: Open Delivery filters, started from the Mover's saved defaults.
+const NO_FILTERS = {max_km: null, max_km_to_pickup: null, max_km_from_dropoff: null, pickup_from: null, pickup_to: null, min_kg: null, max_kg: null, min_lead_days: null, max_lead_days: null, sort: null};
+const openAsked = (page) => page.requests.filter((request) => request.method === "GET" && request.url.startsWith("/api/movers/open-deliveries/") && !request.url.includes("/filters/"))
+    .map((request) => Object.fromEntries(new URLSearchParams(request.url.split("?")[1] || "")));
+const submit = async (page) => { page.byId("open-filters").listeners.submit[0]({preventDefault() {}}); await page.settle(); };
+
+test("Open Deliveries start from the Mover's saved filters and ask for them", async () => {
+    const page = await moverOn("open", {
+        "/api/movers/open-deliveries/filters/": {...NO_FILTERS, max_km_to_pickup: 25, min_kg: 100, sort: "-fee"},
+    });
+    const form = page.byId("open-filters");
+    assert.equal(form.elements.sort.value, "-fee");
+    assert.equal(form.elements.max_km_to_pickup.value, "25");
+    assert.equal(form.elements.min_kg.value, "100");
+    assert.equal(form.elements.max_km.value, "");
+    assert.deepEqual(openAsked(page).at(-1), {sort: "-fee", max_km_to_pickup: "25", min_kg: "100"});
+    // One filter is behind "Filters", and its count says so.
+    assert.equal(page.byId("open-filters-count").textContent, "1");
+    assert.equal(page.byId("open-filters-count").hidden, false);
+});
+
+test("a changed filter asks again, and Save as my defaults saves what is shown", async () => {
+    const page = await moverOn("open", {
+        "PUT /api/movers/open-deliveries/filters/": (options) => ({data: {...NO_FILTERS, ...JSON.parse(options.body)}}),
+    });
+    assert.deepEqual(openAsked(page).at(-1), {});
+    const form = page.byId("open-filters");
+    form.elements.max_kg.value = "300";
+    form.elements.min_lead_days.value = " 2 ";
+    await submit(page);
+    assert.deepEqual(openAsked(page).at(-1), {max_kg: "300", min_lead_days: "2"});
+    page.byId("open-filters-save").click();
+    await page.settle();
+    const saved = page.requests.filter((request) => request.method === "PUT");
+    assert.equal(saved.length, 1);
+    assert.deepEqual(JSON.parse(saved[0].body), {max_kg: "300", min_lead_days: "2"});
+    assert.match(page.byId("open-filters-result").textContent, /^Saved/);
+});
+
+test("a refused filter says which one and why, next to the filters", async () => {
+    const page = await moverOn("open", {
+        "/api/movers/open-deliveries/filters/": NO_FILTERS,
+        "/api/movers/open-deliveries/?max_km_to_pickup=20": () => ({status: 400, data: {max_km_to_pickup: ["Your company address has no map pin."]}}),
+    });
+    page.byId("open-filters").elements.max_km_to_pickup.value = "20";
+    await submit(page);
+    assert.equal(page.byId("open-filters-result").textContent, "Pickup within (km): Your company address has no map pin.");
+    assert.equal(page.byId("banner").hidden, true);
+});
+
+test("Clear all empties the filters and shows every Open Delivery, and an empty filtered list says so", async () => {
+    const page = await moverOn("open", {
+        "/api/movers/open-deliveries/filters/": {...NO_FILTERS, max_km: 10},
+        "/api/movers/open-deliveries/?max_km=10": [],
+        "/api/movers/open-deliveries/": [delivery(4)],
+    });
+    assert.match(page.byId("open-filters-result").textContent, /^No Open Deliveries match these filters/);
+    page.byId("open-filters-clear").click();
+    await page.settle();
+    assert.equal(page.byId("open-filters").elements.max_km.value, "");
+    assert.deepEqual(openAsked(page).at(-1), {});
+    assert.equal(page.byId("open-filters-result").textContent, "");
+    assert.equal(page.byId("open-filters-count").hidden, true);
+});

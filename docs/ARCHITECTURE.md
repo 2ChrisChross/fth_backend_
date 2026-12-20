@@ -455,7 +455,8 @@ Buyers have no Payout number.
 `logout/`, `me/`, `vehicles/` (GET/POST), `vehicles/<id>/` (PATCH/DELETE),
 `payout-number/` (GET/PUT), `payouts/` (GET, own Delivery Fee Payouts), `strikes/`
 (GET, own Strikes; `movers/strikes.py`), `drivers/` (GET/POST), `drivers/<id>/`
-(GET/PATCH/DELETE), `deliveries/` (v1/v2), `open-deliveries/`,
+(GET/PATCH/DELETE), `deliveries/` (v1/v2), `open-deliveries/` (with
+filters and `sort`), `open-deliveries/filters/` (GET/PUT, saved defaults),
 `open-deliveries/<order_id>/choose/`, `v3/deliveries/`, `v3/trips/` (POST),
 `v3/deliveries/<order_id>/picked-up/`, `…/photo-slot/`, `…/arrived/`,
 `…/photo/`, `…/release/`, `trips/` (GET/POST), `trips/<id>/` (PATCH status,
@@ -1326,6 +1327,21 @@ migrations keep the words `claim` and `unclaimed`.
   see the Pickup Date, crop, weight, road distance (with
   `route_attribution`) and Delivery Fee, but only the **area** (barangay,
   city, province) of each end until they choose it.
+- **Filters and sort** ([movers/open_delivery_filters.py](../movers/open_delivery_filters.py),
+  capstone ticket 09): `OpenDeliveryFilters` checks the query parameters
+  (`max_km`, `max_km_to_pickup`, `max_km_from_dropoff`, `pickup_from`,
+  `pickup_to`, `min_kg`, `max_kg`, `min_lead_days`, `max_lead_days`,
+  `sort`); `arranged()` applies them. Everything but the two distance-from
+  filters is a database filter. Those two measure **straight-line** km
+  (`straight_line_km`, great-circle) from the map pin of the Mover's
+  registered address (`Mover.address`) to the pickup and drop-off pins, in
+  Python after the other filters, since pins are strings. No route is
+  fetched for a filter and no fee uses a straight line (ADR 0003, ADR 0006).
+  Lead days count from `timezone.localdate()` (Manila). `fee_per_km` is
+  annotated as `delivery_fee / distance_km`. The Mover's saved defaults are
+  `Mover.open_delivery_filters` (JSON, `{}` for none), read and replaced at
+  `open-deliveries/filters/` through the same checks; the list never
+  applies them by itself.
 - **Choosing** (`choose`): lock the Order, check it is still open, then insert
   a `DELIVERIES` row (`movers.Delivery`: order, mover, `chosen_by`,
   `chosen_at`, `released_at`, `trip`). The partial unique constraint
@@ -2332,7 +2348,14 @@ list behaves as above.
   asked in the confirm dialog with the Pickup Date and the Strike rule), the
   headline "Pickup tomorrow", and `route` "Arayat, Pampanga → Malolos,
   Bulacan" from the areas. After choosing, the Delivery opens under Mine with
-  a notice. `#open/<order_id>` opens one.
+  a notice. `#open/<order_id>` opens one. Above the list, the filters form
+  (`#open-filters`, capstone ticket 09) shows Sort and "Pickup within (km)"
+  and keeps the other filters behind "Filters" (with a count of those set),
+  like the Staff list toolbar. Its field names are the API's query
+  parameters. The first visit fills it from `open-deliveries/filters/`; a
+  changed list or date applies at once, typed numbers on Apply. "Save as my
+  defaults" PUTs what is shown; "Clear all" empties it. A refused filter is
+  shown under the form by its label. Straight-line km are labelled as such.
 - **Mine** draws `v3/deliveries/` grouped To do (Accepted), On the road
   (Picked up) and Done (Arrived; Completed ones leave the list). The open
   Delivery shows its addresses as Maps links (by the pin where it has one)
@@ -2917,7 +2940,7 @@ Latest migration per app:
 | shared/api | `0024_delivery_chosen_kinds` |
 | farmers | `0015_who_carries_the_order` |
 | businesses | `0027_switched_to_pickup_at` |
-| logistics (package `movers/`) | `0013_trip_soft_delete` |
+| logistics (package `movers/`) | `0014_mover_saved_open_delivery_filters` |
 | payments | `0005_remove_refunds_and_owed` |
 
 The original tables come from
@@ -3031,6 +3054,8 @@ with `THROTTLE_*` environment variables. A limited request gets 429.
   (`movers/test_trips_v3.py`) fake photo storage. Other v3 suites:
   `businesses/test_completion.py`, `businesses/test_cancellation.py`,
   `movers/test_drivers.py`, `movers/test_open_deliveries.py`,
+  `movers/test_open_delivery_filters.py` (with `movers/test_straight_line.py`
+  for the straight-line km, no database),
   `movers/test_releases.py`, `shared/test_payout_numbers.py`.
   `businesses/test_import_order.py` (no database) imports each Order flow
   module first in a fresh interpreter to catch an import cycle.
@@ -3108,3 +3133,12 @@ changelog) when it is fixed.
 18. **Mover Strikes have no Strike Review.** Only Buyers can ask Staff to
     look again at a Strike (UI refresh ticket 20); a Mover's Strikes stay
     as recorded. Likely follow-up: the same review on `STRIKES`.
+19. **Open Delivery distance-from filters measure in Python** (capstone
+    ticket 09): pins are strings, so `max_km_to_pickup` and
+    `max_km_from_dropoff` read each remaining Open Delivery's pins (one
+    Business lookup per Delivery) after the database filters. Fine at pilot
+    volume; numeric latitude and longitude columns would let the database
+    do it. A Mover registered before V2 may have no company pin. Movers
+    can't edit their company address and no Staff screen edits it yet, so
+    such a Mover gets a 400 for those two filters until the pin is added by
+    hand.

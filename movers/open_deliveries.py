@@ -33,6 +33,7 @@ from shared.pagination import paginated_response
 from shared.routing import ATTRIBUTION
 
 from .models import Delivery, Mover
+from .open_delivery_filters import arranged, clean, save_filters, saved_filters
 from .operations import MoverView, address_data, company_for
 
 TAKEN = "Another Mover has already chosen this Delivery."
@@ -197,15 +198,27 @@ def mover_orders_by_id(user, order_ids):
 
 class OpenDeliveriesView(MoverView):
     def get(self, request):
-        company_for(request.user)
+        mover = company_for(request.user)
+        filters = clean(request.query_params, mover)
+        terms = arranged(open_deliveries(), filters, mover)
         return paginated_response(
             request,
-            with_buyer_record(open_deliveries()).order_by("pickup_date", "order_id"),
+            with_buyer_record(terms),
             lambda page: [
                 open_delivery_data(terms) | {"buyer_record": buyer_record_data(terms)}
                 for terms in page
             ],
         )
+
+
+class OpenDeliveryFiltersView(MoverView):
+    """The Mover's saved default Open Delivery filters (capstone ticket 09)."""
+
+    def get(self, request):
+        return Response(saved_filters(company_for(request.user)))
+
+    def put(self, request):
+        return Response(save_filters(company_for(request.user), request.data))
 
 
 class ChooseDeliveryView(MoverView):
