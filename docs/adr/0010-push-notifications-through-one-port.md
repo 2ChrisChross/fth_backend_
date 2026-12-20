@@ -12,13 +12,13 @@ Phones should show Farm to Home's notifications while the app is closed (fronten
 
 - **The Firebase Admin SDK (`firebase-admin`).** It does the signing, token caching and error mapping, but pulls in Google's API client and gRPC libraries, far more than the two HTTP calls need.
 - **RSA signing written in Python here, so no library is needed.** Possible in a few dozen lines, but hand-written cryptography is not timing-safe and nobody here would review it; `cryptography` is the standard library for this.
-- **Adding `cryptography` to requirements.txt now.** Push would work the day the credentials arrive, but it adds a compiled dependency to every deploy for a feature that cannot run yet. Deferred to ticket 38, where it is one line.
+- **Adding `cryptography` to requirements.txt now.** Push would work the day the credentials arrive, but it adds a compiled dependency to every deploy for a feature that cannot run yet. Deferred to ticket 38, where it is one line. (Amended 2026-12-20: the owner chose to add it now, so push starts as soon as the service account is set.)
 - **Expo's push service or OneSignal.** Simpler for some apps, but they put another company, with its own account and terms, between us and FCM, which they use underneath anyway.
 - **Choosing kinds per Account, as SMS does.** More control, but every kind is already worth seeing in the inbox, and the phone can mute the app; one switch is enough until someone asks.
 
 ## Consequences
 
-- Nothing is pushed in production until ticket 38: a Firebase project, its service account key on Render, `cryptography` in requirements.txt, and for iOS an APNs key uploaded to Firebase. Until then `GET …/push-settings/` says `push_available: false`, and devices still register.
+- Nothing is pushed in production until ticket 38: a Firebase project, its service account key on Render (`cryptography` is in requirements.txt), and for iOS an APNs key uploaded to Firebase. Until then `GET …/push-settings/` says `push_available: false`, and devices still register.
 - Pushes go out in the request after commit, one HTTP call per phone with a 5-second timeout and no retry, as texts do. A queue would be needed at scale.
 - The fake provider's `forget(token)` makes it answer as FCM does for an uninstalled app, so removing invalid tokens is tested without FCM.
 - The web portals get no push (web push needs a service worker and its own keys); they show no push switch.

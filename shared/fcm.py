@@ -8,9 +8,8 @@ account's private key (RS256), trades it at Google's token endpoint for an
 access token, keeps that token until shortly before it expires, and sends
 each push to ``projects/<project_id>/messages:send``.
 
-Signing needs the ``cryptography`` library, which is not in requirements.txt
-yet (ADR 0010): without it the adapter refuses to start, and push stays off,
-which is logged. Add it in the same change that sets the service account.
+Signing needs the ``cryptography`` library (in requirements.txt, ADR 0010):
+without it the adapter refuses to start, and push stays off, which is logged.
 
 Log lines never contain the private key, the access token or device tokens.
 """

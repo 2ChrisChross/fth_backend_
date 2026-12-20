@@ -27,6 +27,14 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-20 — `cryptography` in requirements.txt for push (capstone ticket 35)
+**What:** `cryptography==51.0.1` added to requirements.txt, so the FCM
+adapter can sign its token and push starts as soon as the Firebase service
+account is set on Render (ticket 38). ADR 0010 amended.
+**Why:** owner's decision, 2026-12-20.
+**API impact:** none. **Config/ops:** the next deploy installs one more
+package. CI now runs the FCM adapter tests instead of skipping them.
+
 ### 2026-12-20 — Ratings Due: rate or skip first (capstone ticket 40)
 **What:** from day 3 after an Order's completion (Manila days) until the
 person has answered everyone they rate on it, or the 7 days end

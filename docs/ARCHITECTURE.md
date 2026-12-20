@@ -2413,7 +2413,7 @@ flowchart LR
   `projects/<project_id>/messages:send`, 5 s timeout. `UNREGISTERED`,
   `SENDER_ID_MISMATCH` and `INVALID_ARGUMENT` naming `message.token` are
   `InvalidToken`; every other refusal is `PushFailed`. Signing needs the
-  `cryptography` library, which is **not in requirements.txt** (ADR 0010):
+  `cryptography` library, in requirements.txt since 2026-12-20 (ADR 0010):
   without it the adapter refuses to start and push stays off, logged at
   WARNING. Without a service account (`FCM_SERVICE_ACCOUNT_JSON` or
   `FCM_SERVICE_ACCOUNT_FILE`) push is off, logged at INFO per notification
@@ -4276,9 +4276,8 @@ changelog) when it is fixed.
     them (they are unreadable through the app by then).
 36. **Push is built but off until ticket 38** (capstone ticket 35, ADR
     0010). Nothing is pushed in production until the owner's Firebase
-    service account is set and `cryptography` is added to requirements.txt;
-    the FCM adapter's tests skip where that library is missing (CI's unit
-    job installs requirements-dev.txt only). The real FCM answers were
+    service account is set (`cryptography`, which signs the token, is in
+    requirements.txt). The real FCM answers were
     checked against Google's documentation only, never a live project.
     Pushes go out in the request after commit, one HTTP call per phone (5 s
     timeout each), with no queue or retry: a push FCM refused for a
