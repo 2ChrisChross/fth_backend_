@@ -78,7 +78,7 @@ Where the **Farmer** plans or reports a **Crop** to be in its life: Land Prepara
 _Avoid_: Calendar status, phase
 
 **Freshness**:
-An estimate of how fresh a **Crop**'s harvest is, from when it was harvested and its **Crop Type**'s shelf life: Fresh, Use soon (the last third of the shelf life) or Past. A harvest is good until its last good day, the day before harvest day plus the shelf life; the day after, it is Past and no longer offered. An **Order** keeps the Freshness of the harvest its stock came from. Never proof of quality.
+An estimate of how fresh a **Crop**'s harvest is, from when it was harvested and its **Crop Type**'s shelf life: Fresh, Use soon (the last third of the shelf life) or Past. A harvest is good until its last good day, the day before harvest day plus the shelf life (a 7-day shelf life is 7 days on sale); the day after, it is Past and no longer offered. An **Order** keeps the Freshness of the harvest its stock came from. Never proof of quality.
 _Avoid_: Quality, expiry, grade, best-before day (say last good day)
 
 **Listing**:

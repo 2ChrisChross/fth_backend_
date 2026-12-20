@@ -7,6 +7,27 @@ Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`
 unless an entry names another. Mover apps use `/api/movers/` (see
 "The Mover API is `/api/movers/`" below).
 
+## Freshness names the last good day (2026-12-20, capstone ticket 23)
+
+Every Freshness object (Farmer Listings, Buyer `v3/listings/`, v3 Orders for
+the Buyer and the Farmer, Mover Open and chosen Deliveries) adds
+`good_until`: the **last good day**, the last day the harvest is offered, a
+Philippine date (`YYYY-MM-DD`). A 7-day shelf life harvested on Dec 18 is
+good until Dec 24; it is `past` from Dec 25. The rule is unchanged: a 7-day
+shelf life is still 7 days on sale, and `level` and `days_left` mean what
+they did (`days_left` is `1` on the last good day).
+
+`best_before` is **deprecated**. It is the day after `good_until` (the first
+day the harvest is gone), kept so existing apps keep working, and will be
+removed in a later version.
+
+**App change:** show "Good until Thu, Dec 24" from `good_until` wherever the
+app showed the best-before date, with the level ("Fresh · good until Thu,
+Dec 24"; for `past`, "Past · was good until Thu, Dec 24") and the estimate
+wording as before. Stop reading `best_before`; no screen should say "best
+before". On the Farmer's Crop, say that stock past its last good day is no
+longer offered.
+
 ## Group pooling (2026-12-20, capstone ticket 12)
 
 The Farmer's v3 Orders add `open_to_shared_pickup` (boolean) and `pooling`:

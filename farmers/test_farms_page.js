@@ -166,13 +166,13 @@ test("rare actions are under More, so a Crop card has only a few buttons", async
 });
 
 test("a Crop card gives its harvest's Freshness with the estimate wording, and says when Buyers no longer see it (capstone ticket 01)", async () => {
-    const freshness = {harvested_at: "2027-02-20T08:00:00+08:00", best_before: "2027-03-01", days_left: 9, level: "fresh"};
+    const freshness = {harvested_at: "2027-02-20T08:00:00+08:00", good_until: "2027-02-28", best_before: "2027-03-01", days_left: 9, level: "fresh"};
     const {page} = await farmsPage({listings: [{...TOMATO, freshness}]});
     const card = cropCard(page, "Tomato");
-    assert.equal(page.within(card, /^Fresh · best before Mar 1, 2027$/).length, 1);
+    assert.equal(page.within(card, /^Fresh · good until Feb 28, 2027$/).length, 1);
     assert.equal(page.within(card, /^An estimate from the harvest date and the crop's shelf life, not proof of quality\.$/).length, 1);
-    const past = await farmsPage({listings: [{...TOMATO, freshness: {...freshness, level: "past", days_left: 0, best_before: "2026-01-01"}}]});
-    assert.equal(past.page.within(cropCard(past.page, "Tomato"), /^Past its best-before day \(Jan 1, 2026\)\. Buyers no longer see this stock\.$/).length, 1);
+    const past = await farmsPage({listings: [{...TOMATO, freshness: {...freshness, level: "past", days_left: 0, good_until: "2025-12-31", best_before: "2026-01-01"}}]});
+    assert.equal(past.page.within(cropCard(past.page, "Tomato"), /^Past · was good until Dec 31, 2025\. Buyers no longer see this stock\.$/).length, 1);
     const none = await farmsPage();
     assert.equal(none.page.within(cropCard(none.page, "Tomato"), /proof of quality/).length, 0);
 });

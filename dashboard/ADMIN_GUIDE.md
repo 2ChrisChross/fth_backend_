@@ -224,10 +224,13 @@ food or livestock), so a crop type with no category cannot be listed;
 Listings already on the marketplace stay.
 
 - **Shelf life** is how many days a crop type keeps after harvest (1–365).
-  Each harvest's Freshness (Fresh, Use soon, Past its best-before day) is
-  estimated from it, and a harvest past its best-before day is no longer
-  offered to Buyers. Leave it blank for no Freshness. A new shelf life
-  applies to harvests entered from then on. Freshness is an estimate, not
+  Each harvest's Freshness (Fresh, Use soon, Past) is estimated from it and
+  named by its last good day, the day before harvest day plus the shelf
+  life: a 7-day crop harvested on Dec 18 is good until Dec 24, 7 days on
+  sale, and Past from Dec 25, when it is no longer offered to Buyers. The
+  Listings page shows it as "Fresh · good until Thu, Dec 24 (3 days
+  left)". Leave it blank for no Freshness. A new shelf life applies to
+  harvests entered from then on. Freshness is an estimate, not
   proof of quality.
 - A notice at the top names each crop type that needs a category, with the
   old category text the upgrade could not map (for example "Spice" or

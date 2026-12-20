@@ -668,23 +668,28 @@ Every query is scoped to the caller's farms.
   kept in `unmapped_category`, printed by the migration and listed on the
   Crop types page until Staff choose a category.
 - **Freshness** ([farmers/freshness.py](../farmers/freshness.py), capstone
-  ticket 01): `CROPS.harvested_at` and `expires_at` hold the current
+  tickets 01 and 23): `CROPS.harvested_at` and `expires_at` hold the current
   harvest. `record_harvest()` starts one when the Farmer enters stock for a
   Crop with none (`POST listings/` mode B with stock, `PATCH listings/{id}/`
   from 0 or unset) or reports the Crop Stage `harvesting` /
   `ready_for_delivery`; `stock_entered_at` (`farmers.0017`) tells a harvest
   whose stock ran out (the next stock entry starts a new one) from one
   reported but not yet stocked (stock entered then keeps its time).
-  `expires_at` is 00:00 in Manila on the best-before day: the harvest's
+  `expires_at` (`expires_at_for()`) is 00:00 in Manila on the harvest's
   Philippine day plus the crop type's `base_shelf_life_days` (none: no
-  Freshness). `freshness()` gives `{harvested_at, best_before, days_left,
-  level}` with `level` `fresh`, `use_soon` (`days_left` ≤ a third of the
-  shelf life) or `past` (from the best-before day), in Philippine days. It
+  Freshness): the day after the **last good day**. `freshness()` gives
+  `{harvested_at, good_until, best_before, days_left, level}`: `good_until`
+  is the last good day (ticket 23; a 7-day harvest from Dec 18 is good
+  until Dec 24), `best_before` the day after (deprecated, kept for older
+  apps), `days_left` the days on sale from today (1 on the last good day),
+  `level` `fresh`, `use_soon` (`days_left` ≤ a third of the shelf life) or
+  `past` (from the day after the last good day), in Philippine days. It
   is on the Farmer's Listings, the Buyer's `v3/listings/`, v3 Orders (§10)
   and Mover Deliveries (§11). The v1 and v3 feeds and `hold_stock` already
   leave out Crops whose `expires_at` has passed. The portals show it with
   "An estimate from the harvest date and the crop's shelf life, not proof
-  of quality." (`fthFormat.freshness` and `FRESHNESS_NOTE` in
+  of quality." (`fthFormat.freshness`, "Fresh · good until Thu, Dec 24" or
+  "Past · was good until Thu, Dec 24", and `FRESHNESS_NOTE` in
   `shared/format.js`; Order details in `shared/orders_v3.js`, the Buyer's
   Listing cards and the Farmer's Crop cards).
 - **Crop:** belongs to a farm and has a crop type, `available_stock_kg`,
@@ -2304,7 +2309,8 @@ loaded in `extra_head`.
   Listings (`filtered_listings`: active/not, crop type, province of the Farm
   or the pickup address, search by number, title, crop, Farm or Farmer; 50 a
   page) shows Farm and Farmer, crop, stock, price per kg, Freshness
-  (`farmers.freshness.freshness`), Preorder room (`preorder_room` for a
+  (`farmers.freshness.freshness`, "Fresh · good until Thu, Dec 24 (3 days
+  left)", ticket 23), Preorder room (`preorder_room` for a
   Preorder Listing) and active or not.
 - **Crop types** (`/dashboard/crop-types/`,
   [dashboard/crop_types.py](../dashboard/crop_types.py), capstone ticket 05,
@@ -3669,3 +3675,8 @@ changelog) when it is fixed.
     14): the Consolidation page computes every current group as Movers'
     GET does, and computes Preorder room per Preorder Listing on the
     Listings page (one query each, 50 a page at most). Fine at pilot scale.
+28. **Freshness still sends `best_before`** (capstone ticket 23). It is the
+    day after `good_until`, deprecated and kept only for mobile apps built
+    before ticket 23. Remove it once the apps read `good_until`.
+    `farmers.freshness.best_before_for` is likewise an old name for
+    `expires_at_for`.

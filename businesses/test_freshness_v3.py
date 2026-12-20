@@ -1,4 +1,5 @@
-"""Freshness where Buyers and Movers see the produce (capstone ticket 01): on
+"""Freshness where Buyers and Movers see the produce (capstone tickets 01 and
+23): on
 v3 Listings, on the Buyer's and the Farmer's v3 Orders and on the Mover's
 Deliveries. An Order keeps the Freshness of the harvest its stock came from."""
 
@@ -10,7 +11,7 @@ from unittest import skipUnless
 
 from django.utils import timezone
 
-from farmers.freshness import best_before_for
+from farmers.freshness import expires_at_for
 from farmers.models import Crop, CropCalendar, CropType, MarketplaceListing
 from movers.test_trips_v3 import TripsV3TestBase
 
@@ -31,9 +32,12 @@ class FreshnessOnV3Tests(TripsV3TestBase):
         harvested = timezone.now() - timedelta(days=days_ago)
         Crop.objects.filter(pk=self.crop.pk).update(
             harvested_at=harvested,
-            expires_at=best_before_for(harvested, 7),
+            expires_at=expires_at_for(harvested, 7),
             stock_entered_at=harvested,
         )
+
+    def good_until(self, days_on):
+        return (timezone.localdate() + timedelta(days=days_on)).isoformat()
 
     def feed(self):
         listed = self.buyer_api.get("/api/businesses/v3/listings/").json()
@@ -42,12 +46,17 @@ class FreshnessOnV3Tests(TripsV3TestBase):
     def test_v3_listings_show_the_freshness_of_the_harvest(self):
         freshness = self.feed()[self.listing.pk]["freshness"]
         self.assertEqual((freshness["level"], freshness["days_left"]), ("fresh", 6))
+        # Harvested yesterday with a 7-day shelf life: good until 5 days on.
+        self.assertEqual(
+            freshness["good_until"],
+            (timezone.localdate() + timedelta(days=5)).isoformat(),
+        )
         self.assertEqual(
             freshness["best_before"],
             (timezone.localdate() + timedelta(days=6)).isoformat(),
         )
 
-    def test_a_harvest_past_its_best_before_day_is_not_offered(self):
+    def test_a_harvest_past_its_last_good_day_is_not_offered(self):
         self.harvest(days_ago=7)
         self.assertNotIn(self.listing.pk, self.feed())
         self.assertNotEqual(self.propose().status_code, 201)
@@ -66,6 +75,7 @@ class FreshnessOnV3Tests(TripsV3TestBase):
             with self.subTest(base=base):
                 freshness = api.get(base + url).json()["freshness"]
                 self.assertEqual(freshness["days_left"], 6)
+                self.assertEqual(freshness["good_until"], self.good_until(5))
         # A later harvest of the same Crop is not this Order's produce.
         self.harvest(days_ago=0)
         freshness = self.buyer_api.get("/api/businesses/" + url).json()["freshness"]
@@ -76,11 +86,13 @@ class FreshnessOnV3Tests(TripsV3TestBase):
         open_deliveries = self.haul_api.get("/api/movers/open-deliveries/").json()
         found = next(item for item in open_deliveries if item["order_id"] == order_id)
         self.assertEqual(found["freshness"]["level"], "fresh")
+        self.assertEqual(found["freshness"]["good_until"], self.good_until(5))
         chose = self.haul_api.post(f"/api/movers/open-deliveries/{order_id}/choose/")
         self.assertEqual(chose.status_code, 201, chose.data)
         chosen = self.haul_api.get("/api/movers/v3/deliveries/").json()
         found = next(item for item in chosen if item["order_id"] == order_id)
         self.assertEqual(found["freshness"]["days_left"], 6)
+        self.assertEqual(found["freshness"]["good_until"], self.good_until(5))
 
     def test_a_preorder_takes_the_freshness_of_the_harvest_that_fills_it(self):
         today = timezone.localdate()

@@ -68,8 +68,9 @@ class HarvestEntryTests(TestCase):
         today = timezone.localdate()
         self.assertEqual(entered["freshness"]["level"], "fresh")
         self.assertEqual(entered["freshness"]["days_left"], 7)
+        # A 7-day shelf life: on sale today and the 6 days after.
         self.assertEqual(
-            self.freshness()["best_before"], (today + timedelta(days=7)).isoformat()
+            self.freshness()["good_until"], (today + timedelta(days=6)).isoformat()
         )
         self.crop.refresh_from_db()
         self.assertGreaterEqual(self.crop.harvested_at, before)

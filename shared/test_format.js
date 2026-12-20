@@ -128,11 +128,13 @@ test("a travel time reads in hours and minutes (capstone ticket 02)", () => {
     assert.equal(format.duration(null), "");
 });
 
-test("Freshness reads as its level and best-before day, labelled an estimate (capstone ticket 01)", () => {
-    const fresh = {harvested_at: "2026-12-15T07:00:00+08:00", best_before: "2026-12-22", days_left: 5, level: "fresh"};
-    assert.equal(format.freshness(fresh, NOW), "Fresh · best before Tue, Dec 22");
-    assert.equal(format.freshness({...fresh, level: "use_soon", best_before: "2026-12-18", days_left: 1}, NOW), "Use soon · best before Tomorrow");
-    assert.equal(format.freshness({...fresh, level: "past", best_before: "2026-12-16", days_left: 0}, NOW), "Past its best-before day (Yesterday)");
+test("Freshness reads as its level and last good day, labelled an estimate (capstone tickets 01, 23)", () => {
+    const fresh = {harvested_at: "2026-12-15T07:00:00+08:00", good_until: "2026-12-21", best_before: "2026-12-22", days_left: 5, level: "fresh"};
+    assert.equal(format.freshness(fresh, NOW), "Fresh · good until Mon, Dec 21");
+    assert.equal(format.freshness({...fresh, level: "use_soon", good_until: "2026-12-17", best_before: "2026-12-18", days_left: 1}, NOW), "Use soon · good until Today");
+    assert.equal(format.freshness({...fresh, level: "past", good_until: "2026-12-16", best_before: "2026-12-17", days_left: 0}, NOW), "Past · was good until Yesterday");
+    // An answer without good_until (a server before ticket 23) still reads right.
+    assert.equal(format.freshness({harvested_at: fresh.harvested_at, best_before: "2026-12-22", days_left: 5, level: "fresh"}, NOW), "Fresh · good until Mon, Dec 21");
     assert.equal(format.freshness(null, NOW), "");
     assert.equal(format.FRESHNESS_NOTE, "An estimate from the harvest date and the crop's shelf life, not proof of quality.");
 });

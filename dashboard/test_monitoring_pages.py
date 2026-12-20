@@ -12,6 +12,7 @@ from django.utils import timezone
 
 from dashboard.test_needs_attention import staff_user
 from dashboard.test_produce_pages import signed_in
+from farmers.freshness import expires_at_for
 from farmers.models import Crop, CropCalendar, CropType, MarketplaceListing
 from movers.models import WeightThreshold
 from movers.test_consolidation_groups import ConsolidationTestBase
@@ -44,8 +45,26 @@ class ListingsPageTests(MonitoringTestBase):
         self.assertContains(page, "V3 tomato")
         self.assertContains(page, "100 kg")
         self.assertContains(page, "₱40.00")
-        self.assertContains(page, "Fresh, 9 days left")
+        self.assertContains(page, "(9 days left)")
         self.assertContains(page, '<span class="fth-badge tone-done">Active</span>')
+
+    def test_the_freshness_names_the_last_good_day(self):
+        # Ticket 23: harvested 7 days ago with 9 days' shelf life, so good
+        # until tomorrow; harvested 3 days ago with 3, so good until yesterday.
+        now = timezone.now()
+        Crop.objects.filter(pk=self.crop.pk).update(
+            harvested_at=now - timedelta(days=7),
+            expires_at=expires_at_for(now - timedelta(days=7), 9),
+        )
+        page = self.staff_page.get(LISTINGS)
+        self.assertContains(page, "Use soon · good until Tomorrow (2 days left)")
+        Crop.objects.filter(pk=self.crop.pk).update(
+            harvested_at=now - timedelta(days=3),
+            expires_at=expires_at_for(now - timedelta(days=3), 3),
+        )
+        page = self.staff_page.get(LISTINGS)
+        self.assertContains(page, "Past · was good until Yesterday")
+        self.assertNotContains(page, "best-before")
 
     def test_a_preorder_listing_shows_its_room(self):
         crop = Crop.objects.create(
