@@ -236,7 +236,7 @@ class Command(BaseCommand):
                 "'manage.py seed_users' first."
             )
 
-        crop_types = list(CropType.objects.order_by("crop_type_id"))
+        crop_types = list(CropType.objects.approved().order_by("crop_type_id"))
         if options["crops"] and not crop_types:
             raise CommandError(
                 "No crop types found. Run database_migrations/"

@@ -63,7 +63,24 @@ SMS_KINDS = {
     # Capstone ticket 40: the day-3 reminder, on by default like the ask.
     Kind.RATING_DUE: SmsKind("Reminder: an Order still to rate", (FARMER,), (FARMER,)),
     Kind.PAYOUT_SENT: SmsKind("A Payout is sent", (FARMER, MOVER), (FARMER, MOVER)),
+    # Capstone ticket 43: off for Farmers with the app (they see it there);
+    # SMS-only Farmers have every kind on.
+    Kind.CROP_TYPE_APPROVED: SmsKind(
+        "Staff approve a crop type you proposed", (FARMER,)
+    ),
+    Kind.CROP_TYPE_REJECTED: SmsKind(
+        "Staff reject a crop type you proposed", (FARMER,)
+    ),
+    Kind.CROP_TYPE_MATCHED: SmsKind(
+        "Staff match a crop type you proposed to another", (FARMER,)
+    ),
 }
+
+CROP_TYPE_KINDS = (
+    Kind.CROP_TYPE_APPROVED,
+    Kind.CROP_TYPE_REJECTED,
+    Kind.CROP_TYPE_MATCHED,
+)
 
 
 def role_name(user):
@@ -153,9 +170,32 @@ def order_values(order_id):
     }
 
 
+def crop_type_values(notification):
+    """A decided Proposed Crop Type's values (ticket 43), or None."""
+    from farmers.models import CropType
+
+    data = notification.data or {}
+    crop_type = (
+        CropType.objects.select_related("matched_to")
+        .filter(pk=data.get("crop_type_id"), proposed_by=notification.user)
+        .first()
+    )
+    if crop_type is None:
+        return None
+    matched = crop_type.matched_to
+    return {
+        "crop": crop_type.proposed_name or crop_type.crop_name or "",
+        "name": (matched.crop_name if matched else crop_type.crop_name) or "",
+        # The text adds its own full stop.
+        "reason": crop_type.rejection_reason.rstrip(" ."),
+    }
+
+
 def message_values(notification):
     """The values for the notification's catalogue message, or None."""
     data = notification.data or {}
+    if notification.kind in CROP_TYPE_KINDS:
+        return crop_type_values(notification)
     if notification.kind == Kind.PAYOUT_SENT:
         from payments.models import Payout
 

@@ -83,6 +83,11 @@ class Kind:
     # (capstone ticket 39, businesses/rating_moderation.py).
     RATING_COMMENT_NOT_SHOWN = "rating.comment_not_shown"
     RATING_REVIEWED = "rating.reviewed"
+    # Staff decided a Proposed Crop Type (capstone ticket 43,
+    # farmers/crop_type_proposals.py).
+    CROP_TYPE_APPROVED = "crop_type.approved"
+    CROP_TYPE_REJECTED = "crop_type.rejected"
+    CROP_TYPE_MATCHED = "crop_type.matched"
 
 
 def notify(user, kind, title, body="", data=None, email=False):

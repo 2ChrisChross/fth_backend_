@@ -34,12 +34,16 @@ def audit(request, action, alias):
 
 def add_name(request):
     name = " ".join(request.POST.get("alias", "").split()).lower()
-    crop_type = CropType.objects.filter(pk=request.POST.get("crop_type") or 0).first()
+    crop_type = (
+        CropType.objects.approved()
+        .filter(pk=request.POST.get("crop_type") or 0)
+        .first()
+    )
     if crop_type is None or not name:
         return "Choose a crop and type a name."
     if len(name) > CropAlias._meta.get_field("alias").max_length:
         return "That name is too long."
-    if CropType.objects.filter(crop_name__iexact=name).exists():
+    if CropType.objects.approved().filter(crop_name__iexact=name).exists():
         return f"“{name}” is already a crop's own name."
     try:
         with transaction.atomic():
@@ -72,8 +76,11 @@ def crop_names(request):
         if error:
             messages.error(request, error)
         return redirect("dashboard_crop_names")
-    crop_types = CropType.objects.prefetch_related("aliases").order_by(
-        "crop_name", "pk"
+    # Only approved crop types: a Proposed one has no names yet (ticket 43).
+    crop_types = (
+        CropType.objects.approved()
+        .prefetch_related("aliases")
+        .order_by("crop_name", "pk")
     )
     return render(
         request,

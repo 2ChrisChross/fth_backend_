@@ -26,6 +26,9 @@ FARMER_KINDS = [
     "order.rate_requested",  # ticket 37
     "rating.due",  # ticket 40
     "payout.sent",
+    "crop_type.approved",  # ticket 43
+    "crop_type.rejected",  # ticket 43
+    "crop_type.matched",  # ticket 43
 ]
 
 

@@ -110,7 +110,8 @@ class SeedFarmsCommandTests(SimpleTestCase):
         from django.core.management import call_command
 
         users.objects.filter.return_value.order_by.return_value = [object()]
-        crop_types.objects.order_by.return_value = [object()]
+        # Approved crop types only (capstone ticket 43).
+        crop_types.objects.approved.return_value.order_by.return_value = [object()]
         seeded_farms.return_value.count.return_value = 1
 
         with patch("shared.management.commands.seed_farms.settings") as settings:

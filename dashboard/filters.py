@@ -72,9 +72,9 @@ class DashboardFilterForm(forms.Form):
                 choices=[("", "Any crop type")]
                 + [
                     (str(pk), f"{name or 'Unnamed crop type'} (#{pk})")
-                    for pk, name in CropType.objects.order_by(
-                        "crop_name", "pk"
-                    ).values_list("pk", "crop_name")
+                    for pk, name in CropType.objects.approved()
+                    .order_by("crop_name", "pk")
+                    .values_list("pk", "crop_name")
                 ],
             )
         if section == "farmers":
