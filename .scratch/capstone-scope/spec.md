@@ -104,6 +104,7 @@ The mobile team's backend list, against what is built:
 | 46 | The house number and street are optional | Owner, 2026-12-20 | — |
 | 47 | Portal fixes from the UI/UX research | Owner, 2026-12-20 | — |
 | 48 | Register without a map pin when the map won't load | Owner, 2026-12-20 | 46 |
+| 49 | The portals and the Staff dashboard on a phone | Owner, 2026-12-21 | — |
 | 38 | Server setup and data fixes the owner does | Frontend team request A1, A2, A4, A5 | — |
 
 01–05, 07–09, 13, 15, 20 and 22 can start at once (12 tickets). 06 waits for 01 and 05; 10 unlocks 11, 12 and 14; 16 unlocks 17–19; 21 waits for 15 and 20. Of 23–41: 38 is the owner's, 39–41 wait for 37, 35's real provider waits for 38; the rest can start at once.

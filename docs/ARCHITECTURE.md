@@ -357,7 +357,7 @@ Required on Render:
 | [payments/](../payments/) | Payments and Payouts (ADR 0002; no refunds, ADR 0005). `gateway.py` (what the rest of the code sees: `get_gateway()`, the live-mode guard), `xendit.py` (**the only module that knows Xendit**), `fake_gcash.py` + `fake_gcash_views.py` + `templates/payments/` (Fake GCash, development only), `service.py` (start a Payment, apply charge events, clear a flagged Payment), `payouts.py`, `views.py` (`pay/` and the webhook) |
 | [dashboard/](../dashboard/) | Staff UI, permissions, verification queue (Show code and Download letter: `code_views.py`, `issued_codes.py`), reports, message reports, filters, the Rate Card (`rate_card.py`), Payout Numbers (`payout_numbers.py`), Payouts (`payouts.py`), Strike Reviews (`strike_reviews.py`), Ratings (`rating_moderation.py`, capstone ticket 39) and Marketplace Orders (`marketplace_orders.py`) pages, Region III validation, map data serving, simulators |
 | [database_migrations/](../database_migrations/) | Historical raw SQL schema and local seeds. **Not** general upgrade scripts. |
-| [tools/demo/](../tools/demo/) | **Development only, never deployed.** The local demo and browser check (`python -m tools.demo`): reset and seed a demo database, serve it with Fake GCash and local stand-ins for road distance and photo storage, Orders in every state, skip-ahead, page screenshots, the 21 scripted flows and the button audit. Own requirements in `tools/demo/requirements.txt` (Playwright, moto). See §19. |
+| [tools/demo/](../tools/demo/) | **Development only, never deployed.** The local demo and browser check (`python -m tools.demo`): reset and seed a demo database, serve it with Fake GCash and local stand-ins for road distance and photo storage, Orders in every state, skip-ahead, page screenshots, the 26 scripted flows and the button audit. Own requirements in `tools/demo/requirements.txt` (Playwright, moto). See §19. |
 
 **Deliberate "logistics" names (ticket 34).** Ticket 06 renamed Logistics to
 Mover everywhere users can see it. Three names keep the old word on purpose,
@@ -3199,6 +3199,21 @@ goes back to the foundation owner.
    - On a phone, a menu of five items or fewer is all bottom tabs. A longer
      menu shows the items with `phone_tab=True` (at most four, or `Frame`
      raises) plus "More", which opens the rest.
+   - The phone layout (below 900 px; capstone ticket 49) in `look.css`:
+     the More panel is never taller than the screen above the tab bar
+     (`100dvh`, with a `100vh` fallback, less the tab bar, safe areas and an
+     8 px gap) and scrolls by itself without moving the page behind
+     (`overscroll-behavior: contain`), so a long menu (Staff: 18 items)
+     reaches its first and last items. `<html>` gets scroll padding
+     (72 px top, 80 px plus the safe area bottom) so a field or link
+     reached with Tab is never hidden under the sticky top bar or the tab
+     bar (WCAG 2.4.11). A tab label has the tab's full width and
+     hyphenates before it breaks mid-word. Dialogs are at most
+     `100dvh - 32px` tall and scroll inside. A floating menu placed by
+     script keeps between the two bars (the Staff Columns menu,
+     `dashboard/static/dashboard/columns.js`). The browser flows check
+     these at 360×640 and 740×360 with touch (`tools/demo/flows.py`,
+     flows 9–12).
 2. Pass it to the page:
    `TemplateView.as_view(template_name=…, extra_context={"frame": MOVER_FRAME})`.
    For a server-rendered page, pass `MOVER_FRAME.at("vehicles")` to mark the
@@ -4307,10 +4322,13 @@ with `THROTTLE_*` environment variables. A limited request gets 429.
   `tools/demo/test_safety.py`), so `reset` can never drop a developer's own
   database. The demo uses Fake GCash, a road-distance stand-in and the moto
   S3 emulator (one bucket per demo database). Parallel builders each use
-  their own `--db fth_demo_t<NN> --port 81<NN>`. The 21 flows (Mover trip to
+  their own `--db fth_demo_t<NN> --port 81<NN>`. The 26 flows (Mover trip to
   arrival, Fake GCash pay and decline, Payouts, cancel-or-collect, report and
   settle, flagged Payment, Close as Unpaid and lift, Farmer expense and
-  photo) are the UI refresh's browser quality bar; they need Playwright from
+  photo, and five phone checks with touch: the More panel scrolls to both
+  ends, Tab never hides the focused item under the bars, the Crop calendar
+  fits 360 px, no tab label is cut mid-word, the Staff Columns menu stays
+  between the bars sideways) are the UI refresh's browser quality bar; they need Playwright from
   `tools/demo/requirements.txt`, and CI runs them in its `browser-flows`
   job. The flows wait for a condition (the page's network going quiet, a
   dialog closing, the Order's state in the API) rather than fixed sleeps,

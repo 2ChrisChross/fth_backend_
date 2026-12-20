@@ -27,6 +27,53 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-21 — The portals and Staff dashboard work on a phone (capstone ticket 49)
+**What:** The owner could not scroll the menu that the phone's More tab
+(the three dots, bottom right) opens. The panel (`.fth-more`) was fixed
+above the tab bar with no `max-height` or `overflow`, so the Staff
+dashboard's 18 items ran off the top of the screen. A touch on the panel
+scrolled the page behind it instead, so the first items could never be
+reached. The panel is now at most as tall as the screen above the tab bar
+(`100dvh`, `100vh` fallback). It scrolls by itself, and
+`overscroll-behavior: contain` keeps the page behind still. A phone audit
+of every page and dialog of the three portals and the Staff dashboard (at
+360×640, 390×844 and 740×360, with touch) found and fixed these too:
+- On a phone, an item reached with Tab could be hidden under the sticky top
+  bar or the tab bar (WCAG 2.4.11). `<html>` now has scroll padding below
+  900 px.
+- In the Farmer's Crop calendar, the Start and End dates stuck 45 px out of
+  the dialog at 360 px. They now stack below 520 px.
+- The Buyer's "Marketplace" tab read "Marketplac / e" at 360 px. Tab labels
+  now get the tab's full width and use `hyphens: auto`.
+- Right after Staff issue a Verification Code, the Download letter button
+  squeezed the "Mail this Verification Code" words to one word a line. The
+  button now sits under the words. Approve, Issue code, Show code and
+  Download letter were tried on a phone and work.
+- On a phone held sideways, the Staff Columns menu ran under the tab bar.
+  `columns.js` now keeps it between the two bars.
+- Dialogs are at most `100dvh - 32px` tall. Badges have a 14 px radius, so
+  a badge that wraps is a rounded box, not a stadium. The registration map
+  is at most 60% of the screen's height, so there is page left to scroll
+  past it on a phone held sideways.
+- On the development-only Fake GCash Payouts page, the Waiting table stuck
+  out, so a phone zoomed the whole page out to 588 px. Each table now
+  scrolls sideways in its own box.
+No other page scrolls sideways on a phone. The Ratings Due dialog with an
+Order to rate and the Mover's map-pin banner were checked too and fit. The
+findings left as they are, and why, are in
+`.scratch/capstone-scope/issues/49-phone-layout-fixes.md`.
+**Why:** Owner, 2026-12-21: on their phone the More menu could not be scrolled.
+**Migrations:** none
+**API impact:** none
+**Config/ops:** none. The browser check has 26 flows now; five of them are
+phone checks with touch (`tools/demo/flows.py`, flows 9–12).
+**Files:** shared/static/shared/look.css, shared/static/shared/account.css,
+farmers/static/farmers/farmer_look.css, dashboard/static/dashboard/accounts.css,
+dashboard/static/dashboard/columns.js,
+payments/templates/payments/fake_gcash_payouts.html, shared/test_look.js,
+dashboard/test_staff.js, tools/demo/flows.py (and the flow counts in
+tools/demo/cli.py, tools/demo/README.md, README.md, .github/workflows/ci.yml)
+
 ### 2026-12-20 — API_GUIDE.md corrected against the code
 **What:** API_GUIDE.md checked line by line against the views, serializers,
 rule modules and url confs, and 60 places where it disagreed with the code
