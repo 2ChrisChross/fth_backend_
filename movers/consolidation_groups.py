@@ -6,6 +6,7 @@ always match what is open. The rule itself is ``movers.consolidation``.
 """
 
 import uuid
+from datetime import timedelta
 from decimal import Decimal
 
 from django.db import transaction
@@ -18,10 +19,12 @@ from businesses.models import OrderTerms
 from businesses.order_core import OrderFlowError
 
 from .consolidation import (
+    WINDOW_DAYS,
     Candidate,
     consolidation_groups,
     name_key,
     one_group,
+    pooling_partners,
     readiness,
     threshold_for,
 )
@@ -62,6 +65,9 @@ def candidate_for(terms):
         business_id=terms.order.buyer_id,
         weight_kg=terms.quantity_kg,
         delivery_fee=terms.delivery_fee,
+        pickup_municipality=pickup.municipality_city if pickup else None,
+        farm_id=terms.crop.farm_id,
+        open_to_share=terms.open_to_shared_pickup,
     )
 
 
@@ -132,6 +138,59 @@ def load_status(group, thresholds):
     return {"threshold_kg": threshold, "ready": ready, "kg_to_threshold": short}
 
 
+def shipping_terms():
+    """Accepted Orders a Mover carries or will carry, chosen or not: what
+    group pooling counts (capstone ticket 12)."""
+    return OrderTerms.objects.filter(
+        status=OrderTerms.Status.ACCEPTED,
+        fulfilment=OrderTerms.Fulfilment.MOVER,
+        order__deleted_at__isnull=True,
+        unchosen_offered_at__isnull=True,
+    ).select_related(
+        "order__buyer",
+        "listing__calendar__pickup_address",
+        "crop__farm__address",
+        "crop__crop_type",
+    )
+
+
+def pooling_for(terms):
+    """Group pooling for the Farmer's Order ``terms`` (capstone ticket 12):
+    how many other Farms in the same town ship to the same drop-off area
+    within one window of it, and their total kg. Counts only: never which
+    Farms, whose, or where exactly. None unless the Order is Accepted and a
+    Mover carries it, and other Farms are shipping so."""
+    if (
+        terms.status != OrderTerms.Status.ACCEPTED
+        or terms.fulfilment != OrderTerms.Fulfilment.MOVER
+        or terms.pickup_date is None
+    ):
+        return None
+    own = candidate_for(terms)
+    # No window is longer than WINDOW_DAYS, so nothing further off can fit.
+    reach = timedelta(days=WINDOW_DAYS - 1)
+    others = (
+        shipping_terms()
+        .filter(
+            pickup_date__gte=terms.pickup_date - reach,
+            pickup_date__lte=terms.pickup_date + reach,
+        )
+        .exclude(order_id=terms.order_id)
+        .exclude(crop__farm_id=terms.crop.farm_id)
+    )
+    partners = pooling_partners(own, [candidate_for(item) for item in others])
+    if not partners:
+        return None
+    dates = [own.pickup_date, *(item.pickup_date for item in partners)]
+    return {
+        "nearby_farms": len({item.farm_id for item in partners}),
+        "total_kg": sum((item.weight_kg for item in partners), Decimal("0")),
+        "window_start": min(dates),
+        "window_end": max(dates),
+        "dropoff_area": town(business_address(terms.order.buyer)),
+    }
+
+
 def group_data(group, members, thresholds):
     pickup_areas = []
     for terms in members:
@@ -152,6 +211,8 @@ def group_data(group, members, thresholds):
         "window_days": group.window_days,
         "pickup_areas": pickup_areas,
         "dropoff_area": town(business_address(members[0].order.buyer)),
+        # A Farmer in the group is open to a shared pickup (ticket 12).
+        "open_to_shared_pickup": any(item.open_to_share for item in group.members),
     } | load_status(group, thresholds)
 
 

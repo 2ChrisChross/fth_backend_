@@ -138,6 +138,9 @@ class OrderTerms(models.Model):
     # harvest of the same Crop does not change it. Empty until stock is held.
     harvested_at = models.DateTimeField(null=True, blank=True)
     expires_at = models.DateTimeField(null=True, blank=True)
+    # The Farmer is open to a shared pickup with nearby Farms (capstone
+    # ticket 12): Consolidation Groups with such an Order are listed first.
+    open_to_shared_pickup = models.BooleanField(default=False, db_default=False)
 
     class Fulfilment(models.TextChoices):
         BUYER_PICKUP = "buyer_pickup", "Buyer Pickup"

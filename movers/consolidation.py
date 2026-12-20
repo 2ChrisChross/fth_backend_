@@ -25,6 +25,11 @@ class Candidate:
     business_id: int | None
     weight_kg: Decimal
     delivery_fee: Decimal
+    # Group pooling (capstone ticket 12): the pickup's town and Farm, and
+    # whether the Farmer is open to a shared pickup.
+    pickup_municipality: str | None = None
+    farm_id: int | None = None
+    open_to_share: bool = False
 
 
 @dataclass(frozen=True)
@@ -110,7 +115,14 @@ def consolidation_groups(candidates):
         if None not in key:
             areas.setdefault(key, []).append(item)
     groups = [group for members in areas.values() for group in windows(members)]
-    return sorted(groups, key=lambda group: soonest(group.members))
+    # Groups with a Farmer open to a shared pickup come first (ticket 12).
+    return sorted(
+        groups,
+        key=lambda group: (
+            not any(item.open_to_share for item in group.members),
+            soonest(group.members),
+        ),
+    )
 
 
 def soonest(members):
@@ -158,3 +170,26 @@ def readiness(total_kg, threshold_kg):
     if total_kg >= threshold_kg:
         return True, Decimal("0")
     return False, threshold_kg - total_kg
+
+
+def pickup_town(item):
+    """The pickup's town and province, or None when either is unknown."""
+    town, province = name_key(item.pickup_municipality), name_key(item.pickup_province)
+    return (town, province) if town and province else None
+
+
+def pooling_partners(own, others):
+    """Group pooling (capstone ticket 12): those of ``others`` from another
+    Farm in the same town as ``own``'s pickup, going to the same drop-off
+    area, with Pickup Dates within one window of ``own``'s."""
+    town = pickup_town(own)
+    if town is None or dropoff_key(own) is None:
+        return []
+    return [
+        item
+        for item in others
+        if item.farm_id != own.farm_id
+        and pickup_town(item) == town
+        and dropoff_key(item) == dropoff_key(own)
+        and fits([own, item])
+    ]

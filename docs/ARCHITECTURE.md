@@ -1484,6 +1484,21 @@ migrations keep the words `claim` and `unclaimed`.
   connects it in `MoversConfig.ready`, so the flow imports nothing above
   it), from `releases._release` (given back or no-show) and from the Staff
   Weight thresholds page.
+- **Group pooling** (capstone ticket 12): `ORDER_TERMS.open_to_shared_pickup`
+  (businesses.0031), set by the Farmer with `PUT v3/orders/<id>/shared-pickup/`
+  (`FarmerOrderV3SharedPickupView`; Accepted, Mover-carried only, else
+  409). `Candidate.open_to_share` puts groups holding such an Order first
+  (`consolidation_groups` sorts by it, then soonest), and each group says
+  `open_to_shared_pickup`. `pooling_for(terms)` in
+  `consolidation_groups.py` gives the Farmer's Order `pooling`: from
+  `shipping_terms()` (Accepted, Mover-carried, chosen or not, not offered
+  the unchosen choice) within ±2 days of its Pickup Date and from other
+  Farms, the pure `pooling_partners()` keeps those with a pickup in the same
+  town and province, the same drop-off key and `fits([own, other])`; it
+  returns counts only (`nearby_farms` distinct Farms, `total_kg`, the date
+  span, this Order's drop-off town), or `None`. The Farmer portal's open
+  Order shows a "Shared pickup" panel (`orders_web.js`, `extra`) with the
+  line and an "I'm open to a shared pickup" toggle.
 - **v3 Trips** (`POST v3/trips/`, `TripsV3View`): the Mover's own chosen,
   unreleased, Accepted Deliveries that are on no Trip yet, from any Farms to any
   Buyers, on one Carrier, within the Vehicle's **weight cap only** (Orders
@@ -3167,7 +3182,7 @@ Latest migration per app:
 |---|---|
 | shared/api | `0024_delivery_chosen_kinds` |
 | farmers | `0019_regional_crop_calendar` |
-| businesses | `0030_order_freshness_of_held_stock` |
+| businesses | `0031_order_open_to_shared_pickup` |
 | logistics (package `movers/`) | `0017_weight_thresholds_and_ready_loads` |
 | payments | `0005_remove_refunds_and_owed` |
 
@@ -3416,3 +3431,8 @@ changelog) when it is fixed.
     the next event. A Mover who saves new filters is not told of Ready
     Loads already standing until something changes. The 1,000 kg default
     is a starting value for Staff to tune.
+25. **Group pooling is worked out per Order** (capstone ticket 12): each
+    Farmer v3 Order in a list reads the nearby shipping Orders and their
+    Business addresses. Fine for one Farmer's few Accepted Orders. It
+    counts Farms by the pickup's town name as typed (case and spaces
+    ignored), like Consolidation Groups.

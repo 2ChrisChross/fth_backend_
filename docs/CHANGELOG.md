@@ -27,6 +27,28 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-20 — Group pooling for Farmers (capstone ticket 12)
+**What:** a Farmer's Accepted, Mover-carried v3 Order adds `pooling`: how
+many other Farms in the same town ship to the same drop-off area within one
+window (3 days, or the shorter shelf life), their total kg and the date
+span, as counts only (never names, Farms or places), or `null`. The Farmer
+can say they are open to a shared pickup
+(`PUT /api/farmers/v3/orders/{id}/shared-pickup/`, `open_to_shared_pickup`);
+Consolidation Groups with such an Order are listed first and say so. The
+Farmer portal's open Order shows a "Shared pickup" panel with the line and
+the toggle.
+**Why:** paper Objective Farmer 6 (group pooling).
+**Migrations:** businesses.0031_order_open_to_shared_pickup
+**API impact:** additive Farmer Order fields, one new Farmer endpoint, an
+additive group field (see farmers/MOBILE_API_CHANGELOG.md).
+**Config/ops:** none.
+**Files:** businesses/models.py, movers/consolidation.py,
+movers/consolidation_groups.py, farmers/orders_v3.py, farmers/api_urls.py,
+farmers/static/farmers/orders_web.js, farmer_look.css; tests
+movers/test_consolidation.py, farmers/test_group_pooling.py,
+farmers/test_farmer_dashboard.js; API_GUIDE.md, docs/ARCHITECTURE.md,
+GLOSSARY.md (Shared pickup)
+
 ### 2026-12-20 — Weight thresholds and Ready Loads (capstone ticket 11)
 **What:** Staff set weight thresholds on a new page, Weight thresholds (menu
 Orders, permission `logistics.manage_weight_thresholds`): the kg at which a

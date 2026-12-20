@@ -31,6 +31,7 @@ from .orders_v3 import (
     FarmerOrderV3PhotoSlotView,
     FarmerOrderV3PhotoView,
     FarmerOrderV3PickedUpView,
+    FarmerOrderV3SharedPickupView,
     farmer_orders_by_id,
 )
 from .photos_v2 import (
@@ -182,6 +183,11 @@ urlpatterns = [
         "v3/orders/<int:order_id>/photo/",
         FarmerOrderV3PhotoView.as_view(),
         name="v3_order_photo",
+    ),
+    path(
+        "v3/orders/<int:order_id>/shared-pickup/",
+        FarmerOrderV3SharedPickupView.as_view(),
+        name="v3_order_shared_pickup",
     ),
     path("mock-buyers/", MockBuyerView.as_view(), name="mock_buyers"),
     path(

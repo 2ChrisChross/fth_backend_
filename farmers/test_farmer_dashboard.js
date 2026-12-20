@@ -160,3 +160,29 @@ test("Collected asks about the Buyer by name and says who is asked to pay", asyn
     assert.match(asked[0].title, /^Did Reyes Grocery collect Order #12/);
     assert.match(asked[0].message, /^Reyes Grocery is then asked to pay/);
 });
+
+// Group pooling (capstone ticket 12): counts only, and the shared-pickup choice.
+const POOLED = {...ORDER, order_id: 18, status: "accepted", crop_name: "Squash", quantity_kg: "20.00", agreed_price_per_kg: "30.00", produce_total: "600.00", delivery_fee: "150.00", total: "750.00", pickup_date: "2026-12-21",
+    open_to_shared_pickup: false,
+    pooling: {nearby_farms: 3, total_kg: "120.00", window_start: "2026-12-21", window_end: "2026-12-23", dropoff_area: {municipality_city: "San Fernando", province: "Pampanga"}}};
+
+test("an Order a Mover carries says how many nearby Farms ship to the same town, and the Farmer can offer a shared pickup", async () => {
+    const {page} = await farmerAt("orders/18", {items: [POOLED]});
+    const [line] = page.find("farmer-orders", /^3 nearby Farms are shipping 120 kg to San Fernando, Pampanga/).filter((node) => node.tagName === "P");
+    assert.ok(line, "the pooling line is shown");
+    assert.match(line.textContent, /between (today|tomorrow|.*Dec 21) and .*Dec 23\.$/);
+    assert.ok(page.find("farmer-orders", /never shows which Farms/).length);
+    button(page, "farmer-orders", /^I'm open to a shared pickup$/).click();
+    await page.settle();
+    const put = page.requests.filter((request) => request.method === "PUT" && request.url.endsWith("/v3/orders/18/shared-pickup/"));
+    assert.equal(put.length, 1);
+    assert.deepEqual(JSON.parse(put[0].body), {open_to_shared_pickup: true});
+});
+
+test("no pooling, no panel line; Orders the Farmer or Buyer carries have no shared-pickup choice", async () => {
+    const {page} = await farmerAt("orders/18", {items: [{...POOLED, pooling: null, open_to_shared_pickup: true}]});
+    assert.equal(page.find("farmer-orders", /nearby Farms? (is|are) shipping/).length, 0);
+    assert.ok(button(page, "farmer-orders", /^Not open to a shared pickup$/));
+    const other = await farmerAt("orders/14");
+    assert.equal(other.page.find("farmer-orders", /shared pickup/).length, 0);
+});

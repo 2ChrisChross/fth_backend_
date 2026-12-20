@@ -862,6 +862,22 @@ Lists v3 Orders proposed on the Farmer's own Listings, newest first (`-order_id`
 - **Response:** `200` `[v3 order, ...]` or a paginated envelope.
 - **Errors:** `400` bad pagination; `401`.
 
+**Group pooling (capstone ticket 12).** The Farmer's v3 Order (list, detail and every Farmer v3 response) adds:
+- `open_to_shared_pickup` (boolean): the Farmer said they are open to a shared pickup (set with [`shared-pickup/`](#put-apifarmersv3ordersorder_idshared-pickup)). Consolidation Groups with such an Order are listed first to Movers.
+- `pooling`: for an **Accepted** Order a Mover carries, how many **other Farms** with a pickup in the **same town** (municipality and province) ship Accepted, Mover-carried Orders (chosen or not) to the **same drop-off area** with Pickup Dates within one window of this one's (3 days, or the shortest shelf life of the two Crops if shorter):
+  ```json
+  {"nearby_farms": 3, "total_kg": 120.0, "window_start": "2026-12-21", "window_end": "2026-12-23",
+   "dropoff_area": {"municipality_city": "San Fernando", "province": "Pampanga"}}
+  ```
+  `total_kg` is theirs (not this Order's); `window_start` and `window_end` span this Order's and their Pickup Dates; `dropoff_area` is this Order's Buyer's town. **Counts only:** no other Farmer's name, Farm, address or pin is ever shown. `null` in any other status, for Buyer Pickups and Farmer-delivered Orders, when the pickup address has no town and province, and when no other Farm is shipping so. An estimate of who is going, not a promise that a Mover carries them together.
+
+#### PUT /api/farmers/v3/orders/{order_id}/shared-pickup/
+Say whether the Farmer is open to a shared pickup with nearby Farms (capstone ticket 12). Only for an **Accepted** Order a Mover carries.
+- **Auth:** Farmer JWT (Bearer)
+- **Request:** `{"open_to_shared_pickup": true}` (or `false`).
+- **Response:** `200` v3 order object.
+- **Errors:** `400 {"open_to_shared_pickup": [...]}` (missing or not a boolean); `401`; `404` (not an Order on your Listings); `409 {"detail": "Only an accepted Order a Mover carries can be shared, before it is picked up."}`.
+
 #### GET /api/farmers/v3/orders/{order_id}/
 One v3 Order on the Farmer's Listings, with its full status history.
 - **Auth:** Farmer JWT (Bearer)
@@ -2206,7 +2222,7 @@ Give the Open Delivery to the caller's Mover. The Order is locked and a partial 
 - **Errors:** `401`. `404 {"detail": "This is not an Open Delivery."}` (not Accepted, not Mover-carried, or its Buyer was already offered cancelling or Buyer Pickup) or `404 {"detail": "Order not found."}`. `409 {"detail": "Another Mover has already chosen this Delivery."}`.
 
 #### GET /api/movers/open-deliveries/groups/
-The **Consolidation Groups** among the current Open Deliveries (capstone ticket 10, ADR 0009): suggested by Farm to Home, chosen by Movers. A group is two or more Open Deliveries with the same **drop-off area** (the same town and province of the Business address, or the same Business when its address names no town and province), **pickups in the same province** (or the same pickup place when the pickup address names no province), and **Pickup Dates within the group's window**: 3 days (for example Monday to Wednesday), or the shortest shelf life among its Crops in days if that is shorter. Each Open Delivery is in one group at most; the rest stay single. Groups are worked out from the current Open Deliveries on every request (never stored), soonest first. The Mover's filters do not apply; every Open Delivery is still listed singly by `GET open-deliveries/` too. Code: `movers/consolidation.py` (the rule), `movers/consolidation_groups.py`.
+The **Consolidation Groups** among the current Open Deliveries (capstone ticket 10, ADR 0009): suggested by Farm to Home, chosen by Movers. A group is two or more Open Deliveries with the same **drop-off area** (the same town and province of the Business address, or the same Business when its address names no town and province), **pickups in the same province** (or the same pickup place when the pickup address names no province), and **Pickup Dates within the group's window**: 3 days (for example Monday to Wednesday), or the shortest shelf life among its Crops in days if that is shorter. Each Open Delivery is in one group at most; the rest stay single. Groups are worked out from the current Open Deliveries on every request (never stored), those with a Farmer open to a shared pickup first, then soonest first. The Mover's filters do not apply; every Open Delivery is still listed singly by `GET open-deliveries/` too. Code: `movers/consolidation.py` (the rule), `movers/consolidation_groups.py`.
 - **Auth:** Mover JWT (Bearer)
 - **Response:** `200` (decimals are numbers):
   ```json
@@ -2216,8 +2232,10 @@ The **Consolidation Groups** among the current Open Deliveries (capstone ticket 
     "pickup_from": "2026-12-21", "pickup_to": "2026-12-23", "window_days": 3,
     "pickup_areas": [{"municipality_city": "Capas", "province": "Tarlac"}],
     "dropoff_area": {"municipality_city": "San Fernando", "province": "Pampanga"},
-    "threshold_kg": 1000.0, "ready": false, "kg_to_threshold": 965.0}]
+    "threshold_kg": 1000.0, "ready": false, "kg_to_threshold": 965.0,
+    "open_to_shared_pickup": false}]
   ```
+  `open_to_shared_pickup` (capstone ticket 12) is `true` when a Farmer of one of its Orders is open to a shared pickup; such groups come first, then by the soonest Pickup Date.
   `order_ids` and `deliveries` are in Pickup Date order.
   **Ready Loads** (capstone ticket 11): `threshold_kg` is the weight threshold Staff set for the province the group goes to (`dropoff_area.province`), else the default (1,000 kg until Staff change it). `ready` is `true` when `total_kg` is at or over it: a **Ready Load**, worth dispatching. `kg_to_threshold` is how many kg the group still needs (`0` once ready). The threshold is a signal, not a lock: a group under it can still be chosen. `pickup_areas` lists each pickup town once. `window_days` is an **estimate** (Delimitation 6): show the group as a suggestion. Only areas are shown until the group is chosen.
 - **Errors:** `401`, `404` (no Mover).

@@ -7,6 +7,23 @@ Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`
 unless an entry names another. Mover apps use `/api/movers/` (see
 "The Mover API is `/api/movers/`" below).
 
+## Group pooling (2026-12-20, capstone ticket 12)
+
+The Farmer's v3 Orders add `open_to_shared_pickup` (boolean) and `pooling`:
+`{"nearby_farms", "total_kg", "window_start", "window_end", "dropoff_area"}`
+or `null`. For an Accepted Order a Mover carries, it counts the other Farms
+in the same town shipping to the same drop-off area within one window, and
+their total kg; it never names them. New
+`PUT /api/farmers/v3/orders/{id}/shared-pickup/` with
+`{"open_to_shared_pickup": true|false}` (Accepted, Mover-carried Orders only;
+`409` otherwise). Mover groups add `open_to_shared_pickup`, and groups with
+it come first.
+
+**App change:** optional. On an Accepted Order a Mover carries, show "3
+nearby Farms are shipping 120 kg to San Fernando, Pampanga between Dec 21
+and Dec 23" when `pooling` is set, and an "I'm open to a shared pickup"
+switch that PUTs the flag.
+
 ## Ready Loads (2026-12-20, capstone ticket 11)
 
 Mover apps: each group from `GET /api/movers/open-deliveries/groups/` adds

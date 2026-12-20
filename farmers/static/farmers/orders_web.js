@@ -133,9 +133,41 @@
             message_mover: {label: orders.messageLabel(order, "message_mover"), run: () => window.messaging.start(order.mover.user_id, about)},
         };
     }
+    // ---- Group pooling (capstone ticket 12) ----
+    // An Accepted Order a Mover carries: how many nearby Farms ship to the
+    // same town in one window (counts only, never which), and whether the
+    // Farmer is open to a shared pickup.
+    function pooling(order) {
+        if (order.status !== "accepted" || order.fulfilment !== "mover") return null;
+        const box = node("section", undefined, "farmer-pooling");
+        box.append(node("h3", "Shared pickup"));
+        const pool = order.pooling;
+        if (pool && pool.nearby_farms > 0) {
+            const farms = pool.nearby_farms === 1 ? "1 nearby Farm is" : `${pool.nearby_farms} nearby Farms are`;
+            const where = format.place(pool.dropoff_area) || "the same town";
+            const when = pool.window_start === pool.window_end ? `on ${day(pool.window_start)}` : `between ${day(pool.window_start)} and ${day(pool.window_end)}`;
+            box.append(node("p", `${farms} shipping ${format.weight(pool.total_kg)} to ${where} ${when}.`, "farmer-pooling-line"));
+        }
+        box.append(node("p", "A Mover may carry Orders from nearby Farms together. Farm to Home never shows which Farms or whose they are.", "fth-hint"));
+        const open = Boolean(order.open_to_shared_pickup);
+        const toggle = node("button", open ? "Not open to a shared pickup" : "I'm open to a shared pickup", `fth-btn${open ? "" : " is-primary"}`);
+        toggle.type = "button";
+        toggle.addEventListener("click", async () => {
+            if (toggle.disabled) return;
+            toggle.disabled = true;
+            try {
+                await api(`${API}/v3/orders/${order.order_id}/shared-pickup/`, {method: "PUT", body: JSON.stringify({open_to_shared_pickup: !open})});
+                showInfo(open ? `${named(order)}: not open to a shared pickup.` : `${named(order)}: you're open to a shared pickup. Movers see its group first.`);
+                await load();
+            } catch (error) { showError(error); } finally { toggle.disabled = false; }
+        });
+        box.append(toggle);
+        return box;
+    }
     const orderList = window.fthOrdersList.create(document.getElementById("farmer-orders"), {
         role: "farmer",
         actions: actionsFor,
+        extra: (order) => pooling(order),
         onError: showError,
         onSelect: (orderId) => { location.hash = orderId ? `orders/${orderId}` : "orders"; },
         empty: "No orders yet. Buyers can order once a crop is listed with stock and a price.",

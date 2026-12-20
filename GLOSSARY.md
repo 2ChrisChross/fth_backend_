@@ -173,6 +173,10 @@ _Avoid_: Arrival time, delivery time, schedule
 Two or more **Open Deliveries** that Farm to Home suggests one **Mover** carries together: the same drop-off area (the same town, or the same **Business**), pickups in the same province, and **Pickup Dates** within 3 days, or within the shortest shelf life among their **Crop Types** if that is shorter. Worked out from the current **Open Deliveries** whenever they are shown, never imposed: a **Mover** may choose the whole group, all or nothing, or its **Deliveries** one by one, and **Pickup Dates** and **Strikes** are unchanged. The window is an estimate. A **Buyer** sees only how many other **Orders** theirs travels with.
 _Avoid_: Batch, bundle, pool (for a **Farmer**'s view, say nearby **Farms**), load (a heavy enough group is a **Ready Load**)
 
+**Shared pickup**:
+A **Farmer**'s word that one **Order** may travel with **Orders** from nearby **Farms**: **Consolidation Groups** that hold such an **Order** are suggested to **Movers** first. Before choosing, the **Farmer** sees how many other **Farms** in the same town ship to the same drop-off area in one window, and their total weight, never which **Farms** they are.
+_Avoid_: Pooling (in copy for people), carpool
+
 **Weight Threshold**:
 The weight at which **Staff** judge a **Consolidation Group** worth dispatching, set for each destination province, with a default for every other province.
 _Avoid_: Minimum load, quota

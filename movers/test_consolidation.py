@@ -11,6 +11,7 @@ from movers.consolidation import (
     Candidate,
     consolidation_groups,
     one_group,
+    pooling_partners,
     readiness,
     threshold_for,
 )
@@ -192,3 +193,62 @@ class ThresholdTests(SimpleTestCase):
                     readiness(Decimal(total), Decimal("400")),
                     (ready, Decimal(short)),
                 )
+
+
+class SharedPickupTests(SimpleTestCase):
+    """Ticket 12: groups with a Farmer open to a shared pickup come first."""
+
+    def test_groups_with_a_farmer_open_to_a_shared_pickup_come_first(self):
+        self.assertEqual(
+            grouped(
+                candidate(1, 0),
+                candidate(2, 0),
+                candidate(3, 1, dropoff_municipality="Angeles"),
+                candidate(4, 1, dropoff_municipality="Angeles", open_to_share=True),
+            ),
+            [[3, 4], [1, 2]],
+        )
+
+
+class PoolingTests(SimpleTestCase):
+    """Ticket 12: the other Farms in the same town shipping to the same
+    drop-off area within one window."""
+
+    def own(self, **fields):
+        return candidate(1, 1, farm_id=10, pickup_municipality="Capas", **fields)
+
+    def other(self, order_id, days=1, **fields):
+        values = {"farm_id": 10 + order_id, "pickup_municipality": "Capas"}
+        return candidate(order_id, days, **(values | fields))
+
+    def partners(self, *others, own=None):
+        found = pooling_partners(own or self.own(), list(others))
+        return [item.order_id for item in found]
+
+    def test_farms_in_the_same_town_to_the_same_area_within_the_window(self):
+        self.assertEqual(
+            self.partners(
+                self.other(2, 0),
+                self.other(3, 3),
+                self.other(4, 4),
+                self.other(5, 1, pickup_municipality=" capas"),
+            ),
+            [2, 3, 5],
+        )
+
+    def test_not_another_town_another_drop_off_area_or_the_same_farm(self):
+        self.assertEqual(
+            self.partners(
+                self.other(2, pickup_municipality="Tarlac City"),
+                self.other(3, dropoff_municipality="Angeles"),
+                self.other(4, farm_id=10),
+                self.other(5, pickup_municipality=None),
+            ),
+            [],
+        )
+
+    def test_a_short_shelf_life_narrows_the_window(self):
+        own = self.own(shelf_life_days=1)
+        self.assertEqual(
+            self.partners(self.other(2, 1), self.other(3, 2), own=own), [2]
+        )
