@@ -27,6 +27,39 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-20 — Staff keep the Produce Categories (capstone ticket 25)
+**What:** Produce Categories become a table (`PRODUCE_CATEGORIES`) instead
+of ticket 05's four fixed choices. Fruit, vegetable, grain and legume are
+seeded; `CROP_TYPES.category` is now a foreign key to the category's key
+(same column, same values), and crop types named onion, garlic, ginger or
+mushroom become vegetables. On the Crop types page Staff add, rename,
+retire, bring back and (while no crop type uses it) delete a category, all
+audited. A retired category takes no new Listings (Farmer API and SMS
+`LIST`), is no longer offered for a crop type and can't be filtered by;
+Listings already up stay. `GET crop-types/` and Buyer v3 Listings add
+`category_name`; the Buyer `category` filter takes any active category; new
+`GET /api/businesses/v3/produce-categories/`. The Farmer web Add crop picker
+groups by the category names it is sent, and the Buyer web Marketplace
+fills its Category filter from `v3/produce-categories/`.
+**Why:** owner's grilling Q3 and Q10: Staff must be able to add categories,
+and onion, garlic, ginger and mushroom are vegetables.
+**Migrations:** farmers.0024_produce_categories (depends on
+farmers.0023_grant_staff_monitoring_permission): creates the table, seeds
+the four, drops the check `crop_type_category_supported`, alters
+`CROP_TYPES.category` to the foreign key and moves the named crop types to
+vegetable. Reversible: going back empties any other category into
+`unmapped_category`.
+**API impact:** yes, the mobile apps must stop hard-coding the four
+categories; see farmers/MOBILE_API_CHANGELOG.md. `category` stays the key.
+**Config/ops:** none. Permission is the page's, `farmers.manage_crop_types`.
+**Files:** farmers/models.py, farmers/produce_categories.py,
+farmers/marketplace.py, farmers/sms_commands.py,
+farmers/static/farmers/farm_crops.js, dashboard/crop_types.py and its
+templates, businesses/listing_filters.py, businesses/orders_v3.py,
+businesses/api_urls.py, businesses/web_urls.py,
+businesses/static/businesses/dashboard.js,
+database_migrations/region_iii_crop_types_review_seed.sql.
+
 ### 2026-12-20 — The Fake SMS page shows texted Confirmation Codes (capstone ticket 16)
 **What:** the development-only Fake SMS page shows each text the fake provider
 sent as it was sent, Confirmation Code included, from the provider's

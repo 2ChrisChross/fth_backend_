@@ -10,10 +10,10 @@
 --    manually. The name comparison below only handles case and outer spaces.
 --    It does not merge aliases. Duplicate matching names abort the transaction.
 -- 3. Decide whether the categories and distinction between pepper types
---    suit the application. A category is one of fruit, vegetable, grain or
---    legume (capstone ticket 05); root crops are vegetables. Ginger and the
---    mushrooms have none, so they cannot be listed until Staff choose one on
---    the Crop types page. This script updates shelf life for matching names
+--    suit the application. A category is the key of a Produce Category
+--    Staff keep (fruit, vegetable, grain or legume are seeded; capstone
+--    tickets 05 and 25); root crops, ginger and the mushrooms are
+--    vegetables. This script updates shelf life for matching names
 --    with an estimate but leaves their names and categories unchanged. For
 --    rows with NULL estimates it preserves existing values.
 -- 4. Run only with explicit approval on the intended PostgreSQL database.
@@ -149,9 +149,9 @@ VALUES
     ('Rice', 'grain', NULL),                   -- R2, R3, R4; palay, S10
     ('Corn', 'grain', NULL),                   -- R3; yellow corn, mais
     ('Sorghum', 'grain', NULL),                -- R3; research/feed, S11
-    ('Ginger', NULL, NULL),                    -- R9; luya; was 'Spice'
-    ('Oyster Mushroom', NULL, NULL),           -- R4; kabuteng pamaypay; was 'Mushroom'
-    ('Paddy Straw Mushroom', NULL, 1);         -- R4; kabuteng saging, S13; was 'Mushroom'
+    ('Ginger', 'vegetable', NULL),             -- R9; luya; was 'Spice'
+    ('Oyster Mushroom', 'vegetable', NULL),    -- R4; kabuteng pamaypay; was 'Mushroom'
+    ('Paddy Straw Mushroom', 'vegetable', 1);  -- R4; kabuteng saging, S13; was 'Mushroom'
 
 DO $$
 BEGIN

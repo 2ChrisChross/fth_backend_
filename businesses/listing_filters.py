@@ -12,6 +12,7 @@ from rest_framework import serializers
 from dashboard.region3 import geography
 from farmers.freshness import FRESH, crop_freshness
 from farmers.models import CropType
+from farmers.produce_categories import is_active
 
 from .order_flow import preorder_room
 
@@ -41,9 +42,8 @@ def catalogue_name(names, value):
 class ListingFilters(serializers.Serializer):
     """Every filter is optional."""
 
-    category = serializers.ChoiceField(
-        choices=CropType.Category.choices, required=False
-    )
+    # The key of an active Produce Category (ticket 25).
+    category = serializers.CharField(max_length=40, required=False)
     crop_type_id = serializers.IntegerField(min_value=1, required=False)
 
     kind = serializers.ChoiceField(choices=[AVAILABLE, PREORDER], required=False)
@@ -64,6 +64,11 @@ class ListingFilters(serializers.Serializer):
     # as addresses are registered (Delimitation 1).
     province = serializers.CharField(max_length=255, required=False)
     municipality_city = serializers.CharField(max_length=255, required=False)
+
+    def validate_category(self, value):
+        if not is_active(value):
+            raise serializers.ValidationError(f'"{value}" is not a valid choice.')
+        return value
 
     def validate_crop_type_id(self, value):
         if not CropType.objects.filter(pk=value).exists():

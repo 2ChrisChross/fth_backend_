@@ -9,9 +9,9 @@ from decimal import Decimal
 from types import SimpleNamespace
 from unittest import skipUnless
 
-from django.apps import apps as django_apps
 from django.contrib.auth.hashers import make_password
 from django.db import connection
+from django.db.migrations.loader import MigrationLoader
 from django.test import TestCase
 from rest_framework.test import APIClient
 
@@ -84,11 +84,13 @@ class SupportedCategoryTests(TestCase):
                     "crop_type_id": self.mango.pk,
                     "crop_name": "Mango",
                     "category": "fruit",
+                    "category_name": "Fruit",
                 },
                 {
                     "crop_type_id": self.tomato.pk,
                     "crop_name": "Tomato",
                     "category": "vegetable",
+                    "category_name": "Vegetable",
                 },
             ],
         )
@@ -143,27 +145,34 @@ class CategoryMigrationTests(TestCase):
             "Ginger": "Spice",
             "Unknown": "",
         }
-        for name in old:
-            CropType.objects.create(crop_name=name)
-        # The column is now limited to the four keys; write the old text
-        # around the constraint as it stood before the migration.
+        # The column now holds a Produce Category's key (ticket 25); write the
+        # old text as it stood before the migration (the table is altered
+        # first: PostgreSQL refuses it with foreign key checks pending). The
+        # foreign key is deferred, and the mapped keys all exist by the time
+        # it is checked.
         with connection.cursor() as cursor:
             cursor.execute(
-                'ALTER TABLE "CROP_TYPES" DROP CONSTRAINT crop_type_category_supported'
+                'ALTER TABLE "CROP_TYPES" DROP CONSTRAINT IF EXISTS'
+                " crop_type_category_supported"
             )
             cursor.execute(
                 'ALTER TABLE "CROP_TYPES" ALTER COLUMN category TYPE varchar(255)'
             )
+        for name in old:
+            CropType.objects.create(crop_name=name)
         for name, text in old.items():
             CropType.objects.filter(crop_name=name).update(category=text)
 
+        # The models as farmers.0016 left them: the category was text then
+        # (ticket 25 made it a Produce Category).
+        then = MigrationLoader(connection).project_state(
+            ("farmers", "0016_crop_type_categories")
+        )
         with redirect_stdout(io.StringIO()) as printed:
-            migration.map_categories(
-                django_apps, SimpleNamespace(connection=connection)
-            )
+            migration.map_categories(then.apps, SimpleNamespace(connection=connection))
 
         mapped = {
-            crop.crop_name: (crop.category, crop.unmapped_category)
+            crop.crop_name: (crop.category_id, crop.unmapped_category)
             for crop in CropType.objects.all()
         }
         self.assertEqual(

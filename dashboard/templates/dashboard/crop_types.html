@@ -8,7 +8,8 @@
 <details class="fth-how">
     <summary>How this works</summary>
     <div class="staff-how">
-        <p>Farm to Home supports fresh fruits and vegetables, grains and legumes, not processed food or livestock. A crop type with no category can't be listed until you choose one; Listings already on the marketplace stay.</p>
+        <p>Farm to Home supports fresh fruits and vegetables, grains and legumes, not processed food or livestock. A crop type with no Produce Category can't be listed until you choose one; Listings already on the marketplace stay.</p>
+        <p>You keep the Produce Categories below: add one, rename it, or retire it. A retired category takes no new Listings and is no longer offered for a crop type; Listings already up stay, and its crop types keep it. A category a crop type uses can't be deleted. Its key never changes, so the apps keep working after a rename.</p>
         <p>Freshness is an estimate from the harvest date and the shelf life, not proof of quality. A new shelf life applies to harvests entered from then on. After its best-before day a harvest is no longer offered to Buyers.</p>
         <p>Every change is recorded in the audit log.</p>
     </div>
@@ -26,7 +27,7 @@
     {% for row in rows %}
         <tr{% if editing and editing.pk == row.pk %} class="is-editing"{% endif %}>
             <td data-label="Crop type"><strong>{{ row.crop_name|default:"No name" }}</strong></td>
-            <td data-label="Category">{% if row.category %}{{ row.category_label }}{% else %}No category: can't be listed{% endif %}</td>
+            <td data-label="Category">{% if row.category %}{{ row.category.name }}{% if row.category.is_retired %} <span class="fth-badge tone-ended">Retired: no new Listings</span>{% endif %}{% else %}No category: can't be listed{% endif %}</td>
             <td data-label="Shelf life">{% if row.base_shelf_life_days %}{{ row.base_shelf_life_days }} day{{ row.base_shelf_life_days|pluralize }}{% else %}Not set: no Freshness{% endif %}</td>
             <td data-label=""><div class="staff-row-actions"><a class="fth-btn" href="?edit={{ row.pk }}#edit">{% icon "pencil" %}Edit</a><a class="fth-btn" href="{% url 'dashboard_regional_calendar' row.pk %}">{% icon "calendar" %}Calendar</a></div></td>
         </tr>
@@ -56,6 +57,33 @@
     <form method="post" class="staff-action-form">{% csrf_token %}
         {% include "dashboard/_crop_type_fields.html" with crop_type=None %}
         <div class="fth-actions"><button type="submit" class="fth-btn is-primary" data-confirm="Add a crop type?" data-confirm-message="Farmers can list it once it has a category." data-confirm-tone="primary" data-confirm-label="Add crop type">{% icon "plus" %}Add crop type</button></div>
+    </form>
+</section>
+
+<section class="fth-card staff-action" aria-labelledby="categories-title">
+    <h2 id="categories-title">Produce Categories</h2>
+    <table class="staff-crop-types">
+        <thead><tr><th>Produce Category</th><th>Crop types</th><th>Listings</th><th><span class="fth-sr-only">Change</span></th></tr></thead>
+        <tbody>
+        {% for category in produce_categories %}
+            <tr data-category="{{ category.slug }}">
+                <td data-label="Produce Category"><form method="post" class="staff-inline-form">{% csrf_token %}<input type="hidden" name="category_action" value="rename"><input type="hidden" name="category" value="{{ category.slug }}"><label class="fth-sr-only" for="name-{{ category.slug }}">Name of {{ category.name }}</label><input id="name-{{ category.slug }}" name="name" maxlength="60" value="{{ category.name }}" required><button type="submit" class="fth-btn" data-confirm="Rename {{ category.name }}?" data-confirm-message="Farmers and Buyers see the new name. Its key, {{ category.slug }}, stays." data-confirm-tone="primary" data-confirm-label="Rename">{% icon "pencil" %}Rename</button></form><span class="staff-ref">Key: {{ category.slug }}</span></td>
+                <td data-label="Crop types">{{ category.crop_type_count }} crop type{{ category.crop_type_count|pluralize }}</td>
+                <td data-label="Listings">{% if category.is_retired %}<span class="fth-badge tone-ended">Retired: no new Listings</span>{% else %}<span class="fth-badge tone-done">Takes new Listings</span>{% endif %}</td>
+                <td data-label=""><div class="staff-row-actions">
+                    <form method="post">{% csrf_token %}<input type="hidden" name="category" value="{{ category.slug }}">{% if category.is_retired %}<input type="hidden" name="category_action" value="restore"><button type="submit" class="fth-btn" data-confirm="Bring back {{ category.name }}?" data-confirm-message="Farmers can list its crop types again, and Staff can give it to crop types." data-confirm-tone="primary" data-confirm-label="Bring back">{% icon "refresh-cw" %}Bring back</button>{% else %}<input type="hidden" name="category_action" value="retire"><button type="submit" class="fth-btn" data-confirm="Retire {{ category.name }}?" data-confirm-message="It takes no new Listings and is no longer offered for crop types. Listings already up stay." data-confirm-label="Retire">{% icon "archive" %}Retire</button>{% endif %}</form>
+                    {% if not category.crop_type_count %}<form method="post">{% csrf_token %}<input type="hidden" name="category_action" value="delete"><input type="hidden" name="category" value="{{ category.slug }}"><button type="submit" class="fth-btn is-quiet" data-confirm="Delete {{ category.name }}?" data-confirm-message="No crop type uses it. This can't be undone." data-confirm-label="Delete">{% icon "trash-2" %}Delete</button></form>{% endif %}
+                </div></td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    <form method="post" class="staff-action-form">{% csrf_token %}
+        <input type="hidden" name="category_action" value="add">
+        <div class="staff-fields">
+            <label class="fth-field">New Produce Category<input name="name" maxlength="60" required autocomplete="off"><span class="fth-hint">For example Herbs. Fresh produce only: no processed food or livestock.</span></label>
+        </div>
+        <div class="fth-actions"><button type="submit" class="fth-btn is-primary" data-confirm="Add this Produce Category?" data-confirm-message="Staff can then give it to crop types, and Farmers list them." data-confirm-tone="primary" data-confirm-label="Add category">{% icon "plus" %}Add category</button></div>
     </form>
 </section>
 {% endblock %}

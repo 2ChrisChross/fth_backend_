@@ -279,6 +279,7 @@ async function buyerShopping({refusals = {}} = {}) {
         api: async (url) => {
             if (url === "/api/businesses/me/") return {data: {user_id: 7}};
             const [base, query = ""] = url.split("?");
+            if (base === "/api/businesses/v3/produce-categories/") return {data: [{category: "fruit", category_name: "Fruit"}, {category: "herb", category_name: "Herbs"}]};
             if (base === "/api/businesses/v3/listings/") {
                 if (refusals[query]) return {status: 400, data: refusals[query]};
                 const params = new URLSearchParams(query);
@@ -368,6 +369,15 @@ test("the crop, stock or Preorder and sort chosen are asked of the server at onc
     assert.deepEqual(marketAsked(page).at(-1), {crop_type_id: "1", kind: "preorder", sort: "price"});
     assert.equal(cards(page).length, 1);
     assert.match(page.byId("market-count").textContent, /^1 Listing matches$/);
+});
+
+test("the Category filter offers the Produce Categories Staff keep, by name (capstone ticket 25)", async () => {
+    const page = await buyerShopping();
+    const category = marketForm(page).elements.category;
+    assert.deepEqual(category.children.map((option) => [option.value, option.textContent]), [["", "Any category"], ["fruit", "Fruit"], ["herb", "Herbs"]]);
+    category.value = "herb";
+    await applied(page);
+    assert.deepEqual(marketAsked(page).at(-1), {category: "herb"});
 });
 
 test("the filters behind Filters apply on Apply, trimmed, and their count shows on Filters", async () => {

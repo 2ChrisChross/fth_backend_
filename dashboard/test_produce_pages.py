@@ -1,5 +1,6 @@
-"""The Staff Produce pages (capstone tickets 05, 01, 03 and 08): Crop types
-with their category and shelf life, Reference Prices, and each crop type's
+"""The Staff Produce pages (capstone tickets 05, 01, 03, 08 and 25): Crop
+types with their Produce Category and shelf life, the Produce Categories
+themselves, Reference Prices, and each crop type's
 regional crop calendar. Every change is audited; only Staff with the page's
 permission may open it."""
 
@@ -10,7 +11,7 @@ from unittest import skipUnless
 from django.test import Client, TestCase
 
 from dashboard.test_needs_attention import staff_user
-from farmers.models import CropType
+from farmers.models import CropType, ProduceCategory
 from shared.models import AuditLog
 
 RUN_DATABASE_TESTS = os.environ.get("FTH_DATABASE_TESTS") == "1"
@@ -74,7 +75,7 @@ class CropTypesPageTests(TestCase):
         self.assertContains(saved, "Crop type saved.")
         self.assertNotContains(saved, "needs a category")
         self.ginger.refresh_from_db()
-        self.assertEqual(self.ginger.category, "vegetable")
+        self.assertEqual(self.ginger.category_id, "vegetable")
         self.assertEqual(self.ginger.unmapped_category, "")
         old, new = audit("CROP_TYPE_UPDATED")
         self.assertEqual(old["category"], None)
@@ -83,7 +84,7 @@ class CropTypesPageTests(TestCase):
     def test_adding_a_crop_type_is_audited(self):
         self.page.post(CROP_TYPES, {"crop_name": " Mung  Bean ", "category": "legume"})
         mung = CropType.objects.get(crop_name="Mung Bean")
-        self.assertEqual(mung.category, "legume")
+        self.assertEqual(mung.category_id, "legume")
         _, new = audit("CROP_TYPE_CREATED")
         self.assertEqual(
             new,
@@ -98,7 +99,7 @@ class CropTypesPageTests(TestCase):
         for post, error in (
             ({"crop_name": "  ", "category": "fruit"}, "Enter the crop type"),
             ({"crop_name": "tomato", "category": "fruit"}, "already a crop type"),
-            ({"crop_name": "Pork", "category": "livestock"}, "Choose fruit"),
+            ({"crop_name": "Pork", "category": "livestock"}, "Choose a Produce"),
         ):
             with self.subTest(post=post):
                 page = self.page.post(CROP_TYPES, post, follow=True)
@@ -149,3 +150,141 @@ class CropTypesPageTests(TestCase):
                 self.assertContains(page, "Shelf life is a whole number of days")
         self.tomato.refresh_from_db()
         self.assertIsNone(self.tomato.base_shelf_life_days)
+
+
+@skipUnless(RUN_DATABASE_TESTS, "Requires a preinitialized PostgreSQL test database")
+class ProduceCategoriesPageTests(TestCase):
+    """Staff add, rename and retire Produce Categories on the Crop types page
+    (capstone ticket 25); one in use is never deleted. Every change is
+    audited."""
+
+    databases = {"default"} if RUN_DATABASE_TESTS else set()
+
+    def setUp(self):
+        self.staff = staff_user("category_clerk", "farmers.manage_crop_types")
+        self.page = signed_in(self.staff)
+        self.herbs = ProduceCategory.objects.create(slug="herb", name="Herbs")
+        self.basil = CropType.objects.create(crop_name="Basil", category=self.herbs)
+
+    def act(self, **post):
+        return self.page.post(CROP_TYPES, post, follow=True)
+
+    def test_staff_see_each_category_with_how_many_crop_types_use_it(self):
+        page = self.page.get(CROP_TYPES)
+        self.assertContains(page, "Produce Categories")
+        self.assertContains(page, 'data-category="herb"')
+        self.assertContains(page, "1 crop type")
+
+    def test_adding_a_category_is_audited_and_offers_it_for_crop_types(self):
+        page = self.act(category_action="add", name="  Root   crops ")
+        self.assertContains(page, "Root crops added.")
+        added = ProduceCategory.objects.get(slug="root-crops")
+        self.assertEqual((added.name, added.retired_at), ("Root crops", None))
+        _, new = audit("PRODUCE_CATEGORY_ADDED")
+        self.assertEqual(
+            new, {"slug": "root-crops", "name": "Root crops", "retired": False}
+        )
+        self.assertContains(
+            page, '<option value="root-crops">Root crops</option>', html=True
+        )
+
+    def test_a_blank_or_repeated_name_is_refused(self):
+        for name, error in (
+            ("  ", "Enter the Produce Category"),
+            ("herbs", "There is already a Produce Category called herbs"),
+            ("!!!", "Use letters or numbers"),
+            ("x" * 61, "The name is too long"),
+        ):
+            with self.subTest(name=name):
+                self.assertContains(self.act(category_action="add", name=name), error)
+        self.assertEqual(ProduceCategory.objects.filter(slug="herb").count(), 1)
+        self.assertFalse(
+            AuditLog.objects.filter(action_type="PRODUCE_CATEGORY_ADDED").exists()
+        )
+
+    def test_a_name_whose_key_is_taken_is_refused(self):
+        self.act(category_action="rename", category="herb", name="Leafy herbs")
+        page = self.act(category_action="add", name="Herb")
+        self.assertContains(page, "That name&#x27;s key, herb, is already used")
+
+    def test_renaming_keeps_the_key_and_is_audited(self):
+        page = self.act(
+            category_action="rename", category="vegetable", name="Vegetables"
+        )
+        self.assertContains(page, "Renamed Vegetable to Vegetables.")
+        renamed = ProduceCategory.objects.get(slug="vegetable")
+        self.assertEqual(renamed.name, "Vegetables")
+        old, new = audit("PRODUCE_CATEGORY_RENAMED")
+        self.assertEqual((old["name"], new["name"]), ("Vegetable", "Vegetables"))
+        self.assertEqual(new["slug"], "vegetable")
+        self.assertContains(
+            self.act(category_action="rename", category="vegetable", name="fruit"),
+            "There is already a Produce Category called fruit",
+        )
+
+    def test_retiring_stops_new_listings_and_is_audited(self):
+        page = self.act(category_action="retire", category="herb")
+        self.assertContains(page, "Herbs retired: it takes no new Listings.")
+        self.herbs.refresh_from_db()
+        self.assertIsNotNone(self.herbs.retired_at)
+        _, new = audit("PRODUCE_CATEGORY_RETIRED")
+        self.assertEqual(new["retired"], True)
+        # The crop type keeps it; new crop types are not offered it.
+        self.basil.refresh_from_db()
+        self.assertEqual(self.basil.category_id, "herb")
+        self.assertNotContains(page, '<option value="herb">Herbs</option>', html=True)
+        self.assertContains(page, "Retired")
+
+    def test_a_retired_category_can_be_brought_back(self):
+        self.act(category_action="retire", category="herb")
+        page = self.act(category_action="restore", category="herb")
+        self.assertContains(page, "Herbs takes new Listings again.")
+        self.herbs.refresh_from_db()
+        self.assertIsNone(self.herbs.retired_at)
+        _, new = audit("PRODUCE_CATEGORY_RESTORED")
+        self.assertEqual(new["retired"], False)
+
+    def test_a_category_in_use_is_never_deleted(self):
+        page = self.act(category_action="delete", category="herb")
+        self.assertContains(page, "Herbs can&#x27;t be deleted: 1 crop type uses it.")
+        self.assertTrue(ProduceCategory.objects.filter(slug="herb").exists())
+
+    def test_an_unused_category_can_be_deleted_and_is_audited(self):
+        ProduceCategory.objects.create(slug="spice", name="Spices")
+        page = self.act(category_action="delete", category="spice")
+        self.assertContains(page, "Spices deleted.")
+        self.assertFalse(ProduceCategory.objects.filter(slug="spice").exists())
+        old, new = audit("PRODUCE_CATEGORY_DELETED")
+        self.assertEqual((old["slug"], new), ("spice", None))
+
+    def test_a_crop_type_is_given_only_an_active_category(self):
+        tomato = CropType.objects.create(crop_name="Tomato", category="vegetable")
+        self.act(category_action="retire", category="herb")
+        page = self.act(
+            crop_type_id=str(tomato.pk), crop_name="Tomato", category="herb"
+        )
+        self.assertContains(
+            page, "Herbs is retired: choose an active Produce Category."
+        )
+        tomato.refresh_from_db()
+        self.assertEqual(tomato.category_id, "vegetable")
+        # A crop type already in it keeps it when saved.
+        page = self.act(
+            crop_type_id=str(self.basil.pk),
+            crop_name="Sweet basil",
+            category="herb",
+        )
+        self.assertContains(page, "Crop type saved.")
+        self.basil.refresh_from_db()
+        self.assertEqual(
+            (self.basil.crop_name, self.basil.category_id), ("Sweet basil", "herb")
+        )
+
+    def test_staff_without_the_permission_cannot_change_categories(self):
+        other = signed_in(staff_user("orders_clerk2", "businesses.manage_orders"))
+        refused = other.post(
+            CROP_TYPES, {"category_action": "retire", "category": "herb"}
+        )
+        self.assertEqual(refused.status_code, 403)
+        self.herbs.refresh_from_db()
+        self.assertIsNone(self.herbs.retired_at)

@@ -1,7 +1,7 @@
 from decimal import ROUND_HALF_UP, Decimal, localcontext
 
 from django.db import transaction
-from django.db.models import Sum
+from django.db.models import F, Sum
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import serializers
@@ -415,15 +415,23 @@ class FarmDetailView(FarmerView):
 
 
 class CropTypesView(FarmerView):
-    """The crop types a Farmer may list: only those with a supported category
-    (capstone ticket 05), so an app can group its picker by category."""
+    """The crop types a Farmer may list: only those in an active Produce
+    Category (capstone tickets 05 and 25), with the category's key and name
+    so an app can group its picker by category."""
 
     def get(self, request):
         return Response(
             list(
-                CropType.objects.filter(category__isnull=False)
+                CropType.objects.filter(
+                    category__isnull=False, category__retired_at__isnull=True
+                )
                 .order_by("crop_name", "crop_type_id")
-                .values("crop_type_id", "crop_name", "category")
+                .values(
+                    "crop_type_id",
+                    "crop_name",
+                    "category",
+                    category_name=F("category__name"),
+                )
             )
         )
 
@@ -595,14 +603,24 @@ class ListingCalendarView(FarmerView):
 
 
 def refuse_unsupported(crop_type, field):
-    """A Listing only of fruits, vegetables, grains and legumes (ticket 05)."""
-    if crop_type.category is None:
+    """A new Listing only of a crop type in an active Produce Category
+    (tickets 05 and 25). Listings already up stay when Staff retire one."""
+    name = crop_type.crop_name or "This crop type"
+    if crop_type.category_id is None:
         raise serializers.ValidationError(
             {
                 field: [
-                    f"{crop_type.crop_name or 'This crop type'} can't be listed: "
-                    "Farm to Home sells fresh fruits, vegetables, grains and "
-                    "legumes only."
+                    f"{name} can't be listed: Farm to Home sells fresh fruits, "
+                    "vegetables, grains and legumes only."
+                ]
+            }
+        )
+    if crop_type.category.is_retired:
+        raise serializers.ValidationError(
+            {
+                field: [
+                    f"{name} can't be listed: {crop_type.category} takes no new "
+                    "Listings."
                 ]
             }
         )

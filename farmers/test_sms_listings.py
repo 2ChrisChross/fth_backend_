@@ -12,7 +12,7 @@ from django.contrib.auth.hashers import make_password
 from django.test import override_settings
 from django.utils import timezone
 
-from farmers.models import CropAlias, CropCalendar, CropType, Farm
+from farmers.models import CropAlias, CropCalendar, CropType, Farm, ProduceCategory
 from shared.models import Address, PhoneNumber, SmsConfirmation, SmsMessage, User
 from shared.registration import resolve_enum_order_id
 from shared.test_sms_inbound import FARMER_PHONE, TOKEN, InboundSmsTestBase
@@ -71,6 +71,17 @@ class ListCommandTests(SmsListingTestBase):
         self.assertNotIn("Reply YES", reply)
         self.assertLessEqual(len(reply), 160)
         self.assertEqual(set(self.listings()), before)
+
+    def test_a_crop_in_a_retired_category_is_refused_before_any_code(self):
+        herbs = ProduceCategory.objects.create(
+            slug="herb", name="Herbs", retired_at=timezone.now()
+        )
+        CropType.objects.create(crop_name="Basil", category=herbs)
+        reply = self.reply(FARMER_PHONE, "LIST basil 5 120")
+        self.assertIn("Not done: Basil can't be listed: Herbs takes no new", reply)
+        self.assertNotIn("Reply YES", reply)
+        self.assertLessEqual(len(reply), 160)
+        self.assertFalse(SmsConfirmation.objects.exists())
 
     def test_a_crop_may_be_named_by_a_staff_alias(self):
         CropAlias.objects.create(alias="kamatis", crop_type=self.crop.crop_type)

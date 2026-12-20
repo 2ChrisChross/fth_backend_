@@ -189,7 +189,8 @@ def list_command(sender, args):
 
 def unsupported(crop_type):
     """Refuse, before any code is sent, a crop type Farm to Home does not
-    sell: only fruits, vegetables, grains and legumes (ticket 05)."""
+    sell: one with no Produce Category, or in a retired one (tickets 05
+    and 25)."""
     try:
         refuse_unsupported(crop_type, "crop_type_id")
     except ValidationError as error:
@@ -204,7 +205,8 @@ def do_list(sender, params):
     except Http404:
         raise CommandRefused("reply.no_farm") from None
     except ValidationError as error:
-        # E.g. Staff removed the crop type's category after the code was sent.
+        # E.g. Staff removed or retired the crop type's Produce Category
+        # after the code was sent.
         raise CommandRefused(
             "reply.not_done", detail=first_error(error.detail)
         ) from None

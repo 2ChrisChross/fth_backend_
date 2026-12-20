@@ -29,7 +29,7 @@
 </div>
 <details class="buyer-filters-more"><summary>{% icon "list-filter" %}<span>Filters</span> <span class="fth-count" id="market-filters-count" hidden></span></summary>
 <div class="buyer-filter-fields">
-<label class="fth-field">Category<select name="category"><option value="">Any category</option>{% for value, label in categories %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></label>
+<label class="fth-field">Category<select name="category"><option value="">Any category</option></select></label>
 <label class="fth-field">Province<select name="province"><option value="">Any province</option>{% for place in places %}<option value="{{ place.name }}">{{ place.name }}</option>{% endfor %}</select></label>
 <label class="fth-field">Town or city<select name="municipality_city"><option value="">Any town or city</option>{% for place in places %}<optgroup label="{{ place.name }}">{% for town in place.towns %}<option value="{{ town }}">{{ town }}</option>{% endfor %}</optgroup>{% endfor %}</select></label>
 <label class="fth-field">Farm<select id="market-farm"><option value="">All Farms</option></select></label>

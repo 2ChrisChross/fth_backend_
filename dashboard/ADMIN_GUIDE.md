@@ -218,10 +218,10 @@ changes data, so they write no audit entries.
 ## Crop types
 
 The **Crop types** page (`/dashboard/crop-types/`, menu Produce) keeps the
-kinds of produce Farmers can list. Each has a name and a category: fruit,
-vegetable, grain or legume. Farm to Home supports only these (no processed
-food or livestock), so a crop type with no category cannot be listed;
-Listings already on the marketplace stay.
+kinds of produce Farmers can list. Each has a name and a Produce Category,
+such as fruit, vegetable, grain or legume. Farm to Home sells fresh produce
+only (no processed food or livestock), so a crop type with no Produce
+Category cannot be listed; Listings already on the marketplace stay.
 
 - **Shelf life** is how many days a crop type keeps after harvest (1–365).
   Each harvest's Freshness (Fresh, Use soon, Past its best-before day) is
@@ -233,10 +233,41 @@ Listings already on the marketplace stay.
   old category text the upgrade could not map (for example "Spice" or
   "Mushroom"). Open it, choose a category and save.
 - Edit and Add each ask before saving. A blank name, a name another crop
-  type already has (case ignored) and any other category are refused.
+  type already has (case ignored) and a retired Produce Category are
+  refused. A crop type already in a retired category keeps it when you save
+  it; the editor shows it as "(retired: no new Listings)".
 - Every change is written to the audit log as `CROP_TYPE_CREATED` or
   `CROP_TYPE_UPDATED`, with old and new values, shelf life included (target
   table `CROP_TYPES`).
+
+### Produce Categories
+
+The **Produce Categories** card at the bottom of the same page keeps the
+categories (capstone ticket 25). Fruit, vegetable, grain and legume came
+with the upgrade, which also made every crop type named onion, garlic,
+ginger or mushroom a vegetable. Each row shows the name, its key, how many
+crop types use it and whether it takes new Listings.
+
+- **Add category:** type a name, for example "Herbs". Its key is made from
+  the name ("herbs"; "Root crops" gives "root-crops") and never changes. A
+  name another category has (case ignored), or one whose key is already
+  taken (for example after a rename), is refused: choose another name.
+- **Rename:** change the name and press Rename. Farmers and Buyers see the
+  new name; the key stays, so the apps and saved filters keep working.
+- **Retire:** the category takes no new Listings and is no longer offered
+  for a crop type. Its crop types keep it and the Listings already up stay;
+  Farmers trying a new Listing of one are told "<crop> can't be listed:
+  <category> takes no new Listings.", in the app and by text. Buyers can no
+  longer filter by it. **Bring back** undoes it.
+- **Delete** shows only while no crop type uses the category. One in use is
+  never deleted: move its crop types to another category first, or retire
+  it.
+- Every change asks first and is written to the audit log as
+  `PRODUCE_CATEGORY_ADDED`, `PRODUCE_CATEGORY_RENAMED`,
+  `PRODUCE_CATEGORY_RETIRED`, `PRODUCE_CATEGORY_RESTORED` or
+  `PRODUCE_CATEGORY_DELETED`, with old and new values (target table
+  `PRODUCE_CATEGORIES`). The "Last changed" line counts these too.
+- It needs the same permission as the page, `farmers.manage_crop_types`.
 - Access needs `farmers.manage_crop_types` (superusers have it; grant it to
   other Staff in Django admin).
 

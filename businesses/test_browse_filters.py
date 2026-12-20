@@ -11,7 +11,13 @@ from django.utils import timezone
 
 from businesses.test_orders_v3 import OrderFlowTestBase
 from farmers.freshness import best_before_for
-from farmers.models import Crop, CropCalendar, CropType, MarketplaceListing
+from farmers.models import (
+    Crop,
+    CropCalendar,
+    CropType,
+    MarketplaceListing,
+    ProduceCategory,
+)
 from shared.models import Address
 
 RUN_DATABASE_TESTS = os.environ.get("FTH_DATABASE_TESTS") == "1"
@@ -91,6 +97,36 @@ class BrowseFilterTests(OrderFlowTestBase):
         self.assertEqual(self.listed(category="vegetable"), [okra])
         self.assertEqual(self.listed(), [okra, mango, rice])
         self.assertIn("category", self.refused(category="meat"))
+
+    def test_category_takes_any_active_produce_category_staff_added(self):
+        herbs = ProduceCategory.objects.create(slug="herb", name="Herbs")
+        basil = self.listed_crop("Basil", herbs)
+        self.listed_crop("Okra", "vegetable")
+        self.assertEqual(self.listed(category="herb"), [basil])
+        herbs.retired_at = timezone.now()
+        herbs.save()
+        self.assertEqual(
+            self.refused(category="herb"),
+            {"category": ['"herb" is not a valid choice.']},
+        )
+
+    def test_produce_categories_lists_every_active_one_by_name(self):
+        ProduceCategory.objects.create(slug="herb", name="Herbs")
+        ProduceCategory.objects.create(
+            slug="spice", name="Spices", retired_at=timezone.now()
+        )
+        listed = self.buyer_api.get("/api/businesses/v3/produce-categories/")
+        self.assertEqual(listed.status_code, 200)
+        self.assertEqual(
+            listed.data,
+            [
+                {"category": "fruit", "category_name": "Fruit"},
+                {"category": "grain", "category_name": "Grain"},
+                {"category": "herb", "category_name": "Herbs"},
+                {"category": "legume", "category_name": "Legume"},
+                {"category": "vegetable", "category_name": "Vegetable"},
+            ],
+        )
 
     def test_crop_type_id_keeps_listings_of_that_crop_type(self):
         okra = self.listed_crop("Okra")
@@ -282,8 +318,8 @@ class BrowseFilterTests(OrderFlowTestBase):
         item = self.buyer_api.get(URL).data[0]
         self.assertEqual(item["listing_id"], mango)
         self.assertEqual(
-            (item["crop_type_id"], item["category"]),
-            (CropType.objects.get(crop_name="Mango").pk, "fruit"),
+            (item["crop_type_id"], item["category"], item["category_name"]),
+            (CropType.objects.get(crop_name="Mango").pk, "fruit", "Fruit"),
         )
 
 
@@ -306,7 +342,7 @@ class BrowsePageTests(SimpleTestCase):
         ):
             with self.subTest(name):
                 self.assertContains(page, f'name="{name}"')
-        self.assertContains(page, '<option value="legume">Legume</option>', html=True)
+        # The Produce Categories are asked of v3/produce-categories/ (ticket 25).
         self.assertContains(page, '<option value="Nueva Ecija">Nueva Ecija</option>')
         self.assertContains(page, '<optgroup label="Tarlac">')
         self.assertContains(page, '<option value="City of Tarlac">')
