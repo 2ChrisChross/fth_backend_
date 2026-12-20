@@ -454,6 +454,7 @@
             const words = node("span", undefined, "mover-stop-words");
             words.append(node("strong", item.title));
             if (item.route) words.append(node("span", item.route));
+            if (item.eta) words.append(node("span", `ETA ${item.eta}`, "mover-stop-eta"));
             inner.append(words);
             if (item.state) inner.append(node("span", item.state, `fth-badge tone-${item.tone}`));
             li.append(inner); stops.append(li);

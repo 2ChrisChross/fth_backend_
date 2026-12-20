@@ -144,3 +144,7 @@ _Avoid_: Crew, logistics person
 **Trip**:
 One run by a **Carrier** that picks up and drops off one or more **Deliveries**, from different **Farms** to different **Buyers**, up to its **Vehicle**'s cap.
 _Avoid_: Manifest, route, run
+
+**ETA**:
+An estimate of when a **Delivery** reaches the **Business**, from the road travel time quoted with its **Delivery Fee**. Before pickup it is only the day (the same day as the **Pickup Date**), never a clock time; once Picked Up it is the pickup time plus the travel time. Always shown labelled as an estimate, and not shown at all when the travel time is unknown.
+_Avoid_: Arrival time, delivery time, schedule

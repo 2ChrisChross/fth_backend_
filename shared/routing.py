@@ -22,7 +22,8 @@ import logging
 import math
 import urllib.error
 import urllib.request
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal
+from typing import NamedTuple
 
 from django.conf import settings
 from django.core.cache import cache
@@ -84,11 +85,23 @@ def _checked_metres(distance):
     return distance
 
 
+def _checked_seconds(duration):
+    """A travel time in seconds, or None when the source sent none we can
+    use: the distance still prices the Delivery; only the ETA is unknown."""
+    try:
+        duration = float(duration)
+    except TypeError, ValueError:
+        return None
+    if not math.isfinite(duration) or duration < 0:
+        return None
+    return duration
+
+
 def _openrouteservice_configured():
     return bool(getattr(settings, "OPENROUTESERVICE_API_KEY", ""))
 
 
-def _openrouteservice_distance_m(origin, destination):
+def _openrouteservice_route(origin, destination):
     url = getattr(settings, "OPENROUTESERVICE_URL", "") or DEFAULT_URL
     body = json.dumps(
         {
@@ -116,10 +129,11 @@ def _openrouteservice_distance_m(origin, destination):
     except (urllib.error.URLError, TimeoutError, ValueError) as exc:
         raise RoutingUnavailable(UNAVAILABLE) from exc
     try:
-        distance = payload["routes"][0]["summary"]["distance"]
+        summary = payload["routes"][0]["summary"]
+        distance = summary["distance"]
     except (KeyError, IndexError, TypeError) as exc:
         raise RoutingError(NO_ROUTE) from exc
-    return _checked_metres(distance)
+    return _checked_metres(distance), _checked_seconds(summary.get("duration"))
 
 
 def _osrm_configured():
@@ -134,7 +148,7 @@ def _osrm_code(error):
         return ""
 
 
-def _osrm_distance_m(origin, destination):
+def _osrm_route(origin, destination):
     # OSRM takes longitude,latitude pairs in the path.
     points = (
         f"{origin[1]:.6f},{origin[0]:.6f};{destination[1]:.6f},{destination[0]:.6f}"
@@ -166,33 +180,35 @@ def _osrm_distance_m(origin, destination):
         # A refused query is the server's or this code's fault, not the map's.
         raise RoutingUnavailable(UNAVAILABLE)
     try:
-        distance = payload["routes"][0]["distance"]
+        route = payload["routes"][0]
+        distance = route["distance"]
     except (KeyError, IndexError, TypeError) as exc:
         raise RoutingError(NO_ROUTE) from exc
-    return _checked_metres(distance)
+    return _checked_metres(distance), _checked_seconds(route.get("duration"))
 
 
-# name in settings.ROUTING_PROVIDERS -> (is it configured?, distance in metres)
+# name in settings.ROUTING_PROVIDERS -> (is it configured?, (metres, seconds))
 PROVIDERS = {
-    "openrouteservice": (_openrouteservice_configured, _openrouteservice_distance_m),
-    "osrm": (_osrm_configured, _osrm_distance_m),
+    "openrouteservice": (_openrouteservice_configured, _openrouteservice_route),
+    "osrm": (_osrm_configured, _osrm_route),
 }
 
 
-def _request_distance_m(origin, destination):
-    """Ask each configured source in turn until one gives a distance or says
-    there is no route. Only "down" or "refusing" moves on to the next."""
+def _request_route(origin, destination):
+    """(metres, seconds or None) from each configured source in turn until one
+    gives a distance or says there is no route. Only "down" or "refusing"
+    moves on to the next."""
     failure = None
     for name in getattr(settings, "ROUTING_PROVIDERS", ()):
         provider = PROVIDERS.get(name)
         if provider is None:
             logger.warning("Unknown road-distance source %r, skipped.", name)
             continue
-        configured, distance_m = provider
+        configured, route = provider
         if not configured():
             continue
         try:
-            return distance_m(origin, destination)
+            return route(origin, destination)
         except RoutingUnavailable as exc:
             logger.warning(
                 "Road distance from %s failed (%s); trying the next source.",
@@ -205,20 +221,41 @@ def _request_distance_m(origin, destination):
     raise failure
 
 
-def road_distance_km(origin_gps, destination_gps):
-    """Driving distance in km (2 decimal places) between two "lat, lng" pins."""
+class RoadRoute(NamedTuple):
+    """A driving route: its length in km (2 decimal places) and its travel
+    time in whole minutes, rounded up, or None if the source gave none."""
+
+    distance_km: Decimal
+    travel_minutes: int | None
+
+
+def _minutes(seconds):
+    if seconds is None:
+        return None
+    return int((Decimal(str(seconds)) / 60).to_integral_value(rounding=ROUND_CEILING))
+
+
+def road_route(origin_gps, destination_gps):
+    """The driving route between two "lat, lng" pins: distance and time."""
     origin = parse_gps(origin_gps)
     destination = parse_gps(destination_gps)
     key = (
-        "road_km:"
+        "road_route:"
         + hashlib.sha256(json.dumps([origin, destination]).encode("utf-8")).hexdigest()
     )
     cached = cache.get(key)
     if cached is not None:
-        return Decimal(cached)
-    meters = _request_distance_m(origin, destination)
+        km, minutes = cached
+        return RoadRoute(Decimal(km), minutes)
+    meters, seconds = _request_route(origin, destination)
     km = (Decimal(str(meters)) / Decimal("1000")).quantize(
         Decimal("0.01"), rounding=ROUND_HALF_UP
     )
-    cache.set(key, str(km), CACHE_SECONDS)
-    return km
+    route = RoadRoute(km, _minutes(seconds))
+    cache.set(key, [str(km), route.travel_minutes], CACHE_SECONDS)
+    return route
+
+
+def road_distance_km(origin_gps, destination_gps):
+    """Driving distance in km (2 decimal places) between two "lat, lng" pins."""
+    return road_route(origin_gps, destination_gps).distance_km

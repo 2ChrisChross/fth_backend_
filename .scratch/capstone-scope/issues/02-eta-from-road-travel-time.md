@@ -6,14 +6,22 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved (branch cap-02-eta)
 
-- [ ] Routing returns distance and duration from both sources; cache keeps both
-- [ ] `travel_minutes` stored at proposal and fixed at acceptance with the distance
-- [ ] `eta` on Buyer and Farmer Orders and Mover Deliveries; `null` when unknown
-- [ ] Trip stops carry an ETA; the Mover can still type one
-- [ ] Portals show ETA with the estimate label
-- [ ] Tests with stubbed durations; no real router
-- [ ] Docs in the same change: API_GUIDE.md, farmers/MOBILE_API_CHANGELOG.md, docs/ARCHITECTURE.md, docs/CHANGELOG.md, GLOSSARY.md for new terms
+- [x] Routing returns distance and duration from both sources; cache keeps both
+- [x] `travel_minutes` stored at proposal and fixed at acceptance with the distance
+- [x] `eta` on Buyer and Farmer Orders and Mover Deliveries; `null` when unknown
+- [x] Trip stops carry an ETA; the Mover can still type one
+- [x] Portals show ETA with the estimate label
+- [x] Tests with stubbed durations; no real router
+- [x] Docs in the same change: API_GUIDE.md, farmers/MOBILE_API_CHANGELOG.md, docs/ARCHITECTURE.md, docs/CHANGELOG.md, GLOSSARY.md for new terms
 
 ## Comments
+
+- **Decisions made while building (owner may want to confirm):**
+  - Travel time is rounded **up** to whole minutes, so an estimate never promises earlier than the router.
+  - `eta` is `null` once the Order has Arrived (`arrived_at` says when), as well as before acceptance, for Buyer Pickups and without a travel time.
+  - "Replaces the hand-typed Trip ETA as the default": a Trip's `eta` stays what the Mover typed; with none typed it is the last stop's clock-time ETA once there is one, flagged `eta_is_estimate: true`. Before any pickup there is no clock time, so it stays `null` (each stop still shows "the same day as pickup").
+  - A route whose source sent a distance but no usable duration still prices the Delivery; only the ETA is left out (`travel_minutes: null`).
+- **Deferred:** per-stop ETAs here use each Order's direct Farm-to-Business time. Ticket 13 adds route-based stop ETAs on a Trip with a Suggested Stop Order. The Buyer's and Farmer's Order `eta` keeps the direct time even when the Order rides a multi-stop Trip.
+- The old road-distance cache key (`road_km:`) is no longer read; the first quote per pair of pins after deploy asks the router again.

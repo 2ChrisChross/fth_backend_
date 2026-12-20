@@ -160,6 +160,7 @@ class ListingQuoteV3View(BuyerView):
                 "fulfilment": fulfilment,
                 "produce_total": produce,
                 "distance_km": fee["distance_km"],
+                "travel_minutes": fee["travel_minutes"],
                 "delivery_fee": fee["delivery_fee"],
                 "total": produce + fee["delivery_fee"],
                 "route_attribution": ATTRIBUTION

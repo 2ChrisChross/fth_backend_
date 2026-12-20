@@ -14,6 +14,7 @@ from shared.routing import (
     RoutingUnavailable,
     parse_gps,
     road_distance_km,
+    road_route,
 )
 
 FARM = "15.1450, 120.5887"
@@ -241,3 +242,66 @@ class OsrmTests(SimpleTestCase):
     def test_an_unknown_source_counts_as_not_configured(self):
         with self.assertRaisesMessage(RoutingUnavailable, "not configured"):
             road_distance_km(FARM, BUSINESS)
+
+
+@override_settings(OPENROUTESERVICE_API_KEY="test-key", OSRM_URL="")
+class TravelTimeTests(SimpleTestCase):
+    """Ticket 02: the road route gives the travel time too, for the ETA."""
+
+    def setUp(self):
+        cache.clear()
+
+    def test_openrouteservice_gives_distance_and_whole_minutes_rounded_up(self):
+        with patch(
+            "shared.routing.urllib.request.urlopen",
+            return_value=fake_response(
+                {"routes": [{"summary": {"distance": 98765.4, "duration": 4321.5}}]}
+            ),
+        ):
+            route = road_route(FARM, BUSINESS)
+        self.assertEqual(route.distance_km, Decimal("98.77"))
+        # 72.03 minutes: an estimate never promises earlier than the router.
+        self.assertEqual(route.travel_minutes, 73)
+
+    @override_settings(OPENROUTESERVICE_API_KEY="", OSRM_URL="https://osrm.test/")
+    def test_osrm_gives_the_route_duration(self):
+        with patch(
+            "shared.routing.urllib.request.urlopen",
+            return_value=fake_response(
+                {"code": "Ok", "routes": [{"distance": 30000, "duration": 2700}]}
+            ),
+        ):
+            route = road_route(FARM, BUSINESS)
+        self.assertEqual(route, (Decimal("30.00"), 45))
+
+    def test_the_cache_keeps_distance_and_time(self):
+        with patch(
+            "shared.routing.urllib.request.urlopen",
+            return_value=fake_response(
+                {"routes": [{"summary": {"distance": 1000, "duration": 61}}]}
+            ),
+        ) as urlopen:
+            first = road_route(FARM, BUSINESS)
+            again = road_route(FARM, BUSINESS)
+            km = road_distance_km(FARM, BUSINESS)
+        self.assertEqual(urlopen.call_count, 1)
+        self.assertEqual(first, again)
+        self.assertEqual(again.travel_minutes, 2)
+        self.assertEqual(km, Decimal("1.00"))
+
+    def test_a_route_without_a_usable_time_still_gives_its_distance(self):
+        for summary in (
+            {"distance": 1000},
+            {"distance": 1000, "duration": None},
+            {"distance": 1000, "duration": "soon"},
+            {"distance": 1000, "duration": -5},
+        ):
+            with (
+                self.subTest(summary=summary),
+                patch(
+                    "shared.routing.urllib.request.urlopen",
+                    return_value=fake_response({"routes": [{"summary": summary}]}),
+                ),
+            ):
+                cache.clear()
+                self.assertEqual(road_route(FARM, BUSINESS), (Decimal("1.00"), None))

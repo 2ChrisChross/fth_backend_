@@ -47,7 +47,9 @@
             const kind = TRIP[trip.trip_status] || {status: "Unknown", tone: "ended", group: "done"};
             const vehicle = vehicles.find((row) => row.vehicle_id === trip.vehicle_id);
             const driver = drivers.find((row) => row.driver_id === trip.driver_id);
-            const stops = trip.order_ids.map((orderId) => stop(orderId, deliveries, older, trip.trip_status === 3, now));
+            // Each stop's ETA from the server (capstone ticket 02), an estimate.
+            const etas = Object.fromEntries((trip.stops || []).map((row) => [row.order_id, window.ordersV3.etaText(row.eta, now) || undefined]));
+            const stops = trip.order_ids.map((orderId) => ({...stop(orderId, deliveries, older, trip.trip_status === 3, now), eta: etas[orderId]}));
             const kg = carried(trip, stops, vehicle);
             const dates = stops.map((item) => item.pickupDate).filter(Boolean).sort();
             return {
@@ -61,7 +63,8 @@
                 phone: driver ? driver.phone_number : "",
                 pickup: dates.length ? format.date(dates[0], now) : "",
                 load: kg === null ? "" : vehicle ? `${format.weight(kg)} of ${format.weight(vehicle.max_weight_capacity_kg)}` : format.weight(kg),
-                eta: trip.eta ? format.dateTime(trip.eta, now) : "",
+                // The ETA the Mover typed, else the last stop's (an estimate).
+                eta: trip.eta ? `${format.dateTime(trip.eta, now)}${trip.eta_is_estimate ? " · estimate" : ""}` : "",
                 stops: stops.map(({kg: _kg, pickupDate: _date, ...rest}) => rest),
                 older: trip.flow !== "v3",
             };

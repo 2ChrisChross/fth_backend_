@@ -198,3 +198,16 @@ test("taking a photo that the person cancels gives no photo, so the button works
     assert.equal(await picking, null);
     delete context.document;
 });
+
+test("the ETA is labelled an estimate and invents no clock time before pickup (capstone ticket 02)", () => {
+    const eta = (fields) => ({estimate: true, arrives_on: "2026-12-17", arrives_at: null, travel_minutes: 45, ...fields});
+    assert.equal(orders.etaText(null, NOW), null);
+    assert.equal(orders.etaText(eta(), NOW), "Tomorrow, the same day as pickup (about 45 min by road) · estimate");
+    // 10:00Z is 6:00 PM in Manila; 45 minutes after a 5:15 PM pickup.
+    assert.equal(orders.etaText(eta({arrives_on: "2026-12-16", arrives_at: at(0)}), NOW), "About 6:00 PM today · estimate");
+    const accepted = order({status: "accepted", pickup_date: "2026-12-17", eta: eta()});
+    const rows = plain(orders.view(accepted, "buyer", NOW).details);
+    assert.deepEqual(rows.find(([label]) => label === "ETA"), ["ETA", "Tomorrow, the same day as pickup (about 45 min by road) · estimate"]);
+    // No ETA, no row: an Order without a travel time shows nothing rather than a guess.
+    assert.equal(plain(orders.view({...accepted, eta: null}, "farmer", NOW).details).find(([label]) => label === "ETA"), undefined);
+});

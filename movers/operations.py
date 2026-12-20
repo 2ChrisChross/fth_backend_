@@ -1,5 +1,6 @@
 from decimal import Decimal
 
+from django.core.exceptions import ObjectDoesNotExist
 from django.db import IntegrityError, transaction
 from django.db.models import Q, Sum
 from django.shortcuts import get_object_or_404
@@ -10,6 +11,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from businesses.eta import order_eta
 from businesses.models import OrderReservation
 from shared.account_api import MoverAuthentication
 from shared.enums import enum_rows
@@ -163,6 +165,13 @@ def trip_data(trip):
     # Delivery is picked up and arrives; "v1" Trips are started and completed
     # by hand.
     flow = "v3" if trip.deliveries.exists() else "v1"
+    stops = trip_stops(trip)
+    # The ETA the Mover typed, else the last drop-off's estimate once it has
+    # a clock time (capstone ticket 02).
+    eta, estimated = trip.eta, False
+    last = stops[-1]["eta"] if stops else None
+    if eta is None and last is not None and last["arrives_at"] is not None:
+        eta, estimated = last["arrives_at"], True
     return {
         "trip_id": trip.pk,
         "vehicle_id": trip.vehicle_id,
@@ -173,14 +182,39 @@ def trip_data(trip):
         # v3 Deliveries are priced by road distance from OpenStreetMap data.
         "route_attribution": ATTRIBUTION if flow == "v3" else None,
         "trip_status": trip.trip_status,
-        "eta": trip.eta,
+        "eta": eta,
+        "eta_is_estimate": estimated,
         "weight_utilization_pct": trip.weight_utilization_pct,
-        "order_ids": list(
-            trip.manifests.order_by("dropoff_sequence").values_list(
-                "order_id", flat=True
-            )
-        ),
+        "order_ids": [stop["order_id"] for stop in stops],
+        "stops": stops,
     }
+
+
+def manifest_terms(manifest):
+    """The v3 terms of a Trip stop's Order, or None for an older Order."""
+    try:
+        return manifest.order.terms
+    except ObjectDoesNotExist, AttributeError:
+        return None
+
+
+def trip_stops(trip):
+    """The Trip's drop-offs in order, each with its Order's ETA (an
+    estimate, or None; capstone ticket 02)."""
+    manifests = trip.manifests.order_by("dropoff_sequence").select_related(
+        "order__terms"
+    )
+    stops = []
+    for manifest in manifests:
+        terms = manifest_terms(manifest)
+        stops.append(
+            {
+                "order_id": manifest.order_id,
+                "dropoff_sequence": manifest.dropoff_sequence,
+                "eta": order_eta(terms) if terms is not None else None,
+            }
+        )
+    return stops
 
 
 def address_data(address):

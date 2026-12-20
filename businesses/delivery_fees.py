@@ -8,9 +8,10 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from shared.routing import (
     ATTRIBUTION,
+    RoadRoute,
     RoutingError,
     RoutingUnavailable,
-    road_distance_km,
+    road_route,
 )
 
 from .models import RateCardBand
@@ -90,9 +91,11 @@ def business_gps(buyer):
     return address.gps_coordinates if address else None
 
 
-def distance_for(listing, buyer):
+def route_for(listing, buyer):
+    """The road route (distance and travel time) from the Farm to the
+    Business, or DeliveryFeeError."""
     try:
-        return road_distance_km(pickup_gps(listing), business_gps(buyer))
+        return road_route(pickup_gps(listing), business_gps(buyer))
     except RoutingError as exc:
         raise DeliveryFeeError(
             f"Delivery Fee cannot be worked out: {exc}",
@@ -101,13 +104,22 @@ def distance_for(listing, buyer):
 
 
 def quote(listing, buyer, quantity_kg, delivered):
-    """{"distance_km", "delivery_fee"} for a quantity from a Listing."""
+    """{"distance_km", "travel_minutes", "delivery_fee"} for a quantity from
+    a Listing. The travel time is for the ETA (ticket 02); it may be None."""
     if not delivered:
-        return {"distance_km": None, "delivery_fee": Decimal("0.00")}
+        return {
+            "distance_km": None,
+            "travel_minutes": None,
+            "delivery_fee": Decimal("0.00"),
+        }
     band_for(quantity_kg)  # refuse oversized Orders before calling the router
-    distance = distance_for(listing, buyer)
-    fee, _ = fee_for(quantity_kg, distance)
-    return {"distance_km": distance, "delivery_fee": fee}
+    route = route_for(listing, buyer)
+    fee, _ = fee_for(quantity_kg, route.distance_km)
+    return {
+        "distance_km": route.distance_km,
+        "travel_minutes": route.travel_minutes,
+        "delivery_fee": fee,
+    }
 
 
-__all__ = ["ATTRIBUTION", "DeliveryFeeError", "fee_for", "quote"]
+__all__ = ["ATTRIBUTION", "DeliveryFeeError", "RoadRoute", "fee_for", "quote"]

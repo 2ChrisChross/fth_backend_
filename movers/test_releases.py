@@ -179,6 +179,9 @@ class UnchosenTests(MoneyTestBase):
         self.assertEqual(response.data["fulfilment"], "buyer_pickup")
         self.assertEqual(response.data["delivery_fee"], 0)
         self.assertEqual(response.data["total"], response.data["produce_total"])
+        # Nothing is carried to the Buyer now, so there is no ETA (ticket 02).
+        self.assertIsNone(response.data["travel_minutes"])
+        self.assertIsNone(response.data["eta"])
         terms = self.terms(order_id)
         self.assertEqual(
             terms.order.total_payment, terms.quantity_kg * terms.agreed_price_per_kg

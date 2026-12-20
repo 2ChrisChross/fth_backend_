@@ -27,6 +27,35 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-20 — ETA from road travel time (capstone ticket 02)
+**What:** road routing returns the travel time with the distance
+(`shared/routing.road_route` → `RoadRoute(distance_km, travel_minutes)`:
+OpenRouteService `summary.duration`, OSRM `routes[0].duration`, whole minutes
+rounded up; the 7-day cache keeps both). The time is stored as
+`ORDER_TERMS.travel_minutes` with `distance_km` at proposal and fixed with
+it. v3 Orders (Buyer and Farmer) and the Mover's Open and chosen Deliveries
+gain `travel_minutes` and `eta` (`businesses/eta.py`): Accepted → "arrives the
+same day" as the Pickup Date, with no clock time; Picked Up →
+`picked_up_at + travel_minutes`; `null` otherwise or without a travel time.
+Trips gain `stops` (each drop-off with its ETA) and `eta_is_estimate`; a Trip
+with no typed ETA defaults to the last stop's clock-time ETA. The portals
+show an "ETA" row on every Order and stop, always labelled "estimate"
+(`ordersV3.etaText`, `fthFormat.duration`). The demo's road stand-in answers
+a duration (40 km/h on 1.3× the straight line).
+**Why:** the paper's Farmer 5 and Bulk Buyer 4 objectives (an ETA), labelled
+as an estimate per Delimitation 6.
+**Migrations:** businesses.0029_order_travel_minutes
+**API impact:** additive: `travel_minutes` on the quote, v3 Orders and
+Deliveries; `eta` on v3 Orders and Deliveries; `stops` and `eta_is_estimate`
+on Trips; a Trip's `eta` may now be the estimate. Mobile app: optional; label
+the ETA an estimate.
+**Config/ops:** none. Orders quoted before this change show no ETA.
+**Files:** shared/routing.py, businesses/eta.py, businesses/delivery_fees.py,
+businesses/order_flow.py, businesses/orders_v3.py, movers/operations.py,
+movers/open_deliveries.py, movers/releases.py, shared/static/shared/format.js,
+shared/static/shared/orders_v3.js, movers/static/movers/fleet.js,
+movers/static/movers/dashboard.js, tools/demo/serve.py, tests.
+
 ### 2026-12-18 — OSRM is a second source of road distance (ADR 0006)
 **What:** road distance comes from the sources in `ROUTING_PROVIDERS`, asked
 in order: OpenRouteService (when `OPENROUTESERVICE_API_KEY` is set), then

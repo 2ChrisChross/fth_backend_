@@ -57,6 +57,20 @@ test("a Trip reads as a run sheet: plate, Driver, stops in order with their area
     });
 });
 
+test("each stop shows its ETA, and a Trip's worked-out ETA is labelled an estimate (capstone ticket 02)", () => {
+    const sameDay = {estimate: true, arrives_on: "2026-12-18", arrives_at: null, travel_minutes: 45};
+    const clock = {estimate: true, arrives_on: "2026-12-18", arrives_at: "2026-12-18T06:30:00Z", travel_minutes: 45};
+    const stops = [{order_id: 13, dropoff_sequence: 1, eta: clock}, {order_id: 12, dropoff_sequence: 2, eta: sameDay}, {order_id: 11, dropoff_sequence: 3, eta: null}];
+    const [sheet] = fleet.sheets([trip(4, {order_ids: [13, 12, 11], stops, eta: "2026-12-18T06:30:00Z", eta_is_estimate: true})], {
+        deliveries: [delivery(13, {status: "picked_up", trip_id: 4}), delivery(12, {trip_id: 4}), delivery(11, {trip_id: 4})],
+    }, NOW);
+    assert.equal(sheet.eta, "Today, 2:30 PM · estimate");
+    assert.deepEqual(plain(sheet.stops).map((item) => item.eta), ["About 2:30 PM today · estimate", "Today, the same day as pickup (about 45 min by road) · estimate", undefined]);
+    // An ETA the Mover typed is theirs, not an estimate.
+    const [typed] = fleet.sheets([trip(5, {eta: "2026-12-18T06:30:00Z", eta_is_estimate: false})], {}, NOW);
+    assert.equal(typed.eta, "Today, 2:30 PM");
+});
+
 test("Trips on the road come first, then planned ones, then completed ones, newest first in each", () => {
     const trips = [trip(9, {trip_status: 3}), trip(8, {trip_status: 1}), trip(7, {trip_status: 2}), trip(6, {trip_status: 3}), trip(5, {trip_status: 2})];
     assert.deepEqual(fleet.sheets(trips, {}, NOW).map((sheet) => [sheet.id, sheet.status]), [

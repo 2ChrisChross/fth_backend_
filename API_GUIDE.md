@@ -1440,6 +1440,25 @@ accepts. Buyer Pickup has no Delivery Fee and no distance lookup. Wherever a
 `distance_km` is shown, `route_attribution` is `"© OpenStreetMap contributors"`;
 show it next to the distance.
 
+**Travel time and ETA** (capstone ticket 02). The same road route gives a
+travel time, `travel_minutes` (whole minutes, rounded up), quoted and stored
+with `distance_km` and fixed with it; `null` for a Buyer Pickup, for Orders
+quoted before 2026-12-20, and when the routing source sent no time. From it,
+every v3 Order (Buyer and Farmer) and every Mover Delivery carries `eta`, an
+estimate of when the produce reaches the Business:
+```json
+{"estimate": true, "arrives_on": "2026-12-23", "arrives_at": null, "travel_minutes": 45}
+```
+- **Accepted:** the produce leaves on the Pickup Date at a time nobody set, so
+  `arrives_on` is the Pickup Date and `arrives_at` is `null`: show "the same
+  day as pickup". No clock time is invented.
+- **Picked Up:** `arrives_at` = `picked_up_at` + `travel_minutes` (a datetime),
+  and `arrives_on` is its Manila date.
+- `eta` is `null` otherwise: Proposed, Arrived or later, ended, a Buyer Pickup,
+  or no `travel_minutes`. It is never guessed.
+- `estimate` is always `true`: label it as an estimate wherever it is shown
+  (Delimitation 6). It leaves out loading time, traffic and stops on a Trip.
+
 **Delivery Fee errors** (on `quote/` as `{"detail": "..."}`, on `POST v3/orders/`
 as `{"delivery_choice": ["..."]}`). Nothing is ever guessed:
 
@@ -1459,7 +1478,9 @@ returned by every v3 order endpoint for both the Buyer and the Farmer:
  "crop_id": 7, "crop_name": "Tomato", "farm_name": "Green Acres",
  "buyer_id": 42, "farmer_id": 12, "is_preorder": false, "fulfilment": "mover",
  "quantity_kg": 100.0, "agreed_price_per_kg": 42.0, "produce_total": 4200.0,
- "distance_km": 30.0, "delivery_fee": 715.0, "total": 4915.0,
+ "distance_km": 30.0, "travel_minutes": 45,
+ "eta": {"estimate": true, "arrives_on": "2026-12-20", "arrives_at": null, "travel_minutes": 45},
+ "delivery_fee": 715.0, "total": 4915.0,
  "route_attribution": "© OpenStreetMap contributors",
  "pickup_date": "2026-12-20", "proposed_at": "2026-12-15T02:00:00Z",
  "accepted_at": "2026-12-15T03:10:00Z", "decline_reason": null,
@@ -1477,6 +1498,7 @@ returned by every v3 order endpoint for both the Buyer and the Farmer:
 - `pay_by` is `payment_requested_at` + 24 hours while the Buyer is being asked to pay (Arrived, or a Picked Up Buyer Pickup, with no problem waiting for Staff); otherwise `null` (ticket 43). Settling a problem restarts it from the settlement (`payment_requested_at` is reset). The Buyer gets `order.payment_reminder` 4 hours before it.
 - `payment_overdue_at` is when the 24 hours ran out without a Payment (the Buyer got a `late_payment` Strike and `order.payment_overdue`; Staff were emailed); `null` before. It stays set after a late Payment.
 - `distance_km` and `route_attribution` are `null` and `delivery_fee` is `0` for a Buyer Pickup.
+- `travel_minutes` and `eta`: see **Travel time and ETA** above (added 2026-12-20, capstone ticket 02). Switching an unchosen Delivery to Buyer Pickup clears `travel_minutes` with `distance_km`.
 - `switched_to_pickup_at` is when the Buyer switched an unchosen Delivery to Buyer Pickup (`unchosen-choice/`), else `null`. If that was after the Pickup Date, the Buyer has the day of the switch and the 3 days after it to collect, instead of the 3 days after the Pickup Date.
 - There is no `confirm_by` (removed in ticket 41): paying is the confirmation. `problem_kind` (`short`, `damaged` or `wrong`), `problem_reported_at` and `problem_note` are set by `report-problem/`. Once Staff settle it, `problem_settled_at` is set, `total` is what the Buyer now owes, and `farmer_shortfall` / `delivery_fee_shortfall` say how much less the Farmer's Payout and the Delivery Fee Payout are (they add up to the full amount less `total`); all three are `null` until then (ticket 44). The arrival photo's storage key is never returned; use the photo endpoints.
 - `mover` is `{"name": "<Mover name>", "user_id": <Mover Manager's user id>}` while a Mover holds the Order's Delivery (`fulfilment: "mover"`, chosen and not released), so the Buyer and Farmer can message them; otherwise `null`.
@@ -1523,10 +1545,11 @@ The full price of a quantity before proposing: produce at the Agreed Price plus 
 - **Response:** 200 (decimals are numbers)
 ```json
 {"listing_id": 5, "quantity_kg": 100.0, "agreed_price_per_kg": 42.0, "fulfilment": "mover",
- "produce_total": 4200.0, "distance_km": 30.0, "delivery_fee": 715.0, "total": 4915.0,
+ "produce_total": 4200.0, "distance_km": 30.0, "travel_minutes": 45,
+ "delivery_fee": 715.0, "total": 4915.0,
  "route_attribution": "© OpenStreetMap contributors"}
 ```
-The quote does not check stock or Preorder room; proposing does.
+The quote does not check stock or Preorder room; proposing does. `travel_minutes` is the road travel time (ticket 02), `null` for a Buyer Pickup or when the source gave none.
 - **Errors:** 400 query validation. 400/503 Delivery Fee errors (table above, as `{"detail": "..."}`). 401. 404 when the Listing is not in the v3 feed.
 
 #### GET /api/businesses/v3/orders/
@@ -1962,11 +1985,17 @@ Lists **v1/v2** orders assigned to the caller's Mover (`DeliveryAssignment`), or
 ```json
 {"trip_id": 5, "vehicle_id": 7, "driver_id": 3, "driver_name": "Juan Dela Cruz",
  "planned_by": 12, "flow": "v3", "route_attribution": "© OpenStreetMap contributors",
- "trip_status": 1, "eta": "2026-12-12T08:00:00Z", "weight_utilization_pct": 62.5,
- "order_ids": [101, 103]}
+ "trip_status": 1, "eta": "2026-12-12T08:00:00Z", "eta_is_estimate": false,
+ "weight_utilization_pct": 62.5,
+ "order_ids": [101, 103],
+ "stops": [{"order_id": 101, "dropoff_sequence": 1,
+            "eta": {"estimate": true, "arrives_on": "2026-12-12", "arrives_at": null, "travel_minutes": 45}},
+           {"order_id": 103, "dropoff_sequence": 2, "eta": null}]}
 ```
 `route_attribution` is `"© OpenStreetMap contributors"` on a v3 Trip, whose Deliveries are priced by road distance, and `null` on a v1 Trip. Show it with the Trip's route.
-`driver_id` is the **Driver record** (`null` for Trips made before Drivers existed) and `driver_name` its name. `planned_by` is the Mover Manager's user id. (**Changed:** before Drivers, `driver_id` held the Mover Manager's user id; that value is now `planned_by`.) `flow` is `"v3"` when the Trip carries chosen v3 Deliveries, else `"v1"`. `order_ids` are in drop-off sequence (the order given at creation). `weight_utilization_pct` is a number (2 dp). `eta` may be `null`.
+`driver_id` is the **Driver record** (`null` for Trips made before Drivers existed) and `driver_name` its name. `planned_by` is the Mover Manager's user id. (**Changed:** before Drivers, `driver_id` held the Mover Manager's user id; that value is now `planned_by`.) `flow` is `"v3"` when the Trip carries chosen v3 Deliveries, else `"v1"`. `order_ids` are in drop-off sequence (the order given at creation). `weight_utilization_pct` is a number (2 dp).
+`stops` (added 2026-12-20, capstone ticket 02) lists the drop-offs in the same order, each with its Order's `eta` (the [v3 ETA object](#orders-v3), an estimate; `null` for a v1 Order or when unknown).
+`eta` is the ETA the Mover typed when planning the Trip; when none was typed, it defaults to the last stop's `eta.arrives_at` once that has a clock time (after pickup), with `eta_is_estimate: true`; label it as an estimate then. `eta` is `null` when neither is known; `eta_is_estimate` is `false` for a typed ETA or none.
 
 #### GET /api/movers/trips/
 Lists trips that contain at least one of the Mover's v1 assignments or v3 Deliveries, newest first (`-trip_id`). Removed Trips (a Planned v3 Trip whose Deliveries all left it) are not listed.
@@ -2017,10 +2046,13 @@ once a Mover chooses the Delivery:
 {"order_id": 140, "pickup_date": "2026-12-20",
  "pickup_area": {"barangay": "San Jose", "municipality_city": "Tarlac City", "province": "Tarlac"},
  "dropoff_area": {"barangay": "...", "municipality_city": "...", "province": "..."},
- "crop_name": "Tomato", "weight_kg": 100.0, "distance_km": 30.0, "delivery_fee": 715.0,
+ "crop_name": "Tomato", "weight_kg": 100.0, "distance_km": 30.0, "travel_minutes": 45,
+ "eta": {"estimate": true, "arrives_on": "2026-12-20", "arrives_at": null, "travel_minutes": 45},
+ "delivery_fee": 715.0,
  "route_attribution": "© OpenStreetMap contributors",
  "buyer_record": {"strikes": 0, "completed_orders": 3}}
 ```
+`travel_minutes` and `eta` (added 2026-12-20, capstone ticket 02) are as on the v3 Order: see **Travel time and ETA** under [Orders (v3)](#orders-v3). A chosen Delivery's `eta` gains a clock time once it is Picked Up and is `null` once it has Arrived.
 `buyer_record` (ticket 48, `GET open-deliveries/` only) is the Buyer's record: their Buyer Strikes (any reason) and their v3 Orders in `completed` status (deleted Orders not counted). The Buyer pays on arrival, so the Mover sees it before choosing. No other Buyer detail is shown until the Delivery is chosen. `pickup_area` comes from the Listing calendar's pickup address, else the Farm's address; `dropoff_area` from the Buyer's first non-deleted Business with an address. Either may be `null`. `distance_km` is the road distance; whenever it is set, `route_attribution` is `"© OpenStreetMap contributors"` (as on the Buyer's and Farmer's Order) and must be shown with it. Both are `null` together.
 
 **Chosen Delivery object** (`chosen_delivery_data`): the Open Delivery fields plus

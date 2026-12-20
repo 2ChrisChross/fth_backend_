@@ -43,6 +43,7 @@ from .delivery_fees import (
     pickup_address,
     quote,
 )
+from .eta import order_eta
 from .models import BuyerStrike, OrderRequest, OrderStatusChange, OrderTerms
 from .order_audit import CausedBy, audit_order_ended
 from .order_core import (
@@ -436,6 +437,7 @@ def propose(
         is_preorder=is_preorder,
         fulfilment=fulfilment,
         distance_km=fee_quote["distance_km"],
+        travel_minutes=fee_quote["travel_minutes"],
         delivery_fee=fee_quote["delivery_fee"],
         proposed_at=now,
     )
@@ -813,6 +815,9 @@ def terms_data(terms):
         "agreed_price_per_kg": terms.agreed_price_per_kg,
         "produce_total": produce_total(terms),
         "distance_km": terms.distance_km,
+        "travel_minutes": terms.travel_minutes,
+        # When it should reach the Business: an estimate, or None (ticket 02).
+        "eta": order_eta(terms),
         "delivery_fee": terms.delivery_fee,
         "total": payment_total(terms),
         "route_attribution": ATTRIBUTION if terms.distance_km is not None else None,

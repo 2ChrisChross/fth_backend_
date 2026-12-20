@@ -1002,10 +1002,22 @@ ADR 0004):
   the current Rate Card with the stored distance and then the fee never
   changes. `ORDERS.total_payment` = produce at the Agreed Price + fee.
 - `GET v3/listings/<id>/quote/` returns the same numbers before proposing.
+- **ETA** (capstone ticket 02, [businesses/eta.py](../businesses/eta.py)):
+  the travel time is stored as `ORDER_TERMS.travel_minutes` beside
+  `distance_km` at proposal and kept with it at acceptance (cleared with it
+  when an unchosen Delivery switches to Buyer Pickup). `order_eta(terms)`
+  gives `eta` on the Buyer's and Farmer's Order and the Mover's Deliveries:
+  Accepted → the Pickup Date with no clock time ("the same day as pickup");
+  Picked Up → `picked_up_at + travel_minutes`; otherwise, a Buyer Pickup, or
+  no travel time → `None`. Always `estimate: true` (Delimitation 6).
 
 **Road distance** ([shared/routing.py](../shared/routing.py), ADR 0003,
-ADR 0006): `road_distance_km(origin, destination)` asks the sources in
-`ROUTING_PROVIDERS` in turn and returns km to 2 decimals.
+ADR 0006): `road_route(origin, destination)` asks the sources in
+`ROUTING_PROVIDERS` in turn and returns a `RoadRoute`: km to 2 decimals and
+the travel time in whole minutes, rounded up (OpenRouteService
+`summary.duration`, OSRM `routes[0].duration`; `None` when the source sent no
+usable time, which never blocks the fee). `road_distance_km` gives the km
+alone.
 `openrouteservice` posts the two `"lat, lng"` pins to OpenRouteService
 (driving-car) when `OPENROUTESERVICE_API_KEY` is set. `osrm` asks
 `OSRM_URL`'s `/route/v1/driving/` with a 350 m snapping radius per pin, the
@@ -1014,7 +1026,8 @@ than snapped to a distant road. Each call has a 10 s timeout and sends a
 User-Agent. A source that is not configured is skipped. One that is down or
 refusing is logged as a warning and the next is asked. An answer of "no road
 route" (OSRM `NoRoute` or `NoSegment`) ends the search. The result is cached
-for **7 days** per pair of pins in the shared cache, whichever source gave it.
+for **7 days** per pair of pins in the shared cache (key `road_route:`, km
+and minutes together), whichever source gave it.
 It never guesses: no configured source, every source down, a bad or missing
 pin or no route raises `RoutingError`. No configured source or every source
 down raises its subclass `RoutingUnavailable`, which the fee code turns into
@@ -1339,7 +1352,9 @@ migrations keep the words `claim` and `unclaimed`.
   Buyers, on one Carrier, within the Vehicle's **weight cap only** (Orders
   carry no volume). Links each Delivery to the Trip and writes manifests.
   `trip_data` shows `flow: "v3"` and `route_attribution` (`null` on v1
-  Trips).
+  Trips), and `stops`: each drop-off in sequence with its Order's ETA
+  (ticket 02). The Trip's `eta` is the one the Mover typed, else the last
+  stop's clock-time ETA once there is one (`eta_is_estimate: true`).
 - **Progress** ([movers/trip_progress.py](../movers/trip_progress.py)): each
   Delivery is marked Picked Up (it must be on a Trip) and Arrived (with a
   photo) on its own, through `order_flow`. In the same transaction
@@ -2202,6 +2217,7 @@ shows times in Philippine time (Asia/Manila) whatever the device's zone.
 | `weight(value)` | "20 kg", "20.5 kg", "1,200 kg": decimals only for fractions, at most two |
 | `number(value)` | "12,000", "2.5", "0.33": thousands separators, at most two decimals (a Farm's size) |
 | `distance(value)` | "12.5 km", "1,234.57 km" (a road distance) |
+| `duration(minutes)` | "45 min", "1 h", "2 h 15 min" (a road travel time) |
 | `today(now?)` | today's calendar day in the Philippines, "2026-12-18" (date inputs' defaults and limits, "is the Pickup Date today?") |
 | `longDate(value?)` | "Friday, December 18" (a heading's date; now by default) |
 | `place(address, {short}?)` | the parts of an address or area that are set: "12 Rizal St, San Jose, Arayat, Pampanga"; `short`: "Arayat, Pampanga", or the barangay when neither is set |
@@ -2234,7 +2250,7 @@ from the viewer's side:
 | `next` | One sentence on what happens next (`ordersV3.nextStep`) |
 | `notes` | A reported problem and how Staff settled it |
 | `actions` | `[{key, kind, icon}]`, kind `primary`, `plain` or `danger`, icon the Lucide name drawn on its button (code review P2; a handler's own `icon` wins), main action first and destructive ones last. Keys: Buyer `pay`, `unchosen`, `withdraw`, `report`, `photo`, `message_farmer`, `message_mover`; Farmer `accept`, `decline`, `picked_up`, `collected`, `arrived`, `photo`, `message_buyer`, `message_mover`; Mover `add_to_trip`, `picked_up`, `arrived`, `give_back`, `photo`, `message_buyer`, `message_farmer`, and `choose` for an Open Delivery |
-| `details` | `[[label, value]]` for the Details list, in shared formats |
+| `details` | `[[label, value]]` for the Details list, in shared formats; an "ETA" row from the server's `eta` (`ordersV3.etaText`: "Tomorrow, the same day as pickup (about 45 min by road) · estimate" before pickup, "About 2:30 PM today · estimate" after; no row when `eta` is `null`, capstone ticket 02) |
 | `timeline` | `[{label, when, by, note}]` from the Order's history; `by` is "You" for the reader's own steps, the other party by name ("Ana Dela Cruz", "Reyes Grocery", "Bautista Hauling"), else the role word, "Staff" or "Automatic" |
 | `id`, `crop`, `farm`, `title`, `total`, `credit`, `search`, `rank` | Row text ("Tomato · 20 kg"), the Farm from the Order's own `farm_name`, the amount (the Delivery Fee for a Mover), the OpenStreetMap credit, the search text, and the sort rank (needs you and overdue first, ended last) |
 | `route` | Where a Mover's Delivery goes, by area: "Arayat, Pampanga → Malolos, Bulacan" ("Not set" for a blank side); `""` for an Order without areas |
@@ -2363,7 +2379,7 @@ draws it.
 
 | Call | Gives |
 |---|---|
-| `sheets(trips, {deliveries, older, vehicles, drivers}, now?)` | Each Trip as a run sheet: `title`, `status` and `tone` (In transit `you`, Planned `wait`, Completed `done`), `group` (`road`, `planned`, `done`), `vehicle` ("NBC 1234 · Isuzu Elf"), `driver` and `phone`, `pickup` (the earliest stop's Pickup Date), `load` ("40 kg of 1,000 kg"), `eta`, `stops` in drop-off order (`title` "Tomato · 20 kg", `route` by area, `state` and `tone` the Order view-model's headline and tone for the Mover, `href` `#orders/<id>`), `older` (a v1 Trip). Sorted on the road, planned, completed, newest first. A stop no longer in Mine (completed) reads "Order #11", and the Trip's weight then comes from `weight_utilization_pct` × the Vehicle's cap. |
+| `sheets(trips, {deliveries, older, vehicles, drivers}, now?)` | Each Trip as a run sheet: `title`, `status` and `tone` (In transit `you`, Planned `wait`, Completed `done`), `group` (`road`, `planned`, `done`), `vehicle` ("NBC 1234 · Isuzu Elf"), `driver` and `phone`, `pickup` (the earliest stop's Pickup Date), `load` ("40 kg of 1,000 kg"), `eta` (the Mover's, or the worked-out one with "· estimate", ticket 02), `stops` in drop-off order (`title` "Tomato · 20 kg", `route` by area, `eta` the stop's ETA text when known, `state` and `tone` the Order view-model's headline and tone for the Mover, `href` `#orders/<id>`), `older` (a v1 Trip). Sorted on the road, planned, completed, newest first. A stop no longer in Mine (completed) reads "Order #11", and the Trip's weight then comes from `weight_utilization_pct` × the Vehicle's cap. |
 | `busy(trips)` | `{drivers: {id: tripId}, vehicles: {id: tripId}}` for Planned and In transit Trips: the Carriers the server would refuse |
 | `driverChoices(drivers, trips)`, `vehicleChoices(vehicles, trips)` | Picker options `{value, label, busy}`, a busy one labelled "· on Trip #4" |
 | `vehicleFacts(vehicle, bodyTypes)` | "Up to 1,000 kg · 12 m³ · Closed van · Refrigerated" |
@@ -2916,7 +2932,7 @@ Latest migration per app:
 |---|---|
 | shared/api | `0024_delivery_chosen_kinds` |
 | farmers | `0015_who_carries_the_order` |
-| businesses | `0027_switched_to_pickup_at` |
+| businesses | `0029_order_travel_minutes` |
 | logistics (package `movers/`) | `0013_trip_soft_delete` |
 | payments | `0005_remove_refunds_and_owed` |
 
@@ -3022,8 +3038,10 @@ with `THROTTLE_*` environment variables. A limited request gets 429.
   Deployment).
 - Seed commands (`seed_users`, `seed_farms`) refuse to run against a non-local
   database host.
-- Tests never call OpenRouteService or OSRM: the v3 order tests stub road
-  distance at 30 km, `shared/test_routing.py` mocks the HTTP call, and
+- Tests never call OpenRouteService or OSRM: the v3 order tests stub the
+  road route at 30 km and 45 minutes, `shared/test_routing.py`,
+  `businesses/test_eta.py` and `movers/test_trip_eta.py` mock the HTTP call,
+  and
   `OSRM_URL` is empty under `manage.py test`. The demo sets
   `ROUTING_PROVIDERS=openrouteservice`, so it only asks its local stand-in.
 - Tests never call Xendit or R2 for the new flows: `payments/tests.py` and
@@ -3068,6 +3086,10 @@ changelog) when it is fixed.
    public OSRM server, which is fair-use only and may block heavy traffic
    (ADR 0006); a self-hosted OSRM is the way out. ADR 0003 asks for about 20 real routes to
    be checked by hand against Google Maps before Payments go live.
+   The ETA (capstone ticket 02) is the router's free-flow driving time: it
+   leaves out loading, traffic and the other stops on a Trip, so it is shown
+   only as an estimate. Orders quoted before 2026-12-20 have no travel time
+   and show no ETA.
 9. **Buyer map pin:** the Buyer API treats a Business's `gps_coordinates` as
    optional, but Delivery quotes need it (a clear 400 otherwise).
 10. **Payments are sandbox-only and unverified against Xendit.** The field
