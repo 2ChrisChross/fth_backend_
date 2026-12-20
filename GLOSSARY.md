@@ -30,7 +30,7 @@ The **Account** that runs exactly one **Mover**.
 _Avoid_: Logistics manager, fleet manager
 
 **Driver**:
-A person who drives for a **Mover**, kept on record by its **Mover Manager**; a Driver is not an **Account** and cannot sign in.
+A person who drives for a **Mover**, kept on record by its **Mover Manager**; a Driver is not an **Account** and cannot sign in. An owner-driver is their own **Mover Manager** and records themselves as its Driver.
 _Avoid_: Rider, logistics person
 
 **Staff**:
@@ -153,12 +153,24 @@ _Avoid_: Self-pickup, collection
 A mark against a **Mover** or a **Buyer** for letting an **Order** down. A **Mover** gets one for releasing a **Delivery** less than 24 hours before its **Pickup Date**, or for not showing up. A **Buyer** gets one for withdrawing less than 24 hours before the **Pickup Date**, not paying within 24 hours of the **Payment** request, or never collecting a **Buyer Pickup**; **Staff** may also give one when they cancel an **Order**. Refusing the produce at arrival without reporting a **Problem** is simply not paying, so it gives the late-payment Strike and no other. **Staff** use Strikes to judge whom to trust and when to suspend an **Account**.
 _Avoid_: Penalty, demerit
 
+**Rating**:
+One party's score of another party on a **Completed** **Order**, 1 to 5 stars with an optional comment, given within 7 days of completion: the **Buyer**, the **Farmer** and the **Mover** (when one carried it) each rate the others. An opinion only: it never makes a **Strike**, never blocks the person rated (only **Staff** and the system's own rules do that) and never changes an **Order**. It stays hidden until both people have rated each other or the 7 days end, and its comment is shown only once **Staff** approve it.
+_Avoid_: Review, feedback, score (on its own)
+
+**Ratings Due**:
+A person's state from day 3 after a **Completed** **Order** until they rate or skip it ("No opinion"), or its 7 days end: they are asked to rate first, and meanwhile can only finish work already under way. Skipping is final for that **Order**.
+_Avoid_: Rating lock, rating block
+
+**Rating Review**:
+A rated person's request that **Staff** look again at one **Rating** they believe is unfair, once per **Rating**, with a reason. **Staff** may remove its stars, its comment or both.
+_Avoid_: Appeal, dispute (that is a **Problem**)
+
 **Strike Review**:
 A **Buyer**'s request that **Staff** look again at one of their **Strikes** because they believe it was a mistake. The **Buyer** sees why each Strike was given and what to do next, and may ask for one review per Strike, within 30 days of it. **Staff** either remove the Strike, so it no longer counts against the **Buyer** though **Staff** still see it in the history, or keep it with a reply; either way the **Buyer** is told.
 _Avoid_: Appeal, dispute (that is a **Problem**)
 
 **Vehicle**:
-A vehicle a **Mover** owns, with a cap on the weight and volume it can carry. A **Trip** is held to the weight cap only; the volume cap is information for the **Mover Manager**, because produce carries no volume.
+A vehicle a **Mover** owns or uses, with a cap on the weight and volume it can carry, which its **Mover Manager** sets (never a **Driver**). A **Trip** is held to the weight cap only; the volume cap is information for the **Mover Manager**, because produce carries no volume.
 _Avoid_: Truck, unit
 
 **Carrier**:

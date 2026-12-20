@@ -40,13 +40,13 @@ The mobile team's backend list, against what is built:
 | B1 Two-way SMS | Built (15–19) with a fake provider; real provider later (20, 21); tester (29) |
 | B2 Shelf life (asked as `shelf_life_hours`) | Built as days on crop types plus a Freshness object (01); the app reads `freshness`, not hours |
 | B3 DA Reference Prices | Built (03) on `listings/{id}/pricing/`; per crop type: ticket 33 |
-| B4 Weight threshold | Built differently (kg per province, 11); owner decides: ticket 34 |
+| B4 Weight threshold | Staff rule stays (11); Mover Managers' Vehicle caps show which Orders fit: ticket 34 |
 | B5 Group pooling | Built (12) |
 | B6 Pickup order on Trips | Server suggests it (13); the app saving its own: ticket 31 |
 | B7 Road-distance matrix | Used inside the server (13); for the app: ticket 32 |
 | B8 Admin screens | Built (01, 03, 05, 08, 11, 14) |
 | B9 Wallet | Left out (Decisions above) |
-| C1 Push, C2 unsend, C3 ratings | Tickets 35, 36, 37 |
+| C1 Push, C2 unsend, C3 ratings | Tickets 35, 36; ratings 37, 39–41 |
 
 ## Standing rules for every ticket
 - Vertical slices: model, API, web portal where a portal shows that area, tests, and docs in the same change.
@@ -90,10 +90,13 @@ The mobile team's backend list, against what is built:
 | 31 | The Mover app can save its own pickup order on a Trip | Frontend team request B6 | — |
 | 32 | Road distances between a Trip's stops for the Mover app | Frontend team request B7 | — |
 | 33 | Reference Prices per crop type for the price screen | Frontend team request B3 | — |
-| 34 | Weight threshold: per province in kg, or per company in % of the vehicle? | Frontend team request B4 | — |
+| 34 | Movers see which Orders fit their Vehicles | Frontend team request B4 | — |
 | 35 | Push notifications to phones (FCM) | Frontend team request C1 | 38 |
 | 36 | Unsend a chat message | Frontend team request C2 | — |
 | 37 | Ratings after delivery | Frontend team request C3 | — |
+| 39 | Staff moderate Rating comments and Rating Reviews | Grilling R5–R11 | 37 |
+| 40 | Ratings Due: rate or skip to start new business | Grilling R14–R23 | 37 |
+| 41 | Rating and skipping by text | Grilling R10, R21 | 37, 40 |
 | 38 | Server setup and data fixes the owner does | Frontend team request A1, A2, A4, A5 | — |
 
-01–05, 07–09, 13, 15, 20 and 22 can start at once (12 tickets). 06 waits for 01 and 05; 10 unlocks 11, 12 and 14; 16 unlocks 17–19; 21 waits for 15 and 20. Of 23–38: 34 and 37 need the owner first, 38 is the owner's, 35's real provider waits for 38; the rest can start at once.
+01–05, 07–09, 13, 15, 20 and 22 can start at once (12 tickets). 06 waits for 01 and 05; 10 unlocks 11, 12 and 14; 16 unlocks 17–19; 21 waits for 15 and 20. Of 23–41: 38 is the owner's, 39–41 wait for 37, 35's real provider waits for 38; the rest can start at once.
