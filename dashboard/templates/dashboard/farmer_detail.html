@@ -57,6 +57,8 @@
 
 {% include 'dashboard/_document_requests.html' %}
 
+{% if ratings %}{% include "dashboard/_ratings.html" %}{% endif %}
+
 {% if can_manage_records %}
 <section class="staff-danger-zone" aria-labelledby="danger-zone">
     <h2 id="danger-zone">Delete this Farmer</h2>

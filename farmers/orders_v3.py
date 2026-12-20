@@ -25,6 +25,7 @@ from businesses.order_flow import (
 )
 from businesses.orders_v3 import flow_error_response
 from businesses.party_names import annotated_buyer_name, with_buyer_name
+from businesses.ratings import summaries, summary_of_user_id
 from movers.consolidation_groups import pooling_for
 from shared.pagination import paginated_response
 from shared.throttles import ArrivalPhotoThrottle
@@ -53,17 +54,28 @@ def farmer_terms(user):
     )
 
 
-def farmer_order_data(terms):
+def farmer_order_data(terms, ratings=None):
     """The v3 Order as the Farmer sees it: with the Buyer's record, so they
-    know whom they're dealing with before accepting (ticket 48)."""
+    know whom they're dealing with before accepting (ticket 48), and the
+    Buyer's average from 3 revealed Ratings (capstone ticket 37;
+    ``ratings`` is ``summaries()`` when a list works them out once)."""
+    buyer_id = terms.order.buyer_id
     return terms_data(terms) | {
         "buyer_record": buyer_record_data(terms),
+        "buyer_rating": ratings.get(buyer_id)
+        if ratings is not None
+        else summary_of_user_id(buyer_id),
         # The Buyer by their Business name (UI refresh ticket 19).
         "buyer_name": annotated_buyer_name(terms),
         # Group pooling (capstone ticket 12): counts only, never whose.
         "open_to_shared_pickup": terms.open_to_shared_pickup,
         "pooling": pooling_for(terms),
     }
+
+
+def farmer_orders_data(page):
+    ratings = summaries([item.order.buyer_id for item in page])
+    return [farmer_order_data(item, ratings) for item in page]
 
 
 def farmer_orders_by_id(user, order_ids):
@@ -82,7 +94,7 @@ class FarmerOrdersV3View(FarmerView):
         return paginated_response(
             request,
             terms.order_by("-order_id"),
-            lambda page: [farmer_order_data(item) for item in page],
+            lambda page: farmer_orders_data(page),
         )
 
 

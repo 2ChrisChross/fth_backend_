@@ -39,6 +39,8 @@ from .order_flow import (
     withdraw,
 )
 from .problems import report_problem
+from .ratings import summaries
+from .ratings import summary_of_user_id as rating_summary_of
 from .strikes import strike_free_until
 
 
@@ -122,8 +124,14 @@ def buyer_orders_by_id(user, order_ids):
     }
 
 
-def listing_v3_data(listing, farmer_role):
-    """The v1 listing fields plus what a v3 Buyer needs to order."""
+def listing_farmer_id(listing):
+    farm = listing.crop.farm
+    return farm.user_id if farm is not None else None
+
+
+def listing_v3_data(listing, farmer_role, ratings=None):
+    """The v1 listing fields plus what a v3 Buyer needs to order.
+    ``ratings`` is ``ratings.summaries()`` when a list works them out once."""
     data = listing_data(listing, farmer_role)
     calendar = listing.calendar
     crop_type = listing.crop.crop_type
@@ -152,9 +160,19 @@ def listing_v3_data(listing, farmer_role):
             )
             if preorder
             else None,
+            # The Farmer's average from 3 revealed Ratings, else None
+            # (capstone ticket 37).
+            "farmer_rating": ratings.get(listing_farmer_id(listing))
+            if ratings is not None
+            else rating_summary_of(listing_farmer_id(listing)),
         }
     )
     return data
+
+
+def listings_v3_data(page, farmer_role):
+    ratings = summaries([listing_farmer_id(item) for item in page])
+    return [listing_v3_data(item, farmer_role, ratings) for item in page]
 
 
 class QuoteSerializer(serializers.Serializer):
@@ -220,7 +238,7 @@ class ListingsV3View(BuyerView):
                 orderable_listings().select_related("crop__crop_type__category"),
                 filters,
             ),
-            lambda page: [listing_v3_data(item, farmer_role) for item in page],
+            lambda page: listings_v3_data(page, farmer_role),
         )
 
 

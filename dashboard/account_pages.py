@@ -8,6 +8,7 @@ from django.urls import reverse
 
 from businesses.models import BulkBuyer, BuyerStrike
 from businesses.order_flow import unpaid_blocks
+from businesses.ratings import staff_ratings
 from businesses.strike_review import review_of
 from movers.models import Driver, Mover, Strike, Vehicle
 from shared.enums import enum_rows
@@ -107,6 +108,7 @@ def buyer_detail(request, business_id):
                 request.user, "businesses.review_strikes"
             ),
             "unpaid_blocks": blocks,
+            "ratings": staff_ratings(buyer),
             "can_open_orders": has_dashboard_permission(
                 request.user, "businesses.manage_orders"
             ),
@@ -158,6 +160,7 @@ def mover_detail(request, mover_id):
             "drivers": drivers,
             "strikes": list(strikes[:20]),
             "strike_count": strikes.count(),
+            "ratings": staff_ratings(mover.user),
             "can_open_orders": has_dashboard_permission(
                 request.user, "businesses.manage_orders"
             ),

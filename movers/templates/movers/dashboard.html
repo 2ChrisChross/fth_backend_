@@ -94,7 +94,7 @@
 <div class="fth-actions"><button class="fth-btn is-primary">{% icon "plus" %}<span>Add Driver</span></button></div>
 </form></article></section>
 <section data-panel="messages" hidden><header class="fth-page-head"><h1>Messages</h1><p class="fth-lead">Talk with Buyers and Farmers about your Deliveries.</p></header>{% include "shared/messages.html" with message_api="/api/movers" %}</section>
-<section data-panel="notifications" hidden><header class="fth-page-head"><h1>Notifications</h1><p class="fth-lead">New Deliveries, cancellations, messages and account updates.</p></header>{% include "shared/notifications.html" with notification_api="/api/movers" routes='{"delivery.assigned":"deliveries","order.placed":"deliveries","order":"orders/{order_id}","delivery":"orders/{order_id}","trip":"trips","load":"open","message":"messages","payout_number":"profile","payout":"profile"}' %}</section>
+<section data-panel="notifications" hidden><header class="fth-page-head"><h1>Notifications</h1><p class="fth-lead">New Deliveries, cancellations, messages and account updates.</p></header>{% include "shared/notifications.html" with notification_api="/api/movers" routes='{"delivery.assigned":"deliveries","order.placed":"deliveries","order.rate_requested":"profile","order":"orders/{order_id}","delivery":"orders/{order_id}","trip":"trips","load":"open","message":"messages","payout_number":"profile","payout":"profile"}' %}</section>
 <section data-panel="profile" hidden>
 <header class="fth-page-head"><h1>Profile</h1><p class="fth-lead">Your Account, your Payouts and your standing.</p></header>
 <article class="fth-card"><div class="fth-card-head"><h2>{% icon "circle-user" %} Your details</h2><button id="edit-profile" type="button" class="fth-btn is-quiet">{% icon "pencil" %}<span>Edit</span></button></div>
@@ -114,6 +114,7 @@
 <div id="mover-payout-alerts"></div>
 <ul class="mover-payouts" id="mover-payout-list"></ul></article>
 {% include "shared/payout_number.html" with payout_api="/api/movers" %}
+{% include "shared/ratings.html" with ratings_api="/api/movers" %}
 {% include "shared/sms_setting.html" with sms_api="/api/movers" %}
 <article class="fth-card" id="mover-strikes"><div class="fth-card-head"><h2>{% icon "flag" %} Strikes</h2><span id="strike-count" class="fth-badge" hidden></span></div>
 <ul id="strike-list" class="mover-strikes" hidden></ul>
@@ -132,4 +133,4 @@
 <div class="fth-dialog-actions"><button type="button" class="fth-btn" data-close>Cancel</button><button class="fth-btn is-primary">Create Trip</button></div>
 </form></dialog>
 {% endblock %}
-{% block scripts %}{{ body_type_labels|json_script:"body-types" }}<script src="{% static 'businesses/portal.js' %}"></script><script src="{% static 'shared/orders_v3.js' %}"></script><script src="{% static 'shared/orders_list.js' %}"></script><script src="{% static 'movers/fleet.js' %}"></script><script src="{% static 'shared/messages.js' %}" defer></script><script src="{% static 'shared/notifications.js' %}" defer></script><script src="{% static 'shared/payout_number.js' %}" defer></script><script src="{% static 'shared/sms_setting.js' %}" defer></script><script src="{% static 'movers/dashboard.js' %}" defer></script>{% endblock %}
+{% block scripts %}{{ body_type_labels|json_script:"body-types" }}<script src="{% static 'businesses/portal.js' %}"></script><script src="{% static 'shared/orders_v3.js' %}"></script><script src="{% static 'shared/orders_list.js' %}"></script><script src="{% static 'movers/fleet.js' %}"></script><script src="{% static 'shared/messages.js' %}" defer></script><script src="{% static 'shared/notifications.js' %}" defer></script><script src="{% static 'shared/payout_number.js' %}" defer></script><script src="{% static 'shared/sms_setting.js' %}" defer></script><script src="{% static 'shared/ratings.js' %}" defer></script><script src="{% static 'movers/dashboard.js' %}" defer></script>{% endblock %}

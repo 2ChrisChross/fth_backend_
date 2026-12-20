@@ -38,4 +38,5 @@
     </li>{% endwith %}
     {% empty %}<li class="staff-none">No Strikes.</li>{% endfor %}
 </ul>
+{% if ratings %}{% include "dashboard/_ratings.html" %}{% endif %}
 {% endblock %}

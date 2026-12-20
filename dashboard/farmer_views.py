@@ -6,6 +6,7 @@ from django.db.models import Count, Prefetch, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
+from businesses.ratings import staff_ratings
 from farmers.models import Crop, Farm, FarmerCodeRequest, FarmerDocumentRequest
 from farmers.workflows import (
     FarmerWorkflowConflict,
@@ -242,6 +243,11 @@ def farmer_detail(request, user_id):
             "frame": staff_frame(request.user, "farmers"),
             "farmer": farmer,
             "phone": phone,
+            # Capstone ticket 37: every Rating the Farmer received.
+            "ratings": staff_ratings(farmer),
+            "can_open_orders": has_dashboard_permission(
+                request.user, "businesses.manage_orders"
+            ),
             "code_requests": code_requests,
             "farm_count": farm_count,
             "document_requests": document_requests,

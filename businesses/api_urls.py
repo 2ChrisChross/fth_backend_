@@ -34,6 +34,7 @@ from .orders_v3 import (
     ProduceCategoriesV3View,
     buyer_orders_by_id,
 )
+from .ratings_api import rating_patterns
 from .standing import BuyerStandingView, StrikeReviewView
 from .views import register, verify_code
 
@@ -127,3 +128,4 @@ urlpatterns = [
 urlpatterns += conversation_patterns(BuyerAuthentication)
 urlpatterns += notification_patterns(BuyerAuthentication, buyer_orders_by_id)
 urlpatterns += sms_setting_patterns(BuyerAuthentication)
+urlpatterns += rating_patterns(BuyerAuthentication)

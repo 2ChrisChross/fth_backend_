@@ -10,6 +10,7 @@ message are never texted. Like every channel, a failure is logged by
 """
 
 from dataclasses import dataclass
+from datetime import date
 from decimal import Decimal
 
 from .models import PhoneNumber, SmsSetting
@@ -50,6 +51,11 @@ SMS_KINDS = {
     # Off for Farmers with the app; SMS-only Farmers have it (ticket 28).
     Kind.ORDER_SHARED_PICKUP_SUGGESTED: SmsKind(
         "Nearby Farms ship the same way: share the pickup?", (FARMER,)
+    ),
+    # Capstone ticket 37: on by default for Farmers, so SMS-only Farmers get it;
+    # Buyers and Movers are asked in the app.
+    Kind.ORDER_RATE_REQUESTED: SmsKind(
+        "Rate an Order once it is complete", (FARMER,), (FARMER,)
     ),
     Kind.PAYOUT_SENT: SmsKind("A Payout is sent", (FARMER, MOVER), (FARMER, MOVER)),
 }
@@ -163,6 +169,13 @@ def message_values(notification):
         values["name"] = values["buyer"]
     elif notification.kind == Kind.DELIVERY_CHOSEN:
         values["name"] = values["mover"]
+    elif notification.kind == Kind.ORDER_RATE_REQUESTED:
+        # The last day to rate, month first (capstone ticket 37).
+        try:
+            last_day = date.fromisoformat(data.get("rate_by") or "")
+        except ValueError:
+            return None
+        values["date"] = f"{last_day:%m/%d}"
     return values
 
 

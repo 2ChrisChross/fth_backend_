@@ -74,6 +74,11 @@ CATALOGUE = {
             "shared pickup are shown to Movers first, so yours may be picked up "
             "sooner. Reply SHARE {order}"
         ),
+        # Capstone ticket 37; ticket 41 adds how to rate by text.
+        "order.rate_requested": (
+            "FTH Order {order}: how did {kg}kg {crop} go? Please rate it by "
+            "{date}. Ratings help everyone on Farm to Home."
+        ),
         "delivery.chosen": "FTH Order {order}: {name} will carry {kg}kg {crop}.",
         "payout.sent": (
             "FTH: Payout of P{amount} for Order {order} was sent to your GCash."

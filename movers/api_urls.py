@@ -1,5 +1,6 @@
 from django.urls import path
 
+from businesses.ratings_api import rating_patterns
 from payments.my_payouts import MoverPayoutsView
 from shared.account_api import (
     CodeRequestView,
@@ -159,3 +160,4 @@ urlpatterns = [
 urlpatterns += conversation_patterns(MoverAuthentication)
 urlpatterns += notification_patterns(MoverAuthentication, mover_orders_by_id)
 urlpatterns += sms_setting_patterns(MoverAuthentication)
+urlpatterns += rating_patterns(MoverAuthentication)

@@ -472,3 +472,117 @@ class StrikeReview(models.Model):
     class Meta:
         db_table = "STRIKE_REVIEWS"
         ordering = ("asked_at", "review_id")
+
+
+class RatingQuerySet(models.QuerySet):
+    def revealed(self, now=None):
+        """Ratings the person rated may see: both people answered each other,
+        or the 7 days to rate ended (capstone ticket 37)."""
+        return self.filter(
+            models.Q(revealed_at__isnull=False)
+            | models.Q(window_closes_at__lte=now or timezone.now())
+        )
+
+    def scored(self):
+        """Ratings with stars: "No opinion" never counts in an average."""
+        return self.filter(stars__isnull=False)
+
+
+class Rating(models.Model):
+    """One party's Rating of another party on a Completed Order (capstone
+    ticket 37; see GLOSSARY.md: Rating). One row per rater and person rated
+    per Order, made when the rater answers; ``businesses.ratings`` holds the
+    rules. ``stars`` is empty for "No opinion".
+
+    Hidden until both people have answered each other (``revealed_at``) or
+    the 7 days end (``window_closes_at``, the start of the Manila day after
+    the last day to rate); changeable until then, fixed after. A comment
+    waits for Staff approval (``comment_state``, driven by ticket 39) before
+    anyone but its writer sees it. ``about`` is a copy of what the Order was
+    about, for the person rated and Staff only.
+    """
+
+    class Party(models.TextChoices):
+        BUYER = "buyer", "Buyer"
+        FARMER = "farmer", "Farmer"
+        MOVER = "mover", "Mover"
+
+    class CommentState(models.TextChoices):
+        # No comment: ``comment`` is empty.
+        NONE = "", "No comment"
+        PENDING = "pending", "Waiting for Staff approval"
+        APPROVED = "approved", "Approved"
+        REJECTED = "rejected", "Not shown"
+
+    rating_id = models.AutoField(primary_key=True)
+    order = models.ForeignKey(
+        "api.Order", on_delete=models.PROTECT, related_name="ratings"
+    )
+    # A deleted Account's stars stay; its comments show as from "a former
+    # user". The rater is emptied only if the user row itself goes.
+    rater = models.ForeignKey(
+        "api.User",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="ratings_given",
+    )
+    rater_role = models.CharField(max_length=16, choices=Party.choices)
+    rated = models.ForeignKey(
+        "api.User", on_delete=models.PROTECT, related_name="ratings_received"
+    )
+    rated_role = models.CharField(max_length=16, choices=Party.choices)
+    stars = models.PositiveSmallIntegerField(null=True, blank=True)
+    comment = models.CharField(max_length=500, blank=True, default="")
+    comment_state = models.CharField(
+        max_length=16, choices=CommentState.choices, blank=True, default=""
+    )
+    comment_changed_at = models.DateTimeField(null=True, blank=True)
+    about = models.JSONField(default=dict, blank=True)
+    given_at = models.DateTimeField(default=timezone.now)
+    changed_at = models.DateTimeField(null=True, blank=True)
+    window_closes_at = models.DateTimeField()
+    revealed_at = models.DateTimeField(null=True, blank=True)
+
+    objects = RatingQuerySet.as_manager()
+
+    class Meta:
+        db_table = "RATINGS"
+        ordering = ("-given_at", "-rating_id")
+        constraints = [
+            models.UniqueConstraint(
+                fields=["order", "rater_role", "rated_role"],
+                name="uq_rating_per_order_rater_rated",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(stars__isnull=True)
+                | models.Q(stars__gte=1, stars__lte=5),
+                name="rating_stars_one_to_five",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(rater_role=models.F("rated_role")),
+                name="rating_not_of_own_party",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(rater_role__in=["buyer", "farmer", "mover"])
+                & models.Q(rated_role__in=["buyer", "farmer", "mover"]),
+                name="rating_roles_valid",
+            ),
+            # "No opinion" carries no comment; a comment always has a state.
+            models.CheckConstraint(
+                condition=(
+                    models.Q(comment="", comment_state="")
+                    | (
+                        models.Q(stars__isnull=False)
+                        & ~models.Q(comment="")
+                        & models.Q(
+                            comment_state__in=["pending", "approved", "rejected"]
+                        )
+                    )
+                ),
+                name="rating_comment_has_stars_and_state",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["rated", "revealed_at"], name="rating_rated_idx"),
+        ]

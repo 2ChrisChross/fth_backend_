@@ -1,0 +1,17 @@
+{% load staff_dates %}{# Every Rating a person received, for Staff (capstone ticket 37). Include with ratings=staff_ratings(user). Staff see hidden Ratings, comments waiting for approval and what each Rating was about. #}
+<h2>Ratings</h2>
+{% with summary=ratings.summary %}
+<p class="staff-sub">{% if summary.average is not None %}Average {{ summary.average }} from {{ summary.count }} revealed Rating{{ summary.count|pluralize }} with stars.{% else %}{{ summary.count }} revealed Rating{{ summary.count|pluralize }} with stars; the average is shown from {{ summary.shown_from }}.{% endif %} Ratings are opinions only: they never give a Strike or block anyone.</p>
+{% endwith %}
+<ul class="staff-plain-list staff-ratings">
+    {% for rating in ratings.ratings %}<li>
+        <span>{% if rating.stars %}{{ rating.stars }} star{{ rating.stars|pluralize }}{% else %}No opinion{% endif %} from {{ rating.from_word }} · {% if can_open_orders %}<a href="{% url 'dashboard_marketplace_order_detail' rating.order_id %}">Order #{{ rating.order_id }}</a>{% else %}Order #{{ rating.order_id }}{% endif %}</span>
+        <span class="staff-sub">Given {{ rating.given_at|day }} · {% if rating.is_revealed %}Revealed{% else %}Hidden until both answer or {{ rating.window_closes_at|day }}{% endif %}</span>
+        {% if rating.comment %}<p>“{{ rating.comment }}” <span class="staff-sub">{{ rating.get_comment_state_display }}</span></p>{% endif %}
+        {% with about=rating.about %}<p class="staff-sub">About:
+        {% if rating.rated_role == "mover" %}Driver {{ about.driver|default:"not recorded" }} · Vehicle {% if about.vehicle %}{{ about.vehicle.name|default:"" }} {{ about.vehicle.plate|default:"" }}{% else %}not recorded{% endif %}
+        {% elif rating.rated_role == "farmer" %}{{ about.crop }}{% if about.farm %} from {{ about.farm }}{% endif %} · Pickup Date {{ about.pickup_date|default:"not set" }}{% if about.freshness_at_pickup %} · Freshness at pickup: {{ about.freshness_at_pickup.level }}{% endif %}
+        {% else %}Drop-off {{ about.dropoff|default:"Buyer Pickup" }} · Pickup Date {{ about.pickup_date|default:"not set" }} · {% if about.paid_on_time %}Paid on time{% else %}Paid late{% endif %}{% endif %}</p>{% endwith %}
+    </li>
+    {% empty %}<li class="staff-none">No Ratings yet.</li>{% endfor %}
+</ul>

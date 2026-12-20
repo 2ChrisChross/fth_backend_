@@ -1,0 +1,12 @@
+/* The shared Ratings panel (capstone ticket 37), on the shared look's tokens. */
+.fth-ratings { color: var(--fth-ink); font-family: var(--fth-font); font-size: var(--fth-text); line-height: 1.5; }
+.fth-ratings h3 { margin: var(--fth-space-3) 0 var(--fth-space-1); font-size: var(--fth-text); }
+.fth-ratings-order { display: grid; gap: var(--fth-space-2); padding: var(--fth-space-3) 0; border-top: 1px solid var(--fth-line); }
+.fth-ratings-person { display: grid; gap: var(--fth-space-2); }
+.fth-ratings-stars { display: flex; flex-wrap: wrap; gap: var(--fth-space-1); margin: 0; padding: 0; border: 0; }
+.fth-ratings-stars label { display: inline-flex; align-items: center; gap: 4px; min-height: var(--fth-tap); }
+.fth-ratings-person textarea { width: 100%; min-height: 3em; font: inherit; }
+.fth-ratings-summary, .fth-ratings-meta { margin: 0; color: var(--fth-muted); font-size: var(--fth-text-small); }
+.fth-ratings-received { display: grid; gap: var(--fth-space-2); margin: 0; padding: 0; list-style: none; }
+.fth-ratings-result { margin: var(--fth-space-2) 0 0; color: var(--fth-green); font-size: var(--fth-text-small); }
+.fth-ratings-result:empty { display: none; }

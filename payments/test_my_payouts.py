@@ -57,7 +57,12 @@ class MyPayoutsTests(MoneyTestBase):
         farmer_url = f"/api/farmers/v3/orders/{order_id}/"
         self.assertIsNone(self.buyer_api.get(buyer_url).data["mover"])
         self.haul_api.post(f"/api/movers/open-deliveries/{order_id}/choose/")
-        expected = {"name": self.haul.mover_name, "user_id": self.haul.user_id}
+        # rating: the Mover's average, None below 3 Ratings (capstone ticket 37).
+        expected = {
+            "name": self.haul.mover_name,
+            "user_id": self.haul.user_id,
+            "rating": None,
+        }
         self.assertEqual(self.buyer_api.get(buyer_url).data["mover"], expected)
         self.assertEqual(self.farmer_api.get(farmer_url).data["mover"], expected)
 
