@@ -27,6 +27,27 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-20 — Farmer analytics (capstone ticket 04)
+**What:** `GET /api/farmers/analytics/?from=&to=` (default the last 90
+Philippine days, at most 366) gives the Farmer's active Listings and, over
+their v3 Orders proposed in the range (deleted ones left out): Orders by
+status, kg sold and revenue from Completed Orders (produce at the Agreed
+Price less the Farmer's Problem shortfall: the Payout amount), estimated
+revenue from Accepted, Picked Up and Arrived Orders, and the same for
+Preorders; in total, per Crop and per month. Rounded half-up per Order. The
+Farmer web Home gets "Your sales": totals, a revenue column per month, the
+months as a table, and a table per Crop.
+**Why:** the paper's Farmer 8 (basic analytics).
+**Migrations:** none
+**API impact:** new read-only endpoint; mobile app may add an Analytics
+screen (MOBILE_API_CHANGELOG).
+**Config/ops:** none
+**Files:** farmers/analytics.py, farmers/api_urls.py, farmers/test_analytics.py,
+farmers/static/farmers/analytics_web.js, farmers/test_farmer_analytics.js,
+farmers/templates/farmers/dashboard.html, farmers/static/farmers/farmer_look.css,
+farmers/test_registration_web.py, API_GUIDE.md, farmers/MOBILE_API_CHANGELOG.md,
+docs/ARCHITECTURE.md
+
 ### 2026-12-20 — Farmer registration checks Region III addresses (capstone ticket 22)
 **What:** `POST /api/farmers/v2/register/` checks the residence and the Farm
 address with `check_address`, as `v2/farms/` and Buyer and Mover V2

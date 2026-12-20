@@ -428,6 +428,7 @@ Root URLconf ([fth_backend/urls.py](../fth_backend/urls.py)), in order:
 | Listings | `listings/` (GET/POST), `listings/<id>/` (PATCH), `listings/<id>/calendar/` (dates and `crop_stage`), `listings/<id>/expenses/[<expense_id>/]`, `listings/<id>/pricing/` |
 | Orders | `orders/` (v1/v2, read-only), `v3/orders/`, `v3/orders/<id>/`, `v3/orders/<id>/accept/`, `v3/orders/<id>/decline/`, and for Orders the Farmer carries `v3/orders/<id>/picked-up/` (also marks a Buyer Pickup collected, which requests its Payment), `photo-slot/`, `arrived/`, `photo/` |
 | Payouts | `payout-number/` (GET/PUT), `payouts/` (GET: own Payouts and totals; `payments/my_payouts.py`) |
+| Analytics | `analytics/` (GET `?from=&to=`: active Listings, Orders by status, kg sold, revenue and estimated revenue, per Crop and per month; [farmers/analytics.py](../farmers/analytics.py), capstone ticket 04) |
 | Mock buyers (flag) | `mock-buyers/`, `mock-buyers/<id>/`, `mock-buyers/<id>/replies/<message_id>/` |
 | Staff (session auth) | `admin/code-requests/…` (list, detail, review, issue-code, mark-mailed), `admin/farmers/<id>/document-requests/`, `admin/document-requests/<id>/revoke/`, `admin/farmers/<id>/verify/` |
 | Messaging and notifications | `conversations/…`, `notifications/…` (see §12) |
@@ -681,6 +682,17 @@ Every query is scoped to the caller's farms.
   accepts or declines, and marks Picked Up / Arrived when they carry it
   themselves or the Buyer collects it
   ([farmers/orders_v3.py](../farmers/orders_v3.py)).
+- **Analytics** ([farmers/analytics.py](../farmers/analytics.py), capstone
+  ticket 04): `GET analytics/?from=&to=` sums the Farmer's v3 Orders over a
+  range of Philippine days (default the last 90, at most 366). An Order
+  counts on the day it was proposed, so all figures in one answer come from
+  the same Orders. Per group (all, each Crop, each month): Orders by status;
+  kg sold and revenue from Completed Orders (produce at the Agreed Price less
+  the Farmer's Problem shortfall: the Payout amount, no Delivery Fees);
+  estimated revenue from Accepted, Picked Up and Arrived Orders; and the same
+  for the Preorders among them. It is computed in Python over the range's
+  Orders (a Farmer has few), rounding half-up per Order with `money()`.
+  Active Listings are counted now, not over the range.
 - **Payout number:** one GCash number per Farmer (and per Mover Manager) in
   `PAYOUT_ACCOUNTS` ([shared/payout_numbers.py](../shared/payout_numbers.py)).
   The first one takes effect at once and releases Payouts held for want of a
@@ -2476,6 +2488,7 @@ has a `data-orders-count` badge.
 |---|---|
 | `dashboard_web.js` | Shows the panel the hash names (`#orders/12` is Orders) and calls `fthLook.select`; clears the page's message on a change of view; Profile forms; starts the Farms page (`farms_web.js`, see "The Farms page" below) |
 | `farmer_page.js` | What the Farmer's scripts share (code review S7): `farmerPage.say` (the message banner), `failure(result)`, `setResult(form, …)` and `busy(form, work)` |
+| `analytics_web.js` | Home's "Your sales": `analytics/` drawn as totals, monthly revenue columns and a table per Crop (capstone ticket 04) |
 | `orders_web.js` | Home and Orders. Loads `v3/orders/` and `payouts/`, puts each Order's own Payouts on `order.payouts`, and draws the Orders list (`fthOrdersList`, role `farmer`), the Home lists (from the view-model's stage and bucket) and the Orders badge. Arrived shows its upload's progress and holds the Order's other buttons, as the Mover's (code review P5) |
 | `profile_view.js` | `farmerProfile.rows(profile)` and `phone(profile)`: what Profile shows, "Not on file" for a missing value |
 | `order_wording.js` | What the Farmer is told on accepting (the Buyer pays on receipt); harvest dates through `fthFormat.date` |
@@ -2497,8 +2510,19 @@ has a `data-orders-count` badge.
 - **Profile** shows the phone number formatted in its own card; "Change"
   opens the form.
 
+- **Your sales** (Home, capstone ticket 04; `analytics_web.js`) loads
+  `analytics/` when Home shows, for the From/To dates (empty: the last 90
+  days). It shows the totals as tiles (revenue, kg sold, estimated, active
+  Listings), a line with the Orders by status and any Preorders, one column
+  per month for revenue (one series in the accent, at most 24 px wide, 4 px
+  rounded top, only the tallest labelled; every column has its amount as
+  its accessible name and title), the months as a table under "Each month
+  as a table", and a table per Crop. The hint says Orders count on the day
+  they were proposed and that estimated amounts may change.
+
 Tests: `farmers/test_farmer_dashboard.js` (Home, Orders, deep link and
-dialogs, in `shared/fake_page.js`), `test_farmer_order_view.js`,
+dialogs, in `shared/fake_page.js`), `test_farmer_analytics.js` (Your sales),
+`test_farmer_order_view.js`,
 `test_profile_view.js` and `test_farmer_frame.py` (the rendered frame).
 
 ### The Farms page (UI refresh ticket 10)
@@ -3115,3 +3139,10 @@ changelog) when it is fixed.
     Staff-assisted registration (capstone ticket 19) is to be their way in;
     the catalogue can grow later. Farmer V1 `register/` (legacy) still stores
     addresses unchecked.
+20. **Farmer analytics count by proposal day** (capstone ticket 04). A
+    month's revenue is from the Orders proposed that month, even if they
+    completed later, so a long Preorder shows its revenue in the month it
+    was proposed. Counting sales by completion day instead would need a
+    second date per figure; revisit if Farmers find it confusing. Analytics
+    are summed in Python per request, fine for one Farmer's Orders; a Farmer
+    with many thousands would need it in SQL.

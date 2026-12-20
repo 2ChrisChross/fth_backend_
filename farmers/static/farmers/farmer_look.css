@@ -47,6 +47,32 @@
 .farmer-home .fth-how { margin: 0; }
 .farmer-home .fth-how .farmer-home-list { padding-top: 0; }
 
+/* Analytics on Home (capstone ticket 04; script analytics_web.js): totals,
+   one column per month from a single baseline (at most 24px wide, 4px
+   rounded at the top, in the accent), and a table per Crop. Every number is
+   also text: the column's label and the months table. */
+.farmer-analytics h3 { margin: var(--fth-space-4) 0 var(--fth-space-2); font-size: 16px; }
+.farmer-analytics .fth-hint { margin: 0 0 var(--fth-space-3); color: var(--fth-muted); font-size: var(--fth-text-small); }
+.farmer-analytics .fth-error:empty { display: none; }
+.farmer-analytics-range { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--fth-space-3); margin: 0 0 var(--fth-space-2); }
+.farmer-analytics-range .fth-field { display: grid; gap: 4px; }
+.farmer-analytics-totals { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.farmer-analytics-months { display: flex; align-items: stretch; gap: var(--fth-space-2); height: 196px; margin: 0; padding: 0 0 var(--fth-space-1); list-style: none; overflow-x: auto; border-bottom: 1px solid var(--fth-line); }
+.farmer-analytics-month { display: grid; grid-template-rows: 1fr auto; flex: 1 0 48px; min-width: 48px; }
+.farmer-analytics-plot { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; min-height: 0; }
+.farmer-analytics-bar { width: 100%; max-width: 24px; border-radius: 4px 4px 0 0; background: var(--fth-accent); }
+.farmer-analytics-value { color: var(--fth-ink); font-size: var(--fth-text-small); font-weight: 700; white-space: nowrap; }
+.farmer-analytics-label { display: grid; padding-top: 4px; color: var(--fth-muted); font-size: var(--fth-text-small); line-height: 1.25; text-align: center; white-space: nowrap; }
+.farmer-analytics-year { font-size: 12px; }
+.farmer-analytics-month:hover .farmer-analytics-bar { filter: brightness(0.9); }
+.farmer-analytics-scroll { overflow-x: auto; }
+.farmer-analytics-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.farmer-analytics-table th, .farmer-analytics-table td { padding: var(--fth-space-2) var(--fth-space-3); border-bottom: 1px solid var(--fth-line); text-align: right; white-space: nowrap; }
+.farmer-analytics-table th:first-child { text-align: left; }
+.farmer-analytics-table tbody th { font-weight: 400; }
+.farmer-analytics-crop { display: grid; }
+.farmer-analytics-table thead th { color: var(--fth-muted); font-size: var(--fth-text-small); font-weight: 600; }
+
 /* Profile */
 .farmer-details { display: grid; grid-template-columns: max-content 1fr; gap: var(--fth-space-2) var(--fth-space-4); margin: 0; }
 .farmer-details dt { color: var(--fth-muted); }

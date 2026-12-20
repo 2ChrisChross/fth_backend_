@@ -196,7 +196,7 @@ name** (for example `"Other"`) or its **ordering number** (for example `1`).
 
 ## Farmer API (`/api/farmers/`)
 
-Everything below is derived from `farmers/api_urls.py`, the views in `farmers/views.py`, `views_v2.py`, `profile_v2.py`, `photos_v2.py`, `marketplace.py`, `orders_v3.py`, `mock_buyers.py`, `shared/payout_numbers.py`, their serializers and `farmers/r2.py`.
+Everything below is derived from `farmers/api_urls.py`, the views in `farmers/views.py`, `views_v2.py`, `profile_v2.py`, `photos_v2.py`, `marketplace.py`, `orders_v3.py`, `analytics.py`, `mock_buyers.py`, `shared/payout_numbers.py`, their serializers and `farmers/r2.py`.
 
 **Farmer-specific notes** (the general [Conventions](#conventions) also apply)
 
@@ -891,6 +891,46 @@ A short-lived (5 minute) link to the arrival photo of any v3 Order on the Farmer
 - **Auth:** Farmer JWT (Bearer)
 - **Response:** `200` `{"url": "https://…"}`.
 - **Errors:** `401`; `404` (not your Order) or `404` `{"detail": "No arrival photo yet."}`; `503` `{"detail": "Photo storage is unavailable."}`.
+
+---
+
+### Analytics
+
+#### GET /api/farmers/analytics/
+The Farmer's basic analytics (capstone ticket 04; the paper's Farmer 8), from their own v3 Orders only. Deleted Orders and v1/v2 Orders are not counted.
+- **Auth:** Farmer JWT (Bearer)
+- **Query:** `from`, `to` (optional, `YYYY-MM-DD`, Philippine days, both included). `to` defaults to today; `from` to 89 days before `to` (so the default is the last 90 days). At most 366 days.
+- **Which Orders:** an Order counts on the day it was **proposed** (Philippine time), in the range and in that month, so every figure in one answer comes from the same Orders. Preorders are counted with the others and also on their own under `preorders`.
+- **Figures** (in `totals`, each `by_crop` row and each `by_month` row):
+
+| field | meaning |
+|---|---|
+| orders | Orders proposed in the period |
+| orders_by_status | a count for every Order Status (`proposed` … `unpaid`), 0 when none |
+| kg_sold | kilograms of Completed Orders |
+| revenue | Completed Orders: the produce at the Agreed Price, less the Farmer's share of a Problem Staff settled. This is what the Farmer's Payout is made of; Delivery Fees are not included, even when the Farmer delivered |
+| estimated_revenue | Accepted, Picked Up and Arrived Orders: the produce at the Agreed Price. An estimate: these Orders may still end otherwise |
+| preorders | `{orders, kg_sold, revenue, estimated_revenue}` for the Preorders among them |
+
+  Money and kilograms are JSON **numbers** rounded half-up to 0.01 (per Order, then summed).
+- **Response:** `200`
+```json
+{
+  "from": "2026-10-01", "to": "2026-11-30",
+  "active_listings": 2,
+  "totals": {"orders": 7, "kg_sold": 11.5, "revenue": 315.05, "estimated_revenue": 860.0,
+             "orders_by_status": {"proposed": 1, "accepted": 1, "picked_up": 1, "arrived": 1, "completed": 2,
+                                  "declined": 0, "withdrawn": 0, "lapsed": 0, "cancelled": 1, "unpaid": 0},
+             "preorders": {"orders": 1, "kg_sold": 0.0, "revenue": 0.0, "estimated_revenue": 600.0}},
+  "by_crop": [{"crop_id": 3, "crop_name": "Tomato", "farm_name": "Dela Cruz Farm", "active_listings": 1,
+               "orders": 5, "kg_sold": 11.5, "revenue": 315.05, "estimated_revenue": 200.0,
+               "orders_by_status": {"…": 0}, "preorders": {"…": 0}}],
+  "by_month": [{"month": "2026-10", "orders": 2, "kg_sold": 1.5, "revenue": 15.05, "estimated_revenue": 0.0,
+                "orders_by_status": {"…": 0}, "preorders": {"…": 0}}]
+}
+```
+  `active_listings` counts the Farmer's active Listings now (on Farms and Crops that are not deleted), not over the range. `by_crop` has one row per Crop that has an active Listing or an Order in the range, by crop name (`crop_name` is the crop type's name, or `"produce"`; `farm_name` may be `null`). `by_month` has every month the range touches, oldest first, including empty ones.
+- **Errors:** `400` `{"from": ["Date has wrong format. Use one of these formats instead: YYYY-MM-DD."]}` (or `to`); `400` `{"to": ["The end date must be on or after the start date."]}`; `400` `{"to": ["Choose a range of at most 366 days."]}`; `401`.
 
 ---
 

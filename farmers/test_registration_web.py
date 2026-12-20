@@ -77,6 +77,9 @@ class FarmerRegistrationWebTests(SimpleTestCase):
         self.assertContains(dashboard, 'id="view-farms"')
         self.assertContains(dashboard, reverse("farmer_web_login"))
         self.assertContains(dashboard, 'data-payout-number data-api="/api/farmers"')
+        # Home's "Your sales" (capstone ticket 04).
+        self.assertContains(dashboard, 'id="analytics-form"')
+        self.assertContains(dashboard, "farmers/analytics_web.js")
 
     def test_address_check_explains_unconfirmed_pin(self):
         unpinned = {**BALER, "gps_coordinates": ""}

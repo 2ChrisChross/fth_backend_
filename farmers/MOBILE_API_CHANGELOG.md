@@ -7,6 +7,21 @@ Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`
 unless an entry names another. Mover apps use `/api/movers/` (see
 "The Mover API is `/api/movers/`" below).
 
+## Farmer analytics (2026-12-20, capstone ticket 04)
+
+New, read-only: `GET analytics/?from=YYYY-MM-DD&to=YYYY-MM-DD` (both
+optional; default the last 90 Philippine days, at most 366). It returns
+`active_listings` and, in `totals`, in each `by_crop` row and in each
+`by_month` row: `orders`, `orders_by_status` (every Order Status),
+`kg_sold` and `revenue` (Completed Orders; revenue is the produce at the
+Agreed Price less any Problem shortfall, without Delivery Fees),
+`estimated_revenue` (Accepted, Picked Up and Arrived Orders) and `preorders`
+(the same for Preorders). Money and kg are JSON numbers. An Order counts on
+the day it was proposed. `400` names `from` or `to` when the range is bad.
+
+**App change:** optional; an Analytics screen for the Farmer. Label
+`estimated_revenue` as an estimate.
+
 ## Farmer registration checks Region III addresses (2026-12-20, capstone ticket 22)
 
 `POST v2/register/` now checks the residence and the Farm address against the
