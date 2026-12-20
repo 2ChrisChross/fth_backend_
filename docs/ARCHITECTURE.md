@@ -1992,7 +1992,9 @@ flowchart LR
   marks a Farmer Staff registered on the **Register a Farmer** page; SMS is
   on for them from the start with the role's default kinds.
 - **Fake SMS page** (DEBUG and `fake` only): a form texts the server as any
-  phone, through the same `receive()`.
+  phone, through the same `receive()`. Texts the fake provider sent show in
+  full, Confirmation Codes included, from its in-process `OUTBOX`; the log
+  keeps them masked.
 
 ## 13. Staff dashboard
 
