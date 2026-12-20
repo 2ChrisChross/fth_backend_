@@ -97,6 +97,7 @@ The mobile team's backend list, against what is built:
 | 39 | Staff moderate Rating comments and Rating Reviews | Grilling R5–R11 | 37 |
 | 40 | Ratings Due: rate or skip to start new business | Grilling R14–R23 | 37 |
 | 41 | Rating and skipping by text | Grilling R10, R21 | 37, 40 |
+| 42 | GCash payments through Xendit's Payments API | Owner, Xendit setup | — |
 | 38 | Server setup and data fixes the owner does | Frontend team request A1, A2, A4, A5 | — |
 
 01–05, 07–09, 13, 15, 20 and 22 can start at once (12 tickets). 06 waits for 01 and 05; 10 unlocks 11, 12 and 14; 16 unlocks 17–19; 21 waits for 15 and 20. Of 23–41: 38 is the owner's, 39–41 wait for 37, 35's real provider waits for 38; the rest can start at once.
