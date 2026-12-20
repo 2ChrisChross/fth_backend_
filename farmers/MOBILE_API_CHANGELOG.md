@@ -7,6 +7,40 @@ Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`
 unless an entry names another. Mover apps use `/api/movers/` (see
 "The Mover API is `/api/movers/`" below).
 
+## Shared pickup nudge and SHARE by text (2026-12-20, capstone ticket 28)
+
+New notification kind `order.shared_pickup_suggested` for Farmers, data
+`{"order_id", "version": 3}`, at most once per Order: nearby Farms ship to
+the same drop-off area in the Order's window and the Farmer has not said
+yes to Shared pickup. Its body has counts only. `GET sms-settings/` offers
+it to Farmers (off by default with the app; on for SMS-only Accounts). The
+`PUT v3/orders/{id}/shared-pickup/` endpoint is unchanged; SMS Farmers can
+now do the same with `SHARE <order>` and `NOSHARE <order>`.
+
+**App change (mobile developers: please add this):**
+- On the Shared pickup panel of an Accepted Order a Mover carries, show
+  exactly "Orders open to shared pickup are shown to Movers first, so yours
+  may be picked up sooner." Do not say the Order will be picked up sooner
+  or faster.
+- Open the Order's Shared pickup panel when an
+  `order.shared_pickup_suggested` notification is tapped.
+
+## SMS-only Farmers get every Order text (2026-12-20, capstone ticket 27)
+
+Farmers now get the in-app notification `order.picked_up` (data
+`{"order_id", "version": 3}`, title "Haul Co picked up Order #12") when a
+Mover marks their Order Picked Up; before, only the Buyer did. It is not
+sent when the Farmer marked it themselves. `GET sms-settings/` offers
+`order.picked_up` to Farmers too, off by default for Farmers with the app,
+so their `default_kinds` stay `["order.proposed", "payout.sent"]`. For an
+SMS-only Account (Staff-registered, ticket 19) `default_kinds` and, until it
+chooses, `kinds` are every Farmer kind, and each `available_kinds` item
+says `"default": true`.
+
+**App change:** optional. Open the Order when an `order.picked_up`
+notification is tapped, as for the other `order.*` kinds. The SMS settings
+screen needs no change: read `default` from `available_kinds` as before.
+
 ## Which Orders fit the Mover's Vehicles (2026-12-20, capstone ticket 34)
 
 Under `/api/movers/`, additive. Each Open Delivery from

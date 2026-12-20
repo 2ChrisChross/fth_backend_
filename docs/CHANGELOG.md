@@ -27,6 +27,50 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-20 — Shared pickup: the nudge and SHARE by text (capstone ticket 28)
+**What:** the Shared pickup panel says "Orders open to shared pickup are
+shown to Movers first, so yours may be picked up sooner." (never a
+promise). After a Farmer accepts an Order a Mover carries, the Farmer of
+that Order and of each nearby Open Delivery it now pools with gets
+`order.shared_pickup_suggested` once per Order, unless they already said
+yes (counts only, never which Farms; texted to SMS-only Farmers with "Reply
+SHARE <order>"). New SMS Commands `SHARE <order>` and `NOSHARE <order>`,
+each confirmed with a Confirmation Code, set the same flag as `PUT
+v3/orders/<id>/shared-pickup/` through one rule
+(`farmers/shared_pickup.set_shared_pickup`); the API's 409 cases are
+replies. HELP lists them.
+**Why:** grilling Q7, Q11, Q12: Farmers should learn, honestly, that saying
+yes helps, and SMS-only Farmers need a way to say it.
+**Migrations:** none
+**API impact:** new notification kind `order.shared_pickup_suggested` and
+SMS kind for Farmers; panel copy for the mobile app. See
+farmers/MOBILE_API_CHANGELOG.md.
+**Config/ops:** none
+**Files:** farmers/shared_pickup.py, farmers/apps.py, farmers/orders_v3.py,
+farmers/sms_commands.py, farmers/static/farmers/orders_web.js,
+movers/consolidation_groups.py, shared/notifications.py,
+shared/sms_catalogue.py, shared/sms_parser.py, shared/sms_notifications.py
+
+### 2026-12-20 — SMS-only Farmers get every Order text (capstone ticket 27)
+**What:** an SMS-only Account (a Farmer Staff registered for a keypad phone,
+ticket 19) has every Farmer SMS kind on by default: proposed, withdrawn,
+cancelled, chosen by a Mover, picked up, completed and Payout sent, plus
+any kind added for Farmers later. Farmers with the app keep the two
+defaults (`order.proposed`, `payout.sent`): defaults are now kept per role
+(`SmsKind.defaults`). Farmers also get `order.picked_up` in the app when a
+Mover picks their Order up, and may have it texted. The SMS setting stays
+editable.
+**Why:** grilling Q5: a Farmer with no app hears of its Orders only by
+text.
+**Migrations:** none (SMS-only Accounts keep `kinds` null, so they get the
+new defaults at once).
+**API impact:** Farmers get `order.picked_up`; `sms-settings/` offers it to
+Farmers, and an SMS-only Account's `default_kinds` list every Farmer kind.
+See farmers/MOBILE_API_CHANGELOG.md; no app change needed.
+**Config/ops:** none
+**Files:** shared/sms_notifications.py, shared/sms_settings_api.py,
+businesses/order_flow.py, shared/test_sms_only_texts.py
+
 ### 2026-12-20 — Movers see which Orders fit their Vehicles (capstone ticket 34)
 **What:** Open Deliveries (`GET /api/movers/open-deliveries/`), each
 Consolidation Group (on its total kg) and each Delivery inside a group carry

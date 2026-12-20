@@ -55,6 +55,9 @@ class Kind:
     ORDER_PROBLEM = "order.problem"
     ORDER_PROBLEM_SETTLED = "order.problem_settled"
     ORDER_COMPLETED = "order.completed"
+    # Nearby Farms ship the same way: say yes to Shared pickup? Once per
+    # Order (capstone ticket 28, farmers/shared_pickup.py).
+    ORDER_SHARED_PICKUP_SUGGESTED = "order.shared_pickup_suggested"
     DELIVERY_ASSIGNED = "delivery.assigned"
     DELIVERY_CHOSEN = "delivery.chosen"
     DELIVERY_RELEASED = "delivery.released"

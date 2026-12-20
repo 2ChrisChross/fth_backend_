@@ -194,7 +194,7 @@ Two or more **Open Deliveries** that Farm to Home suggests one **Mover** carries
 _Avoid_: Batch, bundle, pool (for a **Farmer**'s view, say nearby **Farms**), load (a heavy enough group is a **Ready Load**)
 
 **Shared pickup**:
-A **Farmer**'s word that one **Order** may travel with **Orders** from nearby **Farms**: **Consolidation Groups** that hold such an **Order** are suggested to **Movers** first. Before choosing, the **Farmer** sees how many other **Farms** in the same town ship to the same drop-off area in one window, and their total weight, never which **Farms** they are.
+A **Farmer**'s word that one **Order** may travel with **Orders** from nearby **Farms**: **Consolidation Groups** that hold such an **Order** are suggested to **Movers** first. Before choosing, the **Farmer** sees how many other **Farms** in the same town ship to the same drop-off area in one window, and their total weight, never which **Farms** they are. Copy says "Orders open to shared pickup are shown to Movers first, so yours may be picked up sooner", never a promise. **Farmers** say it in the app or with the **SMS Commands** `SHARE` and `NOSHARE`, and are reminded once per **Order** when nearby **Farms** ship the same way.
 _Avoid_: Pooling (in copy for people), carpool
 
 **Weight Threshold**:
@@ -232,7 +232,7 @@ The one-time 4-digit code Farm to Home texts back for an **SMS Command** that ch
 _Avoid_: OTP, PIN, SMS code
 
 **SMS-only Account**:
-A **Farmer**'s **Account** that **Staff** registered for someone without a smartphone. **Texts** are on, no app password is shown, and the **Farmer** verifies it by texting `VERIFY` and the mailed **Verification Code**.
+A **Farmer**'s **Account** that **Staff** registered for someone without a smartphone. **Texts** are on, every **Order** notification that concerns the **Farmer** is texted by default, no app password is shown, and the **Farmer** verifies it by texting `VERIFY` and the mailed **Verification Code**.
 _Avoid_: Offline account, feature-phone account
 
 **Crop Alias**:

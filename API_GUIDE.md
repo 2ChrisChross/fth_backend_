@@ -893,6 +893,8 @@ Say whether the Farmer is open to a shared pickup with nearby Farms (capstone ti
 - **Request:** `{"open_to_shared_pickup": true}` (or `false`).
 - **Response:** `200` v3 order object.
 - **Errors:** `400 {"open_to_shared_pickup": [...]}` (missing or not a boolean); `401`; `404` (not an Order on your Listings); `409 {"detail": "Only an accepted Order a Mover carries can be shared, before it is picked up."}`.
+- **Screen copy (capstone ticket 28):** the Shared pickup panel says "Orders open to shared pickup are shown to Movers first, so yours may be picked up sooner." Never promise a faster or certain pickup. SMS Farmers say the same with `SHARE <order>` / `NOSHARE <order>` ([SMS Commands](#sms-commands-farmers-by-text)).
+- **Nudge:** `order.shared_pickup_suggested` (below) is sent once per Order when nearby Farms ship the same way and the Farmer has not said yes.
 
 #### GET /api/farmers/v3/orders/{order_id}/
 One v3 Order on the Farmer's Listings, with its full status history.
@@ -2632,10 +2634,11 @@ Mark every unread notification as read.
 | `order.payment_overdue` | Buyer | `{"order_id": int, "version": 3}` | the 24 hours to pay ran out: a Strike was recorded and the Buyer can't propose new Orders until they pay (ticket 43) | no |
 | `order.unpaid` | Buyer, Farmer and whoever carried it | `{"order_id": int, "version": 3}` | Staff closed an overdue Order as Unpaid; it can't be paid and no Payout is made (ticket 43); the Buyer's body says they can't propose until Farm to Home lifts the block | no |
 | `preorder.short` | Farmer | `{"crop_id": int, "order_ids": [int, ...]}` (the short Preorders) | the stock entered for a Crop does not cover its accepted Preorders; stock is set to 0 and Staff are emailed. Body lists each short Order and by how many kg | no |
-| `order.picked_up` | Buyer | `{"order_id": int, "version": 3}` | the Mover or Farmer marks it Picked Up | no |
+| `order.picked_up` | Buyer; and the Farmer when a Mover marks it (capstone ticket 27) | `{"order_id": int, "version": 3}` | the Mover or Farmer marks it Picked Up. The Farmer's title names the Mover | no |
 | `order.problem` | Farmer, and the Mover if one carried it | `{"order_id": int, "version": 3}` | the Buyer reports a problem | no |
 | `order.problem_settled` | Buyer, Farmer, and the Mover if one carried it | `{"order_id": int, "version": 3}` | Staff settle a reported problem: what the Buyer now pays and by when, or each recipient's Payout (ticket 44) | no |
 | `order.completed` | Buyer, Farmer, and the Mover if one carried it | `{"order_id": int, "version": 3}` | the Buyer's Payment clears (an Arrived Order or a Picked Up Buyer Pickup), or Staff settle a reported problem at nothing | no |
+| `order.shared_pickup_suggested` | Farmer | `{"order_id": int, "version": 3}` | **once per Order** (capstone ticket 28), after a Farmer accepts an Order a Mover carries: to the Farmer of each Open Delivery (not yet chosen by a Mover) that now has other Farms in the same town shipping to the same drop-off area in its window (`pooling.nearby_farms` above 0), and whose Farmer has not said yes to Shared pickup. That is the accepted Order and the nearby ones it joined. Body: the counts (never which Farms) and "Orders open to shared pickup are shown to Movers first, so yours may be picked up sooner." Open the Order's Shared pickup panel on tap | no |
 | `delivery.chosen` | Buyer and Farmer | `{"order_id": int, "version": 3}` | a Mover chooses the Open Delivery (title names the Mover) | no |
 | `delivery.released` | Buyer and Farmer | `{"order_id": int, "version": 3}` | the Mover releases the Delivery, or Staff record a no-show; it is open again | no |
 | `load.ready` | Mover Manager | `{"order_ids": [int, ...], "version": 3}` | a Consolidation Group became a Ready Load and every Delivery in it passes the Mover's saved Open Delivery filters (no saved filters: every Ready Load). With `fits_my_vehicles` saved, the whole group must also fit one of the Mover's Vehicles as one load (capstone ticket 34). Once per Mover per group (the same Orders); a group that gains or loses a Delivery is announced again. Sent when a Farmer accepts an Order a Mover carries, a Delivery is given back, or Staff change a threshold (capstone ticket 11) | no |
@@ -2665,9 +2668,10 @@ Farm to Home texts Order updates to Accounts that turn SMS on (capstone ticket 1
  "phone_number": "+639171234567", "phone_verified": true}
 ```
 - `kinds`: the notification kinds texted. Until the Account chooses, the defaults for its role (`default_kinds`).
+- An **SMS-only Account** (a Farmer Staff registered for a keypad phone, capstone ticket 19) has every Farmer kind on by default, because texts are its only way to hear of its Orders (ticket 27): `default_kinds` and, until it chooses, `kinds` list them all, and each `available_kinds` item says `"default": true`. Choosing `kinds` works as for any Account.
 - `available_kinds`: what the role may have texted, in display order, with an English label for the screen.
 
-| kind | Farmer | Buyer | Mover Manager | on by default |
+| kind | Farmer | Buyer | Mover Manager | on by default (SMS-only Farmers: every Farmer kind) |
 |---|---|---|---|---|
 | `order.proposed` | yes | | | yes |
 | `order.accepted` | | yes | | yes |
@@ -2675,9 +2679,10 @@ Farm to Home texts Order updates to Accounts that turn SMS on (capstone ticket 1
 | `order.withdrawn` | yes | | yes | |
 | `order.cancelled` | yes | yes | yes | |
 | `delivery.chosen` | yes | yes | | |
-| `order.picked_up` | | yes | | yes |
+| `order.picked_up` (the Farmer: when a Mover picked it up) | yes | yes | | Buyer |
 | `order.payment_requested` (Arrived, or a Buyer Pickup collected) | | yes | | yes |
 | `order.completed` | yes | yes | yes | |
+| `order.shared_pickup_suggested` (ticket 28) | yes | | | |
 | `payout.sent` | yes | | yes | yes |
 
 Example texts: `FTH Order 101: Reyes Grocery proposes 10kg Tomato at P35.00/kg. Reply ACCEPT 101 MM/DD (pickup date) or DECLINE 101` and `FTH: Payout of P350.00 for Order 101 was sent to your GCash.`
@@ -2705,6 +2710,8 @@ Farmers text commands to Farm to Home's number; the reply is texted back to the 
 | `DECLINE <order> [reason]` | Declines a proposed Order, as `POST v3/orders/<id>/decline/` | yes |
 | `PICKED <order>` | The Buyer collected a Buyer Pickup (asks them to pay), or the Farmer set off with an Order they deliver, as `POST v3/orders/<id>/picked-up/`. A Mover's Order is the Mover's to mark | yes |
 | `ARRIVED` | Not by text: Arrived needs a photo, so the reply points to the app | — |
+| `SHARE <order>` | The Farmer is open to a shared pickup of an Accepted Order a Mover carries, as `PUT v3/orders/<id>/shared-pickup/` `{"open_to_shared_pickup": true}` (capstone ticket 28). The done reply says "Orders open to shared pickup are shown to Movers first, so yours may be picked up sooner." Any other Order is refused, as the API's 409; an Order already open says so with no code | yes |
+| `NOSHARE <order>` | Undoes `SHARE`: `{"open_to_shared_pickup": false}`, with the same rules | yes |
 | `LIST <crop> <kg> <price> [F<farm>]` | A new active Listing: the crop by its name or a Staff-kept other name (Crop names page), kg harvested for sale, price per kg. With several Farms the reply lists them as `F<id> <name>`; send LIST again ending with one. Validated as `POST listings/` | yes |
 | `STOCK <listing> <kg>` | Sets the Listing's stock for sale, as `PATCH listings/<id>/` `available_stock_kg` (accepted Preorders take their share first) | yes |
 | `PRICE <listing> <price>` | Sets the price per kg, as `PATCH listings/<id>/` `price_per_kg` | yes |

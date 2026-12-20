@@ -682,6 +682,17 @@ def mark_picked_up(order_id, by, role, **filters):
         f"Order #{terms.order_id} has left {names.farm_name or 'the Farm'}.",
         terms,
     )
+    if role != Role.FARMER:
+        # The Farmer did not carry it, so tell them it left (capstone ticket
+        # 27: SMS-only Farmers are texted this by default).
+        notify_order(
+            terms.farmer,
+            Kind.ORDER_PICKED_UP,
+            f"{cap(carrier_name(names, role))} picked up Order #{terms.order_id}",
+            f"{terms.quantity_kg} kg of {crop_label(terms)} has left "
+            f"{names.farm_name or 'the Farm'}.",
+            terms,
+        )
     return terms
 
 

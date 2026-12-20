@@ -42,6 +42,7 @@ from .orders_v3 import (
     farmer_picked_up,
     farmer_terms,
 )
+from .shared_pickup import NotShareable, set_shared_pickup, shareable
 
 ORDER_STATUSES = ("proposed", "accepted")
 
@@ -512,6 +513,57 @@ def do_picked(sender, params):
     return Reply("done.picked", {"order": order_id})
 
 
+# Ticket 28: Shared pickup, the same rule as PUT v3/orders/<id>/shared-pickup/.
+
+
+def shared_pickup_command(open_to_share):
+    """SHARE <order> / NOSHARE <order>: whether the Farmer is open to a
+    shared pickup with nearby Farms. Saying what is already so needs no
+    code."""
+    word = "share" if open_to_share else "noshare"
+
+    def command(sender, args):
+        terms = farmer_order(sender, args["order"])
+        if not shareable(terms):
+            raise CommandRefused("reply.not_shareable", order=terms.order_id)
+        if terms.open_to_shared_pickup == open_to_share:
+            return Reply(f"reply.{word}_already", {"order": terms.order_id})
+        values = order_values(terms.order_id)
+        return confirm_with_code(
+            sender,
+            word,
+            {"order": terms.order_id},
+            f"confirm.{word}",
+            order=terms.order_id,
+            kg=values["kg"],
+            crop=values["crop"],
+        )
+
+    return command
+
+
+def shared_pickup_action(open_to_share):
+    word = "share" if open_to_share else "noshare"
+
+    def action(sender, params):
+        order_id = params["order"]
+        terms = (
+            farmer_terms(sender.user)
+            .select_for_update(of=("self",))
+            .filter(order_id=order_id)
+            .first()
+        )
+        if terms is None:
+            raise CommandRefused("reply.order_unknown", order=order_id)
+        try:
+            set_shared_pickup(terms, open_to_share)
+        except NotShareable:
+            raise CommandRefused("reply.not_shareable", order=order_id) from None
+        return Reply(f"done.{word}", {"order": order_id})
+
+    return action
+
+
 # Ticket 19: VERIFY, from the phone of an Account not Verified yet.
 
 
@@ -555,6 +607,8 @@ COMMANDS = {
     "ACCEPT": accept_command,
     "DECLINE": decline_command,
     "PICKED": picked_command,
+    "SHARE": shared_pickup_command(True),
+    "NOSHARE": shared_pickup_command(False),
     "LIST": list_command,
     "STOCK": stock_command,
     "PRICE": price_command,
@@ -570,4 +624,6 @@ ACTIONS = {
     "accept": do_accept,
     "decline": do_decline,
     "picked": do_picked,
+    "share": shared_pickup_action(True),
+    "noshare": shared_pickup_action(False),
 }

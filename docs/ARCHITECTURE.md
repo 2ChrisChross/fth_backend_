@@ -1612,7 +1612,24 @@ migrations keep the words `claim` and `unclaimed`.
   returns counts only (`nearby_farms` distinct Farms, `total_kg`, the date
   span, this Order's drop-off town), or `None`. The Farmer portal's open
   Order shows a "Shared pickup" panel (`orders_web.js`, `extra`) with the
-  line and an "I'm open to a shared pickup" toggle.
+  line, the owner's wording "Orders open to shared pickup are shown to
+  Movers first, so yours may be picked up sooner." (ticket 28; never a
+  promise) and an "I'm open to a shared pickup" toggle.
+- **Shared pickup nudge and SMS** (capstone ticket 28,
+  [farmers/shared_pickup.py](../farmers/shared_pickup.py)):
+  `set_shared_pickup(terms, value)` is the one rule (Accepted and
+  Mover-carried, else `NotShareable`), used by the PUT and by the SMS
+  Commands `SHARE` / `NOSHARE`. `pooling_matches(terms)` in
+  `consolidation_groups.py` is now what `pooling_for` counts, and
+  `pooling_partner_terms(terms)` gives the partner Orders to the server
+  only. The farmers app connects `delivery_opened` (`FarmersConfig.ready`);
+  after the acceptance commits, `suggest_shared_pickup(order_id)` sends
+  `order.shared_pickup_suggested` to the Farmer of the accepted Order and of
+  each partner, each only while it is an Open Delivery, its Farmer has not
+  said yes and its `pooling_for` is not `None`, and only once per Order: the
+  row is locked and an existing notification for that Order stops a second
+  one. A failure is logged, never raised. No table or migration: the
+  notification itself is the record.
 - **v3 Trips** (`POST v3/trips/`, `TripsV3View`): the Mover's own chosen,
   unreleased, Accepted Deliveries that are on no Trip yet, from any Farms to any
   Buyers, on one Carrier, within the Vehicle's **weight cap only** (Orders
@@ -1895,7 +1912,7 @@ sequenceDiagram
 | `order.payment_reminder` | Buyer | 4 hours before the 24 hours to pay run out (ticket 43) | no |
 | `order.payment_overdue` | Buyer (Staff are emailed) | The 24 hours to pay ran out: a Strike, and no new Orders until they pay (ticket 43) | no |
 | `order.unpaid` | Buyer, Farmer and whoever carried it | Staff closed an overdue Order as Unpaid; nobody is paid (ticket 43) | no |
-| `order.picked_up` | Buyer | A delivered Order was Picked Up | no |
+| `order.picked_up` | Buyer; the Farmer when a Mover picked it up (capstone ticket 27) | A delivered Order was Picked Up | no |
 | `order.problem` | Farmer and the Mover who carried it | Buyer reports a problem | no |
 | `order.problem_settled` | Buyer, Farmer and whoever carried it | Staff settled a reported problem: what the Buyer pays, and each Payout (ticket 44) | no |
 | `order.completed` | Buyer, Farmer and the Mover who carried it | Order Completed | no |
@@ -2029,9 +2046,14 @@ flowchart LR
   `SmsChannel` texts a notification when the Account turned SMS on, chose
   that kind, and the Account and its phone are Verified
   (`PHONE_NUMBERS.is_verified = 1`). `SMS_KINDS` lists the kinds each role
-  may have texted and the defaults (Farmer: `order.proposed`, `payout.sent`;
-  Buyer: `order.accepted`, `order.picked_up`, `order.payment_requested`;
-  Mover Manager: `payout.sent`). The text is the catalogue message named
+  may have texted and, per role, the defaults (`SmsKind.defaults`; Farmer:
+  `order.proposed`, `payout.sent`; Buyer: `order.accepted`,
+  `order.picked_up`, `order.payment_requested`; Mover Manager:
+  `payout.sent`). An SMS-only Account's defaults are every kind of its role
+  (`default_kinds(user, sms_only)`, capstone ticket 27): a Farmer with no
+  app hears of each Order it is in by text (proposed, withdrawn, cancelled,
+  chosen, picked up by a Mover, completed, Payout sent). Its `kinds` stay
+  editable like anyone's. The text is the catalogue message named
   after the kind, filled from the Order as it is now (number, kg, crop,
   Agreed Price, Pickup Date as MM/DD, total); `payout.sent` reads the Payout
   named by the notification's new `payout_id`. There is no separate
@@ -2098,6 +2120,11 @@ flowchart LR
   nearest today, so a day just gone stays in the past and is refused by
   `order_flow.check_pickup_date`. `ARRIVED` is refused by the parser
   (`reply.arrived_in_app`), and a Mover's Order by `PICKED`.
+  Ticket 28 adds `SHARE <order>` / `NOSHARE <order>` (actions `share`,
+  `noshare`; `reply.not_shareable` for any Order but an Accepted one a Mover
+  carries, `reply.share_already` / `reply.noshare_already` with no code when
+  nothing would change), through `farmers/shared_pickup.set_shared_pickup`,
+  which checks again at `YES` with the row locked.
 - **Audit**: every inbound Text is in `AUDIT_LOGS`, target `SMS_MESSAGES`
   and the Text's id: `SMS_COMMAND` (user the sender; `{"command",
   "reply"}`), `SMS_FROM_UNKNOWN_NUMBER` (no user) or `SMS_THROTTLED`. No
@@ -2115,7 +2142,9 @@ flowchart LR
   `usage.verify`. Audited `SMS_VERIFY`; the code is logged as `****`.
 - **SMS-only Accounts** (ticket 19): `SMS_SETTINGS.sms_only` (`api.0027`)
   marks a Farmer Staff registered on the **Register a Farmer** page; SMS is
-  on for them from the start with the role's default kinds.
+  on for them from the start, with every Farmer kind on by default (ticket
+  27; `kinds` stays null, so a kind added for Farmers later is on for them
+  too).
 - **Fake SMS page** (DEBUG and `fake` only): a form texts the server as any
   phone, through the same `receive()`. Texts the fake provider sent show in
   full, Confirmation Codes included, from its in-process `OUTBOX`; the log
@@ -3722,6 +3751,18 @@ changelog) when it is fixed.
    Confirmation Code's change is checked again only at `YES`. An SMS-only
    Farmer can set an app password only through account recovery, and
    has no way to change SMS kinds by text (STOP/START is deferred).
+   Some Farmer notifications have no SMS kind yet, so even SMS-only Farmers
+   are not texted them: `order.lapsed`, `order.problem`,
+   `order.problem_settled`, `order.unpaid`, `delivery.released`,
+   `delivery.unchosen` and `preorder.short` (capstone ticket 27 covered the
+   kinds the owner listed).
+   The Shared pickup nudge (`order.shared_pickup_suggested`, capstone ticket
+   28) is sent when an Order is accepted, so an Order that gains nearby
+   Farms only when a Delivery is given back or a Pickup Date changes is not
+   nudged then. A Farmer who said no (`NOSHARE`, or the toggle) before any
+   nearby Farm shipped can still get the nudge once, since only "yes" is
+   stored. `HELP` now lists 11 commands in 151 of its 160 characters; more
+   commands (ticket 41) will need a shorter HELP or a second page.
 8. **Delivery Fees depend on outside routers.** With no key they use the
    public OSRM server, which is fair-use only and may block heavy traffic
    (ADR 0006); a self-hosted OSRM is the way out. ADR 0003 asks for about 20 real routes to

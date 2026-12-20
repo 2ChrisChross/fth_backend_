@@ -25,25 +25,33 @@ FARMER, BUYER, MOVER = "Farmer", "Bulk_Buyer", "Mover_Manager"
 class SmsKind:
     label: str
     roles: tuple
-    default: bool = False
+    # The roles that have it on by default.
+    defaults: tuple = ()
+
+    def is_default(self, role):
+        return role in self.defaults
 
 
-# What each role may have texted, and what is on by default.
+# What each role may have texted, and what is on by default. An SMS-only
+# Account (capstone ticket 27) has every kind of its role on by default.
 SMS_KINDS = {
-    Kind.ORDER_PROPOSED: SmsKind("A Buyer proposes an Order", (FARMER,), True),
-    Kind.ORDER_ACCEPTED: SmsKind("The Farmer accepts your Order", (BUYER,), True),
+    Kind.ORDER_PROPOSED: SmsKind("A Buyer proposes an Order", (FARMER,), (FARMER,)),
+    Kind.ORDER_ACCEPTED: SmsKind("The Farmer accepts your Order", (BUYER,), (BUYER,)),
     Kind.ORDER_DECLINED: SmsKind("The Farmer declines your Order", (BUYER,)),
     Kind.ORDER_WITHDRAWN: SmsKind("The Buyer withdraws an Order", (FARMER, MOVER)),
-    Kind.ORDER_CANCELLED: SmsKind(
-        "An Order is cancelled", (FARMER, BUYER, MOVER), False
-    ),
+    Kind.ORDER_CANCELLED: SmsKind("An Order is cancelled", (FARMER, BUYER, MOVER)),
     Kind.DELIVERY_CHOSEN: SmsKind("A Mover chooses the Delivery", (FARMER, BUYER)),
-    Kind.ORDER_PICKED_UP: SmsKind("Your Order is picked up", (BUYER,), True),
+    # Farmers hear of it when a Mover picked it up (ticket 27).
+    Kind.ORDER_PICKED_UP: SmsKind("Your Order is picked up", (FARMER, BUYER), (BUYER,)),
     Kind.ORDER_PAYMENT_REQUESTED: SmsKind(
-        "Your Order arrived or was collected: pay for it", (BUYER,), True
+        "Your Order arrived or was collected: pay for it", (BUYER,), (BUYER,)
     ),
     Kind.ORDER_COMPLETED: SmsKind("An Order is complete", (FARMER, BUYER, MOVER)),
-    Kind.PAYOUT_SENT: SmsKind("A Payout is sent", (FARMER, MOVER), True),
+    # Off for Farmers with the app; SMS-only Farmers have it (ticket 28).
+    Kind.ORDER_SHARED_PICKUP_SUGGESTED: SmsKind(
+        "Nearby Farms ship the same way: share the pickup?", (FARMER,)
+    ),
+    Kind.PAYOUT_SENT: SmsKind("A Payout is sent", (FARMER, MOVER), (FARMER, MOVER)),
 }
 
 
@@ -60,8 +68,14 @@ def kinds_for(user):
     return [kind for kind, sms in SMS_KINDS.items() if role in sms.roles]
 
 
-def default_kinds(user):
-    return [kind for kind in kinds_for(user) if SMS_KINDS[kind].default]
+def default_kinds(user, sms_only=False):
+    """The kinds texted until the Account chooses its own. An SMS-only
+    Account (a Farmer with no app, ticket 19) gets every kind of its role,
+    because texts are the only way it hears of its Orders (ticket 27)."""
+    if sms_only:
+        return kinds_for(user)
+    role = role_name(user)
+    return [kind for kind in kinds_for(user) if SMS_KINDS[kind].is_default(role)]
 
 
 def sms_setting(user):
@@ -72,7 +86,7 @@ def sms_setting(user):
 
 def chosen_kinds(setting):
     if setting.kinds is None:
-        return default_kinds(setting.user)
+        return default_kinds(setting.user, setting.sms_only)
     return list(setting.kinds)
 
 

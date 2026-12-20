@@ -174,6 +174,17 @@ def picked_args(words):
     return {"order": record_number(words[0])}
 
 
+def order_only(usage):
+    """<word> <order>: one Order number, else the command's usage."""
+
+    def grammar(words):
+        if len(words) != 1 or record_number(words[0]) is None:
+            raise ParseError(usage)
+        return {"order": record_number(words[0])}
+
+    return grammar
+
+
 def arrived_args(words):
     """Arrived needs a photo, so it stays in the app."""
     raise ParseError("reply.arrived_in_app")
@@ -201,6 +212,9 @@ GRAMMARS = {
     "DECLINE": decline_args,
     "PICKED": picked_args,
     "ARRIVED": arrived_args,
+    # Ticket 28: Shared pickup.
+    "SHARE": order_only("usage.share"),
+    "NOSHARE": order_only("usage.noshare"),
     # Ticket 19: verifying an Account Staff registered.
     "VERIFY": verify_args,
 }
