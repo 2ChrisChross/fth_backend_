@@ -27,6 +27,20 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-20 — The Fake SMS page shows texted Confirmation Codes (capstone ticket 16)
+**What:** the development-only Fake SMS page shows each text the fake provider
+sent as it was sent, Confirmation Code included, from the provider's
+in-process record. `SMS_MESSAGES` still never stores a code (`YES ****`).
+Texts sent before the server restarted show as logged.
+**Why:** with the code masked, a demo could not reply `YES` to finish an SMS
+Command.
+**Migrations:** none
+**API impact:** none (development page only; 404 unless DEBUG and the fake
+provider).
+**Config/ops:** none
+**Files:** shared/fake_sms_views.py, shared/templates/shared/fake_sms.html,
+shared/test_sms.py, API_GUIDE.md.
+
 ### 2026-12-20 — Staff monitoring of Listings and groups (capstone ticket 14)
 **What:** two read-only Staff pages. **Listings** (`/dashboard/listings/`,
 menu Produce): every Listing with Farm and Farmer, crop, stock, price,
