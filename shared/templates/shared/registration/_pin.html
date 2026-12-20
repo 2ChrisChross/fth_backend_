@@ -11,8 +11,8 @@
 <p class="fth-error" data-error-for="{{ prefix }}gps_coordinates" role="alert"></p>
 <details class="fth-coords"><summary>Enter coordinates instead</summary>
 <div class="fth-reg-fields is-two">
-<label class="fth-field">Latitude<input type="number" step="any" inputmode="decimal" data-latitude></label>
-<label class="fth-field">Longitude<input type="number" step="any" inputmode="decimal" data-longitude></label>
+<label class="fth-field">Latitude<input type="text" data-number inputmode="decimal" data-latitude autocomplete="off"></label>
+<label class="fth-field">Longitude<input type="text" data-number inputmode="decimal" data-longitude autocomplete="off"></label>
 </div>
 </details>
 <input type="hidden" name="{{ prefix }}gps_coordinates">

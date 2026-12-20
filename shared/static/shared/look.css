@@ -15,7 +15,7 @@
     --fth-red: #b42318;      --fth-red-hover: #912018;   --fth-red-soft: #fef3f2;   --fth-red-line: #fecdca;
     --fth-amber: #b54708;    --fth-amber-soft: #fffaeb;  --fth-amber-line: #fedf89;
     --fth-green: #067647;    --fth-green-soft: #ecfdf3;  --fth-green-line: #abefc6;
-    --fth-grey: #5d6675;     --fth-grey-soft: #f2f4f7;   --fth-grey-line: #d0d5dd;
+    --fth-grey: #5d6675;     --fth-grey-soft: #f2f4f7;   --fth-grey-line: #7d8696;
 
     /* Neutrals */
     --fth-ink: #1f2328;
@@ -202,3 +202,11 @@ svg.fth-icon { flex: none; width: 20px; height: 20px; fill: none; stroke: curren
     .fth-topbar, .fth-tabbar, .fth-more { display: none !important; }
     .fth-main { padding: var(--fth-space-6) 40px; }
 }
+
+/* ---- "Contact Farm to Home" (shared/_contact.html): on sign-in, registration and, at the end of <main>, every portal page (capstone ticket 47) ---- */
+.fth-contact { display: grid; gap: var(--fth-space-2); padding: var(--fth-space-3); border-radius: var(--fth-radius); background: var(--fth-grey-soft); }
+.fth-contact h2 { margin: 0; font-size: var(--fth-text); }
+.fth-contact p { margin: 0; color: var(--fth-muted); }
+.fth-contact a { display: inline-flex; align-items: center; gap: var(--fth-space-2); min-height: var(--fth-tap); color: var(--fth-accent); font-weight: 600; }
+.fth-help { margin-top: var(--fth-space-6); }
+.fth-reg-main > .fth-contact { margin-top: var(--fth-space-5); }

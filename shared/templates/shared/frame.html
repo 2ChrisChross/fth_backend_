@@ -19,6 +19,7 @@
 <header class="fth-topbar">{% include "shared/_frame_brand.html" %}<div class="fth-topbar-actions">{% block topbar_actions %}{% if frame.bell %}<a class="fth-btn is-quiet fth-bell" href="{{ frame.bell.url }}" aria-label="{{ frame.bell.label }}">{% icon "bell" %}<span class="fth-count" {{ frame.bell.badge }}></span></a>{% endif %}{% endblock %}</div></header>
 <main class="fth-main{% block main_class %}{% endblock %}" id="main">
 {% block content %}{% endblock %}
+{# Help in the same place on every portal page (capstone ticket 47, WCAG 3.2.6). #}{% block help %}<footer class="fth-help">{% contact_help %}</footer>{% endblock %}
 </main>
 <nav class="fth-tabbar" aria-label="Main">{% for item in frame.tabs %}{% include "shared/_frame_link.html" with link_class="fth-tab" %}{% endfor %}{% if frame.more %}<button type="button" class="fth-tab{% if frame.active_in_more %} is-current{% endif %}" data-fth-more-toggle aria-expanded="false" aria-controls="fth-more">{% icon "ellipsis" %}<span class="fth-tab-label">More</span></button>{% endif %}</nav>
 {% if frame.more %}<div class="fth-more" id="fth-more" data-fth-more hidden><nav class="fth-nav" aria-label="More">{% for item in frame.more %}{% include "shared/_frame_group.html" %}{% include "shared/_frame_link.html" with link_class="fth-nav-item" %}{% endfor %}</nav></div>{% endif %}

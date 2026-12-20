@@ -350,7 +350,11 @@ class DashboardSidebarTests(SimpleTestCase):
         farms = user.farms.select_related.return_value.order_by.return_value
         farms.first.return_value = None
         scoped_users.return_value.select_for_update.return_value.get.return_value = user
-        request = self.factory.post("/dashboard/farmers/delete/12/")
+        get_404.return_value.username = "ana_farms"
+        # Capstone ticket 47: Staff type the username to delete.
+        request = self.factory.post(
+            "/dashboard/farmers/delete/12/", {"confirm_name": "ana_farms"}
+        )
         request.user = self.staff_request("/dashboard/").user
 
         response = farmer_delete(request, 12)

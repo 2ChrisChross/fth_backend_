@@ -140,3 +140,19 @@
 .fth-staff .fth-main .staff-checks label { display: flex; align-items: center; gap: var(--fth-space-2); min-height: 44px; }
 .fth-staff .fth-main .staff-checks input { width: 22px; height: 22px; }
 .fth-staff .fth-main .staff-plain-list .staff-by-hand { margin-top: var(--fth-space-2); }
+
+/* Delete an Account by typing its name (capstone ticket 47). */
+.fth-staff .fth-main .staff-typed-confirm { display: grid; gap: var(--fth-space-3); max-width: 30em; }
+.fth-staff .fth-main .staff-typed-name { overflow-wrap: anywhere; }
+
+/* An Account's timeline (capstone ticket 47, MoJ Timeline): newest first, a line down the left. */
+.fth-staff .fth-main .staff-timeline > .staff-sub { margin: 0 0 var(--fth-space-3); }
+.fth-staff .fth-main .staff-timeline-list { margin: 0 0 var(--fth-space-4); padding: var(--fth-space-4); border: 1px solid var(--fth-line); border-radius: var(--fth-radius); background: var(--fth-surface); list-style: none; }
+.fth-staff .fth-main .staff-timeline-none { margin: 0 0 var(--fth-space-4); padding: var(--fth-space-3) var(--fth-space-4); border: 1px dashed var(--fth-line); border-radius: var(--fth-radius); background: var(--fth-surface); color: var(--fth-muted); }
+.fth-staff .fth-main .staff-timeline-item { position: relative; padding: 0 0 var(--fth-space-4) var(--fth-space-5); border-left: 3px solid var(--fth-line); margin-left: 6px; }
+.fth-staff .fth-main .staff-timeline-item::before { content: ""; position: absolute; top: 4px; left: -9px; width: 15px; height: 15px; border: 3px solid var(--fth-accent); border-radius: 50%; background: var(--fth-surface); }
+.fth-staff .fth-main .staff-timeline-item:last-child { border-left-color: transparent; padding-bottom: 0; }
+.fth-staff .fth-main .staff-timeline-what { margin: 0; font-size: var(--fth-text); }
+.fth-staff .fth-main .staff-timeline-item p { margin: var(--fth-space-1) 0 0; }
+.fth-staff .fth-main .staff-timeline-by, .fth-staff .fth-main .staff-timeline-about { color: var(--fth-muted); font-size: var(--fth-text-small); }
+.fth-staff .fth-main .staff-timeline-note { padding: var(--fth-space-2) var(--fth-space-3); border-radius: var(--fth-radius); background: var(--fth-grey-soft); }

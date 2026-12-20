@@ -47,7 +47,7 @@
         <input type="hidden" name="season_id" value="{{ editing.pk }}">
         {% include "dashboard/_regional_season_fields.html" with season=editing %}
         <div class="fth-actions">
-            <button type="submit" class="fth-btn is-primary" data-confirm="Save the {{ editing.area }} season?" data-confirm-message="Farmers and Buyers see the change at once." data-confirm-tone="primary" data-confirm-label="Save season">Save season</button>
+            <button type="submit" class="fth-btn is-primary">Save season</button>
             <a class="fth-btn is-quiet" href="{% url 'dashboard_regional_calendar' crop_type.pk %}">Cancel</a>
         </div>
     </form>
@@ -58,7 +58,7 @@
     <h2 id="add-title">Add a season</h2>
     <form method="post" class="staff-action-form">{% csrf_token %}
         {% include "dashboard/_regional_season_fields.html" with season=None %}
-        <div class="fth-actions"><button type="submit" class="fth-btn is-primary" data-confirm="Add a season for {{ crop_type.crop_name|default:'this crop type' }}?" data-confirm-message="Farmers and Buyers see it at once." data-confirm-tone="primary" data-confirm-label="Add season">{% icon "plus" %}Add season</button></div>
+        <div class="fth-actions"><button type="submit" class="fth-btn is-primary">{% icon "plus" %}Add season</button></div>
     </form>
 </section>
 {% endblock %}

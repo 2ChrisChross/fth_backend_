@@ -56,6 +56,26 @@ def _farmer_audit_values(user, phone, farm):
     }
 
 
+# Deleting an Account is typed, not clicked (capstone ticket 47, Carbon's
+# high-impact deletes): Staff type its username, or its name when it has
+# none, and the server checks it. Case and extra spaces don't matter.
+DELETE_REFUSED = "Type the {kind}, {name}, to delete this Account."
+
+
+def delete_confirmation(user):
+    """(kind, name): what Staff must type to delete this Account."""
+    if user.username:
+        return "username", user.username
+    return "name", " ".join(f"{user.first_name or ''} {user.last_name or ''}".split())
+
+
+def typed_matches(typed, name):
+    def plain(text):
+        return " ".join(str(text or "").split()).casefold()
+
+    return bool(plain(name)) and plain(typed) == plain(name)
+
+
 @dashboard_permission_required(
     ("farmers.view_farmer_applications", "farmers.manage_dashboard_records")
 )
@@ -269,6 +289,7 @@ def farmer_detail(request, user_id):
             "filter_error": not filter_valid,
             "filter_query": filter_params.urlencode(),
             "personal_address": farmer.personal_address,
+            "delete_confirmation": delete_confirmation(farmer),
             "documents": documents,
             "can_view_applications": can_view_applications,
             "can_manage_records": has_dashboard_permission(
@@ -296,7 +317,11 @@ def dashboard_user_delete(request, user_id):
         )
         return redirect(dashboard_url("farmers"))
 
-    get_object_or_404(farmer_users(), user_id=user_id)
+    farmer = get_object_or_404(farmer_users(), user_id=user_id)
+    kind, name = delete_confirmation(farmer)
+    if not typed_matches(request.POST.get("confirm_name"), name):
+        messages.error(request, DELETE_REFUSED.format(kind=kind, name=name))
+        return redirect("farmers:detail", user_id=user_id)
     with transaction.atomic():
         user = farmer_users().select_for_update().get(user_id=user_id)
         previous = _farmer_audit_values(

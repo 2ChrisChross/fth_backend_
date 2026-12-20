@@ -370,11 +370,12 @@ def run(options, out=None):
         d.locator("[name=tag]").fill("Fertiliser")
         d.locator("[name=amount]").fill("250")
         d.get_by_role("button", name="Add expense").click()
-        until(farmer, d.inner_text, lambda t: "Expense saved" in t or "Fertiliser" in t)
+        # Not "Fertiliser": the field's hint says "For example Fertiliser."
+        until(farmer, d.inner_text, lambda t: "Expense saved" in t)
         text = d.inner_text()
         check(
             "Farmer: Add expense",
-            "Expense saved" in text or "Fertiliser" in text,
+            "Expense saved" in text,
             text[-120:].replace("\n", " "),
             farmer,
         )

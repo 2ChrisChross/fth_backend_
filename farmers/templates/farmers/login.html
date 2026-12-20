@@ -17,8 +17,8 @@
 <summary>{% icon "key-round" %}I have a Verification Code</summary>
 <p>Once our team has checked your documents, we post you a letter with an 8-character code. Enter it with the mobile number you registered with.</p>
 <form id="verify-form" novalidate>
-<label class="fth-field">Mobile number<input type="tel" name="phone_number" required maxlength="25" autocomplete="tel" inputmode="tel" placeholder="0917 123 4567"></label>
-<label class="fth-field">Verification Code<input type="text" name="verification_code" required maxlength="9" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false"></label>
+<label class="fth-field">Mobile number<input type="tel" name="phone_number" required maxlength="25" autocomplete="tel" inputmode="tel"><span class="fth-hint">For example 0917 123 4567.</span></label>
+{% include "shared/_code_input.html" with input_id="verify-code" %}
 <p class="fth-result" data-result role="status"></p>
 <button class="fth-btn is-primary is-block" type="submit">{% icon "badge-check" %}Verify my Account</button>
 </form>

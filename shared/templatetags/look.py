@@ -6,7 +6,9 @@
   icon as an inline ``<symbol>``, so templates and scripts can draw icons
   without loading anything from another site;
 - ``{% icon "name" %}`` or ``{% icon "name" label="Paid" %}``: one icon. An
-  unlabelled icon is hidden from screen readers; a labelled one is read out.
+  unlabelled icon is hidden from screen readers; a labelled one is read out;
+- ``{% contact_help %}``: "Contact Farm to Home" with the contact settings
+  (capstone ticket 47); the frame puts it at the end of every portal page.
 """
 
 import re
@@ -36,6 +38,13 @@ def _sprite():
         '<svg xmlns="http://www.w3.org/2000/svg" hidden aria-hidden="true" '
         f'style="display:none">{"".join(symbols)}</svg>'
     )
+
+
+@register.inclusion_tag("shared/_contact.html")
+def contact_help():
+    from shared.account_pages import account_page_context
+
+    return account_page_context()
 
 
 @register.simple_tag

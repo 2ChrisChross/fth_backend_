@@ -532,12 +532,15 @@ class FarmerPageTests(StaffPageTestCase):
         self.assertIn("Verified", words)
         self.assertNotIn("Registered", words)
 
-    def test_delete_is_red_set_apart_and_confirmed_in_the_shared_dialog(self):
+    def test_delete_is_red_set_apart_and_confirmed_by_typing_the_name(self):
         html = self.client.get(self.url).content.decode()
         zone = html.split('class="staff-danger-zone"')[1].split("</section>")[0]
         button = re.search(r"<button[^>]*>", zone).group(0)
         self.assertIn("is-danger", button)
-        self.assertIn('data-confirm="Delete Farmer Ana Dela Cruz?"', button)
+        # Capstone ticket 47: Staff type the name instead of a dialog.
+        self.assertIn('name="confirm_name"', zone)
+        words = " ".join(re.sub(r"<[^>]+>", " ", zone).split())
+        self.assertIn("To delete Ana Dela Cruz, type the name Ana Dela Cruz", words)
         self.assertIn(f'action="/dashboard/farmers/delete/{self.ana.pk}/"', zone)
         self.assertNotIn("window.confirm", html)
         self.assertNotIn('id="delete-dialog"', html)

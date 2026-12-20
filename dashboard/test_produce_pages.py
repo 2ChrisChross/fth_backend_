@@ -65,7 +65,8 @@ class CropTypesPageTests(TestCase):
 
     def test_choosing_a_category_lets_farmers_list_it_and_is_audited(self):
         page = self.page.get(CROP_TYPES, {"edit": self.ginger.pk})
-        self.assertContains(page, 'data-confirm="Save Ginger?"')
+        # An edit Staff can undo is saved at once (capstone ticket 47).
+        self.assertNotContains(page, 'data-confirm="Save Ginger?"')
         saved = self.page.post(
             CROP_TYPES,
             {
@@ -357,7 +358,7 @@ class ShelfLifeSuggestionPageTests(TestCase):
         self.assertContains(page, 'name="base_shelf_life_days"', count=2)
         self.assertContains(
             page,
-            'name="base_shelf_life_days" type="number" min="1" max="365" step="1"'
-            ' inputmode="numeric" value=""',
+            'name="base_shelf_life_days" type="text" data-number data-min="1"'
+            ' data-max="365" data-places="0" inputmode="numeric" value=""',
             count=2,
         )

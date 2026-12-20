@@ -1734,8 +1734,10 @@ full lock.
   when anything is due, moves its `<dialog>` to `<body>` and opens it as a
   modal. Each Order offers stars or "No opinion" per person (one Save per
   Order), "Skip this Order" and "Skip all N Orders"; both skips ask "Skip
-  anyway?" in their own dialog with **Rate now** as the focused main button
-  (Escape keeps the Order). "Later" closes it and remembers the due Order
+  "Skip Order #12?" in their own dialog: "A skip is final. You can't rate
+  Order #12 later." and nothing more, with **Skip** and **Rate now** as two
+  plain buttons of the same look (capstone ticket 47: no pushed choice, no
+  guilt wording). Rate now has the focus, and Escape keeps the Order. "Later" closes it and remembers the due Order
   ids in `sessionStorage`, so it opens again only for a newly due Order in
   that browser session. It refreshes the Ratings panel after each change.
 
@@ -2685,7 +2687,17 @@ Staff navy.
 - **Confirm:** a submit button with `data-confirm="Cancel Order #12?"`, and
   optionally `data-confirm-message`, `data-confirm-label` and
   `data-confirm-tone="primary"`, asks in `fthLook.confirm` before its form
-  is sent. Never `window.confirm()`.
+  is sent. Never `window.confirm()`. Use it only where it is needed
+  (capstone ticket 47):
+  - **No dialog** on an edit Staff can undo by editing again: saving or
+    adding a crop type, crop name, Reference Price, calendar season or
+    weight threshold; renaming, retiring or bringing back a Produce
+    Category; removing a crop name.
+  - **One dialog** on what can't be undone, or moves money, or blocks
+    someone: delete, reject, retire a Reference Price, cancel, Close as
+    Unpaid, Payouts, the Rate Card, verify by hand, a new code.
+  - **Type the name** to delete an Account (the Farmer page, below): the
+    form has a field instead of a dialog, and the server checks it again.
 - **Sign-in** (`dashboard/login.html`) is a standalone page on `look.css`
   and `staff.css`.
 - Ticket 15 (Accounts and Reports) rewrites those pages' content; their own
@@ -2799,9 +2811,29 @@ loaded in `extra_head`.
   again; reissue to see it". Without `CODE_ENCRYPTION_KEY` the code is shown
   once and its letter is put in that page as a `data:` link.
 - **Farmer page:** Information and Farms tabs; Delete is set apart at the
-  bottom in red with the shared confirm; documents are asked for and
-  revoked in fold-out forms (no page dialogs). The Farms tab scrolls with
-  the page.
+  bottom in red; documents are asked for and revoked in fold-out forms (no
+  page dialogs). The Farms tab scrolls with the page.
+- **Delete by typing the name** (capstone ticket 47, the Carbon
+  "type to delete" pattern). The Delete box says "To delete Ana Dela Cruz,
+  type the username **ana_farms**" (the full name when the Account has no
+  username) above a text field `confirm_name`, then a red "Delete Farmer"
+  button with no dialog. `dashboard_user_delete` refuses the delete unless
+  the typed text matches (case and runs of spaces ignored;
+  `dashboard/farmer_views.py` `delete_confirmation()` and
+  `typed_matches()`), and shows "Type the username, ana_farms, to delete
+  this Account." on the Farmer's page. Buyers and Movers have no Staff
+  delete.
+- **Account history** (capstone ticket 47, the MoJ Timeline pattern): the
+  Farmer, Buyer and Mover pages and both Code Request pages end with the
+  Account's audit entries (`AuditLog.user` is the Account), newest first:
+  what happened, who did it (Staff username or the Account, linked) and
+  when, what it was about (left out when it is the Account itself) and any
+  reason. The 50 latest; with more, a link to the Audit log. Only Staff
+  with `view_dashboard_audit_logs` see it. It is one line in each
+  template, `{% load staff_timeline %}{% account_timeline user %}`
+  ([dashboard/timeline.py](../dashboard/timeline.py), the template
+  `dashboard/_account_timeline.html`), so no view passes anything for it;
+  an Account with none reads "Nothing recorded yet."
 - **Audit log** ([dashboard/audit_entries.py](../dashboard/audit_entries.py)
   `describe`): each entry reads When, Who (Staff username, or the Account
   linked to its page), What ("Order cancelled by Staff", "Vehicle
@@ -3212,7 +3244,29 @@ a filled light green badge always means done.
   Mover; Farmers have no Strikes).
 - **Form fields:** `label.fth-field` around an input, select or textarea,
   with `.fth-hint` and `.fth-error`. Typed text is 16 px and fields are
-  44 px tall.
+  44 px tall. Field borders are `--fth-grey-line` (`#7d8696`, capstone
+  ticket 47): at least 3:1 against white and every page tint, as WCAG
+  1.4.11 asks (`shared/test_look.js` checks it). An example goes in the
+  hint ("For example 0917 123 4567."), never in a placeholder, which
+  disappears as one types.
+- **Number fields** (capstone ticket 47; no `type="number"` anywhere but
+  the developer simulator and Region III picker): `type="text" data-number`
+  with `inputmode="decimal"` or `"numeric"`, `autocomplete="off"`, and the
+  old rules as `data-min`, `data-max` and `data-places` (decimal places:
+  `"2"` for money, `"0"` for a whole number, none for any; not
+  `data-step`, which marks registration steps). `look.js` sets the
+  browser's validity message as one types, from
+  `fthLook.numberProblem(text, {min, max, places})`: "Enter a number, like
+  12 or 12.5.", "Enter the number without commas, like 1200.", "Enter a
+  whole number, like 3.", "Enter 0.01 or more." and so on. The server
+  checks every number again. `shared/test_number_fields.js`.
+- **Contact Farm to Home** (capstone ticket 47, WCAG 3.2.6 Consistent
+  Help): `{% contact_help %}` (`shared/templatetags/look.py`, the contact
+  settings via `account_page_context()`) draws `shared/_contact.html`. The
+  frame ends every portal page's `<main>` with it in block `help`, which
+  `dashboard/base.html` empties for Staff; registration pages end with it
+  too, and sign-in keeps it under "Trouble signing in?". Its `.fth-contact`
+  styles are in `look.css`.
 - **Dialogs:** `dialog.fth-dialog`, with `fth-dialog-title`,
   `fth-dialog-body` and `fth-dialog-actions`.
 
@@ -3690,6 +3744,14 @@ Register and one closed "Trouble signing in?". Inside it:
   then `v2/reapply/`.
 - **Contact Farm to Home**, from the settings.
 
+The Verification Code field (`shared/_code_input.html`, Farmer, Buyer and
+Mover; capstone ticket 47) takes a pasted code: `maxlength` is
+`CODE_INPUT_MAX_LENGTH` (from `account_page_context()` as
+`code_max_length`), `autocomplete="one-time-code"`,
+`autocapitalize="characters"`, `spellcheck="false"`, monospace, and a hint
+"8 letters and numbers, as on your letter, for example ABCD-EFGH. Spaces
+and dashes are fine.", linked by `aria-describedby`.
+
 Each form shows its result under its own fields; `?registered=1` and
 `?phone_changed=1` show a notice at the top of the sign-in form.
 
@@ -3722,7 +3784,26 @@ and its script ends with
 - **Next** checks only the current step: every field, each map pin of the
   step (the hidden `<prefix>gps_coordinates` must be set by "Confirm pin")
   and each document's type and size (10 MB). Errors appear under their
-  fields; the first one gets focus.
+  fields, linked by `aria-describedby` (capstone ticket 47):
+  - **Messages** say what to do about that field: "Enter your mobile
+    number, like 0917 123 4567.", "Enter your first name.", "Choose your
+    town or city." (`MISSING` in `registration.js`, keyed by the field
+    name without its `personal_`/`farm_`/`business_`/`company_` prefix;
+    otherwise "Enter <label>."). `fieldMessage(input, label)`.
+  - **"There is a problem"** (the GOV.UK error summary,
+    `registration/_error_summary.html`, `role="alert"`, `tabindex="-1"`) at
+    the top of the page lists every error as a link to its field and takes
+    the focus; a link focuses its field. The page title starts "Error: ".
+    The server's errors fill it too. `errorSummary(problems)`,
+    `pageTitle(title, hasErrors)`.
+- **Date of birth** (capstone ticket 47, the GOV.UK date input): a
+  fieldset "Date of birth" with Day, Month and Year text fields
+  (`date_of_birth_day/_month/_year`, `inputmode="numeric"`,
+  `autocomplete="bday-day"`…), hint "For example 27 3 1990.". A month may
+  also be a name ("Mar", "March"). `birthDate({day, month, year}, today)`
+  checks it ("Date of birth must be a real date.", "Year must include 4
+  numbers.", "Date of birth must be in the past.") and fills the hidden
+  `date_of_birth` with the ISO date the API has always taken.
 - **The progress bar** (`data-progress`) shows "Step 2 of 4: Where you
   live", a bar, and on a computer the four numbered steps.
 - **Sending:** `submit(ui)` is the portal's own code: it calls

@@ -48,9 +48,9 @@
     <form method="post" class="staff-action-form" data-rate-band data-example-km="{{ example_km }}">{% csrf_token %}
         {% for other in editing.others %}<input type="hidden" name="band_{{ other.pk }}_max_weight_kg" value="{{ other.max_weight_kg }}"><input type="hidden" name="band_{{ other.pk }}_base_fee" value="{{ other.base_fee }}"><input type="hidden" name="band_{{ other.pk }}_per_km_rate" value="{{ other.per_km_rate }}">{% endfor %}
         <div class="staff-fields">
-            <label class="fth-field">Up to (kg)<input name="band_{{ editing.band.pk }}_max_weight_kg" type="number" min="0.01" step="0.01" value="{{ editing.band.max_weight_kg }}" inputmode="decimal" required data-weight></label>
-            <label class="fth-field">Base fee (₱)<input name="band_{{ editing.band.pk }}_base_fee" type="number" min="0" step="0.01" value="{{ editing.band.base_fee }}" inputmode="decimal" required data-base></label>
-            <label class="fth-field">Per km (₱)<input name="band_{{ editing.band.pk }}_per_km_rate" type="number" min="0" step="0.01" value="{{ editing.band.per_km_rate }}" inputmode="decimal" required data-per-km></label>
+            <label class="fth-field">Up to (kg)<input name="band_{{ editing.band.pk }}_max_weight_kg" type="text" data-number data-min="0.01" data-places="2" value="{{ editing.band.max_weight_kg }}" inputmode="decimal" required data-weight autocomplete="off"></label>
+            <label class="fth-field">Base fee (₱)<input name="band_{{ editing.band.pk }}_base_fee" type="text" data-number data-min="0" data-places="2" value="{{ editing.band.base_fee }}" inputmode="decimal" required data-base autocomplete="off"></label>
+            <label class="fth-field">Per km (₱)<input name="band_{{ editing.band.pk }}_per_km_rate" type="text" data-number data-min="0" data-places="2" value="{{ editing.band.per_km_rate }}" inputmode="decimal" required data-per-km autocomplete="off"></label>
         </div>
         <p class="staff-action-note" data-example>A {{ example_km|floatformat:0 }} km Order costs {{ editing.example_fee|peso }}.</p>
         <div class="fth-actions">
@@ -66,9 +66,9 @@
     <form method="post" class="staff-action-form" data-rate-band data-new data-example-km="{{ example_km }}">{% csrf_token %}
         {% for band in bands %}<input type="hidden" name="band_{{ band.pk }}_max_weight_kg" value="{{ band.max_weight_kg }}"><input type="hidden" name="band_{{ band.pk }}_base_fee" value="{{ band.base_fee }}"><input type="hidden" name="band_{{ band.pk }}_per_km_rate" value="{{ band.per_km_rate }}">{% endfor %}
         <div class="staff-fields">
-            <label class="fth-field">Up to (kg)<input name="new_max_weight_kg" type="number" min="0.01" step="0.01" inputmode="decimal" required data-weight></label>
-            <label class="fth-field">Base fee (₱)<input name="new_base_fee" type="number" min="0" step="0.01" inputmode="decimal" required data-base></label>
-            <label class="fth-field">Per km (₱)<input name="new_per_km_rate" type="number" min="0" step="0.01" inputmode="decimal" required data-per-km></label>
+            <label class="fth-field">Up to (kg)<input name="new_max_weight_kg" type="text" data-number data-min="0.01" data-places="2" inputmode="decimal" required data-weight autocomplete="off"></label>
+            <label class="fth-field">Base fee (₱)<input name="new_base_fee" type="text" data-number data-min="0" data-places="2" inputmode="decimal" required data-base autocomplete="off"></label>
+            <label class="fth-field">Per km (₱)<input name="new_per_km_rate" type="text" data-number data-min="0" data-places="2" inputmode="decimal" required data-per-km autocomplete="off"></label>
         </div>
         <p class="staff-action-note" data-example>Fill in the band to see what a {{ example_km|floatformat:0 }} km Order would cost.</p>
         <div class="fth-actions"><button type="submit" class="fth-btn is-primary" data-confirm="Add a band?" data-confirm-message="New quotes and Orders not yet accepted use it." data-confirm-tone="primary" data-confirm-label="Add band">{% icon "plus" %}Add band</button></div>

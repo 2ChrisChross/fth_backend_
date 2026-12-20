@@ -66,4 +66,6 @@
     {% for event in audit_events %}<li>{{ event.get_action_display }}{% if event.staff_user %} by {{ event.staff_user.get_username }}{% endif %}{% if event.reason %} ({{ event.reason }}){% endif %} <span class="staff-sub">{{ event.created_at|when }}</span></li>
     {% empty %}<li class="staff-none">No Staff activity yet.</li>{% endfor %}
 </ul>
+{# The Account's timeline (capstone ticket 47), kept apart from the review and code actions above. #}
+{% load staff_timeline %}{% account_timeline farmer %}
 {% endblock %}

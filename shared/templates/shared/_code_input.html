@@ -1,0 +1,3 @@
+{# The Verification Code field (capstone ticket 47): one field that takes a pasted code, spaces and dashes included (WCAG 3.3.8). With: input_id. #}<div class="fth-field"><label for="{{ input_id }}">Verification Code</label>
+<span class="fth-hint" id="{{ input_id }}-hint">8 letters and numbers, as on your letter, for example ABCD-EFGH. Spaces and dashes are fine.</span>
+<input type="text" id="{{ input_id }}" name="verification_code" class="fth-code-input" required maxlength="{{ code_max_length }}" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" aria-describedby="{{ input_id }}-hint"></div>

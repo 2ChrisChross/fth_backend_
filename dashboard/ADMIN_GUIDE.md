@@ -137,6 +137,33 @@ and mark mailed follow the same process.
 Staff with manual-verification permission can verify an account from its request
 detail after supplying a reason; the override is recorded in staff activity.
 
+## Confirmations, deleting a Farmer, and Account history
+
+**When the dashboard asks first.** Edits you can undo by editing again are
+saved at once, with no "Are you sure?": saving or adding a crop type, crop
+name, Reference Price, calendar season or weight threshold, and renaming,
+retiring or bringing back a Produce Category, or removing a crop name.
+Anything that can't be undone, moves money or blocks someone still asks
+once: Delete, Reject, retiring a Reference Price, cancelling an Order, Close
+as Unpaid, Payouts, the Rate Card, verifying by hand and a new code.
+
+**Deleting a Farmer.** At the bottom of the Farmer's page, the red "Delete
+this Farmer" box asks you to type the Farmer's username (or their full name
+when they have none), shown in bold, then press **Delete Farmer**. Capitals
+and extra spaces don't matter. If the text doesn't match, nothing is
+deleted and the page says "Type the username, ana_farms, to delete this
+Account." The deletion is still written to the audit log with a copy of the
+Account. Buyers and Movers can't be deleted from the dashboard.
+
+**Account history.** The Farmer, Buyer and Mover pages and the Code Request
+pages end with "Account history": everything in the audit log about that
+Account, newest first, each with what happened, who did it (a Staff
+username, or the Account itself), when, and any reason given (for example
+for a verification by hand). It shows the 50 latest; for older ones, use
+the Audit log. Only Staff who may read the audit log
+(`farmers.view_dashboard_audit_logs`, for example the `Auditor` group or a
+superuser) see it.
+
 Dashboard filter and sort dropdowns apply as soon as their selection changes.
 Use Search for text, number and date fields; a filter button appears if
 JavaScript is off. Filters combine and remain in effect when paging or updating
@@ -391,7 +418,8 @@ crop types use it and whether it takes new Listings.
 - **Delete** shows only while no crop type uses the category. One in use is
   never deleted: move its crop types to another category first, or retire
   it.
-- Every change asks first and is written to the audit log as
+- Delete asks first; adding, renaming, retiring and bringing back don't
+  (each can be undone). Every change is written to the audit log as
   `PRODUCE_CATEGORY_ADDED`, `PRODUCE_CATEGORY_RENAMED`,
   `PRODUCE_CATEGORY_RETIRED`, `PRODUCE_CATEGORY_RESTORED` or
   `PRODUCE_CATEGORY_DELETED`, with old and new values (target table
@@ -416,8 +444,8 @@ harvested and available in Central Luzon.
   is usually harvested in Pampanga from January to April."), and Buyers see
   the matching season on Preorder Listings. Both are told it is for planning
   only, not a guarantee of yield.
-- Edit and Delete are confirmed. Every change is written to the audit log as
-  `REGIONAL_SEASON_CREATED`, `REGIONAL_SEASON_UPDATED` or
+- Delete asks first; saving a season doesn't (edit it again to undo).
+  Every change is written to the audit log as `REGIONAL_SEASON_CREATED`, `REGIONAL_SEASON_UPDATED` or
   `REGIONAL_SEASON_DELETED` (target table `REGIONAL_CROP_SEASONS`).
 
 ## Reference Prices
