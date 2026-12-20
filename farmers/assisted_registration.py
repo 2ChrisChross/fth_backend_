@@ -47,6 +47,11 @@ class StaffFarmerRegistrationSerializer(FarmerRegistrationV2Serializer):
     def read_uploads(self, attrs):
         """The documents come with the form (see ``checked_documents``)."""
 
+    def check_region(self, attrs):
+        """No Region III catalogue check (ticket 22). A Farmer from a
+        neighbouring area the catalogue does not cover cannot register alone;
+        Staff confirm the area when they register them (Delimitation 1)."""
+
 
 def checked_documents(files):
     """One uploaded file per document type, in DOCUMENT_TYPES order, as

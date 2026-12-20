@@ -248,7 +248,9 @@ Home by text.
 
 The Account is **SMS-only**: texts are on, no password is shown to anyone,
 and the Farmer cannot sign in to the app until they set a password through
-account recovery. Its Code Request appears under Verification Requests;
+account recovery. Unlike the app, this page accepts an address outside the
+Region III list, for a Farmer from a neighbouring area: check that the area
+is one Farm to Home serves before you register them. Its Code Request appears under Verification Requests;
 review it, issue and mail the code as for any Farmer. Tell the Farmer to text
 `VERIFY` and the code from the registered number (for example `VERIFY
 ABCD-2345`); the reply says whether it worked. A wrong code, or one not yet

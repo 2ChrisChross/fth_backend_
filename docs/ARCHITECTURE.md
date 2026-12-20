@@ -3522,8 +3522,9 @@ changelog) when it is fixed.
     registration and `v2/farms/` refuse addresses outside the Region III
     catalogue (Delimitation 1; capstone ticket 22), so a Farmer in a
     neighbouring area the catalogue does not cover cannot register alone.
-    Staff-assisted registration (capstone ticket 19) is to be their way in;
-    the catalogue can grow later. Farmer V1 `register/` (legacy) still stores
+    Staff-assisted registration (capstone ticket 19) is their way in: it
+    skips the catalogue check, and Staff confirm the area. The catalogue can
+    grow later. Farmer V1 `register/` (legacy) still stores
     addresses unchecked.
 21. **Farmer analytics count by proposal day** (capstone ticket 04). A
     month's revenue is from the Orders proposed that month, even if they

@@ -27,6 +27,19 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-20 — Staff-assisted registration accepts neighbouring areas (capstone tickets 19, 22)
+**What:** the Staff **Register a Farmer** page skips the Region III catalogue
+check that Farmer V2 registration makes. Merging tickets 19 and 22 had made it
+inherit the check (and need both map pins).
+**Why:** ticket 22: a Farmer from a neighbouring area the catalogue does not
+cover cannot register alone; Staff-assisted registration is their way in
+(Delimitation 1), with Staff confirming the area.
+**Migrations:** none
+**API impact:** none (Staff page only).
+**Config/ops:** none
+**Files:** farmers/assisted_registration.py,
+dashboard/test_assisted_registration.py, dashboard/ADMIN_GUIDE.md.
+
 ### 2026-12-20 — Buyer browse filters (capstone ticket 06)
 **What:** `GET /api/businesses/v3/listings/` takes filters, checked by
 `businesses/listing_filters.py`: `category` (fruit, vegetable, grain,

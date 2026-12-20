@@ -116,6 +116,22 @@ class AssistedRegistrationTests(TestCase):
         for document in stored:
             self.assertTrue(document.storage_key.startswith(f"farmers/{user.pk}/"))
 
+    def test_staff_register_a_farmer_from_a_neighbouring_area(self):
+        """Ticket 22: a Farmer outside the Region III catalogue cannot register
+        alone; Staff-assisted registration is their way in (Delimitation 1
+        also covers neighbouring areas)."""
+        outside = {"region": "Region IV-A", "province": "Rizal"}
+        outside |= {"municipality": "Tanay", "baranggay": "Plaza Aldea"}
+        outside |= {"postal_code": "1980", "farm_region": "Region IV-A"}
+        outside |= {"farm_province": "Rizal", "farm_municipality": "Tanay"}
+        outside |= {"farm_barangay": "Plaza Aldea", "farm_postal_code": "1980"}
+        response = self.register(**outside)
+        user = User.objects.get(phone_numbers__mobile_number="+639173330020")
+        self.assertRedirects(
+            response, f"/dashboard/farmers/{user.pk}/", fetch_redirect_response=False
+        )
+        self.assertTrue(Farm.objects.filter(user=user).exists())
+
     def test_who_registered_the_farmer_is_in_the_audit_log(self):
         self.register()
         user = User.objects.get(phone_numbers__mobile_number="+639173330020")

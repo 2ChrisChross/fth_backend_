@@ -31,3 +31,4 @@
   started failing on 2026-12-20 because its fixed Pickup Date (2026-12-19)
   became "yesterday", which its pattern did not allow. The pattern now
   allows "yesterday" too; no product code changed.
+- 2026-12-20 (lead, on merging with ticket 19): the check is `check_region` on the V2 serializer, run before the uploads are read. Staff-assisted registration overrides it to skip the catalogue, so neighbouring-area Farmers can still join through Staff, as this ticket says.
