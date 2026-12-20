@@ -45,6 +45,7 @@ who should do that work:
 | Rate Card | `businesses.manage_rate_card` | Staff who set Delivery Fees |
 | Crop types | `farmers.manage_crop_types` | Staff who keep the crop types Farmers can list |
 | Reference Prices | `farmers.manage_reference_prices` | Staff who enter market prices from the DA's price monitoring |
+| Weight thresholds | `logistics.manage_weight_thresholds` | Staff who decide when a Consolidation Group is a Ready Load |
 | Payout Numbers | `api.review_payout_number_changes` | Staff who approve GCash number changes |
 | Payouts | `payments.manage_payouts` | Staff who watch and retry Payouts |
 | Marketplace Orders | `businesses.manage_orders` | Staff who settle problems, cancel Orders, sort out flagged Payments and record no-shows |
@@ -163,6 +164,31 @@ cannot be delivered, only collected by the Buyer.
   values. Filter Audit Logs by target table `RATE_CARD_BANDS` to review them.
 - Access needs `businesses.manage_rate_card` (superusers have it; grant it to
   other Staff in Django admin).
+
+## Weight thresholds
+
+The **Weight thresholds** page (`/dashboard/weight-thresholds/`, menu Orders)
+sets when a Consolidation Group counts as a **Ready Load**. Farm to Home
+suggests groups of Open Deliveries going to one town with pickups close in
+time; a group whose total weight reaches the threshold of the province it
+goes to is marked a Ready Load, and Movers whose saved filters match it are
+told once (`load.ready`).
+
+- The default ("Every other province") starts at 1,000 kg. Edit it to suit
+  the Movers you have; it cannot be removed.
+- "Set a province's threshold" gives one Region III province its own value;
+  setting it again replaces it. Remove a province's row to make it use the
+  default again.
+- The page refuses values that are not numbers, 0 kg or less, and 1,000,000
+  kg or more.
+- A lower threshold applies at once: Movers are told of any group it makes a
+  Ready Load. The threshold is a signal, not a lock; Movers can still choose
+  a lighter group or a single Delivery.
+- Every change is written to the audit log as `WEIGHT_THRESHOLD_CREATED`,
+  `WEIGHT_THRESHOLD_UPDATED` or `WEIGHT_THRESHOLD_DELETED` (target table
+  `WEIGHT_THRESHOLDS`).
+- Access needs `logistics.manage_weight_thresholds`, which no group includes
+  (superusers have it; grant it in Django admin).
 
 ## Crop types
 

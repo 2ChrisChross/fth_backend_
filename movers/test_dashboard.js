@@ -551,3 +551,12 @@ test("a group another Mover took part of says so beside the group, and nothing i
     assert.equal(page.byId("banner").hidden, true);
     assert.equal(page.hash(), "#open");
 });
+
+test("a Ready Load is marked, and a lighter group says how many kg it still needs (capstone ticket 11)", async () => {
+    const ready = {...GROUP, ready: true, threshold_kg: "50.00", kg_to_threshold: "0"};
+    const light = {...GROUP, order_ids: [6, 7], ready: false, threshold_kg: "1000.00", kg_to_threshold: "950.00"};
+    const page = await moverOn("open", {"/api/movers/open-deliveries/groups/": [ready, light]});
+    assert.equal(page.find("open-groups", /^Ready Load$/).length, 1);
+    assert.equal(page.find("open-groups", /^Needs 950 kg more to be a Ready Load \(1,000 kg\)$/).length, 1);
+    assert.ok(button(page, "open-groups", /^Choose all 2$/), "a lighter group can still be chosen");
+});

@@ -7,7 +7,13 @@ from decimal import Decimal
 
 from django.test import SimpleTestCase
 
-from movers.consolidation import Candidate, consolidation_groups, one_group
+from movers.consolidation import (
+    Candidate,
+    consolidation_groups,
+    one_group,
+    readiness,
+    threshold_for,
+)
 
 MONDAY = date(2027, 3, 1)
 
@@ -161,3 +167,28 @@ class OneGroupTests(SimpleTestCase):
         ):
             with self.subTest([item.order_id for item in members]):
                 self.assertFalse(one_group(members))
+
+
+class ThresholdTests(SimpleTestCase):
+    """Ticket 11: the kg at which a group is worth dispatching, per
+    destination province, with a default."""
+
+    THRESHOLDS = {"": Decimal("1000"), "pampanga": Decimal("400")}
+
+    def test_a_province_uses_its_own_threshold_else_the_default(self):
+        self.assertEqual(threshold_for(" PAMPANGA", self.THRESHOLDS), Decimal("400"))
+        self.assertEqual(threshold_for("Bulacan", self.THRESHOLDS), Decimal("1000"))
+        self.assertEqual(threshold_for(None, self.THRESHOLDS), Decimal("1000"))
+
+    def test_a_group_at_or_over_its_threshold_is_a_ready_load(self):
+        for total, ready, short in (
+            ("399.99", False, "0.01"),
+            ("400", True, "0"),
+            ("650", True, "0"),
+            ("0", False, "400"),
+        ):
+            with self.subTest(total=total):
+                self.assertEqual(
+                    readiness(Decimal(total), Decimal("400")),
+                    (ready, Decimal(short)),
+                )

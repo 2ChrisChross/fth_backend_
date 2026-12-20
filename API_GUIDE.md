@@ -2215,9 +2215,11 @@ The **Consolidation Groups** among the current Open Deliveries (capstone ticket 
     "total_kg": 35.0, "total_delivery_fee": 1430.0,
     "pickup_from": "2026-12-21", "pickup_to": "2026-12-23", "window_days": 3,
     "pickup_areas": [{"municipality_city": "Capas", "province": "Tarlac"}],
-    "dropoff_area": {"municipality_city": "San Fernando", "province": "Pampanga"}}]
+    "dropoff_area": {"municipality_city": "San Fernando", "province": "Pampanga"},
+    "threshold_kg": 1000.0, "ready": false, "kg_to_threshold": 965.0}]
   ```
-  `order_ids` and `deliveries` are in Pickup Date order. `pickup_areas` lists each pickup town once. `window_days` is an **estimate** (Delimitation 6): show the group as a suggestion. Only areas are shown until the group is chosen.
+  `order_ids` and `deliveries` are in Pickup Date order.
+  **Ready Loads** (capstone ticket 11): `threshold_kg` is the weight threshold Staff set for the province the group goes to (`dropoff_area.province`), else the default (1,000 kg until Staff change it). `ready` is `true` when `total_kg` is at or over it: a **Ready Load**, worth dispatching. `kg_to_threshold` is how many kg the group still needs (`0` once ready). The threshold is a signal, not a lock: a group under it can still be chosen. `pickup_areas` lists each pickup town once. `window_days` is an **estimate** (Delimitation 6): show the group as a suggestion. Only areas are shown until the group is chosen.
 - **Errors:** `401`, `404` (no Mover).
 
 #### POST /api/movers/open-deliveries/groups/choose/
@@ -2531,6 +2533,7 @@ Mark every unread notification as read.
 | `order.completed` | Buyer, Farmer, and the Mover if one carried it | `{"order_id": int, "version": 3}` | the Buyer's Payment clears (an Arrived Order or a Picked Up Buyer Pickup), or Staff settle a reported problem at nothing | no |
 | `delivery.chosen` | Buyer and Farmer | `{"order_id": int, "version": 3}` | a Mover chooses the Open Delivery (title names the Mover) | no |
 | `delivery.released` | Buyer and Farmer | `{"order_id": int, "version": 3}` | the Mover releases the Delivery, or Staff record a no-show; it is open again | no |
+| `load.ready` | Mover Manager | `{"order_ids": [int, ...], "version": 3}` | a Consolidation Group became a Ready Load and every Delivery in it passes the Mover's saved Open Delivery filters (no saved filters: every Ready Load). Once per Mover per group (the same Orders); a group that gains or loses a Delivery is announced again. Sent when a Farmer accepts an Order a Mover carries, a Delivery is given back, or Staff change a threshold (capstone ticket 11) | no |
 | `delivery.unchosen` | Buyer and Farmer | `{"order_id": int, "version": 3}` | on the Pickup Date no Mover has chosen it (Buyer: cancel or switch to Buyer Pickup), and again when the Buyer switches to Buyer Pickup | no |
 | `payout.needs_number` | Farmer or Mover Manager | `{"order_id": int}` | a Payout is waiting because they have no Payout number (once per Payout) | yes |
 | `payout.sent` | Farmer or Mover Manager | `{"order_id": int}` | a Payout succeeded (body shows the masked number) | no |

@@ -99,6 +99,17 @@ STAFF_MENU = (
         ),
     ),
     (
+        "logistics.manage_weight_thresholds",
+        MenuItem(
+            key="weight_thresholds",
+            label="Weight thresholds",
+            icon="truck",
+            href="dashboard_weight_thresholds",
+            group="Orders",
+            phone_tab=False,
+        ),
+    ),
+    (
         "payments.manage_payouts",
         MenuItem(
             key="payouts",

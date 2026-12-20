@@ -57,6 +57,7 @@ from .order_core import (
     produce_total,
     record,
 )
+from .order_signals import delivery_opened
 from .party_names import OrderNames, cap, first_name, person_name
 from .strikes import is_late, strike_buyer
 
@@ -528,6 +529,9 @@ def accept(farmer, order_id, pickup_date):
         f"Order #{terms.order_id}: pickup on {pickup_date:%Y-%m-%d}. {to_pay}",
         terms,
     )
+    if terms.fulfilment == OrderTerms.Fulfilment.MOVER:
+        # A new Open Delivery may complete a Ready Load (capstone ticket 11).
+        delivery_opened.send(sender=OrderTerms, terms=terms)
     return terms
 
 

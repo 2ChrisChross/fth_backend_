@@ -6,6 +6,7 @@ always match what is open. The rule itself is ``movers.consolidation``.
 """
 
 import uuid
+from decimal import Decimal
 
 from django.db import transaction
 from rest_framework import serializers
@@ -16,8 +17,15 @@ from businesses.delivery_fees import business_address, pickup_address
 from businesses.models import OrderTerms
 from businesses.order_core import OrderFlowError
 
-from .consolidation import Candidate, consolidation_groups, one_group
-from .models import Delivery
+from .consolidation import (
+    Candidate,
+    consolidation_groups,
+    name_key,
+    one_group,
+    readiness,
+    threshold_for,
+)
+from .models import Delivery, WeightThreshold
 from .open_deliveries import (
     choose,
     chosen_delivery_data,
@@ -28,6 +36,9 @@ from .open_deliveries import (
 from .operations import MoverView, company_for
 
 MAX_GROUP_SIZE = 100
+# The weight threshold when Staff have set none at all (capstone ticket 11);
+# migration logistics.0017 stores it as the default row.
+DEFAULT_THRESHOLD_KG = Decimal("1000.00")
 NOT_ONE_GROUP = (
     "These Deliveries don't make one Consolidation Group: they need the same "
     "drop-off area, pickups in one province and Pickup Dates within the "
@@ -103,7 +114,25 @@ def consolidated_with(terms, counts=None):
     return counts.get(terms.order_id, 0)
 
 
-def group_data(group, members):
+def weight_thresholds():
+    """{name_key(province): kg} as Staff set them; "" is the default."""
+    found = {
+        name_key(row.province): row.threshold_kg
+        for row in WeightThreshold.objects.all()
+    }
+    found.setdefault("", DEFAULT_THRESHOLD_KG)
+    return found
+
+
+def load_status(group, thresholds):
+    """Whether the group is a Ready Load (capstone ticket 11): at or over
+    the threshold of the province it goes to. A signal, not a lock."""
+    threshold = threshold_for(group.members[0].dropoff_province, thresholds)
+    ready, short = readiness(group.total_kg, threshold)
+    return {"threshold_kg": threshold, "ready": ready, "kg_to_threshold": short}
+
+
+def group_data(group, members, thresholds):
     pickup_areas = []
     for terms in members:
         area = town(pickup_address(terms.listing))
@@ -123,12 +152,13 @@ def group_data(group, members):
         "window_days": group.window_days,
         "pickup_areas": pickup_areas,
         "dropoff_area": town(business_address(members[0].order.buyer)),
-    }
+    } | load_status(group, thresholds)
 
 
 class ConsolidationGroupsView(MoverView):
     def get(self, request):
-        return Response([group_data(*pair) for pair in current_groups()])
+        thresholds = weight_thresholds()
+        return Response([group_data(*pair, thresholds) for pair in current_groups()])
 
 
 class GroupChoiceError(Exception):

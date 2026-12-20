@@ -1464,6 +1464,26 @@ migrations keep the words `claim` and `unclaimed`.
   `chosen_group`; lists work the groups out once with
   `consolidated_counts()`). `businesses/orders_v3.py` imports it inside the
   function (movers imports businesses).
+- **Weight thresholds and Ready Loads** (capstone ticket 11):
+  `WEIGHT_THRESHOLDS` (`WeightThreshold`: unique `province`, `""` the
+  default, seeded at 1,000 kg by logistics.0017; `threshold_kg` > 0;
+  `updated_by`). `weight_thresholds()` and `load_status()` in
+  `consolidation_groups.py` (pure `threshold_for` and `readiness` in
+  `consolidation.py`, province names compared as for groups) add
+  `threshold_kg`, `ready` and `kg_to_threshold` to each group.
+  [movers/ready_loads.py](../movers/ready_loads.py):
+  `announce_ready_loads()` works out the groups, and for each Ready Load
+  and each Mover (not deleted, Account Verified and not deleted) whose saved
+  filters every Delivery passes (`clean` + `arranged`; filters that no
+  longer check out match nothing; none saved matches everything), inserts
+  a `READY_LOAD_NOTICES` row (unique Mover + ascending `order_ids`) and
+  sends `load.ready`. `announce_after_commit()` runs it on commit, logging
+  rather than raising on failure, on the `delivery_opened` signal
+  ([businesses/order_signals.py](../businesses/order_signals.py)) that
+  `order_flow.accept` sends for a Mover-carried Order (the movers app
+  connects it in `MoversConfig.ready`, so the flow imports nothing above
+  it), from `releases._release` (given back or no-show) and from the Staff
+  Weight thresholds page.
 - **v3 Trips** (`POST v3/trips/`, `TripsV3View`): the Mover's own chosen,
   unreleased, Accepted Deliveries that are on no Trip yet, from any Farms to any
   Buyers, on one Carrier, within the Vehicle's **weight cap only** (Orders
@@ -1715,6 +1735,7 @@ sequenceDiagram
 | `order.completed` | Buyer, Farmer and the Mover who carried it | Order Completed | no |
 | `delivery.chosen` / `delivery.released` | Buyer and Farmer | A Mover chooses / releases an Open Delivery (or Staff record a no-show) | no |
 | `delivery.unchosen` | Buyer and Farmer | No Mover by the Pickup Date; and when the Buyer switches to Buyer Pickup | no |
+| `load.ready` | Mover Managers whose saved filters match | A Consolidation Group became a Ready Load (once per Mover per group; capstone ticket 11) | no |
 | `payout.needs_number` | Payout recipient | A Payout waits for a Payout number | yes |
 | `payout.sent` | Payout recipient | A Payout succeeded | no |
 | `payout_number.requested` / `.approved` / `.rejected` | Farmer or Mover Manager | Payout number change requested or reviewed | yes |
@@ -2053,6 +2074,16 @@ loaded in `extra_head`.
   one save. Each change is audited as `RATE_CARD_BAND_UPDATED`, `_CREATED` or
   `_DELETED` with old and new values. Changes apply to new quotes and to
   Orders not yet accepted.
+- **Weight thresholds** (`/dashboard/weight-thresholds/`,
+  [dashboard/weight_thresholds.py](../dashboard/weight_thresholds.py),
+  capstone ticket 11, `logistics.manage_weight_thresholds` (no group has
+  it), menu group Orders): the default ("Every other province") and each
+  province's threshold, with who changed it last. Edit (`?edit=<id>`),
+  Remove (a province only, confirmed, red) and "Set a province's
+  threshold" (a Region III province from `PROVINCES`; one already set is
+  replaced). Refuses non-numbers, 0 or less and 1,000,000 kg or more.
+  Audited as `WEIGHT_THRESHOLD_CREATED`, `_UPDATED` and `_DELETED` (target
+  table `WEIGHT_THRESHOLDS`); each save announces any new Ready Loads.
 - **Crop types** (`/dashboard/crop-types/`,
   [dashboard/crop_types.py](../dashboard/crop_types.py), capstone ticket 05,
   `farmers.manage_crop_types`, menu group Produce): every crop type with its
@@ -2532,7 +2563,10 @@ list behaves as above.
   notice. A 409 reloads the groups and says `detail` above them. The single
   list below still has every Open Delivery. The shared Order view gives the
   Buyer a "Consolidated" row ("Travels with 2 other Orders to your area")
-  when `consolidated_with` is above 0.
+  when `consolidated_with` is above 0. A Ready Load card (ticket 11) has a
+  "Ready Load" badge and a green edge; a lighter one says "Needs 950 kg
+  more to be a Ready Load (1,000 kg)" and can still be chosen. A
+  `load.ready` notification opens `#open`.
 - **Mine** draws `v3/deliveries/` grouped To do (Accepted), On the road
   (Picked up) and Done (Arrived; Completed ones leave the list). The open
   Delivery shows its addresses as Maps links (by the pin where it has one)
@@ -3134,7 +3168,7 @@ Latest migration per app:
 | shared/api | `0024_delivery_chosen_kinds` |
 | farmers | `0019_regional_crop_calendar` |
 | businesses | `0030_order_freshness_of_held_stock` |
-| logistics (package `movers/`) | `0016_delivery_chosen_as_a_group` |
+| logistics (package `movers/`) | `0017_weight_thresholds_and_ready_loads` |
 | payments | `0005_remove_refunds_and_owed` |
 
 The original tables come from
@@ -3374,3 +3408,11 @@ changelog) when it is fixed.
     (case and spaces ignored), so "City of San Fernando" and "San Fernando"
     differ until addresses come from the Region III catalogue everywhere.
     The groups list ignores the Mover's saved filters.
+24. **Ready Loads are announced on events, not on a schedule** (capstone
+    ticket 11): accepting a Mover-carried Order, giving a Delivery back and
+    a Staff threshold change. Each announcement works out every group and
+    checks every Mover's saved filters (a query per Mover per Ready Load),
+    after the commit, so a failure is logged and the Ready Load waits for
+    the next event. A Mover who saves new filters is not told of Ready
+    Loads already standing until something changes. The 1,000 kg default
+    is a starting value for Staff to tune.

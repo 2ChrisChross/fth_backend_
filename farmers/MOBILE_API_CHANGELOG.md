@@ -7,6 +7,19 @@ Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`
 unless an entry names another. Mover apps use `/api/movers/` (see
 "The Mover API is `/api/movers/`" below).
 
+## Ready Loads (2026-12-20, capstone ticket 11)
+
+Mover apps: each group from `GET /api/movers/open-deliveries/groups/` adds
+`threshold_kg`, `ready` and `kg_to_threshold`. A group with `ready: true`
+is a Ready Load: its weight reached the threshold Staff set for the
+province it goes to. New notification kind `load.ready`, data
+`{"order_ids": [...], "version": 3}`, sent once per group to Movers whose
+saved Open Delivery filters it matches.
+
+**App change:** optional. Mark Ready Loads in the groups list, show "Needs
+N kg more" on the others (they can still be chosen), and open the Open
+Deliveries screen when a `load.ready` notification is tapped.
+
 ## Consolidation Groups (2026-12-20, capstone ticket 10)
 
 Mover apps: new `GET /api/movers/open-deliveries/groups/` lists suggested

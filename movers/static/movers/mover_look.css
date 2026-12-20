@@ -146,3 +146,5 @@ body:not([data-legacy="shown"]) [data-menu-key="deliveries"] { display: none; }
 .mover-group-route { font-weight: 600; }
 .mover-group-items { margin: 0; padding-left: var(--fth-space-4); }
 .mover-group .fth-btn { justify-self: start; }
+.mover-group.is-ready { border-color: var(--fth-green-line); }
+.mover-group > .fth-badge { justify-self: start; }

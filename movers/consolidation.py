@@ -143,3 +143,18 @@ def one_group(members):
         return False
     keys = {(pickup_key(item), dropoff_key(item)) for item in members}
     return len(keys) == 1 and None not in next(iter(keys)) and fits(members)
+
+
+def threshold_for(province, thresholds):
+    """The weight threshold (kg) for groups going to ``province``: its own,
+    else the default (key ""). ``thresholds`` maps name_key(province) to kg
+    (capstone ticket 11)."""
+    return thresholds.get(name_key(province), thresholds[""])
+
+
+def readiness(total_kg, threshold_kg):
+    """(ready, kg_to_threshold): a group at or over its threshold is a Ready
+    Load; under it, the kg it still needs."""
+    if total_kg >= threshold_kg:
+        return True, Decimal("0")
+    return False, threshold_kg - total_kg

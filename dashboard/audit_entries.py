@@ -43,6 +43,7 @@ TARGETS = {
     "MESSAGE_REPORTS": "Message reports",
     "PAYOUT_NUMBER_CHANGES": "Payout number changes",
     "RATE_CARD_BANDS": "Rate Card",
+    "WEIGHT_THRESHOLDS": "Weight thresholds",
 }
 # Glossary words keep their capital inside a sentence.
 GLOSSARY = {
@@ -226,6 +227,8 @@ def describe(logs, account_name):
             )
         if table == "RATE_CARD_BANDS":
             return "Rate Card", reverse("dashboard_rate_card")
+        if table == "WEIGHT_THRESHOLDS":
+            return "Weight thresholds", reverse("dashboard_weight_thresholds")
         if table == "PAYOUT_NUMBER_CHANGES":
             return (
                 f"Payout number of {account_name(log.user, 'an Account')}",

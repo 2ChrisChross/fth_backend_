@@ -268,10 +268,18 @@
     const orderList = (ids) => (ids.length === 1 ? `#${ids[0]}` : `${ids.slice(0, -1).map((id) => `#${id}`).join(", ")} and #${ids.at(-1)}`);
     function groupCard(group) {
         const count = group.order_ids.length;
-        const card = node("article", undefined, "fth-card mover-group");
+        const card = node("article", undefined, `fth-card mover-group${group.ready ? " is-ready" : ""}`);
         const from = group.pickup_areas.map((value) => format.place(value) || "Not set").join(" + ");
+        // Ready Loads (capstone ticket 11): at or over the weight threshold
+        // Staff set for where it goes. A signal, not a lock.
+        const load = group.ready
+            ? node("span", "Ready Load", "fth-badge tone-done")
+            : (group.kg_to_threshold !== undefined && group.kg_to_threshold !== null
+                ? node("p", `Needs ${format.weight(group.kg_to_threshold)} more to be a Ready Load (${format.weight(group.threshold_kg)})`, "fth-hint")
+                : null);
         card.append(
             node("h3", `Suggested group: ${count} Deliveries · ${format.weight(group.total_kg)}`),
+            ...(load ? [load] : []),
             node("p", `${from} → ${format.place(group.dropoff_area) || "Not set"}`, "mover-group-route"),
             node("p", group.pickup_from === group.pickup_to ? `Pickup ${format.date(group.pickup_from)}` : `Pickups ${format.date(group.pickup_from)} to ${format.date(group.pickup_to)}`),
             node("p", `${peso(group.total_delivery_fee)} in Delivery Fees`, "mover-group-fees"),

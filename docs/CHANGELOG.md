@@ -27,6 +27,40 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-20 — Weight thresholds and Ready Loads (capstone ticket 11)
+**What:** Staff set weight thresholds on a new page, Weight thresholds (menu
+Orders, permission `logistics.manage_weight_thresholds`): the kg at which a
+Consolidation Group is worth dispatching, per destination province, with a
+default of 1,000 kg. Changes are confirmed and audited
+(`WEIGHT_THRESHOLD_CREATED`, `_UPDATED`, `_DELETED`). Each group from
+`GET /api/movers/open-deliveries/groups/` adds `threshold_kg`, `ready` and
+`kg_to_threshold`. A group at or over its threshold is a Ready Load: Movers
+whose saved Open Delivery filters it matches get one `load.ready`
+notification per group (again only if the group's Orders change), sent after
+a Farmer accepts a Mover-carried Order, a Delivery is given back, or Staff
+change a threshold. The Mover portal marks Ready Loads and says how many kg
+the others need; they can still be chosen.
+**Why:** paper Objectives Logistics 3 (scheduled trucking with weight
+thresholds) and Admin 3.
+**Migrations:** logistics.0017_weight_thresholds_and_ready_loads (seeds the
+1,000 kg default)
+**API impact:** additive fields on the groups list; new notification kind
+`load.ready` (see farmers/MOBILE_API_CHANGELOG.md).
+**Config/ops:** grant `logistics.manage_weight_thresholds` to the Staff who
+tune Ready Loads; review the 1,000 kg default.
+**Files:** movers/models.py, movers/consolidation.py,
+movers/consolidation_groups.py, movers/ready_loads.py, movers/releases.py,
+businesses/order_flow.py, businesses/order_signals.py, movers/apps.py,
+shared/notifications.py,
+dashboard/weight_thresholds.py, dashboard/templates/dashboard/weight_thresholds.html,
+dashboard/urls.py, dashboard/frame.py, dashboard/audit_entries.py,
+movers/static/movers/dashboard.js, mover_look.css,
+movers/templates/movers/dashboard.html, shared/static/shared/notifications.js;
+tests movers/test_consolidation.py, movers/test_ready_loads.py,
+dashboard/test_weight_thresholds_page.py, movers/test_dashboard.js;
+API_GUIDE.md, docs/ARCHITECTURE.md, GLOSSARY.md (Weight Threshold, Ready
+Load), dashboard/ADMIN_GUIDE.md
+
 ### 2026-12-20 — Consolidation Groups (capstone ticket 10)
 **What:** Farm to Home suggests Consolidation Groups of Open Deliveries and
 Movers choose them. `GET /api/movers/open-deliveries/groups/` lists groups of
