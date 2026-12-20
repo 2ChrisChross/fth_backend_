@@ -130,12 +130,14 @@ class RetiredCategoryTests(TestCase):
                     "crop_name": "Basil",
                     "category": "herb",
                     "category_name": "Herbs",
+                    "reference_price": None,
                 },
                 {
                     "crop_type_id": self.tomato.pk,
                     "crop_name": "Tomato",
                     "category": "vegetable",
                     "category_name": "Vegetable",
+                    "reference_price": None,
                 },
             ],
         )
