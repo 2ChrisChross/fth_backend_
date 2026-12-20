@@ -12,6 +12,9 @@ message are never texted. Like every channel, a failure is logged by
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
+from zoneinfo import ZoneInfo
+
+from django.utils import timezone
 
 from .models import PhoneNumber, SmsSetting
 from .notifications import Kind
@@ -181,6 +184,23 @@ def message_values(notification):
     return values
 
 
+def manila_today():
+    return timezone.localdate(timezone.now(), ZoneInfo("Asia/Manila"))
+
+
+def claim_rating_text(user, day):
+    """True, and ``day`` marked, if ``user`` has had no Ratings Due Text on
+    Manila ``day`` yet: at most one a day (capstone ticket 41), whether it is
+    the day-3 ``rating.due`` or the text a day to SMS-only Farmers. One
+    update, so two senders at once never both get True."""
+    claimed = (
+        SmsSetting.objects.filter(user=user)
+        .exclude(rating_texted_on=day)
+        .update(rating_texted_on=day)
+    )
+    return claimed == 1
+
+
 class SmsChannel:
     """Texts the notification kinds an Account chose to its verified phone."""
 
@@ -196,5 +216,9 @@ class SmsChannel:
             return
         values = message_values(notification)
         if values is None:
+            return
+        if notification.kind == Kind.RATING_DUE and not claim_rating_text(
+            user, manila_today()
+        ):
             return
         send_message(phone, notification.kind, setting.language, user=user, **values)

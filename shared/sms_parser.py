@@ -185,6 +185,34 @@ def order_only(usage):
     return grammar
 
 
+STARS = re.compile(r"^[1-5]$")
+# Who RATE rates on an Order: the Buyer unless the Mover is named.
+RATED_WORDS = {"BUYER": "buyer", "MOVER": "mover"}
+
+
+def rate_args(words):
+    """RATE <order> [MOVER|BUYER] <stars>: 1 to 5 stars, no comment."""
+    if len(words) not in (2, 3) or record_number(words[0]) is None:
+        raise ParseError("usage.rate")
+    rated = "buyer"
+    if len(words) == 3:
+        rated = RATED_WORDS.get(words[1].upper())
+        if rated is None:
+            raise ParseError("usage.rate")
+    if not STARS.match(words[-1]):
+        raise ParseError("usage.rate")
+    return {"order": record_number(words[0]), "rated": rated, "stars": int(words[-1])}
+
+
+def skip_args(words):
+    """SKIP <order> or SKIP ALL."""
+    if len(words) == 1 and words[0].upper() == "ALL":
+        return {"order": None}
+    if len(words) != 1 or record_number(words[0]) is None:
+        raise ParseError("usage.skip")
+    return {"order": record_number(words[0])}
+
+
 def arrived_args(words):
     """Arrived needs a photo, so it stays in the app."""
     raise ParseError("reply.arrived_in_app")
@@ -215,6 +243,9 @@ GRAMMARS = {
     # Ticket 28: Shared pickup.
     "SHARE": order_only("usage.share"),
     "NOSHARE": order_only("usage.noshare"),
+    # Ticket 41: Ratings by text.
+    "RATE": rate_args,
+    "SKIP": skip_args,
     # Ticket 19: verifying an Account Staff registered.
     "VERIFY": verify_args,
 }

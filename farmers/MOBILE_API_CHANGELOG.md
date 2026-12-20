@@ -7,6 +7,20 @@ Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`
 unless an entry names another. Mover apps use `/api/movers/` (see
 "The Mover API is `/api/movers/`" below).
 
+## Rating and skipping by text (2026-12-20, capstone ticket 41)
+
+Farmer app only, and only for what it shows about texts. No endpoint,
+field or payload changed. SMS-only Farmers now rate and skip by text with
+the SMS Commands `RATE <order> <stars>`, `RATE <order> MOVER <stars>`,
+`SKIP <order>` and `SKIP ALL`, and while they have Ratings Due `LIST`,
+`STOCK` and `PRICE` by text get a "rate first" reply. The texts for
+`order.rate_requested` and `rating.due` now say how to rate by text, and a
+Farmer with SMS on gets at most one Ratings Due text a day; SMS-only
+Farmers get one a day while due.
+
+**App change:** none required. The app's own rating screen and
+`ratings_pending` handling (ticket 40) are unchanged.
+
 ## Ratings Due: rate or skip first (2026-12-20, capstone ticket 40)
 
 All three apps. From day 3 after an Order completes (Manila days) until the

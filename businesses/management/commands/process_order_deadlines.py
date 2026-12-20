@@ -16,9 +16,11 @@ completes by itself: an Order completes only when its Payment clears
 3. Payouts (ticket 19): release Payouts whose recipient has since added a
    Payout number, send anything pending, and resend attempts that were
    interrupted.
-4. Ratings Due (capstone ticket 40): from 08:00 in Manila on day 3 after an
-   Order completed, send ``rating.due`` once to each person still owing a
-   Rating on it.
+4. Ratings Due (capstone tickets 40 and 41): from 08:00 in Manila, text
+   each SMS-only Farmer with Ratings Due the Orders to rate, once a day;
+   then, on day 3 after an Order completed, send ``rating.due`` once to each
+   person still owing a Rating on it. Nobody gets more than one Ratings Due
+   text a day.
 
 Safe to run concurrently or repeatedly: each Order and Payout is locked and
 re-checked before it changes, and a resent Payout reuses its idempotency key.
@@ -36,6 +38,7 @@ from django.core.management.base import BaseCommand, CommandError
 from businesses.lapses import lapse_uncollected_pickups
 from businesses.payment_window import flag_overdue_payments, remind_due_payments
 from businesses.ratings_due import remind_due
+from farmers.sms_ratings import text_ratings_due
 from movers.releases import alert_unchosen, cancel_unanswered, offer_unchosen_choice
 from payments.payouts import process_payouts
 
@@ -53,6 +56,9 @@ def sweeps():
         ("unanswered Delivery offers", cancel_unanswered),
         ("uncollected Buyer Pickups", lapse_uncollected_pickups),
         ("Payouts", process_payouts),
+        # Before the day-3 reminders, so an SMS-only Farmer's one text that
+        # day lists every Order due, the new one too (capstone ticket 41).
+        ("Ratings Due texts", text_ratings_due),
         ("Ratings Due reminders", remind_due),
     )
 
@@ -77,6 +83,7 @@ REPORTS = (
         ("Payouts",),
         "Payouts: {0[released]} released, {0[sent]} sent, {0[resent]} resent.",
     ),
+    (("Ratings Due texts",), "Ratings Due texts: {0} SMS-only Farmer(s) texted."),
     (("Ratings Due reminders",), "Ratings Due: {0} reminder(s) sent."),
 )
 

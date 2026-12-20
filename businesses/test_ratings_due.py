@@ -467,7 +467,7 @@ class DueReminderTests(RatingsDueTestBase):
             texts,
             [
                 f"FTH Order {order_id}: please rate 10kg V3 tomato by "
-                f"{last_day:%m/%d}, or skip it, to keep using Farm to Home. "
-                "Ratings help everyone."
+                f"{last_day:%m/%d} to keep using Farm to Home. Reply RATE "
+                f"{order_id} 5 (1-5 stars) or SKIP {order_id}."
             ],
         )

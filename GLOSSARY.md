@@ -166,7 +166,7 @@ An answer to a **Rating** with no stars and no comment. It counts as answering, 
 _Avoid_: Skip (that is answering every Rating on an **Order** with No opinion, under **Ratings Due**), N/A
 
 **Ratings Due**:
-A person's state from day 3 after a **Completed** **Order** (Manila days) until they have answered everyone they rate on it, by rating or skipping, or its 7 days end: the rating screen comes first when they open the app or sign in, and they cannot start new business (post or edit **Listings**, propose **Orders**, choose **Deliveries**, plan new **Trips**) until they answer. Work already under way, paying, **Payouts**, **Problems**, reviews and messages always carry on. Skipping ("Skip this Order", "Skip all") answers everyone not yet answered with **No opinion**; it is final for that **Order**. Only the person's own answers clear it; **Staff** never have Ratings Due.
+A person's state from day 3 after a **Completed** **Order** (Manila days) until they have answered everyone they rate on it, by rating or skipping, or its 7 days end: the rating screen comes first when they open the app or sign in, and they cannot start new business (post or edit **Listings**, propose **Orders**, choose **Deliveries**, plan new **Trips**) until they answer. Work already under way, paying, **Payouts**, **Problems**, reviews and messages always carry on. Skipping ("Skip this Order", "Skip all") answers everyone not yet answered with **No opinion**; it is final for that **Order**. Only the person's own answers clear it; **Staff** never have Ratings Due. By text, a **Farmer** rates and skips with the **SMS Commands** `RATE` and `SKIP`; while due, `LIST`, `STOCK` and `PRICE` get a text asking them to rate first, and an **SMS-only Account** is texted once a day with the **Orders** to rate. Nobody gets more than one Ratings Due **Text** a day.
 _Avoid_: Rating lock, rating block
 
 **Rating Review**:
@@ -228,7 +228,7 @@ Whether an **Account** gets **Texts**, in which SMS language, and for which noti
 _Avoid_: SMS opt-in, subscription
 
 **SMS Command**:
-A **Text** a **Farmer** sends Farm to Home to see or change something, such as `ORDERS`, `LIST`, `ACCEPT` or `YES`, from the phone of their **Verified** **Account**. The words are the same in every SMS language, and an optional `FTH` before them is ignored.
+A **Text** a **Farmer** sends Farm to Home to see or change something, such as `ORDERS`, `LIST`, `ACCEPT`, `RATE` or `YES`, from the phone of their **Verified** **Account**. The words are the same in every SMS language, and an optional `FTH` before them is ignored.
 _Avoid_: SMS keyword, text command
 
 **Confirmation Code**:

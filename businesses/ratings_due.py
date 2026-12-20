@@ -150,23 +150,34 @@ def remind_due(now=None):
     deadlines job (every 15 minutes), from ``REMIND_FROM_HOUR`` in Manila.
     Returns how many were sent."""
     now = now or timezone.now()
-    local = timezone.localtime(now, MANILA)
-    if local.hour < REMIND_FROM_HOUR:
+    today = reminder_day(now)
+    if today is None:
         return 0
-    today = local.date()
+    order_ids = due_on(today).values_list("order_id", flat=True)
+    return sum(remind_order(order_id, now) for order_id in order_ids)
+
+
+def reminder_day(now):
+    """The Manila day of ``now``, or None before ``REMIND_FROM_HOUR``."""
+    local = timezone.localtime(now, MANILA)
+    return local.date() if local.hour >= REMIND_FROM_HOUR else None
+
+
+def due_on(day):
+    """The Completed Orders that are between day 3 and the end of their 7
+    days on Manila ``day``, so may have Ratings Due on it."""
     reached_day_3 = datetime.combine(
-        today - timedelta(days=DUE_FROM_DAY - 1), time.min, tzinfo=MANILA
+        day - timedelta(days=DUE_FROM_DAY - 1), time.min, tzinfo=MANILA
     )
     still_open = datetime.combine(
-        today - timedelta(days=RATE_WITHIN_DAYS), time.min, tzinfo=MANILA
+        day - timedelta(days=RATE_WITHIN_DAYS), time.min, tzinfo=MANILA
     )
-    order_ids = OrderTerms.objects.filter(
+    return OrderTerms.objects.filter(
         status=OrderTerms.Status.COMPLETED,
         completed_at__gte=still_open,
         completed_at__lt=reached_day_3,
         order__deleted_at__isnull=True,
-    ).values_list("order_id", flat=True)
-    return sum(remind_order(order_id, now) for order_id in order_ids)
+    )
 
 
 @transaction.atomic

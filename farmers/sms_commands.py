@@ -1,4 +1,4 @@
-"""Farmers' SMS Commands (capstone tickets 16-18, ADR 0008).
+"""Farmers' SMS Commands (capstone tickets 16-19, 28 and 41, ADR 0008).
 
 ``COMMANDS`` maps a command word to its handler, ``handler(sender, args) ->
 Reply``; the words and their arguments come from ``shared/sms_parser.py``.
@@ -43,6 +43,7 @@ from .orders_v3 import (
     farmer_terms,
 )
 from .shared_pickup import NotShareable, set_shared_pickup, shareable
+from .sms_ratings import new_business
 
 ORDER_STATUSES = ("proposed", "accepted")
 
@@ -564,6 +565,114 @@ def shared_pickup_action(open_to_share):
     return action
 
 
+# Ticket 41: Ratings by text, through businesses/ratings.py and
+# businesses/ratings_due.py as in the Ratings API.
+
+PARTY_WORDS = {"buyer": "Buyer", "mover": "Mover"}
+
+
+def rating_order(sender, order_id):
+    """What the Farmer rates on one of their Orders (``order_ratings_data``),
+    refused unless it can still be rated."""
+    from businesses.models import OrderTerms
+    from businesses.ratings import order_ratings_data
+
+    terms = farmer_order(sender, order_id)
+    if terms.status != OrderTerms.Status.COMPLETED:
+        raise CommandRefused("reply.rate_not_completed", order=order_id)
+    item = order_ratings_data(terms, sender.user)
+    if item is None:
+        raise CommandRefused("reply.order_unknown", order=order_id)
+    if not item["open"]:
+        raise CommandRefused("reply.rate_closed", order=order_id)
+    return item
+
+
+def rate_command(sender, args):
+    """RATE <order> [MOVER] <stars>: stars for the Buyer, or the Mover."""
+    order_id, rated = args["order"], args["rated"]
+    item = rating_order(sender, order_id)
+    person = next((p for p in item["people"] if p["rated"] == rated), None)
+    if person is None:
+        raise CommandRefused("reply.rate_no_mover", order=order_id)
+    if not person["can_answer"]:
+        raise CommandRefused(
+            "reply.rate_fixed", order=order_id, party=PARTY_WORDS[rated]
+        )
+    return confirm_with_code(
+        sender,
+        "rate",
+        {"order": order_id, "rated": rated, "stars": args["stars"]},
+        "confirm.rate",
+        order=order_id,
+        name=person["name"],
+        party=PARTY_WORDS[rated],
+        stars=args["stars"],
+    )
+
+
+def do_rate(sender, params):
+    from businesses.ratings import answer
+
+    order_id, rated, stars = params["order"], params["rated"], params["stars"]
+    flow(order_id, lambda: answer(sender.user, order_id, rated, stars=stars))
+    item = rating_order(sender, order_id)
+    left = [p["rated"] for p in item["people"] if p["rating"] is None]
+    values = {"order": order_id, "stars": stars, "party": PARTY_WORDS[rated]}
+    if left:
+        return Reply(f"done.rate_then_{left[0]}", values)
+    return Reply("done.rate", values)
+
+
+def skip_command(sender, args):
+    """SKIP <order> / SKIP ALL: "No opinion" for everyone not yet answered.
+    The code's text is the "Are you sure?" step (ticket 40)."""
+    from businesses.ratings_due import due
+
+    order_id = args["order"]
+    if order_id is None:
+        orders = [item["order_id"] for item in due(sender.user)]
+        if not orders:
+            return Reply("reply.skip_all_nothing")
+        return confirm_with_code(
+            sender,
+            "skip_all",
+            {"orders": orders},
+            "confirm.skip_all",
+            count=len(orders),
+        )
+    item = rating_order(sender, order_id)
+    if all(person["rating"] is not None for person in item["people"]):
+        return Reply("reply.skip_nothing", {"order": order_id})
+    return confirm_with_code(
+        sender, "skip", {"order": order_id}, "confirm.skip", order=order_id
+    )
+
+
+def do_skip(sender, params):
+    from businesses.ratings_due import skip
+
+    order_id = params["order"]
+    flow(order_id, lambda: skip(sender.user, order_id))
+    return Reply("done.skip", {"order": order_id})
+
+
+def do_skip_all(sender, params):
+    """Skips the Orders the code was texted for, as many as are still in their
+    7 days: what the Farmer agreed to, not an Order due since."""
+    from businesses.order_core import OrderFlowError
+    from businesses.ratings_due import skip
+
+    skipped = 0
+    for order_id in params["orders"]:
+        try:
+            skip(sender.user, order_id)
+        except OrderFlowError:
+            continue  # its 7 days ended meanwhile, or it is no longer theirs
+        skipped += 1
+    return Reply("done.skip_all", {"count": skipped})
+
+
 # Ticket 19: VERIFY, from the phone of an Account not Verified yet.
 
 
@@ -609,21 +718,27 @@ COMMANDS = {
     "PICKED": picked_command,
     "SHARE": shared_pickup_command(True),
     "NOSHARE": shared_pickup_command(False),
-    "LIST": list_command,
-    "STOCK": stock_command,
-    "PRICE": price_command,
+    # New business: the rate prompt instead while Ratings Due (ticket 41).
+    "LIST": new_business(list_command),
+    "STOCK": new_business(stock_command),
+    "PRICE": new_business(price_command),
     "EXP": exp_command,
     "SUGGEST": suggest_command,
+    "RATE": rate_command,
+    "SKIP": skip_command,
 }
 
 ACTIONS = {
-    "list": do_list,
-    "stock": do_stock,
-    "price": do_price,
+    "list": new_business(do_list),
+    "stock": new_business(do_stock),
+    "price": new_business(do_price),
     "exp": do_exp,
     "accept": do_accept,
     "decline": do_decline,
     "picked": do_picked,
     "share": shared_pickup_action(True),
     "noshare": shared_pickup_action(False),
+    "rate": do_rate,
+    "skip": do_skip,
+    "skip_all": do_skip_all,
 }

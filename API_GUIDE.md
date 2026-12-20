@@ -2765,7 +2765,7 @@ The person's revealed Ratings, newest first; supports `?limit`/`offset`. Each:
 #### GET {role}/ratings/summary/
 The person's own Profile summary: `{"average": "4.3" | null, "count": 2, "shown_from": 3, "comments": [...]}`. `count` is shown even below 3; `average` from 3. `comments` are all approved comments, newest first.
 
-**Notification:** `order.rate_requested` when an Order completes, to each party (see Notification kinds). SMS-only Farmers get it as a text: `FTH Order 12: how did 10kg Tomato go? Please rate it by 12/27. Ratings help everyone on Farm to Home.` Rating by text comes with ticket 41.
+**Notification:** `order.rate_requested` when an Order completes, to each party (see Notification kinds). SMS-only Farmers get it as a text that says how to rate by text: `FTH Order 12: how did 10kg Tomato go? Rate it by 12/27: reply RATE 12 5 (1-5 stars). Ratings help everyone on Farm to Home.` (capstone ticket 41, [SMS Commands](#sms-commands-farmers-by-text)).
 
 ### Comment approval and Rating Reviews (capstone ticket 39)
 
@@ -2840,7 +2840,9 @@ On `ratings_pending`, open the rating screen with `orders` (no need to fetch aga
 #### POST {role}/ratings/due/skip-all/
 "Skip all": skips every Order with Ratings Due (not those before day 3). No body. `200 {"skipped": [12, 9], "due": <GET due/>}`.
 
-**Reminder:** `rating.due` on day 3 (sent from 08:00 Manila by the deadlines job), once per person and Order, to each person still owing a Rating on it: title `Rate your Orders to keep using Farm to Home`, body `Order #12 is waiting for your Rating. Rate it or skip it by Dec 27.` Open the rating screen on tap. There is no day-5 reminder. SMS-only Farmers get it as a text: `FTH Order 12: please rate 10kg Tomato by 12/27, or skip it, to keep using Farm to Home. Ratings help everyone.`
+**Reminder:** `rating.due` on day 3 (sent from 08:00 Manila by the deadlines job), once per person and Order, to each person still owing a Rating on it: title `Rate your Orders to keep using Farm to Home`, body `Order #12 is waiting for your Rating. Rate it or skip it by Dec 27.` Open the rating screen on tap. There is no day-5 reminder. Farmers who chose it by SMS get it as a text: `FTH Order 12: please rate 10kg Tomato by 12/27 to keep using Farm to Home. Reply RATE 12 5 (1-5 stars) or SKIP 12.` Nobody gets more than one Ratings Due text a day (two Orders reaching day 3 the same day: one text).
+
+**SMS-only Farmers (capstone ticket 41)** rate and skip by text ([SMS Commands](#sms-commands-farmers-by-text): `RATE`, `SKIP`, `SKIP ALL`). While they have Ratings Due they are texted once a day, from 08:00 Manila, with the Orders to rate (one Order: the text above; several: `FTH: Please rate Orders 15, 12 to keep using Farm to Home. Reply RATE <Order no.> 5 (1-5 stars) or SKIP <Order no.>, or SKIP ALL.`). On the day an Order reaches day 3 that daily text is their only Ratings Due text; the `rating.due` notification is still in their inbox. Turning the `rating.due` kind off stops it.
 
 ---
 
@@ -2873,6 +2875,7 @@ Farm to Home texts Order updates to Accounts that turn SMS on (capstone ticket 1
 | `order.completed` | yes | yes | yes | |
 | `order.shared_pickup_suggested` (ticket 28) | yes | | | |
 | `order.rate_requested` (capstone ticket 37) | yes | | | yes |
+| `rating.due` (capstone tickets 40 and 41; SMS-only Farmers: once a day while due) | yes | | | yes |
 | `payout.sent` | yes | | yes | yes |
 
 Example texts: `FTH Order 101: Reyes Grocery proposes 10kg Tomato at P35.00/kg. Reply ACCEPT 101 MM/DD (pickup date) or DECLINE 101` and `FTH: Payout of P350.00 for Order 101 was sent to your GCash.`
@@ -2900,6 +2903,9 @@ Farmers text commands to Farm to Home's number; the reply is texted back to the 
 | `DECLINE <order> [reason]` | Declines a proposed Order, as `POST v3/orders/<id>/decline/` | yes |
 | `PICKED <order>` | The Buyer collected a Buyer Pickup (asks them to pay), or the Farmer set off with an Order they deliver, as `POST v3/orders/<id>/picked-up/`. A Mover's Order is the Mover's to mark | yes |
 | `ARRIVED` | Not by text: Arrived needs a photo, so the reply points to the app | — |
+| `RATE <order> <stars>` | Capstone ticket 41: rates the Buyer on a Completed Order, 1 to 5 stars, no comment, as `PUT ratings/orders/<id>/buyer/` `{"stars": n}`. `RATE <order> MOVER <stars>` rates the Mover (`BUYER` may be written too). A hidden Rating can be changed by sending it again; a revealed one, an Order not Completed or past its 7 days, or a Mover on an Order no Mover carried is refused with no code. The done reply names who is left to rate on the Order | yes |
+| `SKIP <order>` | "Skip this Order": No opinion for everyone the Farmer has not rated on it, as `POST ratings/due/orders/<id>/skip/`. The code's text is the "Are you sure?" step: `FTH: Ratings help everyone on Farm to Home and we really appreciate them. Reply YES 4821 within 10 min to skip Order 12 anyway.` | yes |
+| `SKIP ALL` | "Skip all": the Orders with Ratings Due when it was sent, as `POST ratings/due/skip-all/`, with the same "Are you sure?" text (`… to skip all 2 Orders anyway.`). Nothing due: says so, with no code | yes |
 | `SHARE <order>` | The Farmer is open to a shared pickup of an Accepted Order a Mover carries, as `PUT v3/orders/<id>/shared-pickup/` `{"open_to_shared_pickup": true}` (capstone ticket 28). The done reply says "Orders open to shared pickup are shown to Movers first, so yours may be picked up sooner." Any other Order is refused, as the API's 409; an Order already open says so with no code | yes |
 | `NOSHARE <order>` | Undoes `SHARE`: `{"open_to_shared_pickup": false}`, with the same rules | yes |
 | `LIST <crop> <kg> <price> [F<farm>]` | A new active Listing: the crop by its name or a Staff-kept other name (Crop names page), kg harvested for sale, price per kg. With several Farms the reply lists them as `F<id> <name>`; send LIST again ending with one. Validated as `POST listings/` | yes |
@@ -2909,6 +2915,8 @@ Farmers text commands to Farm to Home's number; the reply is texted back to the 
 | `SUGGEST <listing>` | The suggested price per kg from the Listing's expenses and expected harvest, as `GET listings/<id>/pricing/`; an estimate | no |
 | `YES <code>` | Carries out the command the code was texted for | — |
 | `VERIFY <code>` | From the registered phone of an Account not yet Verified (usually one Staff registered): the mailed Verification Code, with or without its dash, checked exactly as `POST verify-code/` (same code rules, documents Staff asked for first, the same `code_account` limit per phone). The Account and its phone become Verified | no |
+
+**While the Farmer has Ratings Due** (capstone ticket 41, the SMS form of `403 ratings_pending`): `LIST`, `STOCK`, `PRICE`, and `YES` for a code they asked for, get the rate prompt instead of their usual reply and change nothing: `FTH: Please rate Order 12 first: reply RATE 12 5 (1-5 stars) or SKIP 12. Then send your command again. Ratings help everyone.` (several Orders: their numbers, as many as fit, and `SKIP ALL`). Every other command runs as usual, `EXP`, `SUGGEST`, the Order commands and `YES` for them included. `HELP` lists `RATE` and `SKIP`; `reply.help` was reworded shorter to keep the whole list in one Text.
 
 Numbers may be written `45`, `45.50`, `1,200`, `P45` or `100kg`; a Listing or Order number may start with `#`. Another Farmer's Order or Listing is answered like one that doesn't exist. A refused command (unknown crop, someone else's Listing, a value the API would refuse) says why and changes nothing; the API's checks run again when `YES` arrives.
 

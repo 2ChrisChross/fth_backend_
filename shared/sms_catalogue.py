@@ -74,16 +74,22 @@ CATALOGUE = {
             "shared pickup are shown to Movers first, so yours may be picked up "
             "sooner. Reply SHARE {order}"
         ),
-        # Capstone ticket 37; ticket 41 adds how to rate by text.
+        # Capstone ticket 37, with how to rate by text (ticket 41).
         "order.rate_requested": (
-            "FTH Order {order}: how did {kg}kg {crop} go? Please rate it by "
-            "{date}. Ratings help everyone on Farm to Home."
+            "FTH Order {order}: how did {kg}kg {crop} go? Rate it by {date}: "
+            "reply RATE {order} 5 (1-5 stars). Ratings help everyone on Farm to "
+            "Home."
         ),
-        # Capstone ticket 40, the day-3 reminder; ticket 41 adds how to rate
-        # by text.
+        # Capstone ticket 40, the day-3 reminder, and ticket 41's text a day to
+        # SMS-only Farmers while one Order has Ratings Due.
         "rating.due": (
-            "FTH Order {order}: please rate {kg}kg {crop} by {date}, or skip it, "
-            "to keep using Farm to Home. Ratings help everyone."
+            "FTH Order {order}: please rate {kg}kg {crop} by {date} to keep using "
+            "Farm to Home. Reply RATE {order} 5 (1-5 stars) or SKIP {order}."
+        ),
+        # Ticket 41: the text a day while several Orders have Ratings Due.
+        "rating.due_many": (
+            "FTH: Please rate Orders {items} to keep using Farm to Home. Reply "
+            "RATE <Order no.> 5 (1-5 stars) or SKIP <Order no.>, or SKIP ALL."
         ),
         "delivery.chosen": "FTH Order {order}: {name} will carry {kg}kg {crop}.",
         "payout.sent": (
@@ -92,7 +98,7 @@ CATALOGUE = {
         # Replies to SMS Commands (shared/sms_inbound.py, ticket 16).
         "reply.help": (
             "FTH commands: ORDERS ACCEPT DECLINE PICKED SHARE NOSHARE LIST STOCK "
-            "PRICE EXP SUGGEST. Send HELP and one to learn it, e.g. HELP LIST. "
+            "PRICE EXP SUGGEST RATE SKIP. Send HELP and one, e.g. HELP RATE. "
             "Confirm with YES."
         ),
         "reply.help_other": (
@@ -296,6 +302,79 @@ CATALOGUE = {
         "done.picked": (
             "FTH Order {order} is Picked Up. Mark it Arrived in the app, with a "
             "photo, at the Business."
+        ),
+        # Ratings by text (farmers/sms_commands.py, ticket 41).
+        "usage.rate": (
+            "FTH: Send RATE <Order no.> <1-5 stars> to rate the Buyer, e.g. RATE "
+            "12 5. RATE 12 MOVER 5 rates the Mover. Within 7 days of completion."
+        ),
+        "usage.skip": (
+            "FTH: Send SKIP <Order no.> to answer No opinion for everyone you "
+            "have not rated on it, e.g. SKIP 12. SKIP ALL skips every Order due."
+        ),
+        "rating.first": (
+            "FTH: Please rate Order {order} first: reply RATE {order} 5 (1-5 "
+            "stars) or SKIP {order}. Then send your command again. Ratings help "
+            "everyone."
+        ),
+        "rating.first_many": (
+            "FTH: Please rate Orders {items} first: reply RATE <Order no.> 5 (1-5 "
+            "stars) or SKIP <Order no.>, or SKIP ALL. Then send it again."
+        ),
+        "reply.rate_not_completed": (
+            "FTH: Order {order} can be rated once it is Completed."
+        ),
+        "reply.rate_closed": (
+            "FTH: The 7 days to rate Order {order} have ended, so it can no "
+            "longer be rated or skipped."
+        ),
+        "reply.rate_no_mover": (
+            "FTH: No Mover carried Order {order}. Rate the Buyer with RATE "
+            "{order} <1-5 stars>."
+        ),
+        "reply.rate_fixed": (
+            "FTH: Your Rating of the {party} on Order {order} is revealed now, so "
+            "it can no longer be changed."
+        ),
+        "reply.skip_nothing": (
+            "FTH: You have answered everyone on Order {order}. Thank you!"
+        ),
+        "reply.skip_all_nothing": (
+            "FTH: You have no Orders waiting for a Rating. Thank you!"
+        ),
+        "confirm.rate": (
+            "FTH: Give {name}, the {party} on Order {order}, {stars} of 5 stars? "
+            "Reply YES {code} within 10 min to confirm. Not you? Ignore this."
+        ),
+        # The "Are you sure?" step of a skip (ticket 40), gently.
+        "confirm.skip": (
+            "FTH: Ratings help everyone on Farm to Home and we really appreciate "
+            "them. Reply YES {code} within 10 min to skip Order {order} anyway."
+        ),
+        "confirm.skip_all": (
+            "FTH: Ratings help everyone on Farm to Home and we really appreciate "
+            "them. Reply YES {code} within 10 min to skip all {count} Orders "
+            "anyway."
+        ),
+        "done.rate": (
+            "FTH: Thank you! You gave the {party} on Order {order} {stars} of 5 "
+            "stars. Ratings help everyone on Farm to Home."
+        ),
+        "done.rate_then_mover": (
+            "FTH: Thank you! You gave the Buyer on Order {order} {stars} of 5 "
+            "stars. Now the Mover: reply RATE {order} MOVER 5 (1-5 stars)."
+        ),
+        "done.rate_then_buyer": (
+            "FTH: Thank you! You gave the Mover on Order {order} {stars} of 5 "
+            "stars. Now the Buyer: reply RATE {order} 5 (1-5 stars)."
+        ),
+        "done.skip": (
+            "FTH: Order {order} skipped: No opinion for everyone you had not "
+            "rated on it. Thank you."
+        ),
+        "done.skip_all": (
+            "FTH: {count} Order(s) skipped: No opinion for everyone you had not "
+            "rated on them. Thank you."
         ),
         # Verifying by text (farmers/sms_commands.py, ticket 19).
         "usage.verify": (
