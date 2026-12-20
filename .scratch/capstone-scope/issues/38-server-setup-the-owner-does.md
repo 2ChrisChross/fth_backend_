@@ -13,6 +13,8 @@
 - [ ] The two address fixes
 - [ ] Waiting accounts reviewed
 - [ ] After deploying ticket 30: run `python manage.py repair_calendar_pickup_addresses --dry-run`, then `--apply`, once on Render (Shell)
-- [ ] Firebase project (when ticket 35 is built)
+- [ ] Grant a Staff member `businesses.moderate_ratings` (ticket 39), or no Rating comment is shown to anyone but its writer
+- [ ] Grant `api.test_sms` to whoever tests SMS on the Render server (ticket 29)
+- [ ] Firebase project (ticket 35): add the apps, upload an APNs key for iOS, generate a service-account key; put it on Render as `FCM_SERVICE_ACCOUNT_JSON` (web service and the Order deadlines cron job); `requirements.txt` needs `cryptography` for push to start
 
 ## Comments
