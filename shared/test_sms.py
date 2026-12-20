@@ -2,13 +2,15 @@
 by SMS_PROVIDER. Tests use the fake provider, which records what it sent."""
 
 import os
+from datetime import timedelta
 from unittest import skipUnless
 from unittest.mock import patch
 
 from django.test import TestCase, override_settings
+from django.utils import timezone
 
 from shared import fake_sms
-from shared.models import SmsMessage
+from shared.models import FakeSmsText, SmsMessage
 from shared.sms import send_message
 
 RUN_DATABASE_TESTS = os.environ.get("FTH_DATABASE_TESTS") == "1"
@@ -64,6 +66,64 @@ class SmsPortTests(TestCase):
 
 @skipUnless(RUN_DATABASE_TESTS, "Requires a preinitialized PostgreSQL test database")
 @override_settings(SMS_PROVIDER="fake")
+class FakeProviderCopyTests(TestCase):
+    """The fake provider keeps the full text of what it sent, code included,
+    in its own table for the Staff SMS tester (capstone ticket 29)."""
+
+    databases = {"default"} if RUN_DATABASE_TESTS else set()
+
+    def send_code(self, code="4821"):
+        return send_message(
+            PHONE,
+            "confirm.list",
+            "en",
+            secret=("code",),
+            code=code,
+            kg="5",
+            crop="Tomato",
+            price="45.00",
+            farm="Dela Cruz Farm",
+        )
+
+    def test_the_full_text_is_kept_but_never_in_the_sms_log(self):
+        logged = self.send_code()
+        fake_sms.clear()
+        [full] = fake_sms.full_texts([logged]).values()
+        self.assertIn("Reply YES 4821 within 10 min", full)
+        self.assertEqual(FakeSmsText.objects.get().phone, PHONE)
+        self.assertFalse(SmsMessage.objects.filter(text__contains="4821").exists())
+
+    def test_texts_older_than_a_day_are_deleted_as_new_ones_come(self):
+        self.send_code("1111")
+        FakeSmsText.objects.update(
+            created_at=timezone.now() - fake_sms.KEEP_FOR - timedelta(minutes=1)
+        )
+        self.send_code("2222")
+        [kept] = FakeSmsText.objects.all()
+        self.assertIn("2222", kept.text)
+
+    def test_texts_received_never_show_a_text_sent(self):
+        logged = self.send_code()
+        received = SmsMessage.objects.create(
+            direction=SmsMessage.Direction.IN,
+            phone=PHONE,
+            text="HELP",
+            provider="fake",
+            provider_message_id=logged.provider_message_id,
+            status=SmsMessage.Status.RECEIVED,
+        )
+        self.assertEqual(list(fake_sms.full_texts([received, logged])), [logged.pk])
+
+    def test_the_fake_provider_is_on_only_when_configured(self):
+        self.assertTrue(fake_sms.fake_provider_on())
+        with override_settings(SMS_PROVIDER=""):
+            self.assertFalse(fake_sms.fake_provider_on())
+        with override_settings(SMS_PROVIDER="someday"):
+            self.assertFalse(fake_sms.fake_provider_on())
+
+
+@skipUnless(RUN_DATABASE_TESTS, "Requires a preinitialized PostgreSQL test database")
+@override_settings(SMS_PROVIDER="fake")
 class FakeSmsPageTests(TestCase):
     databases = {"default"} if RUN_DATABASE_TESTS else set()
     url = "/api/sms/fake/"
@@ -77,7 +137,8 @@ class FakeSmsPageTests(TestCase):
 
     def test_the_page_shows_a_texted_code_that_the_log_masks(self):
         """The log never keeps a Confirmation Code; the fake provider's own
-        record (this process only) lets a demo reply YES with it."""
+        copy (FAKE_SMS_TEXTS, ticket 29) lets a demo reply YES with it, from
+        any process."""
         fake_sms.clear()
         sent = send_message(
             PHONE,
@@ -91,6 +152,7 @@ class FakeSmsPageTests(TestCase):
             farm="Dela Cruz Farm",
         )
         self.assertIn("YES ****", sent.text)
+        fake_sms.clear()  # as if another worker had sent it
         with override_settings(DEBUG=True):
             response = self.client.get(self.url)
         self.assertContains(response, "Reply YES 4821 within 10 min")

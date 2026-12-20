@@ -243,6 +243,10 @@ _Avoid_: Offline account, feature-phone account
 Another name a **Farmer** may text for a crop type in an **SMS Command**, such as "kamatis" for Tomato. **Staff** keep the list; a name belongs to one crop type only.
 _Avoid_: Synonym, nickname
 
+**SMS Tester**:
+The **Staff** page for trying two-way SMS on a test server while no real SMS provider is set: a tester sends a **Text** as any phone, handled as if that phone had texted Farm to Home, and reads the latest **Texts** with **Confirmation Codes** in full. It lets its holder act as any **Farmer** by text, so it is for test servers only, needs its own permission and is audited. It is gone once a real provider is set.
+_Avoid_: Fake SMS page (that is the local-development page), SMS simulator
+
 ### Messaging
 
 **Conversation**:

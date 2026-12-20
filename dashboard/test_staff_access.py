@@ -32,6 +32,7 @@ EVERY_PAGE_PERMISSION = (
     "farmers.view_dashboard_reports",
     "logistics.manage_weight_thresholds",
     "farmers.view_marketplace_monitoring",
+    "api.test_sms",
 )
 
 

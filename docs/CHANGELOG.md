@@ -27,6 +27,35 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-20 — Staff SMS tester while the fake provider is on (capstone ticket 29)
+**What:** the **SMS tester** Staff page (`/dashboard/sms-tester/`, menu
+group Accounts) and its JSON endpoints (`send/`, `texts/`): while
+`SMS_PROVIDER=fake`, with `DEBUG` on or off, Staff with the new
+permission `api.test_sms` (in no group) text the server as any phone,
+handled exactly like the inbound webhook (`provider.parse_inbound`, then
+`shared.sms_inbound.receive`), and read the latest Texts with Confirmation
+Codes in full. The fake provider now also keeps the full text of every
+Text it "sends" in `FAKE_SMS_TEXTS` (`FakeSmsText`, kept a day), which only
+the tester and the DEBUG-only Fake SMS page read, so codes show across
+gunicorn workers and cron processes; `SMS_MESSAGES` still masks every
+code. The Fake SMS page reads that table instead of the in-process
+`OUTBOX` and stays for local use. Every use is audited
+(`SMS_TESTER_TEXTED` with the phone, `SMS_TESTER_READ`), never the text
+or code. With a real provider, or SMS off, the tester and its menu item
+are gone (404). ADR 0008 amended.
+**Why:** the owner chooses the SMS provider later (grilling Q9); until
+then the Render server is for testing only and Staff need to try two-way
+SMS there (Q13, Q14).
+**Migrations:** `api.0029_sms_tester` (the `FAKE_SMS_TEXTS` table; the
+`test_sms` permission on `SmsMessage`), after `api.0028`.
+**API impact:** Staff-only dashboard routes; no mobile-app change.
+**Config/ops:** for test servers only: anyone granted `api.test_sms` can
+act as any Farmer by text (README, ADMIN_GUIDE). Grant it in Django admin.
+**Files:** `dashboard/sms_tester.py`, `dashboard/templates/dashboard/sms_tester.html`,
+`dashboard/frame.py`, `dashboard/urls.py`, `shared/fake_sms.py`,
+`shared/fake_sms_views.py`, `shared/models.py`, tests in
+`dashboard/test_sms_tester.py` and `shared/test_sms.py`.
+
 ### 2026-12-20 — Ratings after delivery (capstone ticket 37)
 **What:** after a v3 Order is Completed, each party rates the others within
 7 Manila days (rate by the completion day plus 7): Buyer and Farmer rate

@@ -47,6 +47,7 @@ who should do that work:
 | Reference Prices | `farmers.manage_reference_prices` | Staff who enter market prices from the DA's price monitoring |
 | Crop names | `farmers.manage_crop_aliases` | Staff who keep the other crop names Farmers may text |
 | Register a Farmer | `farmers.register_farmers` | Staff who register Farmers without smartphones |
+| SMS tester (only while `SMS_PROVIDER=fake`) | `api.test_sms` | Staff who try SMS on a **test server**; it lets them act as any Farmer by text |
 | Weight thresholds | `logistics.manage_weight_thresholds` | Staff who decide when a Consolidation Group is a Ready Load |
 | Payout Numbers | `api.review_payout_number_changes` | Staff who approve GCash number changes |
 | Payouts | `payments.manage_payouts` | Staff who watch and retry Payouts |
@@ -376,6 +377,38 @@ The audit log's `CREATE` entry for the Account (target table `USERS`) names
 you, with `registered_by: Staff` and `sms_only: true`. Texted VERIFY attempts
 are logged as `SMS_VERIFY`. Access needs `farmers.register_farmers`
 (superusers have it; grant it to other Staff in Django admin).
+
+## SMS tester (test servers only)
+
+The **SMS tester** page (`/dashboard/sms-tester/`, in the menu under
+Accounts) lets Staff try two-way SMS before a real SMS provider is chosen.
+It exists only while the server runs the fake provider (`SMS_PROVIDER=fake`);
+with a real provider, or SMS off, the page and its menu item are gone (404).
+
+> **Warning: this is for test servers only.** While it is on, anyone with
+> the tester can act as **any Farmer** by text: post and change Listings,
+> accept or decline Orders and confirm each change with the code, because
+> the page shows every Confirmation Code in full. Grant `api.test_sms` to as
+> few Staff as possible, and only on a server with test Accounts.
+
+- **Text the server:** type the phone to text as and the Text (for example
+  `LIST tomato 5 30`), then **Send**. It is handled exactly like a text from
+  the SMS provider: from a Farmer's Verified phone it is that Farmer's SMS
+  Command; from any other number it gets the usual help text.
+- **Latest Texts** lists the Texts sent and received, newest first; choose a
+  phone to see only its Texts. A reply that asks for a code shows it in full
+  ("Reply YES 4821…"), so you can text `YES 4821` back. The SMS log itself
+  keeps codes masked; the tester's copy of each Text is kept for a day.
+- Nothing reaches a real phone while SMS is fake.
+- Every use is in the audit log: `SMS_TESTER_TEXTED` (who, and which phone)
+  for each Text you send, `SMS_TESTER_READ` each time you open the list. The
+  text and the code are never in the audit log.
+- Access needs `api.test_sms` (superusers have it; grant it to other Staff in
+  Django admin). No group includes it.
+
+The older **Fake SMS page** (`/api/sms/fake/`) stays for local development
+only: it answers only with `DEBUG` on, needs no permission and is not
+audited.
 
 ## Crop names
 

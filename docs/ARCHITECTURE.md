@@ -164,7 +164,7 @@ presigned URL. Django then verifies the object and copies it to a permanent key
 | `SMS_INBOUND_TOKEN` | settings, [shared/sms_inbound.py](../shared/sms_inbound.py) | The shared token the SMS provider sends in the `X-SMS-Token` header to `POST /api/sms/inbound/` (compared in constant time). Empty (default): every inbound text is refused (401). Set it with the provider (ticket 21). |
 | `SMS_KEYWORD` | settings, [shared/sms_parser.py](../shared/sms_parser.py) | Optional service keyword before a command (`FTH LIST …` = `LIST …`), any case; default `FTH`; empty means none. A shared provider number may deliver a text only if it starts with it. |
 | `SMS_TEXTS_PER_HOUR` | settings, [shared/sms_inbound.py](../shared/sms_inbound.py) | Inbound texts one phone may send in an hour (default 30); more are logged and ignored, with no reply. |
-| `SMS_PROVIDER` | settings, [shared/sms.py](../shared/sms.py) | The SMS provider (ADR 0008). `fake` ([shared/fake_sms.py](../shared/fake_sms.py)) sends nothing and records every text; it is the default with `DEBUG` on and under `manage.py test`. Empty, the production default until a provider is chosen (ticket 20), turns SMS off: texts are skipped and logged, never an error. |
+| `SMS_PROVIDER` | settings, [shared/sms.py](../shared/sms.py) | The SMS provider (ADR 0008). `fake` ([shared/fake_sms.py](../shared/fake_sms.py)) sends nothing and records every text; it is the default with `DEBUG` on and under `manage.py test`. Empty, the production default until a provider is chosen (ticket 20), turns SMS off: texts are skipped and logged, never an error. While it is `fake`, the Staff SMS tester (§13, ticket 29) works with `DEBUG` on or off; any other value hides it (404). |
 | `ROUTING_PROVIDERS` | settings, [shared/routing.py](../shared/routing.py) | Road-distance sources, asked in this order (ADR 0006). Default `openrouteservice,osrm`. A source with no key or URL, or one that is down or refusing, is skipped. If none is configured, Delivery quotes and proposals return 503 "Road distance is not configured."; Buyer Pickup still works. |
 | `OPENROUTESERVICE_API_KEY` | settings, [shared/routing.py](../shared/routing.py) | Turns on OpenRouteService, the first road-distance source. Free key at openrouteservice.org. Without it, OSRM is used. |
 | `OPENROUTESERVICE_URL` | settings | Optional. Default `https://api.openrouteservice.org/v2/directions/driving-car`. |
@@ -2093,10 +2093,11 @@ flowchart LR
   codes, are masked there). It returns the logged row, or `None` when SMS is
   off or the provider failed; it never raises. A provider has `name` and
   `send(phone, text) -> provider message id`. `fake`
-  ([shared/fake_sms.py](../shared/fake_sms.py)) keeps texts in `OUTBOX` (one
-  process) for tests and sends nothing; the **Fake SMS page**
-  (`/api/sms/fake/`, DEBUG and `fake` only, otherwise 404) lists the logged
-  texts. Empty `SMS_PROVIDER` (production until ticket 20): nothing is sent,
+  ([shared/fake_sms.py](../shared/fake_sms.py)) sends nothing; it keeps
+  texts in `OUTBOX` (one process) for tests and, in full, in
+  `FAKE_SMS_TEXTS` (`FakeSmsText`, `api.0029`, ticket 29) for the Staff SMS
+  tester. The **Fake SMS page** (`/api/sms/fake/`, DEBUG and `fake` only,
+  otherwise 404) lists the logged texts. Empty `SMS_PROVIDER` (production until ticket 20): nothing is sent,
   an INFO line is logged. Log lines name the message id and Account id, never
   the phone or the text.
 - **The message catalogue** ([shared/sms_catalogue.py](../shared/sms_catalogue.py)):
@@ -2226,10 +2227,22 @@ flowchart LR
   on for them from the start, with every Farmer kind on by default (ticket
   27; `kinds` stays null, so a kind added for Farmers later is on for them
   too).
-- **Fake SMS page** (DEBUG and `fake` only): a form texts the server as any
-  phone, through the same `receive()`. Texts the fake provider sent show in
-  full, Confirmation Codes included, from its in-process `OUTBOX`; the log
-  keeps them masked.
+- **Fake SMS page** (DEBUG and `fake` only, kept for local use): a form texts
+  the server as any phone, through the same `receive()`. Texts the fake
+  provider sent show in full, Confirmation Codes included, from
+  `FAKE_SMS_TEXTS`; the log keeps them masked. No permission and no audit,
+  so it never answers on a server with DEBUG off.
+- **Staff SMS tester** (capstone ticket 29; ADR 0008 amended): the same on a
+  test server with DEBUG off, for Staff with `api.test_sms` (no group). See
+  the page in §13. **The fake provider's copy** (`FakeSmsText`: provider
+  message id (unique), phone, full text, `created_at`): written by
+  `FakeSmsProvider.send` in a savepoint (a failure is logged and the text
+  still counts as sent), rows older than `KEEP_FOR` (one day) deleted on each
+  write. Only `fake_sms.full_texts(logged rows)` reads it, and only for
+  texts the log shows as sent by the fake provider, so an inbound message id
+  can never show a sent text. `fake_sms.fake_provider_on()` (the configured
+  provider is `FakeSmsProvider`) gates the tester, its menu item and the
+  Fake SMS page. `SMS_MESSAGES` still never stores a code.
 
 ## 13. Staff dashboard
 
@@ -2254,6 +2267,7 @@ no group includes, declared on the models they guard:
 | `farmers.manage_reference_prices` | `ReferencePrice` (`farmers.0018`) | Reference Prices |
 | `farmers.manage_crop_aliases` | `CropAlias` (`farmers.0020`) | Crop names |
 | `farmers.register_farmers` | `FarmerCodeRequest` (`farmers.0021`) | Register a Farmer |
+| `api.test_sms` | `SmsMessage` (`api.0029`) | SMS tester (only while `SMS_PROVIDER=fake`) |
 | `logistics.manage_weight_thresholds` | `WeightThreshold` (`logistics.0017`) | Weight thresholds |
 | `farmers.view_marketplace_monitoring` | `MarketplaceListing` (`farmers.0022`; granted to Auditor and Support editor by `farmers.0023`) | Listings, Consolidation |
 
@@ -2503,6 +2517,23 @@ loaded in `extra_head`.
   random password, then the documents and an `SmsSetting(enabled, sms_only)`;
   a failure removes the stored files. The Code Request then follows the usual
   review and mailing.
+- **SMS tester** (`/dashboard/sms-tester/`,
+  [dashboard/sms_tester.py](../dashboard/sms_tester.py), permission
+  `api.test_sms` in no group, menu group Accounts, capstone ticket 29): only
+  while the fake provider is on (DEBUG on or off); otherwise the page, its
+  JSON endpoints and its menu item are gone (404 before the sign-in check).
+  `text_as()` builds the fake provider's inbound body (`tester-<uuid>` as the
+  message id), parses it with `provider.parse_inbound` and hands it to
+  `shared.sms_inbound.receive`, exactly as the webhook does (same per-phone
+  limit, sender lookup, confirmation and audit). `latest_texts()` lists
+  `SMS_MESSAGES` newest first (optionally one phone, any spelling), each
+  with the fake provider's full text when kept. JSON:
+  `POST /dashboard/sms-tester/send/` and `GET /dashboard/sms-tester/texts/`
+  (session and CSRF, as every dashboard POST). Audited `SMS_TESTER_TEXTED`
+  (target the Text received in `SMS_MESSAGES`, `{"phone"}`) and
+  `SMS_TESTER_READ` (no target, `{"phone", "texts"}`); never a text or code.
+  Anyone with the permission can act as any Farmer by text, so it is for test
+  servers only (README, ADMIN_GUIDE).
 - **Crop names** (`/dashboard/crop-names/`, [dashboard/crop_names.py](../dashboard/crop_names.py),
   permission `farmers.manage_crop_aliases`, capstone ticket 17): the other
   names Farmers may text in `LIST` for each crop type. Add stores the name
@@ -3471,7 +3502,9 @@ settings.
   `ORDER_CLOSED_UNPAID_BY_STAFF`, `BUYER_UNPAID_BLOCK_LIFTED_BY_STAFF`,
   `PAYMENT_SORTED_BY_STAFF` and `MOVER_NO_SHOW_STRIKE` (older rows may say `REFUND_RETRIED`, from before
   ticket 47), and for inbound SMS (target `SMS_MESSAGES`) `SMS_COMMAND`,
-  `SMS_FROM_UNKNOWN_NUMBER` and `SMS_THROTTLED` (capstone ticket 16).
+  `SMS_FROM_UNKNOWN_NUMBER` and `SMS_THROTTLED` (capstone ticket 16),
+  and for the Staff SMS tester `SMS_TESTER_TEXTED` / `SMS_TESTER_READ`
+  (ticket 29; the Staff user and the phone, never a text or code).
 - **Every early end of an Order is audited** (ticket 37,
   [businesses/order_audit.py](../businesses/order_audit.py)
   `audit_order_ended`): target `ORDER_TERMS` and the Order's id, `user` the
@@ -3562,7 +3595,7 @@ Strike Review; `removed_at` set) and `STRIKE_REVIEWS.decided_by`.
 
 | App | Tables |
 |---|---|
-| shared (`api`) | USERS, ADDRESSES, PHONE_NUMBERS, EMAIL_ADDRESSES, ENUMERATED_VALUES, ELECTRONIC_DOCUMENTS, AUDIT_LOGS, ORDERS, ORDER_ITEMS, ORDER_STATUS_HISTORY, ACCOUNT_CODE_REQUESTS, NOTIFICATIONS, FARMER_MESSAGES (legacy), CONVERSATIONS, CONVERSATION_MESSAGES, MESSAGE_IMAGES, MESSAGE_BLOCKS, MESSAGE_REPORTS, PROVINCES, MUNICIPALITIES, BARANGAYS, PAYOUT_ACCOUNTS, PAYOUT_NUMBER_CHANGES, SMS_MESSAGES, SMS_SETTINGS, SMS_CONFIRMATIONS, api_mockbuyer, api_mockbuyerreply |
+| shared (`api`) | USERS, ADDRESSES, PHONE_NUMBERS, EMAIL_ADDRESSES, ENUMERATED_VALUES, ELECTRONIC_DOCUMENTS, AUDIT_LOGS, ORDERS, ORDER_ITEMS, ORDER_STATUS_HISTORY, ACCOUNT_CODE_REQUESTS, NOTIFICATIONS, FARMER_MESSAGES (legacy), CONVERSATIONS, CONVERSATION_MESSAGES, MESSAGE_IMAGES, MESSAGE_BLOCKS, MESSAGE_REPORTS, PROVINCES, MUNICIPALITIES, BARANGAYS, PAYOUT_ACCOUNTS, PAYOUT_NUMBER_CHANGES, SMS_MESSAGES, SMS_SETTINGS, SMS_CONFIRMATIONS, FAKE_SMS_TEXTS, api_mockbuyer, api_mockbuyerreply |
 | farmers | FARMS, CROP_TYPES, CROP_ALIASES, REFERENCE_PRICES, REGIONAL_CROP_SEASONS, CROPS, CROP_CALENDARS, CROP_STAGE_PHOTOS, CROP_OPERATING_EXPENSES, MARKETPLACE_LISTINGS, LISTING_OPERATING_EXPENSES, FARMER_CODE_REQUESTS, FARMER_DOCUMENT_REQUESTS, FARMER_REVOKED_REFRESH_TOKENS, FARMER_ADMIN_AUDIT_EVENTS |
 | businesses | BULK_BUYERS, businesses_orderreservation, businesses_orderrequest, businesses_buyerdocumentupload, ORDER_TERMS, ORDER_STATUS_CHANGES, RATE_CARD_BANDS, BUYER_STRIKES, STRIKE_REVIEWS, RATINGS |
 | movers (app label `logistics`) | MOVERS (was LOGISTICS_COMPANIES), VEHICLES, DRIVERS, DELIVERY_TRIPS, TRIP_MANIFESTS, VEHICLE_STATUS_HISTORY, DELIVERIES, STRIKES, logistics_deliveryassignment, logistics_moverdocumentupload |
@@ -4029,3 +4062,13 @@ changelog) when it is fixed.
     for the Mover), and Consolidation Groups don't carry averages. A
     Mover's Ratings are kept on its Manager's Account, so a Mover whose
     Manager changes keeps its Ratings only if the Account stays the same.
+35. **The Staff SMS tester lets its holder act as any Farmer by text**
+    (capstone ticket 29). While `SMS_PROVIDER=fake`, anyone granted
+    `api.test_sms` can text as any phone and read every Confirmation Code,
+    so a Farmer's Listings and Orders can be changed in their name: the
+    server must be a test server, and the permission granted sparingly.
+    Every use is audited, and the tester is gone (404) once a real provider
+    is set. `FAKE_SMS_TEXTS` keeps a day of full fake texts, codes included;
+    rows are pruned only when the fake provider sends, so after switching to
+    a real provider up to a day of old test texts stay until someone deletes
+    them (they are unreadable through the app by then).

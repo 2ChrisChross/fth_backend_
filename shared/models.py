@@ -627,6 +627,27 @@ class SmsMessage(models.Model):
                 name="uq_inbound_sms_provider_message",
             )
         ]
+        permissions = [
+            # The Staff SMS tester (capstone ticket 29), in no group.
+            ("test_sms", "Can text as any phone and read texted codes (fake SMS)"),
+        ]
+
+
+class FakeSmsText(models.Model):
+    """The full text of one Text the fake provider "sent" (capstone ticket
+    29), Confirmation Codes included, so the Staff SMS tester can show it
+    from any worker or cron process. Only the fake provider writes here and
+    only the tester (and the DEBUG-only Fake SMS page) reads it; the SMS log
+    (``SMS_MESSAGES``) still never keeps a code. Rows older than
+    ``shared.fake_sms.KEEP_FOR`` are deleted as new ones come."""
+
+    provider_message_id = models.CharField(max_length=100, unique=True)
+    phone = models.CharField(max_length=32)
+    text = models.TextField()
+    created_at = models.DateTimeField(default=timezone.now, db_index=True)
+
+    class Meta:
+        db_table = "FAKE_SMS_TEXTS"
 
 
 class SmsSetting(models.Model):

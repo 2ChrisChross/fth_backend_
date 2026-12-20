@@ -31,6 +31,7 @@ from .simulator import (
     simulator_page,
     simulator_register,
 )
+from .sms_tester import sms_tester, sms_tester_send, sms_tester_texts
 from .strike_reviews import strike_reviews
 from .verification_views import verification_requests
 from .views import (
@@ -91,6 +92,18 @@ urlpatterns = [
         name="dashboard_reference_prices",
     ),
     path("dashboard/crop-names/", crop_names, name="dashboard_crop_names"),
+    # Capstone ticket 29: 404 unless SMS_PROVIDER=fake.
+    path("dashboard/sms-tester/", sms_tester, name="dashboard_sms_tester"),
+    path(
+        "dashboard/sms-tester/send/",
+        sms_tester_send,
+        name="dashboard_sms_tester_send",
+    ),
+    path(
+        "dashboard/sms-tester/texts/",
+        sms_tester_texts,
+        name="dashboard_sms_tester_texts",
+    ),
     path(
         "dashboard/register-farmer/",
         register_farmer,

@@ -1,0 +1,48 @@
+{% extends "dashboard/base.html" %}
+{% load static look staff_look %}
+{% block title %}SMS tester | Staff{% endblock %}
+{% block page_title %}SMS tester{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'dashboard/orders_money.css' %}">{% endblock %}
+{% block page %}
+<p class="fth-lead staff-lead">Text the server as any phone and read the replies, Confirmation Codes included. Nothing is sent to a real phone while SMS is fake.</p>
+<div class="staff-message is-warning" role="note">{% icon "triangle-alert" %}<span class="staff-message-text"><strong>This tester is for test servers only.</strong> Anyone with it can act as any Farmer by text. It disappears once a real SMS provider is set. Every use is recorded in the audit log.</span></div>
+<details class="fth-how">
+    <summary>How this works</summary>
+    <div class="staff-how">
+        <p>A Text you send here is handled exactly like one from the SMS provider: from a Farmer's Verified phone it is that Farmer's SMS Command, so LIST asks for a code and YES with that code carries it out.</p>
+        <p>The SMS log never keeps a Confirmation Code; this page shows it from the fake provider's own copy, kept for a day.</p>
+    </div>
+</details>
+<section class="fth-card staff-action" aria-labelledby="send-title">
+    <h2 id="send-title">Text the server</h2>
+    <form method="post" class="staff-action-form">{% csrf_token %}
+        <div class="staff-fields">
+            <label class="fth-field">From phone<input name="phone" value="{{ phone }}" required maxlength="32" autocomplete="off" placeholder="+639171234567"></label>
+            <label class="fth-field">Text<input name="text" autocomplete="off" placeholder="HELP"></label>
+        </div>
+        <div class="fth-actions"><button type="submit" class="fth-btn is-primary">{% icon "send" %}Send</button></div>
+    </form>
+</section>
+<section aria-labelledby="texts-title">
+    <h2 id="texts-title">Latest Texts{% if phone %} for {{ phone }}{% endif %}</h2>
+    {% if phone %}<p><a href="{% url 'dashboard_sms_tester' %}">Show every phone</a></p>{% endif %}
+    <table class="staff-rate-card">
+        <thead><tr><th>When</th><th>Way</th><th>Phone</th><th>Account</th><th>Message</th><th>Text</th></tr></thead>
+        <tbody>
+        {% for sms in texts %}
+            <tr>
+                <td data-label="When">{{ sms.created_at|date:"m/d H:i:s" }}</td>
+                <td data-label="Way">{{ sms.get_direction_display }}{% if sms.status == "failed" %} (failed){% endif %}</td>
+                <td data-label="Phone"><a href="?phone={{ sms.phone|urlencode }}">{{ sms.phone }}</a></td>
+                <td data-label="Account">{{ sms.user_id|default:"" }}</td>
+                <td data-label="Message"><span class="staff-ref">{{ sms.message_id }}</span></td>
+                <td data-label="Text"><code>{{ sms.shown }}</code></td>
+            </tr>
+        {% empty %}
+            <tr><td colspan="6">No Texts yet.</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</section>
+{% endblock %}
+{% block page_scripts %}{% endblock %}
