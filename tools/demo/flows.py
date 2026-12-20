@@ -1,4 +1,4 @@
-"""The 23 scripted browser flows: walk the stateful flows through the real pages
+"""The 24 scripted browser flows: walk the stateful flows through the real pages
 and check each result on the server. Prints PASS or FAIL per flow; exits 1 if
 any fail, with a screenshot of each failure in OUT."""
 
@@ -90,6 +90,31 @@ def focus_hidden_by_bars(page, presses=60):
         if found and found[0]:
             hidden.append(found[1])
     return hidden
+
+
+# Boxes inside `root` that stick out sideways past the box holding them,
+# where that box doesn't scroll: cut off or overlapping on a narrow screen.
+STICKING_OUT = """(root) => {
+    const found = [];
+    for (const item of document.querySelector(root).querySelectorAll("*")) {
+        const holder = item.parentElement;
+        const style = getComputedStyle(holder);
+        if (/(auto|scroll)/.test(style.overflowX)) continue;
+        const box = item.getBoundingClientRect();
+        const edge = holder.getBoundingClientRect();
+        if (!box.width || item.closest("svg")) continue;
+        const right = edge.right - parseFloat(style.borderRightWidth);
+        const left = edge.left + parseFloat(style.borderLeftWidth);
+        const name = item.name || item.tagName.toLowerCase();
+        if (box.right > right + 1.5 || box.left < left - 1.5) found.push(name);
+    }
+    return found;
+}"""
+
+
+def sticking_out(page, root):
+    """The names of boxes in `root` wider than their place (STICKING_OUT)."""
+    return page.evaluate(STICKING_OUT, root)
 
 
 def run(options, out=None):
@@ -499,6 +524,26 @@ def run(options, out=None):
             not hidden,
             ", ".join(sorted(set(hidden)))[:120],
             phone,
+        )
+
+        # 10. Phone: the Farmer's Crop calendar fits a 360px screen (its Start
+        # and End dates stuck out of the dialog side by side; ticket 49)
+        farmer_phone = browser.new_context(**PHONE).new_page()
+        sign_in(farmer_phone, origin, PORTALS["farmer"], "demo_farmer")
+        farmer_phone.dash = origin + PORTALS["farmer"].dashboard
+        show(farmer_phone, "farms")
+        add = farmer_phone.get_by_role("button", name="Add crop calendar")
+        if not add.count():
+            farmer_phone.locator(".farms-crop .farms-more-button").first.tap()
+            add = farmer_phone.get_by_role("button", name="Edit crop calendar")
+        add.first.tap()
+        wait_for(farmer_phone.locator("#calendar-dialog[open]"))
+        wide = sticking_out(farmer_phone, "#calendar-dialog")
+        check(
+            "Phone: the Crop calendar's fields fit the screen",
+            farmer_phone.locator("#calendar-dialog[open]").count() == 1 and not wide,
+            ", ".join(wide)[:120],
+            farmer_phone,
         )
 
         for pg in (mover, buyer, buyer2, farmer):

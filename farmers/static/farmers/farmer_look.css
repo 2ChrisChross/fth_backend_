@@ -178,7 +178,11 @@
 .farmer-dashboard .farms-form .fth-field { margin-top: 0; }
 .farms-two { display: grid; gap: var(--fth-space-4); }
 @media (min-width: 520px) { .farms-two { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.farms-dates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--fth-space-3); margin: 0; padding: var(--fth-space-2) var(--fth-space-3) var(--fth-space-3); border: 1px solid var(--fth-line); border-radius: var(--fth-radius); }
+/* Start and End sit side by side only where two date fields fit: a phone's
+   date field won't shrink below about 150px, so they stuck out of the
+   Crop calendar side by side on a 360px phone (capstone ticket 49). */
+.farms-dates { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--fth-space-3); margin: 0; padding: var(--fth-space-2) var(--fth-space-3) var(--fth-space-3); border: 1px solid var(--fth-line); border-radius: var(--fth-radius); }
+@media (min-width: 520px) { .farms-dates { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .farms-dates legend { padding: 0 var(--fth-space-1); font-weight: 700; }
 .farms-subform { display: grid; gap: var(--fth-space-3); margin: var(--fth-space-4) 0 0; padding: var(--fth-space-4) 0 0; border: 0; border-top: 1px solid var(--fth-line); }
 .farms-subform h3, .farms-subform legend { margin: 0; padding: 0; font-size: 18px; font-weight: 700; }
