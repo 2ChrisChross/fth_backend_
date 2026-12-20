@@ -27,6 +27,14 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-20 — A skip is final (capstone tickets 37, 40, 41)
+**What:** a **No opinion** answer (a skip) can no longer be changed, even
+before it is revealed: `PUT ratings/orders/{id}/{rated}/` answers 409, the
+Rating's `can_change` and the person's `can_answer` are false, and `RATE`
+after `SKIP` replies that a skip is final, without a Confirmation Code.
+**Why:** owner decision R19: skipping is final for that Order.
+**API impact:** 409 on changing a No opinion answer.
+
 ### 2026-12-20 — Rating and skipping by text (capstone ticket 41)
 **What:** SMS-only Farmers rate and skip by text. New SMS Commands, each
 confirmed with a Confirmation Code: `RATE <order> <stars>` (the Buyer),

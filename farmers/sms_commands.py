@@ -595,6 +595,11 @@ def rate_command(sender, args):
     person = next((p for p in item["people"] if p["rated"] == rated), None)
     if person is None:
         raise CommandRefused("reply.rate_no_mover", order=order_id)
+    if person["rating"] is not None and person["rating"]["no_opinion"]:
+        # A skip is final for that Order (owner decision R19).
+        raise CommandRefused(
+            "reply.rate_skipped", order=order_id, party=PARTY_WORDS[rated]
+        )
     if not person["can_answer"]:
         raise CommandRefused(
             "reply.rate_fixed", order=order_id, party=PARTY_WORDS[rated]

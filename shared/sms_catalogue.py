@@ -332,6 +332,10 @@ CATALOGUE = {
             "FTH: No Mover carried Order {order}. Rate the Buyer with RATE "
             "{order} <1-5 stars>."
         ),
+        "reply.rate_skipped": (
+            "FTH: You skipped the {party} on Order {order}. A skip is final, so "
+            "it can no longer be rated."
+        ),
         "reply.rate_fixed": (
             "FTH: Your Rating of the {party} on Order {order} is revealed now, so "
             "it can no longer be changed."

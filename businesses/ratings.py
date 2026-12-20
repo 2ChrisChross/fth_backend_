@@ -305,6 +305,10 @@ def answer(user, order_id, rated_party, stars=None, no_opinion=False, comment=""
         )
     elif is_revealed(rating, now):
         raise OrderFlowError("This Rating is revealed and can no longer be changed.")
+    elif rating.stars is None:
+        # "No opinion" is a skip, and a skip is final for that Order (owner
+        # decision R19, 2026-12-20), even before it is revealed.
+        raise OrderFlowError("A skipped Rating is final.")
     else:
         rating.changed_at = now
     if created or comment != rating.comment:
@@ -371,6 +375,7 @@ def my_rating_data(rating, now=None):
         "revealed": revealed,
         "revealed_at": revealed_at(rating) if revealed else None,
         "can_change": not revealed
+        and rating.stars is not None
         and (now or timezone.now()) < rating.window_closes_at,
         **writer_extra(rating, now),
     }
@@ -535,8 +540,12 @@ def order_ratings_data(terms, user, now=None):
                 "rated": party,
                 "name": getattr(names, party),
                 "rating": my_rating_data(rating, now),
+                # A skip ("No opinion") is final (owner decision R19).
                 "can_answer": open_now
-                and (rating is None or not is_revealed(rating, now)),
+                and (
+                    rating is None
+                    or (rating.stars is not None and not is_revealed(rating, now))
+                ),
             }
         )
     last_day = rate_by(terms.completed_at) if terms.completed_at else None

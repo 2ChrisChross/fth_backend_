@@ -7,6 +7,15 @@ Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`
 unless an entry names another. Mover apps use `/api/movers/` (see
 "The Mover API is `/api/movers/`" below).
 
+## A skip is final (2026-12-20, capstone tickets 37, 40)
+
+All apps. A **No opinion** answer (a skip, or "No opinion" for one person)
+can no longer be changed, even before it is revealed: `PUT
+{role}/ratings/orders/{order_id}/{rated}/` answers `409`, and the Rating's
+`can_change` and the person's `can_answer` are `false`. Don't offer stars
+for a person already answered with No opinion, and say in the "Skip"
+confirmation that a skip can't be undone.
+
 ## Rating and skipping by text (2026-12-20, capstone ticket 41)
 
 Farmer app only, and only for what it shows about texts. No endpoint,

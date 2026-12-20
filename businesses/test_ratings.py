@@ -311,6 +311,20 @@ class ChangingARatingTests(RatingsTestBase):
         self.assertEqual(also.status_code, 409)
         self.assertEqual(Rating.objects.get(rater_role="buyer").stars, 4)
 
+    def test_no_opinion_is_final_even_before_it_is_revealed(self):
+        # Owner decision R19 (2026-12-20): skipping is final for that Order.
+        order_id = self.completed_pickup()
+        skipped = self.rate(
+            self.buyer_api, BUYER_API, order_id, "farmer", no_opinion=True
+        )
+        self.assertEqual(skipped.status_code, 201, skipped.data)
+        self.assertFalse(skipped.data["can_change"])
+        refused = self.rate(self.buyer_api, BUYER_API, order_id, "farmer", stars=1)
+        self.assertEqual(refused.status_code, 409)
+        rating = Rating.objects.get(rater_role="buyer")
+        self.assertIsNone(rating.stars)
+        self.assertIsNone(rating.revealed_at)
+
     def test_a_changed_comment_waits_for_staff_approval_again(self):
         order_id = self.completed_pickup()
         self.rate(

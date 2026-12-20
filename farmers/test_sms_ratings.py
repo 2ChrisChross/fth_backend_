@@ -106,6 +106,18 @@ class RateByTextTests(SmsRatingsTestBase):
         self.assertIn(f"Buyer on Order {order_id} is revealed now", text)
         self.assertEqual(self.farmer_rating(order_id, "buyer").stars, 4)
 
+    def test_a_skip_is_final_so_rate_is_refused_without_a_code(self):
+        # Owner decision R19 (2026-12-20): skipping is final for that Order.
+        order_id = self.completed_pickup()
+        self.confirm(f"SKIP {order_id}")
+        codes = SmsConfirmation.objects.count()
+
+        text = self.reply(FARMER_PHONE, f"RATE {order_id} 5")
+
+        self.assertIn(f"skipped the Buyer on Order {order_id}", text)
+        self.assertEqual(SmsConfirmation.objects.count(), codes)
+        self.assertIsNone(self.farmer_rating(order_id, "buyer").stars)
+
     def test_the_rules_are_checked_again_at_yes(self):
         order_id = self.completed_pickup()
         self.on_day(order_id, 7, hour=23, minute=55)

@@ -2684,7 +2684,7 @@ Capstone ticket 37 (see GLOSSARY.md: Rating). After a v3 Order reaches **Complet
 
 **An answer:** 1 to 5 stars with an optional comment of up to 500 characters, or "No opinion" (no stars, no comment). "No opinion" is an answer: it reveals the other person's Rating, and it never counts in an average.
 
-**Changing:** a Rating can be changed until it is revealed, then it is fixed (`409`). A changed comment waits for Staff again.
+**Changing:** a Rating with stars can be changed until it is revealed, then it is fixed (`409`). A **No opinion** answer (a skip) is final at once: it cannot be changed (`409`), and its `can_change` is `false`. A changed comment waits for Staff again.
 
 **Never more than an opinion:** a Rating never makes a Strike, never blocks the person rated, and never changes an Order, a Pickup Date or a Payout.
 
@@ -2744,7 +2744,7 @@ One Order to rate, for an Order the person is on, even once its window closed (`
 Give or change one Rating. `rated` is `buyer`, `farmer` or `mover`.
 - **Request:** `{"stars": 4, "comment": "Good tomatoes"}` (comment optional), or `{"no_opinion": true}`.
 - **Response:** 201 My Rating object when given, 200 when changed. `revealed: true` when the other person had already answered: both Ratings are now shown.
-- **Errors:** 400 for no answer, stars outside 1 to 5, stars with `no_opinion`, a comment with `no_opinion`, or a comment over 500 characters (`{"stars": [...]}` or `{"comment": [...]}`). 404 when the person is not on the Order or there is no one to rate as `rated` (no Mover, or themselves). 409 before the Order is Completed, once the 7 days ended, or once the Rating is revealed.
+- **Errors:** 400 for no answer, stars outside 1 to 5, stars with `no_opinion`, a comment with `no_opinion`, or a comment over 500 characters (`{"stars": [...]}` or `{"comment": [...]}`). 404 when the person is not on the Order or there is no one to rate as `rated` (no Mover, or themselves). 409 before the Order is Completed, once the 7 days ended, once the Rating is revealed, or when the person already answered No opinion (a skip is final).
 
 #### GET {role}/ratings/received/
 The person's revealed Ratings, newest first; supports `?limit`/`offset`. Each:
