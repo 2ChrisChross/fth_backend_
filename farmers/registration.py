@@ -7,15 +7,13 @@ from farmers.models import Farm, FarmerCodeRequest
 from shared.audit import log_staff_audit_change
 from shared.models import ElectronicDocument, PhoneNumber, User
 from shared.phones import normalize_phone
-from shared.registration import create_address, resolve_enum_order_id
+from shared.registration import create_address, resolve_enum_order_id, street_line
 
 
 def residence_address(data):
     """The Farmer's residence as an address, from the registration fields."""
-    house = (data.get("house_number") or "").strip()
-    street = (data.get("street") or "").strip()
     return {
-        "street_address": f"{house} {street}" if house else street,
+        "street_address": street_line(data.get("house_number"), data.get("street")),
         "barangay": (data.get("baranggay") or data.get("barangay") or "").strip(),
         "municipality_city": (
             data.get("municipality") or data.get("municipality_city") or ""
@@ -29,10 +27,10 @@ def residence_address(data):
 
 def farm_address(data):
     """The first Farm's address, from the registration fields."""
-    house = (data.get("farm_house_number") or "").strip()
-    street = (data.get("farm_street") or "").strip()
     return {
-        "street_address": f"{house} {street}" if house else street,
+        "street_address": street_line(
+            data.get("farm_house_number"), data.get("farm_street")
+        ),
         "barangay": (data.get("farm_barangay") or "").strip(),
         "municipality_city": (data.get("farm_municipality") or "").strip(),
         "province": (data.get("farm_province") or "").strip(),

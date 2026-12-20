@@ -60,9 +60,18 @@ def resolve_enum_order_id(enum_type, raw_value):
         return None
 
 
+def street_line(house_number, street):
+    """The address's first line from a house number and a street, either of
+    which may be left out (capstone ticket 46): "12 Rizal St", "Rizal St",
+    "12" or ""."""
+    return " ".join(
+        part for part in ((house_number or "").strip(), (street or "").strip()) if part
+    )
+
+
 def create_address(data, address_type):
     return Address.objects.create(
-        street_address=data.get("street_address", "").strip(),
+        street_address=(data.get("street_address") or "").strip(),
         barangay=data.get("barangay", "").strip(),
         municipality_city=data.get("municipality_city", "").strip(),
         province=data.get("province", "").strip(),

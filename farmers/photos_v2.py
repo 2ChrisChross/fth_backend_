@@ -21,6 +21,7 @@ from farmers.models import Crop, CropStagePhoto, Farm
 from farmers.registration_v2 import HOUSE_NUMBER_MAX, STREET_MAX
 from farmers.web_views import check_address
 from shared.models import Address
+from shared.registration import street_line
 
 PURPOSE_FARM = "farm_photo"
 PURPOSE_CROP = "crop_photo"
@@ -258,10 +259,13 @@ class CropStagePhotoDetailView(PhotoView):
 
 class FarmCreateV2Input(serializers.Serializer):
     farm_name = serializers.CharField(max_length=100, required=False, allow_blank=True)
+    # The house number and street may be left out (capstone ticket 46).
     house_number = serializers.CharField(
         max_length=HOUSE_NUMBER_MAX, required=False, allow_blank=True
     )
-    street = serializers.CharField(max_length=STREET_MAX)
+    street = serializers.CharField(
+        max_length=STREET_MAX, required=False, allow_blank=True
+    )
     barangay = serializers.CharField(max_length=255)
     municipality_city = serializers.CharField(max_length=255)
     province = serializers.CharField(max_length=255)
@@ -289,10 +293,10 @@ class FarmCreateV2Input(serializers.Serializer):
                 }
             )
         attrs["hectares"] = hectares
-        house = attrs.get("house_number", "").strip()
-        street = attrs["street"].strip()
         attrs["address"] = {
-            "street_address": f"{house} {street}" if house else street,
+            "street_address": street_line(
+                attrs.get("house_number"), attrs.get("street")
+            ),
             "barangay": attrs["barangay"].strip(),
             "municipality_city": attrs["municipality_city"].strip(),
             "province": attrs["province"].strip(),

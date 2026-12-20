@@ -7,6 +7,32 @@ Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`
 unless an entry names another. Mover apps use `/api/movers/` (see
 "The Mover API is `/api/movers/`" below).
 
+## The house number and street are optional (2026-12-20, capstone ticket 46)
+
+All apps. Registration no longer needs a house number or a street; the
+barangay, town or city, province, postal code and the confirmed map pin are
+still required, with the same messages as before. Each field may be left
+out, sent as `""`, or sent as spaces.
+
+- Farmer `register/` and `v2/register/`: `house_number`, `street`,
+  `farm_house_number` and `farm_street` (max lengths unchanged: 30 and 220
+  in V2, 255 in V1).
+- Buyer `/api/businesses/register/`, `v2/register/` and Mover
+  `/api/movers/register/`, `v2/register/`: `street_address` in
+  `personal_address`, `business_address` and `company_address`.
+- After registration, the same for a Farm: `street` in `v2/farms/`, and
+  `address.street_address` in `POST farms/` and `PATCH farms/{id}/` (send
+  `""` to clear it).
+
+The stored `street_address` is the house number and street joined with a
+space, the one that was sent, or `""` when neither was. It is never `null`
+for a new address, but older addresses may still have `null`.
+
+**App change:** stop requiring the house number and street in the
+registration and Farm forms, label them "(optional)", and never show an
+address with a leading comma or "null": join only the parts that are set
+(for example "San Jose, Arayat, Pampanga").
+
 ## Region III crop types and a Nuts category (2026-12-20, capstone ticket 44)
 
 All apps. No endpoint, field or payload changed. Every database now comes

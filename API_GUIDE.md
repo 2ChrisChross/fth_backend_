@@ -354,10 +354,12 @@ V1 registration with four document URLs (no file upload). Creates an unverified 
 | password | string | yes | no strength validation in V1 |
 | role | string | yes in effect | must equal `"Farmer"` (`{"role": ["Must be Farmer."]}`) |
 | firstname, lastname | string | yes | max 255 |
-| region, province, municipality, baranggay, house_number, street | string | yes | max 255 each (note spelling `baranggay`) |
+| region, province, municipality, baranggay | string | yes | max 255 each (note spelling `baranggay`) |
+| house_number, street | string | no | max 255 each; may be missing, blank or spaces (capstone ticket 46) |
 | postal_code, farm_postal_code | string | yes | regex `^[A-Za-z0-9][A-Za-z0-9 -]{2,19}$`, max 20 |
 | farm_size | decimal | yes | ≥ 0, max 10 digits, 2 decimals; hectares |
-| farm_region, farm_province, farm_municipality, farm_barangay, farm_house_number, farm_street | string | yes | max 255 each |
+| farm_region, farm_province, farm_municipality, farm_barangay | string | yes | max 255 each |
+| farm_house_number, farm_street | string | no | max 255 each; may be missing, blank or spaces (capstone ticket 46) |
 | documents | list of strings (or a single string) | yes* | at least 4 non-blank http/https URLs; only the first 4 are stored |
 | document_1 … document_4 | string | * | used instead of `documents` when `documents` is absent |
 | document_types (alias `document_type`) | list or string | no | each one of `Utility Bills`, `Valid_ID`, `Owner_Address`, `Farm_Ownership`; missing positions default to that order |
@@ -412,15 +414,14 @@ Step 3 of V2 registration: creates the farmer from form fields plus five uploade
 | username | string | yes | V1 regex; must be unused ("This username is already taken.", case-sensitive check) |
 | password | string | yes | max 128; Django password validators |
 | password_confirm | string | no | if sent, must equal `password` ("The passwords do not match.") |
-| house_number | string | yes | max 30 |
-| street, farm_street | string | yes | max 220 |
-| farm_house_number | string | no | max 30, blank allowed |
+| house_number, farm_house_number | string | no | max 30; may be missing, blank or spaces (capstone ticket 46) |
+| street, farm_street | string | no | max 220; may be missing, blank or spaces (capstone ticket 46) |
 | farm_size | decimal | yes | ≥ 0, max 14 digits, 2 decimals, in `farm_size_unit`; converted to hectares and must be 0.1–1000 ha |
 | farm_size_unit | string | no | `hectare` (default), `square_meter`, `square_yard`; saved as the farmer's `preferred_area_unit` |
 | role, documents, document_1..4, document_types | — | no | accepted but ignored in V2 |
 | personal_gps_coordinates, farm_gps_coordinates | string | yes in effect | `"lat,lng"` of the confirmed map pin; V1's fallback to the region does not apply |
 
-Both addresses are checked against the Region III catalogue (Delimitation 1; capstone ticket 22), as in `v2/farms/` and Buyer and Mover V2 registration: country Philippines, a province, city or municipality and barangay from the catalogue, a pin inside Region III that resolves to that same barangay, and the city's postal code (or any 4 digits where the city has none or several). The residence is `province`, `municipality`, `baranggay`, `house_number` + `street`, `postal_code`, `country`, `personal_gps_coordinates`; the Farm is the `farm_` fields. Both are checked before the uploads are read, and both errors are returned together. A neighbouring area the catalogue does not cover cannot register here; Staff-assisted registration (capstone ticket 19) will be the way in.
+Both addresses are checked against the Region III catalogue (Delimitation 1; capstone ticket 22), as in `v2/farms/` and Buyer and Mover V2 registration: country Philippines, a province, city or municipality and barangay from the catalogue, a pin inside Region III that resolves to that same barangay, and the city's postal code (or any 4 digits where the city has none or several). The residence is `province`, `municipality`, `baranggay`, `house_number` + `street`, `postal_code`, `country`, `personal_gps_coordinates`; the Farm is the `farm_` fields. The house number and street are optional (capstone ticket 46): the stored `street_address` is the two joined with a space, just one of them, or `""` when both are left out (never `null`); the barangay, town, province, postal code and confirmed pin are still required. Both are checked before the uploads are read, and both errors are returned together. A neighbouring area the catalogue does not cover cannot register here; Staff-assisted registration (capstone ticket 19) will be the way in.
 - **Response:** `201`, same shape as V1 `register/` with `document_count: 5`.
 - **Errors:** `400` validation; `400` `{"personal_address": ["<message>"], "farm_address": ["<message>"]}` (either or both) when an address fails the Region III check, with the same messages as `v2/farms/`: "Select a valid Region III province, city or municipality, and barangay.", "The pin is outside Region III.", "The pin does not match the selected province, city, and barangay.", "The postal code for Baler is 3200.", "Enter the 4-digit postal code.", or 'You have not clicked "Confirm pin" yet. …' when a pin is missing; `400` `{"uploads": ["<submit error>"]}` when a file is missing or does not match; `400` `{"username": ["This username is already taken."]}` on a race; `503` storage unavailable; `429`.
 
@@ -548,7 +549,8 @@ Creates a farm (V1; no Region III address check).
 | farm_name | string/null | no | max 100; blank becomes `null` |
 | farm_size_hectares | decimal | yes | ≥ 0, max 10 digits, 2 decimals |
 | address | object | yes | |
-| address.street_address, barangay, municipality_city, province | string | yes | max 255, not blank |
+| address.barangay, municipality_city, province | string | yes | max 255, not blank |
+| address.street_address | string | no | max 255; blank allowed, stored as `""` when left out on create (capstone ticket 46) |
 | address.postal_code | string | yes | max 20, not blank |
 | address.country | string | no | max 255; default `Philippines` |
 | address.gps_coordinates | string/null | no | max 255 |
@@ -575,14 +577,14 @@ Adds a farm with the same address rules and area units as the web registration.
 |---|---|---|---|
 | farm_name | string | no | max 100 |
 | house_number | string | no | max 30 |
-| street | string | yes | max 220 |
+| street | string | no | max 220 (capstone ticket 46) |
 | barangay, municipality_city, province | string | yes | max 255; must exist in the Region III catalogue |
 | postal_code | string | yes | max 20; must equal the catalogue code for the city, else exactly 4 digits |
 | gps_coordinates | string | yes | max 255; `"lat,lng"` inside Region III, resolving to the same province, city and barangay |
 | farm_size | decimal | yes | ≥ 0, max 14 digits, 2 decimals |
 | farm_size_unit | string | no | `hectare` (default), `square_meter`, `square_yard`; result must be 0.1–1000 ha |
 
-Country is always set to `Philippines`. `street_address` is stored as `"<house_number> <street>"`.
+Country is always set to `Philippines`. `street_address` is stored as `"<house_number> <street>"`, just the one sent, or `""` when neither is.
 - **Response:** `201` farm object.
 - **Errors:** `400` validation, `{"farm_size": ["Farm size must be between 0.1 and 1000 hectares."]}`, `{"address": ["<message>"]}` (e.g. "The pin is outside Region III.", "The postal code for X is NNNN."); `401`; `429`.
 
@@ -1315,7 +1317,7 @@ Common nested **address object** (`AddressInputSerializer`):
 
 | field | type | required | rules |
 |---|---|---|---|
-| street_address | string | yes | max 255 |
+| street_address | string | no | max 255; the house number and street, may be missing, blank or spaces and is then stored as `""` (capstone ticket 46) |
 | barangay | string | yes | max 255 |
 | municipality_city | string | yes | max 255 |
 | province | string | yes | max 255 |
@@ -1845,7 +1847,7 @@ Routes: `movers/api_urls.py`. Views: `movers/views.py` (V1 register, verify-code
 
 | field | type | required | rules |
 |---|---|---|---|
-| street_address | string | yes | max 255 |
+| street_address | string | no | max 255; the house number and street, may be missing, blank or spaces and is then stored as `""` (capstone ticket 46) |
 | barangay | string | yes | max 255 |
 | municipality_city | string | yes | max 255 |
 | province | string | yes | max 255 |
@@ -1855,7 +1857,7 @@ Routes: `movers/api_urls.py`. Views: `movers/views.py` (V1 register, verify-code
 
 V2 additionally runs `check_address` (`farmers/web_views.py`) on each address. It requires non-blank `gps_coordinates`. The province, city and barangay must exist in the Region III catalogue and match the pin's point-in-polygon lookup. The country must be Philippines. The postal code must equal the catalogue code for the city, or be 4 digits if the catalogue has none. On failure the response is `400 {"personal_address": ["<message>"]}` (or `company_address`).
 
-**Address output** (deliveries): `{street_address, barangay, municipality_city, province, postal_code, country, gps_coordinates}` or `null`.
+**Address output** (deliveries): `{street_address, barangay, municipality_city, province, postal_code, country, gps_coordinates}` or `null`. `street_address` is `""` when the house number and street were left out (capstone ticket 46; `null` on some older addresses), so join only the parts that are set.
 
 ### Account and tokens
 
@@ -3089,7 +3091,7 @@ Permission codenames are in the `farmers.` app label (e.g. `farmers.manage_dashb
 
 #### POST /users/frontend_access/farmers/address-check/
 Validates the farmer web form's two addresses with the same `check_address` rules that Mover V2 registration uses.
-- **Request:** JSON object `{"personal_address": {...}, "farm_address": {...}}`. Both are required. Each takes the address fields (`street_address, barangay, municipality_city, province, postal_code, country, gps_coordinates`); unknown keys are dropped and strings trimmed. All 7 fields must be non-blank, including `country`, which must be Philippines. `gps_coordinates` is `"lat,lng"`.
+- **Request:** JSON object `{"personal_address": {...}, "farm_address": {...}}`. Both are required. Each takes the address fields (`street_address, barangay, municipality_city, province, postal_code, country, gps_coordinates`); unknown keys are dropped and strings trimmed. All fields but `street_address` must be non-blank, including `country`, which must be Philippines; `street_address` may be missing or blank (capstone ticket 46). `gps_coordinates` is `"lat,lng"`.
 - **Response:** `200 {"valid": true, "personal_address": {...normalised}, "farm_address": {...normalised}}`
 - **Errors:** `400 {"detail": "Provide a JSON object."}` for a non-JSON or non-object body. `400 {"personal_address": ["<message>"], "farm_address": ["<message>"]}` with one message per failing address. Possible messages: the "Confirm pin" prompt; `Provide <field> for the complete address.`; `Country must be Philippines.`; `Select a valid Region III province, city or municipality, and barangay.`; `Confirm a valid latitude and longitude on the map.`; `The pin is outside Region III.`; `The pin's barangay cannot be determined reliably. Choose another pin.`; `The pin does not match the selected province, city, and barangay.`; `The postal code for <city> is <code>.`; `Enter the 4-digit postal code.` `405` for a method other than POST.
 

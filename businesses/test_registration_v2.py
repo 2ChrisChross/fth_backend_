@@ -7,6 +7,7 @@ from businesses.registration_v2 import (
     PREFIX,
     BuyerRegistrationV2Serializer,
 )
+from dashboard.test_region3 import BALER
 
 
 class BuyerRegistrationV2Tests(SimpleTestCase):
@@ -61,6 +62,46 @@ class BuyerRegistrationV2Tests(SimpleTestCase):
         serializer = BuyerRegistrationV2Serializer(data=self.payload)
         self.assertFalse(serializer.is_valid())
         self.assertIn("uploads", serializer.errors)
+
+    @patch("businesses.registration_v2.r2.read_upload_token")
+    def test_addresses_need_no_street(self, read_token):
+        # Capstone ticket 46, with the real Region III check.
+        read_token.side_effect = lambda name: {
+            "doc_type": PREFIX + name,
+            "key": "pending/" + name,
+        }
+        without = {k: v for k, v in BALER.items() if k != "street_address"}
+        for street in (None, "", "   "):
+            with self.subTest(street=street):
+                address = (
+                    without if street is None else {**BALER, "street_address": street}
+                )
+                data = {
+                    **self.payload,
+                    "personal_address": address,
+                    "business_address": address,
+                }
+                serializer = BuyerRegistrationV2Serializer(data=data)
+                self.assertTrue(serializer.is_valid(), serializer.errors)
+                for name in ("personal_address", "business_address"):
+                    stored = serializer.validated_data[name]
+                    self.assertEqual(stored["street_address"], "")
+
+    @patch("businesses.registration_v2.r2.read_upload_token")
+    def test_barangay_town_province_and_pin_are_still_required(self, read_token):
+        for field in ("barangay", "municipality_city", "province", "gps_coordinates"):
+            with self.subTest(field=field):
+                address = {**BALER, "street_address": ""}
+                del address[field]
+                data = {
+                    **self.payload,
+                    "personal_address": address,
+                    "business_address": BALER,
+                }
+                serializer = BuyerRegistrationV2Serializer(data=data)
+                self.assertFalse(serializer.is_valid())
+                self.assertIn("personal_address", serializer.errors)
+        read_token.assert_not_called()
 
     @patch("businesses.registration_v2.r2.read_upload_token")
     @patch("businesses.registration_v2.check_address", return_value="Confirm pin.")

@@ -148,8 +148,13 @@ class FarmerRegistrationSerializer(serializers.Serializer):
     province = serializers.CharField(max_length=255)
     municipality = serializers.CharField(max_length=255)
     baranggay = serializers.CharField(max_length=255)
-    house_number = serializers.CharField(max_length=255)
-    street = serializers.CharField(max_length=255)
+    # The house number and street may be left out (capstone ticket 46).
+    house_number = serializers.CharField(
+        max_length=255, required=False, allow_blank=True, default=""
+    )
+    street = serializers.CharField(
+        max_length=255, required=False, allow_blank=True, default=""
+    )
     postal_code = serializers.RegexField(
         r"^[A-Za-z0-9][A-Za-z0-9 -]{2,19}$", max_length=20
     )
@@ -163,8 +168,12 @@ class FarmerRegistrationSerializer(serializers.Serializer):
     farm_province = serializers.CharField(max_length=255)
     farm_municipality = serializers.CharField(max_length=255)
     farm_barangay = serializers.CharField(max_length=255)
-    farm_house_number = serializers.CharField(max_length=255)
-    farm_street = serializers.CharField(max_length=255)
+    farm_house_number = serializers.CharField(
+        max_length=255, required=False, allow_blank=True, default=""
+    )
+    farm_street = serializers.CharField(
+        max_length=255, required=False, allow_blank=True, default=""
+    )
     farm_postal_code = serializers.RegexField(
         r"^[A-Za-z0-9][A-Za-z0-9 -]{2,19}$", max_length=20
     )

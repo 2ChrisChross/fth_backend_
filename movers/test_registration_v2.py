@@ -8,7 +8,8 @@ from django.test import SimpleTestCase, TestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from movers.models import MoverDocumentUpload, Vehicle
+from dashboard.test_region3 import BALER
+from movers.models import Mover, MoverDocumentUpload, Vehicle
 from movers.registration_v2 import (
     DOCUMENT_TYPES,
     MOVER_DOCUMENTS,
@@ -101,6 +102,42 @@ class MoverRegistrationV2SerializerTests(SimpleTestCase):
         self.assertFalse(serializer.is_valid())
         self.assertIn("password_confirm", serializer.errors)
 
+    @patch("farmers.r2.read_upload_token", side_effect=fake_token)
+    def test_addresses_need_no_street(self, read):
+        # Capstone ticket 46, with the real Region III check.
+        without = {k: v for k, v in BALER.items() if k != "street_address"}
+        for street in (None, "", "   "):
+            with self.subTest(street=street):
+                address = (
+                    without if street is None else {**BALER, "street_address": street}
+                )
+                data = {
+                    **payload(),
+                    "personal_address": address,
+                    "company_address": address,
+                }
+                serializer = MoverRegistrationV2Serializer(data=data)
+                self.assertTrue(serializer.is_valid(), serializer.errors)
+                for name in ("personal_address", "company_address"):
+                    stored = serializer.validated_data[name]
+                    self.assertEqual(stored["street_address"], "")
+
+    @patch("farmers.r2.read_upload_token")
+    def test_barangay_town_province_and_pin_are_still_required(self, read):
+        for field in ("barangay", "municipality_city", "province", "gps_coordinates"):
+            with self.subTest(field=field):
+                address = {**BALER, "street_address": ""}
+                del address[field]
+                data = {
+                    **payload(),
+                    "personal_address": BALER,
+                    "company_address": address,
+                }
+                serializer = MoverRegistrationV2Serializer(data=data)
+                self.assertFalse(serializer.is_valid())
+                self.assertIn("company_address", serializer.errors)
+        read.assert_not_called()
+
     @patch("farmers.r2.read_upload_token")
     @patch("movers.registration_v2.check_address", return_value="Confirm pin.")
     def test_address_must_pass_pin_validation(self, check, read):
@@ -151,6 +188,19 @@ class MoverRegistrationV2FlowTests(TestCase):
         self.assertTrue(
             AccountCodeRequest.objects.filter(user=user, kind="movers").exists()
         )
+
+    def test_addresses_without_a_street_are_stored_blank(self, *mocks):
+        # Capstone ticket 46: a blank street, never NULL.
+        data = payload()
+        del data["personal_address"]["street_address"]
+        data["company_address"]["street_address"] = "  "
+        response = APIClient().post("/api/movers/v2/register/", data, format="json")
+        self.assertEqual(response.status_code, 201, response.data)
+        user = User.objects.get(pk=response.data["user_id"])
+        self.assertEqual(user.personal_address.street_address, "")
+        mover = Mover.objects.get(user=user)
+        self.assertEqual(mover.address.street_address, "")
+        self.assertEqual(mover.address.barangay, "Barangay")
 
     def test_upload_tokens_cannot_be_reused(self, *mocks):
         self.assertEqual(self.register().status_code, 201)

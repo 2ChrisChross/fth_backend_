@@ -101,6 +101,7 @@ The mobile team's backend list, against what is built:
 | 43 | Farmers propose new Crop Types, Staff decide | Owner, 2026-12-20 | — |
 | 44 | Region III Crop Types seeded automatically | Owner, 2026-12-20 | research, 43 |
 | 45 | A printable code letter (PDF) when Staff issue a Verification Code | Owner, 2026-12-20 | — |
+| 46 | The house number and street are optional | Owner, 2026-12-20 | — |
 | 47 | Portal fixes from the UI/UX research | Owner, 2026-12-20 | — |
 | 48 | Register without a map pin when the map won't load | Owner, 2026-12-20 | 46 |
 | 38 | Server setup and data fixes the owner does | Frontend team request A1, A2, A4, A5 | — |

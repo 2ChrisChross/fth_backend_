@@ -151,6 +151,53 @@ class FarmAddressEditTests(FarmAddressTestBase):
         self.assertEqual(self.address.barangay, "San Jose")
         self.assertEqual(response.data["address"]["street_address"], "Purok 5")
 
+    def test_the_street_can_be_cleared(self):
+        # Capstone ticket 46: the street is optional; blank is stored as "".
+        # An edit that leaves it out keeps it.
+        self.edit_address(gps_coordinates=PIN)
+        self.address.refresh_from_db()
+        self.assertEqual(self.address.street_address, "Purok 2")
+        for street in ("", "   "):
+            with self.subTest(street=street):
+                response = self.edit_address(street_address=street)
+                self.address.refresh_from_db()
+                self.assertEqual(self.address.street_address, "")
+                self.assertEqual(response.data["address"]["street_address"], "")
+                self.assertEqual(self.address.barangay, "San Jose")
+
+    def test_a_farm_can_be_added_without_a_street(self):
+        response = self.farmer_api.post(
+            "/api/farmers/farms/",
+            {
+                "farm_size_hectares": "1.25",
+                "address": {
+                    "barangay": "San Jose",
+                    "municipality_city": "San Fernando",
+                    "province": "Pampanga",
+                    "postal_code": "2000",
+                },
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 201, response.data)
+        farm = Farm.objects.get(pk=response.data["farm_id"])
+        self.assertEqual(farm.address.street_address, "")
+        for field in ("barangay", "municipality_city", "province"):
+            with self.subTest(field=field):
+                address = {
+                    "barangay": "San Jose",
+                    "municipality_city": "San Fernando",
+                    "province": "Pampanga",
+                    "postal_code": "2000",
+                }
+                del address[field]
+                refused = self.farmer_api.post(
+                    "/api/farmers/farms/",
+                    {"farm_size_hectares": "1", "address": address},
+                    format="json",
+                )
+                self.assertEqual(refused.status_code, 400)
+
     def test_an_address_an_order_keeps_is_not_rewritten(self):
         order = Order.objects.create(buyer=account("old_buyer", "Bulk_Buyer"))
         OrderReservation.objects.create(

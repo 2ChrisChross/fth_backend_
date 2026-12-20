@@ -11,6 +11,7 @@ from shared.models import User
 
 from . import authentication, views, workflows
 from .models import FarmerCodeRequest
+from .registration import farm_address, residence_address
 from .serializers import (
     FarmerProfileSerializer,
     FarmerRegistrationSerializer,
@@ -223,6 +224,42 @@ class FarmerRegistrationRouteTests(SimpleTestCase):
 
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.data, {"farm_size": ["Enter a valid number."]})
+
+    def test_registration_accepts_no_house_numbers_or_streets(self):
+        # Capstone ticket 46: missing, blank or only spaces.
+        fields = ("house_number", "street", "farm_house_number", "farm_street")
+        missing = {
+            key: value
+            for key, value in self.valid_registration_data().items()
+            if key not in fields
+        }
+        for data in (
+            missing,
+            {**missing, **dict.fromkeys(fields, "")},
+            {**missing, **dict.fromkeys(fields, "  ")},
+        ):
+            with self.subTest(blank=data.get("street", "missing")):
+                serializer = FarmerRegistrationSerializer(data=data)
+                self.assertTrue(serializer.is_valid(), serializer.errors)
+                valid = serializer.validated_data
+                self.assertEqual(residence_address(valid)["street_address"], "")
+                self.assertEqual(farm_address(valid)["street_address"], "")
+
+    def test_registration_still_requires_barangay_town_and_province(self):
+        for field in (
+            "baranggay",
+            "municipality",
+            "province",
+            "farm_barangay",
+            "farm_municipality",
+            "farm_province",
+        ):
+            with self.subTest(field=field):
+                data = {**self.valid_registration_data(), "street": ""}
+                del data[field]
+                serializer = FarmerRegistrationSerializer(data=data)
+                self.assertFalse(serializer.is_valid())
+                self.assertIn(field, serializer.errors)
 
     def test_registration_rejects_invalid_phone_and_document_urls(self):
         data = self.valid_registration_data()

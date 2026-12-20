@@ -6,6 +6,7 @@ from django.test import SimpleTestCase
 
 from farmers import r2
 from farmers.area_units import to_hectares
+from farmers.registration import farm_address, residence_address
 from farmers.registration_v2 import (
     DOCUMENT_TYPES,
     FarmerRegistrationV2Serializer,
@@ -64,7 +65,10 @@ class V2SerializerTests(SimpleTestCase):
         self.addCleanup(phone_check.stop)
 
     def serializer(self, **overrides):
-        data = {**BASE, "uploads": ["t"] * len(DOCUMENT_TYPES), **overrides}
+        return self.serializer_for({**BASE, **overrides})
+
+    def serializer_for(self, data):
+        data = {"uploads": ["t"] * len(DOCUMENT_TYPES), **data}
         payloads = [{"doc_type": doc_type} for doc_type in DOCUMENT_TYPES]
         patcher = mock.patch.object(r2, "read_upload_token", side_effect=payloads)
         patcher.start()
@@ -82,6 +86,53 @@ class V2SerializerTests(SimpleTestCase):
         self.assertNotIn("farm_size", serializer.errors, serializer.errors)
         self.assertEqual(serializer.validated_data["farm_size"], Decimal("2.50"))
         self.assertEqual(serializer.validated_data["farm_house_number"], "")
+
+    def test_house_numbers_and_streets_may_be_left_out(self):
+        # Capstone ticket 46: missing, blank or only spaces.
+        missing = {
+            key: value
+            for key, value in BASE.items()
+            if key not in ("house_number", "street", "farm_street")
+        }
+        for data in (
+            missing,
+            {**BASE, "house_number": "", "street": "", "farm_street": ""},
+            {**BASE, "house_number": " ", "street": "  ", "farm_street": "   "},
+        ):
+            with self.subTest(data={k: v for k, v in data.items() if "street" in k}):
+                serializer = self.serializer_for({**data, "farm_house_number": ""})
+                self.assertTrue(serializer.is_valid(), serializer.errors)
+                valid = serializer.validated_data
+                self.assertEqual(residence_address(valid)["street_address"], "")
+                self.assertEqual(farm_address(valid)["street_address"], "")
+
+    def test_a_house_number_without_a_street_stands_alone(self):
+        serializer = self.serializer(house_number="12", street="")
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        address = residence_address(serializer.validated_data)
+        self.assertEqual(address["street_address"], "12")
+
+    def test_the_barangay_town_province_and_pins_are_still_required(self):
+        for field in (
+            "baranggay",
+            "municipality",
+            "province",
+            "farm_barangay",
+            "farm_municipality",
+            "farm_province",
+        ):
+            with self.subTest(field=field):
+                data = {**BASE, "street": "", "farm_street": ""}
+                del data[field]
+                self.assertIn(field, self.serializer_for(data).errors)
+        for pin, address in (
+            ("personal_gps_coordinates", "personal_address"),
+            ("farm_gps_coordinates", "farm_address"),
+        ):
+            with self.subTest(pin=pin):
+                data = {**BASE, "street": "", "farm_street": ""}
+                del data[pin]
+                self.assertIn(address, self.serializer_for(data).errors)
 
     def test_unrealistic_farm_sizes_are_rejected(self):
         self.assertIn("farm_size", self.serializer(farm_size="0.05").errors)
