@@ -12,7 +12,7 @@ from django.contrib.auth.hashers import make_password
 from django.test import override_settings
 from django.utils import timezone
 
-from farmers.models import CropAlias, CropCalendar, Farm
+from farmers.models import CropAlias, CropCalendar, CropType, Farm
 from shared.models import Address, PhoneNumber, SmsConfirmation, SmsMessage, User
 from shared.registration import resolve_enum_order_id
 from shared.test_sms_inbound import FARMER_PHONE, TOKEN, InboundSmsTestBase
@@ -30,6 +30,12 @@ def code_in(text):
 @skipUnless(RUN_DATABASE_TESTS, "Requires a preinitialized PostgreSQL test database")
 @override_settings(SMS_PROVIDER="fake", SMS_INBOUND_TOKEN=TOKEN)
 class SmsListingTestBase(InboundSmsTestBase):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        # Only fruits, vegetables, grains and legumes can be listed (ticket 05).
+        CropType.objects.filter(pk=cls.crop.crop_type_id).update(category="vegetable")
+
     def listings(self):
         response = self.farmer_api.get("/api/farmers/listings/")
         self.assertEqual(response.status_code, 200)
@@ -56,6 +62,15 @@ class ListCommandTests(SmsListingTestBase):
         self.assertEqual(Decimal(listing["price_per_kg"]), Decimal("45"))
         self.assertEqual(listing["crop_name"], "V3 tomato")
         self.assertTrue(listing["is_active"])
+
+    def test_a_crop_that_cannot_be_listed_is_refused_before_any_code(self):
+        CropType.objects.create(crop_name="Shiitake")  # no category (ticket 05)
+        before = set(self.listings())
+        reply = self.reply(FARMER_PHONE, "LIST shiitake 5 300")
+        self.assertIn("Not done: Shiitake can't be listed", reply)
+        self.assertNotIn("Reply YES", reply)
+        self.assertLessEqual(len(reply), 160)
+        self.assertEqual(set(self.listings()), before)
 
     def test_a_crop_may_be_named_by_a_staff_alias(self):
         CropAlias.objects.create(alias="kamatis", crop_type=self.crop.crop_type)

@@ -27,6 +27,19 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-20 — SMS LIST refuses produce Farm to Home does not sell (capstone tickets 05, 17)
+**What:** `LIST <crop> …` by text now replies "Not done: <crop> can't be
+listed: Farm to Home sells fresh fruits, vegetables, grains and legumes only."
+for a crop type with no category, before any Confirmation Code is sent. A
+category removed between the code and `YES` gets the same reply. Before, the
+merged code refused it only after `YES`, as "Something went wrong".
+**Why:** ticket 05's supported-category rule reached SMS when tickets 05 and
+17 were merged; the SMS Command had to turn it into a reply.
+**Migrations:** none
+**API impact:** none (SMS replies only).
+**Config/ops:** none
+**Files:** farmers/sms_commands.py, farmers/test_sms_listings.py.
+
 ### 2026-12-20 — Staff-assisted registration accepts neighbouring areas (capstone tickets 19, 22)
 **What:** the Staff **Register a Farmer** page skips the Region III catalogue
 check that Farmer V2 registration makes. Merging tickets 19 and 22 had made it

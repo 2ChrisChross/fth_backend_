@@ -32,6 +32,7 @@ from .marketplace import (
     create_listing,
     listing_pricing_data,
     owned_listings,
+    refuse_unsupported,
     update_listing,
 )
 from .models import CropAlias, CropType, Farm
@@ -150,6 +151,7 @@ def list_command(sender, args):
     crop_type = crop_type_named(args["crop"])
     if crop_type is None:
         raise CommandRefused("reply.crop_unknown", crop=args["crop"])
+    unsupported(crop_type)
     farms = list(
         Farm.objects.filter(user=sender.user, deleted_at__isnull=True).order_by("pk")
     )
@@ -185,11 +187,27 @@ def list_command(sender, args):
     )
 
 
+def unsupported(crop_type):
+    """Refuse, before any code is sent, a crop type Farm to Home does not
+    sell: only fruits, vegetables, grains and legumes (ticket 05)."""
+    try:
+        refuse_unsupported(crop_type, "crop_type_id")
+    except ValidationError as error:
+        raise CommandRefused(
+            "reply.not_done", detail=first_error(error.detail)
+        ) from None
+
+
 def do_list(sender, params):
     try:
         listing = create_listing(sender.user, listing_input(params))
     except Http404:
         raise CommandRefused("reply.no_farm") from None
+    except ValidationError as error:
+        # E.g. Staff removed the crop type's category after the code was sent.
+        raise CommandRefused(
+            "reply.not_done", detail=first_error(error.detail)
+        ) from None
     return Reply(
         "done.list",
         {

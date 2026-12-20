@@ -24,3 +24,4 @@
 - `EXP` is dated today in Philippine time; the note becomes the expense `tag` (cut to 30 characters in texts, stored as sent within the serializer's limit).
 - Numbers accept `45`, `45.50`, `1,200`, `P45`/`PHP45`/`₱45` and `100kg`; Listing numbers may start with `#`.
 - Confirmation round trip (deferred from ticket 16) is tested here through LIST: once only, expiry, other phone, three wrong codes, code masked in the SMS log.
+- 2026-12-20 (lead, on merging with ticket 05): `LIST` refuses a crop type with no category (not a fruit, vegetable, grain or legume) before sending a code, with the API's message as `reply.not_done`.
