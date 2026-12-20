@@ -325,6 +325,8 @@ class FarmerCodeRequest(models.Model):
                 "request_farmer_documents",
                 "Can request additional documents from farmers",
             ),
+            # Capstone ticket 19; no group includes it.
+            ("register_farmers", "Can register SMS-only Farmers for them"),
         ]
 
 

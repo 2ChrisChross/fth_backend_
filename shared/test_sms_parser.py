@@ -197,3 +197,16 @@ class PickupDateTests(SimpleTestCase):
             with self.subTest(word=word):
                 self.assertIsNone(pickup_date(word, self.TODAY))
         self.assertEqual(pickup_date("2/29", date(2028, 1, 10)), date(2028, 2, 29))
+
+
+class VerifyParserTests(SimpleTestCase):
+    """Ticket 19: VERIFY <code>, the code as printed or typed with spaces."""
+
+    def test_verify_keeps_the_code_without_spaces(self):
+        self.assertEqual(
+            parse("FTH verify abcd 2345"), Command("VERIFY", {"code": "abcd2345"})
+        )
+        self.assertEqual(parse("VERIFY ABCD-2345").args, {"code": "ABCD-2345"})
+
+    def test_an_empty_code_is_left_to_the_handler(self):
+        self.assertEqual(parse("VERIFY"), Command("VERIFY", {"code": ""}))

@@ -14,7 +14,8 @@ number has an Account.
 1. log it in ``SMS_MESSAGES`` (Confirmation and Verification Codes masked);
 2. stop quietly once the phone sent more than ``SMS_TEXTS_PER_HOUR``;
 3. find the sender: the one Verified Account whose Verified phone matches.
-   Any other number gets one help text a day at most;
+   Any other number gets one help text a day at most. ``VERIFY <code>``
+   (ticket 19) comes before this step, from a phone not Verified yet;
 4. parse the SMS Command (``shared/sms_parser.py``) and hand it to its
    handler (Farmers' commands are in ``farmers/sms_commands.py``);
 5. audit the command and the reply, and text the reply to the same phone
@@ -188,6 +189,8 @@ def receive(provider_name, inbound):
     if over_the_limit(phone):
         audit(None, "SMS_THROTTLED", sms)
         return "received"
+    if command is not None and command.word == "VERIFY":
+        return receive_verify(sms, phone, command.args["code"])
     user = sender_for(phone)
     if user is None:
         reply = unknown_sender_reply(phone)
@@ -218,6 +221,26 @@ def receive(provider_name, inbound):
         reply=reply.message_id if reply else None,
     )
     send_after_commit(phone, reply, user, sender.language)
+    return "received"
+
+
+def receive_verify(sms, phone, code):
+    """VERIFY <code> (ticket 19): from a phone with no Verified Account yet,
+    so it is handled before the sender is looked up. Every number gets the
+    same answer to a wrong code, so it never says whether a number is
+    registered."""
+    from farmers.sms_commands import verify_by_text
+
+    try:
+        reply, user = verify_by_text(phone, code)
+    except Exception:
+        logger.exception("SMS VERIFY failed")
+        reply, user = Reply("reply.error"), None
+    if user is not None:
+        SmsMessage.objects.filter(pk=sms.pk).update(user=user)
+    audit(user, "SMS_VERIFY", sms, reply=reply.message_id)
+    language = sms_setting(user).language if user is not None else DEFAULT_LANGUAGE
+    send_after_commit(phone, reply, user, language)
     return "received"
 
 

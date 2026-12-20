@@ -639,6 +639,9 @@ class SmsSetting(models.Model):
     language = models.CharField(max_length=10, default="en")
     # Notification kinds texted; null means the defaults for the Account's role.
     kinds = models.JSONField(null=True, blank=True)
+    # An SMS-only Account (capstone ticket 19): a Farmer Staff registered for
+    # a keypad phone, with no app password shown. SMS is on for these.
+    sms_only = models.BooleanField(default=False)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:

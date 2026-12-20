@@ -1,6 +1,5 @@
 from django.contrib.auth.hashers import check_password
 from django.db import transaction
-from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import status
@@ -28,6 +27,7 @@ from farmers.permissions import (
 )
 from farmers.registration import create_farmer_registration
 from farmers.tokens import FarmerRefreshToken, fresh_tokens
+from farmers.verification import DOCUMENTS_PENDING, VALID, verify_farmer_code
 from farmers.workflows import (
     OPEN_CODE_REQUEST_STATUSES,
     FarmerWorkflowConflict,
@@ -36,15 +36,12 @@ from farmers.workflows import (
     issue_farmer_code,
     manually_verify_farmer,
     mark_farmer_code_mailed,
-    pending_document_requests,
     request_farmer_documents,
     review_farmer_code_request,
     revoke_farmer_document_request,
     submit_farmer_document,
 )
-from shared.code_workflows import mark_contacts_verified
 from shared.models import User
-from shared.notifications import notify_verified
 from shared.phones import phone_lookup_values
 from shared.registration import resolve_enum_order_id
 from shared.throttles import (
@@ -244,72 +241,18 @@ def verify_user_code(request):
     serializer = FarmerCodeRecoverySerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
     data = serializer.validated_data
-    users = (
-        User.objects.filter(
-            phone_numbers__mobile_number__in=phone_lookup_values(data["phone_number"]),
-            deleted_at__isnull=True,
+    outcome, _ = verify_farmer_code(data["phone_number"], data["verification_code"])
+    if outcome == DOCUMENTS_PENDING:
+        return Response(
+            {
+                "valid": False,
+                "detail": (
+                    "Additional documents were requested. Submit them before verifying."
+                ),
+            },
+            status=status.HTTP_200_OK,
         )
-        .filter(Q(is_verified=0) | Q(is_verified__isnull=True))
-        .distinct()
-        .order_by("-user_id")
-    )
-    now = timezone.now()
-    for user in users:
-        if (
-            user.verification_code_purpose != FarmerCodeRequest.Purpose.VERIFICATION
-            or user.verification_code_expires_at is None
-            or user.verification_code_expires_at <= now
-            or not check_password(
-                data["verification_code"], user.verification_code or ""
-            )
-        ):
-            continue
-        code_request = (
-            FarmerCodeRequest.objects.filter(
-                user=user,
-                purpose=FarmerCodeRequest.Purpose.VERIFICATION,
-                status=FarmerCodeRequest.Status.MAILED,
-            )
-            .order_by("-code_issued_at")
-            .first()
-        )
-        if code_request is None:
-            continue
-        with transaction.atomic():
-            user = User.objects.select_for_update().get(pk=user.pk)
-            if pending_document_requests(user).exists():
-                return Response(
-                    {
-                        "valid": False,
-                        "detail": (
-                            "Additional documents were requested. "
-                            "Submit them before verifying."
-                        ),
-                    },
-                    status=status.HTTP_200_OK,
-                )
-            if user.is_verified == 1 or not check_password(
-                data["verification_code"], user.verification_code or ""
-            ):
-                continue
-            user.is_verified = 1
-            user.verification_code = None
-            user.verification_code_purpose = None
-            user.verification_code_expires_at = None
-            user.save(
-                update_fields=[
-                    "is_verified",
-                    "verification_code",
-                    "verification_code_purpose",
-                    "verification_code_expires_at",
-                ]
-            )
-            code_request.status = FarmerCodeRequest.Status.COMPLETED
-            code_request.save(update_fields=["status"])
-            mark_contacts_verified(user)
-            notify_verified(user)
-        return Response({"valid": True}, status=status.HTTP_200_OK)
-    return Response({"valid": False}, status=status.HTTP_200_OK)
+    return Response({"valid": outcome == VALID}, status=status.HTTP_200_OK)
 
 
 @api_view(["POST"])

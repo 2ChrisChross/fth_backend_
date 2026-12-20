@@ -10,6 +10,7 @@ raises ``CommandRefused`` with a catalogue message.
 """
 
 from decimal import Decimal
+from types import SimpleNamespace
 
 from django.db.models import Sum
 from django.http import Http404
@@ -18,9 +19,10 @@ from rest_framework.exceptions import ValidationError
 
 from shared.sms_catalogue import render
 from shared.sms_confirmations import ask
-from shared.sms_inbound import CommandRefused, Reply
+from shared.sms_inbound import CommandRefused, Reply, sender_for
 from shared.sms_notifications import money, order_values, weight
 from shared.sms_parser import pickup_date
+from shared.throttles import CodeAccountThrottle
 
 from .marketplace import (
     CropListingInput,
@@ -488,6 +490,44 @@ def do_picked(sender, params):
         amount = order_values(order_id)["amount"]
         return Reply("done.collected", {"order": order_id, "amount": amount})
     return Reply("done.picked", {"order": order_id})
+
+
+# Ticket 19: VERIFY, from the phone of an Account not Verified yet.
+
+
+def code_tries_left(phone):
+    """The verify-code/ limit per phone number (``code_account``), shared by
+    texts from the same number."""
+    throttle = CodeAccountThrottle()
+    return throttle.allow_request(SimpleNamespace(data={"phone_number": phone}), None)
+
+
+def verify_by_text(phone, code):
+    """VERIFY <code>: the same check as verify-code/. Returns (Reply, user):
+    the user is the Account the text is now known to come from, or None."""
+    from .serializers import FarmerCodeRecoverySerializer
+    from .verification import DOCUMENTS_PENDING, VALID, verify_farmer_code
+
+    known = sender_for(phone)
+    if known is not None:
+        return Reply("verify.already"), known
+    if not code:
+        return Reply("usage.verify"), None
+    if not code_tries_left(phone):
+        return Reply("verify.too_many"), None
+    serializer = FarmerCodeRecoverySerializer(
+        data={"phone_number": phone, "verification_code": code}
+    )
+    if not serializer.is_valid():
+        return Reply("verify.wrong"), None
+    outcome, user = verify_farmer_code(
+        phone, serializer.validated_data["verification_code"]
+    )
+    if outcome == VALID:
+        return Reply("verify.done"), user
+    if outcome == DOCUMENTS_PENDING:
+        return Reply("verify.documents"), user
+    return Reply("verify.wrong"), None
 
 
 COMMANDS = {

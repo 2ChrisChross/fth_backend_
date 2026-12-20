@@ -7,6 +7,7 @@ from .account_views import (
     account_code_requests,
     account_document_view,
 )
+from .assisted_registration import register_farmer
 from .attention import needs_attention
 from .crop_names import crop_names
 from .farmer_views import farmer_detail
@@ -63,6 +64,11 @@ movers_urlpatterns = [
 urlpatterns = [
     path("dashboard/rate-card/", rate_card, name="dashboard_rate_card"),
     path("dashboard/crop-names/", crop_names, name="dashboard_crop_names"),
+    path(
+        "dashboard/register-farmer/",
+        register_farmer,
+        name="dashboard_register_farmer",
+    ),
     path("dashboard/payout-numbers/", payout_numbers, name="dashboard_payout_numbers"),
     path("dashboard/payouts/", payouts, name="dashboard_payouts"),
     path("dashboard/strike-reviews/", strike_reviews, name="dashboard_strike_reviews"),

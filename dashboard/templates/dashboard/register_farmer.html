@@ -1,0 +1,45 @@
+{% extends "dashboard/base.html" %}
+{% load static look staff_look %}
+{% block title %}Register a Farmer | Staff{% endblock %}
+{% block page_title %}Register a Farmer{% endblock %}
+{% block page %}
+<p class="fth-lead staff-lead">For a Farmer without a smartphone. They will use Farm to Home by text.</p>
+<details class="fth-how">
+    <summary>How this works</summary>
+    <div class="staff-how">
+        <p>The Account is SMS-only: texts are on and no password is shown. The Farmer can set one later through account recovery.</p>
+        <p>Their Code Request is reviewed and the Verification Code mailed as usual. The Farmer then texts VERIFY and the code from this mobile number.</p>
+        <p>The audit log records that you registered them.</p>
+    </div>
+</details>
+<form method="post" enctype="multipart/form-data" class="staff-action-form">{% csrf_token %}
+    <section class="fth-card staff-action" aria-labelledby="person-title">
+        <h2 id="person-title">The Farmer</h2>
+        <div class="staff-fields">
+            {% for field in person %}<label class="fth-field">{{ field.label }}<input name="{{ field.name }}" value="{{ field.value }}"{% if field.required %} required{% endif %} autocomplete="off"{% if field.name == "phonenumber" %} inputmode="tel"{% endif %}></label>{% endfor %}
+        </div>
+    </section>
+    <section class="fth-card staff-action" aria-labelledby="home-title">
+        <h2 id="home-title">Home address</h2>
+        <div class="staff-fields">
+            {% for field in home %}<label class="fth-field">{{ field.label }}<input name="{{ field.name }}" value="{{ field.value }}"{% if field.required %} required{% endif %} autocomplete="off"></label>{% endfor %}
+        </div>
+    </section>
+    <section class="fth-card staff-action" aria-labelledby="farm-title">
+        <h2 id="farm-title">Farm</h2>
+        <div class="staff-fields">
+            <label class="fth-field">Farm size<input name="farm_size" value="{{ farm_size }}" type="number" min="0" step="0.01" inputmode="decimal" required></label>
+            <label class="fth-field">Unit<select name="farm_size_unit">{% for value, label in units %}<option value="{{ value }}"{% if value == unit %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+            {% for field in farm %}<label class="fth-field">{{ field.label }}<input name="{{ field.name }}" value="{{ field.value }}"{% if field.required %} required{% endif %} autocomplete="off"></label>{% endfor %}
+        </div>
+    </section>
+    <section class="fth-card staff-action" aria-labelledby="documents-title">
+        <h2 id="documents-title">Documents</h2>
+        <p class="staff-action-note">A JPG, PNG or PDF of each, 10 MB at most. The profile photo must be a JPG or PNG.</p>
+        <div class="staff-fields">
+            {% for name, label, photo in documents %}<label class="fth-field">{{ label }}<input type="file" name="{{ name }}" accept="{% if photo %}image/jpeg,image/png{% else %}image/jpeg,image/png,application/pdf{% endif %}" required></label>{% endfor %}
+        </div>
+    </section>
+    <div class="fth-actions"><button type="submit" class="fth-btn is-primary">{% icon "plus" %}Register Farmer</button></div>
+</form>
+{% endblock %}

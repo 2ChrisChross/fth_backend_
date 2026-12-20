@@ -36,7 +36,7 @@ no group opens no page; see below):
 | `Support editor` | View and manage ordinary farmer, bulk-buyer, and Mover records. |
 
 Django combines permissions from all assigned groups. Superusers have all
-permissions. Five pages have their own permission, which **no group
+permissions. Six pages have their own permission, which **no group
 includes**; grant it in Django admin (user → User permissions) to the staff
 who should do that work:
 
@@ -44,6 +44,7 @@ who should do that work:
 | --- | --- | --- |
 | Rate Card | `businesses.manage_rate_card` | Staff who set Delivery Fees |
 | Crop names | `farmers.manage_crop_aliases` | Staff who keep the other crop names Farmers may text |
+| Register a Farmer | `farmers.register_farmers` | Staff who register Farmers without smartphones |
 | Payout Numbers | `api.review_payout_number_changes` | Staff who approve GCash number changes |
 | Payouts | `payments.manage_payouts` | Staff who watch and retry Payouts |
 | Marketplace Orders | `businesses.manage_orders` | Staff who settle problems, cancel Orders, sort out flagged Payments and record no-shows |
@@ -162,6 +163,33 @@ cannot be delivered, only collected by the Buyer.
   values. Filter Audit Logs by target table `RATE_CARD_BANDS` to review them.
 - Access needs `businesses.manage_rate_card` (superusers have it; grant it to
   other Staff in Django admin).
+
+## Register a Farmer
+
+The **Register a Farmer** page (`/dashboard/register-farmer/`, in the menu
+under Accounts) is for a Farmer without a smartphone, who will use Farm to
+Home by text.
+
+1. Fill in the Farmer's name and **mobile number** (texts go to it), the home
+   address, the Farm's size and address. Leave the username empty to have one
+   made from the number (`farmer_` and its last seven digits).
+2. Add a scan or photo of each of the five documents: JPG, PNG or PDF, 10 MB
+   at most; the profile photo must be a JPG or PNG.
+3. Choose **Register Farmer**. A wrong field or file is named at the top and
+   nothing is saved.
+
+The Account is **SMS-only**: texts are on, no password is shown to anyone,
+and the Farmer cannot sign in to the app until they set a password through
+account recovery. Its Code Request appears under Verification Requests;
+review it, issue and mail the code as for any Farmer. Tell the Farmer to text
+`VERIFY` and the code from the registered number (for example `VERIFY
+ABCD-2345`); the reply says whether it worked. A wrong code, or one not yet
+marked mailed, does not verify; documents you requested must come first.
+
+The audit log's `CREATE` entry for the Account (target table `USERS`) names
+you, with `registered_by: Staff` and `sms_only: true`. Texted VERIFY attempts
+are logged as `SMS_VERIFY`. Access needs `farmers.register_farmers`
+(superusers have it; grant it to other Staff in Django admin).
 
 ## Crop names
 

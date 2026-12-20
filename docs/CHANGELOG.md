@@ -27,6 +27,22 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-20 — Staff-assisted registration and SMS VERIFY (capstone ticket 19)
+**What:** a Staff dashboard page, **Register a Farmer**
+(`/dashboard/register-farmer/`, permission `farmers.register_farmers`, in no
+group), takes V2 registration's fields and the five documents (stored in R2
+by the server) and makes an **SMS-only** Account: `SMS_SETTINGS.sms_only`
+and `enabled` on, a random password nobody sees, a username made from the
+phone when Staff leave it empty. The audit log's `CREATE` entry names the
+Staff member (`registered_by: "Staff"`, `sms_only: true`). Review and the
+mailed code are unchanged. The Farmer texts `VERIFY <code>` from the
+registered phone; it runs `farmers/verification.verify_farmer_code`, now
+shared with `POST /api/farmers/verify-code/`, under the same `code_account`
+limit per phone, audited `SMS_VERIFY`.
+**Why:** the paper's Farmer 1 and Admin 1: Farmers without smartphones.
+**Migrations:** api.0027_sms_only_accounts, farmers.0017_staff_registers_farmers
+**API impact:** none; `verify-code/` answers as before.
+
 ### 2026-12-20 — SMS Orders (capstone ticket 18)
 **What:** Farmers can text `ACCEPT <order> <pickup date>` (`12/24` or
 `2026-12-24`, Philippine time; a month/day takes the year nearest today),

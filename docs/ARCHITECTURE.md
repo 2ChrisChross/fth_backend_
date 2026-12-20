@@ -1769,6 +1769,20 @@ flowchart LR
   and the Text's id: `SMS_COMMAND` (user the sender; `{"command",
   "reply"}`), `SMS_FROM_UNKNOWN_NUMBER` (no user) or `SMS_THROTTLED`. No
   phone number or text in the entry.
+- **VERIFY** (ticket 19): `receive()` hands `VERIFY <code>` to
+  `farmers.sms_commands.verify_by_text` before looking up the sender, since
+  the phone is not Verified yet. It runs
+  [farmers/verification.py](../farmers/verification.py)
+  `verify_farmer_code` (shared with `POST /api/farmers/verify-code/`) after
+  `FarmerCodeRecoverySerializer`'s normalizing, under `CodeAccountThrottle`
+  keyed on the phone (`code_account`, the same budget as the API for the
+  same spelling). Replies: `verify.done`, `verify.wrong` (any number, so it
+  never tells whether a number is registered), `verify.documents`,
+  `verify.too_many`, `verify.already` (the sender is already Verified),
+  `usage.verify`. Audited `SMS_VERIFY`; the code is logged as `****`.
+- **SMS-only Accounts** (ticket 19): `SMS_SETTINGS.sms_only` (`api.0027`)
+  marks a Farmer Staff registered on the **Register a Farmer** page; SMS is
+  on for them from the start with the role's default kinds.
 - **Fake SMS page** (DEBUG and `fake` only): a form texts the server as any
   phone, through the same `receive()`.
 
@@ -1792,6 +1806,7 @@ no group includes, declared on the models they guard:
 | `businesses.lift_unpaid_block` | `OrderTerms` (`businesses.0026`) | Lift the block an Unpaid Order puts on its Buyer (on the Order page; needs `manage_orders` too) |
 | `businesses.review_strikes` | `BuyerStrike` (`businesses.0028`) | Strike Reviews; the decision form on a Buyer's page |
 | `farmers.manage_crop_aliases` | `CropAlias` (`farmers.0016`) | Crop names |
+| `farmers.register_farmers` | `FarmerCodeRequest` (`farmers.0017`) | Register a Farmer |
 
 | Group (migration 0005/0007) | Permissions |
 |---|---|
@@ -2022,6 +2037,20 @@ loaded in `extra_head`.
   `Vehicle.current_health_status` (0–3) only. A Business's status is its
   owner Account's Verified / Pending / Rejected state, shown read-only;
   posting a status for a Business returns 403.
+- **Register a Farmer** (`/dashboard/register-farmer/`,
+  [dashboard/assisted_registration.py](../dashboard/assisted_registration.py),
+  permission `farmers.register_farmers`, capstone ticket 19): V2
+  registration's fields (`StaffFarmerRegistrationSerializer`, which drops the
+  password and upload tokens and makes the username optional) and five file
+  inputs, one per document type, checked like V2 uploads (type, size, first
+  bytes; `r2.check_document`, `r2.content_matches`) and stored by the server
+  (`r2.put_object`) under `farmers/<user>/<type>/`.
+  [farmers/assisted_registration.py](../farmers/assisted_registration.py)
+  `register_sms_only_farmer` creates the Account through
+  `create_farmer_registration(..., staff_user=…, audit_values=…)` with a
+  random password, then the documents and an `SmsSetting(enabled, sms_only)`;
+  a failure removes the stored files. The Code Request then follows the usual
+  review and mailing.
 - **Crop names** (`/dashboard/crop-names/`, [dashboard/crop_names.py](../dashboard/crop_names.py),
   permission `farmers.manage_crop_aliases`, capstone ticket 17): the other
   names Farmers may text in `LIST` for each crop type. Add stores the name
@@ -3055,8 +3084,8 @@ Latest migration per app:
 
 | App | Latest migration |
 |---|---|
-| shared/api | `0026_sms_confirmations_and_inbound_ids` |
-| farmers | `0016_crop_aliases` |
+| shared/api | `0027_sms_only_accounts` |
+| farmers | `0017_staff_registers_farmers` |
 | businesses | `0027_switched_to_pickup_at` |
 | logistics (package `movers/`) | `0013_trip_soft_delete` |
 | payments | `0005_remove_refunds_and_owed` |
@@ -3212,7 +3241,9 @@ changelog) when it is fixed.
    provider's credentials too, since it sends notifications.
    `SMS_MESSAGES` has no retention rule yet. SMS `LIST` can't set a batch
    number, a harvest calendar or Farmer Delivers (use the app), and a
-   Confirmation Code's change is checked again only at `YES`.
+   Confirmation Code's change is checked again only at `YES`. An SMS-only
+   Farmer can set an app password only through account recovery, and
+   has no way to change SMS kinds by text (STOP/START is deferred).
 8. **Delivery Fees depend on outside routers.** With no key they use the
    public OSRM server, which is fair-use only and may block heavy traffic
    (ADR 0006); a self-hosted OSRM is the way out. ADR 0003 asks for about 20 real routes to

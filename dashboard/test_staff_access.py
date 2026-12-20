@@ -26,6 +26,7 @@ EVERY_PAGE_PERMISSION = (
     "api.review_payout_number_changes",
     "businesses.manage_rate_card",
     "farmers.manage_crop_aliases",
+    "farmers.register_farmers",
     "farmers.view_dashboard_reports",
 )
 

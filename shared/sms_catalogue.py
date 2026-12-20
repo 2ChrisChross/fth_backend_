@@ -88,7 +88,8 @@ CATALOGUE = {
         "reply.unknown": "FTH: {word} is not a command. Send HELP for the list.",
         "reply.unknown_sender": (
             "FTH: This number is not on a verified Farm to Home Account. To "
-            "register, use the app or ask Farm to Home Staff."
+            "register, use the app or ask Farm to Home Staff. Got a code letter? "
+            "Send VERIFY and the code."
         ),
         "reply.error": (
             "FTH: Something went wrong and nothing was changed. Please try again later."
@@ -240,6 +241,29 @@ CATALOGUE = {
         "done.picked": (
             "FTH Order {order} is Picked Up. Mark it Arrived in the app, with a "
             "photo, at the Business."
+        ),
+        # Verifying by text (farmers/sms_commands.py, ticket 19).
+        "usage.verify": (
+            "FTH: Send VERIFY and the Verification Code from your letter, e.g. "
+            "VERIFY ABCD-2345."
+        ),
+        "verify.done": (
+            "FTH: Your Account is Verified. Send HELP for the commands you can "
+            "text, e.g. ORDERS."
+        ),
+        "verify.already": (
+            "FTH: Your Account is already Verified. Send HELP for the commands."
+        ),
+        "verify.wrong": (
+            "FTH: That code is not right, has expired or was not mailed yet. "
+            "Check your letter, then send VERIFY and the code again."
+        ),
+        "verify.documents": (
+            "FTH: Staff asked you for more documents. Send them first, or ask "
+            "Staff for help, then send VERIFY and your code again."
+        ),
+        "verify.too_many": (
+            "FTH: Too many tries. Wait an hour, then send VERIFY and your code again."
         ),
         "suggest.no_quantity": (
             "FTH Listing {listing}: set the expected harvest in the app first, "

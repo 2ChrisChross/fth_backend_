@@ -179,6 +179,13 @@ def arrived_args(words):
     raise ParseError("reply.arrived_in_app")
 
 
+def verify_args(words):
+    """VERIFY <code>: the Verification Code as printed, with or without its
+    dash or spaces. An empty code is the handler's to answer, because VERIFY
+    comes from a phone with no Verified Account yet."""
+    return {"code": "".join(words)}
+
+
 GRAMMARS = {
     "HELP": help_args,
     "ORDERS": no_args,
@@ -194,6 +201,8 @@ GRAMMARS = {
     "DECLINE": decline_args,
     "PICKED": picked_args,
     "ARRIVED": arrived_args,
+    # Ticket 19: verifying an Account Staff registered.
+    "VERIFY": verify_args,
 }
 
 

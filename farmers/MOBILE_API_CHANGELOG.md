@@ -7,6 +7,14 @@ Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`
 unless an entry names another. Mover apps use `/api/movers/` (see
 "The Mover API is `/api/movers/`" below).
 
+## Staff-registered Farmers and VERIFY by text (2026-12-20, capstone ticket 19)
+
+Staff can now register a Farmer without a smartphone; that Farmer verifies by
+texting `VERIFY <code>` (see "SMS Commands" in API_GUIDE.md). `verify-code/`
+is unchanged. **App change:** none. Such a Farmer has no password until they
+set one through account recovery, so the app's sign-in screen needs nothing
+new.
+
 ## SMS Orders (2026-12-20, capstone ticket 18)
 
 Farmers can now text `ACCEPT`, `DECLINE` and `PICKED` for their Orders (see

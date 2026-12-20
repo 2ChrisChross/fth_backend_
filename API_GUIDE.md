@@ -2417,6 +2417,7 @@ Farmers text commands to Farm to Home's number; the reply is texted back to the 
 | `EXP <listing> <amount> <what for>` | Logs an operating expense dated today (Philippine time), as `POST listings/<id>/expenses/` with `tag` = what for | yes |
 | `SUGGEST <listing>` | The suggested price per kg from the Listing's expenses and expected harvest, as `GET listings/<id>/pricing/`; an estimate | no |
 | `YES <code>` | Carries out the command the code was texted for | — |
+| `VERIFY <code>` | From the registered phone of an Account not yet Verified (usually one Staff registered): the mailed Verification Code, with or without its dash, checked exactly as `POST verify-code/` (same code rules, documents Staff asked for first, the same `code_account` limit per phone). The Account and its phone become Verified | no |
 
 Numbers may be written `45`, `45.50`, `1,200`, `P45` or `100kg`; a Listing or Order number may start with `#`. Another Farmer's Order or Listing is answered like one that doesn't exist. A refused command (unknown crop, someone else's Listing, a value the API would refuse) says why and changes nothing; the API's checks run again when `YES` arrives.
 

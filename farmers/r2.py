@@ -92,13 +92,18 @@ def _check_size(size, limit):
         raise UploadError(f"Files must be {limit // (1024 * 1024)} MB or smaller.")
 
 
-def create_upload_slot(doc_type, content_type, size, bind_size=False):
-    """Issue a presigned PUT for one file plus a signed token naming the object."""
+def check_document(doc_type, content_type, size):
+    """A registration document's type and size, before it is stored."""
     if content_type not in ALLOWED_CONTENT_TYPES:
         raise UploadError("Only JPG, PNG or PDF files are allowed.")
     if doc_type == PROFILE_PHOTO and not content_type.startswith("image/"):
         raise UploadError("The profile photo must be a JPG or PNG image.")
     _check_size(size, MAX_UPLOAD_BYTES)
+
+
+def create_upload_slot(doc_type, content_type, size, bind_size=False):
+    """Issue a presigned PUT for one file plus a signed token naming the object."""
+    check_document(doc_type, content_type, size)
     extension = ALLOWED_CONTENT_TYPES[content_type][0]
     key = f"{PENDING_PREFIX}{uuid.uuid4()}.{extension}"
     slot = _presigned_slot(
@@ -138,6 +143,18 @@ def read_upload_token(token):
         }
     except (signing.BadSignature, KeyError, TypeError) as exc:
         raise UploadError("Upload token is invalid or expired.") from exc
+
+
+def content_matches(content_type, header):
+    """True when a file's first bytes are those of its claimed type."""
+    return _matches_type(content_type, header)
+
+
+def put_object(key, body, content_type):
+    """Store a file the server received itself (Staff uploads, ticket 19)."""
+    get_client().put_object(
+        Bucket=bucket_name(), Key=key, Body=body, ContentType=content_type
+    )
 
 
 def _matches_type(content_type, header):
