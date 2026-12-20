@@ -102,7 +102,7 @@ class FarmerMarketplaceTests(TestCase):
             "is_active": True,
         }
 
-    def test_farms_are_owner_scoped_and_address_changes_preserve_pickup(self):
+    def test_farms_are_owner_scoped_and_address_changes_move_their_calendars(self):
         farmer = self.login("farmers", self.farmer)
         other = self.login("farmers", self.other)
         self.assertEqual(
@@ -126,7 +126,9 @@ class FarmerMarketplaceTests(TestCase):
         self.assertNotEqual(self.farm.address_id, self.address.pk)
         self.assertEqual(self.farm.address.street_address, "New")
         self.assertEqual(self.other_farm.address_id, self.address.pk)
-        self.assertEqual(self.old_calendar.pickup_address_id, self.address.pk)
+        # The other Farm keeps the shared address; this Farm's calendar
+        # follows it (capstone ticket 30).
+        self.assertEqual(self.old_calendar.pickup_address_id, self.farm.address_id)
         self.assertEqual(
             farmer.patch(url, {"farm_size_hectares": "-1"}, format="json").status_code,
             400,

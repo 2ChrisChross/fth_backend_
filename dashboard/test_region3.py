@@ -359,5 +359,7 @@ class Region3DatabaseTests(TestCase):
         )
         self.assertEqual(response.status_code, 200, response.content)
         farm.refresh_from_db()
-        self.assertNotEqual(farm.address_id, old_address)
+        # Nothing else uses the address, so it is changed where it is
+        # (capstone ticket 30).
+        self.assertEqual(farm.address_id, old_address)
         self.assertEqual(farm.address.gps_coordinates, BALER["gps_coordinates"])

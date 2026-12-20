@@ -507,10 +507,21 @@
             }));
             return options;
         }));
+        showCropTypeReference();
         if (!types.length) setResult(cropForm, "No crop types are available yet. Please contact Farm to Home.", false);
         document.getElementById("crop-dialog-farm").textContent = farm.farm_name || "your farm";
         cropDialog.showModal();
     }
+    // The chosen crop type's latest Reference Price (capstone ticket 33), so
+    // the Farmer sees it while setting a price before the Listing exists.
+    function showCropTypeReference() {
+        const chosen = cropForm.elements.crop_type_id.value;
+        const type = (state.cropTypes || []).find((item) => String(item.crop_type_id) === chosen);
+        const shown = cropForm.querySelector("[data-crop-reference]");
+        shown.textContent = crops.reference(type && type.reference_price);
+        shown.hidden = !shown.textContent;
+    }
+    cropForm.elements.crop_type_id.addEventListener("change", showCropTypeReference);
     function fieldError(form, name, message) {
         const error = form.querySelector(`[data-error-for="${name}"]`);
         error.textContent = message;

@@ -287,6 +287,9 @@ Required on Render:
 - `CSRF_TRUSTED_ORIGINS` for the web portals and the dashboard.
 - Run `python manage.py migrate` on every deploy. Among other things, it creates
   the rate-limit cache table.
+- Once, after deploying capstone ticket 30: `python manage.py
+  repair_calendar_pickup_addresses --dry-run`, then, if it counts any,
+  `python manage.py repair_calendar_pickup_addresses --apply` (§20 item 28).
 - Before the first deploy with deny-by-default Staff access (§13
   "Permissions"), run `python manage.py list_ungrouped_staff` and put every
   listed account in a group.
@@ -430,7 +433,7 @@ Root URLconf ([fth_backend/urls.py](../fth_backend/urls.py)), in order:
 | Verification and recovery | `verify-code/`, `code-requests/`, `recover/` |
 | Document requests (credentials in the body) | `document-requests/`, `document-requests/<id>/submit/` (V1 URL), `v2/document-requests/<id>/upload-url/`, `v2/document-requests/<id>/submit/` |
 | Farms | `farms/` (GET/POST), `farms/<id>/` (PATCH), `v2/farms/` (POST with validated address), `v2/farms/<id>/photo/` |
-| Crops | `crop-types/`, `crop-types/<id>/calendar/` (Regional Crop Calendar), `crops/`, `v2/crops/<id>/photo/`, `v2/crops/<id>/stage-photos/[<photo_id>/]` |
+| Crops | `crop-types/` (each with its `reference_price`), `crop-types/<id>/calendar/` (Regional Crop Calendar), `crop-types/<id>/reference-price/` (capstone ticket 33), `crops/`, `v2/crops/<id>/photo/`, `v2/crops/<id>/stage-photos/[<photo_id>/]` |
 | Uploads | `v2/uploads/` (image slot) |
 | Listings | `listings/` (GET/POST), `listings/<id>/` (PATCH), `listings/<id>/calendar/` (dates and `crop_stage`), `listings/<id>/expenses/[<expense_id>/]`, `listings/<id>/pricing/` |
 | Orders | `orders/` (v1/v2, read-only), `v3/orders/`, `v3/orders/<id>/`, `v3/orders/<id>/accept/`, `v3/orders/<id>/decline/`, and for Orders the Farmer carries `v3/orders/<id>/picked-up/` (also marks a Buyer Pickup collected, which requests its Payment), `photo-slot/`, `arrived/`, `photo/` |
@@ -651,8 +654,18 @@ end-to-end round trip against the bucket.
 Code: [farmers/marketplace.py](../farmers/marketplace.py) and [farmers/photos_v2.py](../farmers/photos_v2.py).
 Every query is scoped to the caller's farms.
 
-- **Farm:** has an address and a size in hectares. Changing the address creates
-  a **new** `ADDRESSES` row, so existing pickup addresses never change. V2 farm
+- **Farm:** has an address and a size in hectares. Changing the address
+  (capstone ticket 30, [farmers/farm_addresses.py](../farmers/farm_addresses.py))
+  moves every crop calendar of the Farm whose pickup address was the Farm's
+  old address to the new one, in the same transaction, because ordering reads
+  the calendar's pickup address (its map pin sets the Delivery Fee). A
+  calendar with a pickup address of its own is left alone. The `ADDRESSES`
+  row is changed where it is when nothing else references it (any foreign key
+  to `ADDRESSES`, hidden ones included); otherwise, for example when an
+  Order's reservation keeps it as where its produce was collected or another
+  Farm shares it, the Farm gets a new row and the old one is unchanged.
+  `repair_calendar_pickup_addresses [--dry-run|--apply]` moves calendars left
+  on an old address by the edit before this fix (§20). V2 farm
   creation validates the address against the Region III catalogue and a
   confirmed map pin. A farm can have one photo.
 - **Crop Type** (`CROP_TYPES`, capstone ticket 05): a kind of produce,
@@ -734,7 +747,11 @@ Every query is scoped to the caller's farms.
   `observed_on` then latest recorded, with `is_old` once observed more than
   `REFERENCE_PRICE_OLD_AFTER_DAYS` (14) days ago. The Farms page shows it
   beside the suggestion and in the Listing's form, "A reference, not a set
-  price." The markup only feeds this suggestion; buyers are charged
+  price." Before a Listing exists (capstone ticket 33), the same object is
+  on each `GET crop-types/` item (all crop types' latest prices in one
+  `DISTINCT ON` query, `latest_by_crop_type`) and at
+  `GET crop-types/<id>/reference-price/`, and the Farms page's Add crop
+  dialog shows the chosen crop type's under the crop picker. The markup only feeds this suggestion; buyers are charged
   `listing_price_per_kg`. `CROP_OPERATING_EXPENSES` is the older per-crop table,
   which no API view uses.
 - **Orders (farmer view):** v1/v2 orders reserving the farmer's crops, with
@@ -3022,7 +3039,9 @@ registration's (`shared/registration/_address.html`).
   is saved only with Save. The markup is set in the Operating expenses
   dialog.
 - **Add crop** asks for the crop type, name, stock, price per kg and
-  Listed, and posts them all at once (`POST listings/`).
+  Listed, and posts them all at once (`POST listings/`). Under the crop
+  picker it shows the chosen crop type's latest Reference Price, if any
+  (capstone ticket 33).
 - **Crop calendar** asks the stage dates, expected harvest, packing days
   and Crop Stage. The calendar's old `delivery_date` is neither shown nor
   sent, so a stored value is kept.
@@ -3160,6 +3179,11 @@ settings.
 - `AUDIT_LOGS` ([shared/audit.py](../shared/audit.py)) is written by two helpers:
   - `log_staff_audit_change` raises on failure.
   - The legacy `_log_audit_change` **silently swallows exceptions**.
+
+  `repair_calendar_pickup_addresses --apply` writes one
+  `CALENDAR_PICKUP_ADDRESS_REPAIRED` entry per crop calendar it moves
+  (target `CROP_CALENDARS`, old and new `pickup_address_id`, the Farm's
+  Farmer as the user).
 
   Entries store old and new values as JSON and the client IP (taken from
   `X-Forwarded-For` when present).
@@ -3702,3 +3726,14 @@ changelog) when it is fixed.
     14): the Consolidation page computes every current group as Movers'
     GET does, and computes Preorder room per Preorder Listing on the
     Listings page (one query each, 50 a page at most). Fine at pilot scale.
+28. **Crop calendars left on an old Farm address (ops step, capstone ticket
+    30).** Before ticket 30, editing a Farm's address gave the Farm a new
+    address row and left its crop calendars on the old one, so a Farm whose
+    old address had no map pin could not be ordered from. New edits move the
+    calendars. Rows edited before need a one-off repair after the deploy:
+    `python manage.py repair_calendar_pickup_addresses --dry-run` (counts
+    calendars and Farms only, no names), then `--apply` (one transaction,
+    audited per calendar). It moves a calendar of an active Farm whose pickup
+    address is a Farm address (`address_type` `farm`) that is not its Farm's
+    current one; a calendar with none, or with another kind of address, is
+    left alone. Remove this item once it has run on production.

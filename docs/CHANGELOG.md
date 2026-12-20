@@ -27,6 +27,48 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-20 — Reference Prices per crop type for the price screen (capstone ticket 33)
+**What:** each `GET /api/farmers/crop-types/` item adds `reference_price`
+(all crop types' latest prices in one query), and new
+`GET /api/farmers/crop-types/{id}/reference-price/` gives a crop type's
+latest Reference Price; both use the same object as `listings/{id}/pricing/`
+(ticket 03), or `null`. The Farms page's Add crop dialog shows the chosen
+crop type's Reference Price under the crop picker.
+**Why:** the app's price screen needs the Reference Price before a Listing
+exists (frontend team request B3).
+**Migrations:** none
+**API impact:** new endpoint and a new field on `crop-types/`; mobile-app
+change optional (show it on the new Listing's price screen).
+**Config/ops:** none
+**Files:** farmers/reference_prices.py, farmers/marketplace.py,
+farmers/api_urls.py, farmers/static/farmers/farms_web.js,
+farmers/templates/farmers/dashboard.html, farmers/test_reference_prices.py,
+farmers/test_crop_types.py, farmers/test_farms_page.js
+
+### 2026-12-20 — Editing a Farm's address keeps its crop calendars' pickup address (capstone ticket 30)
+**What:** `PATCH /api/farmers/farms/{id}/` with an `address` now moves every
+crop calendar of the Farm whose pickup address was the Farm's old address to
+the new one, in the same transaction; a calendar with a pickup address of its
+own is left alone. The address row is changed where it is when nothing else
+references it; when something does (an Order's reservation, another Farm),
+the Farm gets a new row and the old one stays. New management command
+`repair_calendar_pickup_addresses [--dry-run|--apply]` moves calendars left
+on an old Farm address before the fix, printing counts only and writing a
+`CALENDAR_PICKUP_ADDRESS_REPAIRED` audit entry per calendar.
+**Why:** the edit made a new address while the calendars kept the old one,
+which may have no map pin, so ordering failed with "no map pin" even after
+the Farmer added the pin (frontend team request A3).
+**Migrations:** none
+**API impact:** behaviour fix only; request and response unchanged. No
+mobile-app change.
+**Config/ops:** once after deploying, run
+`python manage.py repair_calendar_pickup_addresses --dry-run`, then
+`--apply` (ARCHITECTURE §20 item 28).
+**Files:** farmers/farm_addresses.py, farmers/marketplace.py,
+farmers/management/commands/repair_calendar_pickup_addresses.py,
+farmers/test_farm_address_edit.py, farmers/test_marketplace.py,
+dashboard/test_region3.py
+
 ### 2026-12-20 — Road distances between stops for the Mover app (capstone ticket 32)
 **What:** `POST /api/movers/v3/road-matrix/` takes 2 to 25 stops (latitude,
 longitude) and answers the road km and driving minutes between every pair

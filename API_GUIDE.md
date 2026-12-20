@@ -557,6 +557,8 @@ Creates a farm (V1; no Region III address check).
 
 #### PATCH /api/farmers/farms/{farm_id}/
 Partially updates a farm. Any field from `POST farms/` may be sent; address sub-fields not sent keep their old values.
+
+Changing the `address` (capstone ticket 30) moves every crop calendar of this Farm whose pickup address was the Farm's old address to the new one, in the same request, so Buyers order from where the Farm now is (for example once its map pin is added). A calendar with a pickup address of its own is left alone. The address keeps its row when nothing else uses it; when something does (an Order made before, which keeps where its produce was collected, or another Farm), the Farm gets a new row and the old one is not changed. The response is the same either way.
 - **Auth:** Farmer JWT (Bearer)
 - **Response:** `200` farm object.
 - **Errors:** `400`; `401`; `404` `"Active farm not found for this farmer."`.
@@ -589,8 +591,20 @@ Country is always set to `Philippines`. `street_address` is stored as `"<house_n
 #### GET /api/farmers/crop-types/
 Lists the crop types a Farmer may list (for the listing form).
 - **Auth:** Farmer JWT (Bearer)
-- **Response:** `200` `[{"crop_type_id": 1, "crop_name": "Rice", "category": "grain"}]`, sorted by name. Not paginated. `category` is one of `fruit`, `vegetable`, `grain` or `legume` (paper Delimitation 3: fresh fruits and vegetables, grains and legumes); group the picker by it. A crop type Staff have not given a supported category is left out: it cannot be listed.
+- **Response:** `200` `[{"crop_type_id": 1, "crop_name": "Rice", "category": "grain", "reference_price": null}]`, sorted by name. Not paginated. `category` is one of `fruit`, `vegetable`, `grain` or `legume` (paper Delimitation 3: fresh fruits and vegetables, grains and legumes); group the picker by it. A crop type Staff have not given a supported category is left out: it cannot be listed. `reference_price` (capstone ticket 33) is the crop type's latest **Reference Price**, the same object as on [`listings/{id}/pricing/`](#get-apifarmerslistingslisting_idpricing), or `null` when Staff recorded none.
 - **Errors:** `401`.
+
+#### GET /api/farmers/crop-types/{crop_type_id}/reference-price/
+A crop type's latest **Reference Price** (capstone ticket 33), for the price screen before a Listing of it exists.
+- **Auth:** Farmer JWT (Bearer)
+- **Response:** `200`
+```json
+{"crop_type_id": 3, "crop_name": "Tomato",
+ "reference_price": {"low": "40.00", "high": "55.00", "market": "Balintawak Market, Quezon City",
+                     "observed_on": "2026-12-18", "source": "DA Bantay Presyo", "is_old": false}}
+```
+`reference_price` is the same object as on `listings/{id}/pricing/`, chosen the same way (not retired, the latest `observed_on`, then the latest recorded; `is_old` after 14 days), or `null` when there is none. Show it with its date and source, and say it is **a reference, not a set price**.
+- **Errors:** `401`; `404` unknown crop type.
 
 #### GET /api/farmers/crop-types/{crop_type_id}/calendar/
 A crop type's **Regional Crop Calendar** (capstone ticket 08): the seasons Staff recorded for when it is usually planted, harvested and available in Central Luzon. Show it beside the Farmer's own crop calendar while they plan. It is informational only: always show `disclaimer` with it, never present it as a guarantee of yield.
