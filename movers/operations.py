@@ -192,8 +192,12 @@ def trip_data(trip):
         "weight_utilization_pct": trip.weight_utilization_pct,
         "order_ids": [stop["order_id"] for stop in stops],
         "stops": stops,
-        # The Suggested Stop Order (capstone ticket 13), or None.
+        # The pickup order: the Suggested Stop Order's (capstone ticket 13)
+        # or the Mover's own (ticket 31), or None when neither was set.
         "pickup_order_ids": pickup_order_ids(trip, stops),
+        # Whose stop order this is: "suggested" by the server, or the
+        # "mover"'s own (ticket 31).
+        "stop_order_source": "suggested" if trip.route_suggested_at else "mover",
         "route": route_data(trip, rows),
     }
 
@@ -257,7 +261,7 @@ def trip_stops(trip):
 
 
 def pickup_order_ids(trip, stops):
-    if trip.route_suggested_at is None:
+    if not any(stop["pickup_sequence"] is not None for stop in stops):
         return None
     ordered = sorted(stops, key=lambda stop: stop["pickup_sequence"] or 0)
     return [stop["order_id"] for stop in ordered]

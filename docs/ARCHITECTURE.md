@@ -1552,6 +1552,20 @@ migrations keep the words `claim` and `unclaimed`.
   the first pickup each stop's ETA is that pickup time plus its minutes
   along the route. `leave_trip` clears the suggestion
   (`route_suggestion.clear_suggestion`).
+- **The Mover's own stop order** (capstone ticket 31):
+  `PUT v3/trips/<id>/stops/` (`TripStopsView`) on a Planned Trip of the
+  Mover's takes `pickup_order_ids` and optional `order_ids` (drop-off
+  order). `route_suggestion.save_stop_order` locks the Trip and its
+  manifests, checks each list holds every Order on the Trip once
+  (`StopOrderInvalid`, 400) and that the Trip is Planned (409), and writes
+  `pickup_sequence` (and `dropoff_sequence`). A changed order drops any
+  suggestion (`route_km`, `route_minutes`, `route_suggested_at`, both
+  minutes columns); the order already stored is a no-op, so a kept
+  suggestion stays one. No new column: `trip_data`'s `stop_order_source` is
+  `"suggested"` while `route_suggested_at` is set, else `"mover"`, and
+  `pickup_order_ids` is set whenever any manifest has a `pickup_sequence`.
+  `clear_suggestion` now touches only a suggested Trip, so a Delivery
+  leaving keeps the Mover's own pickup order for the rest.
 - **Progress** ([movers/trip_progress.py](../movers/trip_progress.py)): each
   Delivery is marked Picked Up (it must be on a Trip) and Arrived (with a
   photo) on its own, through `order_flow`. In the same transaction
@@ -3564,6 +3578,9 @@ changelog) when it is fixed.
    free plan allows 59 places, the public OSRM server about 100, and the
    server asks for at most 100, so a bigger Trip keeps the Mover's order. Its
    minutes leave out loading at each Farm, so stop ETAs along it run early.
+   A Mover's own stop order (ticket 31) has no minutes along it: its stop
+   ETAs are each Order's direct drive, and the Mover website shows it but
+   can't edit it (only the app, by `PUT v3/trips/<id>/stops/`).
    The ETA (capstone ticket 02) is the router's free-flow driving time: it
    leaves out loading, traffic and the other stops on a Trip, so it is shown
    only as an estimate. Orders quoted before 2026-12-20 have no travel time
