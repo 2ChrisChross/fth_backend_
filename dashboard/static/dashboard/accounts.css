@@ -35,6 +35,11 @@
 .fth-staff .fth-main .staff-issued-code form { margin: 0; }
 .fth-staff .fth-main .staff-code-hidden { font-family: ui-monospace, monospace; font-weight: 700; letter-spacing: .08em; color: var(--fth-muted); }
 .fth-staff .fth-main .staff-issued-letter { margin: var(--fth-space-2) 0 0; }
+/* The just-issued code's message: the icon, then the words with the letter's
+   button under them. Beside them, the button squeezed the words to one a
+   line on a 360px phone (capstone ticket 49). */
+.fth-staff .staff-code { display: grid; grid-template-columns: auto minmax(0, 1fr); }
+.fth-staff .staff-code .staff-issued-letter { grid-column: 2; justify-self: start; margin: 0; }
 /* A Mover's Vehicles inside its row. */
 .fth-staff .staff-vehicles { display: grid; gap: var(--fth-space-1); margin: 0; padding: 0; list-style: none; }
 .fth-staff .staff-vehicles li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fth-space-2); }

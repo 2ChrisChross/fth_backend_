@@ -118,3 +118,21 @@ test("a primary confirm uses its own label and tone; other buttons are not asked
     assert.equal(asked[0].confirmLabel, "Approve");
     assert.equal(asked[0].tone, "primary");
 });
+
+// The "Mail this Verification Code" message holds the letter's download
+// button. In a row beside the text it squeezed the text to one word a line
+// on a 360px phone; the button has its own line (capstone ticket 49).
+test("the issued code's letter button sits on its own line under the message", () => {
+    const css = fs.readFileSync(path.join(__dirname, "static/dashboard/accounts.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const rule = (selector) => {
+        const found = [];
+        for (const match of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+            if (match[1].split(",").map((s) => s.trim()).includes(selector)) found.push(...match[2].split(";").map((d) => d.trim()).filter(Boolean));
+        }
+        return found;
+    };
+    assert.ok(rule(".fth-staff .staff-code").includes("grid-template-columns: auto minmax(0, 1fr)"), "an icon column and a text column");
+    const letter = rule(".fth-staff .staff-code .staff-issued-letter");
+    assert.ok(letter.includes("grid-column: 2"), "the letter goes under the text, not beside it");
+    assert.ok(letter.includes("justify-self: start"), "at its own width");
+});
