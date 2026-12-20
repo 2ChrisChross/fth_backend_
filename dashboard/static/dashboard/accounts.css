@@ -141,7 +141,9 @@
 .fth-staff .fth-main .staff-typed-name { overflow-wrap: anywhere; }
 
 /* An Account's timeline (capstone ticket 47, MoJ Timeline): newest first, a line down the left. */
-.fth-staff .fth-main .staff-timeline-list { margin: 0; padding: 0; list-style: none; }
+.fth-staff .fth-main .staff-timeline > .staff-sub { margin: 0 0 var(--fth-space-3); }
+.fth-staff .fth-main .staff-timeline-list { margin: 0 0 var(--fth-space-4); padding: var(--fth-space-4); border: 1px solid var(--fth-line); border-radius: var(--fth-radius); background: var(--fth-surface); list-style: none; }
+.fth-staff .fth-main .staff-timeline-none { margin: 0 0 var(--fth-space-4); padding: var(--fth-space-3) var(--fth-space-4); border: 1px dashed var(--fth-line); border-radius: var(--fth-radius); background: var(--fth-surface); color: var(--fth-muted); }
 .fth-staff .fth-main .staff-timeline-item { position: relative; padding: 0 0 var(--fth-space-4) var(--fth-space-5); border-left: 3px solid var(--fth-line); margin-left: 6px; }
 .fth-staff .fth-main .staff-timeline-item::before { content: ""; position: absolute; top: 4px; left: -9px; width: 15px; height: 15px; border: 3px solid var(--fth-accent); border-radius: 50%; background: var(--fth-surface); }
 .fth-staff .fth-main .staff-timeline-item:last-child { border-left-color: transparent; padding-bottom: 0; }

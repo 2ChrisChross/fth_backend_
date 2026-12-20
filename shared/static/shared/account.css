@@ -159,6 +159,7 @@
 
 /* Date of birth as Day, Month and Year (GOV.UK date input). */
 .fth-date { min-width: 0; margin: 0; padding: 0; border: 0; }
+.fth-reg-fields .fth-date { grid-column: 1 / -1; }
 .fth-date legend { padding: 0; font-weight: 600; }
 .fth-date-parts { display: flex; flex-wrap: wrap; gap: var(--fth-space-3); }
 .fth-date-part { display: grid; gap: var(--fth-space-1); font-weight: 400; }

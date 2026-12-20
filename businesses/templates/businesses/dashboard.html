@@ -33,8 +33,8 @@
 <label class="fth-field">Province<select name="province"><option value="">Any province</option>{% for place in places %}<option value="{{ place.name }}">{{ place.name }}</option>{% endfor %}</select></label>
 <label class="fth-field">Town or city<select name="municipality_city"><option value="">Any town or city</option>{% for place in places %}<optgroup label="{{ place.name }}">{% for town in place.towns %}<option value="{{ town }}">{{ town }}</option>{% endfor %}</optgroup>{% endfor %}</select></label>
 <label class="fth-field">Farm<select id="market-farm"><option value="">All Farms</option></select></label>
-<label class="fth-field">At least (kg) <span class="fth-hint">In stock, or Preorder kg still open</span><input name="min_kg" type="text" data-number inputmode="decimal" data-min="0" data-step="any" autocomplete="off"></label>
-<label class="fth-field">Price per kg up to (₱)<input name="max_price" type="text" data-number inputmode="decimal" data-min="0" data-step="any" autocomplete="off"></label>
+<label class="fth-field">At least (kg) <span class="fth-hint">In stock, or Preorder kg still open</span><input name="min_kg" type="text" data-number inputmode="decimal" data-min="0" autocomplete="off"></label>
+<label class="fth-field">Price per kg up to (₱)<input name="max_price" type="text" data-number inputmode="decimal" data-min="0" autocomplete="off"></label>
 <label class="fth-field">Harvest from <span class="fth-hint">Preorders only</span><input name="harvest_from" type="date"></label>
 <label class="fth-field">Harvest to <span class="fth-hint">Preorders only</span><input name="harvest_to" type="date"></label>
 <label class="buyer-check"><input name="freshness" type="checkbox" value="fresh"><span><strong>Fresh only</strong> <span class="fth-hint">From the harvest date and the crop's shelf life: an estimate, not proof of quality.</span></span></label>
@@ -94,8 +94,8 @@
 <dialog id="order-dialog" class="fth-dialog buyer-dialog" aria-labelledby="order-title"><form id="order-form" class="buyer-form">
 <h2 class="fth-dialog-title" id="order-title">Propose an order</h2>
 <p id="order-description" class="buyer-dialog-lead"></p>
-<label class="fth-field">Quantity (kg)<input name="quantity_kg" type="text" data-number data-min="0.01" data-step="0.01" inputmode="decimal" required autocomplete="off"><span class="fth-hint" id="order-max"></span></label>
-<label class="fth-field">Your price per kg (₱)<input name="agreed_price_per_kg" type="text" data-number data-min="0" data-step="0.01" inputmode="decimal" required autocomplete="off"><span class="fth-hint">The Farmer accepts or declines your price.</span></label>
+<label class="fth-field">Quantity (kg)<input name="quantity_kg" type="text" data-number data-min="0.01" data-places="2" inputmode="decimal" required autocomplete="off"><span class="fth-hint" id="order-max"></span></label>
+<label class="fth-field">Your price per kg (₱)<input name="agreed_price_per_kg" type="text" data-number data-min="0" data-places="2" inputmode="decimal" required autocomplete="off"><span class="fth-hint">The Farmer accepts or declines your price.</span></label>
 <fieldset class="buyer-choices"><legend>How it gets to you</legend>
 <label class="buyer-choice"><input type="radio" name="delivery_choice" value="delivery" checked><span><strong>Delivered</strong><span class="fth-hint" id="delivery-who">A Mover brings it to your Business, for a Delivery Fee by road distance.</span></span></label>
 <label class="buyer-choice"><input type="radio" name="delivery_choice" value="buyer_pickup"><span><strong>Buyer Pickup</strong><span class="fth-hint">You collect it at the Farm. No Delivery Fee.</span></span></label>

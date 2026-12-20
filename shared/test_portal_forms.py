@@ -108,6 +108,13 @@ class RegistrationErrorTests(SimpleTestCase):
                 self.assertIn("data-error-summary-list", inside)
                 self.assertLess(html.index("data-error-summary"), html.index("<form"))
 
+    def test_only_the_four_steps_are_marked_as_steps(self, rows):
+        # registration.js finds its steps by data-step; a field must not
+        # carry it (number fields use data-places).
+        for name in REGISTER:
+            with self.subTest(page=name):
+                self.assertEqual(self.page(name).count("data-step="), 4)
+
 
 @patch("movers.web_views.enum_rows", return_value=[(1, "Other"), (2, "Flatbed")])
 class DateOfBirthTests(SimpleTestCase):

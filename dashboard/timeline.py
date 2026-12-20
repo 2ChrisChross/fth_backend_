@@ -26,5 +26,9 @@ def account_timeline(viewer, user):
     )
     entries = describe(logs[:LATEST], full_name)
     for entry in entries:
-        entry["reason"] = audit_log_reason(entry["entity"])
+        log = entry["entity"]
+        entry["reason"] = audit_log_reason(log)
+        # "About Ana Dela Cruz" says nothing on Ana's own page.
+        if log.target_table == "USERS" and log.target_id == user.pk:
+            entry["target"] = ""
     return {"entries": entries, "more": len(logs) > LATEST}

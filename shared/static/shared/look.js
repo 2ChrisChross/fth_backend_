@@ -4,7 +4,7 @@
 //                                sprite ({% icon_sprite %}, in the frame)
 //   fthLook.confirm(options)     a confirm dialog; resolves true or false
 //   fthLook.select(key)          marks the menu item `key` as the current page
-//   fthLook.numberProblem(text, {min, max, step})
+//   fthLook.numberProblem(text, {min, max, places})
 //                                "" or what to fix in a number typed in a
 //                                text field; every <input data-number> gets it
 //                                as its validity message while typing
@@ -120,8 +120,9 @@
 
     // Number fields are type="text" with inputmode="decimal" or "numeric"
     // (capstone ticket 47; GOV.UK: never type="number"). data-min, data-max
-    // and data-step ("any", "0.01", "1") keep the old number input's rules;
-    // the server checks them again.
+    // and data-places (decimal places allowed: "2" for money, "0" for a
+    // whole number; none: any) keep the old number input's rules; the server
+    // checks them again. (Not data-step: registration's steps use that.)
     const NUMBER_WORDS = {
         notNumber: "Enter a number, like 12 or 12.5.",
         commas: "Enter the number without commas, like 1200.",
@@ -131,16 +132,15 @@
         atMost: (max) => `Enter ${max} or less.`,
     };
     const plainNumber = (text) => Number(text).toLocaleString("en-US", {maximumFractionDigits: 20});
-    function numberProblem(text, {min, max, step} = {}) {
+    function numberProblem(text, {min, max, places: allowed} = {}) {
         const value = String(text ?? "").trim();
         if (!value) return "";
         if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(value)) return NUMBER_WORDS.commas;
         if (!/^-?(\d+\.?\d*|\.\d+)$/.test(value)) return NUMBER_WORDS.notNumber;
         const number = Number(value);
         const places = (value.split(".")[1] || "").length;
-        if (step && step !== "any") {
-            const allowed = (String(step).split(".")[1] || "").length;
-            if (places > allowed) return allowed ? NUMBER_WORDS.decimals(allowed) : NUMBER_WORDS.whole;
+        if (allowed !== undefined && allowed !== "" && places > Number(allowed)) {
+            return Number(allowed) ? NUMBER_WORDS.decimals(Number(allowed)) : NUMBER_WORDS.whole;
         }
         if (min !== undefined && min !== "" && number < Number(min)) return NUMBER_WORDS.atLeast(plainNumber(min));
         if (max !== undefined && max !== "" && number > Number(max)) return NUMBER_WORDS.atMost(plainNumber(max));

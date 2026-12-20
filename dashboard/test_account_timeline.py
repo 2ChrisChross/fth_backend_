@@ -94,6 +94,8 @@ class AccountTimelineTests(TestCase):
         self.assertIn("Lives far from the post office", entries[0])
         self.assertIn("Dec 5, 2026", entries[0])
         self.assertNotIn("Verification Code mailed", " ".join(entries))
+        self.assertIn("About Code Request of Ana Dela Cruz", entries[1])
+        self.assertNotIn("About", entries[0], "not about Ana on her own page")
 
     def test_only_staff_who_may_read_the_audit_log_see_it(self):
         records = staff_user("records_clerk", "farmers.manage_dashboard_records")

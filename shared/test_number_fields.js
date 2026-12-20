@@ -1,6 +1,6 @@
 // Number fields are text fields (capstone ticket 47; GOV.UK: never
 // type="number"). look.js checks them as the browser checked number inputs:
-// a number, at least data-min, at most data-max, with data-step's decimals.
+// a number, at least data-min, at most data-max, with data-places decimals.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -29,14 +29,14 @@ test("words, commas and signs are refused with an example", () => {
 });
 
 test("the limits and decimals of the old number input still hold", () => {
-    assert.equal(look.numberProblem("0", {min: "0.01", step: "0.01"}), "Enter 0.01 or more.");
+    assert.equal(look.numberProblem("0", {min: "0.01", places: "2"}), "Enter 0.01 or more.");
     assert.equal(look.numberProblem("-3", {min: "0"}), "Enter 0 or more.");
-    assert.equal(look.numberProblem("366", {min: "1", max: "365", step: "1"}), "Enter 365 or less.");
+    assert.equal(look.numberProblem("366", {min: "1", max: "365", places: "0"}), "Enter 365 or less.");
     assert.equal(look.numberProblem("12000000000", {max: "9999999999.99"}), "Enter 9,999,999,999.99 or less.");
-    assert.equal(look.numberProblem("2.5", {step: "1"}), "Enter a whole number, like 3.");
-    assert.equal(look.numberProblem("2.555", {step: "0.01"}), "Use no more than 2 decimal places.");
-    assert.equal(look.numberProblem("2.555", {step: "any"}), "");
-    assert.equal(look.numberProblem("40", {min: "0.01", max: "50", step: "0.01"}), "");
+    assert.equal(look.numberProblem("2.5", {places: "0"}), "Enter a whole number, like 3.");
+    assert.equal(look.numberProblem("2.555", {places: "2"}), "Use no more than 2 decimal places.");
+    assert.equal(look.numberProblem("2.555", {}), "");
+    assert.equal(look.numberProblem("40", {min: "0.01", max: "50", places: "2"}), "");
 });
 
 test("typing in a data-number field sets its validity message", () => {
