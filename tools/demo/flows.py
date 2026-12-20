@@ -1,4 +1,4 @@
-"""The 24 scripted browser flows: walk the stateful flows through the real pages
+"""The 25 scripted browser flows: walk the stateful flows through the real pages
 and check each result on the server. Prints PASS or FAIL per flow; exits 1 if
 any fail, with a screenshot of each failure in OUT."""
 
@@ -115,6 +115,34 @@ STICKING_OUT = """(root) => {
 def sticking_out(page, root):
     """The names of boxes in `root` wider than their place (STICKING_OUT)."""
     return page.evaluate(STICKING_OUT, root)
+
+
+# Bottom-tab label words cut in two: a line of the label that is only part
+# of a word (the label's lines, as the browser broke them).
+TAB_WORDS_CUT = """() => {
+    const cut = [];
+    for (const label of document.querySelectorAll(".fth-tab-label")) {
+        const words = label.textContent.trim().split(/\\s+/);
+        const range = document.createRange();
+        const text = label.firstChild;
+        let line = "", top = null;
+        const lines = [];
+        for (let i = 0; i < text.length; i += 1) {
+            range.setStart(text, i);
+            range.setEnd(text, i + 1);
+            const y = Math.round(range.getBoundingClientRect().top);
+            if (top !== null && y !== top) { lines.push(line); line = ""; }
+            top = y;
+            line += text.data[i];
+        }
+        lines.push(line);
+        const pieces = lines.flatMap((one) => one.trim().split(/\\s+/));
+        if (pieces.some((piece) => piece && !words.includes(piece))) {
+            cut.push(lines.map((one) => one.trim()).join(" | "));
+        }
+    }
+    return cut;
+}"""
 
 
 def run(options, out=None):
@@ -544,6 +572,18 @@ def run(options, out=None):
             farmer_phone.locator("#calendar-dialog[open]").count() == 1 and not wide,
             ", ".join(wide)[:120],
             farmer_phone,
+        )
+
+        # 11. Phone: no bottom-tab label is cut in two mid-word (the Buyer's
+        # "Marketplace" read "Marketplac / e" at 360px; ticket 49)
+        buyer_phone = browser.new_context(**PHONE).new_page()
+        sign_in(buyer_phone, origin, PORTALS["buyer"], "demo_buyer")
+        cut = buyer_phone.evaluate(TAB_WORDS_CUT)
+        check(
+            "Phone: tab labels are never cut mid-word",
+            not cut,
+            "; ".join(cut),
+            buyer_phone,
         )
 
         for pg in (mover, buyer, buyer2, farmer):
