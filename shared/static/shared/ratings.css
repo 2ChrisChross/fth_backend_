@@ -12,3 +12,6 @@
 .fth-ratings-result:empty { display: none; }
 .fth-ratings-review { display: grid; gap: var(--fth-space-1); }
 .fth-ratings-review textarea, .fth-ratings-not-shown textarea { width: 100%; min-height: 3em; font: inherit; }
+/* The rating screen (capstone ticket 40): a dialog that may be long. */
+.fth-ratings-due { width: min(640px, calc(100vw - 32px)); overflow-y: auto; }
+.fth-ratings-due .fth-actions { display: flex; flex-wrap: wrap; gap: var(--fth-space-2); }

@@ -41,6 +41,7 @@ from .order_flow import (
 from .problems import report_problem
 from .ratings import summaries
 from .ratings import summary_of_user_id as rating_summary_of
+from .ratings_gate import NoRatingsDue
 from .strikes import strike_free_until
 
 
@@ -253,6 +254,9 @@ class ProduceCategoriesV3View(BuyerView):
 
 
 class OrdersV3View(BuyerView):
+    # New business waits while Ratings are Due (ticket 40).
+    permission_classes = [*BuyerView.permission_classes, NoRatingsDue]
+
     def get(self, request):
         terms = buyer_terms(request.user)
         status = request.query_params.get("status")
@@ -307,6 +311,9 @@ class OrdersV3BatchView(BuyerView):
     idempotency key, Overdue and Unpaid blocks); if any item fails, nothing is
     kept and every item's error is reported in its place. Each Order then goes
     its own way: each Farmer accepts or declines their own."""
+
+    # New business waits while Ratings are Due (ticket 40).
+    permission_classes = [*BuyerView.permission_classes, NoRatingsDue]
 
     def post(self, request):
         serializer = ProposeBatchSerializer(data=request.data)

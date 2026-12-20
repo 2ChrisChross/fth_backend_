@@ -22,6 +22,7 @@ from shared.pagination import paginated_response
 from shared.registration import resolve_enum_order_id
 
 from .models import OrderRequest, OrderReservation
+from .ratings_gate import NoRatingsDue
 
 
 class OrderInputSerializer(serializers.Serializer):
@@ -206,6 +207,9 @@ class DeliveryCompaniesView(BuyerView):
 
 
 class OrdersView(BuyerView):
+    # New business waits while Ratings are Due (ticket 40).
+    permission_classes = [*BuyerView.permission_classes, NoRatingsDue]
+
     protected_order = False
 
     def get(self, request):

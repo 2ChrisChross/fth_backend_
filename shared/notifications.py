@@ -60,6 +60,8 @@ class Kind:
     ORDER_SHARED_PICKUP_SUGGESTED = "order.shared_pickup_suggested"
     # Rate the other parties of a Completed Order (capstone ticket 37).
     ORDER_RATE_REQUESTED = "order.rate_requested"
+    # Day 3 with a Rating still to give: rate or skip (capstone ticket 40).
+    RATING_DUE = "rating.due"
     DELIVERY_ASSIGNED = "delivery.assigned"
     DELIVERY_CHOSEN = "delivery.chosen"
     DELIVERY_RELEASED = "delivery.released"

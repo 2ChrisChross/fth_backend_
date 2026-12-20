@@ -17,6 +17,7 @@ from businesses.buyer_record import buyer_record_data, with_buyer_record
 from businesses.delivery_fees import business_address, pickup_address
 from businesses.models import OrderTerms
 from businesses.order_core import OrderFlowError
+from businesses.ratings_gate import NoRatingsDue
 
 from .consolidation import (
     WINDOW_DAYS,
@@ -315,6 +316,9 @@ class ChooseGroupSerializer(serializers.Serializer):
 
 
 class ChooseGroupView(MoverView):
+    # New business waits while Ratings are Due (ticket 40).
+    permission_classes = [*MoverView.permission_classes, NoRatingsDue]
+
     def post(self, request):
         serializer = ChooseGroupSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)

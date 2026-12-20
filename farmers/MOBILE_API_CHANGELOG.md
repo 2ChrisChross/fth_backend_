@@ -7,6 +7,55 @@ Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`
 unless an entry names another. Mover apps use `/api/movers/` (see
 "The Mover API is `/api/movers/`" below).
 
+## Ratings Due: rate or skip first (2026-12-20, capstone ticket 40)
+
+All three apps. From day 3 after an Order completes (Manila days) until the
+person has answered everyone they rate on it, or its 7 days end, the person
+has **Ratings Due**: they are asked to rate first, and the server refuses new
+business with `403 {"code": "ratings_pending", "detail", "count",
+"orders"}`. Full payloads in API_GUIDE.md "Ratings Due: rate or skip first".
+
+New endpoints under each role (`/api/farmers/`, `/api/businesses/`,
+`/api/movers/`):
+- `GET ratings/due/`: `{"count", "orders"}`, the Orders with Ratings Due,
+  newest first, each an Order to rate plus `due_since`.
+- `POST ratings/due/orders/{order_id}/skip/`: "Skip this Order" (everyone
+  not yet answered gets "No opinion"). Final; it reveals the other person's
+  Rating.
+- `POST ratings/due/skip-all/`: "Skip all".
+
+`403 ratings_pending` (writes only; reading always works):
+- Farmer: `POST listings/`, `PATCH listings/{id}/` (a body of only
+  `{"is_active": false}` still works), `PATCH listings/{id}/pricing/`,
+  `PATCH listings/{id}/calendar/`.
+- Buyer: `POST v3/orders/`, `POST v3/orders/batch/`, `POST orders/`,
+  `POST v2/orders/`.
+- Mover: `POST open-deliveries/{order_id}/choose/`,
+  `POST open-deliveries/groups/choose/`, `POST v3/trips/`, `POST trips/`.
+
+Everything else still works while due: the steps of Orders under way,
+paying, Payouts, Problems, Strike Reviews, messages, notifications, the
+Profile and giving Ratings.
+
+New notification kind `rating.due` (data `{"order_id", "version": 3,
+"rate_by"}`), on day 3, once per person and Order; Farmers may have it
+texted (on by default). There is no day-5 reminder.
+
+**App change:** required.
+- Call `GET ratings/due/` when the app opens and right after sign-in; when
+  `count` is above 0, show the rating screen first. List the Orders newest
+  first with stars or "No opinion" per person, a Save per Order, **Skip this
+  Order**, **Skip all N Orders** and **Later** (closes it until the next
+  opening).
+- Both skips ask first: "Ratings help you and everyone on Farm to Home find
+  people they can trust, and we really appreciate them. Skip anyway?" with
+  **Rate now** as the main button and **Skip**. Back/Escape means Rate now.
+- On `403` with `code: "ratings_pending"`, open the rating screen with the
+  response's `orders`, then let the person retry what they were doing.
+- Open the rating screen from the `rating.due` notification.
+- **Never show the App Store or Play review prompt on the rating screen or
+  right after rating or skipping.**
+
 ## Comment approval and Rating Reviews (2026-12-20, capstone ticket 39)
 
 All three apps; builds on "Ratings after delivery" below. Full payloads in

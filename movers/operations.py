@@ -14,6 +14,7 @@ from rest_framework.views import APIView
 
 from businesses.eta import eta_data, order_eta
 from businesses.models import OrderReservation
+from businesses.ratings_gate import NoRatingsDue
 from shared.account_api import MoverAuthentication
 from shared.enums import enum_rows
 from shared.notifications import notify_trip
@@ -518,6 +519,9 @@ class DeliveriesView(MoverView):
 
 
 class TripsView(MoverView):
+    # New business waits while Ratings are Due (ticket 40).
+    permission_classes = [*MoverView.permission_classes, NoRatingsDue]
+
     def get(self, request):
         company = company_for(request.user)
         trips = (

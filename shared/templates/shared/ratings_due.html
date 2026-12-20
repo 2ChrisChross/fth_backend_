@@ -1,0 +1,12 @@
+{% load static %}{# The rating screen (capstone ticket 40): opens by itself when the person has Ratings Due. Include with ratings_api="/api/farmers", "/api/businesses" or "/api/movers", with shared/ratings_due.js. #}
+<link rel="stylesheet" href="{% static 'shared/ratings.css' %}">
+<dialog class="fth fth-dialog fth-ratings fth-ratings-due" data-ratings-due data-api="{{ ratings_api }}" aria-labelledby="ratings-due-title">
+    <h2 class="fth-dialog-title" id="ratings-due-title">Rate your Orders</h2>
+    <p class="fth-hint">Before you start something new, rate the people on your Completed Orders, or skip them. Orders under way, payments and messages carry on as usual. Your Rating stays hidden until they rate you too, or the 7 days end.</p>
+    <div class="fth-ratings-to-give" data-due-list></div>
+    <p class="fth-ratings-result" data-due-result role="status"></p>
+    <div class="fth-dialog-actions">
+        <button type="button" class="fth-btn" data-later>Later</button>
+        <button type="button" class="fth-btn" data-skip-all>Skip all</button>
+    </div>
+</dialog>

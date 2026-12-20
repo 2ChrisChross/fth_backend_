@@ -11,6 +11,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from businesses.commerce import ORDER_RELATED, order_assignment, order_data
+from businesses.ratings_gate import NoRatingsDue
 from shared.models import Address, Order
 from shared.pagination import paginated_response
 
@@ -540,6 +541,9 @@ class ListingExpenseDetailView(FarmerView):
 
 
 class ListingPricingView(FarmerView):
+    # New business waits while Ratings are Due (ticket 40).
+    permission_classes = [*FarmerView.permission_classes, NoRatingsDue]
+
     def get_listing(self, request, listing_id):
         return get_object_or_404(
             owned_listings(request.user).select_related("calendar"), pk=listing_id
@@ -559,6 +563,9 @@ class ListingPricingView(FarmerView):
 
 
 class ListingCalendarView(FarmerView):
+    # New business waits while Ratings are Due (ticket 40).
+    permission_classes = [*FarmerView.permission_classes, NoRatingsDue]
+
     def get_calendar(self, listing):
         calendar = listing.calendar
         if calendar is not None and calendar.crop_id != listing.crop_id:
@@ -644,6 +651,9 @@ def refuse_unsupported(crop_type, field):
 
 
 class FarmerListingsView(FarmerView):
+    # New business waits while Ratings are Due (ticket 40).
+    permission_classes = [*FarmerView.permission_classes, NoRatingsDue]
+
     def get(self, request):
         listings = (
             owned_listings(request.user)
@@ -725,6 +735,19 @@ def create_listing(user, data):
 
 
 class FarmerListingDetailView(FarmerView):
+    # New business waits while Ratings are Due (ticket 40).
+    permission_classes = [*FarmerView.permission_classes, NoRatingsDue]
+
+    @staticmethod
+    def ratings_due_passes(request):
+        """Taking a Listing down starts nothing new."""
+        data = request.data
+        return (
+            isinstance(data, dict)
+            and set(data) == {"is_active"}
+            and data["is_active"] in (False, "false", 0)
+        )
+
     def patch(self, request, listing_id):
         serializer = CropListingUpdate(data=request.data)
         serializer.is_valid(raise_exception=True)

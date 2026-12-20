@@ -12,6 +12,8 @@ rating_patterns(authentication): /api/<role>/ratings/…
 - ``GET received/``: the person's revealed Ratings, with what each was
   about (supports ``?limit``/``offset``).
 - ``GET summary/``: the person's own average, count and approved comments.
+- Ratings Due (ticket 40): ``due/``, ``due/orders/<order_id>/skip/`` and
+  ``due/skip-all/``, in ``businesses.ratings_due_api``.
 
 The rules are in ``businesses.ratings``."""
 
@@ -37,6 +39,7 @@ from .ratings import (
     received_data,
     to_give,
 )
+from .ratings_due_api import ratings_due_patterns
 
 
 class AnswerSerializer(serializers.Serializer):
@@ -107,7 +110,7 @@ class RatingSummaryView(RatingView):
 
 def rating_patterns(authentication):
     kwargs = {"authentication_classes": [authentication]}
-    return [
+    return ratings_due_patterns(kwargs) + [
         # Ticket 39: given/, rewriting a comment, asking for a Rating Review.
         *moderation_patterns(authentication),
         path(
