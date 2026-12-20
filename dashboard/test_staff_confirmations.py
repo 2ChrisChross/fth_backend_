@@ -20,6 +20,7 @@ from farmers.models import (
     ReferencePrice,
     RegionalSeason,
 )
+from farmers.test_crop_types import without_seeded_crop_types
 from movers.models import WeightThreshold
 from shared.models import AuditLog, User
 
@@ -64,6 +65,7 @@ class UndoableEditsTests(StaffTestCase):
 
     def setUp(self):
         super().setUp()
+        without_seeded_crop_types()
         self.tomato = CropType.objects.create(crop_name="Tomato", category="vegetable")
         ProduceCategory.objects.create(slug="test-spices", name="Test spices")
 
