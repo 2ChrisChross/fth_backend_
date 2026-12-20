@@ -3169,7 +3169,7 @@ These routes are not part of the JSON API. Portal pages are static shells: the M
 | `/users/frontend_access/logistics/<rest>` | GET | Old Mover portal address: **301** redirect to `/users/frontend_access/movers/<rest>`, keeping the query string | None |
 | `/dashboard/login/` | GET/POST | Staff login form | None |
 | `/dashboard/logout/` | POST | Staff logout → redirect to login | Logged-in session |
-| `/dashboard/` | GET/POST | Staff users dashboard (sections, reports default) | Staff |
+| `/dashboard/` | GET/POST | Staff home: **Needs attention**, every queue waiting for Staff | Staff |
 | `/dashboard/farmers/` | GET/POST | Farmers section | Staff + `view_farmer_applications` or `manage_dashboard_records` |
 | `/dashboard/farmers/<user_id>/` | GET/POST | Farmer detail/edit | Staff + `view_farmer_applications` or `manage_dashboard_records` |
 | `/dashboard/farmers/delete/<user_id>/` | POST | Delete farmer | Staff + `manage_dashboard_records` |
