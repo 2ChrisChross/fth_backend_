@@ -122,13 +122,16 @@
         return crop.freshness.level === "past" ? `${line}. Buyers no longer see this stock.` : line;
     }
 
-    // The crop types for the Add crop picker, grouped by category in this
-    // order (capstone ticket 05); a category with no crop type is left out.
-    const CATEGORIES = [["fruit", "Fruits"], ["vegetable", "Vegetables"], ["grain", "Grains"], ["legume", "Legumes"]];
+    // The crop types for the Add crop picker, grouped by Produce Category
+    // (capstone tickets 05 and 25): Staff keep the categories, so each group
+    // is named as crop-types/ names it, and the groups go by that name.
     function cropTypeGroups(types) {
-        return CATEGORIES
-            .map(([key, label]) => ({label, types: types.filter((type) => type.category === key)}))
-            .filter((group) => group.types.length);
+        const groups = new Map();
+        types.forEach((type) => {
+            if (!groups.has(type.category)) groups.set(type.category, {label: type.category_name || type.category, types: []});
+            groups.get(type.category).types.push(type);
+        });
+        return [...groups.values()].sort((a, b) => a.label.localeCompare(b.label));
     }
 
     window.farmCrops = {group, stock, area, place, calendarRows, suggestion, reference, regionalLines, freshness, cropTypeGroups, CROP_STAGES, SQUARE_METERS, UNIT_NAMES};

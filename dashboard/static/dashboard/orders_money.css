@@ -55,6 +55,12 @@
 .fth-staff .fth-main .staff-toolbar .fth-field { flex: 1 1 10rem; }
 .fth-staff .fth-main .staff-toolbar .staff-toolbar-search { flex: 3 1 16rem; }
 
+/* ---- Crop types: suggested shelf life (capstone ticket 24) ---- */
+.fth-staff .fth-main .staff-shelf-life-suggestion { margin-top: var(--fth-space-1); font-size: var(--fth-text-small); }
+.fth-staff .fth-main .staff-shelf-life-suggestion summary { cursor: pointer; }
+.fth-staff .fth-main .staff-shelf-life-suggestion ul { margin: var(--fth-space-1) 0 0; padding-left: var(--fth-space-4); }
+.fth-staff .fth-main .staff-shelf-life-help { margin-top: var(--fth-space-2); }
+
 /* ---- Rate Card ---- */
 .fth-staff .fth-main .staff-row-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--fth-space-2); }
 .fth-staff .fth-main .staff-row-actions form { margin: 0; }

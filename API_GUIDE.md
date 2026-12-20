@@ -591,7 +591,7 @@ Country is always set to `Philippines`. `street_address` is stored as `"<house_n
 #### GET /api/farmers/crop-types/
 Lists the crop types a Farmer may list (for the listing form).
 - **Auth:** Farmer JWT (Bearer)
-- **Response:** `200` `[{"crop_type_id": 1, "crop_name": "Rice", "category": "grain", "reference_price": null}]`, sorted by name. Not paginated. `category` is one of `fruit`, `vegetable`, `grain` or `legume` (paper Delimitation 3: fresh fruits and vegetables, grains and legumes); group the picker by it. A crop type Staff have not given a supported category is left out: it cannot be listed. `reference_price` (capstone ticket 33) is the crop type's latest **Reference Price**, the same object as on [`listings/{id}/pricing/`](#get-apifarmerslistingslisting_idpricing), or `null` when Staff recorded none.
+- **Response:** `200` `[{"crop_type_id": 1, "crop_name": "Rice", "category": "grain", "category_name": "Grain", "reference_price": null}]`, sorted by name. Not paginated. `category` is the key of the crop type's **Produce Category** and `category_name` its name: group the picker by `category` and label each group with `category_name`. Fruit, vegetable, grain and legume are seeded (paper Delimitation 3: fresh fruits and vegetables, grains and legumes); Staff may add more and rename them, so never hard-code the list (capstone ticket 25). A key never changes; a name may. A crop type with no Produce Category, or in one Staff retired, is left out: it cannot be listed. `reference_price` (capstone ticket 33) is the crop type's latest **Reference Price**, the same object as on [`listings/{id}/pricing/`](#get-apifarmerslistingslisting_idpricing), or `null` when Staff recorded none.
 - **Errors:** `401`.
 
 #### GET /api/farmers/crop-types/{crop_type_id}/reference-price/
@@ -764,7 +764,7 @@ Creates a listing, either for an existing crop or for a new crop.
 
 Mode A copies the crop's latest calendar (or makes an empty one) and does not change the crop's own price. Mode B creates a crop with the given stock and price, plus an empty calendar.
 - **Response:** `201` listing object.
-- **Errors:** `400` `{"non_field_errors": ["Choose an existing crop or a farm and crop type, not both."]}`, `"Update existing crop stock separately after creating the listing."`, `"Provide an existing crop ID, or both a farm ID and crop type ID."`, `{"available_stock_kg": ["Enter available stock for the new crop."]}`, `{"crop_id": ["This crop has no crop type and cannot be listed."]}`, `{"crop_type_id": ["<crop type> can't be listed: Farm to Home sells fresh fruits, vegetables, grains and legumes only."]}` (the crop type has no supported category; in mode A the same message comes under `crop_id`); `401`; `404` crop, farm or crop type not found. Listings already made of such a crop type stay as they are.
+- **Errors:** `400` `{"non_field_errors": ["Choose an existing crop or a farm and crop type, not both."]}`, `"Update existing crop stock separately after creating the listing."`, `"Provide an existing crop ID, or both a farm ID and crop type ID."`, `{"available_stock_kg": ["Enter available stock for the new crop."]}`, `{"crop_id": ["This crop has no crop type and cannot be listed."]}`, `{"crop_type_id": ["<crop type> can't be listed: Farm to Home sells fresh fruits, vegetables, grains and legumes only."]}` (the crop type has no Produce Category), `{"crop_type_id": ["<crop type> can't be listed: <Produce Category> takes no new Listings."]}` (Staff retired its Produce Category, capstone ticket 25); in mode A the same messages come under `crop_id`; `401`; `404` crop, farm or crop type not found. Listings already made of such a crop type stay as they are and can still be edited.
 
 #### PATCH /api/farmers/listings/{listing_id}/
 Partially updates a listing and its crop.
@@ -1630,7 +1630,7 @@ Listings a Buyer can order from in v3, ordered by `listing_id` unless filtered o
 
   | Parameter | Keeps Listings whose… |
   |---|---|
-  | `category` | crop type's category is this: `fruit`, `vegetable`, `grain` or `legume` |
+  | `category` | crop type's Produce Category is this one: the key of an active category from [`v3/produce-categories/`](#get-apibusinessesv3produce-categories) (`fruit`, `vegetable`, `grain`, `legume` and any Staff added). A retired category is refused like an unknown one |
   | `crop_type_id` | crop type is this one (the `crop_type_id` each Listing item gives) |
   | `province` | produce is collected in this Region III province (where `farm_area` says: the calendar's pickup address, else the Farm's). The catalogue's names, as the registration address picker spells them; case is ignored |
   | `municipality_city` | produce is collected in this Region III city or municipality; with `province`, the town must be one of that province's |
@@ -1647,7 +1647,8 @@ Listings a Buyer can order from in v3, ordered by `listing_id` unless filtered o
 
 | field | meaning |
 |---|---|
-| `crop_type_id`, `category` | the crop type and its category (`fruit`, `vegetable`, `grain`, `legume` or `null`), as the filters take them (capstone ticket 06) |
+| `crop_type_id`, `category` | the crop type and its Produce Category's key (or `null`), as the filters take them (capstone ticket 06) |
+| `category_name` | the Produce Category's name as Staff keep it, for example `"Vegetable"`, or `null` (capstone ticket 25) |
 | `is_preorder` | `true` when the Crop has no stock and the Listing takes Preorders |
 | `farmer_delivers` | `true` when the Farmer carries delivered Orders |
 | `expected_quantity_kg` | calendar's expected harvest, or `null` |
@@ -1658,6 +1659,12 @@ Listings a Buyer can order from in v3, ordered by `listing_id` unless filtered o
 | `regional_season` | Preorder Listings only: the season of the crop type's Regional Crop Calendar whose harvest or availability months include the month the Listing's harvest starts, in the shape of a `seasons` item of [`crop-types/{id}/calendar/`](#get-apifarmerscrop-typescrop_type_idcalendar); show its `availability` and say it is a typical season, not a guarantee of the harvest. `null` for other Listings or when no season matches (capstone ticket 08) |
 
 - **Errors:** `400` naming each refused filter, never an empty list for a value that names nothing: for example `{"category": ["\"meat\" is not a valid choice."]}`, `{"crop_type_id": ["No crop type has this id."]}`, `{"province": ["Not a Region III province."]}`, `{"municipality_city": ["Not a Region III city or municipality."]}` (or `"Not a city or municipality of Tarlac."` with `province=Tarlac`), `{"harvest_to": ["Must not be before harvest_from."]}`, or with `kind=available`, `{"harvest_from": ["Listings with stock have no harvest ahead: harvest dates are for Preorders."]}`. `400` bad pagination. 401.
+
+#### GET /api/businesses/v3/produce-categories/
+Every active **Produce Category**, by name, for the `category` filter of [`v3/listings/`](#get-apibusinessesv3listings) (capstone ticket 25). Staff keep the list: fruit, vegetable, grain and legume are seeded and Staff may add, rename or retire one, so build the filter from this and never hard-code it.
+- **Auth:** Buyer JWT (Bearer)
+- **Response:** `200` `[{"category": "fruit", "category_name": "Fruit"}, {"category": "grain", "category_name": "Grain"}, …]`. Not paginated. `category` is the key the filter takes and never changes; `category_name` may change when Staff rename it. A retired category is left out.
+- **Errors:** `401`.
 
 #### GET /api/businesses/v3/listings/{listing_id}/quote/
 The full price of a quantity before proposing: produce at the Agreed Price plus the Delivery Fee.

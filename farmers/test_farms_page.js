@@ -207,21 +207,23 @@ test("Add crop asks for the stock, price and Listed straight away, and sends the
     assert.equal(page.within(card, /^Saved\. Buyers see it on the Marketplace\.$/).length, 1);
 });
 
-test("Add crop groups the crop types by category: fruits, vegetables, grains, legumes", async () => {
+test("Add crop groups the crop types by Produce Category, named and ordered as Staff keep them (capstone ticket 25)", async () => {
     const types = [
-        {crop_type_id: 5, crop_name: "Rice", category: "grain"},
-        {crop_type_id: 2, crop_name: "Okra", category: "vegetable"},
-        {crop_type_id: 3, crop_name: "Mango", category: "fruit"},
-        {crop_type_id: 4, crop_name: "Tomato", category: "vegetable"},
+        {crop_type_id: 6, crop_name: "Basil", category: "herb", category_name: "Herbs"},
+        {crop_type_id: 5, crop_name: "Rice", category: "grain", category_name: "Grain"},
+        {crop_type_id: 2, crop_name: "Okra", category: "vegetable", category_name: "Vegetable"},
+        {crop_type_id: 3, crop_name: "Mango", category: "fruit", category_name: "Fruit"},
+        {crop_type_id: 4, crop_name: "Tomato", category: "vegetable", category_name: "Vegetable"},
     ];
     const {page} = await farmsPage({reply: (url) => (url === "/api/farmers/crop-types/" ? {data: types} : null)});
     buttons(page, "farm-list", /^Add crop$/)[0].click();
     await page.settle();
     const groups = page.byId("crop-form").elements.crop_type_id.children;
     assert.deepEqual(groups.map((group) => [group.label, group.children.map((option) => option.textContent)]), [
-        ["Fruits", ["Mango"]],
-        ["Vegetables", ["Okra", "Tomato"]],
-        ["Grains", ["Rice"]],
+        ["Fruit", ["Mango"]],
+        ["Grain", ["Rice"]],
+        ["Herbs", ["Basil"]],
+        ["Vegetable", ["Okra", "Tomato"]],
     ]);
 });
 

@@ -218,10 +218,10 @@ changes data, so they write no audit entries.
 ## Crop types
 
 The **Crop types** page (`/dashboard/crop-types/`, menu Produce) keeps the
-kinds of produce Farmers can list. Each has a name and a category: fruit,
-vegetable, grain or legume. Farm to Home supports only these (no processed
-food or livestock), so a crop type with no category cannot be listed;
-Listings already on the marketplace stay.
+kinds of produce Farmers can list. Each has a name and a Produce Category,
+such as fruit, vegetable, grain or legume. Farm to Home sells fresh produce
+only (no processed food or livestock), so a crop type with no Produce
+Category cannot be listed; Listings already on the marketplace stay.
 
 - **Shelf life** is how many days a crop type keeps after harvest (1–365).
   Each harvest's Freshness (Fresh, Use soon, Past) is estimated from it and
@@ -232,14 +232,76 @@ Listings already on the marketplace stay.
   left)". Leave it blank for no Freshness. A new shelf life applies to
   harvests entered from then on. Freshness is an estimate, not
   proof of quality.
+- **Suggested shelf life** (capstone ticket 24). Under each shelf life, and
+  in the edit form, the page shows what published trials found for that
+  crop, matched by the crop type's name or one of its Crop names (case
+  ignored). Open it to see each figure, where and how it was measured, the
+  source (a link) and the day it was checked. How to read it:
+  - "Suggested: 5–10 days at room temperature" comes from trials without a
+    cold chain, as our Farmers sell. It is rounded down. The low end is the
+    safer choice: a shorter shelf life only ends a harvest's Freshness
+    sooner, while a longer one can offer Buyers produce that has turned.
+    Read the conditions: a trial at 29 °C with fruit picked green may not
+    match how your Farmers harvest.
+  - "No room-temperature figure found" means only cold-storage figures
+    exist. They are shown as "In cold storage (9–10 °C, 90% RH): 2 weeks.
+    Expect shorter without cooling." and no number is suggested.
+  - "No published figure in Farm to Home's table" means nothing was found
+    yet for that crop.
+  - Nothing is filled in for you: you always type the shelf life, and the
+    suggestion never changes a saved one.
+- **Adding a row (developers).** The table is
+  [farmers/shelf_life_reference.py](../farmers/shelf_life_reference.py).
+  Add a `Reference` with the crop's usual English and Filipino names and a
+  `Figure` per figure: `kind` (`ROOM` or `COLD`), the figure in your own
+  words, the temperature and humidity, the conditions (maturity, packaging,
+  place), the citation with its page or table, the URL, and the day you
+  checked it (`checked`). For a room-temperature figure set `low_days` and
+  `high_days`, rounded down. Only use a figure you read yourself in the
+  primary source: leave out numbers you could not read or saw only quoted
+  elsewhere, and never paste text from the paper. Say where the research
+  is kept (`.scratch/capstone-scope/shelf-life-sources.md`) and run
+  `farmers.test_shelf_life_reference`, which checks every row has its
+  source, URL, conditions and date.
 - A notice at the top names each crop type that needs a category, with the
   old category text the upgrade could not map (for example "Spice" or
   "Mushroom"). Open it, choose a category and save.
 - Edit and Add each ask before saving. A blank name, a name another crop
-  type already has (case ignored) and any other category are refused.
+  type already has (case ignored) and a retired Produce Category are
+  refused. A crop type already in a retired category keeps it when you save
+  it; the editor shows it as "(retired: no new Listings)".
 - Every change is written to the audit log as `CROP_TYPE_CREATED` or
   `CROP_TYPE_UPDATED`, with old and new values, shelf life included (target
   table `CROP_TYPES`).
+
+### Produce Categories
+
+The **Produce Categories** card at the bottom of the same page keeps the
+categories (capstone ticket 25). Fruit, vegetable, grain and legume came
+with the upgrade, which also made every crop type named onion, garlic,
+ginger or mushroom a vegetable. Each row shows the name, its key, how many
+crop types use it and whether it takes new Listings.
+
+- **Add category:** type a name, for example "Herbs". Its key is made from
+  the name ("herbs"; "Root crops" gives "root-crops") and never changes. A
+  name another category has (case ignored), or one whose key is already
+  taken (for example after a rename), is refused: choose another name.
+- **Rename:** change the name and press Rename. Farmers and Buyers see the
+  new name; the key stays, so the apps and saved filters keep working.
+- **Retire:** the category takes no new Listings and is no longer offered
+  for a crop type. Its crop types keep it and the Listings already up stay;
+  Farmers trying a new Listing of one are told "<crop> can't be listed:
+  <category> takes no new Listings.", in the app and by text. Buyers can no
+  longer filter by it. **Bring back** undoes it.
+- **Delete** shows only while no crop type uses the category. One in use is
+  never deleted: move its crop types to another category first, or retire
+  it.
+- Every change asks first and is written to the audit log as
+  `PRODUCE_CATEGORY_ADDED`, `PRODUCE_CATEGORY_RENAMED`,
+  `PRODUCE_CATEGORY_RETIRED`, `PRODUCE_CATEGORY_RESTORED` or
+  `PRODUCE_CATEGORY_DELETED`, with old and new values (target table
+  `PRODUCE_CATEGORIES`). The "Last changed" line counts these too.
+- It needs the same permission as the page, `farmers.manage_crop_types`.
 - Access needs `farmers.manage_crop_types` (superusers have it; grant it to
   other Staff in Django admin).
 

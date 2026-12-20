@@ -12,6 +12,7 @@ from rest_framework import serializers
 from rest_framework.response import Response
 
 from farmers.freshness import crop_freshness
+from farmers.produce_categories import active_choices
 from farmers.regional_calendar import season_for_harvest
 from payments.service import live_payment, payment_data
 from shared.pagination import paginated_response
@@ -131,7 +132,10 @@ def listing_v3_data(listing, farmer_role):
         {
             # What the browse filters take (capstone ticket 06).
             "crop_type_id": listing.crop.crop_type_id,
-            "category": crop_type.category if crop_type else None,
+            "category": crop_type.category_id if crop_type else None,
+            "category_name": crop_type.category.name
+            if crop_type and crop_type.category_id
+            else None,
             "is_preorder": preorder,
             "farmer_delivers": listing.farmer_delivers,
             "expected_quantity_kg": calendar.expected_quantity_kg,
@@ -212,8 +216,21 @@ class ListingsV3View(BuyerView):
         farmer_role = resolve_enum_order_id("role", "Farmer")
         return paginated_response(
             request,
-            listing_filters.arranged(orderable_listings(), filters),
+            listing_filters.arranged(
+                orderable_listings().select_related("crop__crop_type__category"),
+                filters,
+            ),
             lambda page: [listing_v3_data(item, farmer_role) for item in page],
+        )
+
+
+class ProduceCategoriesV3View(BuyerView):
+    """Every active Produce Category, by name, for the browse filter's
+    ``category`` (capstone ticket 25)."""
+
+    def get(self, request):
+        return Response(
+            [{"category": key, "category_name": name} for key, name in active_choices()]
         )
 
 

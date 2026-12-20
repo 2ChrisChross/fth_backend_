@@ -3,6 +3,8 @@ from decimal import Decimal
 from django.conf import settings
 from django.core.validators import MinValueValidator
 from django.db import models
+from django.db.models.fields.related_descriptors import ForwardManyToOneDescriptor
+from django.db.models.functions import Lower
 
 
 class Farm(models.Model):
@@ -33,22 +35,68 @@ class Farm(models.Model):
         db_table = "FARMS"
 
 
+class ProduceCategory(models.Model):
+    """A group of Crop Types Farm to Home sells (GLOSSARY: Produce Category;
+    capstone ticket 25). Fruit, vegetable, grain and legume are seeded (paper
+    Delimitation 3); Staff may add more, rename one or retire it. A retired
+    category takes no new Listings, and one in use is never deleted.
+
+    The key (``slug``) never changes, so apps and filters can keep it; a
+    rename changes only the name shown. Crop Types point at the key."""
+
+    produce_category_id = models.AutoField(primary_key=True)
+    slug = models.SlugField(max_length=40, unique=True)
+    name = models.CharField(max_length=60)
+    created_at = models.DateTimeField(auto_now_add=True)
+    retired_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "PRODUCE_CATEGORIES"
+        ordering = ["name", "slug"]
+        constraints = [
+            models.UniqueConstraint(Lower("name"), name="produce_category_name_unique"),
+        ]
+
+    def __str__(self):
+        return self.name
+
+    @property
+    def is_retired(self):
+        return self.retired_at is not None
+
+
+class CategoryByKey(ForwardManyToOneDescriptor):
+    """Lets a Crop Type's category be set by its key as well as by a
+    ProduceCategory (``CropType(category="vegetable")``), as it was before
+    ticket 25 made the categories a table. Reading it gives the
+    ProduceCategory; ``category_id`` is the key."""
+
+    def __set__(self, instance, value):
+        if isinstance(value, str):
+            setattr(instance, self.field.attname, value)
+            return
+        super().__set__(instance, value)
+
+
+class ProduceCategoryKey(models.ForeignKey):
+    forward_related_accessor_class = CategoryByKey
+
+
 class CropType(models.Model):
     """A kind of produce Farmers may grow and list (GLOSSARY: Crop Type)."""
 
-    class Category(models.TextChoices):
-        # Paper Delimitation 3: fresh fruits and vegetables, grains and
-        # legumes; never processed food or livestock (capstone ticket 05).
-        FRUIT = "fruit", "Fruit"
-        VEGETABLE = "vegetable", "Vegetable"
-        GRAIN = "grain", "Grain"
-        LEGUME = "legume", "Legume"
-
     crop_type_id = models.AutoField(primary_key=True)
     crop_name = models.CharField(max_length=255, null=True, blank=True)
-    # No category: Farmers cannot list it until Staff choose one.
-    category = models.CharField(
-        max_length=20, choices=Category.choices, null=True, blank=True
+    # No category: Farmers cannot list it until Staff choose one. The column
+    # keeps the category's key, as it did when it was text (ticket 05).
+    category = ProduceCategoryKey(
+        ProduceCategory,
+        to_field="slug",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        db_column="category",
+        related_name="crop_types",
     )
     # The free-text category farmers.0016 could not map, kept for Staff.
     unmapped_category = models.CharField(
@@ -61,13 +109,6 @@ class CropType(models.Model):
         db_table = "CROP_TYPES"
         permissions = [
             ("manage_crop_types", "Can edit crop types and their categories"),
-        ]
-        constraints = [
-            models.CheckConstraint(
-                condition=models.Q(category__isnull=True)
-                | models.Q(category__in=["fruit", "vegetable", "grain", "legume"]),
-                name="crop_type_category_supported",
-            ),
         ]
 
 

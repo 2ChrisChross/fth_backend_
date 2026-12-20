@@ -7,6 +7,34 @@ Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`
 unless an entry names another. Mover apps use `/api/movers/` (see
 "The Mover API is `/api/movers/`" below).
 
+## Staff keep the Produce Categories (2026-12-20, capstone ticket 25)
+
+Produce Categories are no longer fixed to fruit, vegetable, grain and
+legume: Staff may add more (for example `herb`), rename one or retire it.
+A category's key never changes; its name may.
+
+- `GET crop-types/` adds `category_name` (for example `"Vegetable"`) beside
+  `category`, the key. `category` may be any key Staff added. A crop type in
+  a retired category is left out, as one with no category already was.
+- `POST listings/` refuses a crop type in a retired category with a `400`:
+  `{"crop_type_id": ["Basil can't be listed: Herbs takes no new Listings."]}`
+  (under `crop_id` when you list an existing Crop). Listings already up stay
+  and can still be edited.
+- Buyer apps: new `GET /api/businesses/v3/produce-categories/` lists every
+  active category by name: `[{"category": "fruit", "category_name":
+  "Fruit"}, ...]`. `GET /api/businesses/v3/listings/?category=` takes any of
+  these keys; a retired or unknown one is still a `400`
+  (`{"category": ["\"herb\" is not a valid choice."]}`). Each Listing adds
+  `category_name`.
+- Onion, garlic, ginger and mushroom crop types are now vegetables, so they
+  appear in `crop-types/`.
+
+**App change:** needed. Stop hard-coding the four categories. Farmer apps:
+group the crop-type picker by `category` and label each group with
+`category_name`. Buyer apps: build the category filter from
+`v3/produce-categories/` and label Listings with `category_name`. Show the
+`400` message next to the picker.
+
 ## Unsend a chat message (2026-12-20, capstone ticket 36)
 
 Under every role's prefix (`/api/farmers/`, `/api/businesses/`,

@@ -243,7 +243,17 @@
     const marketRefusal = (data) => (data && typeof data === "object" && !data.detail
         ? Object.entries(data).map(([name, words]) => `${MARKET_FILTERS[name] || name}: ${[].concat(words).join(" ")}`).join(" ")
         : portal.flatten(data));
+    // The Category filter offers the Produce Categories Staff keep (capstone
+    // ticket 25), asked once; without them it still offers Any category.
+    let categoriesAsked = false;
+    async function loadCategories() {
+        if (categoriesAsked) return;
+        categoriesAsked = true;
+        const response = await portal.api(`${V3}/produce-categories/`);
+        if (response.ok) fillOptions(marketField("category"), response.data.map((item) => [item.category, item.category_name]), "Any category");
+    }
     async function loadListings() {
+        await loadCategories();
         const values = marketFilterValues();
         const hidden = Object.keys(values).filter((name) => !SHOWN_FILTERS.includes(name)).length;
         marketFilterCount.textContent = String(hidden); marketFilterCount.hidden = !hidden;

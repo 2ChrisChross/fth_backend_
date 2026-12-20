@@ -681,6 +681,44 @@ Every query is scoped to the caller's farms.
   ignored). What it could not map (in the review seed: Spice, Mushroom) is
   kept in `unmapped_category`, printed by the migration and listed on the
   Crop types page until Staff choose a category.
+- **Produce Category** (`PRODUCE_CATEGORIES`, capstone ticket 25;
+  [farmers/produce_categories.py](../farmers/produce_categories.py)): a
+  table Staff keep on the Crop types page (§13) instead of ticket 05's four
+  fixed choices. Each row has an integer id, a `slug` key that never
+  changes, a `name` (unique, case ignored) and `retired_at`.
+  `CROP_TYPES.category` is now a foreign key to the `slug`
+  (`on_delete=PROTECT`, column still `category`, so the key is what the
+  column holds and what the API calls `category`); the field class
+  `ProduceCategoryKey` also accepts a key string when set
+  (`CropType(category="vegetable")`), as code and tests did before; read
+  `category_id` for the key. `farmers.0024` seeded fruit, vegetable, grain
+  and legume, dropped the check `crop_type_category_supported` and made
+  every crop type whose name has the whole word onion, garlic, ginger or
+  mushroom (plural s allowed, case ignored) a vegetable. Only an
+  **active** category (`retired_at` empty) takes new Listings
+  (`refuse_unsupported()` in `marketplace.py`, used by `POST listings/` and
+  the SMS `LIST` command: "<crop> can't be listed: <category> takes no new
+  Listings."), is offered for a crop type, appears in `GET crop-types/`
+  (which adds `category_name`) and can be filtered by in the Buyer
+  `v3/listings/?category=` (§ browse filters), whose choices are listed by
+  `GET /api/businesses/v3/produce-categories/`. A retired category keeps its
+  crop types and the Listings already up.
+- **Suggested shelf life** ([farmers/shelf_life_reference.py](../farmers/shelf_life_reference.py),
+  capstone ticket 24): a table kept in the code (no external service) of
+  shelf-life figures from primary sources (Acedo 1997, Acedo et al. 2009,
+  ACIAR 2019, USDA Agriculture Handbooks 66 and 668), each with its
+  figure, temperature, conditions, citation, URL and date checked
+  (research: `.scratch/capstone-scope/shelf-life-sources.md`).
+  `suggestion_for(names)` matches a crop type's name, then its Crop
+  Aliases, case and spaces ignored (`crop_type_suggestion(crop_type)`), and
+  returns the range of its room-temperature figures (whole days, rounded
+  down; the low end the safer choice), or, with only cold-storage figures,
+  those figures and no range. The Crop types page (§13) shows it beside
+  each shelf life and in the edit form; it never fills in
+  `base_shelf_life_days`, and no API returns it. Rows now: pechay,
+  kangkong, eggplant, mango, banana and garlic with room-temperature
+  figures; tomato, okra, calamansi, onion, bitter gourd, string bean,
+  squash and ginger with cold storage only.
 - **Freshness** ([farmers/freshness.py](../farmers/freshness.py), capstone
   tickets 01 and 23): `CROPS.harvested_at` and `expires_at` hold the current
   harvest. `record_harvest()` starts one when the Farmer enters stock for a
@@ -1097,7 +1135,14 @@ database has narrowed: `min_kg` (a Preorder Listing's room is
 and `freshness=fresh` (`crop_freshness()`, Manila days). `sort=harvest`
 annotates stock-first, then the latest stock harvest, then
 `harvesting_start`. Each v3 Listing item names its `crop_type_id` and
-`category` for the filters.
+`category` for the filters, and `category_name` (ticket 25). `category` is
+checked against the active Produce Categories (`produce_categories.is_active`;
+a retired or unknown key is refused with the same words a fixed choice gave,
+`"<key>" is not a valid choice.`), and `GET v3/produce-categories/`
+(`ProduceCategoriesV3View`) lists them for the app's filter. The Buyer web
+Marketplace asks it once, before its first `v3/listings/` request, and fills
+the Category select from it (the page itself is rendered without the
+database).
 
 **Preorders take their stock at harvest** (ticket 26). Every stock entry or
 edit from the Farmer (`PATCH /api/farmers/listings/{id}/` with
@@ -2375,12 +2420,24 @@ loaded in `extra_head`.
 - **Crop types** (`/dashboard/crop-types/`,
   [dashboard/crop_types.py](../dashboard/crop_types.py), capstone ticket 05,
   `farmers.manage_crop_types`, menu group Produce): every crop type with its
-  category and shelf life in days (1–365, blank: no Freshness; ticket 01); a notice names those with no category (with the old text the
+  Produce Category and shelf life in days (1–365, blank: no Freshness; ticket 01); a notice names those with no category (with the old text the
   migration could not map) and links to their edit form. Edit
   (`?edit=<id>`) and add are separate confirmed forms; a blank name, a name
-  another crop type has (case ignored) or a category other than the four is
-  refused. Audited as `CROP_TYPE_CREATED` / `CROP_TYPE_UPDATED` with old
-  and new values. No delete: Crops keep their type.
+  another crop type has (case ignored) or a category that is unknown or
+  retired is refused (a crop type already in a retired category keeps it).
+  Audited as `CROP_TYPE_CREATED` / `CROP_TYPE_UPDATED` with old and new
+  values. No delete: Crops keep their type. A **Produce Categories** card
+  (ticket 25; POSTs carry `category_action`: `add`, `rename`, `retire`,
+  `restore`, `delete`) lists each category with its key, crop-type count and
+  whether it takes new Listings. Add makes the key with `slugify` (at most
+  40 characters; refused when empty or taken); a name is unique, case
+  ignored; delete is offered and allowed only while no crop type uses it
+  (the foreign key is `PROTECT` too). Audited as `PRODUCE_CATEGORY_ADDED`,
+  `_RENAMED`, `_RETIRED`, `_RESTORED`, `_DELETED` on `PRODUCE_CATEGORIES`
+  with `{slug, name, retired}` before and after. Each shelf life shows the
+  suggested shelf life (ticket 24, `_shelf_life_suggestion.html`, a
+  `<details>` with each figure and its linked source), as does the edit
+  form; the field itself is never filled in.
 - **Regional crop calendar** (`/dashboard/crop-types/<id>/calendar/`,
   [dashboard/regional_calendar.py](../dashboard/regional_calendar.py),
   capstone ticket 08, `farmers.manage_crop_types`, opened from each row of
@@ -2464,7 +2521,7 @@ These are browser test clients built on the same JSON API the mobile app uses.
 | Portal | Pages | Notes |
 |---|---|---|
 | Farmer (`/users/frontend_access/farmers/`) | `""` (V2 registration, four steps; see "Sign-in and registration" below), `login/` (sign in; an unverified Farmer is taken to the Verification Code form under "Trouble signing in?"), `dashboard/` (on the shared frame, see "The Farmer portal" below: **Home** with proposals to accept, Orders to hand over and the Farmer's Payouts; **Farms** (see "The Farms page" below): Crop cards with the Crop's stock and a **For sale** part whose Listings show price per kg, Listed/Hidden and who delivers, each edited in place (`PATCH listings/<id>/`, sending only changed fields so unchanged stock is never entered again; checked first by `listing_sale.js`), with rarely used actions under "More"; **Orders** (v3) in look D, with Accept (Pickup Date; a Preorder's is limited to the harvest window; the Farmer is told the Buyer pays once they have the produce, wording in `order_wording.js`), Decline (reason), Picked up, Arrived (take photo), Buyer collected, arrival photo and messaging; `#orders/<order_id>` opens that Order; messages; profile with the phone number and the Payout number panel), `address-check/` (POST), `map/…` (public tiles, glyphs, assets, lookup) | [farmers/static/farmers/](../farmers/static/farmers/); Home and Orders are in `orders_web.js`, the menu in [farmers/frame.py](../farmers/frame.py). Tokens are stored under `fth_access` and `fth_refresh`. |
-| Buyer (`/users/frontend_access/businesses/`) | `""` (V2 registration, four steps), `login/` (sign in; verify, request code and reapply under "Trouble signing in?"), `dashboard/` (**Home**, the default view: "To pay" and "Waiting on you", each row linking to `#orders/<order_id>`, plus any Unpaid block; **Marketplace** from `v3/listings/`: cards with crop, price per kg, Farm and its town (`farm_area`), a photo or placeholder and one Preorder badge, with the browse filters (capstone ticket 06: a `market-filters` form whose named fields go to `v3/listings/` as query parameters; search, Crop, In stock or Preorder and Sort always shown, a list or date applying at once; Category, Province, Town or city, Farm, At least kg, Price per kg up to, Harvest from and to and Fresh only, labelled an estimate, behind "Filters" with a count, Apply and Clear all; the province and town lists are rendered from the Region III catalogue by `region3_places()`; a refused filter shows its label and the API's words under the form; search and Farm still narrow the cards in the browser; the Crop list keeps every crop type seen in the page), and a Propose dialog: quantity, Agreed Price, delivery or Buyer Pickup, and a live quote drawn as a receipt (Produce, Delivery Fee, Total, the map credit small), whose "Add to selection" puts the item in **Your selection** (capstone ticket 07: a card above the Listings with each item's own quote, Remove, the total, and Propose all through `v3/orders/batch/`; per-item errors show on their rows; kept in the page only); **Orders** (v3) in look D (see "Orders in look D" below), with Pay with GCash, Withdraw, Arrival photo, Report a problem, the unchosen-Delivery choice and messaging, plus earlier v1/v2 reservations; `#orders/<order_id>` opens the Orders view with that Order open; Message Farmer and Message Mover start a conversation naming the Order; messages; notifications (a bell in the phone top bar; a `strike.reviewed` one opens Profile); profile with details, Strikes and any Unpaid block from `strikes/`: each Strike with its Order, Staff's note, "What to do now" and its Strike Review ("Review asked on …", "Removed after review", "Kept: <reply>", or "This was a mistake? Ask for a review" with a reason, ticket 20)) | [businesses/static/businesses/](../businesses/static/businesses/). The page sits in the shared frame (menu in [businesses/frame.py](../businesses/frame.py): Home, Marketplace, Orders, Messages, with Notifications and Profile under More on a phone; see "The shared look" below) and its own styles are in `buyer_look.css`; Withdraw and Cancel reservation ask in the shared confirm dialog. Tokens are stored under `fth_buyer_access` and `fth_buyer_refresh`. A proposal's idempotency key (`ordersV3.idempotencyKey()`: `crypto.randomUUID` where the browser offers it, otherwise a v4 UUID from `crypto.getRandomValues`, since plain `http://` pages on another address have no `randomUUID`) is kept in `sessionStorage` until the outcome is known (Retry pending proposal); for a selection the whole `{items: […]}` body with its keys is kept, and Retry resends it to `v3/orders/batch/`. The web portal no longer places v1/v2 reservations; those endpoints stay for the mobile apps. The gateway returns Buyers here with `?payment=…&order=…`, which shows a message and opens that Order (`#orders/<order_id>`). |
+| Buyer (`/users/frontend_access/businesses/`) | `""` (V2 registration, four steps), `login/` (sign in; verify, request code and reapply under "Trouble signing in?"), `dashboard/` (**Home**, the default view: "To pay" and "Waiting on you", each row linking to `#orders/<order_id>`, plus any Unpaid block; **Marketplace** from `v3/listings/`: cards with crop, price per kg, Farm and its town (`farm_area`), a photo or placeholder and one Preorder badge, with the browse filters (capstone ticket 06: a `market-filters` form whose named fields go to `v3/listings/` as query parameters; search, Crop, In stock or Preorder and Sort always shown, a list or date applying at once; Category, Province, Town or city, Farm, At least kg, Price per kg up to, Harvest from and to and Fresh only, labelled an estimate, behind "Filters" with a count, Apply and Clear all; the province and town lists are rendered from the Region III catalogue by `region3_places()`, and the Category list is filled from `v3/produce-categories/` (ticket 25); a refused filter shows its label and the API's words under the form; search and Farm still narrow the cards in the browser; the Crop list keeps every crop type seen in the page), and a Propose dialog: quantity, Agreed Price, delivery or Buyer Pickup, and a live quote drawn as a receipt (Produce, Delivery Fee, Total, the map credit small), whose "Add to selection" puts the item in **Your selection** (capstone ticket 07: a card above the Listings with each item's own quote, Remove, the total, and Propose all through `v3/orders/batch/`; per-item errors show on their rows; kept in the page only); **Orders** (v3) in look D (see "Orders in look D" below), with Pay with GCash, Withdraw, Arrival photo, Report a problem, the unchosen-Delivery choice and messaging, plus earlier v1/v2 reservations; `#orders/<order_id>` opens the Orders view with that Order open; Message Farmer and Message Mover start a conversation naming the Order; messages; notifications (a bell in the phone top bar; a `strike.reviewed` one opens Profile); profile with details, Strikes and any Unpaid block from `strikes/`: each Strike with its Order, Staff's note, "What to do now" and its Strike Review ("Review asked on …", "Removed after review", "Kept: <reply>", or "This was a mistake? Ask for a review" with a reason, ticket 20)) | [businesses/static/businesses/](../businesses/static/businesses/). The page sits in the shared frame (menu in [businesses/frame.py](../businesses/frame.py): Home, Marketplace, Orders, Messages, with Notifications and Profile under More on a phone; see "The shared look" below) and its own styles are in `buyer_look.css`; Withdraw and Cancel reservation ask in the shared confirm dialog. Tokens are stored under `fth_buyer_access` and `fth_buyer_refresh`. A proposal's idempotency key (`ordersV3.idempotencyKey()`: `crypto.randomUUID` where the browser offers it, otherwise a v4 UUID from `crypto.getRandomValues`, since plain `http://` pages on another address have no `randomUUID`) is kept in `sessionStorage` until the outcome is known (Retry pending proposal); for a selection the whole `{items: […]}` body with its keys is kept, and Retry resends it to `v3/orders/batch/`. The web portal no longer places v1/v2 reservations; those endpoints stay for the mobile apps. The gateway returns Buyers here with `?payment=…&order=…`, which shows a message and opens that Order (`#orders/<order_id>`). |
 | Mover (`/users/frontend_access/movers/`; the old `…/logistics/…` paths redirect here with 301) | `""` (V2 registration, four steps, with the Mover, first Vehicle and 7 documents), `login/` (sign in; verify, request code and reapply under "Trouble signing in?"), `dashboard/` (**Home**, the default view: today's pickups, what is on the road, the next pickups and the number of Open Deliveries, each linking to its Delivery; **Open** (Open Deliveries) and **Mine** (the Mover's own Deliveries) in look D, see "The Mover's pages" below; **Older Deliveries** (v1/v2) with trip planning, shown only when the Mover has some; **Trips** as run sheets (start/complete for v1 Trips only); **Vehicles** and **Drivers** with add forms, Remove and busy marks (phone numbers tap-to-call); messages; notifications; profile with Payouts (a failed one explained), the Payout number panel and Strikes; see "Trips, Vehicles, Drivers and Profile" below) | [movers/static/movers/](../movers/static/movers/), pages in [movers/web_views.py](../movers/web_views.py) (they embed the body-type list). The page sits in the shared frame (menu in [movers/frame.py](../movers/frame.py)) and its own styles are in `mover_look.css`; every question is asked in the shared confirm dialog. Open Deliveries, Mine and v3 Trips show the road distance with "© OpenStreetMap contributors" (`roadDistance()` from the shared `orders_v3.js`, which the dashboard loads). Reuses the buyer `portal.js` and `login.js`, configured by `data-api` (`/api/movers`)/`data-storage`/`data-home` on `<body>`. Tokens are stored under `fth_movers_access` and `fth_movers_refresh` (was `fth_logistics_*`, so signed-in users had to sign in again once). |
 
 Portal pages do no server-side authentication. The protected data comes from
@@ -3073,6 +3130,9 @@ registration's (`shared/registration/_address.html`).
   Listed, and posts them all at once (`POST listings/`). Under the crop
   picker it shows the chosen crop type's latest Reference Price, if any
   (capstone ticket 33).
+  Listed, and posts them all at once (`POST listings/`). The crop types are
+  grouped by Produce Category, each group named by `category_name` and the
+  groups in name order (`farmCrops.cropTypeGroups`, ticket 25).
 - **Crop calendar** asks the stage dates, expected harvest, packing days
   and Crop Stage. The calendar's old `delivery_date` is neither shown nor
   sent, so a stored value is kept.
@@ -3401,7 +3461,7 @@ These are the constraints enforced in the database itself:
   | `order_terms_accepted_has_pickup_date` | an accepted Order has a Pickup Date |
   | `order_terms_preorder_taken_within_quantity` | 0 ≤ `preorder_taken_kg` ≤ `quantity_kg` |
   | `rate_band_weight_positive`, `rate_band_fees_nonnegative` | `RATE_CARD_BANDS` weight > 0, fees ≥ 0 |
-  | `crop_type_category_supported` | `CROP_TYPES.category` is fruit, vegetable, grain or legume (`farmers.0016`) |
+  | `crop_type_category_supported` | `CROP_TYPES.category` is fruit, vegetable, grain or legume (`farmers.0016`; dropped by `farmers.0024`, where a foreign key to `PRODUCE_CATEGORIES.slug` replaced it) |
   | `reference_price_range_valid` | `REFERENCE_PRICES` low ≥ 0 and high ≥ low (`farmers.0018`) |
   | `regional_season_months_valid`, `regional_season_ranges_whole` | `REGIONAL_CROP_SEASONS` months are 1–12; planting and availability have both ends or neither (`farmers.0019`) |
   | `vehicle_weight_capacity_positive`, `vehicle_volume_capacity_positive` | `VEHICLES` capacities > 0 |
@@ -3781,3 +3841,28 @@ changelog) when it is fixed.
     messages' images stay in R2 for Staff, like every message image; there
     is no retention limit on unsent text either. A mock buyer still answers
     a message unsent within its 10-second wait.
+31. **Produce Categories: what a retired or renamed one leaves** (capstone
+    ticket 25). A key is made from the first name and never changes, so
+    after a rename the key can read differently from the name ("vegetable"
+    for "Gulay"), and a new category cannot reuse a key that is taken. A
+    retired category's Listings already up stay on the Marketplace, but
+    Buyers can no longer filter by it. Apps that still hard-code the four
+    categories group a Staff-added one nowhere until they read
+    `category_name` and `v3/produce-categories/`. The refusal for a crop
+    type with no category still names "fresh fruits, vegetables, grains and
+    legumes" (paper Delimitation 3), whatever Staff added. Nothing stops
+    Staff adding a category the paper excludes (processed food, livestock);
+    the page says fresh produce only.
+32. **The suggested shelf life covers few crops** (capstone ticket 24).
+    Room-temperature figures exist for 6 crops (pechay, kangkong, eggplant,
+    mango, banana, garlic) from single trials, mostly one cultivar and one
+    season, some from 1997; 8 more show cold storage only. Tomato's
+    Philippine room-temperature figure is left out because the scanned
+    paper is not legible enough, okra's because it is an uncited claim in a
+    review, and calamansi's and onion's because no primary source was
+    opened. Acedo 1997 gives mango and banana identical figures, which may
+    be a printing error (the row says so). Mushrooms and grains have no row.
+    A crop type is matched only by its exact name or a Crop Alias, so
+    "Carabao mango" matches but "Mango (Carabao)" does not until Staff add
+    the alias. Figures are cited, not copied; NAST's and ACIAR's licence
+    terms were not checked with them.

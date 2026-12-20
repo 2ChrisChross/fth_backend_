@@ -31,6 +31,7 @@ from .orders_v3 import (
     OrderV3ReportProblemView,
     OrderV3UnchosenChoiceView,
     OrderV3WithdrawView,
+    ProduceCategoriesV3View,
     buyer_orders_by_id,
 )
 from .standing import BuyerStandingView, StrikeReviewView
@@ -87,6 +88,11 @@ urlpatterns = [
         "v3/listings/<int:listing_id>/quote/",
         ListingQuoteV3View.as_view(),
         name="v3_listing_quote",
+    ),
+    path(
+        "v3/produce-categories/",
+        ProduceCategoriesV3View.as_view(),
+        name="v3_produce_categories",
     ),
     path("v3/orders/", OrdersV3View.as_view(), name="v3_orders"),
     path("v3/orders/batch/", OrdersV3BatchView.as_view(), name="v3_orders_batch"),
