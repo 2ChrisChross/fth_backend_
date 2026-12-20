@@ -17,6 +17,7 @@ from shared.pagination import paginated_response
 from . import r2
 from .authentication import FarmerJWTAuthentication
 from .crop_stages import STAGE_KEYS, stage_key, stage_orderings
+from .freshness import crop_freshness, record_harvest
 from .models import (
     Crop,
     CropCalendar,
@@ -25,6 +26,8 @@ from .models import (
     ListingOperatingExpense,
     MarketplaceListing,
 )
+from .reference_prices import latest_for, reference_price_data
+from .regional_calendar import calendar_data
 
 
 class FarmerView(APIView):
@@ -223,6 +226,10 @@ def listing_pricing_data(listing):
         else None,
         "suggested_price_per_kg": str(price) if price is not None else None,
         "unavailable_reason": reason,
+        # Beside the suggestion: a reference, not a set price (ticket 03).
+        "reference_price": reference_price_data(
+            latest_for(listing.crop.crop_type_id if listing.crop else None)
+        ),
     }
 
 
@@ -327,7 +334,21 @@ def farmer_listing_data(listing):
         "farmer_delivers": listing.farmer_delivers,
         "calendar_id": listing.calendar_id,
         "image_url": crop_image_url(crop),
+        # An estimate from the harvest and the shelf life (ticket 01).
+        "freshness": crop_freshness(crop),
     }
+
+
+# Reporting these Crop Stages says the Crop is harvested (ticket 01).
+HARVESTED_STAGES = ("harvesting", "ready_for_delivery")
+
+
+def harvest_on_stock_entry(crop, new_stock):
+    """Stock entered for a Crop that has none starts (or stocks) its harvest."""
+    old = crop.available_stock_kg
+    if new_stock > 0 and not (old and old > 0):
+        record_harvest(crop, stock_entered=True)
+        crop.save(update_fields=["harvested_at", "expires_at", "stock_entered_at"])
 
 
 def owned_listings(user):
@@ -394,14 +415,25 @@ class FarmDetailView(FarmerView):
 
 
 class CropTypesView(FarmerView):
+    """The crop types a Farmer may list: only those with a supported category
+    (capstone ticket 05), so an app can group its picker by category."""
+
     def get(self, request):
         return Response(
             list(
-                CropType.objects.order_by("crop_name", "crop_type_id").values(
-                    "crop_type_id", "crop_name"
-                )
+                CropType.objects.filter(category__isnull=False)
+                .order_by("crop_name", "crop_type_id")
+                .values("crop_type_id", "crop_name", "category")
             )
         )
+
+
+class CropTypeCalendarView(FarmerView):
+    """A crop type's regional crop calendar (capstone ticket 08): its typical
+    seasons in Central Luzon, for planning only."""
+
+    def get(self, request, crop_type_id):
+        return Response(calendar_data(get_object_or_404(CropType, pk=crop_type_id)))
 
 
 class CropsView(FarmerView):
@@ -541,10 +573,32 @@ class ListingCalendarView(FarmerView):
             serializer.instance = copy_calendar(calendar)
         # A schedule edit keeps the Farmer's reported Crop Stage (ticket 07).
         saved = serializer.save()
+        if request.data.get("crop_stage") in HARVESTED_STAGES:
+            crop = (
+                Crop.objects.select_for_update(of=("self",))
+                .select_related("crop_type")
+                .get(pk=listing.crop_id)
+            )
+            record_harvest(crop, stock_entered=False)
+            crop.save(update_fields=["harvested_at", "expires_at", "stock_entered_at"])
         if listing.calendar_id != saved.pk:
             listing.calendar = saved
             listing.save(update_fields=["calendar"])
         return Response(ListingCalendarSerializer(saved).data)
+
+
+def refuse_unsupported(crop_type, field):
+    """A Listing only of fruits, vegetables, grains and legumes (ticket 05)."""
+    if crop_type.category is None:
+        raise serializers.ValidationError(
+            {
+                field: [
+                    f"{crop_type.crop_name or 'This crop type'} can't be listed: "
+                    "Farm to Home sells fresh fruits, vegetables, grains and "
+                    "legumes only."
+                ]
+            }
+        )
 
 
 class FarmerListingsView(FarmerView):
@@ -577,6 +631,7 @@ class FarmerListingsView(FarmerView):
                 raise serializers.ValidationError(
                     {"crop_id": "This crop has no crop type and cannot be listed."}
                 )
+            refuse_unsupported(crop.crop_type, "crop_id")
             if "batch_number" in data:
                 crop.batch_number = data["batch_number"]
                 crop.save(update_fields=["batch_number"])
@@ -595,13 +650,17 @@ class FarmerListingsView(FarmerView):
                 deleted_at__isnull=True,
             )
             crop_type = get_object_or_404(CropType, pk=data["crop_type_id"])
-            crop = Crop.objects.create(
+            refuse_unsupported(crop_type, "crop_type_id")
+            crop = Crop(
                 farm=farm,
                 crop_type=crop_type,
                 batch_number=data.get("batch_number", ""),
                 available_stock_kg=data["available_stock_kg"],
                 price_per_kg=data["price_per_kg"],
             )
+            if crop.available_stock_kg > 0:
+                record_harvest(crop, stock_entered=True)
+            crop.save()
             calendar = CropCalendar.objects.create(
                 crop=crop, pickup_address=farm.address
             )
@@ -631,6 +690,12 @@ class FarmerListingDetailView(FarmerView):
             # Accepted Preorders take their share of the stock first (ticket 26).
             from businesses.order_flow import enter_stock
 
+            harvest_on_stock_entry(
+                Crop.objects.select_for_update(of=("self",))
+                .select_related("crop_type")
+                .get(pk=listing.crop_id),
+                data["available_stock_kg"],
+            )
             crop = enter_stock(listing.crop_id, data["available_stock_kg"])
         else:
             crop = Crop.objects.select_for_update().get(pk=listing.crop_id)

@@ -1,0 +1,65 @@
+{% extends "dashboard/base.html" %}
+{% load static look staff_look %}
+{% block title %}{{ crop_type.crop_name|default:"Crop type" }} calendar | Staff{% endblock %}
+{% block page_title %}{{ crop_type.crop_name|default:"Crop type" }}: regional crop calendar{% endblock %}
+{% block header_actions %}<a class="fth-btn is-quiet" href="{% url 'dashboard_crop_types' %}">{% icon "arrow-left" %}Crop types</a>{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'dashboard/orders_money.css' %}">{% endblock %}
+{% block page %}
+<p class="fth-lead staff-lead">When it is usually planted, harvested and available in Central Luzon.</p>
+<details class="fth-how">
+    <summary>How this works</summary>
+    <div class="staff-how">
+        <p>Farmers see these seasons while they plan a Listing's own crop calendar, and Buyers see the season of a Preorder's harvest. Add one season per area or time of year.</p>
+        <p>Farmers and Buyers are told: “{{ disclaimer }}” Every change is recorded in the audit log.</p>
+    </div>
+</details>
+
+{% if rows %}
+<table class="staff-regional-calendar">
+    <thead><tr><th>Area</th><th>Season</th><th>Source</th><th><span class="fth-sr-only">Change</span></th></tr></thead>
+    <tbody>
+    {% for season, data in rows %}
+        <tr{% if editing and editing.pk == season.pk %} class="is-editing"{% endif %}>
+            <td data-label="Area"><strong>{{ season.area }}</strong></td>
+            <td data-label="Season">{{ data.summary }} {{ data.availability }}{% if season.note %}<br><span class="staff-ref">{{ season.note }}</span>{% endif %}</td>
+            <td data-label="Source">{{ season.source }}</td>
+            <td data-label="">
+                <div class="staff-row-actions">
+                    <a class="fth-btn" href="?edit={{ season.pk }}#edit">{% icon "pencil" %}Edit</a>
+                    <form method="post">{% csrf_token %}
+                        <input type="hidden" name="delete" value="{{ season.pk }}">
+                        <button type="submit" class="fth-btn is-danger" data-confirm="Delete the {{ season.area }} season?" data-confirm-message="Farmers and Buyers no longer see it." data-confirm-label="Delete season">{% icon "trash-2" %}Delete</button>
+                    </form>
+                </div>
+            </td>
+        </tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<div class="fth-empty">{% icon "calendar" %}<h2>No seasons yet</h2><p>Farmers see no regional calendar for {{ crop_type.crop_name|default:"this crop type" }} until you add one.</p></div>
+{% endif %}
+
+{% if editing %}
+<section id="edit" class="fth-card staff-action" aria-labelledby="edit-title">
+    <h2 id="edit-title">Edit the {{ editing.area }} season</h2>
+    <form method="post" class="staff-action-form">{% csrf_token %}
+        <input type="hidden" name="season_id" value="{{ editing.pk }}">
+        {% include "dashboard/_regional_season_fields.html" with season=editing %}
+        <div class="fth-actions">
+            <button type="submit" class="fth-btn is-primary" data-confirm="Save the {{ editing.area }} season?" data-confirm-message="Farmers and Buyers see the change at once." data-confirm-tone="primary" data-confirm-label="Save season">Save season</button>
+            <a class="fth-btn is-quiet" href="{% url 'dashboard_regional_calendar' crop_type.pk %}">Cancel</a>
+        </div>
+    </form>
+</section>
+{% endif %}
+
+<section class="fth-card staff-action" aria-labelledby="add-title">
+    <h2 id="add-title">Add a season</h2>
+    <form method="post" class="staff-action-form">{% csrf_token %}
+        {% include "dashboard/_regional_season_fields.html" with season=None %}
+        <div class="fth-actions"><button type="submit" class="fth-btn is-primary" data-confirm="Add a season for {{ crop_type.crop_name|default:'this crop type' }}?" data-confirm-message="Farmers and Buyers see it at once." data-confirm-tone="primary" data-confirm-label="Add season">{% icon "plus" %}Add season</button></div>
+    </form>
+</section>
+{% endblock %}
+{% block page_scripts %}<script src="{% static 'dashboard/when.js' %}"></script>{% endblock %}

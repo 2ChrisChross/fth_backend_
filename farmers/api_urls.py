@@ -9,6 +9,7 @@ from .analytics import FarmerAnalyticsView
 from .authentication import FarmerJWTAuthentication
 from .marketplace import (
     CropsView,
+    CropTypeCalendarView,
     CropTypesView,
     FarmDetailView,
     FarmerListingDetailView,
@@ -112,6 +113,11 @@ urlpatterns = [
     ),
     path("farms/<int:farm_id>/", FarmDetailView.as_view(), name="farm_detail"),
     path("crop-types/", CropTypesView.as_view(), name="crop_types"),
+    path(
+        "crop-types/<int:crop_type_id>/calendar/",
+        CropTypeCalendarView.as_view(),
+        name="crop_type_calendar",
+    ),
     path("crops/", CropsView.as_view(), name="crops"),
     path("listings/", FarmerListingsView.as_view(), name="listings"),
     path(

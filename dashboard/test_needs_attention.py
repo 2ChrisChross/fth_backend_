@@ -191,7 +191,7 @@ class StaffFrameTests(TestCase):
         )[0]
         self.assertEqual(
             re.findall(r'<h2 class="fth-nav-group">(.*?)</h2>', sidebar),
-            ["Accounts", "Orders", "Money", "Reports"],
+            ["Accounts", "Orders", "Money", "Produce", "Reports"],
         )
         self.assertIn('data-menu-key="home" aria-current="page"', sidebar)
         for label in ("Buyers", "Code Requests", "Payout numbers", "Rate Card"):
@@ -208,6 +208,8 @@ class StaffFrameTests(TestCase):
             ("/dashboard/message-reports/", "message_reports"),
             ("/dashboard/audit-logs/", "audit_logs"),
             ("/dashboard/rate-card/", "rate_card"),
+            ("/dashboard/crop-types/", "crop_types"),
+            ("/dashboard/reference-prices/", "reference_prices"),
             ("/dashboard/payout-numbers/", "payout_numbers"),
             ("/dashboard/payouts/", "payouts"),
             ("/dashboard/marketplace-orders/", "marketplace_orders"),

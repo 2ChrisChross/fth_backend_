@@ -30,6 +30,7 @@
                     batch: listing.batch_number || "",
                     stock: listing.available_stock_kg,
                     image_url: listing.image_url || null,
+                    freshness: listing.freshness || null,
                     listings: [],
                 });
             }
@@ -75,23 +76,60 @@
         return rows;
     }
 
+    // A crop type's regional crop calendar as lines to show beside a
+    // Listing's own calendar (capstone ticket 08), or [] when it has no
+    // seasons. The disclaimer always comes last: never a guarantee.
+    function regionalLines(calendar) {
+        if (!calendar || !(calendar.seasons || []).length) return [];
+        const lines = calendar.seasons.map((season) => [season.summary, season.availability, season.note].filter(Boolean).join(" "));
+        return [...lines, calendar.disclaimer];
+    }
+
+    // The latest Reference Price in one line (capstone ticket 03), or ""
+    // when Staff recorded none: a reference, never a set price.
+    function reference(price) {
+        if (!price) return "";
+        const range = price.low === price.high ? format().money(price.low) : `${format().money(price.low)}–${format().money(price.high)}`;
+        const day = format().date(price.observed_on);
+        return `Reference price: ${range} per kg at ${price.market} on ${day} (${price.source}${price.is_old ? "; old" : ""}). A reference, not a set price.`;
+    }
+
     // The suggested price in one line, and the price to apply (null when
-    // there is none yet). `pricing` is the Listing's pricing, or null when it
-    // could not be loaded.
+    // there is none yet), with the Reference Price beside it. `pricing` is
+    // the Listing's pricing, or null when it could not be loaded.
     function suggestion(pricing) {
-        if (!pricing) return {line: "", price: null};
+        if (!pricing) return {line: "", price: null, reference: ""};
+        const referenceLine = reference(pricing.reference_price);
         if (pricing.unavailable_reason === "no_expenses") {
-            return {line: "No suggested price yet: add your operating expenses (under More).", price: null};
+            return {line: "No suggested price yet: add your operating expenses (under More).", price: null, reference: referenceLine};
         }
         if (pricing.unavailable_reason === "missing_quantity") {
-            return {line: "No suggested price yet: set the expected harvest in the crop calendar.", price: null};
+            return {line: "No suggested price yet: set the expected harvest in the crop calendar.", price: null, reference: referenceLine};
         }
         const price = pricing.suggested_price_per_kg;
         return {
             line: `Suggested ${format().money(price)} per kg: your costs per expected kg, plus your ${format().money(pricing.markup_per_kg)} markup.`,
             price,
+            reference: referenceLine,
         };
     }
 
-    window.farmCrops = {group, stock, area, place, calendarRows, suggestion, CROP_STAGES, SQUARE_METERS, UNIT_NAMES};
+    // The harvest's Freshness in one line (capstone ticket 01), or "" with
+    // none; a harvest past its best-before day is no longer offered to Buyers.
+    function freshness(crop) {
+        if (!crop.freshness) return "";
+        const line = format().freshness(crop.freshness);
+        return crop.freshness.level === "past" ? `${line}. Buyers no longer see this stock.` : line;
+    }
+
+    // The crop types for the Add crop picker, grouped by category in this
+    // order (capstone ticket 05); a category with no crop type is left out.
+    const CATEGORIES = [["fruit", "Fruits"], ["vegetable", "Vegetables"], ["grain", "Grains"], ["legume", "Legumes"]];
+    function cropTypeGroups(types) {
+        return CATEGORIES
+            .map(([key, label]) => ({label, types: types.filter((type) => type.category === key)}))
+            .filter((group) => group.types.length);
+    }
+
+    window.farmCrops = {group, stock, area, place, calendarRows, suggestion, reference, regionalLines, freshness, cropTypeGroups, CROP_STAGES, SQUARE_METERS, UNIT_NAMES};
 })();

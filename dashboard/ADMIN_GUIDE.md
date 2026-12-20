@@ -36,13 +36,15 @@ no group opens no page; see below):
 | `Support editor` | View and manage ordinary farmer, bulk-buyer, and Mover records. |
 
 Django combines permissions from all assigned groups. Superusers have all
-permissions. Four pages have their own permission, which **no group
+permissions. Some pages have their own permission, which **no group
 includes**; grant it in Django admin (user → User permissions) to the staff
 who should do that work:
 
 | Page | Permission | Who needs it |
 | --- | --- | --- |
 | Rate Card | `businesses.manage_rate_card` | Staff who set Delivery Fees |
+| Crop types | `farmers.manage_crop_types` | Staff who keep the crop types Farmers can list |
+| Reference Prices | `farmers.manage_reference_prices` | Staff who enter market prices from the DA's price monitoring |
 | Payout Numbers | `api.review_payout_number_changes` | Staff who approve GCash number changes |
 | Payouts | `payments.manage_payouts` | Staff who watch and retry Payouts |
 | Marketplace Orders | `businesses.manage_orders` | Staff who settle problems, cancel Orders, sort out flagged Payments and record no-shows |
@@ -161,6 +163,72 @@ cannot be delivered, only collected by the Buyer.
   values. Filter Audit Logs by target table `RATE_CARD_BANDS` to review them.
 - Access needs `businesses.manage_rate_card` (superusers have it; grant it to
   other Staff in Django admin).
+
+## Crop types
+
+The **Crop types** page (`/dashboard/crop-types/`, menu Produce) keeps the
+kinds of produce Farmers can list. Each has a name and a category: fruit,
+vegetable, grain or legume. Farm to Home supports only these (no processed
+food or livestock), so a crop type with no category cannot be listed;
+Listings already on the marketplace stay.
+
+- **Shelf life** is how many days a crop type keeps after harvest (1–365).
+  Each harvest's Freshness (Fresh, Use soon, Past its best-before day) is
+  estimated from it, and a harvest past its best-before day is no longer
+  offered to Buyers. Leave it blank for no Freshness. A new shelf life
+  applies to harvests entered from then on. Freshness is an estimate, not
+  proof of quality.
+- A notice at the top names each crop type that needs a category, with the
+  old category text the upgrade could not map (for example "Spice" or
+  "Mushroom"). Open it, choose a category and save.
+- Edit and Add each ask before saving. A blank name, a name another crop
+  type already has (case ignored) and any other category are refused.
+- Every change is written to the audit log as `CROP_TYPE_CREATED` or
+  `CROP_TYPE_UPDATED`, with old and new values, shelf life included (target
+  table `CROP_TYPES`).
+- Access needs `farmers.manage_crop_types` (superusers have it; grant it to
+  other Staff in Django admin).
+
+## Regional crop calendar
+
+Each row of **Crop types** has a **Calendar** button
+(`/dashboard/crop-types/<id>/calendar/`, same permission
+`farmers.manage_crop_types`). It keeps when the crop type is usually planted,
+harvested and available in Central Luzon.
+
+- Add one season per area or time of year: the area (for example Pampanga),
+  the harvest months (required), the planting months and availability months
+  (optional: availability is the harvest months when blank), a note and the
+  source (for example DA Region III). A range may cross the new year,
+  November to February.
+- Farmers see the seasons while they fill a Listing's crop calendar ("Tomato
+  is usually harvested in Pampanga from January to April."), and Buyers see
+  the matching season on Preorder Listings. Both are told it is for planning
+  only, not a guarantee of yield.
+- Edit and Delete are confirmed. Every change is written to the audit log as
+  `REGIONAL_SEASON_CREATED`, `REGIONAL_SEASON_UPDATED` or
+  `REGIONAL_SEASON_DELETED` (target table `REGIONAL_CROP_SEASONS`).
+
+## Reference Prices
+
+The **Reference Prices** page (`/dashboard/reference-prices/`, menu Produce)
+keeps the market prices Farmers see beside their suggested price. There is no
+DA connection: enter each one by hand, for example from the Department of
+Agriculture's Bantay Presyo.
+
+- Each price has a crop type, a low and a high price per kg, the market or
+  area, the date it was observed and the source.
+- Farmers see the latest one for their crop type (the latest date observed),
+  with its date and source, and the words "A reference, not a set price."
+  Farm to Home does not set or enforce prices.
+- A price observed more than 14 days ago is marked Old, for Staff and
+  Farmers (`REFERENCE_PRICE_OLD_AFTER_DAYS` changes the 14).
+- Edit corrects a price; Retire stops showing it (Farmers then see the next
+  latest one, or none). Nothing is deleted: replaced and retired prices are
+  listed under History.
+- Every change is written to the audit log as `REFERENCE_PRICE_CREATED`,
+  `REFERENCE_PRICE_UPDATED` or `REFERENCE_PRICE_RETIRED` (target table
+  `REFERENCE_PRICES`).
 
 ## Payout Numbers
 

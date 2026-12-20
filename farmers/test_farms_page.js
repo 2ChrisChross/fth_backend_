@@ -125,6 +125,21 @@ test("the suggested price is explained in one line and can be applied to the Lis
     assert.deepEqual(bodyOf(sent("PATCH", /^\/api\/farmers\/listings\/4\/$/)[0]), {price_per_kg: "52.30"});
 });
 
+test("the latest Reference Price shows beside the suggestion, as a reference and not a set price, and marked when old (capstone ticket 03)", async () => {
+    const reference = {low: "40.00", high: "55.00", market: "Balintawak Market", observed_on: "2027-03-01", source: "DA Bantay Presyo", is_old: false};
+    const pricing = {4: {...NO_PRICE(4), reference_price: reference}};
+    const {page} = await farmsPage({pricing});
+    const card = cropCard(page, "Tomato");
+    const line = /^Reference price: ₱40\.00–₱55\.00 per kg at Balintawak Market on Mar 1, 2027 \(DA Bantay Presyo\)\. A reference, not a set price\.$/;
+    const form = page.within(card, /^/).find((node) => node.tagName === "FORM");
+    assert.equal(page.within(card, line).length, 2, "on the Listing and in its edit form");
+    assert.equal(page.within(form, line).length, 1, "in the edit form");
+    const old = await farmsPage({pricing: {4: {...NO_PRICE(4), reference_price: {...reference, is_old: true}}}});
+    assert.equal(old.page.within(cropCard(old.page, "Tomato"), /\(DA Bantay Presyo; old\)\. A reference, not a set price\.$/).length, 2, "old, on the Listing and in its form");
+    const none = await farmsPage();
+    assert.equal(none.page.within(cropCard(none.page, "Tomato"), /Reference price/).length, 0);
+});
+
 test("without expenses the Farmer is told how to get a suggested price", async () => {
     const {page} = await farmsPage();
     const card = cropCard(page, "Tomato");
@@ -150,12 +165,24 @@ test("rare actions are under More, so a Crop card has only a few buttons", async
     assert.equal(more.hidden, false);
 });
 
+test("a Crop card gives its harvest's Freshness with the estimate wording, and says when Buyers no longer see it (capstone ticket 01)", async () => {
+    const freshness = {harvested_at: "2027-02-20T08:00:00+08:00", best_before: "2027-03-01", days_left: 9, level: "fresh"};
+    const {page} = await farmsPage({listings: [{...TOMATO, freshness}]});
+    const card = cropCard(page, "Tomato");
+    assert.equal(page.within(card, /^Fresh · best before Mar 1, 2027$/).length, 1);
+    assert.equal(page.within(card, /^An estimate from the harvest date and the crop's shelf life, not proof of quality\.$/).length, 1);
+    const past = await farmsPage({listings: [{...TOMATO, freshness: {...freshness, level: "past", days_left: 0, best_before: "2026-01-01"}}]});
+    assert.equal(past.page.within(cropCard(past.page, "Tomato"), /^Past its best-before day \(Jan 1, 2026\)\. Buyers no longer see this stock\.$/).length, 1);
+    const none = await farmsPage();
+    assert.equal(none.page.within(cropCard(none.page, "Tomato"), /proof of quality/).length, 0);
+});
+
 test("Add crop asks for the stock, price and Listed straight away, and sends them", async () => {
     const created = {...TOMATO, listing_id: 9, crop_id: 11, crop_name: "Okra", title: "Okra", available_stock_kg: "50.00", price_per_kg: "30.00"};
     let listings = [TOMATO];
     const {page, sent} = await farmsPage({
         reply: (url, options) => {
-            if (url === "/api/farmers/crop-types/") return {data: [{crop_type_id: 2, crop_name: "Okra"}]};
+            if (url === "/api/farmers/crop-types/") return {data: [{crop_type_id: 2, crop_name: "Okra", category: "vegetable"}]};
             if (url === "/api/farmers/listings/" && options.method === "POST") { listings = [TOMATO, created]; return {status: 201, data: created}; }
             if (url === "/api/farmers/listings/") return {data: listings};
             return null;
@@ -180,8 +207,26 @@ test("Add crop asks for the stock, price and Listed straight away, and sends the
     assert.equal(page.within(card, /^Saved\. Buyers see it on the Marketplace\.$/).length, 1);
 });
 
+test("Add crop groups the crop types by category: fruits, vegetables, grains, legumes", async () => {
+    const types = [
+        {crop_type_id: 5, crop_name: "Rice", category: "grain"},
+        {crop_type_id: 2, crop_name: "Okra", category: "vegetable"},
+        {crop_type_id: 3, crop_name: "Mango", category: "fruit"},
+        {crop_type_id: 4, crop_name: "Tomato", category: "vegetable"},
+    ];
+    const {page} = await farmsPage({reply: (url) => (url === "/api/farmers/crop-types/" ? {data: types} : null)});
+    buttons(page, "farm-list", /^Add crop$/)[0].click();
+    await page.settle();
+    const groups = page.byId("crop-form").elements.crop_type_id.children;
+    assert.deepEqual(groups.map((group) => [group.label, group.children.map((option) => option.textContent)]), [
+        ["Fruits", ["Mango"]],
+        ["Vegetables", ["Okra", "Tomato"]],
+        ["Grains", ["Rice"]],
+    ]);
+});
+
 test("Add crop refuses a missing price next to its field", async () => {
-    const {page, sent} = await farmsPage({reply: (url) => (url === "/api/farmers/crop-types/" ? {data: [{crop_type_id: 2, crop_name: "Okra"}]} : null)});
+    const {page, sent} = await farmsPage({reply: (url) => (url === "/api/farmers/crop-types/" ? {data: [{crop_type_id: 2, crop_name: "Okra", category: "vegetable"}]} : null)});
     buttons(page, "farm-list", /^Add crop$/)[0].click();
     await page.settle();
     const e = page.byId("crop-form").elements;
@@ -253,6 +298,23 @@ test("the crop calendar never sends a delivery date", async () => {
     assert.equal(patch.length, 1);
     assert.equal("delivery_date" in bodyOf(patch[0]), false);
     assert.equal(bodyOf(patch[0]).harvesting_end, "2027-01-20");
+});
+
+test("the crop calendar shows the regional crop calendar of the crop type as a reference, never a guarantee (capstone ticket 08)", async () => {
+    const seasons = {crop_type_id: 3, crop_name: "Tomato", disclaimer: "Typical seasons in Central Luzon, for planning only: not a guarantee of yield.", seasons: [
+        {season_id: 1, area: "Pampanga", note: "Dry season", summary: "Tomato is usually harvested in Pampanga from January to April.", availability: "Usually available from January to May (Pampanga)."},
+    ]};
+    const {page, sent} = await farmsPage({reply: (url) => (url === "/api/farmers/crop-types/3/calendar/" ? {data: seasons} : null)});
+    buttons(page, cropCard(page, "Tomato"), /^Add crop calendar$/)[0].click();
+    await page.settle();
+    assert.equal(sent("GET", /\/crop-types\/3\/calendar\/$/).length, 1);
+    assert.equal(page.find("calendar-reference", /^Tomato is usually harvested in Pampanga from January to April\. Usually available from January to May \(Pampanga\)\. Dry season$/).length, 1);
+    assert.equal(page.find("calendar-reference", /^Typical seasons in Central Luzon, for planning only: not a guarantee of yield\.$/).length, 1);
+    assert.equal(page.byId("calendar-reference").hidden, false);
+    const none = await farmsPage({reply: (url) => (url === "/api/farmers/crop-types/3/calendar/" ? {data: {...seasons, seasons: []}} : null)});
+    buttons(none.page, cropCard(none.page, "Tomato"), /^Add crop calendar$/)[0].click();
+    await none.page.settle();
+    assert.equal(none.page.byId("calendar-reference").hidden, true, "nothing to show without seasons");
 });
 
 test("a Farm shows its size in the Farmer's unit, or says it isn't set", async () => {

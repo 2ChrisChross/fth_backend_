@@ -7,6 +7,70 @@ Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`
 unless an entry names another. Mover apps use `/api/movers/` (see
 "The Mover API is `/api/movers/`" below).
 
+## Regional crop calendar (2026-12-20, capstone ticket 08)
+
+New `GET /api/farmers/crop-types/{id}/calendar/`: the crop type's typical
+seasons in Central Luzon (`area`, `planting`, `harvest`, `available` as
+`{from_month, to_month}`, `note`, `source`, and the ready-made sentences
+`summary` and `availability`), with a `disclaimer`. Buyer
+`GET /api/businesses/v3/listings/` adds `regional_season` (Preorder Listings
+only, else `null`).
+
+**App change:** in the Farmer's crop calendar form, fetch the calendar for the
+Listing's `crop_type_id` and show each season's `summary` with the
+`disclaimer`. On a Buyer Preorder card, show `regional_season.availability`
+and "A typical season, not a guarantee of the harvest." Both are optional.
+
+## Reference Prices in pricing (2026-12-20, capstone ticket 03)
+
+`GET listings/{id}/pricing/` (and `PATCH`) add `reference_price`: `{"low",
+"high", "market", "observed_on", "source", "is_old"}` or `null`. It is the
+latest market price Staff recorded for the Crop's type (entered by hand from
+the DA's Bantay Presyo); `is_old` is `true` once it was observed more than 14
+days ago.
+
+**App change:** show it beside the suggested price with its date and source
+("Reference price: ₱40.00–₱55.00 per kg at Balintawak Market on Dec 18 (DA
+Bantay Presyo)"), mark it when `is_old`, and always add "A reference, not a
+set price."
+
+## Freshness (2026-12-20, capstone ticket 01)
+
+A `freshness` field, `{"harvested_at", "best_before", "days_left", "level"}`
+or `null`, is added to:
+
+- the Farmer's Listing object (`listings/`, `POST listings/`, `PATCH
+  listings/{id}/`);
+- each Buyer `v3/listings/` item (`/api/businesses/`);
+- every v3 Order object, for the Buyer and the Farmer;
+- the Mover's Open and chosen Deliveries (`/api/movers/open-deliveries/`,
+  `v3/deliveries/`).
+
+`level` is `fresh`, `use_soon` (the last third of the shelf life) or `past`;
+`best_before` is a Philippine date. It is `null` when there is no harvest time
+or the crop type has no shelf life. A harvest starts when the Farmer enters
+stock for a Crop with none, or reports the Crop Stage `harvesting` or
+`ready_for_delivery`; an Order keeps the Freshness of the harvest its stock
+came from. A Crop past its best-before day leaves `v3/listings/`.
+
+**App change:** show the level and best-before date on Listings, Orders and
+Deliveries, always with the words "An estimate from the harvest date and the
+crop's shelf life, not proof of quality." (paper Delimitation 6). On the
+Farmer's Crop, say that stock past its best-before day is no longer offered.
+
+## Crop types have a category (2026-12-20, capstone ticket 05)
+
+- `GET crop-types/` adds `category` to each item: `fruit`, `vegetable`,
+  `grain` or `legume`. It now lists only crop types with one of these
+  categories; one Staff have not given a category is left out.
+- `POST listings/` refuses a crop type with no supported category with a
+  `400`: `{"crop_type_id": ["<name> can't be listed: Farm to Home sells fresh
+  fruits, vegetables, grains and legumes only."]}` (under `crop_id` when you
+  list an existing Crop). Existing Listings are unchanged.
+
+**App change:** group the crop-type picker by `category` (Fruits,
+Vegetables, Grains, Legumes) and show the `400` message next to the picker.
+
 ## Buyers propose to several Farms at once (2026-12-20, capstone ticket 07)
 
 **Buyer apps** (`/api/businesses/`): new `POST v3/orders/batch/` with

@@ -254,6 +254,11 @@ else:
     }
 # Staff who are emailed operational alerts, such as Open Deliveries no Mover
 # has chosen for 48 hours (comma-separated). Empty: the dashboard only.
+# A Reference Price observed more than this many days ago is shown to
+# Farmers as old (capstone ticket 03).
+REFERENCE_PRICE_OLD_AFTER_DAYS = int(
+    os.environ.get("REFERENCE_PRICE_OLD_AFTER_DAYS", "14")
+)
 STAFF_ALERT_EMAILS = [
     address.strip()
     for address in os.environ.get("STAFF_ALERT_EMAILS", "").split(",")

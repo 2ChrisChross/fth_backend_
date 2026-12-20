@@ -57,13 +57,25 @@ _Avoid_: Approved, activated
 
 ### Marketplace
 
+**Crop Type**:
+A kind of produce Farm to Home supports, such as Tomato or Mango, kept by **Staff** with its category (fruit, vegetable, grain or legume) and its shelf life in days. A Crop Type with no category cannot be listed; processed food and livestock are never supported.
+_Avoid_: Product, commodity, produce type
+
+**Regional Crop Calendar**:
+The seasons **Staff** record for a **Crop Type** in Central Luzon: the months it is usually planted, harvested and available, by area, with a source. **Farmers** read it while planning a **Crop**'s own crop calendar and **Buyers** see it on **Preorder** Listings. Informational only, never a guarantee of yield; a **Farmer**'s own crop calendar is separate.
+_Avoid_: Crop calendar (that is the **Farmer**'s own, per Listing), harvest schedule, forecast
+
 **Crop**:
-A **Farmer**'s batch of one crop type on a **Farm**; it holds the stock that its **Listings** sell from.
+A **Farmer**'s batch of one **Crop Type** on a **Farm**; it holds the stock that its **Listings** sell from.
 _Avoid_: Product, produce batch
 
 **Crop Stage**:
 Where the **Farmer** plans or reports a **Crop** to be in its life: Land Preparation, Planting, Growing, Harvesting, Packing, Ready for Delivery or Delivered. It describes the whole **Crop**, never the state of any single **Order**.
 _Avoid_: Calendar status, phase
+
+**Freshness**:
+An estimate of how fresh a **Crop**'s harvest is, from when it was harvested and its **Crop Type**'s shelf life: Fresh, Use soon (the last third of the shelf life) or Past its best-before day, after which it is no longer offered. An **Order** keeps the Freshness of the harvest its stock came from. Never proof of quality.
+_Avoid_: Quality, expiry, grade
 
 **Listing**:
 An offer of a **Crop** on the marketplace at a price per kilogram, which also says whether the **Farmer** delivers; several Listings of one **Crop** share its stock.
@@ -84,6 +96,10 @@ _Avoid_: Advance order, reservation, forward order
 **Pickup Date**:
 The day an **Order**'s produce is ready to leave the **Farm**, set by the **Farmer** on accepting the **Order**; for a **Preorder** it falls within the **Crop**'s harvesting window.
 _Avoid_: Delivery date, harvest date
+
+**Reference Price**:
+What a **Crop Type** sold for per kilogram, low to high, at a market on a given day, as **Staff** recorded it from a named source such as the Department of Agriculture's price monitoring. **Farmers** see the latest one beside their suggested price. A reference, never a set price: Farm to Home does not set or enforce prices.
+_Avoid_: Market price, SRP, price ceiling, official price
 
 **Agreed Price**:
 The price per kilogram the **Buyer** proposes in an **Order**; it may differ from the **Listing**'s price and is fixed once the **Farmer** accepts.

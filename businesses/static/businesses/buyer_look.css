@@ -64,6 +64,11 @@
 .buyer-card-price span { color: var(--fth-muted); }
 .buyer-card-farm { font-weight: 600; }
 .buyer-card-stock { color: var(--fth-muted); font-size: var(--fth-text-small); }
+/* Freshness (capstone ticket 01): its level, then the estimate wording. */
+.buyer-card-fresh { font-size: var(--fth-text-small); font-weight: 600; color: var(--fth-green); }
+.buyer-card-fresh.is-use_soon { color: var(--fth-amber); }
+.buyer-card-fresh.is-past { color: var(--fth-red); }
+.buyer-card-note { color: var(--fth-muted); font-size: var(--fth-text-small); }
 .buyer-card-actions { margin-top: auto; padding-top: var(--fth-space-3); }
 .buyer-card-actions .is-primary { flex: 1 1 auto; }
 .buyer-card-growing { margin-top: var(--fth-space-2); }

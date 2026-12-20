@@ -28,6 +28,7 @@ from django.db import transaction
 from django.db.models import F, Q, Sum
 from django.utils import timezone
 
+from farmers.freshness import crop_freshness, freshness
 from farmers.models import Crop, MarketplaceListing
 from movers.deliveries import release_delivery
 from movers.models import Delivery
@@ -182,8 +183,23 @@ def hold_stock(terms):
     crop.available_stock_kg -= terms.quantity_kg
     crop.save(update_fields=["available_stock_kg"])
     terms.stock_held = True
+    keep_freshness(terms, crop)
     if terms.is_preorder:
         terms.preorder_taken_kg = terms.quantity_kg
+
+
+def keep_freshness(terms, crop):
+    """The Order keeps the Freshness of the harvest its stock comes from."""
+    terms.harvested_at = crop.harvested_at
+    terms.expires_at = crop.expires_at
+
+
+def order_freshness(terms):
+    """The Order's Freshness: its held harvest's, or until stock is held, the
+    Crop's current harvest's (capstone ticket 01)."""
+    if terms.stock_held:
+        return freshness(terms.harvested_at, terms.expires_at)
+    return crop_freshness(terms.crop)
 
 
 def is_harvested(crop):
@@ -276,7 +292,15 @@ def enter_stock(crop_id, stock_kg):
                 crop.available_stock_kg -= taken
                 terms.preorder_taken_kg += taken
                 terms.stock_held = True
-                terms.save(update_fields=["preorder_taken_kg", "stock_held"])
+                keep_freshness(terms, crop)
+                terms.save(
+                    update_fields=[
+                        "preorder_taken_kg",
+                        "stock_held",
+                        "harvested_at",
+                        "expires_at",
+                    ]
+                )
             if terms.preorder_taken_kg < terms.quantity_kg:
                 short.append(terms)
     crop.save(update_fields=["available_stock_kg"])
@@ -483,6 +507,8 @@ def accept(farmer, order_id, pickup_date):
             "stock_held",
             "preorder_taken_kg",
             "delivery_fee",
+            "harvested_at",
+            "expires_at",
         ]
     )
     # Paid on receipt (tickets 39-40): nothing is owed until it is collected
@@ -844,6 +870,8 @@ def terms_data(terms):
         "completed_at": terms.completed_at,
         # A late switch to Buyer Pickup counts the 3 days to collect from here.
         "switched_to_pickup_at": terms.switched_to_pickup_at,
+        # An estimate, not proof of quality (ticket 01).
+        "freshness": order_freshness(terms),
         "mover": mover_data(terms),
         "history": [
             {

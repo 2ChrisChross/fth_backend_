@@ -133,6 +133,11 @@ class OrderTerms(models.Model):
     preorder_taken_kg = models.DecimalField(
         max_digits=12, decimal_places=2, default=0, db_default=0
     )
+    # The Freshness of the harvest its stock was held from (capstone ticket
+    # 01): the Crop's harvested_at and expires_at at that moment, so a later
+    # harvest of the same Crop does not change it. Empty until stock is held.
+    harvested_at = models.DateTimeField(null=True, blank=True)
+    expires_at = models.DateTimeField(null=True, blank=True)
 
     class Fulfilment(models.TextChoices):
         BUYER_PICKUP = "buyer_pickup", "Buyer Pickup"

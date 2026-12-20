@@ -132,6 +132,28 @@ STAFF_MENU = (
         ),
     ),
     (
+        "farmers.manage_crop_types",
+        MenuItem(
+            key="crop_types",
+            label="Crop types",
+            icon="leaf",
+            href="dashboard_crop_types",
+            group="Produce",
+            phone_tab=False,
+        ),
+    ),
+    (
+        "farmers.manage_reference_prices",
+        MenuItem(
+            key="reference_prices",
+            label="Reference Prices",
+            icon="receipt",
+            href="dashboard_reference_prices",
+            group="Produce",
+            phone_tab=False,
+        ),
+    ),
+    (
         "farmers.view_dashboard_reports",
         MenuItem(
             key="reports",

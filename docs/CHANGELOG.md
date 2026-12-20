@@ -27,6 +27,130 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-20 — Regional crop calendar (capstone ticket 08)
+**What:** Staff keep a Regional Crop Calendar per crop type
+(`/dashboard/crop-types/<id>/calendar/`, opened by the Calendar button on
+Crop types, permission `farmers.manage_crop_types`): seasons by area, with
+harvest months, optional planting and availability months, a note and a
+source. Add, edit and delete are confirmed and audited
+(`REGIONAL_SEASON_CREATED`, `_UPDATED`, `_DELETED`). New
+`GET /api/farmers/crop-types/{id}/calendar/` gives the seasons with
+ready-made sentences and a disclaimer; the Farms page shows them in the crop
+calendar dialog. Buyer v3 Listings add `regional_season` on Preorder
+Listings, shown on the Buyer's Preorder card. Informational only: a Farmer's
+own calendar is unchanged and nothing is checked against it.
+**Why:** paper Objectives Farmer 1 and Admin 3; production risk (Chapter II).
+**Migrations:** farmers.0019_regional_crop_calendar
+**API impact:** new Farmer endpoint; additive `regional_season` on
+`GET /api/businesses/v3/listings/` (see farmers/MOBILE_API_CHANGELOG.md).
+**Config/ops:** none. Staff enter the seasons; none are seeded.
+**Files:** farmers/models.py, farmers/regional_calendar.py,
+farmers/marketplace.py, farmers/api_urls.py, businesses/orders_v3.py,
+dashboard/regional_calendar.py, dashboard/templates/dashboard/regional_calendar.html,
+_regional_season_fields.html, crop_types.html, dashboard/urls.py,
+farmers/templates/farmers/dashboard.html, farmers/static/farmers/farm_crops.js,
+farms_web.js, farmer_look.css, businesses/static/businesses/dashboard.js; tests
+farmers/test_regional_calendar.py, dashboard/test_regional_calendar_page.py,
+farmers/test_farms_page.js, businesses/test_buyer_dashboard.js; API_GUIDE.md,
+docs/ARCHITECTURE.md, GLOSSARY.md (Regional Crop Calendar),
+dashboard/ADMIN_GUIDE.md
+
+### 2026-12-20 — DA Reference Prices (capstone ticket 03)
+**What:** Staff record Reference Prices per crop type on a new page,
+Reference Prices (menu Produce, permission `farmers.manage_reference_prices`):
+a low and high price per kg, the market or area, the date observed and the
+source (for example DA Bantay Presyo, entered by hand). They can edit and
+retire them; nothing is deleted, and replaced or retired prices are listed
+under History. Each change is audited (`REFERENCE_PRICE_CREATED`, `_UPDATED`,
+`_RETIRED`). The Farmer's pricing response adds `reference_price`
+`{low, high, market, observed_on, source, is_old}` (or `null`): the latest one
+for the Crop's type, old once observed more than 14 days ago. The Farms page
+shows it beside the suggestion and in the Listing's form, "A reference, not a
+set price."
+**Why:** paper Objectives Farmer 4 and Admin 3; Farm to Home does not set or
+enforce prices (Price Act, paper Chapter II).
+**Migrations:** farmers.0018_reference_prices
+**API impact:** additive `reference_price` on `GET`/`PATCH
+/api/farmers/listings/{id}/pricing/` (see farmers/MOBILE_API_CHANGELOG.md).
+**Config/ops:** new optional `REFERENCE_PRICE_OLD_AFTER_DAYS` (default 14).
+Grant `farmers.manage_reference_prices` to the Staff who enter prices.
+**Files:** farmers/models.py, farmers/reference_prices.py,
+farmers/marketplace.py, fth_backend/settings.py, dashboard/reference_prices.py,
+dashboard/templates/dashboard/reference_prices.html,
+_reference_price_fields.html, dashboard/frame.py, dashboard/urls.py,
+farmers/static/farmers/farm_crops.js, farms_web.js, farmer_look.css; tests
+farmers/test_reference_prices.py, dashboard/test_reference_prices_page.py,
+farmers/test_farms_page.js; API_GUIDE.md, docs/ARCHITECTURE.md, GLOSSARY.md
+(Reference Price), dashboard/ADMIN_GUIDE.md
+
+### 2026-12-20 — Shelf life and Freshness (capstone ticket 01)
+**What:** Staff set each crop type's shelf life in days on the Crop types
+page (blank: no Freshness; audited with the other crop-type fields). A
+harvest starts when the Farmer enters stock for a Crop that has none, or
+reports the Crop Stage harvesting or ready for delivery; it is set once per
+harvest, and stock entered after the last harvest's stock ran out starts a
+new one (`CROPS.stock_entered_at`). `expires_at` is 00:00 in Manila on the
+best-before day (harvest day + shelf life). A `freshness` object
+`{harvested_at, best_before, days_left, level}` (`fresh`, `use_soon` in the
+last third of the shelf life, `past`) is on the Farmer's Listings, the
+Buyer's `v3/listings/`, v3 Orders (Buyer and Farmer) and the Mover's Open and
+chosen Deliveries. An Order keeps the Freshness of the harvest its stock was
+held from (`ORDER_TERMS.harvested_at` / `expires_at`). Past-best-before Crops
+stay out of `v3/listings/` as before. The Buyer's Listing cards, the
+Farmer's Crop cards and every Order's details show it with "An estimate from
+the harvest date and the crop's shelf life, not proof of quality."
+**Why:** paper Objectives Farmer 5 and Buyer 4, Admin 3 (shelf-life values);
+Delimitation 6 (estimates are labelled).
+**Migrations:** farmers.0017_crop_stock_entered_at,
+businesses.0030_order_freshness_of_held_stock
+**API impact:** additive `freshness` field on the objects above (see
+farmers/MOBILE_API_CHANGELOG.md). Apps must show the estimate wording.
+**Config/ops:** set shelf lives on the Crop types page; crop types with none
+show no Freshness. Crops harvested before this change have no harvest time
+until their next harvest entry.
+**Files:** farmers/freshness.py, farmers/models.py, farmers/marketplace.py,
+businesses/models.py, businesses/order_flow.py, businesses/orders_v3.py,
+movers/open_deliveries.py, dashboard/crop_types.py and templates,
+shared/static/shared/format.js, orders_v3.js,
+businesses/static/businesses/dashboard.js, buyer_look.css,
+farmers/static/farmers/farm_crops.js, farms_web.js, farmer_look.css; tests
+farmers/test_freshness.py, test_harvest_freshness.py,
+businesses/test_freshness_v3.py, dashboard/test_produce_pages.py and the JS
+tests; API_GUIDE.md, docs/ARCHITECTURE.md, GLOSSARY.md (Freshness)
+
+### 2026-12-20 — Supported produce categories (capstone ticket 05)
+**What:** `CROP_TYPES.category` is one of `fruit`, `vegetable`, `grain` or
+`legume`, or empty (database check `crop_type_category_supported`), per the
+paper's Delimitation 3. A data migration maps the old free-text values
+(Fruit, Vegetable(s), Root Crop → vegetable, Grain, Cereal, Legume, Pulse;
+case ignored) and keeps what it cannot map (Spice, Mushroom in the Region III
+review seed) in `unmapped_category`, prints it, and leaves the category
+empty. `GET crop-types/` returns `category` and lists only crop types with
+one; `POST listings/` refuses a crop type with none. A new Staff page,
+Crop types (menu Produce, permission `farmers.manage_crop_types`), lists
+crop types, names those needing a category, and edits or adds them,
+audited `CROP_TYPE_CREATED` / `CROP_TYPE_UPDATED`. The Farmer web portal's
+Add crop picker groups crop types by category.
+**Why:** the paper supports fresh fruits and vegetables, grains and legumes
+only; the category was free text that nothing checked.
+**Migrations:** farmers.0016_crop_type_categories
+**API impact:** `GET /api/farmers/crop-types/` adds `category` and leaves
+out crop types with none; `POST /api/farmers/listings/` can answer `400`
+"<name> can't be listed: Farm to Home sells fresh fruits, vegetables, grains
+and legumes only." Mobile app: group the picker by category (see
+farmers/MOBILE_API_CHANGELOG.md).
+**Config/ops:** after deploying, open Crop types and choose a category for
+each crop type the notice names; grant `farmers.manage_crop_types` to the
+Staff who keep crop types. The SQL seeds use the new category values.
+**Files:** farmers/models.py, farmers/migrations/0016_crop_type_categories.py,
+farmers/marketplace.py, farmers/test_crop_types.py, dashboard/crop_types.py,
+dashboard/templates/dashboard/crop_types.html, _crop_type_fields.html,
+dashboard/frame.py, dashboard/urls.py, dashboard/test_produce_pages.py,
+farmers/static/farmers/farm_crops.js, farms_web.js, test_farms_page.js,
+database_migrations/*seed*.sql, tools/demo/seed.py, API_GUIDE.md,
+farmers/MOBILE_API_CHANGELOG.md, docs/ARCHITECTURE.md, GLOSSARY.md,
+dashboard/ADMIN_GUIDE.md
+
 ### 2026-12-20 — Propose to several Farms at once (capstone ticket 07)
 **What:** `POST /api/businesses/v3/orders/batch/` takes 1 to 20 items, each
 the body of `POST v3/orders/` with its own idempotency key, and proposes one

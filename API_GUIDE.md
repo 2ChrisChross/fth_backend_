@@ -585,10 +585,28 @@ Country is always set to `Philippines`. `street_address` is stored as `"<house_n
 ### Crops and photos
 
 #### GET /api/farmers/crop-types/
-Lists all crop types (for the listing form).
+Lists the crop types a Farmer may list (for the listing form).
 - **Auth:** Farmer JWT (Bearer)
-- **Response:** `200` `[{"crop_type_id": 1, "crop_name": "Rice"}]`, sorted by name. Not paginated.
+- **Response:** `200` `[{"crop_type_id": 1, "crop_name": "Rice", "category": "grain"}]`, sorted by name. Not paginated. `category` is one of `fruit`, `vegetable`, `grain` or `legume` (paper Delimitation 3: fresh fruits and vegetables, grains and legumes); group the picker by it. A crop type Staff have not given a supported category is left out: it cannot be listed.
 - **Errors:** `401`.
+
+#### GET /api/farmers/crop-types/{crop_type_id}/calendar/
+A crop type's **Regional Crop Calendar** (capstone ticket 08): the seasons Staff recorded for when it is usually planted, harvested and available in Central Luzon. Show it beside the Farmer's own crop calendar while they plan. It is informational only: always show `disclaimer` with it, never present it as a guarantee of yield.
+- **Auth:** Farmer JWT (Bearer)
+- **Response:** `200`
+```json
+{"crop_type_id": 3, "crop_name": "Tomato",
+ "disclaimer": "Typical seasons in Central Luzon, for planning only: not a guarantee of yield.",
+ "seasons": [{"season_id": 1, "area": "Pampanga",
+              "planting": {"from_month": 10, "to_month": 11},
+              "harvest": {"from_month": 1, "to_month": 4},
+              "available": {"from_month": 1, "to_month": 5},
+              "note": "Lowland, dry season", "source": "DA Region III",
+              "summary": "Tomato is usually planted in Pampanga from October to November and harvested from January to April.",
+              "availability": "Usually available from January to May (Pampanga)."}]}
+```
+Months are `1`–`12`; a range may run across the new year (`{"from_month": 11, "to_month": 2}` is November to February). `planting` is `null` when Staff did not record it; `available` is the harvest months when Staff did not record availability. `summary` and `availability` are ready-made English sentences (one month reads "in July"). `seasons` is `[]` when there are none, sorted by the first harvest month then area.
+- **Errors:** `401`; `404` unknown crop type.
 
 #### GET /api/farmers/crops/
 Lists the farmer's crops on non-deleted farms (by `crop_id`).
@@ -693,9 +711,18 @@ Listing object (hand-built; decimals are **numbers**):
 ```json
 {"listing_id": 11, "farm_id": 3, "crop_id": 7, "crop_type_id": 1, "crop_name": "Rice",
  "batch_number": "B-01", "title": "Fresh rice", "available_stock_kg": 120.0, "price_per_kg": 45.5,
- "is_active": true, "farmer_delivers": false, "calendar_id": 20, "image_url": "https://... or null"}
+ "is_active": true, "farmer_delivers": false, "calendar_id": 20, "image_url": "https://... or null",
+ "freshness": {"harvested_at": "...", "best_before": "2026-12-27", "days_left": 7, "level": "fresh"}}
 ```
-`available_stock_kg` is the crop's stock; `price_per_kg` is the listing price. `farmer_delivers` is `true` when the Farmer carries Orders from this Listing themselves ("Farmer delivers"); otherwise a Mover carries delivered Orders. Only listings whose crop and farm are not deleted are visible; others give `404`.
+**Freshness object** (capstone ticket 01; on Listings, v3 Orders and Mover Deliveries):
+```json
+{"harvested_at": "2026-12-20T07:30:00+08:00", "best_before": "2026-12-27", "days_left": 7, "level": "fresh"}
+```
+An estimate from the harvest time and the crop type's shelf life (`base_shelf_life_days`, set by Staff), **not proof of quality**: every app must show it with that wording. `best_before` is the harvest's Philippine day plus the shelf life (`YYYY-MM-DD`); from 00:00 that day in Manila the harvest is `past`. `days_left` counts Philippine days from today to `best_before` (`0` once past). `level` is `fresh`, `use_soon` (the last third of the shelf life: `days_left` at most a third of it) or `past`. The whole field is `null` when there is no harvest time or the crop type has no shelf life.
+
+A **harvest** starts when the Farmer enters stock for a Crop that has none (`POST listings/` mode B with stock above 0, or `PATCH listings/{id}/` with `available_stock_kg` above 0 when the Crop's stock is 0 or unset), or reports the Crop Stage `harvesting` or `ready_for_delivery`. It is set once per harvest: stock entered after reporting the stage keeps the harvest time; topping up or selling part of the stock changes nothing; only stock entered after the last harvest's stock ran out starts a new harvest. A Crop past its `best_before` is not offered in `v3/listings/` and cannot be ordered.
+
+The listing object also has `freshness` (above). `available_stock_kg` is the crop's stock; `price_per_kg` is the listing price. `farmer_delivers` is `true` when the Farmer carries Orders from this Listing themselves ("Farmer delivers"); otherwise a Mover carries delivered Orders. Only listings whose crop and farm are not deleted are visible; others give `404`.
 
 #### GET /api/farmers/listings/
 Lists the farmer's listings (by `listing_id`).
@@ -721,7 +748,7 @@ Creates a listing, either for an existing crop or for a new crop.
 
 Mode A copies the crop's latest calendar (or makes an empty one) and does not change the crop's own price. Mode B creates a crop with the given stock and price, plus an empty calendar.
 - **Response:** `201` listing object.
-- **Errors:** `400` `{"non_field_errors": ["Choose an existing crop or a farm and crop type, not both."]}`, `"Update existing crop stock separately after creating the listing."`, `"Provide an existing crop ID, or both a farm ID and crop type ID."`, `{"available_stock_kg": ["Enter available stock for the new crop."]}`, `{"crop_id": ["This crop has no crop type and cannot be listed."]}`; `401`; `404` crop, farm or crop type not found.
+- **Errors:** `400` `{"non_field_errors": ["Choose an existing crop or a farm and crop type, not both."]}`, `"Update existing crop stock separately after creating the listing."`, `"Provide an existing crop ID, or both a farm ID and crop type ID."`, `{"available_stock_kg": ["Enter available stock for the new crop."]}`, `{"crop_id": ["This crop has no crop type and cannot be listed."]}`, `{"crop_type_id": ["<crop type> can't be listed: Farm to Home sells fresh fruits, vegetables, grains and legumes only."]}` (the crop type has no supported category; in mode A the same message comes under `crop_id`); `401`; `404` crop, farm or crop type not found. Listings already made of such a crop type stay as they are.
 
 #### PATCH /api/farmers/listings/{listing_id}/
 Partially updates a listing and its crop.
@@ -758,7 +785,7 @@ Updates calendar fields; creates the calendar if missing.
 | expected_quantity_kg, actual_harvested_kg | decimal/null | ≥ 0, max 12 digits, 2 decimals |
 | crop_stage | string/null | one of the seven stage keys above; `null` clears it |
 
-If the calendar is shared with another listing or already used by order items, the server copies it first and links this listing to the copy, so **`calendar_id` in the response may change**. Editing dates keeps the reported `crop_stage`.
+If the calendar is shared with another listing or already used by order items, the server copies it first and links this listing to the copy, so **`calendar_id` in the response may change**. Editing dates keeps the reported `crop_stage`. Reporting `crop_stage` `harvesting` or `ready_for_delivery` starts the Crop's harvest, and so its Freshness, unless one is under way (see the Freshness object above).
 - **Response:** `200` calendar object.
 - **Errors:** `400` `["Provide at least one schedule field."]` (bare list), `{"<stage>_end": ["The end date must not be before the start date."]}`, `{"crop_stage": ["\"x\" is not a valid choice."]}`, `{"crop_stage": ["Crop stages are not configured."]}` (enum rows missing), field validation; `401`; `404`.
 
@@ -793,9 +820,13 @@ Returns the suggested price: total expenses ÷ calendar `expected_quantity_kg` +
 - **Response:** `200` (all amounts are **strings** or `null`):
 ```json
 {"listing_id": 11, "markup_per_kg": "5.00", "total_expenses": "1500.00", "expected_quantity_kg": "500.00",
- "suggested_price_per_kg": "8.00", "unavailable_reason": null}
+ "suggested_price_per_kg": "8.00", "unavailable_reason": null,
+ "reference_price": {"low": "40.00", "high": "55.00", "market": "Balintawak Market, Quezon City",
+                     "observed_on": "2026-12-18", "source": "DA Bantay Presyo", "is_old": false}}
 ```
 `unavailable_reason` is `"no_expenses"` (no expenses), `"missing_quantity"` (no calendar, or quantity null or ≤ 0) or `null`; `suggested_price_per_kg` is `null` when a reason is set. The suggestion is not applied to the listing.
+
+`reference_price` (capstone ticket 03) is the latest **Reference Price** Staff recorded for the Crop's type: not retired, the latest `observed_on`, then the latest recorded; `null` when there is none. `low` and `high` are prices per kg (strings); `market` is the market or area; `source` where Staff read it (for example the Department of Agriculture's Bantay Presyo, entered by hand). `is_old` is `true` when it was observed more than 14 days ago (setting `REFERENCE_PRICE_OLD_AFTER_DAYS`). Show it beside the suggestion with its date and source, and say it is **a reference, not a set price**: Farm to Home does not set or enforce prices. `PATCH pricing/` returns it too.
 - **Errors:** `400` `{"calendar": [...]}` (data inconsistency); `401`; `404`.
 
 #### PATCH /api/farmers/listings/{listing_id}/pricing/
@@ -1540,6 +1571,7 @@ returned by every v3 order endpoint for both the Buyer and the Farmer:
 - `payment_overdue_at` is when the 24 hours ran out without a Payment (the Buyer got a `late_payment` Strike and `order.payment_overdue`; Staff were emailed); `null` before. It stays set after a late Payment.
 - `distance_km` and `route_attribution` are `null` and `delivery_fee` is `0` for a Buyer Pickup.
 - `travel_minutes` and `eta`: see **Travel time and ETA** above (added 2026-12-20, capstone ticket 02). Switching an unchosen Delivery to Buyer Pickup clears `travel_minutes` with `distance_km`.
+- `freshness` is a [Freshness object](#listings-calendars-expenses-and-pricing) or `null` (capstone ticket 01): once stock is held for the Order (accepted, or for a Preorder once the harvest that fills it is entered), the harvest that stock came from, which a later harvest of the same Crop does not change; before that, the Crop's current harvest. Show it as an estimate, not proof of quality.
 - `switched_to_pickup_at` is when the Buyer switched an unchosen Delivery to Buyer Pickup (`unchosen-choice/`), else `null`. If that was after the Pickup Date, the Buyer has the day of the switch and the 3 days after it to collect, instead of the 3 days after the Pickup Date.
 - There is no `confirm_by` (removed in ticket 41): paying is the confirmation. `problem_kind` (`short`, `damaged` or `wrong`), `problem_reported_at` and `problem_note` are set by `report-problem/`. Once Staff settle it, `problem_settled_at` is set, `total` is what the Buyer now owes, and `farmer_shortfall` / `delivery_fee_shortfall` say how much less the Farmer's Payout and the Delivery Fee Payout are (they add up to the full amount less `total`); all three are `null` until then (ticket 44). The arrival photo's storage key is never returned; use the photo endpoints.
 - `mover` is `{"name": "<Mover name>", "user_id": <Mover Manager's user id>}` while a Mover holds the Order's Delivery (`fulfilment: "mover"`, chosen and not released), so the Buyer and Farmer can message them; otherwise `null`.
@@ -1569,6 +1601,8 @@ Listings a Buyer can order from in v3, ordered by `listing_id`. Includes Preorde
 | `preorder_available_kg` | Preorder kg still available (80% of the expected quantity minus accepted Preorders); `null` when not a Preorder Listing |
 | `harvesting_start`, `harvesting_end` | the harvesting window (`YYYY-MM-DD` or `null`) |
 | `farm_area` | where the produce is collected, without the street: `{"barangay", "municipality_city", "province"}` of the Listing calendar's pickup address, else the Farm's address; `null` when neither has one (added 2026-12-18, UI refresh ticket 08) |
+| `freshness` | the Crop's current harvest as a [Freshness object](#listings-calendars-expenses-and-pricing), or `null`; a Crop past its best-before day is left out of the feed (capstone ticket 01) |
+| `regional_season` | Preorder Listings only: the season of the crop type's Regional Crop Calendar whose harvest or availability months include the month the Listing's harvest starts, in the shape of a `seasons` item of [`crop-types/{id}/calendar/`](#get-apifarmerscrop-typescrop_type_idcalendar); show its `availability` and say it is a typical season, not a guarantee of the harvest. `null` for other Listings or when no season matches (capstone ticket 08) |
 
 - **Errors:** 400 bad pagination. 401.
 
@@ -2112,9 +2146,11 @@ once a Mover chooses the Delivery:
  "eta": {"estimate": true, "arrives_on": "2026-12-20", "arrives_at": null, "travel_minutes": 45},
  "delivery_fee": 715.0,
  "route_attribution": "© OpenStreetMap contributors",
+ "freshness": {"harvested_at": "...", "best_before": "2026-12-27", "days_left": 7, "level": "fresh"},
  "buyer_record": {"strikes": 0, "completed_orders": 3}}
 ```
 `travel_minutes` and `eta` (added 2026-12-20, capstone ticket 02) are as on the v3 Order: see **Travel time and ETA** under [Orders (v3)](#orders-v3). A chosen Delivery's `eta` gains a clock time once it is Picked Up and is `null` once it has Arrived.
+`freshness` is the Order's Freshness as on the Buyer's and Farmer's v3 Order (capstone ticket 01), or `null`; show it as an estimate, not proof of quality.
 `buyer_record` (ticket 48, `GET open-deliveries/` only) is the Buyer's record: their Buyer Strikes (any reason) and their v3 Orders in `completed` status (deleted Orders not counted). The Buyer pays on arrival, so the Mover sees it before choosing. No other Buyer detail is shown until the Delivery is chosen. `pickup_area` comes from the Listing calendar's pickup address, else the Farm's address; `dropoff_area` from the Buyer's first non-deleted Business with an address. Either may be `null`. `distance_km` is the road distance; whenever it is set, `route_attribution` is `"© OpenStreetMap contributors"` (as on the Buyer's and Farmer's Order) and must be shown with it. Both are `null` together.
 
 **Chosen Delivery object** (`chosen_delivery_data`): the Open Delivery fields plus

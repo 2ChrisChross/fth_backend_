@@ -145,6 +145,7 @@ presigned URL. Django then verifies the object and copies it to a permanent key
 | `SECURE_SSL_REDIRECT` | settings | Default on when `DEBUG` is off. The root health check `/` is exempt. |
 | `SECURE_HSTS_SECONDS` | settings | Default `3600` when `DEBUG` is off. Raise it once HTTPS is confirmed. `SECURE_HSTS_INCLUDE_SUBDOMAINS` defaults to off. |
 | `NUM_PROXIES` | settings | Default `1` (Render). The number of proxies that append to `X-Forwarded-For`; rate limits use the client IP this implies. |
+| `REFERENCE_PRICE_OLD_AFTER_DAYS` | settings, [farmers/reference_prices.py](../farmers/reference_prices.py) | Default `14`. A Reference Price observed more than this many days ago is shown to Farmers as old (capstone ticket 03). |
 | `CACHE_BACKEND` | settings | Default: database cache (table `fth_cache`). `locmem` gives per-process memory. |
 | `THROTTLE_*` | settings | Override individual rate limits (§18) |
 | `DATABASE_URL` | settings | Takes precedence. Must be PostgreSQL. |
@@ -424,7 +425,7 @@ Root URLconf ([fth_backend/urls.py](../fth_backend/urls.py)), in order:
 | Verification and recovery | `verify-code/`, `code-requests/`, `recover/` |
 | Document requests (credentials in the body) | `document-requests/`, `document-requests/<id>/submit/` (V1 URL), `v2/document-requests/<id>/upload-url/`, `v2/document-requests/<id>/submit/` |
 | Farms | `farms/` (GET/POST), `farms/<id>/` (PATCH), `v2/farms/` (POST with validated address), `v2/farms/<id>/photo/` |
-| Crops | `crop-types/`, `crops/`, `v2/crops/<id>/photo/`, `v2/crops/<id>/stage-photos/[<photo_id>/]` |
+| Crops | `crop-types/`, `crop-types/<id>/calendar/` (Regional Crop Calendar), `crops/`, `v2/crops/<id>/photo/`, `v2/crops/<id>/stage-photos/[<photo_id>/]` |
 | Uploads | `v2/uploads/` (image slot) |
 | Listings | `listings/` (GET/POST), `listings/<id>/` (PATCH), `listings/<id>/calendar/` (dates and `crop_stage`), `listings/<id>/expenses/[<expense_id>/]`, `listings/<id>/pricing/` |
 | Orders | `orders/` (v1/v2, read-only), `v3/orders/`, `v3/orders/<id>/`, `v3/orders/<id>/accept/`, `v3/orders/<id>/decline/`, and for Orders the Farmer carries `v3/orders/<id>/picked-up/` (also marks a Buyer Pickup collected, which requests its Payment), `photo-slot/`, `arrived/`, `photo/` |
@@ -647,6 +648,38 @@ Every query is scoped to the caller's farms.
   a **new** `ADDRESSES` row, so existing pickup addresses never change. V2 farm
   creation validates the address against the Region III catalogue and a
   confirmed map pin. A farm can have one photo.
+- **Crop Type** (`CROP_TYPES`, capstone ticket 05): a kind of produce,
+  kept by Staff on the Crop types page (§13). Its `category` is `fruit`,
+  `vegetable`, `grain` or `legume` (paper Delimitation 3; database check
+  `crop_type_category_supported`) or empty. `GET crop-types/` lists only
+  crop types with a category, with the category so apps group the picker,
+  and `POST listings/` refuses one with none ("can't be listed: Farm to Home
+  sells fresh fruits, vegetables, grains and legumes only"); Listings
+  already made stay. `farmers.0016` mapped the old free-text values (Fruit,
+  Vegetable(s), Root Crop → vegetable, Grain, Cereal, Legume, Pulse; case
+  ignored). What it could not map (in the review seed: Spice, Mushroom) is
+  kept in `unmapped_category`, printed by the migration and listed on the
+  Crop types page until Staff choose a category.
+- **Freshness** ([farmers/freshness.py](../farmers/freshness.py), capstone
+  ticket 01): `CROPS.harvested_at` and `expires_at` hold the current
+  harvest. `record_harvest()` starts one when the Farmer enters stock for a
+  Crop with none (`POST listings/` mode B with stock, `PATCH listings/{id}/`
+  from 0 or unset) or reports the Crop Stage `harvesting` /
+  `ready_for_delivery`; `stock_entered_at` (`farmers.0017`) tells a harvest
+  whose stock ran out (the next stock entry starts a new one) from one
+  reported but not yet stocked (stock entered then keeps its time).
+  `expires_at` is 00:00 in Manila on the best-before day: the harvest's
+  Philippine day plus the crop type's `base_shelf_life_days` (none: no
+  Freshness). `freshness()` gives `{harvested_at, best_before, days_left,
+  level}` with `level` `fresh`, `use_soon` (`days_left` ≤ a third of the
+  shelf life) or `past` (from the best-before day), in Philippine days. It
+  is on the Farmer's Listings, the Buyer's `v3/listings/`, v3 Orders (§10)
+  and Mover Deliveries (§11). The v1 and v3 feeds and `hold_stock` already
+  leave out Crops whose `expires_at` has passed. The portals show it with
+  "An estimate from the harvest date and the crop's shelf life, not proof
+  of quality." (`fthFormat.freshness` and `FRESHNESS_NOTE` in
+  `shared/format.js`; Order details in `shared/orders_v3.js`, the Buyer's
+  Listing cards and the Farmer's Crop cards).
 - **Crop:** belongs to a farm and has a crop type, `available_stock_kg`,
   `price_per_kg`, an image and stage photos (land_preparation, planting,
   growing, harvesting, packing; at most 10 per stage). **Stock belongs to the
@@ -672,11 +705,29 @@ Every query is scoped to the caller's farms.
   reported" when it is unset and "No calendar" when there is no calendar.
   Nothing waits for a Crop Stage: a Preorder's Payout goes out when the
   Buyer's Payment clears, like any other (ticket 41).
+- **Regional Crop Calendar** ([farmers/regional_calendar.py](../farmers/regional_calendar.py),
+  `REGIONAL_CROP_SEASONS`, capstone ticket 08): per crop type, any number
+  of seasons (area, planting months optional, harvest months, availability
+  months optional (the harvest months otherwise), note, source). Months are
+  1–12 and a range may cross the new year; constraints keep them in range and
+  each range whole. `GET crop-types/<id>/calendar/` returns them with
+  sentences ("Tomato is usually harvested in Pampanga from January to
+  April.") and a disclaimer; the Farms page's crop calendar dialog shows
+  them; a v3 Preorder Listing's `regional_season` is the first season whose
+  harvest or availability months include its `harvesting_start` month
+  (one query per Preorder Listing in the feed). Informational only: nothing
+  checks a Listing's calendar against it.
 - **Preorders:** a calendar with an expected quantity and both harvesting
   dates, on a Crop with no stock, lets the Listing take v3 Preorders (§10).
 - **Expenses and pricing:** `LISTING_OPERATING_EXPENSES` (tag, amount ≥ 0, date).
   `GET pricing/` suggests a price: total expenses ÷ expected quantity +
-  `markup_per_kg`. The markup only feeds this suggestion; buyers are charged
+  `markup_per_kg`, and gives `reference_price`, the latest Reference Price
+  for the Crop's type ([farmers/reference_prices.py](../farmers/reference_prices.py),
+  `REFERENCE_PRICES`, capstone ticket 03): not retired, latest
+  `observed_on` then latest recorded, with `is_old` once observed more than
+  `REFERENCE_PRICE_OLD_AFTER_DAYS` (14) days ago. The Farms page shows it
+  beside the suggestion and in the Listing's form, "A reference, not a set
+  price." The markup only feeds this suggestion; buyers are charged
   `listing_price_per_kg`. `CROP_OPERATING_EXPENSES` is the older per-crop table,
   which no API view uses.
 - **Orders (farmer view):** v1/v2 orders reserving the farmer's crops, with
@@ -779,12 +830,16 @@ and `problem_settled_at` / `settled_amount` / `farmer_shortfall` /
 `unchosen_alerted_at` / `unchosen_offered_at`, `switched_to_pickup_at` (when
 the Buyer switched an unchosen Delivery to Buyer Pickup) and
 `unpaid_block_lifted_at` (Staff lifted the block an Unpaid Order puts on its
-Buyer; review fixes of 2026-12-17). Every
+Buyer; review fixes of 2026-12-17), and `harvested_at` / `expires_at` (the
+Freshness of the harvest its stock was held from, copied from the Crop by
+`hold_stock` and, for a Preorder, by `enter_stock`; capstone ticket 01). Every
 status change is written to **`ORDER_STATUS_CHANGES`** with who made it
 (`buyer`, `farmer`, `mover`, `staff` or `system`) and an optional note.
 
 The Order data both sides see (`terms_data` in `order_flow.py`) includes
-`farm_name` (the name of the Farm the Crop grows on, or null; UI refresh
+`freshness` (`order_freshness()`: the held harvest's once `stock_held`, else
+the Crop's current harvest; ticket 01; the Mover's Open and chosen
+Deliveries carry the same), `farm_name` (the name of the Farm the Crop grows on, or null; UI refresh
 ticket 04; the lists load the Farm with the Order through `TERMS_RELATED`, so
 it adds no query per Order), `farm_area` (barangay, town and province of
 where it is collected, no street), `farmer_name` ("Ana Dela Cruz", or null
@@ -1732,6 +1787,8 @@ no group includes, declared on the models they guard:
 | `businesses.manage_orders` | `OrderTerms` (`businesses.0015`) | Marketplace Orders |
 | `businesses.lift_unpaid_block` | `OrderTerms` (`businesses.0026`) | Lift the block an Unpaid Order puts on its Buyer (on the Order page; needs `manage_orders` too) |
 | `businesses.review_strikes` | `BuyerStrike` (`businesses.0028`) | Strike Reviews; the decision form on a Buyer's page |
+| `farmers.manage_crop_types` | `CropType` (`farmers.0016`) | Crop types |
+| `farmers.manage_reference_prices` | `ReferencePrice` (`farmers.0018`) | Reference Prices |
 
 | Group (migration 0005/0007) | Permissions |
 |---|---|
@@ -1769,6 +1826,7 @@ Staff navy.
   - Accounts: Code Requests, Farmers, Buyers, Movers, Strike Reviews;
   - Orders;
   - Money: Payouts, Payout numbers, Rate Card;
+  - Produce: Crop types (capstone ticket 05), Reference Prices (ticket 03);
   - Reports: Reports, Message reports, Audit log.
 
   It lists only the pages the user's permissions open. On a phone the
@@ -1972,6 +2030,34 @@ loaded in `extra_head`.
   one save. Each change is audited as `RATE_CARD_BAND_UPDATED`, `_CREATED` or
   `_DELETED` with old and new values. Changes apply to new quotes and to
   Orders not yet accepted.
+- **Crop types** (`/dashboard/crop-types/`,
+  [dashboard/crop_types.py](../dashboard/crop_types.py), capstone ticket 05,
+  `farmers.manage_crop_types`, menu group Produce): every crop type with its
+  category and shelf life in days (1–365, blank: no Freshness; ticket 01); a notice names those with no category (with the old text the
+  migration could not map) and links to their edit form. Edit
+  (`?edit=<id>`) and add are separate confirmed forms; a blank name, a name
+  another crop type has (case ignored) or a category other than the four is
+  refused. Audited as `CROP_TYPE_CREATED` / `CROP_TYPE_UPDATED` with old
+  and new values. No delete: Crops keep their type.
+- **Regional crop calendar** (`/dashboard/crop-types/<id>/calendar/`,
+  [dashboard/regional_calendar.py](../dashboard/regional_calendar.py),
+  capstone ticket 08, `farmers.manage_crop_types`, opened from each row of
+  Crop types): the crop type's seasons with their sentences, Edit
+  (`?edit=<id>`), Delete (confirmed, red) and Add. It refuses a missing area
+  or source, missing or out-of-range harvest months, and a planting or
+  availability range with only one end. Audited as
+  `REGIONAL_SEASON_CREATED`, `_UPDATED` and `_DELETED` (target table
+  `REGIONAL_CROP_SEASONS`, old and new values).
+- **Reference Prices** (`/dashboard/reference-prices/`,
+  [dashboard/reference_prices.py](../dashboard/reference_prices.py), capstone
+  ticket 03, `farmers.manage_reference_prices`, menu group Produce): the
+  price in use per crop type (low–high per kg, market or area, date
+  observed with an Old badge, source), Edit (`?edit=<id>`), Retire
+  (confirmed, red) and Add; History lists replaced and retired prices (50
+  latest). Nothing is deleted. It refuses a missing crop type, market or
+  source, non-numbers, negative prices, a high below the low and a date in
+  the future. Audited as `REFERENCE_PRICE_CREATED`, `_UPDATED` and
+  `_RETIRED` (target table `REFERENCE_PRICES`).
 - **Payout numbers** (`/dashboard/payout-numbers/`,
   [dashboard/payout_numbers.py](../dashboard/payout_numbers.py)): pending
   Payout number changes, each with the phone on the Account to call first,
@@ -2855,6 +2941,8 @@ erDiagram
     FARMS }o--|| ADDRESSES : located_at
     FARMS ||--o{ CROPS : grows
     CROPS }o--|| CROP_TYPES : of_type
+    CROP_TYPES ||--o{ REFERENCE_PRICES : priced_by
+    CROP_TYPES ||--o{ REGIONAL_CROP_SEASONS : usually_grown
     CROPS ||--o{ CROP_CALENDARS : scheduled_by
     CROPS ||--o{ CROP_STAGE_PHOTOS : documented_by
     CROPS ||--o{ MARKETPLACE_LISTINGS : listed_as
@@ -2911,7 +2999,7 @@ Strike Review; `removed_at` set) and `STRIKE_REVIEWS.decided_by`.
 | App | Tables |
 |---|---|
 | shared (`api`) | USERS, ADDRESSES, PHONE_NUMBERS, EMAIL_ADDRESSES, ENUMERATED_VALUES, ELECTRONIC_DOCUMENTS, AUDIT_LOGS, ORDERS, ORDER_ITEMS, ORDER_STATUS_HISTORY, ACCOUNT_CODE_REQUESTS, NOTIFICATIONS, FARMER_MESSAGES (legacy), CONVERSATIONS, CONVERSATION_MESSAGES, MESSAGE_IMAGES, MESSAGE_BLOCKS, MESSAGE_REPORTS, PROVINCES, MUNICIPALITIES, BARANGAYS, PAYOUT_ACCOUNTS, PAYOUT_NUMBER_CHANGES, api_mockbuyer, api_mockbuyerreply |
-| farmers | FARMS, CROP_TYPES, CROPS, CROP_CALENDARS, CROP_STAGE_PHOTOS, CROP_OPERATING_EXPENSES, MARKETPLACE_LISTINGS, LISTING_OPERATING_EXPENSES, FARMER_CODE_REQUESTS, FARMER_DOCUMENT_REQUESTS, FARMER_REVOKED_REFRESH_TOKENS, FARMER_ADMIN_AUDIT_EVENTS |
+| farmers | FARMS, CROP_TYPES, REFERENCE_PRICES, REGIONAL_CROP_SEASONS, CROPS, CROP_CALENDARS, CROP_STAGE_PHOTOS, CROP_OPERATING_EXPENSES, MARKETPLACE_LISTINGS, LISTING_OPERATING_EXPENSES, FARMER_CODE_REQUESTS, FARMER_DOCUMENT_REQUESTS, FARMER_REVOKED_REFRESH_TOKENS, FARMER_ADMIN_AUDIT_EVENTS |
 | businesses | BULK_BUYERS, businesses_orderreservation, businesses_orderrequest, businesses_buyerdocumentupload, ORDER_TERMS, ORDER_STATUS_CHANGES, RATE_CARD_BANDS, BUYER_STRIKES, STRIKE_REVIEWS |
 | movers (app label `logistics`) | MOVERS (was LOGISTICS_COMPANIES), VEHICLES, DRIVERS, DELIVERY_TRIPS, TRIP_MANIFESTS, VEHICLE_STATUS_HISTORY, DELIVERIES, STRIKES, logistics_deliveryassignment, logistics_moverdocumentupload |
 | payments | PAYMENTS, PAYMENT_GATEWAY_EVENTS, PAYOUTS |
@@ -2945,6 +3033,9 @@ These are the constraints enforced in the database itself:
   | `order_terms_accepted_has_pickup_date` | an accepted Order has a Pickup Date |
   | `order_terms_preorder_taken_within_quantity` | 0 ≤ `preorder_taken_kg` ≤ `quantity_kg` |
   | `rate_band_weight_positive`, `rate_band_fees_nonnegative` | `RATE_CARD_BANDS` weight > 0, fees ≥ 0 |
+  | `crop_type_category_supported` | `CROP_TYPES.category` is fruit, vegetable, grain or legume (`farmers.0016`) |
+  | `reference_price_range_valid` | `REFERENCE_PRICES` low ≥ 0 and high ≥ low (`farmers.0018`) |
+  | `regional_season_months_valid`, `regional_season_ranges_whole` | `REGIONAL_CROP_SEASONS` months are 1–12; planting and availability have both ends or neither (`farmers.0019`) |
   | `vehicle_weight_capacity_positive`, `vehicle_volume_capacity_positive` | `VEHICLES` capacities > 0 |
   | `driver_name_present` | `DRIVERS.full_name` not empty |
   | `payment_amount_positive` | `PAYMENTS.amount` > 0 |
@@ -3009,8 +3100,8 @@ Latest migration per app:
 | App | Latest migration |
 |---|---|
 | shared/api | `0024_delivery_chosen_kinds` |
-| farmers | `0015_who_carries_the_order` |
-| businesses | `0029_order_travel_minutes` |
+| farmers | `0019_regional_crop_calendar` |
+| businesses | `0030_order_freshness_of_held_stock` |
 | logistics (package `movers/`) | `0015_suggested_stop_order` |
 | payments | `0005_remove_refunds_and_owed` |
 

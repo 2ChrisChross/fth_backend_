@@ -179,6 +179,7 @@
             line.append(node("span", hint.line), button(`Use ${window.fthFormat.money(hint.price)}`, "fth-btn is-quiet", () => openEdit(hint.price)));
             row.append(line);
         }
+        if (hint.reference) row.append(node("p", hint.reference, "farms-reference"));
         const note = node("p", "", "farms-saved");
         note.setAttribute("role", "status");
         if (state.saved === listing.listing_id) {
@@ -251,6 +252,7 @@
             }
             form.append(line);
         }
+        if (hint.reference) form.append(node("p", hint.reference, "farms-reference"));
         const listedLabel = node("label", null, "farms-check");
         const listed = document.createElement("input");
         listed.type = "checkbox";
@@ -363,6 +365,8 @@
         names.append(node("h3", crop.name));
         if (crop.batch) names.append(node("p", `Batch ${crop.batch}`, "farms-sub"));
         names.append(node("p", crops.stock(crop), "farms-stock"));
+        // Freshness is an estimate, so it comes with its wording (capstone ticket 01).
+        if (crop.freshness) names.append(node("p", crops.freshness(crop), `farms-fresh is-${crop.freshness.level}`), node("p", window.fthFormat.FRESHNESS_NOTE, "farms-sub"));
         const cropPhoto = `${API}/v2/crops/${crop.crop_id}/photo/`;
         const items = [
             {label: rows.length ? "Edit crop calendar" : "Add crop calendar", icon: "calendar", run: () => openCalendar(listing, calendar)},
@@ -493,10 +497,15 @@
         ["title", "available_stock_kg", "price_per_kg"].forEach((name) => fieldError(cropForm, name, ""));
         const select = cropForm.elements.crop_type_id;
         const types = await loadCropTypes();
-        select.replaceChildren(...types.map((type) => {
-            const option = node("option", type.crop_name);
-            option.value = type.crop_type_id;
-            return option;
+        select.replaceChildren(...crops.cropTypeGroups(types).map((group) => {
+            const options = node("optgroup");
+            options.label = group.label;
+            options.append(...group.types.map((type) => {
+                const option = node("option", type.crop_name);
+                option.value = type.crop_type_id;
+                return option;
+            }));
+            return options;
         }));
         if (!types.length) setResult(cropForm, "No crop types are available yet. Please contact Farm to Home.", false);
         document.getElementById("crop-dialog-farm").textContent = farm.farm_name || "your farm";
@@ -608,6 +617,21 @@
             });
         }
         calendarDialog.showModal();
+        showRegionalCalendar(listing);
+    }
+    // The crop type's typical seasons beside the dates (capstone ticket 08).
+    async function showRegionalCalendar(listing) {
+        const box = document.getElementById("calendar-reference");
+        box.hidden = true;
+        box.replaceChildren();
+        if (!listing.crop_type_id) return;
+        const result = await portal.api(`${API}/crop-types/${listing.crop_type_id}/calendar/`).catch(() => null);
+        if (calendarListing !== listing || !result || !result.ok) return;
+        const lines = crops.regionalLines(result.data);
+        if (!lines.length) return;
+        box.append(node("h3", "Usual seasons in Central Luzon"));
+        lines.forEach((line, index) => box.append(node("p", line, index === lines.length - 1 ? "farms-sub" : null)));
+        box.hidden = false;
     }
     calendarForm.addEventListener("submit", (event) => {
         event.preventDefault();

@@ -126,6 +126,16 @@
 .farms-crop-names { flex: 1; min-width: 0; }
 .farms-crop-names h3 { margin: 0; font-size: 18px; line-height: 1.3; }
 .farms-stock { margin: 0; font-weight: 700; }
+/* The regional crop calendar in the crop calendar form (capstone ticket 08). */
+.farms-regional { padding: var(--fth-space-3); border: 1px solid var(--fth-line); border-radius: var(--fth-radius); background: var(--fth-green-soft); }
+.farms-regional h3 { margin: 0 0 4px; font-size: var(--fth-text-small); }
+.farms-regional p { margin: 0 0 4px; }
+/* A Reference Price beside the suggestion (capstone ticket 03). */
+.farms-reference { margin: 0; color: var(--fth-muted); font-size: var(--fth-text-small); }
+/* Freshness (capstone ticket 01): green, amber in its last third, red once past. */
+.farms-fresh { margin: 0; font-size: var(--fth-text-small); font-weight: 600; color: var(--fth-green); }
+.farms-fresh.is-use_soon { color: var(--fth-amber); }
+.farms-fresh.is-past { color: var(--fth-red); }
 .farms-calendar { display: flex; flex-wrap: wrap; gap: var(--fth-space-1) var(--fth-space-4); margin: var(--fth-space-3) 0 0; }
 .farms-calendar div { display: flex; gap: var(--fth-space-1); font-size: var(--fth-text-small); }
 .farms-calendar dt { color: var(--fth-muted); }

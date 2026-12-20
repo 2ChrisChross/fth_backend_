@@ -106,5 +106,17 @@
         return match ? `0${match[1]} ${match[2]} ${match[3]}` : String(value);
     }
 
-    window.fthFormat = {date, time, dateTime, money, weight, number: plain, distance, duration, today, longDate, place, phone};
+    // A Freshness object from the API (capstone ticket 01) in one line:
+    // "Fresh · best before Tue, Dec 22"; "" when there is none. Show
+    // FRESHNESS_NOTE with it wherever it appears: it is an estimate.
+    const FRESHNESS_LEVELS = {fresh: "Fresh", use_soon: "Use soon"};
+    const FRESHNESS_NOTE = "An estimate from the harvest date and the crop's shelf life, not proof of quality.";
+    function freshness(value, now = Date.now()) {
+        if (!value || !value.best_before) return "";
+        const day = date(value.best_before, now);
+        if (value.level === "past") return `Past its best-before day (${day})`;
+        return `${FRESHNESS_LEVELS[value.level] || "Fresh"} · best before ${day}`;
+    }
+
+    window.fthFormat = {date, time, dateTime, money, weight, number: plain, distance, duration, today, longDate, place, phone, freshness, FRESHNESS_NOTE};
 })();
