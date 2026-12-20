@@ -80,7 +80,7 @@ jobs:
         run: node --test businesses/test_*.js farmers/test_*.js dashboard/test_*.js movers/test_*.js shared/test_*.js
 
   # The demo browser check (tools/demo/README.md): a freshly reset demo, the
-  # website with its local stand-ins, then the 22 scripted flows in headless
+  # website with its local stand-ins, then the 23 scripted flows in headless
   # Chromium. Development tools only; nothing here touches a real service.
   browser-flows:
     runs-on: ubuntu-latest
@@ -144,7 +144,7 @@ jobs:
           done
           echo "The demo website did not start:" && cat serve.log && exit 1
 
-      - name: Run the 22 browser flows
+      - name: Run the 23 browser flows
         run: python -m tools.demo --db fth_demo_ci --port 8000 flows --out flow-failures
 
       - name: Keep screenshots of failed flows

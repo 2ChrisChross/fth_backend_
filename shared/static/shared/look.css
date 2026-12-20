@@ -194,6 +194,11 @@ svg.fth-icon { flex: none; width: 20px; height: 20px; fill: none; stroke: curren
    is the fallback for older browsers. */
 .fth-more { position: fixed; left: 8px; right: 8px; bottom: calc(var(--fth-tabbar) + 8px + env(safe-area-inset-bottom)); z-index: 40; max-height: calc(100vh - var(--fth-tabbar) - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); max-height: calc(100dvh - var(--fth-tabbar) - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow-y: auto; overscroll-behavior: contain; padding: var(--fth-space-2); border: 1px solid var(--fth-line); border-radius: var(--fth-radius-large); background: var(--fth-surface); box-shadow: var(--fth-shadow-pop); }
 .fth-more .fth-nav-item { min-height: 48px; }
+/* On a phone the page scrolls a focused item clear of the sticky top bar
+   (about 61px) and the fixed tab bar (61-68px, two-line labels), so the bars
+   never hide it (WCAG 2.4.11; capstone ticket 49). On <html>, the page's
+   scroller, which can't see the .fth tokens: hence the numbers. */
+@media (max-width: 899px) { html:has(> body > .fth-frame) { scroll-padding-top: 72px; scroll-padding-bottom: calc(80px + env(safe-area-inset-bottom)); } }
 
 @media (min-width: 900px) {
     .fth-frame { display: grid; grid-template-columns: var(--fth-sidebar) minmax(0, 1fr); }

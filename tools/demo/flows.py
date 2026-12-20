@@ -1,4 +1,4 @@
-"""The 22 scripted browser flows: walk the stateful flows through the real pages
+"""The 23 scripted browser flows: walk the stateful flows through the real pages
 and check each result on the server. Prints PASS or FAIL per flow; exits 1 if
 any fail, with a screenshot of each failure in OUT."""
 
@@ -64,6 +64,32 @@ def more_items_reachable(page):
     first = reach(items.first, 200)  # finger down: back to the top
     last = reach(items.last, -200)  # finger up: on to the end
     return first, last, panel.is_visible()
+
+
+# The focused item, if a bar covers it: [entirely hidden, its name].
+FOCUS_HIDDEN = """() => {
+    const item = document.activeElement;
+    const bars = ".fth-tabbar, .fth-topbar, [data-fth-more]";
+    if (!item || item === document.body || item.closest(bars)) return null;
+    const edge = (selector) => document.querySelector(selector).getBoundingClientRect();
+    const box = item.getBoundingClientRect();
+    const top = Math.max(box.top, edge(".fth-topbar").bottom);
+    const bottom = Math.min(box.bottom, edge(".fth-tabbar").top);
+    const name = (item.innerText || item.name || item.tagName).trim();
+    return [bottom - top <= 0, name.slice(0, 40)];
+}"""
+
+
+def focus_hidden_by_bars(page, presses=60):
+    """Tab forward through the page, then back: the names of focused items
+    the sticky top bar or the fixed tab bar hid entirely (WCAG 2.4.11)."""
+    hidden = []
+    for key in ["Tab"] * presses + ["Shift+Tab"] * (presses // 2):
+        page.keyboard.press(key)
+        found = page.evaluate(FOCUS_HIDDEN)
+        if found and found[0]:
+            hidden.append(found[1])
+    return hidden
 
 
 def run(options, out=None):
@@ -451,7 +477,8 @@ def run(options, out=None):
         )
 
         # 9. Phone: the Staff dashboard's More panel (18 items, taller than
-        # the screen) scrolls to its first and last items (ticket 49)
+        # the screen) scrolls to its first and last items, and Tab never
+        # leaves the focused item under the top bar or tab bar (ticket 49)
         phone = browser.new_context(**PHONE).new_page()
         sign_in_staff(phone, origin)
         phone.goto(origin + "/dashboard/")
@@ -460,6 +487,17 @@ def run(options, out=None):
             "Phone: More menu scrolls to its first and last items",
             first and last and still_open,
             f"first: {first}, last: {last}, open: {still_open}",
+            phone,
+        )
+        # The Farmers list is longer than the screen: Tab past its bottom edge
+        # and back past its top edge.
+        phone.keyboard.press("Escape")
+        phone.goto(origin + "/dashboard/farmers/")
+        hidden = focus_hidden_by_bars(phone)
+        check(
+            "Phone: Tab never hides the focused item behind the bars",
+            not hidden,
+            ", ".join(sorted(set(hidden)))[:120],
             phone,
         )
 
