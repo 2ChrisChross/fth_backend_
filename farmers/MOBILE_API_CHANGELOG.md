@@ -7,6 +7,41 @@ Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`
 unless an entry names another. Mover apps use `/api/movers/` (see
 "The Mover API is `/api/movers/`" below).
 
+## Corrections to API_GUIDE.md (2026-12-20)
+
+All apps. API_GUIDE.md was checked against the code and corrected; no
+endpoint, field or payload changed. If an app followed the old text, these
+are the points to act on:
+
+- **Ratings Due skip question** (capstone ticket 47): the text is "A skip is
+  final. You can't rate Order #12 later." (as the web portals say), with
+  **Rate now** and **Skip** as two buttons of equal weight and no guilt
+  wording. Rate now may hold the focus; Back/Escape means Rate now. After
+  **Later**, don't reopen the rating screen at every launch, only when a new
+  Order becomes due. (This replaces the "Rate now as the main button" advice
+  in "Ratings Due: rate or skip first" below.)
+- **No-pin Delivery Fee messages:** a Delivery quote or proposal without a
+  map pin says `This Farm has no map pin yet, so no Delivery Fee can be
+  worked out. Choose Buyer Pickup, or ask the Farmer to add the pin.` or
+  `Your Business address has no map pin yet, …`, never the old "The address
+  has no map pin." Show the message as is and offer Buyer Pickup.
+- **`403 ratings_pending`** also comes from Buyer `POST v3/orders/` and
+  `v3/orders/batch/` (checked first, before validation and idempotent
+  replays) and Mover `open-deliveries/{id}/choose/`, `groups/choose/`,
+  `trips/` and `v3/trips/`. Handle it there as elsewhere.
+- **Ratings numbers are JSON numbers:** `average` in rating summaries and
+  `quantity_kg` in Orders to rate, Ratings Due and the `ratings_pending` body
+  are numbers (`4.3`, `10.0`), not strings.
+- **Verification Codes:** `issue-code/` is no longer the only time Staff see a
+  code: with `CODE_ENCRYPTION_KEY` set, Staff can show it again and download
+  the letter until it is used or expires (ADR 0011). Nothing changes for apps.
+- **Strike Review** (Buyer app): `POST /api/businesses/strikes/{strike_id}/review/`
+  with `{"reason"}` asks Staff to look again at a Strike, once, within 30
+  days. `GET strikes/` items carry `next_step`, `removed`, `review`,
+  `can_ask_review` and `review_until`; `count` leaves out removed Strikes.
+  Staff's decision arrives as the `strike.reviewed` notification (also
+  emailed).
+
 ## Registering without a map pin, and adding it later (2026-12-20, capstone ticket 48)
 
 All apps. A person whose map won't load (or who can't use it) may now
@@ -192,9 +227,12 @@ texted (on by default). There is no day-5 reminder.
   first with stars or "No opinion" per person, a Save per Order, **Skip this
   Order**, **Skip all N Orders** and **Later** (closes it until the next
   opening).
-- Both skips ask first: "Ratings help you and everyone on Farm to Home find
-  people they can trust, and we really appreciate them. Skip anyway?" with
-  **Rate now** as the main button and **Skip**. Back/Escape means Rate now.
+- Both skips ask first: "A skip is final. You can't rate Order #12 later."
+  (as the web portals say), with **Rate now** and **Skip** as two buttons of
+  equal weight and no guilt wording. Rate now may hold the focus.
+  Back/Escape means Rate now. After **Later**, don't reopen the rating
+  screen at every launch, only when a new Order becomes due (corrected
+  2026-12-20, capstone ticket 47).
 - On `403` with `code: "ratings_pending"`, open the rating screen with the
   response's `orders`, then let the person retry what they were doing.
 - Open the rating screen from the `rating.due` notification.

@@ -78,7 +78,9 @@ numbers (`12.5`). Each entry says which; parse both defensively.
 3. Access tokens last **15 minutes**. Refresh tokens last **7 days** and
    **rotate**: `POST {prefix}token/refresh/` with `{"refresh"}` returns a new
    pair, and the old refresh token stops working. Store the new one every
-   time.
+   time. (Retired refresh tokens are kept in the server's own revocation
+   table, `FARMER_REVOKED_REFRESH_TOKENS`, for every role; simplejwt's
+   blacklist app is not installed.)
 4. `POST {prefix}logout/` with `{"refresh"}` revokes the refresh token.
 5. Changing the password invalidates **every** access and refresh token
    issued before the change (tokens carry a `password_version` claim). The
@@ -125,9 +127,10 @@ client IP and, where a username or phone is in the body, per account. Defaults
 | `register_ip` | 20 | V1 `register/` |
 | `buyer_register_v2` / `movers_register_v2`, `buyer_upload_v2` / `movers_upload_v2` | 20 / 60 | V2 registration, reapply and upload slots |
 | `map_lookup_ip` | 300 | web map lookup |
-| `arrival_photo` | 120 per user | v3 `photo-slot/` and `arrived/` for Movers and Farmers (one shared counter per Account) |
+| `arrival_photo` | 120 per user (`THROTTLE_ARRIVAL_PHOTO`) | v3 `photo-slot/` and `arrived/` for Movers and Farmers (one shared counter per Account) |
 | `road_matrix` | 60 per user | Mover `v3/road-matrix/` (`THROTTLE_ROAD_MATRIX`) |
 | `payment_webhook_ip` | 600 **per minute** | `POST /api/payments/xendit/webhook/` (`THROTTLE_PAYMENT_WEBHOOK_IP`) |
+| `sms_inbound_ip` | 600 **per minute** | `POST /api/sms/inbound/` (`THROTTLE_SMS_INBOUND_IP`) |
 
 On `429`, show "too many attempts, try again later" and do not retry
 automatically.
@@ -172,12 +175,13 @@ for someone whose map won't load or who can't use it:
 | Buyer and Mover `register/` and `v2/register/`, the Farmer web `address-check/` (address objects) | `gps_coordinates` inside the address | `no_pin: true` inside the same address |
 
 - With `no_pin: true` the pin field must be left out, `null` or blank; both
-  together are `400` "Send a map pin or no_pin, not both." (for an address
-  object, under its `non_field_errors`; for the Farmer, under
+  together are `400` "Send a map pin or no_pin, not both." (for a Buyer or
+  Mover address object, under its `non_field_errors`; for Farmer
+  registration and the Farmer web `address-check/`, under
   `personal_address` / `farm_address`).
 - The province, town or city and barangay (and the postal code) are still
   checked against Region III exactly as with a pin. Only the pin is skipped.
-- Without `no_pin`, a missing pin is refused as before ('You have not
+- Without `no_pin`, a missing pin is refused as before (except Farmer V1 `register/`, which fills it from the region text, and V1 `POST farms/`, which takes an address without a pin; that text never counts as a pin) ('You have not
   clicked "Confirm pin" yet. …'). `no_pin` is `false` when left out.
 - The address is stored with `gps_coordinates: ""`. Adding a Farm later
   (`v2/farms/`) still needs a pin.
@@ -233,7 +237,10 @@ Business or its company address still has no pin, it gets one
   121.56087.", "The pin is outside Region III.", "The pin's barangay cannot
   be determined reliably. Choose another pin.", or "The pin is in
   <barangay>, <town>, <province>, but this address is in <…>. Put the pin
-  at the address, or ask Farm to Home to correct the address."
+  at the address, or ask Farm to Home to correct the address." Before those,
+  the input itself is checked: `400 {"address_id": [...]}` (missing, not a
+  whole number, or below 1) and `400 {"gps_coordinates": [...]}` (missing,
+  blank, or over 255 characters), with DRF's messages.
 
 ### Verification Codes
 
@@ -403,7 +410,7 @@ Changes the phone number and sends the account back through staff verification.
 | field | type | required | rules |
 |---|---|---|---|
 | current_password | string | yes | max 128; must match |
-| phone_number | string | yes | regex `^\+?[0-9\s().-]{7,25}$`; PH mobiles normalised to `+639XXXXXXXXX`; must differ from the current number ("This is already your phone number."); must not belong to another user ("This phone number is already in use.") |
+| phone_number | string | yes | max 25; regex `^\+?[0-9\s().-]{7,25}$`; PH mobiles normalised to `+639XXXXXXXXX`; must differ from the current number ("This is already your phone number."); must not belong to another user ("This phone number is already in use.") |
 
 - **Response:** `200`
 ```json
@@ -683,7 +690,7 @@ The crop types this Farmer proposed (capstone ticket 43; GLOSSARY: Proposed Crop
 [{"crop_type_id": 41, "crop_name": "Sweet Potato Tops", "proposed_name": "Kamote Tops",
   "category": "vegetable", "category_name": "Vegetable", "status": "approved",
   "rejection_reason": "", "matched_to": null,
-  "proposed_at": "2026-12-20T09:15:00+08:00", "decided_at": "2026-12-20T14:02:11+08:00"}]
+  "proposed_at": "2026-12-20T01:15:00Z", "decided_at": "2026-12-20T06:02:11Z"}]
 ```
 `status` is `waiting` (Staff have not decided; only this Farmer sees it, and it can't be listed), `approved` (an ordinary crop type now, which every Farmer and Buyer sees; `crop_name` is the name Staff approved, `proposed_name` what the Farmer typed), `rejected` (`rejection_reason` is Staff's reason; the Farmer's Crops keep it, but it can never be listed: offer to change their crop type with [`PATCH crops/{id}/`](#patch-apifarmerscropscrop_id)) or `matched` (Staff found it is an existing crop type, `matched_to` `{"crop_type_id", "crop_name"}`; the Farmer's Crops now use that one, and the proposed name finds it from then on). `decided_at` is `null` while waiting.
 - **Errors:** `401`.
@@ -696,10 +703,10 @@ Proposes a new crop type (capstone ticket 43). It waits for Staff, who approve i
 - **Errors:**
   - `409` when the name already means a crop type this Farmer sees (case and outer spaces ignored): `{"detail": "Tomato is already a crop type: use it.", "crop_type": {"crop_type_id": 3, "crop_name": "Tomato", "category": "vegetable", "category_name": "Vegetable", "proposal_status": "approved"}}`. The same for a **Crop Alias** (`"Kamatis is another name for Tomato: use it."`, with Tomato), and for the Farmer's own waiting or rejected proposal of that name (`"You already proposed Kamote Tops."`, `proposal_status` `waiting` or `rejected`). Offer the returned crop type instead. Another Farmer's proposal is never returned.
   - `400` `{"detail": "You have 5 crop types waiting for Staff. Propose more once Staff decide on one."}` (at most 5 waiting per Farmer; decided ones don't count).
-  - `400` `{"crop_name": ["Enter the crop type's name."]}`, `{"crop_name": ["Use at most 60 characters."]}`, `{"category": ["Choose one of the Produce Categories Farm to Home sells."]}` (unknown or retired); `401`.
+  - `400` `{"crop_name": ["This field may not be blank."]}` (blank or only spaces), `{"crop_name": ["Use at most 60 characters."]}` (61–255 characters after spaces are collapsed), `{"crop_name": ["Ensure this field has no more than 255 characters."]}`, `{"category": ["This field may not be blank."]}` / `["Ensure this field has no more than 40 characters."]` / `["This field is required."]`, `{"category": ["Choose one of the Produce Categories Farm to Home sells."]}` (unknown or retired); `401`.
 
 #### GET /api/farmers/crop-types/{crop_type_id}/reference-price/
-A crop type's latest **Reference Price** (capstone ticket 33), for the price screen before a Listing of it exists. Another Farmer's Proposed Crop Type, waiting or rejected, is `404` (ticket 43).
+A crop type's latest **Reference Price** (capstone ticket 33), for the price screen before a Listing of it exists. Another Farmer's Proposed Crop Type, waiting or rejected, is `404`, and so is the Farmer's own proposal that Staff matched to an existing crop type (use `matched_to`); the Farmer's own waiting and rejected ones are answered (ticket 43).
 - **Auth:** Farmer JWT (Bearer)
 - **Response:** `200`
 ```json
@@ -711,7 +718,7 @@ A crop type's latest **Reference Price** (capstone ticket 33), for the price scr
 - **Errors:** `401`; `404` unknown crop type.
 
 #### GET /api/farmers/crop-types/{crop_type_id}/calendar/
-A crop type's **Regional Crop Calendar** (capstone ticket 08; another Farmer's Proposed Crop Type is `404`, ticket 43): the seasons Staff recorded for when it is usually planted, harvested and available in Central Luzon. Show it beside the Farmer's own crop calendar while they plan. It is informational only: always show `disclaimer` with it, never present it as a guarantee of yield.
+A crop type's **Regional Crop Calendar** (capstone ticket 08; another Farmer's Proposed Crop Type is `404`, and so is the Farmer's own matched one, ticket 43): the seasons Staff recorded for when it is usually planted, harvested and available in Central Luzon. Show it beside the Farmer's own crop calendar while they plan. It is informational only: always show `disclaimer` with it, never present it as a guarantee of yield.
 - **Auth:** Farmer JWT (Bearer)
 - **Response:** `200`
 ```json
@@ -893,12 +900,12 @@ Creates a listing, either for an existing crop or for a new crop.
 
 Mode A copies the crop's latest calendar (or makes an empty one) and does not change the crop's own price. Mode B creates a crop with the given stock and price, plus an empty calendar.
 - **Response:** `201` listing object.
-- **Errors:** `400` `{"non_field_errors": ["Choose an existing crop or a farm and crop type, not both."]}`, `"Update existing crop stock separately after creating the listing."`, `"Provide an existing crop ID, or both a farm ID and crop type ID."`, `{"available_stock_kg": ["Enter available stock for the new crop."]}`, `{"crop_id": ["This crop has no crop type and cannot be listed."]}`, `{"crop_type_id": ["<crop type> can't be listed: Farm to Home sells fresh fruits, vegetables, grains and legumes only."]}` (the crop type has no Produce Category), `{"crop_type_id": ["<crop type> can't be listed: <Produce Category> takes no new Listings."]}` (Staff retired its Produce Category, capstone ticket 25), `{"crop_type_id": ["<crop type> can't be listed until Staff approve it."]}` (your own Proposed Crop Type, still waiting; capstone ticket 43), `{"crop_type_id": ["<crop type> can't be listed: Staff did not approve it. Change the Crop's crop type to list it."]}` (your rejected one); in mode A the same messages come under `crop_id`; `401`; `404` crop, farm or crop type not found. Listings already made of such a crop type stay as they are and can still be edited.
+- **Errors:** `400` `{"non_field_errors": ["Choose an existing crop or a farm and crop type, not both."]}`, `"Update existing crop stock separately after creating the listing."`, `"Provide an existing crop ID, or both a farm ID and crop type ID."`, `{"available_stock_kg": ["Enter available stock for the new crop."]}`, `{"crop_id": "This crop has no crop type and cannot be listed."}` (a string, not a list), `{"crop_type_id": ["<crop type> can't be listed: Farm to Home sells fresh fruits, vegetables, grains and legumes only."]}` (the crop type has no Produce Category), `{"crop_type_id": ["<crop type> can't be listed: <Produce Category> takes no new Listings."]}` (Staff retired its Produce Category, capstone ticket 25), `{"crop_type_id": ["<crop type> can't be listed until Staff approve it."]}` (your own Proposed Crop Type, still waiting; capstone ticket 43), `{"crop_type_id": ["<crop type> can't be listed: Staff did not approve it. Change the Crop's crop type to list it."]}` (your rejected one); in mode A the same messages come under `crop_id`; `401`; `404` crop, farm or crop type not found. Listings already made of such a crop type stay as they are and can still be edited.
 
 #### PATCH /api/farmers/listings/{listing_id}/
 Partially updates a listing and its crop.
 - **Auth:** Farmer JWT (Bearer)
-- **Request (JSON, all optional):** `title` (max 255), `batch_number` (max 255, blank ok; sets the crop's batch), `available_stock_kg` (decimal ≥ 0; sets the crop's stock; accepted Preorders on the Crop take their share of it first, and the response shows what is left; see "Preorders at harvest" under [v3 Orders](#orders-v3)), `price_per_kg` (decimal ≥ 0; sets both the listing and crop price), `is_active` (boolean), `farmer_delivers` (boolean). Unknown fields are ignored; an empty body returns `200` unchanged. Changing `farmer_delivers` does not affect Orders already proposed: each v3 Order fixes who carries it at proposal.
+- **Request (JSON, all optional):** `title` (max 255), `batch_number` (max 255, blank ok; sets the crop's batch), `available_stock_kg` (decimal ≥ 0; sets the crop's stock; accepted Preorders on the Crop take their share of it first, and the response shows what is left; see "Preorders at harvest" under [v3 Orders](#orders-v3)), `price_per_kg` (decimal ≥ 0; sets both the listing and crop price), `is_active` (boolean), `farmer_delivers` (boolean). Unknown fields are ignored; an empty body returns `200` unchanged (but `403 ratings_pending` while [Ratings Due](#ratings-due-rate-or-skip-first); only `{"is_active": false}` passes then). Changing `farmer_delivers` does not affect Orders already proposed: each v3 Order fixes who carries it at proposal.
 - **Response:** `200` listing object.
 - **Errors:** `400`; `401`; `404`.
 
@@ -915,7 +922,7 @@ Returns the listing's crop calendar.
 `crop_stage` is the Crop Stage the Farmer last reported: `land_preparation`, `planting`, `growing`, `harvesting`, `packing`, `ready_for_delivery`, `delivered`, or `null` when none was reported. It is never worked out from the dates.
 
 A calendar with `expected_quantity_kg` > 0 and both harvesting dates, on a Crop with no stock, makes the Listing take **Preorders** (see [v3 Orders](#orders-v3)).
-- **Errors:** `400` `{"calendar": ["The listing calendar does not belong to its crop."]}` (data inconsistency); `401`; `404`.
+- **Errors:** `400` `{"calendar": "The listing calendar does not belong to its crop."}` (a string, not a list; data inconsistency); `401`; `404`.
 
 #### PATCH /api/farmers/listings/{listing_id}/calendar/
 Updates calendar fields; creates the calendar if missing.
@@ -972,7 +979,7 @@ Returns the suggested price: total expenses ÷ calendar `expected_quantity_kg` +
 `unavailable_reason` is `"no_expenses"` (no expenses), `"missing_quantity"` (no calendar, or quantity null or ≤ 0) or `null`; `suggested_price_per_kg` is `null` when a reason is set. The suggestion is not applied to the listing.
 
 `reference_price` (capstone ticket 03) is the latest **Reference Price** Staff recorded for the Crop's type: not retired, the latest `observed_on`, then the latest recorded; `null` when there is none. `low` and `high` are prices per kg (strings); `market` is the market or area; `source` where Staff read it (for example the Department of Agriculture's Bantay Presyo, entered by hand). `is_old` is `true` when it was observed more than 14 days ago (setting `REFERENCE_PRICE_OLD_AFTER_DAYS`). Show it beside the suggestion with its date and source, and say it is **a reference, not a set price**: Farm to Home does not set or enforce prices. `PATCH pricing/` returns it too.
-- **Errors:** `400` `{"calendar": [...]}` (data inconsistency); `401`; `404`.
+- **Errors:** `400` `{"calendar": "The listing calendar does not belong to its crop."}` (a string; data inconsistency); `401`; `404`.
 
 #### PATCH /api/farmers/listings/{listing_id}/pricing/
 Sets the listing's markup per kg.
@@ -1003,7 +1010,7 @@ Lists non-deleted v1/v2 orders whose reservation is for one of the farmer's crop
 #### GET /api/farmers/v3/orders/
 Lists v3 Orders proposed on the Farmer's own Listings, newest first (`-order_id`). See the [v3 Order flow](#orders-v3) for statuses and the Order object.
 - **Auth:** Farmer JWT (Bearer)
-- **Query:** `status` (optional): `proposed`, `accepted`, `picked_up`, `arrived`, `completed`, `declined`, `withdrawn`, `lapsed`, `cancelled`. An unknown value returns an empty list. Paginated (opt-in).
+- **Query:** `status` (optional): `proposed`, `accepted`, `picked_up`, `arrived`, `completed`, `declined`, `withdrawn`, `lapsed`, `cancelled`, `unpaid`. An unknown value returns an empty list. Paginated (opt-in).
 - **Response:** `200` `[v3 order, ...]` or a paginated envelope.
 - **Errors:** `400` bad pagination; `401`.
 
@@ -1012,7 +1019,7 @@ Lists v3 Orders proposed on the Farmer's own Listings, newest first (`-order_id`
 - `pooling`: for an **Accepted** Order a Mover carries, how many **other Farms** with a pickup in the **same town** (municipality and province) ship Accepted, Mover-carried Orders (chosen or not) to the **same drop-off area** with Pickup Dates within one window of this one's (3 days, or the shortest shelf life of the two Crops if shorter):
   ```json
   {"nearby_farms": 3, "total_kg": 120.0, "window_start": "2026-12-21", "window_end": "2026-12-23",
-   "dropoff_area": {"municipality_city": "San Fernando", "province": "Pampanga"}}
+   "dropoff_area": {"municipality_city": "City of San Fernando", "province": "Pampanga"}}
   ```
   `total_kg` is theirs (not this Order's); `window_start` and `window_end` span this Order's and their Pickup Dates; `dropoff_area` is this Order's Buyer's town. **Counts only:** no other Farmer's name, Farm, address or pin is ever shown. `null` in any other status, for Buyer Pickups and Farmer-delivered Orders, when the pickup address has no town and province, and when no other Farm is shipping so. An estimate of who is going, not a promise that a Mover carries them together.
 
@@ -1041,7 +1048,7 @@ Accepts a Proposed Order: it becomes **Accepted**, the Pickup Date is set and th
   - Delivered Orders: the Delivery Fee is re-priced from the **current** Rate Card using the distance stored at proposal, then fixed. Later Rate Card edits do not change it. `total` changes if the Rate Card changed since proposal.
   - The Buyer gets an `order.accepted` notification saying what they will pay once it has arrived (or once collected, for a Buyer Pickup).
 - **Response:** `200` v3 order object (`status: "accepted"`).
-- **Errors:** `400` `{"pickup_date": ["This field is required."]}` or a date format error; `400` `{"pickup_date": ["Pickup date cannot be in the past."]}`; `400` `{"pickup_date": ["For a Preorder the pickup date must fall within the harvesting window."]}`; `400` `{"detail": "Orders over <N> kg cannot be delivered; choose Buyer Pickup instead."}` (the Rate Card lost the band since proposal); `401`; `404` `{"detail": "Order not found."}`; `409` `{"detail": "Only a proposed Order can be accepted."}`; `409` `{"quantity_kg": ["The Crop no longer has enough stock for this Order."]}`; `409` `{"quantity_kg": ["Accepting this Preorder would take more than 80% of the expected harvest."]}`.
+- **Errors:** `400` `{"pickup_date": ["This field is required."]}` or a date format error (this and the past-date check run before the Order is looked up, so a bad date on an unknown Order gives `400`, not `404`); `400` `{"pickup_date": ["Pickup date cannot be in the past."]}`; `400` `{"pickup_date": ["For a Preorder the pickup date must fall within the harvesting window."]}`; `400` `{"detail": "Orders over <N> kg cannot be delivered; choose Buyer Pickup instead."}` (the Rate Card lost the band since proposal); `401`; `404` `{"detail": "Order not found."}`; `409` `{"detail": "Only a proposed Order can be accepted."}`; `409` `{"quantity_kg": ["The Crop no longer has enough stock for this Order."]}` (also when the Crop was deleted or its harvest is past `good_until`); `409` `{"quantity_kg": ["Accepting this Preorder would take more than 80% of the expected harvest."]}`.
 
 #### POST /api/farmers/v3/orders/{order_id}/decline/
 Declines a Proposed Order. Nothing was held, so nothing is released.
@@ -1066,7 +1073,7 @@ under [`/api/movers/v3/deliveries/`](#v3-deliveries-picked-up-arrived-release).
 #### POST /api/farmers/v3/orders/{order_id}/photo-slot/
 An upload slot for the arrival photo ([File uploads](#file-uploads-cloudflare-r2), image kind). The slot is bound to this Order, this user and the exact size.
 - **Auth:** Farmer JWT (Bearer)
-- **Throttle:** `arrival_photo` (120/hour per user, shared with `arrived/`)
+- **Throttle:** `arrival_photo` (120/hour per user by default, `THROTTLE_ARRIVAL_PHOTO`; shared with `arrived/`)
 - **Request:** `content_type` (`image/jpeg`, `image/png` or `image/webp`), `size` (bytes, integer ≥ 1, at most 5 MB).
 - **Response:** `200` `{"purpose": "arrival:<order_id>", "upload_url", "upload_headers", "upload_token", "expires_in", "max_bytes"}`.
 - **Errors:** `400` validation, `{"detail": "Only JPG, PNG or WebP images are allowed."}` or a size message; `401`; `404` (not an Order you deliver); `429`; `503` `{"detail": "Photo storage is unavailable."}`.
@@ -1074,11 +1081,11 @@ An upload slot for the arrival photo ([File uploads](#file-uploads-cloudflare-r2
 #### POST /api/farmers/v3/orders/{order_id}/arrived/
 Picked Up → **Arrived**. **A photo is required.**
 - **Auth:** Farmer JWT (Bearer)
-- **Throttle:** `arrival_photo` (120/hour per user, shared with `photo-slot/`)
+- **Throttle:** `arrival_photo` (120/hour per user by default, `THROTTLE_ARRIVAL_PHOTO`; shared with `photo-slot/`)
 - **Request:** `photo` (string, required): the `upload_token` from `photo-slot/`, after the file was `PUT` to R2.
 - **Effect:** the server checks the token was issued for this Order and this user and is an image, verifies the object, and moves it to private storage at `deliveries/<order_id>/<uuid>.<ext>`. If marking the Order Arrived then fails (for example a `409` because it was already marked), that copy is deleted and the uploaded file is kept, so the same `photo` token can be sent again while it is valid (1 hour). Arriving **requests the Payment** (produce plus Delivery Fee; ticket 40): `payment_requested_at` is set and the Buyer gets `order.payment_requested`. The Order becomes **Completed** when the Buyer's Payment clears, and both Payouts follow (yours for the produce and, as you carried it, the Delivery Fee).
 - **Response:** `200` v3 order object (`status: "arrived"`, `has_arrival_photo: true`).
-- **Errors:** `400` `{"photo": ["This field is required."]}`; `400` `{"photo": ["Upload token is invalid or expired."]}` / `["This photo upload is not for this Order."]` / an object-check message; `401`; `404`; `409` `{"detail": "Only a Picked Up Order can be marked Arrived."}`; `429`; `503` photo storage unavailable.
+- **Errors:** `400` `{"photo": ["This field is required."]}`; `400` `{"photo": ["Upload token is invalid or expired."]}` / `["This photo upload is not for this Order."]` / `["The uploaded file changed. Upload it again."]` (the file was replaced after `photo-slot/`) / another object-check message; `401`; `404`; `409` `{"detail": "Only a Picked Up Order can be marked Arrived."}`; `429`; `503` photo storage unavailable.
 
 #### GET /api/farmers/v3/orders/{order_id}/photo/
 A short-lived (5 minute) link to the arrival photo of any v3 Order on the Farmer's Listings, whoever carried it.
@@ -1157,7 +1164,7 @@ Set the first number, or ask Staff to change it.
 - **Request:** `gcash_number` (string, max 32): a PH mobile number in any spelling (`0917 123 4567`, `+639…`); stored as `+639XXXXXXXXX`.
 - **Outcomes** (the response is the Payout number object plus `outcome`):
   - **No number yet:** it takes effect at once. `200`, `"outcome": "set"`. Payouts held for want of a number are sent.
-  - **A different number:** a change request for Staff. `202`, `"outcome": "requested"`, plus `detail` ("Staff will check the new number. Payouts go to your current number until it is approved."). A newer request replaces a waiting one. The Account gets `payout_number.requested` (also by email); Staff approval or rejection sends `payout_number.approved` / `payout_number.rejected`.
+  - **A different number:** a change request for Staff. `202`, `"outcome": "requested"`, plus `detail` ("Staff will check the new number. Payouts go to your current number until it is approved."). A request for a different new number replaces a waiting one; asking again for the number already waiting answers `202 "requested"` but keeps that request and sends no new notification. The Account gets `payout_number.requested` (also by email); Staff approval or rejection sends `payout_number.approved` / `payout_number.rejected`.
   - **The current number:** nothing changes, and a waiting request is withdrawn. `200`, `"outcome": "unchanged"`.
 - **Errors:** `400` `{"gcash_number": ["Enter a GCash mobile number, such as 0917 123 4567."]}`; `401`.
 
@@ -1181,6 +1188,7 @@ The caller's own Payouts (newest 200, by `payout_id` descending) and their total
 
 - `conversations/…` (8 routes, Farmer JWT) — see [Conversations](#conversations-all-roles).
 - `notifications/…` (4 routes, Farmer JWT) — see [Notifications](#notifications-all-roles).
+- Also mounted here, as under every role prefix: `sms-settings/` ([SMS](#sms-all-roles)), `map-pins/` ([Map pins](#map-pins-registering-without-one-adding-it-later-capstone-ticket-48)), `devices/` and `push-settings/` ([Push notifications](#push-notifications-all-roles)), and `ratings/…` ([Ratings](#ratings-all-roles)).
 
 ---
 
@@ -1247,7 +1255,7 @@ Approves or rejects a pending request; notifies the farmer.
 - **Errors:** `400` `"Choose approve or reject."` / `"A reason is required when rejecting a request."`; `403`; `404` `"Request not found."`; `409` `"Only pending requests can be reviewed."`.
 
 #### POST /api/farmers/admin/code-requests/{request_id}/issue-code/
-Generates the 8-character code for an approved request (valid 14 days). The plain code is returned only here, to be mailed to the farmer.
+Generates the 8-character code for an approved request (valid 14 days). The plain code is returned here, to be mailed to the farmer. With `CODE_ENCRYPTION_KEY` set, an encrypted copy is kept while the code works, so Staff with `farmers.issue_farmer_codes` can **Show code** again and **Download letter (PDF)** from the dashboard's Code Requests pages (each look audited) until the code is used or expires (ADR 0011, capstone ticket 45). Without the key, this response is the only time the code is shown.
 - **Auth:** Staff session + permission `farmers.issue_farmer_codes`
 - **Request:** no body.
 - **Response:** `200`, header `Cache-Control: no-store`:
@@ -1329,12 +1337,12 @@ Exchange a username and password for a token pair.
 - **Errors:** 400 missing fields. 401 `{"detail": "Invalid username or password."}` (unknown or deleted user, or wrong password). 403 `{"detail": "This account cannot log in here."}` (the account is not verified yet, or it is not a `Bulk_Buyer`).
 
 #### POST /api/businesses/token/refresh/
-Rotate a refresh token: you get a new access token and a new refresh token, and the old refresh token is blacklisted.
+Rotate a refresh token: you get a new access token and a new refresh token, and the old refresh token is revoked.
 - **Auth:** None (the refresh token is in the body)
 - **Throttle:** `refresh_ip`
 - **Request:** `refresh` (string, required)
 - **Response:** 200 `{"access": "<jwt>", "refresh": "<jwt>"}`. The new refresh token gets a fresh 7-day expiry, so the session slides forward with use.
-- **Errors:** 400 when `refresh` is missing. 401 `{"detail": "A valid refresh token is required."}`: the token is invalid, expired or already used/blacklisted, the account is no longer a verified, non-deleted buyer, or the password changed since the token was issued. Store the new refresh token immediately: reusing the old one gives 401.
+- **Errors:** 400 when `refresh` is missing. 401 `{"detail": "A valid refresh token is required."}`: the token is invalid, expired or already used/revoked, the account is no longer a verified, non-deleted buyer, or the password changed since the token was issued. Store the new refresh token immediately: reusing the old one gives 401.
 
 #### POST /api/businesses/logout/
 Revoke one refresh token (normally this device's).
@@ -1342,7 +1350,7 @@ Revoke one refresh token (normally this device's).
 - **Throttle:** none
 - **Request:** `refresh` (string, required)
 - **Response:** 204, no body. The access token stays valid until it expires (at most 15 minutes).
-- **Errors:** 400 `{"detail": "A valid refresh token is required."}` (malformed, expired or already blacklisted). 403 `{"detail": "Token belongs to another account."}`. 401 auth.
+- **Errors:** 400 `{"detail": "A valid refresh token is required."}` (malformed, expired or already revoked). 403 `{"detail": "Token belongs to another account."}`. 401 auth.
 
 #### GET /api/businesses/me/
 The signed-in buyer's profile.
@@ -1356,18 +1364,34 @@ The signed-in buyer's profile.
 `phone_number` is the account's first phone row, or null. `organization` is the first non-deleted `BULK_BUYERS` row, or null.
 
 #### GET /api/businesses/strikes/
-The Buyer's own standing (UI refresh ticket 08): their Strikes, newest first, and the Orders closed as Unpaid that still keep them from proposing new Orders. Read-only; who recorded a Strike is not shown. Code: `businesses/standing.py`. The Mover's counterpart is [`GET /api/movers/strikes/`](#strikes).
+The Buyer's own standing (UI refresh tickets 08 and 20): their Strikes, newest first, and the Orders closed as Unpaid that still keep them from proposing new Orders. Read-only; who recorded a Strike is not shown. Code: `businesses/standing.py`. The Mover's counterpart is [`GET /api/movers/strikes/`](#strikes).
 - **Auth:** Buyer JWT (Bearer)
 - **Response:** 200
 ```json
 {"count": 1,
  "strikes": [{"strike_id": 4, "order_id": 140, "reason": "late_payment",
               "reason_label": "Did not pay within 24 hours of the Payment request",
-              "note": "", "created_at": "…"}],
- "unpaid_blocks": [{"order_id": 140, "crop_name": "Tomato"}]}
+              "note": "",
+              "next_step": "Pay within 24 hours of the Payment request on your next Orders. The Farmer and the Mover are paid only once you pay.",
+              "created_at": "2026-12-19T02:05:00Z",
+              "removed": false, "review": null, "can_ask_review": true,
+              "review_until": "2027-01-18T02:05:00Z"}],
+ "unpaid_blocks": [{"order_id": 152, "crop_name": "Tomato",
+                    "next_step": "Contact Farm to Home to settle it."}]}
 ```
-`reason` is `late_withdrawal`, `late_payment`, `staff_cancellation` or `uncollected_pickup`. `unpaid_blocks` lists each Order closed as Unpaid whose block Staff have not lifted; while it is not empty, `POST v3/orders/` answers 409.
+`reason` is `late_withdrawal`, `late_payment`, `staff_cancellation` or `uncollected_pickup`. `next_step` says what to do now for that reason; show it under the Strike. `count` counts only the Strikes that still count (`removed: false`); the list also keeps the ones Staff removed after a Strike Review (show them as "Removed after review"). `review` is `null` or `{"state": "asked" | "removed" | "kept", "reason", "asked_at", "reply" ("" until Staff decide), "decided_at"}`. `can_ask_review` is `true` while no review was asked and it is not yet `review_until` (30 days after the Strike; UI refresh ticket 20). `unpaid_blocks` lists each Order closed as Unpaid whose block Staff have not lifted; while it is not empty, `POST v3/orders/` answers 409. Its `next_step` adds Farm to Home's phone or email when the server has them (`CONTACT_PHONE`, `CONTACT_EMAIL`).
 - **Errors:** 401.
+
+#### POST /api/businesses/strikes/{strike_id}/review/
+Ask Staff to look again at one of the Buyer's own Strikes (a **Strike Review**, UI refresh ticket 20): once per Strike, within 30 days of it. Code: `businesses/standing.py`, `businesses/strike_review.py`.
+- **Auth:** Buyer JWT (Bearer). Ratings Due does not block it.
+- **Request:** `reason` (string, required): spaces around it are dropped, then 1–500 characters.
+```json
+{"reason": "I paid on time; GCash was down that evening."}
+```
+- **Response:** 201 with the Strike item as in `GET strikes/`, now with `"review": {"state": "asked", "reason": "I paid on time; GCash was down that evening.", "asked_at": "…", "reply": "", "decided_at": null}` and `"can_ask_review": false`. Asking sends no notification.
+- **Errors:** 400 `{"reason": ["This field is required."]}`, `{"reason": ["Tell Staff why you think this Strike was a mistake."]}` (blank or only spaces), `{"reason": ["Keep the reason to 500 characters."]}`. The reason is checked first, so a blank reason gives 400 even for another Buyer's Strike. 404 `{"detail": "Strike not found."}` (not this Buyer's Strike). 409 `{"detail": "You already asked for a review of this Strike."}`. 409 `{"detail": "A review can be asked within 30 days of a Strike, and that time has passed for this one."}`. 401.
+- **Then:** Staff with `businesses.review_strikes` decide on the dashboard's Strike Reviews page: they **remove** the Strike or **keep** it with a reply. A removed Strike stops counting everywhere, including the `buyer_record.strikes` Farmers and Movers see. Either way the Buyer gets [`strike.reviewed`](#notification-kinds), in the app and by email.
 
 #### PATCH /api/businesses/me/
 Partly update the profile and/or change the password.
@@ -1412,7 +1436,7 @@ Legacy (V1) registration. Documents are sent as URLs that the client already hos
 | field | type | required | rules |
 |---|---|---|---|
 | username | string | yes | max 150, unique |
-| password | string | yes | **no strength validation in V1** |
+| password | string | yes | **no strength validation in V1**; outer spaces are trimmed here but not at login, so a password with outer spaces can't be used to sign in |
 | first_name / last_name | string | yes | max 255 |
 | middle_name | string | no | max 255, blank allowed |
 | date_of_birth | date | yes | `YYYY-MM-DD` |
@@ -1671,7 +1695,8 @@ returns what it took.
 `buyer_pickup`) the fee is `base_fee + per_km_rate × distance_km`, using the
 smallest [Rate Card](#web-pages-dashboard-and-health-check) band whose maximum
 weight fits `quantity_kg`. `distance_km` is the road distance (OpenRouteService,
-driving) from the Farm's map pin (the Listing calendar's pickup address, else
+else OSRM, in the server's `ROUTING_PROVIDERS` order; both route on OpenStreetMap
+data; driving) from the Farm's map pin (the Listing calendar's pickup address, else
 the Farm's address) to the map pin of the Buyer's first non-deleted Business
 with an address. The fee is quoted at proposal and fixed when the Farmer
 accepts. Buyer Pickup has no Delivery Fee and no distance lookup. Wherever a
@@ -1698,15 +1723,16 @@ estimate of when the produce reaches the Business:
   (Delimitation 6). It leaves out loading time, traffic and stops on a Trip.
 
 **Delivery Fee errors** (on `quote/` as `{"detail": "..."}`, on `POST v3/orders/`
-as `{"delivery_choice": ["..."]}`). Nothing is ever guessed:
+as `{"delivery_choice": ["..."]}`). Nothing is ever guessed. The checks run in this order: the weight band, the Farm's map pin, the Business's map pin, then the road route:
 
 | Status | Message |
 |---|---|
 | `503` | `Delivery Fee cannot be worked out: Road distance is not configured.` (the server has no road-distance source; see ADR 0006) |
 | `503` | `Delivery Fee cannot be worked out: Road distance is unavailable right now.` |
-| `400` | `Delivery Fee cannot be worked out: The address has no map pin.` / `The address map pin is not valid.` (the Buyer's Business or the Farm has no usable pin) |
+| `400` | `This Farm has no map pin yet, so no Delivery Fee can be worked out. Choose Buyer Pickup, or ask the Farmer to add the pin.` (the Listing calendar's pickup address, else the Farm's address, has no usable pin; capstone ticket 48) |
+| `400` | `Your Business address has no map pin yet, so no Delivery Fee can be worked out. Add it with "Add map pin" in the app, or choose Buyer Pickup.` (see [Map pins](#map-pins-registering-without-one-adding-it-later-capstone-ticket-48)) |
 | `400` | `Delivery Fee cannot be worked out: No road route was found between these places.` |
-| `400` | `Orders over <N> kg cannot be delivered; choose Buyer Pickup instead.` (`<N>` is the largest band with thousands separators, `5,000` with the starting Rate Card) |
+| `400` | `Orders over <N> kg cannot be delivered; choose Buyer Pickup instead.` (`<N>` is the largest band with thousands separators, `5,000` with the starting Rate Card); with no Rate Card bands at all, `Orders cannot be delivered; choose Buyer Pickup instead.` |
 
 **v3 Order object** (`terms_data`; hand-built, so decimals are **numbers**),
 returned by every v3 order endpoint for both the Buyer and the Farmer:
@@ -1714,6 +1740,8 @@ returned by every v3 order endpoint for both the Buyer and the Farmer:
 {"order_id": 140, "version": 3, "status": "accepted",
  "listing_id": 5, "listing_title": "Fresh tomatoes", "listing_price_per_kg": 45.5,
  "crop_id": 7, "crop_name": "Tomato", "farm_name": "Green Acres",
+ "farm_area": {"barangay": "Sumacab Este", "municipality_city": "City of Cabanatuan", "province": "Nueva Ecija"},
+ "farmer_name": "Juan Dela Cruz", "farmer_first_name": "Juan",
  "buyer_id": 42, "farmer_id": 12, "is_preorder": false, "fulfilment": "mover",
  "quantity_kg": 100.0, "agreed_price_per_kg": 42.0, "produce_total": 4200.0,
  "distance_km": 30.0, "travel_minutes": 45,
@@ -1726,11 +1754,14 @@ returned by every v3 order endpoint for both the Buyer and the Farmer:
  "payment_requested_at": null, "pay_by": null, "payment_overdue_at": null,
  "problem_kind": null, "problem_reported_at": null, "problem_note": null,
  "problem_settled_at": null, "farmer_shortfall": null, "delivery_fee_shortfall": null,
- "completed_at": null, "switched_to_pickup_at": null, "mover": null,
+ "completed_at": null, "switched_to_pickup_at": null,
+ "freshness": {"harvested_at": "...", "good_until": "2026-12-26", "best_before": "2026-12-27", "days_left": 7, "level": "fresh"},
+ "mover": null,
  "history": [{"status": "proposed", "by": "buyer", "at": "2026-12-15T02:00:00Z", "note": null},
              {"status": "accepted", "by": "farmer", "at": "2026-12-15T03:10:00Z", "note": null}]}
 ```
 - `farm_name` is the name of the Farm the Order's Crop grows on, so the Buyer and the Farmer see which Farm each Order comes from; `null` if the Farm has no name (added 2026-12-17, UI refresh ticket 04).
+- `farm_area` is where the produce is collected, without the street: `{"barangay", "municipality_city", "province"}` of the Listing calendar's pickup address, else the Farm's address, as on [`v3/listings/`](#get-apibusinessesv3listings). `farmer_name` is the Farmer's first and last name and `farmer_first_name` their first name. Each may be `null` (UI refresh ticket 19).
 - `produce_total` = `quantity_kg × agreed_price_per_kg`; `total` = `produce_total + delivery_fee` (the Payment due; for a Buyer Pickup, `produce_total` only), or, once Staff settled a reported problem, the settled amount (ticket 44). `ORDERS.total_payment` holds the same total.
 - `payment_requested_at` is when the Buyer was asked to pay once the produce reached them: the Arrived time of a delivered Order (ticket 40), or a Buyer Pickup's Picked Up time (ticket 39). `null` until then.
 - `pay_by` is `payment_requested_at` + 24 hours while the Buyer is being asked to pay (Arrived, or a Picked Up Buyer Pickup, with no problem waiting for Staff); otherwise `null` (ticket 43). Settling a problem restarts it from the settlement (`payment_requested_at` is reset). The Buyer gets `order.payment_reminder` 4 hours before it.
@@ -1742,8 +1773,8 @@ returned by every v3 order endpoint for both the Buyer and the Farmer:
 - There is no `confirm_by` (removed in ticket 41): paying is the confirmation. `problem_kind` (`short`, `damaged` or `wrong`), `problem_reported_at` and `problem_note` are set by `report-problem/`. Once Staff settle it, `problem_settled_at` is set, `total` is what the Buyer now owes, and `farmer_shortfall` / `delivery_fee_shortfall` say how much less the Farmer's Payout and the Delivery Fee Payout are (they add up to the full amount less `total`); all three are `null` until then (ticket 44). The arrival photo's storage key is never returned; use the photo endpoints.
 - `mover` is `{"name": "<Mover name>", "user_id": <Mover Manager's user id>, "rating": <the Mover's [rating summary](#ratings-all-roles), information only, or null below 3>}` while a Mover holds the Order's Delivery (`fulfilment: "mover"`, chosen and not released), so the Buyer and Farmer can message them; otherwise `null`.
 - `history` lists every status change, oldest first. `by` is `buyer`, `farmer`, `mover`, `staff` or `system`. `note` holds, for example, the decline reason, `"Paid: Payment fth-order-…"` (completed by the Buyer's Payment), `"Collected by the Buyer"`, `"Not collected within 3 days after the Pickup Date"` (lapse, ticket 45) or a cancellation reason. Orders from before ticket 41 may also show a `paid` step (note `"Payment fth-order-…"`, the old pay-first flow) and notes such as `"Not paid within 24 hours"` (lapse), `"Confirmed by the Buyer"` and `"No problem reported within 24 hours"`.
-- **Farmer views only** (every `/api/farmers/v3/orders/…` response) add `buyer_record`, the Buyer's record (ticket 48): `{"strikes": 2, "completed_orders": 3}`, the Buyer's Buyer Strikes (any reason) and their v3 Orders in `completed` status (deleted Orders not counted). The Buyer pays on receipt, so the Farmer sees it before accepting. Nothing else about the Buyer is added; `buyer_id` is still there for messaging. They also add `buyer_rating`: the Buyer's [rating summary](#ratings-all-roles), or `null` below 3 revealed Ratings (capstone ticket 37).
-- **Buyer views only** (`GET v3/orders/`, `GET v3/orders/{id}/`, `report-problem/`, `unchosen-choice/`) add `payment`: the Order's current Payment (pending or succeeded), or `null`:
+- **Farmer views only** (every `/api/farmers/v3/orders/…` response) add `buyer_record`, the Buyer's record (ticket 48): `{"strikes": 2, "completed_orders": 3}`, the Buyer's Buyer Strikes (any reason, except those Staff removed after a Strike Review) and their v3 Orders in `completed` status (deleted Orders not counted). The Buyer pays on receipt, so the Farmer sees it before accepting. They also add `buyer_name`, the Buyer by their first Business's name (`null` without one), and `buyer_rating`: the Buyer's [rating summary](#ratings-all-roles), or `null` below 3 revealed Ratings (capstone ticket 37). Nothing else about the Buyer is added; `buyer_id` is still there for messaging. These three and the pooling fields (`open_to_shared_pickup`, `pooling`, below) are on every Farmer v3 Order response.
+- **Buyer views only** (`GET v3/orders/`, `GET v3/orders/{id}/`, `report-problem/`, `unchosen-choice/`; not `POST v3/orders/`, `POST v3/orders/batch/` or `withdraw/`, which lack every Buyer-only field below: reload the Order to get them) add `payment`: the Order's current Payment (pending or succeeded), or `null`:
 ```json
 {"payment_id": 9, "status": "pending", "amount": 4915.0, "currency": "PHP", "method": "gcash",
  "checkout_url": "https://checkout.xendit.co/…", "paid_at": null}
@@ -1818,7 +1849,7 @@ The full price of a quantity before proposing: produce at the Agreed Price plus 
  "route_attribution": "© OpenStreetMap contributors"}
 ```
 The quote does not check stock or Preorder room; proposing does. `travel_minutes` is the road travel time (ticket 02), `null` for a Buyer Pickup or when the source gave none.
-- **Errors:** 400 query validation. 400/503 Delivery Fee errors (table above, as `{"detail": "..."}`). 401. 404 when the Listing is not in the v3 feed.
+- **Errors:** 400 query validation. 400/503 Delivery Fee errors (table above, as `{"detail": "..."}`). 401. 404 `{"detail": "No MarketplaceListing matches the given query."}` when the Listing is not in the v3 feed.
 
 #### GET /api/businesses/v3/orders/
 The Buyer's v3 Orders, newest first (`-order_id`). v1/v2 orders are not included.
@@ -1841,7 +1872,7 @@ Propose an Order. It starts **Proposed**, holds no stock, and the Farmer gets an
 
 - **Idempotency:** keys are scoped per Buyer and stored with a SHA-256 fingerprint of `listing_id`, `quantity_kg`, `agreed_price_per_kg` and `delivery_choice`. The same key with the same payload returns **200** with the current state of the first Order, even if the Listing has since left the v3 feed; the same key with a different payload gives **409**. The key is stored only when an Order is created. The whole proposal is one transaction that locks the Buyer's row first, so two retries at the same moment cannot both create an Order.
 - **Response:** 201 v3 order object (new), or 200 (idempotent replay).
-- **Errors:** 400 field validation (`idempotency_key` must be a UUID, `delivery_choice` a valid choice). 400 `{"listing_id": ["Listing is not available."]}`. 400 `{"quantity_kg": ["The Listing does not have that much stock."]}`. 400 `{"quantity_kg": ["Preorders on this Crop are limited to 80% of the expected harvest; that much is not available."]}`. 400 `{"quantity_kg": ["Order total is too large."]}` (total ≥ 10,000,000,000). 400/503 Delivery Fee errors (table above, under `delivery_choice`). 409 `{"detail": "This request key was already used for a different order."}`. 409 `{"detail": "Your Payment for an earlier Order is overdue. Pay for it before proposing a new Order."}` while one of the Buyer's Orders is unpaid 24 hours after its Payment request (ticket 43; paying it lifts this; an idempotent replay is still answered). 409 `{"detail": "An earlier Order of yours was closed as Unpaid. Contact Farm to Home before proposing a new Order."}` once Staff closed such an Order as Unpaid, until Staff lift the block. 401.
+- **Errors:** 400 field validation (`idempotency_key` must be a UUID, `delivery_choice` a valid choice). 400 `{"listing_id": ["Listing is not available."]}`. 400 `{"listing_id": ["You cannot order from your own Listing."]}`. 400 `{"quantity_kg": ["The Listing does not have that much stock."]}`. 400 `{"quantity_kg": ["Preorders on this Crop are limited to 80% of the expected harvest; that much is not available."]}`. 400 `{"quantity_kg": ["Order total is too large."]}` (total ≥ 10,000,000,000). 400/503 Delivery Fee errors (table above, under `delivery_choice`). 409 `{"detail": "This request key was already used for a different order."}`. 409 `{"detail": "Your Payment for an earlier Order is overdue. Pay for it before proposing a new Order."}` while one of the Buyer's Orders is unpaid 24 hours after its Payment request (ticket 43; paying it lifts this; an idempotent replay is still answered). 409 `{"detail": "An earlier Order of yours was closed as Unpaid. Contact Farm to Home before proposing a new Order."}` once Staff closed such an Order as Unpaid, until Staff lift the block. 403 `{"code": "ratings_pending", …}` while the Buyer has [Ratings Due](#ratings-due-rate-or-skip-first), checked first, before validation and before an idempotent replay. 401.
 
 #### POST /api/businesses/v3/orders/batch/
 Propose several Orders together, possibly from different Farms (capstone ticket 07; the paper's Bulk Buyer 2). Each item is exactly the body of `POST v3/orders/` and becomes its own v3 Order; each Farmer then accepts or declines their own, and nothing else links the Orders.
@@ -1854,13 +1885,13 @@ Propose several Orders together, possibly from different Farms (capstone ticket 
 {"orders": [<v3 order object>, <v3 order object>], "total": 2865.0}
 ```
   `orders` are in the order of `items`; `total` adds up each Order's `total` (produce plus Delivery Fee), which the Buyer pays Order by Order as each one reaches them.
-- **Errors:** 400 field validation, item by item: `{"items": [{}, {"quantity_kg": ["Ensure this value is greater than or equal to 0.01."]}]}`. When items fail their checks: `{"detail": "No Order was proposed. Fix the items marked and send them again.", "items": [{}, {"quantity_kg": ["The Listing does not have that much stock."]}]}`, where `{}` is an item that would have gone through and each failed item has the error `POST v3/orders/` gives (`{"field": ["message"]}` or `{"detail": "message"}`). When every item fails for the same reason (the Overdue or Unpaid block, say), `detail` is that message. The status is the failed items' own status when they share one (400, 409 for the blocks and reused keys, 503 when road distance is unavailable), else 400. 401.
+- **Errors:** 400 field validation, item by item: `{"items": [{}, {"quantity_kg": ["Ensure this value is greater than or equal to 0.01."]}]}`. When items fail their checks: `{"detail": "No Order was proposed. Fix the items marked and send them again.", "items": [{}, {"quantity_kg": ["The Listing does not have that much stock."]}]}`, where `{}` is an item that would have gone through and each failed item has the error `POST v3/orders/` gives (`{"field": ["message"]}` or `{"detail": "message"}`). When every item fails for the same reason (the Overdue or Unpaid block, say), `detail` is that message. The status is the failed items' own status when they share one (400, 409 for the blocks and reused keys, 503 when road distance is unavailable), else 400. 403 `ratings_pending` while the Buyer has Ratings Due (checked first, as for `POST v3/orders/`). 401.
 
 #### GET /api/businesses/v3/orders/{order_id}/
 One of the Buyer's v3 Orders, with its full status history.
 - **Auth:** Buyer JWT (Bearer)
 - **Response:** 200 v3 order object.
-- **Errors:** 401. 404 (not yours, not a v3 Order, or deleted).
+- **Errors:** 401. 404 `{"detail": "No OrderTerms matches the given query."}` (not yours, not a v3 Order, or deleted).
 
 #### POST /api/businesses/v3/orders/{order_id}/withdraw/
 Withdraw a Proposed or Accepted Order (anything before Picked Up). Held stock goes back to the Crop and the Farmer gets an `order.withdrawn` notification.
@@ -1875,28 +1906,28 @@ Withdraw a Proposed or Accepted Order (anything before Picked Up). Held stock go
 Start **one GCash Payment** for an **Arrived** delivered Order (ticket 40) or a **Picked Up Buyer Pickup** (ticket 39), and only then: the full `total` (produce at the Agreed Price plus the Delivery Fee; produce only for a Buyer Pickup). Paying is the Buyer's confirmation of receipt. Send the Buyer to `checkout_url`; the Order becomes **Completed** only when the gateway confirms the Payment through the [webhook](#payments-webhook-apipayments), and the Farmer's Payout and the Delivery Fee Payout (to whoever carried it) go out then.
 - **Auth:** Buyer JWT (Bearer)
 - **Request:** no body.
-- **Response:** **201** payment object (above) with `status: "pending"` and `checkout_url`. Calling again while that Payment is still pending returns **the same Payment with 200**; no second charge is made. After a failed Payment, calling again starts a new one.
+- **Response:** **201** payment object (above) with `status: "pending"` and `checkout_url`. Calling again while that Payment is still pending, has a `checkout_url` and is for the same amount returns **the same Payment with 200**; no second charge is made. Otherwise (the amount changed, say after Staff settled a reported problem, or the earlier Payment never reached the gateway) that one is marked failed and a new one is started (**201**). After a failed Payment, calling again starts a new one.
 - **Return address:** after paying, the gateway sends the Buyer to the Buyer web dashboard with `?payment=success&order=<id>` or `?payment=failed&order=<id>`. The server's `PAYMENT_RETURN_URL` setting replaces the dashboard address (for example with a mobile deep link); the same two parameters are appended.
-- **Errors:** 401. 404 `{"detail": "Order not found."}` (not yours). 409 `{"detail": "This Order is already paid."}`; 409 `{"detail": "A delivered Order is paid once it has arrived."}`; 409 `{"detail": "You reported a problem with this Order; Staff will settle it before you pay."}`; 409 `{"detail": "A Buyer Pickup is paid once you have collected it and the Farmer has marked it Picked Up."}`; 409 `{"detail": "Staff closed this Order as Unpaid; it can no longer be paid."}`. An overdue Order (past `pay_by`) can still be paid, and paying completes it as usual. 502 `{"detail": "The payment gateway refused the request."}` / `"The payment gateway is unavailable."` / `"The payment gateway gave no checkout page."` (the Payment is marked failed; try again). 503 `{"detail": "Payments are not configured."}`, or `"Live payments are switched off. …"` when a live Xendit key is set without `PAYMENTS_LIVE_MODE`. The 503 checks run before the Order is looked up.
+- **Errors:** 401. 404 `{"detail": "Order not found."}` (not yours). 409 `{"detail": "This Order is already paid."}`; 409 `{"detail": "A delivered Order is paid once it has arrived."}`; 409 `{"detail": "You reported a problem with this Order; Staff will settle it before you pay."}`; 409 `{"detail": "A Buyer Pickup is paid once you have collected it and the Farmer has marked it Picked Up."}`; 409 `{"detail": "Staff closed this Order as Unpaid; it can no longer be paid."}`. An overdue Order (past `pay_by`) can still be paid, and paying completes it as usual. 502 `{"detail": "The payment gateway refused the request."}` / `"The payment gateway is unavailable."` / `"The payment gateway gave no checkout page."` (the Payment is marked failed; try again). 503 `{"detail": "Payments are not configured."}`, or `"Live payments are switched off. …"` when a live Xendit key is set without `PAYMENTS_LIVE_MODE`, or `"Fake GCash only runs with DEBUG on."`, or `"Unknown payment gateway '<name>'."` (a `PAYMENTS_GATEWAY` the server doesn't know). The 503 checks run before the Order is looked up.
 
 #### GET /api/businesses/v3/orders/{order_id}/arrival-photo/
 A short-lived (5 minute) link to the photo taken when the Order arrived.
 - **Auth:** Buyer JWT (Bearer)
 - **Response:** 200 `{"url": "https://…"}`.
-- **Errors:** 401. 404 (not yours) or 404 `{"detail": "No arrival photo yet."}`. 503 `{"detail": "Photo storage is unavailable."}`.
+- **Errors:** 401. 404 `{"detail": "No OrderTerms matches the given query."}` (not yours) or 404 `{"detail": "No arrival photo yet."}`. 503 `{"detail": "Photo storage is unavailable."}`.
 
 #### POST /api/businesses/v3/orders/{order_id}/report-problem/
 Instead of paying, report a Problem, short, damaged or wrong produce, on an Order you are asked to pay for and haven't paid (Arrived, or a Picked Up Buyer Pickup), even once the 24 hours to pay have run out (ticket 44; a `late_payment` Strike already given stays). The Order keeps its status, the 24 hours stop (`pay_by` is `null`, `pay/` answers 409, no reminder or overdue Strike) and it waits for Staff. The Farmer and whoever carried it get `order.problem`. Staff then settle it: what you owe (from the full amount to nothing) and which Payout bears the shortfall. You get `order.problem_settled` and a fresh 24 hours to pay the settled amount (`total`); settled at nothing, the Order is Completed with nothing to pay. One report per Order.
 - **Auth:** Buyer JWT (Bearer)
 - **Request:** `kind` (required: `short`, `damaged` or `wrong`), `note` (string, required, 1–1000 characters).
 - **Response:** 200 v3 order object with `payment` (`problem_kind`, `problem_reported_at` and `problem_note` set).
-- **Errors:** 400 `{"kind": [...]}` / `{"note": [...]}`. 401. 404. 409 `{"detail": "A problem was already reported for this Order."}`. 409 `{"detail": "You can report a problem once you are asked to pay for the Order."}`. 409 `{"detail": "Your Payment for this Order is in progress. Report a problem only if it fails."}` (a Payment started in the last hour is pending).
+- **Errors:** 400 `{"kind": [...]}` / `{"note": [...]}`. 401. 404 `{"detail": "Order not found."}`. 409 `{"detail": "A problem was already reported for this Order."}`. 409 `{"detail": "You can report a problem once you are asked to pay for the Order."}`. 409 `{"detail": "Your Payment for this Order is in progress. Report a problem only if it fails."}` (a Payment started in the last hour is pending).
 
 #### POST /api/businesses/v3/orders/{order_id}/unchosen-choice/
-The Buyer's answer when no Mover chose an Accepted Delivery by its Pickup Date. Nothing has been paid yet (ADR 0005), so neither choice moves money (ticket 45). On that date `process_order_deadlines` sends the Buyer a `delivery.unchosen` notification (once per Order) and the Delivery leaves the Open Deliveries; this endpoint answers it. Unanswered 2 days after the offer (`unchosen_choice_until`), the Order is cancelled for the Buyer: by `system`, free, no Strike, stock returned, `order.cancelled` to the Buyer and Farmer.
+The Buyer's answer when no Mover chose an Accepted Delivery by its Pickup Date. Nothing has been paid yet (ADR 0005), so neither choice moves money (ticket 45). On that date `process_order_deadlines` sends the Buyer a `delivery.unchosen` notification (once per Order; the Farmer gets one too) and the Delivery leaves the Open Deliveries; this endpoint answers it. Unanswered 2 days after the offer (`unchosen_choice_until`), the Order is cancelled for the Buyer: by `system`, free, no Strike, stock returned, `order.cancelled` to the Buyer and Farmer.
 - **Auth:** Buyer JWT (Bearer)
 - **Request:** `choice` (required): `"cancel"` or `"buyer_pickup"`. (`"refund"`, its name before ticket 45, is now refused with 400.)
-  - **`buyer_pickup`:** the Order becomes a Buyer Pickup (`fulfilment: "buyer_pickup"`, `delivery_fee: 0`, `distance_km: null`), so the Buyer no longer owes the Delivery Fee, and it leaves the Open Deliveries. Audited as `ORDER_SWITCHED_TO_BUYER_PICKUP` (ticket 37). The Farmer is told to mark it Picked Up when the Buyer comes, which asks the Buyer to pay for the produce (ticket 39). It lapses with a Strike if not collected within 3 days after its Pickup Date or the day of the switch, whichever is later, so a late switch never lapses at once.
+  - **`buyer_pickup`:** the Order becomes a Buyer Pickup (`fulfilment: "buyer_pickup"`, `delivery_fee: 0`, `distance_km: null`), so the Buyer no longer owes the Delivery Fee, and it leaves the Open Deliveries. Audited as `ORDER_SWITCHED_TO_BUYER_PICKUP` (ticket 37). The Buyer and the Farmer get `delivery.unchosen`: the Buyer is told to collect it within 3 days and that the Delivery Fee is no longer owed, and the Farmer is told to mark it Picked Up when the Buyer comes, which asks the Buyer to pay for the produce (ticket 39). It lapses with a Strike if not collected within 3 days after its Pickup Date or the day of the switch, whichever is later, so a late switch never lapses at once.
   - **`cancel`:** the Order is **Cancelled** (by `buyer`, note `"No Mover chose the Delivery; the Buyer cancelled it"`); held stock goes back to the Crop and the Buyer and Farmer get `order.cancelled`. It is free: no Strike, as it isn't the Buyer's fault. Audited as `ORDER_CANCELLED_BY_BUYER` (ticket 37). Nothing is refunded and the Farmer owes nothing, as nothing was paid.
 - **Response:** 200 v3 order object with `payment`.
 - **Errors:** 400 `{"choice": [...]}`. 401. 404 `{"detail": "Order not found."}`. 409 `{"detail": "This Order has no cancel or Buyer Pickup choice."}` (no offer was made, or the Order is not an Accepted Mover Delivery). 409 `{"detail": "A Mover has since chosen this Delivery."}`.
@@ -1914,10 +1945,10 @@ Routes: `movers/api_urls.py`. Views: `movers/views.py` (V1 register, verify-code
 **Mover-specific notes** (the general [Conventions](#conventions) also apply)
 
 - **Mover JWT (Bearer):** `Authorization: Bearer <access>`. `MoverAuthentication` accepts a token only if its user still exists, is not soft-deleted, has `is_verified = 1`, has role `Mover_Manager`, and the token's `password_version` claim matches the current password hash. Changing the password (see `PATCH /me/`) invalidates every token already issued for that account. A missing or invalid token gets `401 {"detail": "..."}`.
-- **Token lifetimes** (`SIMPLE_JWT`): access 15 min, refresh 7 days. Refresh rotates, and the old refresh token is blacklisted.
+- **Token lifetimes** (`SIMPLE_JWT`): access 15 min, refresh 7 days. Refresh rotates, and the old refresh token is revoked.
 - **Validation errors** (DRF): `400` with `{"field": ["message"], ...}`. Nested errors are nested, for example `{"vehicle": {"body_type": ["..."]}}`.
 - **Throttles:** an exceeded limit returns `429 {"detail": "Request was throttled. Expected available in N seconds."}` (DRF default). The `*_ip`/`*_account` rates come from `REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]`, each overridable by an env var: `login_ip` 100/h (`THROTTLE_LOGIN_IP`), `login_account` 10/h, `code_ip` 60/h, `code_account` 10/h, `refresh_ip` 600/h, `register_ip` 20/h. Account throttles are keyed on a body field (`username`, or `phone_number` then `username` for `code_account`), lowercased. The V2 scopes `movers_register_v2` (20/h) and `movers_upload_v2` (60/h) are hard-coded per IP and env vars cannot change them.
-- **Mover scoping:** every operations endpoint (vehicles, Drivers, deliveries, Open Deliveries, trips) first loads the caller's non-deleted `Mover`. If it has none, the response is `404`. Objects belonging to another Mover also return `404`.
+- **Mover scoping:** every operations endpoint (vehicles, Drivers, deliveries, Open Deliveries, trips, Strikes) first loads the caller's non-deleted `Mover`. If it has none, the response is `404`. `payout-number/` and `payouts/` belong to the Mover Manager's Account and need no Mover. Objects belonging to another Mover also return `404`.
 - **Opt-in pagination** (`shared/pagination.py`), on the list endpoints marked below. Without `?limit=` the response is a plain JSON array. With `?limit=N` (1–100) and optional `?offset=M` (≥0) the response is `{"count", "limit", "offset", "next", "previous", "results": [...]}`. A bad `limit`/`offset` returns `400 {"limit": "Must be a whole number from 1 to 100."}` / `{"offset": "Must be a whole number of 0 or more."}`.
 - **Number formats in responses:** vehicle capacities come from a DRF `DecimalField` and are **strings** (`"1000.00"`). `quantity_kg` and `weight_utilization_pct` are raw Decimals that DRF's JSON encoder writes as **numbers**. Datetimes are ISO 8601 with an offset (see the top of this guide). Dates are `YYYY-MM-DD`.
 
@@ -1955,15 +1986,15 @@ Exchanges username and password for a JWT pair.
 - **Errors:** `400` missing fields. `401 {"detail": "Invalid username or password."}` (also for soft-deleted users). `403 {"detail": "This account cannot log in here."}` when the account is not verified or its role is not `Mover_Manager`. `429`.
 
 #### POST /api/movers/token/refresh/
-Rotates a refresh token: the old one is blacklisted and a new pair is returned.
+Rotates a refresh token: the old one is revoked and a new pair is returned.
 - **Auth:** None (the refresh token is in the body)
 - **Throttle:** `refresh_ip`
 - **Request:** `refresh` (string, required)
 - **Response:** `200 {"access": "...", "refresh": "..."}`. Store the new refresh token, because the old one no longer works.
-- **Errors:** `400` field missing. `401 {"detail": "A valid refresh token is required."}` for an expired, blacklisted or malformed token, an account that is no longer active/verified/Mover_Manager, or a password changed since the token was issued. `429`.
+- **Errors:** `400` field missing. `401 {"detail": "A valid refresh token is required."}` for an expired, revoked or malformed token, an account that is no longer active/verified/Mover_Manager, or a password changed since the token was issued. `429`.
 
 #### POST /api/movers/logout/
-Blacklists the given refresh token.
+Revokes the given refresh token.
 - **Auth:** Mover JWT (Bearer)
 - **Throttle:** none
 - **Request:** `refresh` (string, required)
@@ -2015,7 +2046,7 @@ New accounts are created unverified (`is_verified = 0`). Registration also creat
 | body_type | string | yes | max 255. The **enum value name** from `ENUMERATED_VALUES` type `body_type`, case-insensitive (e.g. `"Other"`). Unknown name → `400 {"vehicle": {"body_type": ["Select a valid body type."]}}` |
 | is_refrigerated | **JSON boolean** | yes | `true`/`false` only; `0`/`1`/`"true"` → `"Must be a JSON boolean."` |
 
-> Caveat: the lookup is `shared.registration.resolve_enum_order_id`. It returns any all-digit string (e.g. `"3"`, or a JSON number, which the CharField turns into a string) as that integer **without checking that it is a configured body type**. Send the value name.
+> Note: an all-digit string (e.g. `"3"`, or a JSON number, which the CharField turns into a string) is taken as the ordering integer, and is refused with `"Select a valid body type."` unless it is a configured body type. Send the value name.
 
 **Shared top-level fields (V1 and V2):**
 
@@ -2135,11 +2166,11 @@ All vehicle endpoints need **Mover JWT (Bearer)**, have no throttle, and are sco
 | vehicle_id | int | read-only | |
 | truck_model | string | required on POST | max 255, not blank/null |
 | plate_number | string | required on POST | max 255, not blank/null (no uniqueness check) |
-| max_weight_capacity_kg | decimal | required on POST | must be > 0; max 10 digits, 2 dp; **string in responses**. The weight cap, set by the Mover Manager (never a Driver). It limits each Trip, and it is what Open Deliveries and Consolidation Groups use to show which Vehicles they fit (`fits_vehicles`, the `fits_my_vehicles` filter; capstone ticket 34). Say so on the Vehicle form |
-| max_volume_capacity_m3 | decimal | required on POST | must be > 0; max 10 digits, 2 dp; string in responses. **Information only:** no Trip checks it (Orders carry no volume); only `max_weight_capacity_kg` limits a Trip |
+| max_weight_capacity_kg | decimal | required on POST | must be > 0 (`"Capacity must be positive."`); max 10 digits, 2 dp; **string in responses**. The weight cap, set by the Mover Manager (never a Driver). It limits each Trip, and it is what Open Deliveries and Consolidation Groups use to show which Vehicles they fit (`fits_vehicles`, the `fits_my_vehicles` filter; capstone ticket 34). Say so on the Vehicle form |
+| max_volume_capacity_m3 | decimal | required on POST | must be > 0 (`"Capacity must be positive."`); max 10 digits, 2 dp; string in responses. **Information only:** no Trip checks it (Orders carry no volume); only `max_weight_capacity_kg` limits a Trip |
 | body_type | **integer** | required on POST | the enum **ordering integer** (`ENUMERATED_VALUES.ordering`/legacy `order_id` for type `body_type`), **not** the value name; must be configured, else `"Select a configured body type."` |
 | is_refrigerated | **integer 0/1** | optional (default 0) | `0` or `1` (`"Use 0 or 1."`); JSON `true`/`false` is rejected as not an integer |
-| is_air_conditioned | integer/null | optional | `0`, `1` or `null` |
+| is_air_conditioned | integer/null | optional | `0`, `1` or `null` (`"Use 0, 1, or null."`) |
 
 > body_type and is_refrigerated use **different formats** in registration and on these endpoints. Registration takes the value **name** (`"Other"`) and a JSON boolean. `/vehicles/` takes the ordering **integer** and `0/1`. The web portal reads the name ↔ integer map from the `body_type` enum rows that the server renders into the page.
 
@@ -2183,7 +2214,7 @@ caller's Mover; another Mover's Driver, or a removed one, gives `404`.
 | driver_id | read-only | |
 | full_name | required on POST | max 255, trimmed, not blank (`"Enter the Driver's name."`) |
 | phone_number | required on POST | max 32; PH mobiles are stored as `+639XXXXXXXXX` (`"Enter the Driver's phone number."`) |
-| licence_number | required on POST | max 64; trimmed and stored upper-case; unique among this Mover's current Drivers (`"Another Driver has this licence number."`). Two Movers may list the same person. |
+| licence_number | required on POST | max 64; trimmed and stored upper-case, not blank (`"Enter the licence number."`); unique among this Mover's current Drivers (`"Another Driver has this licence number."`). Two Movers may list the same person. |
 | licence_expiry | optional | date `YYYY-MM-DD` or `null` |
 
 #### GET /api/movers/drivers/
@@ -2225,7 +2256,7 @@ Delivery Fee Payouts and totals, same response as
 #### GET /api/movers/strikes/
 The Mover's own Strikes (ticket 23), newest first. Read-only; who recorded a no-show is not shown. Code: `movers/strikes.py`.
 - **Auth:** Mover JWT (Bearer)
-- **Response:** `200` `{"count": 1, "strikes": [{"strike_id": 4, "order_id": 140, "reason": "no_show", "reason_label": "Did not show up at the Farm", "note": "Never came", "created_at": "…"}]}`. `reason` is `late_release` or `no_show`; `order_id` may be `null`.
+- **Response:** `200` `{"count": 1, "strikes": [{"strike_id": 4, "order_id": 140, "reason": "no_show", "reason_label": "Did not show up at the Farm", "note": "Never came", "created_at": "…"}]}`. `reason` is `late_release` (`reason_label` "Released within 24 hours of the Pickup Date") or `no_show`; `order_id` may be `null`. Mover Strikes have no Strike Review, so there are no `next_step` or review fields (unlike the [Buyer's](#get-apibusinessesstrikes)).
 - **Errors:** `401`; `404` when the Account has no Mover company.
 
 ### Deliveries
@@ -2283,7 +2314,7 @@ Lists **v1/v2** orders assigned to the caller's Mover (`DeliveryAssignment`), or
                      {"kind": "dropoff", "sequence": 2, "order_id": 103, "minutes_from_start": 70, "arrives_at": null}]}}
 ```
 `route_attribution` is `"© OpenStreetMap contributors"` on a v3 Trip, whose Deliveries are priced by road distance, and `null` on a v1 Trip. Show it with the Trip's route.
-`driver_id` is the **Driver record** (`null` for Trips made before Drivers existed) and `driver_name` its name. `planned_by` is the Mover Manager's user id. (**Changed:** before Drivers, `driver_id` held the Mover Manager's user id; that value is now `planned_by`.) `flow` is `"v3"` when the Trip carries chosen v3 Deliveries, else `"v1"`. `order_ids` are in drop-off sequence (the order given at creation). `weight_utilization_pct` is a number (2 dp).
+`driver_id` is the **Driver record** (`null` for Trips made before Drivers existed) and `driver_name` its name. `planned_by` is the Mover Manager's user id. (**Changed:** before Drivers, `driver_id` held the Mover Manager's user id; that value is now `planned_by`.) `flow` is `"v3"` when the Trip carries chosen v3 Deliveries, else `"v1"`. `order_ids` are in drop-off sequence: the order given at creation, until a v3 Trip's stop order is suggested ([`optimize/`](#post-apimoversv3tripstrip_idoptimize)) or saved by the Mover ([`stops/`](#put-apimoversv3tripstrip_idstops)), which rewrite it. `weight_utilization_pct` is a number (2 dp).
 `stops` (added 2026-12-20, capstone ticket 02) lists the drop-offs in the same order, each with its Order's `eta` (the [v3 ETA object](#orders-v3), an estimate; `null` for a v1 Order or when unknown).
 **Suggested Stop Order** (added 2026-12-20, capstone ticket 13): `pickup_order_ids` (the Orders in pickup order) and `route` are `null` until the server suggested a stop order ([`optimize`](#post-apimoversv3tripstrip_idoptimize)); each stop's `pickup_sequence` is `null` then too. (`pickup_order_ids` is also set once the Mover saves their own pickup order, below.) `route` lists every pickup, then every drop-off (one entry per Order; Orders at the same place follow each other with the same `minutes_from_start`), with `minutes_from_start` along the route from the first pickup and, once the Trip's first Delivery is Picked Up, `arrives_at` = that pickup time + `minutes_from_start`. On such a Trip each drop-off's `eta.arrives_at` also follows the route (`eta.travel_minutes` is then the minutes from the first pickup). `total_km` (may be `null` if the router sent no distances) and `total_minutes` cover the drive from the first pickup to the last drop-off. It is a **suggestion** and an estimate (Delimitation 6): driving time only, no time for loading or traffic. A Delivery leaving the Trip clears the suggestion (`route` and `pickup_order_ids` back to `null`); the drop-off order stays.
 **The Mover's own stop order** (added 2026-12-20, capstone ticket 31): the Mover can save their own pickup order (and drop-off order) with [`PUT v3/trips/{trip_id}/stops/`](#put-apimoversv3tripstrip_idstops); `pickup_order_ids` and each stop's `pickup_sequence` then hold it, and `route` stays `null` (it is not a suggestion, so it has no minutes). `stop_order_source` says whose order the Trip has: `"suggested"` (a Suggested Stop Order, `route` set) or `"mover"` (the Mover's own: the drop-off order given when planning, and the pickup order if one was saved). A Delivery leaving the Trip keeps the Mover's own pickup order for the rest.
@@ -2313,7 +2344,7 @@ Creation rules, checked in a transaction with row locks:
 3. Total `quantity_ordered_kg` across the orders (orders without items count as 0) must be ≤ the vehicle's `max_weight_capacity_kg`. Otherwise `400 {"order_ids": ["Orders exceed vehicle weight capacity."]}`. Volume is **not** checked.
 - **Effect:** creates the trip with status 1, `weight_utilization_pct = total / capacity × 100`, links each assignment to the trip, creates `TripManifest` rows with `dropoff_sequence`, and sends a "trip planned" notification to each order's buyer and farmer.
 - **Response:** `201` trip object.
-- **Errors:** `400` (validation and the rules above), `401`, `404`, `409`.
+- **Errors:** `400` (validation and the rules above), `401`, `403 {"code": "ratings_pending", ...}` while Ratings are Due (see [Ratings Due](#ratings-due-rate-or-skip-first)), `404`, `409`.
 
 #### PATCH /api/movers/trips/{trip_id}/
 Advances a trip's status.
@@ -2336,33 +2367,35 @@ the **area** of the pickup and drop-off is shown; street addresses appear
 once a Mover chooses the Delivery:
 ```json
 {"order_id": 140, "pickup_date": "2026-12-20",
- "pickup_area": {"barangay": "San Jose", "municipality_city": "Tarlac City", "province": "Tarlac"},
+ "pickup_area": {"barangay": "San Jose", "municipality_city": "City of Tarlac", "province": "Tarlac"},
  "dropoff_area": {"barangay": "...", "municipality_city": "...", "province": "..."},
  "crop_name": "Tomato", "weight_kg": 100.0, "distance_km": 30.0, "travel_minutes": 45,
  "eta": {"estimate": true, "arrives_on": "2026-12-20", "arrives_at": null, "travel_minutes": 45},
  "delivery_fee": 715.0,
  "route_attribution": "© OpenStreetMap contributors",
- "freshness": {"harvested_at": "...", "best_before": "2026-12-27", "days_left": 7, "level": "fresh"},
+ "freshness": {"harvested_at": "...", "good_until": "2026-12-26", "best_before": "2026-12-27", "days_left": 7, "level": "fresh"},
  "buyer_record": {"strikes": 0, "completed_orders": 3},
- "buyer_rating": null, "farmer_rating": {"average": "4.5", "count": 4, "comments": []},
+ "buyer_rating": null, "farmer_rating": {"average": 4.5, "count": 4, "comments": []},
  "fits_vehicles": [{"vehicle_id": 7, "name": "Isuzu Elf", "plate_number": "ABC 1234",
                     "max_weight_capacity_kg": 2000.0, "load_kg": 100.0}]}
 ```
 `fits_vehicles` (capstone ticket 34, `GET open-deliveries/` and the groups list only) is every one of the caller's Vehicles this Delivery fits: `load_kg` (its `weight_kg`) at or under the Vehicle's `max_weight_capacity_kg`, the same test a Trip passes. The snuggest fit (the smallest cap) comes first, so show it as "Fits your Isuzu Elf: 100 of 2,000 kg". `[]` means it fits none of them (or the Mover has no Vehicles). Removed (soft-deleted) Vehicles are left out. `name` is the Vehicle's `truck_model`, else its plate number. A Vehicle on a Trip still counts: it is about the weight cap, not whether the Vehicle is free today. Code: `movers/vehicle_fit.py`.
 `travel_minutes` and `eta` (added 2026-12-20, capstone ticket 02) are as on the v3 Order: see **Travel time and ETA** under [Orders (v3)](#orders-v3). A chosen Delivery's `eta` gains a clock time once it is Picked Up and is `null` once it has Arrived.
 `freshness` is the Order's Freshness as on the Buyer's and Farmer's v3 Order (capstone ticket 01), or `null`; show it as an estimate, not proof of quality.
-`buyer_rating` and `farmer_rating` (capstone ticket 37, `GET open-deliveries/` only) are the Buyer's and the Farmer's [rating summaries](#ratings-all-roles), or `null` below 3 revealed Ratings. `buyer_record` (ticket 48, `GET open-deliveries/` only) is the Buyer's record: their Buyer Strikes (any reason) and their v3 Orders in `completed` status (deleted Orders not counted). The Buyer pays on arrival, so the Mover sees it before choosing. No other Buyer detail is shown until the Delivery is chosen. `pickup_area` comes from the Listing calendar's pickup address, else the Farm's address; `dropoff_area` from the Buyer's first non-deleted Business with an address. Either may be `null`. `distance_km` is the road distance; whenever it is set, `route_attribution` is `"© OpenStreetMap contributors"` (as on the Buyer's and Farmer's Order) and must be shown with it. Both are `null` together.
+`buyer_rating` and `farmer_rating` (capstone ticket 37, `GET open-deliveries/` only) are the Buyer's and the Farmer's [rating summaries](#ratings-all-roles), or `null` below 3 revealed Ratings. `buyer_record` (ticket 48, `GET open-deliveries/` and each Delivery of a [Consolidation Group](#get-apimoversopen-deliveriesgroups)) is the Buyer's record: their Buyer Strikes (any reason, except those Staff removed after a Strike Review) and their v3 Orders in `completed` status (deleted Orders not counted). The Buyer pays on arrival, so the Mover sees it before choosing. No other Buyer detail is shown until the Delivery is chosen. `pickup_area` comes from the Listing calendar's pickup address, else the Farm's address; `dropoff_area` from the Buyer's first non-deleted Business with an address. Either may be `null`. `distance_km` is the road distance; whenever it is set, `route_attribution` is `"© OpenStreetMap contributors"` (as on the Buyer's and Farmer's Order) and must be shown with it. Both are `null` together.
 
-**Chosen Delivery object** (`chosen_delivery_data`): the Open Delivery fields plus
+**Chosen Delivery object** (`chosen_delivery_data`): the Open Delivery fields **without** `buyer_record`, `buyer_rating`, `farmer_rating` and `fits_vehicles`, plus
 ```json
-{"delivery_id": 31, "status": "accepted", "trip_id": null, "chosen_at": "2026-12-16T01:00:00Z",
+{"farm_name": "Dela Cruz Farm", "farmer_name": "Juan Dela Cruz", "farmer_first_name": "Juan",
+ "buyer_name": "Reyes Grocery",
+ "delivery_id": 31, "status": "accepted", "trip_id": null, "chosen_at": "2026-12-16T01:00:00Z",
  "pickup_address": {"street_address": "...", "barangay": "...", "municipality_city": "...",
                     "province": "...", "postal_code": "2300", "country": "Philippines",
                     "gps_coordinates": "15.48,120.59"},
  "dropoff_address": { "...": "same shape" },
  "buyer_id": 42, "farmer_id": 12}
 ```
-`status` is the Order Status (`accepted`, `picked_up` or `arrived`). `buyer_id` and `farmer_id` are for messaging.
+`status` is the Order Status (`accepted`, `picked_up` or `arrived`). `farm_name`, `farmer_name`, `farmer_first_name` and `buyer_name` (the Business name) name the parties once the Mover has chosen the Delivery. `buyer_id` and `farmer_id` are for messaging.
 
 #### GET /api/movers/open-deliveries/
 All Open Deliveries, ordered by Pickup Date then `order_id`, unless filtered or sorted (capstone ticket 09). One still unchosen on its Pickup Date leaves the list once its Buyer is offered cancelling or Buyer Pickup. **Supports opt-in pagination** (`count` counts the filtered list).
@@ -2383,7 +2416,7 @@ All Open Deliveries, ordered by Pickup Date then `order_id`, unless filtered or 
 
   Km and kg are numbers of 0 or more with up to 2 decimal places. **Straight-line km** are as the crow flies: no route is fetched for a filter, so they are shorter than the road and are labelled "straight line" wherever they are shown. A Delivery Fee never uses them (ADR 0003, ADR 0006). A Delivery whose pickup or drop-off area has no map pin is left out by the straight-line filter for that end.
 - **Response:** `200 [open delivery, ...]`, each with `buyer_record` and `fits_vehicles`.
-- **Errors:** `400` naming each refused filter, for example `{"max_kg": ["Must not be less than min_kg."]}`, `{"sort": ["\"nearest\" is not a valid choice."]}`, or, when the Mover's registered address has no map pin, `{"max_km_to_pickup": ["Your company address has no map pin, so the distance from it can't be worked out. Ask Farm to Home to add the pin."]}` (the same for `max_km_from_dropoff`), or, with `fits_my_vehicles=true` when the Mover has no Vehicle with a weight cap, `{"fits_my_vehicles": ["You have no Vehicles with a weight cap yet, so no Delivery can be shown to fit one. Add a Vehicle under Vehicles first."]}`. `pickup_to`, `max_kg` and `max_lead_days` must not be below their lower bound. `400` bad pagination, `401`, `404` (no Mover).
+- **Errors:** `400` naming each refused filter, for example `{"max_kg": ["Must not be less than min_kg."]}`, `{"sort": ["\"nearest\" is not a valid choice."]}`, or, when the Mover's registered address has no map pin, `{"max_km_to_pickup": ["Your company address has no map pin yet, so the distance from it can't be worked out. Add it with \"Add map pin\" in the app; Open Deliveries still show without this filter."]}` (the same for `max_km_from_dropoff`, and for `PUT filters/`; see [Map pins](#map-pins-registering-without-one-adding-it-later-capstone-ticket-48)), or, with `fits_my_vehicles=true` when the Mover has no Vehicle with a weight cap, `{"fits_my_vehicles": ["You have no Vehicles with a weight cap yet, so no Delivery can be shown to fit one. Add a Vehicle under Vehicles first."]}`. `pickup_to`, `max_kg` and `max_lead_days` must not be below their lower bound. `400` bad pagination, `401`, `404` (no Mover).
 
 #### GET, PUT /api/movers/open-deliveries/filters/
 The Mover's saved default filters (capstone ticket 09), stored on the Mover (`MOVERS.open_delivery_filters`), so every Mover Manager of that Mover and every device starts from them. The list above never applies them by itself: a client reads them when it opens Open Deliveries and sends them as query parameters.
@@ -2404,7 +2437,7 @@ Give the Open Delivery to the caller's Mover. The Order is locked and a partial 
 - **Auth:** Mover JWT (Bearer)
 - **Request:** no body.
 - **Response:** `201` chosen delivery object.
-- **Errors:** `401`. `404 {"detail": "This is not an Open Delivery."}` (not Accepted, not Mover-carried, or its Buyer was already offered cancelling or Buyer Pickup) or `404 {"detail": "Order not found."}`. `409 {"detail": "Another Mover has already chosen this Delivery."}`.
+- **Errors:** `401`. `403 {"code": "ratings_pending", ...}` while the Mover Manager has Ratings Due (see [Ratings Due](#ratings-due-rate-or-skip-first)). `404 {"detail": "This is not an Open Delivery."}` (not Accepted, not Mover-carried, or its Buyer was already offered cancelling or Buyer Pickup) or `404 {"detail": "Order not found."}`. `409 {"detail": "Another Mover has already chosen this Delivery."}`.
 
 #### GET /api/movers/open-deliveries/groups/
 The **Consolidation Groups** among the current Open Deliveries (capstone ticket 10, ADR 0009): suggested by Farm to Home, chosen by Movers. A group is two or more Open Deliveries with the same **drop-off area** (the same town and province of the Business address, or the same Business when its address names no town and province), **pickups in the same province** (or the same pickup place when the pickup address names no province), and **Pickup Dates within the group's window**: 3 days (for example Monday to Wednesday), or the shortest shelf life among its Crops in days if that is shorter. Each Open Delivery is in one group at most; the rest stay single. Groups are worked out from the current Open Deliveries on every request (never stored), those with a Farmer open to a shared pickup first, then soonest first. The Mover's filters do not apply; every Open Delivery is still listed singly by `GET open-deliveries/` too. Code: `movers/consolidation.py` (the rule), `movers/consolidation_groups.py`.
@@ -2416,7 +2449,7 @@ The **Consolidation Groups** among the current Open Deliveries (capstone ticket 
     "total_kg": 35.0, "total_delivery_fee": 1430.0,
     "pickup_from": "2026-12-21", "pickup_to": "2026-12-23", "window_days": 3,
     "pickup_areas": [{"municipality_city": "Capas", "province": "Tarlac"}],
-    "dropoff_area": {"municipality_city": "San Fernando", "province": "Pampanga"},
+    "dropoff_area": {"municipality_city": "City of San Fernando", "province": "Pampanga"},
     "threshold_kg": 1000.0, "ready": false, "kg_to_threshold": 965.0,
     "open_to_shared_pickup": false,
     "fits_vehicles": [{"vehicle_id": 7, "name": "Isuzu Elf", "plate_number": "ABC 1234",
@@ -2433,7 +2466,7 @@ Choose a whole Consolidation Group at once: **all of the Orders or none**. The O
 - **Auth:** Mover JWT (Bearer)
 - **Request:** `{"order_ids": [140, 141]}`: 2 to 100 different Order numbers.
 - **Response:** `201 {"deliveries": [chosen delivery, ...]}` in Pickup Date order.
-- **Errors:** `400 {"order_ids": [...]}` (missing, fewer than 2, repeated, or the Deliveries don't make one group: nothing is chosen). `409 {"detail": "Order #141 is no longer open: another Mover may have chosen it first. Nothing was chosen; choose the rest again as a group or one by one.", "unavailable_order_ids": [141]}` names every Order that is no longer an Open Delivery (chosen by another Mover, withdrawn, or not an Open Delivery at all). `401`, `404` (no Mover).
+- **Errors:** `400 {"order_ids": [...]}`: missing, fewer than 2 or more than 100, `["Name each Order once."]` for a repeated one, or `["These Deliveries don't make one Consolidation Group: they need the same drop-off area, pickups in one province and Pickup Dates within the group's window. Choose them one by one instead."]` (nothing is chosen). `403 {"code": "ratings_pending", ...}` while Ratings are Due (see [Ratings Due](#ratings-due-rate-or-skip-first)). `409 {"detail": "Order #141 is no longer open: another Mover may have chosen it first. Nothing was chosen; choose the rest again as a group or one by one.", "unavailable_order_ids": [141]}` names every Order that is no longer an Open Delivery (chosen by another Mover, withdrawn, or not an Open Delivery at all); with more than one it reads `"Orders #140, #141 are no longer open: another Mover may have chosen them first. …"`. `401`, `404` (no Mover).
 
 #### GET /api/movers/v3/deliveries/
 The caller's chosen Deliveries that are still Accepted, Picked Up or Arrived (not released), ordered by Pickup Date. **Supports opt-in pagination.**
@@ -2451,7 +2484,7 @@ Put chosen Deliveries on one **v3 Trip** with one Carrier. The Deliveries can co
   3. Total `quantity_kg` fits the Vehicle's **weight** cap. Otherwise `400 {"order_ids": ["These Deliveries exceed the vehicle's weight cap."]}`. Volume is **not** checked: Orders carry no volume.
 - **Effect:** a Trip with status 1 and `weight_utilization_pct`, `TRIP_MANIFESTS` rows in drop-off order, and each Delivery linked to the Trip. No notification is sent.
 - **Response:** `201` trip object (`flow: "v3"`) plus `optimized` (boolean) and `optimize_detail` (string or `null`), as for `optimize/`. Without `optimize` they are `false` and `null`. A suggestion that cannot be made never fails the request: the Trip is planned in the Mover's order.
-- **Errors:** `400`, `401`, `404`, `409`.
+- **Errors:** `400`, `401`, `403 {"code": "ratings_pending", ...}` while Ratings are Due (see [Ratings Due](#ratings-due-rate-or-skip-first)), `404`, `409`.
 
 #### POST /api/movers/v3/trips/{trip_id}/optimize/
 Have the server suggest the stop order of one of the Mover's **Planned** v3 Trips (capstone ticket 13). All pickups come first, worked through so the last Farm is the one nearest the drop-offs, then the drop-offs in order of travel time. Built from a travel-time matrix of the Trip's Farms and Businesses (OpenRouteService `matrix`, else OSRM `table`, ADR 0007): a nearest-neighbour start, then 2-opt and single-stop moves, from several starts; the same Trip always gets the same order. The Trip's drop-off order (`order_ids`, `dropoff_sequence`) and pickup order (`pickup_order_ids`, `pickup_sequence`) are rewritten and `route` is set. Asking again re-suggests.
@@ -2496,7 +2529,7 @@ Order completes when they do, and the Delivery Fee Payout goes to the Mover. The
 Deliveries; anything else gives `404`.
 
 #### POST /api/movers/v3/deliveries/{order_id}/picked-up/
-Accepted → Picked Up. The Buyer gets `order.picked_up`, and the Trip becomes In transit.
+Accepted → Picked Up. The Buyer gets `order.picked_up`, the Farmer gets `order.picked_up` too (`<Carrier> picked up Order #N`), and the Trip becomes In transit.
 - **Auth:** Mover JWT (Bearer)
 - **Request:** no body.
 - **Response:** `200` chosen delivery object.
@@ -2505,12 +2538,12 @@ Accepted → Picked Up. The Buyer gets `order.picked_up`, and the Trip becomes I
 #### POST /api/movers/v3/deliveries/{order_id}/photo-slot/
 Upload slot for the arrival photo. Same request, response and errors as the [Farmer's `photo-slot/`](#post-apifarmersv3ordersorder_idphoto-slot).
 - **Auth:** Mover JWT (Bearer)
-- **Throttle:** `arrival_photo` (120/hour per user, shared with `arrived/`)
+- **Throttle:** `arrival_photo` (120/hour per user by default, `THROTTLE_ARRIVAL_PHOTO`; shared with `arrived/`)
 
 #### POST /api/movers/v3/deliveries/{order_id}/arrived/
 Picked Up → Arrived. **A photo is required:** `{"photo": "<upload_token>"}`. The token must have been issued by `photo-slot/` for this Order and this user. The photo is moved to private storage at `deliveries/<order_id>/<uuid>.<ext>`. The Buyer gets `order.payment_requested` (pay produce plus Delivery Fee, or report a problem); the Trip is Completed when every Delivery on it has arrived.
 - **Auth:** Mover JWT (Bearer)
-- **Throttle:** `arrival_photo` (120/hour per user, shared with `photo-slot/`)
+- **Throttle:** `arrival_photo` (120/hour per user by default, `THROTTLE_ARRIVAL_PHOTO`; shared with `photo-slot/`)
 - **Response:** `200` chosen delivery object (`status: "arrived"`).
 - **Errors:** as the [Farmer's `arrived/`](#post-apifarmersv3ordersorder_idarrived): `400 {"photo": [...]}`, `401`, `404`, `409 {"detail": "Only a Picked Up Order can be marked Arrived."}`, `429`, `503`.
 
@@ -2521,7 +2554,7 @@ A short-lived (5 minute) link to the arrival photo of a Delivery the caller's Mo
 - **Errors:** `401`; `404` (not your Delivery, or released) or `404 {"detail": "No arrival photo yet."}`; `503`.
 
 #### POST /api/movers/v3/deliveries/{order_id}/release/
-Give back a chosen Delivery that is still **Accepted** (not picked up). It becomes an Open Delivery again for every Mover and leaves its Trip; a Planned Trip left empty is removed (kept on record but no longer listed by `GET /api/movers/trips/`), freeing its Carrier. The Buyer and the Farmer get `delivery.released`.
+Give back a chosen Delivery that is still **Accepted** (not picked up). It becomes an Open Delivery again for every Mover and leaves its Trip; a Planned Trip left empty is removed (kept on record but no longer listed by `GET /api/movers/trips/`), freeing its Carrier. The Buyer and the Farmer get `delivery.released`. Open again, the Delivery may complete a Ready Load, so Movers may get `load.ready`.
 - **Strike:** releasing **less than 24 hours before the start of the Pickup Date** records a **Strike** (`late_release`) against the Mover. Earlier releases are free. "Start of the Pickup Date" is midnight in the server's `TIME_ZONE`, Asia/Manila, so the cut-off is midnight Philippine time at the start of the day before the Pickup Date.
 - **Auth:** Mover JWT (Bearer)
 - **Request:** no body.
@@ -2532,6 +2565,7 @@ Give back a chosen Delivery that is still **Accepted** (not picked up). It becom
 
 - `/api/movers/conversations/...` (list/create, messages, unsend a message, uploads, images, read, block, report), authenticated with the Mover JWT. See [Conversations](#conversations-all-roles).
 - `/api/movers/notifications/...` (list, unread-count, read-all, `{id}/read/`), authenticated with the Mover JWT. See [Notifications](#notifications-all-roles).
+- Also `/api/movers/sms-settings/`, `map-pins/`, `devices/`, `push-settings/` and `ratings/…`, as under every role prefix (and under the deprecated `/api/logistics/`). See [SMS](#sms-all-roles), [Map pins](#map-pins-registering-without-one-adding-it-later-capstone-ticket-48), [Push notifications](#push-notifications-all-roles) and [Ratings](#ratings-all-roles).
 
 ---
 
@@ -2570,7 +2604,7 @@ e-wallet and Payout callbacks.
 | Kind | Outcome | Meaning |
 |---|---|---|
 | Charge | `paid` | The Payment succeeded. An Arrived delivered Order or a Picked Up Buyer Pickup became **Completed** (exactly once, recorded by `system`; the Buyer, the Farmer and any Mover who carried it get `order.completed`). The Farmer's Payout and the Delivery Fee Payout (to whoever carried it; none for a Buyer Pickup) are scheduled, once each. |
-| Charge | `flagged` | Money arrived for an Order that can't be paid any more (for example withdrawn or cancelled meanwhile). The Order is unchanged, no Payout is scheduled, and the Payment is flagged `needs_attention` for Staff, who sort it out by hand (nothing is refunded). Was `refund` before ticket 47. |
+| Charge | `flagged` | The money arrived but completes nothing, and nothing is refunded: the Payment is flagged `needs_attention` for Staff, who sort it out by hand. Three cases: the Order can't be paid any more (for example withdrawn, cancelled, or already completed by another Payment): the Payment stays `succeeded`, the Order is unchanged and no Payout is scheduled; or it cleared while a reported Problem waited for Staff, or for an amount the Buyer no longer owes after Staff settled the Problem: the Payment is set `failed` with `failure_reason` `Cleared while a reported Problem waited for Staff.` / `Cleared for an amount the Buyer no longer owes.` and the Order is unchanged, so the Buyer can still pay what Staff settled. Was `refund` before ticket 47. |
 | Charge | `failed` | The Payment failed; the Order stays Arrived (or Picked Up), so the Buyer can pay again. |
 | Charge | `already` | The Payment had already succeeded. |
 | Charge | `mismatch` | The amount, currency or Xendit charge id does not match the Payment; ignored and logged. |
@@ -2584,6 +2618,8 @@ e-wallet and Payout callbacks.
 **Live money is switched off.** Only Xendit test keys (`xnd_development_…`)
 work until `PAYMENTS_LIVE_MODE` is set on the server; with a live key and the
 flag off, `pay/` answers 503.
+
+**Fake GCash (local development only).** `GET, POST /api/payments/fake-gcash/{reference_id}/` and `GET, POST /api/payments/fake-gcash/payouts/` are HTML pages for trying the payment flow on a laptop without Xendit (`payments/fake_gcash.py`, `payments/fake_gcash_views.py`). Apps never call them. They need `DEBUG` on **and** `PAYMENTS_GATEWAY=fake`, so they never run on Render, where `DEBUG` is off; otherwise both answer 404 (and with `PAYMENTS_GATEWAY=fake` but `DEBUG` off, `pay/` answers 503 "Fake GCash only runs with DEBUG on."). With them on, `pay/`'s `checkout_url` points to the checkout page, whose **Pay** applies the charge as the webhook would and whose **Decline** fails the Payment; the payouts page marks fake Payouts received or failed. They have no auth, which is why they need `DEBUG`.
 
 ---
 
@@ -2678,7 +2714,7 @@ Send a message with text and/or up to 5 images.
 
 At least one of these must be present: non-blank `body` or one upload.
 - **Response:** 201 message object. The images are copied to permanent storage. The recipient gets a `message.received` notification, unless one for this conversation is still unread.
-- **Errors:** 400 `{"non_field_errors": ["Provide text or at least one image."]}`, `{"detail": "Each image can be attached only once."}`, `{"detail": "Image upload is not valid for this conversation."}` (wrong conversation, wrong user or not an image), `{"detail": "Upload token is invalid or expired."}`, or an R2 verification message (`"A document was not uploaded. Upload it again."`, size/type mismatch, `"The uploaded file changed. Upload it again."`; the wording comes from the shared R2 helper and says "document"). 403 `{"detail": "Messaging is unavailable."}` (blocked; this is checked after the uploads are verified). 404. 409 `{"detail": "An image upload was already used."}`. 503 `{"detail": "Image storage is unavailable."}`.
+- **Errors:** 400 `{"non_field_errors": ["Provide text or at least one image."]}`, `{"detail": "Each image can be attached only once."}`, `{"detail": "Image upload is not valid for this conversation."}` (wrong conversation, wrong user or not an image), `{"detail": "Upload token is invalid or expired."}`, or an R2 verification message (`"A document was not uploaded. Upload it again."`, size/type mismatch, `"The uploaded file changed. Upload it again."`; the wording comes from the shared R2 helper and says "document"; also `"An uploaded file does not match its file type."` and `"Document storage is unavailable. Try again."`), or `{"uploads": ["Ensure this field has no more than 5 elements."]}` for more than 5 uploads. 403 `{"detail": "Messaging is unavailable."}` (blocked; this is checked after the uploads are verified). 404. 409 `{"detail": "An image upload was already used."}`. 503 `{"detail": "Image storage is unavailable."}`.
 
 #### GET {role}/conversations/{conversation_id}/images/{image_id}/
 Get a short-lived link to view one message image.
@@ -2722,8 +2758,9 @@ Mounted under `/api/farmers/`, `/api/businesses/` and `/api/movers/` (and the de
 ```json
 {"notification_id": 31, "kind": "order.placed", "title": "New reservation: 10.00 kg of Tomato",
  "body": "Order #101. The stock has been reserved for the buyer.", "data": {"order_id": 101},
- "created_at": "2026-12-08T03:12:00Z", "read_at": null}
+ "created_at": "2026-12-08T03:12:00Z", "read_at": null, "order": null}
 ```
+`order` (UI refresh ticket 19): when `data.order_id` names a v3 Order the user is a party of, the Order as that role's API shows it **now** (Buyer and Farmer: as in `GET v3/orders/`; Mover: as a chosen Delivery in `GET v3/deliveries/`, while the Mover still carries or carried it), so an old notification can show the Order's current state. Otherwise `null`.
 
 #### GET {role}/notifications/
 My inbox, newest first.
@@ -2756,7 +2793,7 @@ Mark every unread notification as read.
 | `documents.requested` | farmer | `{"request_ids": [int, ...]}` | staff ask a farmer for more documents (`farmers/workflows.py`). Body is the staff message | yes |
 | `order.placed` | farmer who owns the crop | `{"order_id": int}` | a buyer places an order (V1 or V2). Title: `New reservation: <qty> kg of <crop>` | no |
 | `delivery.assigned` | Mover Manager of the chosen Mover | `{"order_id": int}` | an order is placed with `delivery_company_id` | no |
-| `order.cancelled` | farmer, plus the Mover Manager when a Mover was assigned (v1/v2); Buyer, Farmer and any Mover holding the Delivery (v3) | `{"order_id": int}` (v3 adds `"version": 3`) | the buyer cancels a v1/v2 order; Staff cancel a v3 Order, or the Buyer cancels an unchosen Delivery. The Buyer's body says nothing was paid, and whether Staff recorded a Strike; a Mover who already picked it up is told no Delivery Fee is paid | no |
+| `order.cancelled` | farmer, plus the Mover Manager when a Mover was assigned (v1/v2); Buyer, Farmer and any Mover holding the Delivery (v3) | `{"order_id": int}` (v3 adds `"version": 3`) | the buyer cancels a v1/v2 order; Staff cancel a v3 Order, the Buyer cancels an unchosen Delivery, or the system cancels an unchosen Delivery whose Buyer didn't answer within 2 days (to the Buyer and the Farmer; free, no Strike). The Buyer's body says nothing was paid, and whether Staff recorded a Strike; a Mover who already picked it up is told no Delivery Fee is paid | no |
 | `order.proposed` | Farmer who owns the Listing | `{"order_id": int, "version": 3}` | a Buyer proposes a v3 Order. Title: `New order proposal: <qty> kg of <crop>` | no |
 | `order.accepted` | Buyer | `{"order_id": int, "version": 3}` | the Farmer accepts. Body gives the Pickup Date and the total, to pay once it has arrived (or once collected, for a Buyer Pickup) | no |
 | `order.declined` | Buyer | `{"order_id": int, "version": 3}` | the Farmer declines. Body includes the reason, if any | no |
@@ -2767,9 +2804,9 @@ Mark every unread notification as read.
 | `order.payment_overdue` | Buyer | `{"order_id": int, "version": 3}` | the 24 hours to pay ran out: a Strike was recorded and the Buyer can't propose new Orders until they pay (ticket 43) | no |
 | `order.unpaid` | Buyer, Farmer and whoever carried it | `{"order_id": int, "version": 3}` | Staff closed an overdue Order as Unpaid; it can't be paid and no Payout is made (ticket 43); the Buyer's body says they can't propose until Farm to Home lifts the block | no |
 | `preorder.short` | Farmer | `{"crop_id": int, "order_ids": [int, ...]}` (the short Preorders) | the stock entered for a Crop does not cover its accepted Preorders; stock is set to 0 and Staff are emailed. Body lists each short Order and by how many kg | no |
-| `order.picked_up` | Buyer; and the Farmer when a Mover marks it (capstone ticket 27) | `{"order_id": int, "version": 3}` | the Mover or Farmer marks it Picked Up. The Farmer's title names the Mover | no |
+| `order.picked_up` | Buyer; and the Farmer when a Mover marks it (capstone ticket 27) | `{"order_id": int, "version": 3}` | the Mover marks it Picked Up, or the Farmer marks a Farmer-delivered Order Picked Up. The Farmer's title names the Mover. A Farmer marking a **Buyer Pickup** collected sends `order.payment_requested` instead | no |
 | `order.problem` | Farmer, and the Mover if one carried it | `{"order_id": int, "version": 3}` | the Buyer reports a problem | no |
-| `order.problem_settled` | Buyer, Farmer, and the Mover if one carried it | `{"order_id": int, "version": 3}` | Staff settle a reported problem: what the Buyer now pays and by when, or each recipient's Payout (ticket 44) | no |
+| `order.problem_settled` | Buyer, Farmer, and the Mover if one carried it and the Order has a Delivery Fee | `{"order_id": int, "version": 3}` | Staff settle a reported problem: what the Buyer now pays and by when, or each recipient's Payout (ticket 44) | no |
 | `order.completed` | Buyer, Farmer, and the Mover if one carried it | `{"order_id": int, "version": 3}` | the Buyer's Payment clears (an Arrived Order or a Picked Up Buyer Pickup), or Staff settle a reported problem at nothing | no |
 | `order.shared_pickup_suggested` | Farmer | `{"order_id": int, "version": 3}` | **once per Order** (capstone ticket 28), after a Farmer accepts an Order a Mover carries: to the Farmer of each Open Delivery (not yet chosen by a Mover) that now has other Farms in the same town shipping to the same drop-off area in its window (`pooling.nearby_farms` above 0), and whose Farmer has not said yes to Shared pickup. That is the accepted Order and the nearby ones it joined. Body: the counts (never which Farms) and "Orders open to shared pickup are shown to Movers first, so yours may be picked up sooner." Open the Order's Shared pickup panel on tap | no |
 | `order.rate_requested` | Buyer, Farmer, and the Mover if one carried it | `{"order_id": int, "version": 3, "rate_by": "YYYY-MM-DD"}` | the Order completes (however it completes). Title `How did Order #12 go?`, body `Rate it by Dec 27.`; `rate_by` is the last Manila day to rate (capstone ticket 37; see Ratings) | no |
@@ -2783,16 +2820,17 @@ Mark every unread notification as read.
 | `payout.needs_number` | Farmer or Mover Manager | `{"order_id": int}` | a Payout is waiting because they have no Payout number (once per Payout) | yes |
 | `payout.sent` | Farmer or Mover Manager | `{"order_id": int, "payout_id": int}` (`payout_id` since capstone ticket 15) | a Payout succeeded (body shows the masked number) | no |
 | `payout_number.requested` / `.approved` / `.rejected` | Farmer or Mover Manager | `{}` | a Payout number change is requested, approved or rejected by Staff (with the reason) | yes |
-| `trip.planned` | buyer and farmer of every order on the trip | `{"order_id": int, "trip_id": int}` | a Mover Manager creates a trip (status 1) | no |
-| `trip.in_transit` | same | same | trip status changes to 2 | no |
-| `trip.completed` | same | same | trip status changes to 3. The reservations become `delivered` | no |
+| `trip.planned` | buyer and farmer of every order on the trip | `{"order_id": int, "trip_id": int}` | a Mover Manager creates a **v1** trip (`POST trips/`, status 1). `POST v3/trips/` sends none | no |
+| `trip.in_transit` | same | same | a v1 trip's status changes to 2 (`PATCH trips/{id}/`) | no |
+| `trip.completed` | same | same | a v1 trip's status changes to 3. The reservations become `delivered` | no |
 | `crop_type.approved` | the Farmer who proposed it | `{"crop_type_id": int}` | Staff approve a Proposed Crop Type (capstone ticket 43). Title `<crop type> is approved` (the name Staff approved) | no |
 | `crop_type.rejected` | same | `{"crop_type_id": int}` | Staff reject it. Title `<crop type> was not approved`, body `Reason: <reason> Your Crops keep it, but it can't be listed: change their crop type to list them.` | no |
 | `crop_type.matched` | same | `{"crop_type_id": int, "matched_to": int}` | Staff match it to an existing crop type. Title `<proposed> is now <crop type>`; the Farmer's Crops now use `matched_to` | no |
 | `map_pin.missing` | Farmer, Buyer or Mover Manager | `{"needed": [{"kind", "address_id", "label", "farm_id", "needed_for"}, ...]}` (as `map-pins/` `needed`) | the Account became Verified while a Farm, its Business or its company address still has no map pin (capstone ticket 48). Once per Account. Title `Add your map pin`; the body says what waits and how to add it. Open the "Add map pin" screen | no |
+| `strike.reviewed` | the Buyer whose Strike it is | `{"strike_id": int, "order_id": int}` | Staff decided the Buyer's Strike Review (UI refresh ticket 20): title `Strike removed after review` (body: it no longer counts, plus Staff's note if any) or `Strike kept after review` (body: Staff's reply and what to do now). Open the Strikes on Profile | yes |
 | `message.received` | the other conversation participant | `{"conversation_id": int}` | a message is sent. **At most one unread notification per conversation:** no new one is created while an unread one for that conversation exists. Title: `New message from <name>` | no |
 
-The buyer does not get a notification for v1/v2 orders they place or cancel themselves. A buyer can get the `account.*` kinds, the v3 `order.*` kinds except `order.proposed`, `order.withdrawn` and `order.problem`, the `delivery.chosen` / `released` / `unchosen` kinds, `trip.*` and `message.received`. Account notifications sent before verification are in the inbox once the user can log in. Email goes to the user's non-deleted email addresses, or, for Mover Managers with none, to the Mover's contact email.
+The buyer does not get a notification for v1/v2 orders they place or cancel themselves. A buyer can get the `account.*` kinds, the v3 `order.*` kinds except `order.proposed`, `order.withdrawn`, `order.problem` and `order.shared_pickup_suggested`, the `delivery.chosen` / `released` / `unchosen` kinds, `strike.reviewed`, `rating.comment_not_shown`, `rating.reviewed`, `rating.due`, `map_pin.missing`, `trip.*` (v1 trips only) and `message.received`. Account notifications sent before verification are in the inbox once the user can log in. Email goes to the user's non-deleted email addresses, or, for Mover Managers with none, to the Mover's contact email.
 
 ---
 
@@ -2821,9 +2859,9 @@ Capstone ticket 37 (see GLOSSARY.md: Rating). After a v3 Order reaches **Complet
 
 **Never more than an opinion:** a Rating never makes a Strike, never blocks the person rated, and never changes an Order, a Pickup Date or a Payout.
 
-**Averages:** the average of revealed Ratings with stars, to one decimal, shown once a person has at least 3. Below 3, others see `null`. A **rating summary**, wherever another person's average appears:
+**Averages:** the average of revealed Ratings with stars, to one decimal, shown once a person has at least 3. The average, like the kg in Ratings bodies (Orders to rate, Ratings Due, `403 ratings_pending`), is a JSON number (`4.3`, `10.0`), never a string. Below 3, others see `null`. A **rating summary**, wherever another person's average appears:
 ```json
-{"average": "4.3", "count": 7,
+{"average": 4.3, "count": 7,
  "comments": [{"comment": "Always on time", "from": "a Buyer", "stars": 5, "at": "2026-12-22T04:00:00Z"}]}
 ```
 - `comments`: the latest 5 approved comments.
@@ -2840,7 +2878,7 @@ Where summaries appear:
 **What it was about (`about`):** each Rating keeps a copy of its Order's details from when it was given, so the person rated can see where things went wrong. Only the person rated (in `received/`) and Staff see it; the writer and everyone else never do.
 - On a Mover: `{"mover": "Haul Co", "trip_id": 31, "driver": "Dan Cruz", "vehicle": {"name": "Isuzu Elf", "plate": "TRK 321"}}` (`driver` and `vehicle` are `null` when not recorded).
 - On a Farmer: `{"farm": "Dela Cruz Farm", "crop": "Tomato", "freshness_at_pickup": {"level": "fresh", "best_before": "2026-12-25"}, "pickup_date": "2026-12-18"}`.
-- On a Buyer: `{"dropoff": "Reyes Grocery, San Fernando", "pickup_date": "2026-12-18", "paid_on_time": true}` (`dropoff` is `null` for a Buyer Pickup).
+- On a Buyer: `{"dropoff": "Reyes Grocery, City of San Fernando", "pickup_date": "2026-12-18", "paid_on_time": true}` (`dropoff` is `null` for a Buyer Pickup).
 
 **My Rating object** (what the writer sees of their own answer; no `about`):
 ```json
@@ -2858,7 +2896,7 @@ The reason fields are `null` unless `comment_state` is `rejected`. Reasons: `abu
 
 **Order to rate object:**
 ```json
-{"order_id": 12, "crop_name": "Tomato", "quantity_kg": "10.00",
+{"order_id": 12, "crop_name": "Tomato", "quantity_kg": 10.0,
  "completed_at": "2026-12-20T01:00:00Z", "rate_by": "2026-12-27", "open": true,
  "people": [{"rated": "farmer", "name": "Ana Dela Cruz of Dela Cruz Farm", "rating": null, "can_answer": true},
             {"rated": "mover", "name": "Haul Co", "rating": {<my Rating>}, "can_answer": true}]}
@@ -2877,7 +2915,7 @@ One Order to rate, for an Order the person is on, even once its window closed (`
 Give or change one Rating. `rated` is `buyer`, `farmer` or `mover`.
 - **Request:** `{"stars": 4, "comment": "Good tomatoes"}` (comment optional), or `{"no_opinion": true}`.
 - **Response:** 201 My Rating object when given, 200 when changed. `revealed: true` when the other person had already answered: both Ratings are now shown.
-- **Errors:** 400 for no answer, stars outside 1 to 5, stars with `no_opinion`, a comment with `no_opinion`, or a comment over 500 characters (`{"stars": [...]}` or `{"comment": [...]}`). 404 when the person is not on the Order or there is no one to rate as `rated` (no Mover, or themselves). 409 before the Order is Completed, once the 7 days ended, once the Rating is revealed, or when the person already answered No opinion (a skip is final).
+- **Errors:** 404 `{"detail": "Not found."}` for a `rated` word other than `buyer`, `farmer` or `mover` (checked first). Then the 400s, before any 404 or 409 below: no answer or stars outside 1 to 5 (`{"stars": [...]}`), stars with `no_opinion` (`{"no_opinion": ["Give stars or \"No opinion\", not both."]}`), a comment with `no_opinion` or a comment over 500 characters (`{"comment": [...]}`). 404 `{"detail": "Order not found."}` when the person is not on the Order, or `{"detail": "There is no one to rate as that on this Order."}` (no Mover, or themselves). 409 before the Order is Completed, once the 7 days ended, once the Rating is revealed, or when the person already answered No opinion (a skip is final).
 
 #### GET {role}/ratings/received/
 The person's revealed Ratings, newest first; supports `?limit`/`offset`. Each:
@@ -2896,7 +2934,7 @@ The person's revealed Ratings, newest first; supports `?limit`/`offset`. Each:
 - `can_ask_review`: true while no review was asked and the Rating has stars ("No opinion" has nothing to review).
 
 #### GET {role}/ratings/summary/
-The person's own Profile summary: `{"average": "4.3" | null, "count": 2, "shown_from": 3, "comments": [...]}`. `count` is shown even below 3; `average` from 3. `comments` are all approved comments, newest first.
+The person's own Profile summary: `{"average": 4.3 | null, "count": 2, "shown_from": 3, "comments": [...]}`. `count` is shown even below 3; `average` from 3. `comments` are all approved comments, newest first.
 
 **Notification:** `order.rate_requested` when an Order completes, to each party (see Notification kinds). SMS-only Farmers get it as a text that says how to rate by text: `FTH Order 12: how did 10kg Tomato go? Rate it by 12/27: reply RATE 12 5 (1-5 stars). Ratings help everyone on Farm to Home.` (capstone ticket 41, [SMS Commands](#sms-commands-farmers-by-text)).
 
@@ -2932,7 +2970,7 @@ Capstone ticket 40 (see GLOSSARY.md: Ratings Due). Rules in `businesses/ratings_
 **What it holds up (`403 ratings_pending`):** only actions that start new business, and only writes (reading always works):
 | Role | Endpoints |
 |---|---|
-| Farmer | `POST listings/`, `PATCH listings/{id}/` (except a body of only `{"is_active": false}`: taking a Listing down always works), `PATCH listings/{id}/pricing/`, `PATCH listings/{id}/calendar/` |
+| Farmer | `POST listings/`, `PATCH listings/{id}/` (except a body of exactly `{"is_active": false}`, also `"false"` or `0`: taking a Listing down always works; an empty body is refused while due), `PATCH listings/{id}/pricing/`, `PATCH listings/{id}/calendar/`. A Crop's own `PATCH crops/{id}/calendar/` is not held up |
 | Buyer | `POST v3/orders/`, `POST v3/orders/batch/`, and the older `POST orders/` and `POST v2/orders/` |
 | Mover | `POST open-deliveries/{order_id}/choose/`, `POST open-deliveries/groups/choose/`, `POST v3/trips/`, `POST trips/` |
 
@@ -2949,7 +2987,7 @@ On `ratings_pending`, open the rating screen with `orders` (no need to fetch aga
 
 **Order with Ratings Due:** an Order to rate (above) plus `due_since`, the Manila day it became due:
 ```json
-{"order_id": 12, "crop_name": "Tomato", "quantity_kg": "10.00",
+{"order_id": 12, "crop_name": "Tomato", "quantity_kg": 10.0,
  "completed_at": "2026-12-20T01:00:00Z", "rate_by": "2026-12-27", "due_since": "2026-12-23", "open": true,
  "people": [{"rated": "farmer", "name": "Ana Dela Cruz of Dela Cruz Farm", "rating": null, "can_answer": true}]}
 ```
@@ -2959,16 +2997,16 @@ On `ratings_pending`, open the rating screen with `orders` (no need to fetch aga
 - **Call `GET {role}/ratings/due/` when the app opens (cold start and back from the background after a while) and right after sign-in.** When `count` is above 0, show the rating screen first, before the home screen.
 - List every Order with Ratings Due, newest first. For each person to answer: 1 to 5 stars or **No opinion** (optional comment with stars), saved with `PUT {role}/ratings/orders/{order_id}/{rated}/` as usual. Make it as quick as possible: one tap per person and one Save per Order.
 - **Skip this Order** answers everyone not yet answered on that Order with "No opinion". **Skip all** does that for every Order on the screen; its button says how many ("Skip all 3 Orders").
-- Both skips ask first. Title `Skip Order #12?` or `Skip all 3 Orders?`, text: "Ratings help you and everyone on Farm to Home find people they can trust, and we really appreciate them. Skip anyway?", with **Rate now** as the main (highlighted, focused) button and **Skip** as the other. Back or Escape is Rate now, never Skip.
+- Both skips ask first. Title `Skip Order #12?` or `Skip all 3 Orders?`, text: "A skip is final. You can't rate Order #12 later." (Skip all: "A skip is final. You can't rate these 3 Orders later."), as the web portals say, and nothing more: no guilt wording. **Rate now** and **Skip** are two buttons of equal weight (same look; neither is highlighted). Rate now may hold the focus. Back or Escape is Rate now, never Skip (capstone ticket 47).
 - Skipping is final and counts as an answer, so it reveals the other person's Rating of them (see Hidden until both answer).
-- **Later** closes the screen. Show it again on the next opening or sign-in (the portals wait until a new Order becomes due within the same browser session).
+- **Later** closes the screen. Don't reopen it at every launch or sign-in after that: show it again only when a new Order becomes due (the portals remember the due Order ids for the browser session). The `403 ratings_pending` answers and the `rating.due` notification still open it.
 - **Never show the App Store or Play review prompt** on this screen, after saving or skipping, or anywhere in the rating flow.
 
 #### GET {role}/ratings/due/
 `200 {"count": 1, "orders": [<Order with Ratings Due>, ...]}`, newest completed first; `{"count": 0, "orders": []}` when nothing is due.
 
 #### POST {role}/ratings/due/orders/{order_id}/skip/
-"Skip this Order". No body. `200 {"skipped": [12], "due": <GET due/>}`. Works on any Order still in its window, due yet or not; people already answered keep their answers. 404 for an Order the person is not on; 409 once its 7 days ended.
+"Skip this Order". No body. `200 {"skipped": [12], "due": <GET due/>}`. Works on any Order still in its window, due yet or not; people already answered keep their answers. 404 `{"detail": "Order not found."}` for an Order the person is not on; 409 `{"detail": "The 7 days to rate this Order have ended."}` once its 7 days ended, and also for an Order not yet Completed. `skipped` lists the Order even when nobody was left to skip.
 
 #### POST {role}/ratings/due/skip-all/
 "Skip all": skips every Order with Ratings Due (not those before day 3). No body. `200 {"skipped": [12, 9], "due": <GET due/>}`.
@@ -3024,7 +3062,7 @@ Example texts: `FTH Order 101: Reyes Grocery proposes 10kg Tomato at P35.00/kg. 
 - **Auth:** the role's JWT (Bearer)
 - **Request:** any of `{"enabled": bool, "language": "en", "kinds": ["order.proposed", ...]}`; fields left out keep their value.
 - **Response:** 200 SMS setting object.
-- **Errors:** 400 for a language not in `languages`, or a kind not in `available_kinds`.
+- **Errors:** 400 for a language not in `languages`, or a kind not in `available_kinds`: `{"language": ["Choose one of: en."]}`, `{"kinds": ["Not offered for SMS: <kind>, <kind>."]}`. `kinds` takes at most 50 items, each at most 50 characters (DRF's messages).
 
 ### SMS Commands (Farmers, by text)
 
@@ -3061,10 +3099,10 @@ The SMS provider calls this with each text received (capstone ticket 16).
 - **Throttle:** `sms_inbound_ip` (600/minute per IP, `THROTTLE_SMS_INBOUND_IP`); wrong-token requests count. Per phone, texts beyond `SMS_TEXTS_PER_HOUR` (30) are logged and get no reply.
 - **Request** (the fake provider's format; ticket 21 maps the real provider's): `{"message_id": "provider id", "from": "+639171234567", "text": "ORDERS"}`.
 - **Response:** `200 {"received": true}` for every text, from any number, and for a repeat of a `message_id` already received (handled once). The reply goes out as a text, never in this response.
-- **Errors:** `400 {"detail": "Not an inbound text."}`; `503 {"detail": "SMS is off."}` when `SMS_PROVIDER` is empty.
+- **Errors:** `400 {"detail": "Not an inbound text."}`; `503 {"detail": "SMS is off."}` when `SMS_PROVIDER` is empty or names an unknown provider. Malformed JSON gets DRF's `400 {"detail": "JSON parse error - …"}`. `message_id` is cut to 100 characters and `from` to 32.
 
 #### GET, POST /api/sms/fake/
-**Development only:** the Fake SMS page lists the latest texts sent and received, newest first, and has a form (`phone`, `text`) that texts the server as any phone, handled like the webhook. A Confirmation Code the fake provider texted shows in full there (the log keeps it masked), so a demo can reply `YES`. 404 unless `DEBUG` is on and `SMS_PROVIDER=fake`. On a server with `DEBUG` off, Staff use the SMS tester below.
+**Development only:** the Fake SMS page lists the latest texts sent and received, newest first, and has a form (`phone`, `text`) that texts the server as any phone, handled like the webhook. A Confirmation Code the fake provider texted shows in full there (the log keeps it masked), so a demo can reply `YES`. It shows the latest 100 texts; every POST answers `302` back to the page (a blank phone sends nothing). 404 unless `DEBUG` is on and `SMS_PROVIDER=fake`. On a server with `DEBUG` off, Staff use the SMS tester below.
 
 #### Staff SMS tester (capstone ticket 29)
 For **test servers only**: while `SMS_PROVIDER=fake` (with `DEBUG` on or off), Staff with `api.test_sms` (in no group) text the server as any phone and read the latest Texts, Confirmation Codes in full, so they can try two-way SMS before a real provider is chosen. Whoever has it can act as any Farmer by text. With a real provider or SMS off, every route below answers `404` (before the sign-in check). Auth: Staff session (no session → `302` to `/dashboard/login/`; no permission → `403`); POSTs need the CSRF token (`X-CSRFToken` header), as every dashboard POST. Every use is audited: `SMS_TESTER_TEXTED` (target the Text received in `SMS_MESSAGES`, values `{"phone"}`) and `SMS_TESTER_READ` (values `{"phone", "texts"}`), never a text or code.
@@ -3079,10 +3117,10 @@ For **test servers only**: while `SMS_PROVIDER=fake` (with `DEBUG` on or off), S
 
 Capstone ticket 35, ADR 0010. Every notification in the inbox is also pushed to the phones the Account registered, through Firebase Cloud Messaging (FCM), so the phone shows it while the app is closed. Mounted under `/api/farmers/`, `/api/businesses/` and `/api/movers/`, each with that role's JWT. Push is sent after commit, like every channel; a failed push is logged and never affects the request. Until the owner's Firebase project is set on the server (capstone ticket 38) push is off: devices still register, nothing is sent, and `push_available` is `false`.
 
-**What a push carries:** the notification's `title` and `body` (the body left out when empty), and `data` with every value a string: `notification_id`, `kind`, and each key of the notification's `data` (numbers and lists as JSON text: `"order_id": "101"`). Open the screen from `kind` and `data` the way the inbox does, and mark it read with `POST {role}/notifications/{notification_id}/read/`.
+**What a push carries:** the notification's `title` and `body` (the body left out when empty), and `data` with every value a string: `notification_id`, `kind`, and each key of the notification's `data` (numbers and lists as JSON text: `"order_id": "101"`) except those FCM keeps for itself (`from`, `notification`, `message_type`, and keys starting `google` or `gcm`, in any case), which are left out. The pushed body is cut to 1000 characters; the inbox keeps it whole. Open the screen from `kind` and `data` the way the inbox does, and mark it read with `POST {role}/notifications/{notification_id}/read/`.
 
 #### POST {role}/devices/
-Register this phone's FCM registration token. Call it after sign-in, whenever the FCM SDK gives a new token, and at least once each time the app starts. One row per token: a token already registered moves to the Account that registered it last (someone else signed in on the phone). An Account keeps its 10 most recently registered phones; an 11th forgets the one registered longest ago.
+Register this phone's FCM registration token. Call it after sign-in, whenever the FCM SDK gives a new token, and at least once each time the app starts. One row per token: a token already registered moves to the Account that registered it last (someone else signed in on the phone). An Account keeps its 10 most recently seen phones (each registration updates `last_seen_at`); an 11th forgets the one seen longest ago.
 - **Auth:** the role's JWT (Bearer)
 - **Request:** `{"token": "<FCM registration token>", "platform": "android" | "ios"}`; `platform` is optional.
 - **Response:** 201 when new, 200 when the token was already registered: `{"token": "...", "platform": "android", "registered_at": "2026-12-20T03:12:00Z", "last_seen_at": "2026-12-20T03:12:00Z"}`.
@@ -3112,7 +3150,7 @@ These routes are not part of the JSON API. Portal pages are static shells: the M
 
 | Path | Method | Purpose | Auth |
 |---|---|---|---|
-| `/` | GET | Health check: `{"message": "FTH API is running."}` | None |
+| `/` | any | Health check (Render polls it): `200 {"message": "FTH API is running."}`, or `503 {"message": "FTH API is unavailable."}` when the database or the cache table can't be reached (the reason is only logged) | None |
 | `/admin/` | GET/POST | Django admin | Django admin (staff session) |
 | `/users/frontend_access/farmers/` | GET | Farmer registration preview page | None |
 | `/users/frontend_access/farmers/address-check/` | POST | Validates registration addresses (JSON, see below) | None (CSRF token required) |
@@ -3137,6 +3175,9 @@ These routes are not part of the JSON API. Portal pages are static shells: the M
 | `/dashboard/farmers/delete/<user_id>/` | POST | Delete farmer | Staff + `manage_dashboard_records` |
 | `/dashboard/businesses/` | GET/POST | Bulk-buyers section. The status column is the owner Account's state and is read-only; posting a status change gives `403` | Staff + `manage_dashboard_records` |
 | `/dashboard/movers/` | GET/POST | Movers section (vehicle status edits). The old `/dashboard/logistics/` gives 404 | Staff + `manage_dashboard_records` |
+| `/dashboard/businesses/<business_id>/`, `/dashboard/movers/<mover_id>/` | GET/POST | One Buyer's or Mover's page (account, addresses with Add map pin, Strikes, Orders) | Staff + `manage_dashboard_records` |
+| `/dashboard/register-farmer/` | GET/POST | **Register a Farmer** for them (SMS-only Accounts; no map, so Farms start without a pin) | Staff + `register_farmers` |
+| `/dashboard/map-pins/<address_id>/` | POST | Staff add a missing map pin (capstone ticket 48), for example one read out on the phone: `gps_coordinates` and a required `reason`; the pin must fall in the address's barangay, town and province; audited `MAP_PIN_ADDED`. Changing an existing pin is not done here | Staff + `manage_dashboard_records` or `register_farmers` |
 | `/dashboard/delete/<user_id>/` | POST | Delete a user | Staff + `manage_dashboard_records` |
 | `/dashboard/verification-requests/` | GET | Unified verification queue | Staff + `view_farmer_code_requests` |
 | `/dashboard/farmer-code-requests/` | GET/POST | Farmer code requests (review/issue actions via POST) | Staff + `view_farmer_code_requests` |
@@ -3144,6 +3185,8 @@ These routes are not part of the JSON API. Portal pages are static shells: the M
 | `/dashboard/account-code-requests/<kind>/` | GET/POST | Buyer/Mover code requests (`kind` = `businesses` or `movers`, else 404) | Staff + `view_farmer_code_requests` |
 | `/dashboard/account-code-requests/<kind>/<request_id>/` | GET/POST | Account request detail (review, issue, mail, manual verify) | Staff + `view_farmer_code_requests` |
 | `/dashboard/account-code-requests/<kind>/<request_id>/documents/<doc_id>/` | GET | Opens a private account document | Staff + `view_farmer_code_requests` |
+| `/dashboard/code-requests/<kind>/<request_id>/show-code/` | POST | **Show code** again (ADR 0011, capstone ticket 45; `kind` = `farmers`, `businesses` or `movers`): the issued Verification Code and its letter, while it is still valid (issued or mailed, not used, not expired, not replaced) and the server has `CODE_ENCRYPTION_KEY`; otherwise a message and back to the queue. `no-store`; audited `CODE_REVEALED` (never the code) | Staff + `issue_farmer_codes` |
+| `/dashboard/code-requests/<kind>/<request_id>/letter/` | POST | **Download letter (PDF)** with that code, under the same conditions; built on demand, never stored; audited `CODE_LETTER_DOWNLOADED` | Staff + `issue_farmer_codes` |
 | `/dashboard/farmer-documents/<doc_id>/` | GET | Redirect to a short-lived link for a farmer document | Staff + `view_farmer_applications` |
 | `/dashboard/farmer-photos/<kind>/<object_id>/` | GET | Redirect to a short-lived R2 link for a `farm`/`crop`/`stage` photo; `503` if R2 is not configured | Staff + `view_farmer_applications` or `manage_dashboard_records` |
 | `/dashboard/audit-logs/` | GET/POST | Audit log section | Staff + `view_dashboard_audit_logs` |
@@ -3151,6 +3194,15 @@ These routes are not part of the JSON API. Portal pages are static shells: the M
 | `/dashboard/message-reports/` | GET | Reported conversations list | Staff + `view_dashboard_reports` |
 | `/dashboard/message-reports/<report_id>/` | GET | Report detail | Staff + `view_dashboard_reports` |
 | `/dashboard/message-reports/<report_id>/images/<image_id>/` | GET | Image attached to a reported conversation | Staff + `view_dashboard_reports` |
+| `/dashboard/crop-types/` | GET/POST | Crop types, Produce Categories, shelf life, and decisions on Proposed Crop Types (approve, reject, match) | Staff + `manage_crop_types` |
+| `/dashboard/crop-types/<crop_type_id>/calendar/` | GET/POST | Regional Crop Calendar seasons of one crop type | Staff + `manage_crop_types` |
+| `/dashboard/crop-names/` | GET/POST | Crop names (local names SMS `LIST` understands) | Staff + `manage_crop_aliases` |
+| `/dashboard/reference-prices/` | GET/POST | Reference Prices | Staff + `manage_reference_prices` |
+| `/dashboard/weight-thresholds/` | GET/POST | Weight Thresholds per destination province (Ready Loads) | Staff + `logistics.manage_weight_thresholds` |
+| `/dashboard/listings/` | GET | Listings monitoring (read-only) | Staff + `view_marketplace_monitoring` |
+| `/dashboard/consolidation/` | GET | Consolidation Groups monitoring (read-only) | Staff + `view_marketplace_monitoring` |
+| `/dashboard/strike-reviews/` | GET/POST | **Strike Reviews**: remove a Buyer's Strike, or keep it with a reply; audited `BUYER_STRIKE_REMOVED_AFTER_REVIEW` / `BUYER_STRIKE_KEPT_AFTER_REVIEW`; the Buyer gets `strike.reviewed` | Staff + `businesses.review_strikes` |
+| `/dashboard/ratings/` | GET/POST | Rating comments and Rating Reviews (capstone ticket 39) | Staff + `businesses.moderate_ratings` |
 | `/dashboard/rate-card/` | GET/POST | **Rate Card**: edit, add and delete the Delivery Fee weight bands (max weight, base fee, per-km rate). Each change is audited as `RATE_CARD_BAND_UPDATED` / `_CREATED` / `_DELETED` with old and new values. Rejects negative fees, non-numbers, duplicate weights, weights of 1,000,000 kg or more, and an empty card; two weights can be swapped in one save. Changes apply to new quotes and to Orders not yet accepted | Staff + `businesses.manage_rate_card` |
 | `/dashboard/payout-numbers/` | GET/POST | **Payout Numbers**: changes waiting for review and the last 50 decisions. POST `change_id` + `action` (`approve`, or `reject` with a required `reason`). Audited as `PAYOUT_NUMBER_APPROVED` / `_REJECTED`; the Account is notified | Staff + `api.review_payout_number_changes` |
 | `/dashboard/payouts/` | GET/POST | **Payouts**: failed Payouts and Payouts with no number (needs attention), Payments for Staff to sort out (flagged `needs_attention`; cleared on Marketplace Orders), Payouts being sent, the 50 latest paid out. POST `payout_id` retries a failed Payout with a new reference (audited `PAYOUT_RETRIED`) | Staff + `payments.manage_payouts` |
@@ -3168,13 +3220,13 @@ These routes are not part of the JSON API. Portal pages are static shells: the M
 | `/dashboard/local-map/tiles/<z>/<x>/<y>.pbf` | GET | Same as farmer tiles | Simulator gate |
 | `/dashboard/local-map/lookup/` | POST | Same as farmer map lookup (no rate limit) | Simulator gate |
 
-Permission codenames are in the `farmers.` app label (e.g. `farmers.manage_dashboard_records`), except `businesses.manage_rate_card`, `businesses.manage_orders`, `api.review_payout_number_changes`, `api.test_sms` and `payments.manage_payouts`. No role group includes these, so only superusers have them until they are granted in Django admin. **Simulator gate** (`dashboard/simulator.py`): with `ENABLE_LIVE_SIMULATOR`, staff with `manage_dashboard_records` may use it. Otherwise it needs `DEBUG` + `ENABLE_LOCAL_SIMULATOR`, a DB host of localhost, no `X-Forwarded-For`, a loopback client, and staff with `manage_dashboard_records`. Anything else gets `404`.
+Permission codenames are in the `farmers.` app label (e.g. `farmers.manage_dashboard_records`), except `businesses.manage_rate_card`, `businesses.manage_orders`, `businesses.review_strikes`, `businesses.moderate_ratings`, `logistics.manage_weight_thresholds`, `api.review_payout_number_changes`, `api.test_sms` and `payments.manage_payouts`. No role group includes these, so only superusers have them until they are granted in Django admin. **Simulator gate** (`dashboard/simulator.py`): with `ENABLE_LIVE_SIMULATOR`, staff with `manage_dashboard_records` may use it. Otherwise it needs `DEBUG` + `ENABLE_LOCAL_SIMULATOR`, a DB host of localhost, no `X-Forwarded-For`, a loopback client, and staff with `manage_dashboard_records`. Anything else gets `404`.
 
 #### POST /users/frontend_access/farmers/address-check/
 Validates the farmer web form's two addresses with the same `check_address` rules that Mover V2 registration uses.
 - **Request:** JSON object `{"personal_address": {...}, "farm_address": {...}}`. Both are required. Each takes the address fields (`street_address, barangay, municipality_city, province, postal_code, country, gps_coordinates`) and `no_pin` (capstone ticket 48: `true` checks the address without a pin); unknown keys are dropped and strings trimmed. All fields but `street_address` must be non-blank, including `country`, which must be Philippines; `street_address` may be missing or blank (capstone ticket 46). `gps_coordinates` is `"lat,lng"`.
-- **Response:** `200 {"valid": true, "personal_address": {...normalised}, "farm_address": {...normalised}}`
-- **Errors:** `400 {"detail": "Provide a JSON object."}` for a non-JSON or non-object body. `400 {"personal_address": ["<message>"], "farm_address": ["<message>"]}` with one message per failing address. Possible messages: the "Confirm pin" prompt; `Provide <field> for the complete address.`; `Country must be Philippines.`; `Select a valid Region III province, city or municipality, and barangay.`; `Confirm a valid latitude and longitude on the map.`; `The pin is outside Region III.`; `The pin's barangay cannot be determined reliably. Choose another pin.`; `The pin does not match the selected province, city, and barangay.`; `The postal code for <city> is <code>.`; `Enter the 4-digit postal code.` `405` for a method other than POST.
+- **Response:** `200 {"valid": true, "personal_address": {...normalised}, "farm_address": {...normalised}}` (each address's known fields trimmed, with `no_pin` echoed when it was sent)
+- **Errors:** `400 {"detail": "Provide a JSON object."}` for a non-JSON or non-object body. `400 {"personal_address": ["<message>"], "farm_address": ["<message>"]}` with one message per failing address. Possible messages: the "Confirm pin" prompt; `Provide a complete address.` (the address is not an object); `Provide street address as text.` (a `street_address` that is not text); `Provide <field> for the complete address.` (the field written with spaces, as in `Provide municipality city for the complete address.`); `Country must be Philippines.`; `Select a valid Region III province, city or municipality, and barangay.`; `Confirm a valid latitude and longitude on the map.`; `The pin is outside Region III.`; `The pin's barangay cannot be determined reliably. Choose another pin.`; `The pin does not match the selected province, city, and barangay.`; `The postal code for <city> is <code>.`; `Enter the 4-digit postal code.` `405` for a method other than POST.
 
 #### POST /users/frontend_access/farmers/map/lookup/
 Finds the Region III barangay containing a point.
@@ -3209,9 +3261,11 @@ or that may be worth changing. Fixed items are removed from this list.
 - **Trips** (v1 and v3) check weight capacity only, not volume. This is
   deliberate (ticket 33): Orders carry no volume, so a Vehicle's
   `max_volume_capacity_m3` is information only.
-- **v3 responses without `payment`:** `POST v3/orders/` and `withdraw/` return
-  the v3 order object without the Buyer's `payment` field; the other Buyer v3
-  endpoints include it.
+- **v3 responses without the Buyer-only fields:** `POST v3/orders/`,
+  `POST v3/orders/batch/` and `withdraw/` return the v3 order object without
+  the Buyer-only fields (`payment`, `withdraw_free_until`, `consolidated_with`,
+  `unchosen_choice_open`, `unchosen_choice_until`); the other Buyer v3
+  endpoints include them.
 - **Day boundaries are Philippine days** (`TIME_ZONE` Asia/Manila, since
   2026-12-18): "Pickup Date not in the past", the late-release and
   late-withdrawal Strike cut-offs, the Pickup Date offer to the Buyer, the
@@ -3219,8 +3273,6 @@ or that may be worth changing. Fixed items are removed from this list.
   future" check all turn over at midnight Philippine time.
 - **Xendit field names** for charges and Payouts (v2), and their webhooks,
   follow the documentation but are unverified against the sandbox.
-- **No v3 screens in the Farmer and Buyer web portals:** v3 Orders, payment
-  and confirmation are API-only for them. The Mover portal has them.
 - **Staff session endpoints** return 403 (not 401) when not signed in, and
   need a CSRF token on POST.
 - **Unchecked by the code at registration:** a duplicate username on farmer

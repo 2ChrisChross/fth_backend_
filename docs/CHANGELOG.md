@@ -27,6 +27,53 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-20 — API_GUIDE.md corrected against the code
+**What:** API_GUIDE.md checked line by line against the views, serializers,
+rule modules and url confs, and 60 places where it disagreed with the code
+fixed. The code was not changed. The kinds of fixes:
+- **Missing endpoints and fields:** `POST /api/businesses/strikes/{id}/review/`
+  (Strike Review) and the review fields on `GET strikes/` (`next_step`,
+  `removed`, `review`, `can_ask_review`, `review_until`); the `strike.reviewed`
+  notification kind; the notification object's `order`; `buyer_name`,
+  `farm_area`, `farmer_name`, `farmer_first_name` and `freshness` on v3
+  Orders; the Chosen Delivery's name fields; the `sms_inbound_ip` rate limit;
+  the routes mounted under every role prefix; the missing Staff dashboard
+  pages (Show code and letter, map pins, Farmer registration, crop types and
+  names, Reference Prices, weight thresholds, monitoring, Strike Reviews,
+  Ratings); the Fake GCash pages, marked local development only (they need
+  `DEBUG`, so they never run on Render).
+- **Out-of-date messages:** the no-pin Delivery Fee messages (and the order of
+  the checks), the Mover no-pin filter message, the `body_type` caveat, the
+  `issue-code/` "returned only here" wording (Staff can show a code again,
+  ADR 0011), and the Known quirk claiming the Farmer and Buyer portals have no
+  v3 screens.
+- **Incomplete error lists:** `403 ratings_pending` on `POST v3/orders/`,
+  `batch/`, `choose/`, `groups/choose/`, `trips/` and `v3/trips/`; exact `404`
+  bodies; `pay/` repeat rules and its extra `503`s; ratings, map pin, SMS,
+  conversation, address-check, crop type proposal, vehicle and Driver
+  messages; string (not list) error bodies.
+- **Wrong types and examples:** rating averages and kg are JSON numbers;
+  proposal timestamps are UTC (`Z`); catalogue city names ("City of San
+  Fernando").
+- **Behaviour details:** who gets `order.cancelled`, `order.picked_up`,
+  `order.problem_settled`, `delivery.unchosen` and `trip.*` (v1 Trips only);
+  the webhook's `flagged` cases; removed Strikes not counted in
+  `buyer_record`; push data and device limits; Payout number repeats;
+  refresh-token revocation (no simplejwt blacklist app).
+- **Ratings Due skip dialog** (capstone ticket 47): the advice for apps now
+  matches the web portals: "A skip is final. You can't rate Order #12
+  later.", Rate now and Skip as equal buttons, and after "Later" the screen
+  reopens only when a new Order becomes due.
+CODEBASE_GUIDE.md no longer says the Farmer and Buyer portals lack v3 screens.
+**Why:** the owner approved correcting the public API docs (2026-12-20); apps
+built from the old text would have mishandled these cases.
+**Migrations:** none.
+**API impact:** none (docs only). What apps must act on:
+farmers/MOBILE_API_CHANGELOG.md, "Corrections to API_GUIDE.md".
+**Config/ops:** none.
+**Files:** API_GUIDE.md, farmers/MOBILE_API_CHANGELOG.md, CODEBASE_GUIDE.md,
+docs/CHANGELOG.md.
+
 ### 2026-12-20 — Register without a map pin when the map won't load (capstone ticket 48)
 **What:** every registration path that asks for a map pin accepts none when
 the request says so: Farmer V1 and V2 (`personal_no_pin`, `farm_no_pin`),

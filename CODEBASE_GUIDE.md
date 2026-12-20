@@ -19,9 +19,9 @@ the Rate Card, review Payout numbers, watch Payouts, and settle problems,
 cancellations and Payments flagged for them (there are no refunds).
 
 v1/v2 Orders are reservations without payment. Payments run against the
-Xendit sandbox until live mode is switched on. The Farmer and Buyer web
-portals have no v3 screens yet. The simulators are development tools, not the
-mobile application.
+Xendit sandbox until live mode is switched on. The Farmer, Buyer and Mover
+web portals all have v3 Order screens. The simulators are development tools,
+not the mobile application.
 
 ## Project layout
 
