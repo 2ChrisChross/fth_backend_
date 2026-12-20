@@ -556,6 +556,8 @@ Creates a farm (V1; no Region III address check).
 
 #### PATCH /api/farmers/farms/{farm_id}/
 Partially updates a farm. Any field from `POST farms/` may be sent; address sub-fields not sent keep their old values.
+
+Changing the `address` (capstone ticket 30) moves every crop calendar of this Farm whose pickup address was the Farm's old address to the new one, in the same request, so Buyers order from where the Farm now is (for example once its map pin is added). A calendar with a pickup address of its own is left alone. The address keeps its row when nothing else uses it; when something does (an Order made before, which keeps where its produce was collected, or another Farm), the Farm gets a new row and the old one is not changed. The response is the same either way.
 - **Auth:** Farmer JWT (Bearer)
 - **Response:** `200` farm object.
 - **Errors:** `400`; `401`; `404` `"Active farm not found for this farmer."`.

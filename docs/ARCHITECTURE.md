@@ -287,6 +287,9 @@ Required on Render:
 - `CSRF_TRUSTED_ORIGINS` for the web portals and the dashboard.
 - Run `python manage.py migrate` on every deploy. Among other things, it creates
   the rate-limit cache table.
+- Once, after deploying capstone ticket 30: `python manage.py
+  repair_calendar_pickup_addresses --dry-run`, then, if it counts any,
+  `python manage.py repair_calendar_pickup_addresses --apply` (§20 item 28).
 - Before the first deploy with deny-by-default Staff access (§13
   "Permissions"), run `python manage.py list_ungrouped_staff` and put every
   listed account in a group.
@@ -651,8 +654,18 @@ end-to-end round trip against the bucket.
 Code: [farmers/marketplace.py](../farmers/marketplace.py) and [farmers/photos_v2.py](../farmers/photos_v2.py).
 Every query is scoped to the caller's farms.
 
-- **Farm:** has an address and a size in hectares. Changing the address creates
-  a **new** `ADDRESSES` row, so existing pickup addresses never change. V2 farm
+- **Farm:** has an address and a size in hectares. Changing the address
+  (capstone ticket 30, [farmers/farm_addresses.py](../farmers/farm_addresses.py))
+  moves every crop calendar of the Farm whose pickup address was the Farm's
+  old address to the new one, in the same transaction, because ordering reads
+  the calendar's pickup address (its map pin sets the Delivery Fee). A
+  calendar with a pickup address of its own is left alone. The `ADDRESSES`
+  row is changed where it is when nothing else references it (any foreign key
+  to `ADDRESSES`, hidden ones included); otherwise, for example when an
+  Order's reservation keeps it as where its produce was collected or another
+  Farm shares it, the Farm gets a new row and the old one is unchanged.
+  `repair_calendar_pickup_addresses [--dry-run|--apply]` moves calendars left
+  on an old address by the edit before this fix (§20). V2 farm
   creation validates the address against the Region III catalogue and a
   confirmed map pin. A farm can have one photo.
 - **Crop Type** (`CROP_TYPES`, capstone ticket 05): a kind of produce,
@@ -3137,6 +3150,11 @@ settings.
   - `log_staff_audit_change` raises on failure.
   - The legacy `_log_audit_change` **silently swallows exceptions**.
 
+  `repair_calendar_pickup_addresses --apply` writes one
+  `CALENDAR_PICKUP_ADDRESS_REPAIRED` entry per crop calendar it moves
+  (target `CROP_CALENDARS`, old and new `pickup_address_id`, the Farm's
+  Farmer as the user).
+
   Entries store old and new values as JSON and the client IP (taken from
   `X-Forwarded-For` when present).
 - `FARMER_ADMIN_AUDIT_EVENTS` records farmer code-request actions.
@@ -3669,3 +3687,14 @@ changelog) when it is fixed.
     14): the Consolidation page computes every current group as Movers'
     GET does, and computes Preorder room per Preorder Listing on the
     Listings page (one query each, 50 a page at most). Fine at pilot scale.
+28. **Crop calendars left on an old Farm address (ops step, capstone ticket
+    30).** Before ticket 30, editing a Farm's address gave the Farm a new
+    address row and left its crop calendars on the old one, so a Farm whose
+    old address had no map pin could not be ordered from. New edits move the
+    calendars. Rows edited before need a one-off repair after the deploy:
+    `python manage.py repair_calendar_pickup_addresses --dry-run` (counts
+    calendars and Farms only, no names), then `--apply` (one transaction,
+    audited per calendar). It moves a calendar of an active Farm whose pickup
+    address is a Farm address (`address_type` `farm`) that is not its Farm's
+    current one; a calendar with none, or with another kind of address, is
+    left alone. Remove this item once it has run on production.

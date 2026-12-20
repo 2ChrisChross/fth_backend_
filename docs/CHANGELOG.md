@@ -27,6 +27,30 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-20 — Editing a Farm's address keeps its crop calendars' pickup address (capstone ticket 30)
+**What:** `PATCH /api/farmers/farms/{id}/` with an `address` now moves every
+crop calendar of the Farm whose pickup address was the Farm's old address to
+the new one, in the same transaction; a calendar with a pickup address of its
+own is left alone. The address row is changed where it is when nothing else
+references it; when something does (an Order's reservation, another Farm),
+the Farm gets a new row and the old one stays. New management command
+`repair_calendar_pickup_addresses [--dry-run|--apply]` moves calendars left
+on an old Farm address before the fix, printing counts only and writing a
+`CALENDAR_PICKUP_ADDRESS_REPAIRED` audit entry per calendar.
+**Why:** the edit made a new address while the calendars kept the old one,
+which may have no map pin, so ordering failed with "no map pin" even after
+the Farmer added the pin (frontend team request A3).
+**Migrations:** none
+**API impact:** behaviour fix only; request and response unchanged. No
+mobile-app change.
+**Config/ops:** once after deploying, run
+`python manage.py repair_calendar_pickup_addresses --dry-run`, then
+`--apply` (ARCHITECTURE §20 item 28).
+**Files:** farmers/farm_addresses.py, farmers/marketplace.py,
+farmers/management/commands/repair_calendar_pickup_addresses.py,
+farmers/test_farm_address_edit.py, farmers/test_marketplace.py,
+dashboard/test_region3.py
+
 ### 2026-12-20 — The Fake SMS page shows texted Confirmation Codes (capstone ticket 16)
 **What:** the development-only Fake SMS page shows each text the fake provider
 sent as it was sent, Confirmation Code included, from the provider's

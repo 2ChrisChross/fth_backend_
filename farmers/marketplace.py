@@ -17,6 +17,7 @@ from shared.pagination import paginated_response
 from . import r2
 from .authentication import FarmerJWTAuthentication
 from .crop_stages import STAGE_KEYS, stage_key, stage_orderings
+from .farm_addresses import change_farm_address
 from .freshness import crop_freshness, record_harvest
 from .models import (
     Crop,
@@ -102,15 +103,10 @@ class FarmSerializer(serializers.ModelSerializer):
     def update(self, instance, validated_data):
         address_data = validated_data.pop("address", None)
         if address_data is not None:
-            old_address = instance.address
-            fields = FarmAddressSerializer.Meta.fields
-            values = {
-                field: getattr(old_address, field)
-                for field in fields
-                if old_address is not None
-            }
-            values.update(address_data)
-            instance.address = Address.objects.create(**values, address_type="farm")
+            # Its crop calendars follow the Farm (capstone ticket 30).
+            change_farm_address(
+                instance, address_data, FarmAddressSerializer.Meta.fields
+            )
         if "farm_size_hectares" in validated_data:
             instance.farm_size_hectares = validated_data["farm_size_hectares"]
         if "farm_name" in validated_data:

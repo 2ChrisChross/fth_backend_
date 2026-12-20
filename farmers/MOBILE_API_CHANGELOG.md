@@ -7,6 +7,18 @@ Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`
 unless an entry names another. Mover apps use `/api/movers/` (see
 "The Mover API is `/api/movers/`" below).
 
+## Editing a Farm's address keeps ordering working (2026-12-20, capstone ticket 30)
+
+Bug fix. `PATCH /api/farmers/farms/{id}/` with an `address` used to give the
+Farm a new address while its crop calendars kept the old one as their pickup
+address, so a Farm whose old address had no map pin could not be ordered
+from ("no map pin"), even after the Farmer added the pin. Now the Farm's
+crop calendars follow its address. Request and response are unchanged.
+
+**App change:** none. Farms edited before the fix are repaired on the server
+with `repair_calendar_pickup_addresses`; after that, an edit takes effect
+for Buyers at once.
+
 ## Group pooling (2026-12-20, capstone ticket 12)
 
 The Farmer's v3 Orders add `open_to_shared_pickup` (boolean) and `pooling`:
