@@ -50,7 +50,7 @@
         <input type="hidden" name="reference_price_id" value="{{ editing.pk }}">
         {% include "dashboard/_reference_price_fields.html" with price=editing %}
         <div class="fth-actions">
-            <button type="submit" class="fth-btn is-primary" data-confirm="Save the Reference Price for {{ editing.crop_type.crop_name|default:'this crop type' }}?" data-confirm-message="Farmers see the change at once." data-confirm-tone="primary" data-confirm-label="Save price">Save price</button>
+            <button type="submit" class="fth-btn is-primary">Save price</button>
             <a class="fth-btn is-quiet" href="{% url 'dashboard_reference_prices' %}">Cancel</a>
         </div>
     </form>
@@ -61,7 +61,7 @@
     <h2 id="add-title">Add a Reference Price</h2>
     <form method="post" class="staff-action-form">{% csrf_token %}
         {% include "dashboard/_reference_price_fields.html" with price=None %}
-        <div class="fth-actions"><button type="submit" class="fth-btn is-primary" data-confirm="Add a Reference Price?" data-confirm-message="If it is the latest for its crop type, Farmers see it at once." data-confirm-tone="primary" data-confirm-label="Add price">{% icon "plus" %}Add price</button></div>
+        <div class="fth-actions"><button type="submit" class="fth-btn is-primary">{% icon "plus" %}Add price</button></div>
     </form>
 </section>
 

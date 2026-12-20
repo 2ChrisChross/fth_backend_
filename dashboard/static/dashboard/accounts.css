@@ -135,3 +135,7 @@
 .fth-staff .fth-main .staff-checks label { display: flex; align-items: center; gap: var(--fth-space-2); min-height: 44px; }
 .fth-staff .fth-main .staff-checks input { width: 22px; height: 22px; }
 .fth-staff .fth-main .staff-plain-list .staff-by-hand { margin-top: var(--fth-space-2); }
+
+/* Delete an Account by typing its name (capstone ticket 47). */
+.fth-staff .fth-main .staff-typed-confirm { display: grid; gap: var(--fth-space-3); max-width: 30em; }
+.fth-staff .fth-main .staff-typed-name { overflow-wrap: anywhere; }

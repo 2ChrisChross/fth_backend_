@@ -61,7 +61,8 @@ class RegionalCalendarPageTests(TestCase):
         self.add()
         season = RegionalSeason.objects.get()
         edit = self.page.get(self.url, {"edit": season.pk})
-        self.assertContains(edit, 'data-confirm="Save the Pampanga season?"')
+        # An edit Staff can undo is saved at once (capstone ticket 47).
+        self.assertNotContains(edit, 'data-confirm="Save the Pampanga season?"')
         self.add(season_id=season.pk, harvest_to_month="5")
         season.refresh_from_db()
         self.assertEqual(season.harvest_to_month, 5)

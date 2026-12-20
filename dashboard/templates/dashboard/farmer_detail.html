@@ -62,11 +62,14 @@
 {% if can_manage_records %}
 <section class="staff-danger-zone" aria-labelledby="danger-zone">
     <h2 id="danger-zone">Delete this Farmer</h2>
-    <p>Removes the Account and everything on it for good. A copy is kept in the audit log.</p>
-    <form method="post" action="{% url 'farmers:delete' farmer.user_id %}">
+    <p>Removes the Account and everything on it for good. This can't be undone. A copy is kept in the audit log.</p>
+    {# Typing the name is the confirmation (capstone ticket 47); the server checks it too. #}{% with kind=delete_confirmation.0 name=delete_confirmation.1 %}
+    <form method="post" action="{% url 'farmers:delete' farmer.user_id %}" class="staff-typed-confirm">
         {% csrf_token %}
-        <button type="submit" class="is-danger" data-confirm="Delete Farmer {{ farmer.first_name }} {{ farmer.last_name }}?" data-confirm-message="This can't be undone." data-confirm-label="Delete Farmer">{% icon "trash-2" %}Delete Farmer</button>
-    </form>
+        <div class="fth-field"><label for="confirm-name">To delete {{ farmer.first_name }} {{ farmer.last_name }}, type the {{ kind }} <strong class="staff-typed-name">{{ name }}</strong></label>
+        <input type="text" id="confirm-name" name="confirm_name" required maxlength="300" autocomplete="off" autocapitalize="none" spellcheck="false"></div>
+        <div class="fth-actions"><button type="submit" class="is-danger">{% icon "trash-2" %}Delete Farmer</button></div>
+    </form>{% endwith %}
 </section>
 {% endif %}
 

@@ -21,7 +21,7 @@
             <td data-label="Other names">
                 <div class="staff-row-actions">
                 {% for alias in crop_type.aliases.all %}
-                    <form method="post">{% csrf_token %}<input type="hidden" name="delete" value="{{ alias.pk }}"><button type="submit" class="fth-btn is-quiet" data-confirm="Remove “{{ alias.alias }}”?" data-confirm-message="Farmers can no longer text it for {{ crop_type.crop_name }}." data-confirm-label="Remove">{{ alias.alias }} {% icon "x" %}<span class="fth-sr-only">Remove</span></button></form>
+                    <form method="post">{% csrf_token %}<input type="hidden" name="delete" value="{{ alias.pk }}"><button type="submit" class="fth-btn is-quiet">{{ alias.alias }} {% icon "x" %}<span class="fth-sr-only">Remove</span></button></form>
                 {% empty %}<span class="staff-ref">None</span>{% endfor %}
                 </div>
             </td>

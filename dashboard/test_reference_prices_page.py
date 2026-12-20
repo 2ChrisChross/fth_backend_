@@ -58,7 +58,8 @@ class ReferencePricesPageTests(TestCase):
         self.new_price()
         price = ReferencePrice.objects.get()
         edit = self.page.get(PAGE, {"edit": price.pk})
-        self.assertContains(edit, 'data-confirm="Save the Reference Price for Tomato?"')
+        # An edit Staff can undo is saved at once (capstone ticket 47).
+        self.assertNotContains(edit, 'data-confirm="Save the Reference Price')
         self.new_price(reference_price_id=price.pk, high_price_per_kg="60")
         price.refresh_from_db()
         self.assertEqual(price.high_price_per_kg, Decimal("60.00"))
