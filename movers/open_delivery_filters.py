@@ -9,6 +9,9 @@ out from. `max_km_to_pickup` and `max_km_from_dropoff` are straight-line km
 from the Mover's registered address: no route is fetched for a filter, so they
 are as the crow flies, shorter than the road. A Delivery Fee never uses a
 straight line (ADR 0003, ADR 0006).
+
+`fits_my_vehicles` (capstone ticket 34) keeps the Deliveries that fit one of
+the Mover's Vehicles: at or under its weight cap (``movers.vehicle_fit``).
 """
 
 import math
@@ -21,11 +24,17 @@ from rest_framework import serializers
 from businesses.delivery_fees import business_address, pickup_address
 from shared.routing import RoutingError, parse_gps
 
+from .vehicle_fit import largest_cap, mover_vehicles
+
 EARTH_RADIUS_KM = 6371.0
 MAX_LEAD_DAYS = 366
 NO_BASE = (
     "Your company address has no map pin, so the distance from it can't be "
     "worked out. Ask Farm to Home to add the pin."
+)
+NO_VEHICLES = (
+    "You have no Vehicles with a weight cap yet, so no Delivery can be shown "
+    "to fit one. Add a Vehicle under Vehicles first."
 )
 # What `sort` may name, and the column it sorts by. Lowest (or soonest)
 # first; a leading "-" sorts highest (or latest) first. Ties go by Pickup
@@ -83,6 +92,7 @@ class OpenDeliveryFilters(serializers.Serializer):
     max_kg = kg_field()
     min_lead_days = days_field()
     max_lead_days = days_field()
+    fits_my_vehicles = serializers.BooleanField(required=False)
     sort = serializers.ChoiceField(choices=SORT_CHOICES, required=False)
 
     def validate(self, attrs):
@@ -93,6 +103,15 @@ class OpenDeliveryFilters(serializers.Serializer):
         mover = self.context.get("mover")
         if wanted and mover is not None and base_of(mover) is None:
             raise serializers.ValidationError({name: NO_BASE for name in wanted})
+        if not attrs.get("fits_my_vehicles", True):
+            # Off is no filter, and is not saved.
+            del attrs["fits_my_vehicles"]
+        if (
+            attrs.get("fits_my_vehicles")
+            and mover is not None
+            and largest_cap(mover_vehicles(mover)) is None
+        ):
+            raise serializers.ValidationError({"fits_my_vehicles": NO_VEHICLES})
         return attrs
 
 
@@ -164,6 +183,8 @@ def arranged(terms, filters, mover):
     limits = {name: filters[name] for name in DISTANCE_FROM if name in filters}
     if limits:
         terms = within_reach(terms, limits, base_of(mover))
+    if filters.get("fits_my_vehicles"):
+        terms = terms.filter(quantity_kg__lte=largest_cap(mover_vehicles(mover)))
     return sorted_by(terms, filters.get("sort", "pickup_date"))
 
 

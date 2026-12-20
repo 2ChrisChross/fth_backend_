@@ -27,6 +27,7 @@ from .consolidation_groups import current_groups, load_status, weight_thresholds
 from .models import Mover, ReadyLoadNotice
 from .open_deliveries import open_deliveries
 from .open_delivery_filters import arranged, clean
+from .vehicle_fit import fits_vehicles, mover_vehicles
 
 logger = logging.getLogger(__name__)
 
@@ -39,14 +40,21 @@ def place(municipality, province):
     return ", ".join(part for part in (municipality, province) if part) or "one area"
 
 
-def matches(mover, order_ids):
-    """True when every Delivery in ``order_ids`` passes the Mover's saved
-    filters. Filters that no longer check out (say, a distance filter
-    without a company pin) match nothing."""
+def matches(mover, group):
+    """True when every Delivery in the group passes the Mover's saved
+    filters, and, with "fits one of my vehicles" saved (capstone ticket 34),
+    the whole group fits one of their Vehicles as one load. Filters that no
+    longer check out (say, a distance filter without a company pin) match
+    nothing."""
     try:
         filters = clean(mover.open_delivery_filters or {}, mover)
     except ValidationError:
         return False
+    if filters.get("fits_my_vehicles") and not fits_vehicles(
+        group.total_kg, mover_vehicles(mover)
+    ):
+        return False
+    order_ids = group.order_ids
     kept = arranged(open_deliveries().filter(order_id__in=order_ids), filters, mover)
     return kept.count() == len(order_ids)
 
@@ -92,7 +100,7 @@ def announce_ready_loads():
     for group, members in ready:
         key = signature(group)
         for mover in movers:
-            if not matches(mover, group.order_ids):
+            if not matches(mover, group):
                 continue
             try:
                 with transaction.atomic():

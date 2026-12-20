@@ -200,6 +200,7 @@
         sort: "Sort", max_km_to_pickup: "Pickup within (km)", max_km: "Road distance up to (km)",
         max_km_from_dropoff: "Drop-off within (km)", pickup_from: "Pickup Date from", pickup_to: "Pickup Date to",
         min_kg: "At least (kg)", max_kg: "At most (kg)", min_lead_days: "At least (days ahead)", max_lead_days: "At most (days ahead)",
+        fits_my_vehicles: "Vehicle fit",
     };
     const HIDDEN_FILTERS = Object.keys(FILTER_LABELS).slice(2);
     const filterForm = document.getElementById("open-filters");
@@ -283,6 +284,7 @@
             node("p", `${from} → ${format.place(group.dropoff_area) || "Not set"}`, "mover-group-route"),
             node("p", group.pickup_from === group.pickup_to ? `Pickup ${format.date(group.pickup_from)}` : `Pickups ${format.date(group.pickup_from)} to ${format.date(group.pickup_to)}`),
             node("p", `${peso(group.total_delivery_fee)} in Delivery Fees`, "mover-group-fees"),
+            ...vehicleFit(group),
         );
         const list = node("ul", undefined, "mover-group-items");
         group.deliveries.forEach((item) => list.append(node("li", `#${item.order_id} ${crop(item)} · ${format.weight(item.weight_kg)} · Pickup ${format.date(item.pickup_date)}`)));
@@ -319,13 +321,25 @@
         location.hash = `orders/${ids[0]}`;
     }
 
+    // Which of the Mover's Vehicles a load fits, from the weight caps the
+    // Mover Manager set (capstone ticket 34), the snuggest first: "Fits your
+    // Elf truck: 820 kg of 1,000 kg". Nothing when the server sends none.
+    function vehicleFit(item) {
+        const fits = item.fits_vehicles;
+        if (!Array.isArray(fits)) return [];
+        if (!fits.length) return [node("p", "Fits none of your Vehicles", "fth-hint mover-fit")];
+        const [first] = fits;
+        const more = fits.length - 1;
+        return [node("p", `Fits your ${first.name}: ${format.weight(first.load_kg)} of ${format.weight(first.max_weight_capacity_kg)}${more ? `, and ${more} more of your Vehicles` : ""}`, "mover-fit")];
+    }
+
     // From and To for an Open Delivery (areas only until it is chosen).
     function areas(item) {
         const box = node("section", undefined, "mover-where");
         const list = node("dl", undefined, "fth-orders-facts");
         const area = (value) => format.place(value) || "Not set";
         list.append(node("dt", "From"), node("dd", area(item.pickup_area)), node("dt", "To"), node("dd", area(item.dropoff_area)));
-        box.append(node("h3", "Where"), list, node("p", "The full addresses show once you choose it.", "fth-orders-sub"));
+        box.append(node("h3", "Where"), list, node("p", "The full addresses show once you choose it.", "fth-orders-sub"), ...vehicleFit(item));
         return box;
     }
 

@@ -19,6 +19,8 @@ class MoverWebPortalTests(SimpleTestCase):
         self.assertContains(response, '<option value="Flatbed">Flatbed</option>')
         self.assertContains(response, 'name="company_barangay"')
         self.assertContains(response, "movers/register.js")
+        # Capstone ticket 34: what the weight cap is used for.
+        self.assertContains(response, "Open Deliveries show whether they fit")
 
     def test_login_page_configures_shared_portal_scripts(self, rows):
         response = self.client.get(reverse("mover_web_login"))
@@ -98,6 +100,17 @@ class MoverWebPortalTests(SimpleTestCase):
         self.assertEqual(form.count("Straight line from your company address"), 2)
         for element in ("save", "clear", "count"):
             self.assertIn(f'id="open-filters-{element}"', form)
+        # Capstone ticket 34: "fits one of my vehicles", behind Filters.
+        self.assertIn('<select name="fits_my_vehicles">', hidden)
+        self.assertIn('<option value="true">Fits one of my Vehicles</option>', hidden)
+
+    def test_the_vehicle_form_says_what_the_weight_cap_is_used_for(self, rows):
+        # Capstone ticket 34: the Mover Manager sets it, and it shows which
+        # Open Deliveries fit.
+        html = self.client.get(reverse("mover_web_dashboard")).content.decode()
+        form = re.search(r'<form id="vehicle-form".*?</form>', html, re.S).group(0)
+        self.assertIn("You set each Vehicle's weight cap, not your Drivers.", form)
+        self.assertIn("which Open Deliveries and suggested groups fit", form)
 
     def test_notifications_about_an_order_open_it_under_mine(self, rows):
         # Every Order notification, "order.completed" too, opens

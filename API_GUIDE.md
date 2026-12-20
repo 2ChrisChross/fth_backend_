@@ -2001,7 +2001,7 @@ All vehicle endpoints need **Mover JWT (Bearer)**, have no throttle, and are sco
 | vehicle_id | int | read-only | |
 | truck_model | string | required on POST | max 255, not blank/null |
 | plate_number | string | required on POST | max 255, not blank/null (no uniqueness check) |
-| max_weight_capacity_kg | decimal | required on POST | must be > 0; max 10 digits, 2 dp; **string in responses** |
+| max_weight_capacity_kg | decimal | required on POST | must be > 0; max 10 digits, 2 dp; **string in responses**. The weight cap, set by the Mover Manager (never a Driver). It limits each Trip, and it is what Open Deliveries and Consolidation Groups use to show which Vehicles they fit (`fits_vehicles`, the `fits_my_vehicles` filter; capstone ticket 34). Say so on the Vehicle form |
 | max_volume_capacity_m3 | decimal | required on POST | must be > 0; max 10 digits, 2 dp; string in responses. **Information only:** no Trip checks it (Orders carry no volume); only `max_weight_capacity_kg` limits a Trip |
 | body_type | **integer** | required on POST | the enum **ordering integer** (`ENUMERATED_VALUES.ordering`/legacy `order_id` for type `body_type`), **not** the value name; must be configured, else `"Select a configured body type."` |
 | is_refrigerated | **integer 0/1** | optional (default 0) | `0` or `1` (`"Use 0 or 1."`); JSON `true`/`false` is rejected as not an integer |
@@ -2209,8 +2209,11 @@ once a Mover chooses the Delivery:
  "delivery_fee": 715.0,
  "route_attribution": "© OpenStreetMap contributors",
  "freshness": {"harvested_at": "...", "best_before": "2026-12-27", "days_left": 7, "level": "fresh"},
- "buyer_record": {"strikes": 0, "completed_orders": 3}}
+ "buyer_record": {"strikes": 0, "completed_orders": 3},
+ "fits_vehicles": [{"vehicle_id": 7, "name": "Isuzu Elf", "plate_number": "ABC 1234",
+                    "max_weight_capacity_kg": 2000.0, "load_kg": 100.0}]}
 ```
+`fits_vehicles` (capstone ticket 34, `GET open-deliveries/` and the groups list only) is every one of the caller's Vehicles this Delivery fits: `load_kg` (its `weight_kg`) at or under the Vehicle's `max_weight_capacity_kg`, the same test a Trip passes. The snuggest fit (the smallest cap) comes first, so show it as "Fits your Isuzu Elf: 100 of 2,000 kg". `[]` means it fits none of them (or the Mover has no Vehicles). Removed (soft-deleted) Vehicles are left out. `name` is the Vehicle's `truck_model`, else its plate number. A Vehicle on a Trip still counts: it is about the weight cap, not whether the Vehicle is free today. Code: `movers/vehicle_fit.py`.
 `travel_minutes` and `eta` (added 2026-12-20, capstone ticket 02) are as on the v3 Order: see **Travel time and ETA** under [Orders (v3)](#orders-v3). A chosen Delivery's `eta` gains a clock time once it is Picked Up and is `null` once it has Arrived.
 `freshness` is the Order's Freshness as on the Buyer's and Farmer's v3 Order (capstone ticket 01), or `null`; show it as an estimate, not proof of quality.
 `buyer_record` (ticket 48, `GET open-deliveries/` only) is the Buyer's record: their Buyer Strikes (any reason) and their v3 Orders in `completed` status (deleted Orders not counted). The Buyer pays on arrival, so the Mover sees it before choosing. No other Buyer detail is shown until the Delivery is chosen. `pickup_area` comes from the Listing calendar's pickup address, else the Farm's address; `dropoff_area` from the Buyer's first non-deleted Business with an address. Either may be `null`. `distance_km` is the road distance; whenever it is set, `route_attribution` is `"© OpenStreetMap contributors"` (as on the Buyer's and Farmer's Order) and must be shown with it. Both are `null` together.
@@ -2239,12 +2242,13 @@ All Open Deliveries, ordered by Pickup Date then `order_id`, unless filtered or 
   | `pickup_from`, `pickup_to` | Pickup Date is on or after / on or before this date (`YYYY-MM-DD`) |
   | `min_kg`, `max_kg` | weight (`weight_kg`) is at least / at most this |
   | `min_lead_days`, `max_lead_days` | Pickup Date is at least / at most this many days from today (Manila); `0` is today. Whole numbers, 0 to 366 |
+  | `fits_my_vehicles` | weight is at or under the weight cap of at least one of the Mover's Vehicles (capstone ticket 34): it fits one of them. `true` filters; `false` or empty is no filter. Also `1`/`0` |
 
   `sort` is one of `pickup_date` (the default), `fee` (`delivery_fee`), `fee_per_km` (`delivery_fee` / `distance_km`), `weight` and `distance` (road distance): lowest or soonest first, or highest or latest first with a leading `-` (for example `sort=-fee`). Ties go by Pickup Date, then `order_id`; a Delivery with no road distance sorts last for `distance` and `fee_per_km`.
 
   Km and kg are numbers of 0 or more with up to 2 decimal places. **Straight-line km** are as the crow flies: no route is fetched for a filter, so they are shorter than the road and are labelled "straight line" wherever they are shown. A Delivery Fee never uses them (ADR 0003, ADR 0006). A Delivery whose pickup or drop-off area has no map pin is left out by the straight-line filter for that end.
-- **Response:** `200 [open delivery, ...]` (the objects are unchanged).
-- **Errors:** `400` naming each refused filter, for example `{"max_kg": ["Must not be less than min_kg."]}`, `{"sort": ["\"nearest\" is not a valid choice."]}`, or, when the Mover's registered address has no map pin, `{"max_km_to_pickup": ["Your company address has no map pin, so the distance from it can't be worked out. Ask Farm to Home to add the pin."]}` (the same for `max_km_from_dropoff`). `pickup_to`, `max_kg` and `max_lead_days` must not be below their lower bound. `400` bad pagination, `401`, `404` (no Mover).
+- **Response:** `200 [open delivery, ...]`, each with `buyer_record` and `fits_vehicles`.
+- **Errors:** `400` naming each refused filter, for example `{"max_kg": ["Must not be less than min_kg."]}`, `{"sort": ["\"nearest\" is not a valid choice."]}`, or, when the Mover's registered address has no map pin, `{"max_km_to_pickup": ["Your company address has no map pin, so the distance from it can't be worked out. Ask Farm to Home to add the pin."]}` (the same for `max_km_from_dropoff`), or, with `fits_my_vehicles=true` when the Mover has no Vehicle with a weight cap, `{"fits_my_vehicles": ["You have no Vehicles with a weight cap yet, so no Delivery can be shown to fit one. Add a Vehicle under Vehicles first."]}`. `pickup_to`, `max_kg` and `max_lead_days` must not be below their lower bound. `400` bad pagination, `401`, `404` (no Mover).
 
 #### GET, PUT /api/movers/open-deliveries/filters/
 The Mover's saved default filters (capstone ticket 09), stored on the Mover (`MOVERS.open_delivery_filters`), so every Mover Manager of that Mover and every device starts from them. The list above never applies them by itself: a client reads them when it opens Open Deliveries and sends them as query parameters.
@@ -2253,8 +2257,9 @@ The Mover's saved default filters (capstone ticket 09), stored on the Mover (`MO
   ```json
   {"max_km": null, "max_km_to_pickup": 25.0, "max_km_from_dropoff": null,
    "pickup_from": null, "pickup_to": null, "min_kg": 100.0, "max_kg": null,
-   "min_lead_days": null, "max_lead_days": 3, "sort": "-fee"}
+   "min_lead_days": null, "max_lead_days": 3, "fits_my_vehicles": true, "sort": "-fee"}
   ```
+  `fits_my_vehicles` is saved as `true`, or not at all (`null`): saving `false` clears it.
 - **PUT request:** the filters to save, with the same names and rules as the query parameters (strings or numbers). It **replaces** what was saved; missing, `null` or empty values are not saved, so `{}` clears them. Other names are ignored.
 - **PUT response:** `200`, the saved filters as in GET.
 - **Errors:** `400` as for the list (nothing is saved), `401`, `404` (no Mover).
@@ -2278,8 +2283,11 @@ The **Consolidation Groups** among the current Open Deliveries (capstone ticket 
     "pickup_areas": [{"municipality_city": "Capas", "province": "Tarlac"}],
     "dropoff_area": {"municipality_city": "San Fernando", "province": "Pampanga"},
     "threshold_kg": 1000.0, "ready": false, "kg_to_threshold": 965.0,
-    "open_to_shared_pickup": false}]
+    "open_to_shared_pickup": false,
+    "fits_vehicles": [{"vehicle_id": 7, "name": "Isuzu Elf", "plate_number": "ABC 1234",
+                       "max_weight_capacity_kg": 2000.0, "load_kg": 35.0}]}]
   ```
+  `fits_vehicles` (capstone ticket 34) is the caller's Vehicles the **whole group** fits as one load (`load_kg` is `total_kg`), as on the Open Delivery object; each of its `deliveries` also carries its own `fits_vehicles`. It is not the Weight Threshold: `threshold_kg` is Staff's kg per destination province at which a group is a Ready Load, the same for every Mover; `fits_vehicles` is about this Mover's own Vehicles.
   `open_to_shared_pickup` (capstone ticket 12) is `true` when a Farmer of one of its Orders is open to a shared pickup; such groups come first, then by the soonest Pickup Date.
   `order_ids` and `deliveries` are in Pickup Date order.
   **Ready Loads** (capstone ticket 11): `threshold_kg` is the weight threshold Staff set for the province the group goes to (`dropoff_area.province`), else the default (1,000 kg until Staff change it). `ready` is `true` when `total_kg` is at or over it: a **Ready Load**, worth dispatching. `kg_to_threshold` is how many kg the group still needs (`0` once ready). The threshold is a signal, not a lock: a group under it can still be chosen. `pickup_areas` lists each pickup town once. `window_days` is an **estimate** (Delimitation 6): show the group as a suggestion. Only areas are shown until the group is chosen.
@@ -2630,7 +2638,7 @@ Mark every unread notification as read.
 | `order.completed` | Buyer, Farmer, and the Mover if one carried it | `{"order_id": int, "version": 3}` | the Buyer's Payment clears (an Arrived Order or a Picked Up Buyer Pickup), or Staff settle a reported problem at nothing | no |
 | `delivery.chosen` | Buyer and Farmer | `{"order_id": int, "version": 3}` | a Mover chooses the Open Delivery (title names the Mover) | no |
 | `delivery.released` | Buyer and Farmer | `{"order_id": int, "version": 3}` | the Mover releases the Delivery, or Staff record a no-show; it is open again | no |
-| `load.ready` | Mover Manager | `{"order_ids": [int, ...], "version": 3}` | a Consolidation Group became a Ready Load and every Delivery in it passes the Mover's saved Open Delivery filters (no saved filters: every Ready Load). Once per Mover per group (the same Orders); a group that gains or loses a Delivery is announced again. Sent when a Farmer accepts an Order a Mover carries, a Delivery is given back, or Staff change a threshold (capstone ticket 11) | no |
+| `load.ready` | Mover Manager | `{"order_ids": [int, ...], "version": 3}` | a Consolidation Group became a Ready Load and every Delivery in it passes the Mover's saved Open Delivery filters (no saved filters: every Ready Load). With `fits_my_vehicles` saved, the whole group must also fit one of the Mover's Vehicles as one load (capstone ticket 34). Once per Mover per group (the same Orders); a group that gains or loses a Delivery is announced again. Sent when a Farmer accepts an Order a Mover carries, a Delivery is given back, or Staff change a threshold (capstone ticket 11) | no |
 | `delivery.unchosen` | Buyer and Farmer | `{"order_id": int, "version": 3}` | on the Pickup Date no Mover has chosen it (Buyer: cancel or switch to Buyer Pickup), and again when the Buyer switches to Buyer Pickup | no |
 | `payout.needs_number` | Farmer or Mover Manager | `{"order_id": int}` | a Payout is waiting because they have no Payout number (once per Payout) | yes |
 | `payout.sent` | Farmer or Mover Manager | `{"order_id": int, "payout_id": int}` (`payout_id` since capstone ticket 15) | a Payout succeeded (body shows the masked number) | no |

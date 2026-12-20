@@ -37,6 +37,8 @@
 <label class="fth-field">At most (kg)<input name="max_kg" type="number" inputmode="decimal" min="0" step="any" autocomplete="off"></label>
 <label class="fth-field">At least (days ahead)<input name="min_lead_days" type="number" inputmode="numeric" min="0" step="1" autocomplete="off"></label>
 <label class="fth-field">At most (days ahead)<input name="max_lead_days" type="number" inputmode="numeric" min="0" step="1" autocomplete="off"></label>
+{# Capstone ticket 34: at or under the weight cap of one of the Mover's Vehicles. #}
+<label class="fth-field">Vehicle fit <span class="fth-hint">From the weight caps you set under Vehicles</span><select name="fits_my_vehicles"><option value="">Any weight</option><option value="true">Fits one of my Vehicles</option></select></label>
 </div>
 <p class="fth-hint mover-filters-note">Straight-line km are as the crow flies from your company address, so the road is longer. Road distance is the one the Delivery Fee was worked out from.</p>
 </details>
@@ -65,7 +67,7 @@
 <details class="fth-how"><summary>How this works</summary><p>A Trip pairs one Driver with one Vehicle and carries Deliveries up to the Vehicle's weight cap. Put Deliveries on a Trip from Mine. A Trip is in transit from its first pickup and completes itself once everything on it has arrived, which frees its Driver and Vehicle. Older Trips, planned from Older Deliveries, are started and completed here by hand.</p></details>
 <div id="trips" class="mover-trips"></div>
 <p class="mover-credit" id="trips-credit" hidden></p></section>
-<section data-panel="vehicles" hidden><header class="fth-page-head"><h1>Vehicles</h1><p class="fth-lead">What your Drivers drive. A Trip is held to its Vehicle's weight cap.</p></header>
+<section data-panel="vehicles" hidden><header class="fth-page-head"><h1>Vehicles</h1><p class="fth-lead">What your Drivers drive. A Trip is held to its Vehicle's weight cap, and Open Deliveries show which of your Vehicles they fit.</p></header>
 <ul id="vehicles" class="mover-list"></ul>
 <article class="fth-card mover-add"><div class="fth-card-head"><h2>{% icon "plus" %} Add a Vehicle</h2></div>
 <form id="vehicle-form" class="mover-form" novalidate>
@@ -73,7 +75,7 @@
 <label class="fth-field">Model <span class="fth-hint">For example Isuzu Elf, or Motorcycle</span><input name="truck_model" required maxlength="255" autocomplete="off"></label>
 <div class="mover-form-pair"><label class="fth-field">Weight cap (kg)<input name="max_weight_capacity_kg" type="number" inputmode="decimal" min="0.01" step="0.01" required></label>
 <label class="fth-field">Volume (m³)<input name="max_volume_capacity_m3" type="number" inputmode="decimal" min="0.01" step="0.01" required></label></div>
-<p class="fth-hint">Only the weight cap is checked when you plan a Trip; the volume is for your records.</p>
+<p class="fth-hint">You set each Vehicle's weight cap, not your Drivers. It holds each Trip to it, and it shows you which Open Deliveries and suggested groups fit this Vehicle, so you can choose the ones you can carry. The volume is for your records.</p>
 <label class="fth-field">Body type<select name="body_type" required>{% for ordering, value in body_types %}<option value="{{ ordering }}">{{ value }}</option>{% endfor %}</select></label>
 <label class="mover-check"><input name="is_refrigerated" type="checkbox"><span>Refrigerated</span></label>
 <p class="mover-form-result" data-result role="status"></p>

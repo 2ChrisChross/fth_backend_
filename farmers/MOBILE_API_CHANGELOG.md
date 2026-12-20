@@ -7,6 +7,38 @@ Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`
 unless an entry names another. Mover apps use `/api/movers/` (see
 "The Mover API is `/api/movers/`" below).
 
+## Which Orders fit the Mover's Vehicles (2026-12-20, capstone ticket 34)
+
+Under `/api/movers/`, additive. Each Open Delivery from
+`GET open-deliveries/`, each Consolidation Group from
+`GET open-deliveries/groups/` and each Delivery inside a group add
+`fits_vehicles`: `[{"vehicle_id", "name", "plate_number",
+"max_weight_capacity_kg", "load_kg"}]`, every one of the Mover's Vehicles
+the load fits (`load_kg` at or under the weight cap, as for a Trip), the
+smallest cap first; `[]` when none. A group's `load_kg` is its `total_kg`.
+Removed Vehicles are left out. New Open Delivery filter
+`fits_my_vehicles=true` keeps only Deliveries that fit one of the Mover's
+Vehicles; it can be saved with `PUT open-deliveries/filters/` like the
+others (`true`, or `null` when not saved). With no Vehicle it answers `400
+{"fits_my_vehicles": [...]}` with a message to show. A saved
+`fits_my_vehicles` also limits `load.ready` notifications to Ready Loads
+the Mover can carry in one Vehicle.
+
+**App change:** needed.
+- **Drop the app's own per-company "% load before dispatch" setting.** There
+  is no such rule on the server. Read `fits_vehicles` for "Fits your Elf
+  truck: 820 of 1,000 kg" (the first entry is the snuggest fit), and read
+  `threshold_kg`, `ready` and `kg_to_threshold` on groups for Staff's
+  Weight Threshold (ticket 11, kg per destination province), which is
+  unchanged.
+- Offer "Fits one of my Vehicles" with the other Open Delivery filters and
+  save it with them.
+- On the Vehicle form, tell the Mover Manager that the weight cap is theirs
+  to set (never a Driver's), that it holds each Trip to it, and that it shows
+  which Orders fit, for example: "You set each Vehicle's weight cap, not your
+  Drivers. It holds each Trip to it, and it shows you which Open Deliveries
+  and suggested groups fit this Vehicle."
+
 ## Staff keep the Produce Categories (2026-12-20, capstone ticket 25)
 
 Produce Categories are no longer fixed to fruit, vegetable, grain and
