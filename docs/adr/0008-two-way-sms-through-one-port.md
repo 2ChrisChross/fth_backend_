@@ -23,5 +23,15 @@ Farmers without smartphones are registered by Staff and verify by texting `VERIF
 
 - Every change by SMS costs two texts out and two in (the command, the code, YES, the result). Ticket 20 weighs this in the provider's price.
 - The fake provider and the Fake SMS page (`/api/sms/fake/`, DEBUG only) let the whole flow be tried without a provider.
+
+## Amendment: a Staff SMS tester while the fake provider is on (2026-12-20, capstone ticket 29)
+
+The provider is chosen later (ticket 20), and until then the Render server is for testing only. So that Staff can try two-way SMS there, with `DEBUG` off, the **SMS tester** (`/dashboard/sms-tester/` and its JSON endpoints) works while `SMS_PROVIDER=fake`, for Staff with `api.test_sms`, a permission no group includes. It texts the server as any phone, handled exactly like a Text to the inbound webhook (the fake provider parses it and the same `receive()` handles it), and shows the latest Texts with Confirmation Codes in full.
+
+- **The fake provider keeps the full text** of what it sent in its own table (`FAKE_SMS_TEXTS`, a day at most), so codes show from any gunicorn worker or cron process. Only the tester and the DEBUG-only Fake SMS page read it. `SMS_MESSAGES` still never stores a code, and log lines still never name a phone or text.
+- **The tester is gone once any real provider is set**, or SMS is off: every route answers 404, and the menu does not show it. No real provider's code path can reach it.
+- **Every use is audited** (`SMS_TESTER_TEXTED`, `SMS_TESTER_READ`): who and which phone, never the text or code.
+- **This weakens the confirmation rule on purpose, on test servers only.** A tester sees every code, so they can act as any Farmer by text. That is acceptable only while the server holds test Accounts; the README and ADMIN_GUIDE say so. The guarantee above (a spoofer never gets the code) holds again as soon as a real provider is set.
+- The Fake SMS page stays for local development (DEBUG only, no permission, not audited).
 - A 4-digit code has 10,000 values. Throttles per phone and a limit on wrong codes keep guessing hopeless within 10 minutes; a Farmer who gets a code they did not ask for can ignore it.
 - SMS commands call the same services as the API and the Order flow, so the rules are never written twice.

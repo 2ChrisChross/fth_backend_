@@ -10,6 +10,7 @@ from dataclasses import replace
 
 from django.urls import reverse
 
+from shared.fake_sms import fake_provider_on
 from shared.look import Frame, MenuItem
 
 from .attention import menu_counts, queues
@@ -61,6 +62,17 @@ STAFF_MENU = (
             label="Register a Farmer",
             icon="user",
             href="dashboard_register_farmer",
+            group="Accounts",
+            phone_tab=False,
+        ),
+    ),
+    (
+        "api.test_sms",
+        MenuItem(
+            key="sms_tester",
+            label="SMS tester",
+            icon="phone",
+            href="dashboard_sms_tester",
             group="Accounts",
             phone_tab=False,
         ),
@@ -244,6 +256,11 @@ STAFF_MENU = (
 )
 
 
+def shown(item):
+    """The SMS tester exists only while the fake provider is on (ticket 29)."""
+    return item.key != "sms_tester" or fake_provider_on()
+
+
 def staff_frame(user, active="", found=None):
     """The Staff frame for ``user`` with ``active`` as the current page.
 
@@ -255,6 +272,7 @@ def staff_frame(user, active="", found=None):
     items = [
         replace(item, href=reverse(item.href), count=counts.get(item.key))
         for permission, item in STAFF_MENU
-        if permission is None or has_dashboard_permission(user, permission)
+        if (permission is None or has_dashboard_permission(user, permission))
+        and shown(item)
     ]
     return Frame("staff", "Staff", items, active=active)

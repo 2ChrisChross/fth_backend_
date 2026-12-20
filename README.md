@@ -155,6 +155,22 @@ Farmers, Bulk Buyers, or Movers page title to open its simulator. The banner
 identifies live-database mode. Farmer simulator access is logged without
 passwords or request bodies.
 
+## Staff SMS tester on Render (test servers only)
+
+Until a real SMS provider is chosen (ADR 0008), a test server can run with
+`SMS_PROVIDER=fake`: nothing is sent to a phone. Staff granted
+`api.test_sms` (in no group; grant it in Django admin under the user's
+permissions) then get the **SMS tester** page (`/dashboard/sms-tester/`):
+they text the server as any phone and read the replies, Confirmation Codes
+included.
+
+**Warning: while it is on, a tester can act as any Farmer by text**, posting
+Listings, answering proposals and confirming changes in that Farmer's name.
+Use it only on a test server with test Accounts, and grant the permission to
+as few Staff as possible. Every use is in the audit log (`SMS_TESTER_TEXTED`,
+`SMS_TESTER_READ`). The tester answers 404 as soon as `SMS_PROVIDER` names a
+real provider or is empty; `DEBUG` does not matter.
+
 ## Optional mock buyer messaging
 
 Mock buyers are disabled by default. After backing up the database, reviewing
