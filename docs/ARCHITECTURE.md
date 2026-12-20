@@ -527,7 +527,7 @@ after a single-flight refresh.
 | Flow | Documents | Notes |
 |---|---|---|
 | Farmer V1 `POST /api/farmers/register/` | 4 http(s) URLs (`file_url`) | Used by the current mobile app. [farmers/registration.py](../farmers/registration.py) |
-| Farmer V2 `v2/register/upload-urls/` → R2 PUT → `v2/register/` | 5 R2 uploads: Utility Bills, Valid_ID, Owner_Address, Farm_Ownership, Profile_Photo | Farm size unit conversion (0.1–1000 ha). Region III address and map pin validated server-side. [farmers/registration_v2.py](../farmers/registration_v2.py) |
+| Farmer V2 `v2/register/upload-urls/` → R2 PUT → `v2/register/` | 5 R2 uploads: Utility Bills, Valid_ID, Owner_Address, Farm_Ownership, Profile_Photo | Farm size unit conversion (0.1–1000 ha). The residence and Farm addresses go through `check_address` (Region III catalogue, map pin, postal code; capstone ticket 22), keyed `personal_address` / `farm_address`, built by `residence_address()` / `farm_address()` in [farmers/registration.py](../farmers/registration.py) so what is checked is what is stored. V1 stays unchecked (legacy). [farmers/registration_v2.py](../farmers/registration_v2.py) |
 | Buyer V1 `POST /api/businesses/register/` | 4 URLs | [businesses/views.py](../businesses/views.py) |
 | Buyer V2 `v2/register/upload-urls/` → R2 → `v2/register/` | 4 R2 uploads: birth_certificate, business_utility_bill, business_permit, national_id | `v2/reapply/` replaces documents after a rejection. [businesses/registration_v2.py](../businesses/registration_v2.py) |
 | Mover V1 `POST /api/movers/register/` | 7 URLs | Also creates the Mover and the first vehicle. [movers/views.py](../movers/views.py) |
@@ -3108,3 +3108,10 @@ changelog) when it is fixed.
 18. **Mover Strikes have no Strike Review.** Only Buyers can ask Staff to
     look again at a Strike (UI refresh ticket 20); a Mover's Strikes stay
     as recorded. Likely follow-up: the same review on `STRIKES`.
+19. **Region III only, and Farmer V1 registration unchecked.** Every V2
+    registration and `v2/farms/` refuse addresses outside the Region III
+    catalogue (Delimitation 1; capstone ticket 22), so a Farmer in a
+    neighbouring area the catalogue does not cover cannot register alone.
+    Staff-assisted registration (capstone ticket 19) is to be their way in;
+    the catalogue can grow later. Farmer V1 `register/` (legacy) still stores
+    addresses unchecked.

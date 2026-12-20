@@ -14,8 +14,13 @@ from farmers.area_units import (
     SQUARE_METERS_PER_UNIT,
     to_hectares,
 )
-from farmers.registration import create_farmer_registration
+from farmers.registration import (
+    create_farmer_registration,
+    farm_address,
+    residence_address,
+)
 from farmers.serializers import FarmerRegistrationSerializer
+from farmers.web_views import check_address
 from shared.models import ElectronicDocument, User
 from shared.registration import resolve_enum_order_id
 
@@ -102,6 +107,18 @@ class FarmerRegistrationV2Serializer(FarmerRegistrationSerializer):
             )
         attrs["farm_size"] = hectares
         attrs.setdefault("farm_house_number", "")
+        # Delimitation 1: both addresses are in the Region III catalogue and
+        # match their map pins, as for Buyers, Movers and new Farms.
+        errors = {
+            name: [error]
+            for name, address in (
+                ("personal_address", residence_address(attrs)),
+                ("farm_address", farm_address(attrs)),
+            )
+            if (error := check_address(address))
+        }
+        if errors:
+            raise serializers.ValidationError(errors)
         try:
             payloads = [r2.read_upload_token(token) for token in attrs["uploads"]]
         except r2.UploadError as exc:

@@ -10,6 +10,38 @@ from shared.phones import normalize_phone
 from shared.registration import create_address, resolve_enum_order_id
 
 
+def residence_address(data):
+    """The Farmer's residence as an address, from the registration fields."""
+    house = (data.get("house_number") or "").strip()
+    street = (data.get("street") or "").strip()
+    return {
+        "street_address": f"{house} {street}" if house else street,
+        "barangay": (data.get("baranggay") or data.get("barangay") or "").strip(),
+        "municipality_city": (
+            data.get("municipality") or data.get("municipality_city") or ""
+        ).strip(),
+        "province": (data.get("province") or "").strip(),
+        "postal_code": (data.get("postal_code") or "").strip(),
+        "country": (data.get("country") or "Philippines").strip(),
+        "gps_coordinates": (data.get("personal_gps_coordinates") or "").strip(),
+    }
+
+
+def farm_address(data):
+    """The first Farm's address, from the registration fields."""
+    house = (data.get("farm_house_number") or "").strip()
+    street = (data.get("farm_street") or "").strip()
+    return {
+        "street_address": f"{house} {street}" if house else street,
+        "barangay": (data.get("farm_barangay") or "").strip(),
+        "municipality_city": (data.get("farm_municipality") or "").strip(),
+        "province": (data.get("farm_province") or "").strip(),
+        "postal_code": (data.get("farm_postal_code") or "").strip(),
+        "country": (data.get("farm_country") or "Philippines").strip(),
+        "gps_coordinates": (data.get("farm_gps_coordinates") or "").strip(),
+    }
+
+
 @transaction.atomic
 def create_farmer_registration(data, request, staff_user=None):
     phone_number = normalize_phone(data["phonenumber"])
@@ -36,27 +68,13 @@ def create_farmer_registration(data, request, staff_user=None):
         data.get("payment_method") or data.get("preferred_payment_method"),
     )
 
-    user_address = create_address(
-        {
-            "street_address": f"{data.get('house_number', '')} {data.get('street', '')}"
-            if data.get("house_number")
-            else data.get("street") or "",
-            "barangay": data.get("baranggay") or data.get("barangay") or "",
-            "municipality_city": data.get("municipality")
-            or data.get("municipality_city")
-            or "",
-            "province": data.get("province") or "",
-            "postal_code": data.get("postal_code") or "",
-            "country": data.get("country") or "Philippines",
-            "gps_coordinates": (
-                data.get("personal_gps_coordinates")
-                or data.get("farm_region")
-                or data.get("region")
-                or ""
-            ),
-        },
-        "residence",
-    )
+    residence = residence_address(data)
+    # V1 sent the region in place of a map pin; V2 always has a checked pin.
+    if not residence["gps_coordinates"]:
+        residence["gps_coordinates"] = (
+            data.get("farm_region") or data.get("region") or ""
+        )
+    user_address = create_address(residence, "residence")
     user = User.objects.create(
         username=username,
         password_hash=make_password(data["password"]),
@@ -78,23 +96,13 @@ def create_farmer_registration(data, request, staff_user=None):
         is_verified=0,
     )
 
-    farm_address = create_address(
-        {
-            "street_address": f"{data['farm_house_number']} {data['farm_street']}"
-            if data["farm_house_number"]
-            else data["farm_street"],
-            "barangay": data["farm_barangay"],
-            "municipality_city": data["farm_municipality"],
-            "province": data["farm_province"],
-            "postal_code": data["farm_postal_code"],
-            "country": data.get("farm_country") or "Philippines",
-            "gps_coordinates": data.get("farm_gps_coordinates") or data["farm_region"],
-        },
-        "farm",
-    )
+    farm_fields = farm_address(data)
+    if not farm_fields["gps_coordinates"]:
+        farm_fields["gps_coordinates"] = data["farm_region"]
+    farm_address_row = create_address(farm_fields, "farm")
     farm = Farm.objects.create(
         user=user,
-        address=farm_address,
+        address=farm_address_row,
         farm_size_hectares=data["farm_size"],
     )
 

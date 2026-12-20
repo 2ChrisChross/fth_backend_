@@ -11,6 +11,7 @@ from farmers.registration_v2 import (
     FarmerRegistrationV2Serializer,
 )
 
+# A real Region III address and pin (dashboard.test_region3.BALER).
 BASE = {
     "username": "farmer_one",
     "phonenumber": "+639171234567",
@@ -26,7 +27,7 @@ BASE = {
     "street": "Main",
     "postal_code": "3200",
     "country": "Philippines",
-    "personal_gps_coordinates": "15.7, 121.5",
+    "personal_gps_coordinates": "15.75999, 121.56087",
     "farm_size": "2.5",
     "farm_region": "Region III",
     "farm_province": "Aurora",
@@ -35,7 +36,7 @@ BASE = {
     "farm_street": "Farm Road",
     "farm_postal_code": "3200",
     "farm_country": "Philippines",
-    "farm_gps_coordinates": "15.7, 121.5",
+    "farm_gps_coordinates": "15.75999, 121.56087",
 }
 
 
@@ -89,6 +90,11 @@ class V2SerializerTests(SimpleTestCase):
             "farm_size",
             self.serializer(farm_size="500", farm_size_unit="square_meter").errors,
         )
+
+    def test_addresses_are_checked_against_region_iii(self):
+        errors = self.serializer(farm_postal_code="9999").errors
+        self.assertEqual(errors["farm_address"], ["The postal code for Baler is 3200."])
+        self.assertNotIn("personal_address", errors)
 
     def test_password_confirmation_and_lengths(self):
         self.assertIn(

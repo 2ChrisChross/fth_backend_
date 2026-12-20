@@ -414,10 +414,11 @@ Step 3 of V2 registration: creates the farmer from form fields plus five uploade
 | farm_size | decimal | yes | ≥ 0, max 14 digits, 2 decimals, in `farm_size_unit`; converted to hectares and must be 0.1–1000 ha |
 | farm_size_unit | string | no | `hectare` (default), `square_meter`, `square_yard`; saved as the farmer's `preferred_area_unit` |
 | role, documents, document_1..4, document_types | — | no | accepted but ignored in V2 |
+| personal_gps_coordinates, farm_gps_coordinates | string | yes in effect | `"lat,lng"` of the confirmed map pin; V1's fallback to the region does not apply |
 
-Address fields are not checked against the Region III catalogue in this endpoint (unlike `v2/farms/`).
+Both addresses are checked against the Region III catalogue (Delimitation 1; capstone ticket 22), as in `v2/farms/` and Buyer and Mover V2 registration: country Philippines, a province, city or municipality and barangay from the catalogue, a pin inside Region III that resolves to that same barangay, and the city's postal code (or any 4 digits where the city has none or several). The residence is `province`, `municipality`, `baranggay`, `house_number` + `street`, `postal_code`, `country`, `personal_gps_coordinates`; the Farm is the `farm_` fields. Both are checked before the uploads are read, and both errors are returned together. A neighbouring area the catalogue does not cover cannot register here; Staff-assisted registration (capstone ticket 19) will be the way in.
 - **Response:** `201`, same shape as V1 `register/` with `document_count: 5`.
-- **Errors:** `400` validation; `400` `{"uploads": ["<submit error>"]}` when a file is missing or does not match; `400` `{"username": ["This username is already taken."]}` on a race; `503` storage unavailable; `429`.
+- **Errors:** `400` validation; `400` `{"personal_address": ["<message>"], "farm_address": ["<message>"]}` (either or both) when an address fails the Region III check, with the same messages as `v2/farms/`: "Select a valid Region III province, city or municipality, and barangay.", "The pin is outside Region III.", "The pin does not match the selected province, city, and barangay.", "The postal code for Baler is 3200.", "Enter the 4-digit postal code.", or 'You have not clicked "Confirm pin" yet. …' when a pin is missing; `400` `{"uploads": ["<submit error>"]}` when a file is missing or does not match; `400` `{"username": ["This username is already taken."]}` on a race; `503` storage unavailable; `429`.
 
 #### POST /api/farmers/verify-code/
 Submits the mailed verification code; on success the account becomes verified.
@@ -2476,6 +2477,9 @@ or that may be worth changing. Fixed items are removed from this list.
 - **Unchecked by the code at registration:** a duplicate username on farmer
   V1 `register/` is not pre-checked (expect an error rather than a field
   message).
+- **Farmer V1 `register/` has no Region III check:** it is legacy, so its
+  addresses are stored as sent (and a missing pin is filled from the region
+  text). `v2/register/` checks both addresses; use it.
 - **Phone uniqueness** is checked at registration only; there is no database
   rule yet, and `audit_data_integrity` lists Accounts that already share a
   number.

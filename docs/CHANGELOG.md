@@ -27,6 +27,30 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-20 — Farmer registration checks Region III addresses (capstone ticket 22)
+**What:** `POST /api/farmers/v2/register/` checks the residence and the Farm
+address with `check_address`, as `v2/farms/` and Buyer and Mover V2
+registration do: the province, city or municipality and barangay are in the
+Region III catalogue, the map pin is inside Region III and in that barangay,
+and the postal code fits the city. Errors are keyed `personal_address` and
+`farm_address` (both reported together) and are checked before the uploads
+are read. Both addresses are built by `residence_address()` /
+`farm_address()` in farmers/registration.py, which V1 also uses, so the
+checked address is the stored one. V1 `register/` stays unchecked.
+**Why:** the paper's Delimitation 1 (Region III and neighbouring areas only);
+Farmer V2 registration was the one way in that skipped the check.
+**Migrations:** none
+**API impact:** `v2/register/` can now answer 400 with `personal_address` /
+`farm_address`; both pins are needed. Mobile app: use the Region III pickers
+and pin for both addresses (MOBILE_API_CHANGELOG). The Farmer web
+registration already checked the addresses first and shows these errors at
+each address's pin.
+**Config/ops:** none
+**Files:** farmers/registration.py, farmers/registration_v2.py,
+farmers/test_registration_v2_region.py, farmers/test_registration_v2_rules.py,
+shared/test_registration.js, API_GUIDE.md, farmers/MOBILE_API_CHANGELOG.md,
+docs/ARCHITECTURE.md
+
 ### 2026-12-18 — OSRM is a second source of road distance (ADR 0006)
 **What:** road distance comes from the sources in `ROUTING_PROVIDERS`, asked
 in order: OpenRouteService (when `OPENROUTESERVICE_API_KEY` is set), then

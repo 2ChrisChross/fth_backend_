@@ -7,6 +7,22 @@ Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`
 unless an entry names another. Mover apps use `/api/movers/` (see
 "The Mover API is `/api/movers/`" below).
 
+## Farmer registration checks Region III addresses (2026-12-20, capstone ticket 22)
+
+`POST v2/register/` now checks the residence and the Farm address against the
+Region III catalogue, as `v2/farms/` and Buyer and Mover V2 registration
+already do. An address that is not in the catalogue, whose map pin is outside
+Region III or in another barangay, or whose postal code does not fit the city
+gets `400` with `{"personal_address": ["<message>"]}` and/or
+`{"farm_address": ["<message>"]}`, with the same messages as `v2/farms/`.
+`personal_gps_coordinates` and `farm_gps_coordinates` are now needed: without
+a pin the answer is 'You have not clicked "Confirm pin" yet. …'. V1
+`register/` is unchanged.
+
+**App change:** required; use the Region III pickers and map pin for both
+addresses (as for adding a Farm) and show each error beside that address's
+pin.
+
 ## Buyer standing and Farm area (2026-12-18, UI refresh ticket 08)
 
 Two additive, read-only changes under `/api/businesses/`:
