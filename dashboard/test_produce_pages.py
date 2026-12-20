@@ -353,7 +353,7 @@ class ShelfLifeSuggestionPageTests(TestCase):
         self.assertContains(page, 'name="base_shelf_life_days"', count=2)
         self.assertContains(
             page,
-            'name="base_shelf_life_days" type="number" min="1" max="365" step="1"'
-            ' inputmode="numeric" value=""',
+            'name="base_shelf_life_days" type="text" data-number data-min="1"'
+            ' data-max="365" data-step="1" inputmode="numeric" value=""',
             count=2,
         )

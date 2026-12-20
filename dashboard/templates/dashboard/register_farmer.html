@@ -28,7 +28,7 @@
     <section class="fth-card staff-action" aria-labelledby="farm-title">
         <h2 id="farm-title">Farm</h2>
         <div class="staff-fields">
-            <label class="fth-field">Farm size<input name="farm_size" value="{{ farm_size }}" type="number" min="0" step="0.01" inputmode="decimal" required></label>
+            <label class="fth-field">Farm size<input name="farm_size" value="{{ farm_size }}" type="text" data-number data-min="0" data-step="0.01" inputmode="decimal" required autocomplete="off"></label>
             <label class="fth-field">Unit<select name="farm_size_unit">{% for value, label in units %}<option value="{{ value }}"{% if value == unit %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
             {% for field in farm %}<label class="fth-field">{{ field.label }}<input name="{{ field.name }}" value="{{ field.value }}"{% if field.required %} required{% endif %} autocomplete="off"></label>{% endfor %}
         </div>

@@ -13,6 +13,8 @@ from typing import NamedTuple
 from django.conf import settings
 from django.views.generic import TemplateView
 
+from shared.verification_codes import CODE_INPUT_MAX_LENGTH
+
 ANY_FILE = "image/jpeg,image/png,application/pdf"
 PHOTO = "image/jpeg,image/png"
 
@@ -44,6 +46,7 @@ def account_page_context():
         "contact_phone": phone,
         "contact_phone_link": re.sub(r"[^\d+]", "", phone),
         "contact_email": settings.CONTACT_EMAIL,
+        "code_max_length": CODE_INPUT_MAX_LENGTH,
     }
 
 

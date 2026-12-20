@@ -298,7 +298,7 @@
         orderForm.reset();
         orderForm.elements.agreed_price_per_kg.value = Number(listing.price_per_kg).toFixed(2);
         const max = listing.is_preorder ? listing.preorder_available_kg : listing.available_stock_kg;
-        orderForm.elements.quantity_kg.max = max;
+        orderForm.elements.quantity_kg.dataset.max = max;
         document.getElementById("order-title").textContent = `${listing.is_preorder ? "Preorder" : "Order"} ${cropOf(listing)}`;
         document.getElementById("order-description").textContent = `From ${listing.farm_name || "the Farm"}, listed at ${format.money(listing.price_per_kg)} per kg.`;
         document.getElementById("order-max").textContent = `Up to ${format.weight(max)}`;

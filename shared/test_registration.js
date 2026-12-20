@@ -83,3 +83,87 @@ test("the password rules say which ones are met", () => {
     assert.deepEqual(rules("sunrise farm 7"), [["length", true], ["letters", true]]);
     assert.deepEqual(rules("abc"), [["length", false], ["letters", true]]);
 });
+
+// Capstone ticket 47: one message per field saying what to do, never the
+// browser's own words (GOV.UK error messages).
+const field = (name, validity, extra = {}) => ({name, tagName: "INPUT", type: "text", dataset: {}, validationMessage: "Please fill out this field.", validity: {valid: false, ...validity}, ...extra});
+
+test("a missing field says what to enter or choose", () => {
+    assert.equal(register.fieldMessage(field("last_name", {valueMissing: true})), "Enter your last name.");
+    assert.equal(register.fieldMessage(field("phone_number", {valueMissing: true})), "Enter your mobile number, like 0917 123 4567.");
+    assert.equal(register.fieldMessage(field("personal_barangay", {valueMissing: true}, {tagName: "SELECT"})), "Choose the barangay.");
+    assert.equal(register.fieldMessage(field("farm_municipality_city", {valueMissing: true}, {tagName: "SELECT"})), "Choose the town or city.");
+    assert.equal(register.fieldMessage(field("company_postal_code", {valueMissing: true})), "Enter the 4-digit postal code.");
+    assert.equal(register.fieldMessage(field("vehicle_plate_number", {valueMissing: true})), "Enter the plate number.");
+});
+
+test("a field the list doesn't know is named by its label", () => {
+    assert.equal(register.fieldMessage(field("nickname", {valueMissing: true}), "Nickname"), "Enter nickname.");
+    assert.equal(register.fieldMessage(field("colour", {valueMissing: true}, {tagName: "SELECT"}), "Colour"), "Choose colour.");
+    assert.equal(register.fieldMessage(field("doc_x", {valueMissing: true}, {type: "file", dataset: {missing: "Choose a photo or scan of your ID."}})), "Choose a photo or scan of your ID.");
+    assert.equal(register.fieldMessage(field("doc_y", {valueMissing: true}, {type: "file"}), "Business permit"), "Choose a file for Business permit.");
+});
+
+test("a wrong format says how to write it, never in the browser's words", () => {
+    const hint = "Enter a phone number, for example 0917 123 4567.";
+    assert.equal(register.fieldMessage(field("phone_number", {patternMismatch: true}, {dataset: {formatHint: hint}})), hint);
+    assert.equal(register.fieldMessage(field("company_email", {typeMismatch: true}, {type: "email"})), "Enter an email address, like name@example.com.");
+    assert.equal(register.fieldMessage(field("first_name", {tooLong: true}, {maxLength: 255}), "First name"), "Use 255 characters or fewer.");
+    const odd = register.fieldMessage(field("first_name", {badInput: true}), "First name");
+    assert.equal(odd, "Check first name.");
+    assert.equal(register.fieldMessage(field("password", {customError: true}, {validationMessage: "At least 8 characters."})), "At least 8 characters.");
+    assert.equal(register.fieldMessage(field("last_name", {}, {validity: {valid: true}})), "");
+});
+
+test("the error summary links each message to its field", () => {
+    const summary = plain(register.errorSummary([
+        {id: "first_name", message: "Enter your first name."},
+        {id: "personal_pin", message: "Place the pin on the map, then tap “Confirm pin”."},
+    ]));
+    assert.deepEqual(summary, {
+        title: "There is a problem",
+        items: [
+            {href: "#first_name", text: "Enter your first name."},
+            {href: "#personal_pin", text: "Place the pin on the map, then tap “Confirm pin”."},
+        ],
+    });
+});
+
+test("the page title starts with Error while there are errors", () => {
+    assert.equal(register.pageTitle("Buyer registration | Farm to Home", true), "Error: Buyer registration | Farm to Home");
+    assert.equal(register.pageTitle("Error: Buyer registration | Farm to Home", true), "Error: Buyer registration | Farm to Home");
+    assert.equal(register.pageTitle("Error: Buyer registration | Farm to Home", false), "Buyer registration | Farm to Home");
+});
+
+// Date of birth as Day, Month and Year (GOV.UK date input), sent as before.
+const TODAY = "2026-12-20";
+const born = (day, month, year) => plain(register.birthDate({day, month, year}, TODAY));
+
+test("day, month and year make the ISO date the API takes", () => {
+    assert.deepEqual(born("7", "5", "1990"), {value: "1990-05-07"});
+    assert.deepEqual(born(" 07 ", "05", "1990"), {value: "1990-05-07"});
+    assert.deepEqual(born("29", "2", "2000"), {value: "2000-02-29"});
+});
+
+test("the month can be written as a name", () => {
+    assert.deepEqual(born("7", "May", "1990"), {value: "1990-05-07"});
+    assert.deepEqual(born("1", "jan", "1990"), {value: "1990-01-01"});
+    assert.deepEqual(born("1", "December", "1990"), {value: "1990-12-01"});
+    assert.deepEqual(born("1", "Sept", "1990"), {value: "1990-09-01"});
+});
+
+test("impossible dates are refused with what to fix", () => {
+    assert.deepEqual(born("", "", ""), {error: "Enter your date of birth.", part: "day"});
+    assert.deepEqual(born("7", "", "1990"), {error: "Date of birth must include a month.", part: "month"});
+    assert.deepEqual(born("", "5", "1990"), {error: "Date of birth must include a day.", part: "day"});
+    assert.deepEqual(born("7", "5", ""), {error: "Date of birth must include a year.", part: "year"});
+    assert.deepEqual(born("30", "2", "1990"), {error: "Date of birth must be a real date.", part: "day"});
+    assert.deepEqual(born("29", "2", "1990"), {error: "Date of birth must be a real date.", part: "day"});
+    assert.deepEqual(born("31", "4", "1990"), {error: "Date of birth must be a real date.", part: "day"});
+    assert.deepEqual(born("1", "13", "1990"), {error: "Date of birth must be a real date.", part: "month"});
+    assert.deepEqual(born("0", "5", "1990"), {error: "Date of birth must be a real date.", part: "day"});
+    assert.deepEqual(born("x", "5", "1990"), {error: "Date of birth must be a real date.", part: "day"});
+    assert.deepEqual(born("7", "5", "90"), {error: "Year must include 4 numbers.", part: "year"});
+    assert.deepEqual(born("7", "5", "1850"), {error: "Enter a year after 1900.", part: "year"});
+    assert.deepEqual(born("21", "12", "2026"), {error: "Date of birth must be in the past.", part: "day"});
+});

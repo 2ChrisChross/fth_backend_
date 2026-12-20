@@ -13,7 +13,9 @@ const ORDER = {
     ],
 };
 const OLDER = {...ORDER, order_id: 9, people: [{rated: "farmer", name: "Ben Farm", rating: null, can_answer: true}]};
-const SURE = "Ratings help you and everyone on Farm to Home find people they can trust, and we really appreciate them. Skip anyway?";
+// Capstone ticket 47: plain words that say a skip is final, no guilt.
+const FINAL_ONE = "A skip is final. You can't rate Order #12 later.";
+const FINAL_ALL = "A skip is final. You can't rate these 2 Orders later.";
 
 function screen({due = [ORDER, OLDER], onPost, onPut, storage} = {}) {
     let current = due;
@@ -67,15 +69,21 @@ test("saving an Order sends each chosen answer", async () => {
     ]);
 });
 
-test("Skip this Order asks first, and Rate now keeps the Order", async () => {
+test("Skip this Order asks first in neutral words, and Rate now keeps the Order", async () => {
     const posted = [];
     const {page, dialog} = screen({onPost: (url) => { posted.push(url); return {data: {skipped: [12], due: {count: 1, orders: [OLDER]}}}; }});
     await page.settle();
     leaves(page, dialog.querySelector("[data-due-list]"), /^Skip this Order$/)[0].click();
     await page.settle();
     assert.equal(leaves(page, page.body, /^Skip Order #12\?$/).length, 1);
-    assert.equal(leaves(page, page.body, new RegExp(`^${escape(SURE)}$`)).length, 1);
-    leaves(page, page.body, /^Rate now$/)[0].click();
+    assert.equal(leaves(page, page.body, new RegExp(`^${escape(FINAL_ONE)}$`)).length, 1);
+    assert.equal(leaves(page, page.body, /appreciate|really|anyway/i).length, 0);
+    // Both answers carry the same weight (FTC "false hierarchy").
+    const [rateNow] = leaves(page, page.body, /^Rate now$/);
+    const skip = leaves(page, page.body, /^Skip$/).at(-1);
+    assert.equal(rateNow.className, skip.className);
+    assert.doesNotMatch(rateNow.className, /is-primary|is-danger/);
+    rateNow.click();
     await page.settle();
     assert.deepEqual(posted, []);
 
@@ -95,6 +103,7 @@ test("Skip all says how many Orders it skips, then the screen closes", async () 
     dialog.querySelector("[data-skip-all]").click();
     await page.settle();
     assert.equal(leaves(page, page.body, /^Skip all 2 Orders\?$/).length, 1);
+    assert.equal(leaves(page, page.body, new RegExp(`^${escape(FINAL_ALL)}$`)).length, 1);
     leaves(page, page.body, /^Skip$/).at(-1).click();
     await page.settle();
     assert.deepEqual(posted, ["/api/businesses/ratings/due/skip-all/"]);

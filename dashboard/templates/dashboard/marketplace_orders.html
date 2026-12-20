@@ -71,7 +71,7 @@
 
 <section class="staff-section" aria-labelledby="flagged-payments">
 <h2 id="flagged-payments">Payments to sort out {% if flagged_payments %}<span class="fth-count">{{ flagged_payments|length }}</span>{% endif %}</h2>
-<p class="staff-section-lead">Money that cleared on an Order already closed. Sort it out with the Buyer by hand, then say what you did.</p>
+<p class="staff-section-lead">Money that cleared on an Order already closed. Sort it out with the Buyer by hand, then say what you did, for example “Refunded by hand”.</p>
 {% if flagged_payments %}
 <table>
     <thead><tr><th>Payment</th><th>Order</th><th>Buyer</th><th>Amount</th><th>Paid</th><th>What was done</th></tr></thead>
@@ -83,7 +83,7 @@
             <td>{% person people payment.payer %}</td>
             <td>{{ payment.amount|peso }}</td>
             <td>{{ payment.paid_at|when }}</td>
-            <td><form method="post" class="staff-inline-form">{% csrf_token %}<input type="hidden" name="action" value="payment_sorted"><input type="hidden" name="payment_id" value="{{ payment.pk }}"><input name="note" maxlength="255" required aria-label="What was done for Payment #{{ payment.pk }}" placeholder="e.g. Refunded by hand"> <button type="submit">Mark sorted out</button></form></td>
+            <td><form method="post" class="staff-inline-form">{% csrf_token %}<input type="hidden" name="action" value="payment_sorted"><input type="hidden" name="payment_id" value="{{ payment.pk }}"><input name="note" maxlength="255" required aria-label="What was done for Payment #{{ payment.pk }}"> <button type="submit">Mark sorted out</button></form></td>
         </tr>
     {% endfor %}
     </tbody>

@@ -116,7 +116,7 @@
         <div data-view-mode><p class="farmer-phone">{% icon "phone" %}<span id="profile-phone">Loading…</span></p></div>
         <form class="farmer-form" id="phone-form" data-edit-mode hidden novalidate>
             <p class="fth-hint">Changing it signs you out. Staff check the new number and send you a new Verification Code before you can sign in again.</p>
-            <label class="fth-field">New phone number<input name="phone_number" type="tel" maxlength="25" required placeholder="0917 123 4567" autocomplete="tel"></label>
+            <label class="fth-field">New phone number<input name="phone_number" type="tel" maxlength="25" required autocomplete="tel"><span class="fth-hint">For example 0917 123 4567.</span></label>
             <label class="fth-field">Current password
                 <span class="password-field"><input name="current_password" type="password" maxlength="128" required autocomplete="current-password"><button type="button" class="fth-btn toggle-password" data-toggle-password aria-pressed="false">Show</button></span>
             </label>
@@ -165,9 +165,9 @@
             <h2 class="fth-dialog-title">{% icon "tractor" %}<span id="farm-dialog-title">Add a farm</span></h2>
             <div class="fth-dialog-body farms-form">
                 <div class="farms-two">
-                    <label class="fth-field"><span>Farm name <span class="fth-optional">(optional)</span></span><input name="farm_name" type="text" maxlength="100" placeholder="e.g. North field"></label>
+                    <label class="fth-field"><span>Farm name <span class="fth-optional">(optional)</span></span><input name="farm_name" type="text" maxlength="100"><span class="fth-hint">For example North field.</span></label>
                     <div class="fth-field"><label for="farm-size">Farm size</label>
-                        <span class="fth-size"><input id="farm-size" type="number" name="farm_size" required min="0.01" max="9999999999.99" step="any" inputmode="decimal" placeholder="e.g. 2.5" aria-describedby="farm-size-hint"><select name="farm_size_unit" aria-label="Unit"><option value="hectare">hectares</option><option value="square_meter">square meters</option><option value="square_yard">square yards</option></select></span>
+                        <span class="fth-size"><input id="farm-size" type="text" data-number name="farm_size" required data-min="0.01" data-max="9999999999.99" data-step="any" inputmode="decimal" aria-describedby="farm-size-hint" autocomplete="off"><select name="farm_size_unit" aria-label="Unit"><option value="hectare">hectares</option><option value="square_meter">square meters</option><option value="square_yard">square yards</option></select></span>
                         <span class="fth-hint" id="farm-size-hint" data-size-hint role="status"></span>
                     </div>
                 </div>
@@ -189,7 +189,7 @@
             <div class="fth-dialog-body farms-form">
                 <label class="fth-field"><span>Farm name <span class="fth-optional">(optional)</span></span><input name="farm_name" type="text" maxlength="100"></label>
                 <div class="fth-field"><label for="farm-edit-size">Farm size</label>
-                    <span class="fth-size"><input id="farm-edit-size" type="number" name="farm_size" required min="0.01" max="9999999999.99" step="any" inputmode="decimal" aria-describedby="farm-edit-size-hint"><select name="farm_size_unit" aria-label="Unit"><option value="hectare">hectares</option><option value="square_meter">square meters</option><option value="square_yard">square yards</option></select></span>
+                    <span class="fth-size"><input id="farm-edit-size" type="text" data-number name="farm_size" required data-min="0.01" data-max="9999999999.99" data-step="any" inputmode="decimal" aria-describedby="farm-edit-size-hint" autocomplete="off"><select name="farm_size_unit" aria-label="Unit"><option value="hectare">hectares</option><option value="square_meter">square meters</option><option value="square_yard">square yards</option></select></span>
                     <span class="fth-hint" id="farm-edit-size-hint" data-size-hint role="status"></span>
                 </div>
                 <p class="fth-hint">To move the farm to another address, contact Farm to Home.</p>
@@ -206,10 +206,10 @@
                 <p class="fth-lead">On <span id="crop-dialog-farm">your farm</span>. Set what you have and your price now; add its crop calendar after.</p>
                 <label class="fth-field">Crop<select name="crop_type_id" required></select></label>
                 <p class="fth-hint" data-crop-reference hidden></p>
-                <label class="fth-field">Name Buyers see<input name="title" type="text" maxlength="255" placeholder="e.g. Fresh tomatoes" aria-describedby="crop-title-error"><span class="fth-error" id="crop-title-error" data-error-for="title" aria-live="polite"></span></label>
+                <label class="fth-field">Name Buyers see<input name="title" type="text" maxlength="255" aria-describedby="crop-title-error"><span class="fth-hint">For example Fresh tomatoes.</span><span class="fth-error" id="crop-title-error" data-error-for="title" aria-live="polite"></span></label>
                 <div class="farms-two">
-                    <label class="fth-field">Stock (kg)<input name="available_stock_kg" type="text" inputmode="decimal" autocomplete="off" placeholder="e.g. 120" aria-describedby="crop-stock-error"><span class="fth-error" id="crop-stock-error" data-error-for="available_stock_kg" aria-live="polite"></span></label>
-                    <label class="fth-field">Price per kg (₱)<input name="price_per_kg" type="text" inputmode="decimal" autocomplete="off" placeholder="e.g. 45.00" aria-describedby="crop-price-error"><span class="fth-error" id="crop-price-error" data-error-for="price_per_kg" aria-live="polite"></span></label>
+                    <label class="fth-field">Stock (kg)<input name="available_stock_kg" type="text" inputmode="decimal" autocomplete="off" aria-describedby="crop-stock-error"><span class="fth-hint">For example 120.</span><span class="fth-error" id="crop-stock-error" data-error-for="available_stock_kg" aria-live="polite"></span></label>
+                    <label class="fth-field">Price per kg (₱)<input name="price_per_kg" type="text" inputmode="decimal" autocomplete="off" aria-describedby="crop-price-error"><span class="fth-hint">For example 45.00.</span><span class="fth-error" id="crop-price-error" data-error-for="price_per_kg" aria-live="polite"></span></label>
                 </div>
                 <label class="farms-check"><input type="checkbox" name="is_active" checked><span>Listed: Buyers can see and order it</span></label>
                 <label class="fth-field"><span>Batch number <span class="fth-optional">(optional)</span></span><input name="batch_number" type="text" maxlength="255"></label>
@@ -237,8 +237,8 @@
                     <label class="fth-field">End<input type="date" name="harvesting_end"></label>
                 </fieldset>
                 <div class="farms-two">
-                    <label class="fth-field"><span>Expected harvest (kg) <span class="fth-optional">(optional)</span></span><input type="number" name="expected_quantity_kg" min="0" max="9999999999.99" step="0.01" inputmode="decimal"><span class="fth-hint">Buyers can preorder up to 80% of it.</span></label>
-                    <label class="fth-field"><span>Packing (days) <span class="fth-optional">(optional)</span></span><input type="number" name="packing_duration_days" min="0" max="32767" step="1" inputmode="numeric"></label>
+                    <label class="fth-field"><span>Expected harvest (kg) <span class="fth-optional">(optional)</span></span><input type="text" data-number name="expected_quantity_kg" data-min="0" data-max="9999999999.99" data-step="0.01" inputmode="decimal" autocomplete="off"><span class="fth-hint">Buyers can preorder up to 80% of it.</span></label>
+                    <label class="fth-field"><span>Packing (days) <span class="fth-optional">(optional)</span></span><input type="text" data-number name="packing_duration_days" data-min="0" data-max="32767" data-step="1" inputmode="numeric" autocomplete="off"></label>
                 </div>
                 <label class="fth-field">Crop Stage<select name="crop_stage">
                     <option value="">Not reported</option>
@@ -264,9 +264,9 @@
             <button type="button" class="fth-btn" id="expenses-retry" hidden>{% icon "refresh-cw" %}<span>Try again</span></button>
             <form id="expense-form" class="farms-form farms-subform" novalidate>
                 <h3 id="expense-form-title">Add an expense</h3>
-                <label class="fth-field">What it was for<input name="tag" type="text" maxlength="255" required placeholder="e.g. Fertiliser"></label>
+                <label class="fth-field">What it was for<input name="tag" type="text" maxlength="255" required><span class="fth-hint">For example Fertiliser.</span></label>
                 <div class="farms-two">
-                    <label class="fth-field">Amount (₱)<input name="amount" type="number" min="0" max="9999999999.99" step="0.01" inputmode="decimal" required></label>
+                    <label class="fth-field">Amount (₱)<input name="amount" type="text" data-number data-min="0" data-max="9999999999.99" data-step="0.01" inputmode="decimal" required autocomplete="off"></label>
                     <label class="fth-field">Date<input name="expense_date" type="date" required><span class="fth-hint" id="expense-date-hint" hidden>Older expenses may have no date.</span></label>
                 </div>
                 <div class="fth-actions"><button type="submit" class="fth-btn is-primary" id="expense-save">Add expense</button><button type="button" class="fth-btn" id="expense-cancel" hidden>Cancel edit</button></div>

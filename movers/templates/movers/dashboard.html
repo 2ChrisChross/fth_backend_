@@ -25,18 +25,18 @@
 <form id="open-filters" class="mover-filters" role="search" novalidate>
 <div class="mover-filters-row">
 <label class="fth-field">Sort<select name="sort"><option value="">Soonest Pickup Date</option><option value="-pickup_date">Latest Pickup Date</option><option value="-fee">Highest Delivery Fee</option><option value="-fee_per_km">Highest fee per km</option><option value="distance">Shortest road distance</option><option value="-weight">Heaviest first</option><option value="weight">Lightest first</option></select></label>
-<label class="fth-field">Pickup within (km) <span class="fth-hint">Straight line from your company address</span><input name="max_km_to_pickup" type="number" inputmode="decimal" min="0" step="any" autocomplete="off"></label>
+<label class="fth-field">Pickup within (km) <span class="fth-hint">Straight line from your company address</span><input name="max_km_to_pickup" type="text" data-number inputmode="decimal" data-min="0" data-step="any" autocomplete="off"></label>
 </div>
 <details class="mover-filters-more"><summary>{% icon "list-filter" %}<span>Filters</span> <span class="fth-count" id="open-filters-count" hidden></span></summary>
 <div class="mover-filter-fields">
-<label class="fth-field">Road distance up to (km)<input name="max_km" type="number" inputmode="decimal" min="0" step="any" autocomplete="off"></label>
-<label class="fth-field">Drop-off within (km) <span class="fth-hint">Straight line from your company address</span><input name="max_km_from_dropoff" type="number" inputmode="decimal" min="0" step="any" autocomplete="off"></label>
+<label class="fth-field">Road distance up to (km)<input name="max_km" type="text" data-number inputmode="decimal" data-min="0" data-step="any" autocomplete="off"></label>
+<label class="fth-field">Drop-off within (km) <span class="fth-hint">Straight line from your company address</span><input name="max_km_from_dropoff" type="text" data-number inputmode="decimal" data-min="0" data-step="any" autocomplete="off"></label>
 <label class="fth-field">Pickup Date from<input name="pickup_from" type="date"></label>
 <label class="fth-field">Pickup Date to<input name="pickup_to" type="date"></label>
-<label class="fth-field">At least (kg)<input name="min_kg" type="number" inputmode="decimal" min="0" step="any" autocomplete="off"></label>
-<label class="fth-field">At most (kg)<input name="max_kg" type="number" inputmode="decimal" min="0" step="any" autocomplete="off"></label>
-<label class="fth-field">At least (days ahead)<input name="min_lead_days" type="number" inputmode="numeric" min="0" step="1" autocomplete="off"></label>
-<label class="fth-field">At most (days ahead)<input name="max_lead_days" type="number" inputmode="numeric" min="0" step="1" autocomplete="off"></label>
+<label class="fth-field">At least (kg)<input name="min_kg" type="text" data-number inputmode="decimal" data-min="0" data-step="any" autocomplete="off"></label>
+<label class="fth-field">At most (kg)<input name="max_kg" type="text" data-number inputmode="decimal" data-min="0" data-step="any" autocomplete="off"></label>
+<label class="fth-field">At least (days ahead)<input name="min_lead_days" type="text" data-number inputmode="numeric" data-min="0" data-step="1" autocomplete="off"></label>
+<label class="fth-field">At most (days ahead)<input name="max_lead_days" type="text" data-number inputmode="numeric" data-min="0" data-step="1" autocomplete="off"></label>
 {# Capstone ticket 34: at or under the weight cap of one of the Mover's Vehicles. #}
 <label class="fth-field">Vehicle fit <span class="fth-hint">From the weight caps you set under Vehicles</span><select name="fits_my_vehicles"><option value="">Any weight</option><option value="true">Fits one of my Vehicles</option></select></label>
 </div>
@@ -73,8 +73,8 @@
 <form id="vehicle-form" class="mover-form" novalidate>
 <label class="fth-field">Plate number<input name="plate_number" required maxlength="255" autocomplete="off" autocapitalize="characters"></label>
 <label class="fth-field">Model <span class="fth-hint">For example Isuzu Elf, or Motorcycle</span><input name="truck_model" required maxlength="255" autocomplete="off"></label>
-<div class="mover-form-pair"><label class="fth-field">Weight cap (kg)<input name="max_weight_capacity_kg" type="number" inputmode="decimal" min="0.01" step="0.01" required></label>
-<label class="fth-field">Volume (m³)<input name="max_volume_capacity_m3" type="number" inputmode="decimal" min="0.01" step="0.01" required></label></div>
+<div class="mover-form-pair"><label class="fth-field">Weight cap (kg)<input name="max_weight_capacity_kg" type="text" data-number inputmode="decimal" data-min="0.01" data-step="0.01" required autocomplete="off"></label>
+<label class="fth-field">Volume (m³)<input name="max_volume_capacity_m3" type="text" data-number inputmode="decimal" data-min="0.01" data-step="0.01" required autocomplete="off"></label></div>
 <p class="fth-hint">You set each Vehicle's weight cap, not your Drivers. It holds each Trip to it, and it shows you which Open Deliveries and suggested groups fit this Vehicle, so you can choose the ones you can carry. The volume is for your records.</p>
 <label class="fth-field">Body type<select name="body_type" required>{% for ordering, value in body_types %}<option value="{{ ordering }}">{{ value }}</option>{% endfor %}</select></label>
 <label class="mover-check"><input name="is_refrigerated" type="checkbox"><span>Refrigerated</span></label>
@@ -87,7 +87,7 @@
 <form id="driver-form" class="mover-form" novalidate>
 <p class="fth-hint">Drivers don't sign in: you keep them on record here.</p>
 <label class="fth-field">Full name<input name="full_name" required maxlength="255" autocomplete="off"></label>
-<label class="fth-field">Phone number<input name="phone_number" type="tel" required maxlength="32" autocomplete="off" placeholder="09XX XXX XXXX"></label>
+<label class="fth-field">Phone number<input name="phone_number" type="tel" required maxlength="32" autocomplete="off"><span class="fth-hint">For example 0917 123 4567.</span></label>
 <div class="mover-form-pair"><label class="fth-field">Licence number<input name="licence_number" required maxlength="64" autocomplete="off"></label>
 <label class="fth-field">Licence expiry (optional)<input name="licence_expiry" type="date"></label></div>
 <p class="mover-form-result" data-result role="status"></p>

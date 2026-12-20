@@ -30,10 +30,10 @@
 {% include "shared/registration/_address.html" with prefix="company_" place="your company" %}
 <h3>First Vehicle</h3>
 <div class="fth-reg-fields is-two">
-<label class="fth-field">Make and model<input name="vehicle_model" required maxlength="255" placeholder="e.g. Isuzu Elf"></label>
+<label class="fth-field">Make and model<input name="vehicle_model" required maxlength="255"><span class="fth-hint">For example Isuzu Elf.</span></label>
 <label class="fth-field">Plate number<input name="vehicle_plate_number" required maxlength="255" autocapitalize="characters"></label>
-<label class="fth-field">Most it can carry (kg) <span class="fth-hint">Trips are held to it, and Open Deliveries show whether they fit</span><input type="number" name="vehicle_max_weight_capacity_kg" min="0.01" step="0.01" inputmode="decimal" required></label>
-<label class="fth-field">Load space (m³)<input type="number" name="vehicle_max_volume_capacity_m3" min="0.01" step="0.01" inputmode="decimal" required></label>
+<label class="fth-field">Most it can carry (kg) <span class="fth-hint">Trips are held to it, and Open Deliveries show whether they fit</span><input type="text" data-number name="vehicle_max_weight_capacity_kg" data-min="0.01" data-step="0.01" inputmode="decimal" required autocomplete="off"></label>
+<label class="fth-field">Load space (m³)<input type="text" data-number name="vehicle_max_volume_capacity_m3" data-min="0.01" data-step="0.01" inputmode="decimal" required autocomplete="off"></label>
 <label class="fth-field">Body type<select name="vehicle_body_type" required>{% for ordering, value in body_types %}<option value="{{ value }}">{{ value }}</option>{% endfor %}</select></label>
 <label class="fth-check"><input type="checkbox" name="vehicle_is_refrigerated">Refrigerated</label>
 </div>

@@ -150,3 +150,22 @@
     .fth-reg-step { padding: var(--fth-space-5); }
     .fth-reg-nav [data-step-next], .fth-reg-nav [data-step-submit] { flex: 0 0 auto; margin-left: auto; }
 }
+
+/* The Verification Code field looks like the code on the letter (capstone ticket 47). */
+.fth-field input.fth-code-input { max-width: 16em; font-family: ui-monospace, "Cascadia Mono", Consolas, "Courier New", monospace; letter-spacing: .12em; text-transform: uppercase; }
+
+/* "There is a problem" (capstone ticket 47, GOV.UK error summary): red edge, each problem a link to its field. */
+.fth-error-summary { margin: 0 0 var(--fth-space-4); padding: var(--fth-space-4); border: 3px solid var(--fth-red); border-radius: var(--fth-radius); background: var(--fth-surface); }
+.fth-error-summary:focus { outline: 3px solid var(--fth-accent); outline-offset: 2px; }
+.fth-error-summary h2 { margin: 0 0 var(--fth-space-2); font-size: 20px; }
+.fth-error-summary ul { display: grid; gap: var(--fth-space-1); margin: 0; padding: 0; list-style: none; }
+.fth-error-summary a { display: inline-block; padding: var(--fth-space-1) 0; color: var(--fth-red); font-weight: 600; text-decoration: underline; }
+
+/* Date of birth as Day, Month and Year (GOV.UK date input). */
+.fth-date { min-width: 0; margin: 0; padding: 0; border: 0; }
+.fth-date legend { padding: 0; font-weight: 600; }
+.fth-date-parts { display: flex; flex-wrap: wrap; gap: var(--fth-space-3); }
+.fth-date-part { display: grid; gap: var(--fth-space-1); font-weight: 400; }
+.fth-field .fth-date-part input { width: 4.5em; }
+.fth-field .fth-date-part.is-year input { width: 6em; }
+.fth-date-part input[aria-invalid="true"] { border-color: var(--fth-red); }

@@ -49,7 +49,7 @@
     <form method="post" class="staff-action-form">{% csrf_token %}
         <input type="hidden" name="province" value="{{ editing.province }}">
         <div class="staff-fields">
-            <label class="fth-field">Ready at (kg)<input name="threshold_kg" type="number" min="0.01" step="0.01" value="{{ editing.threshold_kg }}" inputmode="decimal" required></label>
+            <label class="fth-field">Ready at (kg)<input name="threshold_kg" type="text" data-number data-min="0.01" data-step="0.01" value="{{ editing.threshold_kg }}" inputmode="decimal" required autocomplete="off"></label>
         </div>
         <div class="fth-actions">
             <button type="submit" class="fth-btn is-primary" data-confirm="Save the threshold for {% if editing.province %}{{ editing.province }}{% else %}every other province{% endif %}?" data-confirm-message="Groups are marked Ready Loads by it at once, and Movers are told of any new Ready Load." data-confirm-tone="primary" data-confirm-label="Save threshold">Save threshold</button>
@@ -64,7 +64,7 @@
     <form method="post" class="staff-action-form">{% csrf_token %}
         <div class="staff-fields">
             <label class="fth-field">Destination province<select name="province" required><option value="">Choose a province</option>{% for name in province_names %}<option value="{{ name }}">{{ name }}</option>{% endfor %}</select></label>
-            <label class="fth-field">Ready at (kg)<input name="threshold_kg" type="number" min="0.01" step="0.01" inputmode="decimal" required></label>
+            <label class="fth-field">Ready at (kg)<input name="threshold_kg" type="text" data-number data-min="0.01" data-step="0.01" inputmode="decimal" required autocomplete="off"></label>
         </div>
         <div class="fth-actions"><button type="submit" class="fth-btn is-primary" data-confirm="Set this province's threshold?" data-confirm-message="It replaces the province's threshold if it has one. Movers are told of any new Ready Load." data-confirm-tone="primary" data-confirm-label="Set threshold">{% icon "plus" %}Set threshold</button></div>
     </form>

@@ -2,8 +2,10 @@
 // Mover portals. When the person opens their portal, or signs in, with
 // Ratings Due, it comes first: each Order to rate with its people (stars or
 // "No opinion"), "Skip this Order", "Skip all" and "Later". Both skips ask
-// first. The rules are the server's (businesses/ratings_due.py); this only
-// shows them. Never show an app-store review prompt from here.
+// first, in neutral words with two equal buttons (capstone ticket 47: FTC,
+// OECD, EU DSA recital 67). The rules are the server's
+// (businesses/ratings_due.py); this only shows them. Never show an app-store
+// review prompt from here.
 (() => {
     "use strict";
     const dialog = document.querySelector("[data-ratings-due]");
@@ -16,7 +18,11 @@
     const format = window.fthFormat;
     const ROLE = {buyer: "Buyer", farmer: "Farmer", mover: "Mover"};
     const LATER_KEY = "fth-ratings-due-later";
-    const SURE = "Ratings help you and everyone on Farm to Home find people they can trust, and we really appreciate them. Skip anyway?";
+    // The skip question says the skip is final, and nothing more.
+    const FINAL = {
+        one: (orderId) => `A skip is final. You can't rate Order #${orderId} later.`,
+        all: (count) => `A skip is final. You can't rate ${count === 1 ? "this Order" : `these ${plural(count)}`} later.`,
+    };
     let orders = [];
 
     function node(tag, className, text) {
@@ -37,17 +43,17 @@
         return el;
     }
 
-    // "Are you sure?": resolves true only for Skip. Rate now is the main
-    // button; Escape also keeps the Order.
-    function askSkip(title) {
+    // "Skip?": resolves true only for Skip. Both buttons look the same, so
+    // neither is pushed; Escape, like Rate now, keeps the Order.
+    function askSkip(title, message) {
         return new Promise((resolve) => {
             const ask = node("dialog", "fth-dialog");
             ask.setAttribute("aria-label", title);
-            const rateNow = button("Rate now", "fth-btn is-primary");
+            const rateNow = button("Rate now");
             const skip = button("Skip");
             const actions = node("div", "fth-dialog-actions");
             actions.append(skip, rateNow);
-            ask.append(node("h2", "fth-dialog-title", title), node("p", "fth-dialog-body", SURE), actions);
+            ask.append(node("h2", "fth-dialog-title", title), node("p", "fth-dialog-body", message), actions);
             const finish = (answer) => {
                 ask.close();
                 if (typeof ask.remove === "function") ask.remove();
@@ -122,7 +128,7 @@
             finally { save.disabled = false; }
         });
         skip.addEventListener("click", async () => {
-            if (!(await askSkip(`Skip Order #${order.order_id}?`))) return;
+            if (!(await askSkip(`Skip Order #${order.order_id}?`, FINAL.one(order.order_id)))) return;
             await post(`${base}/due/orders/${order.order_id}/skip/`, error);
         });
         const actions = node("div", "fth-actions");
@@ -158,7 +164,7 @@
     }
 
     skipAllButton.addEventListener("click", async () => {
-        if (!(await askSkip(`Skip all ${plural(orders.length)}?`))) return;
+        if (!(await askSkip(`Skip all ${plural(orders.length)}?`, FINAL.all(orders.length)))) return;
         await post(`${base}/due/skip-all/`, result);
     });
     later.addEventListener("click", () => {

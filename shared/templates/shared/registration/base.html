@@ -29,12 +29,14 @@
 <p class="fth-reg-after">{% icon "mail" %}<span>After you register, our team checks your documents and posts a Verification Code to your home address. You enter it to sign in.</span></p>
 </aside>
 <main class="fth-reg-main" id="main">
+{% include "shared/registration/_error_summary.html" %}
 {% block main %}{% endblock %}
 </main>
 </div>
 <script src="{% url 'farmer_web_map_asset' asset='maplibre-gl.js' %}" defer></script>
 <script src="{% static 'dashboard/region3_picker.js' %}" defer></script>
 <script src="{% static 'shared/account.js' %}" defer></script>
+<script src="{% static 'shared/look.js' %}" defer></script>
 <script src="{% static 'shared/registration.js' %}" defer></script>
 {% block scripts %}{% endblock %}
 </body>
