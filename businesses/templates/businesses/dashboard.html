@@ -19,12 +19,30 @@
 <section data-panel="marketplace" hidden>
 <header class="fth-page-head"><h1>Marketplace</h1><p class="fth-lead">Produce from Farms, at a price you propose.</p></header>
 <details class="fth-how"><summary>How this works</summary><p>Propose an Order at the listed price or your own. The Farmer accepts or declines it and sets the Pickup Date. Nothing is held or paid until then, and you pay once you have the produce. A Preorder is for a Crop still growing: it is ready within its harvest dates.</p></details>
-<div class="buyer-market-tools" role="search">
+{# Capstone ticket 06: search, Crop, In stock or Preorder and Sort always shown; the rest behind "Filters", as on the Staff lists. Search and Farm narrow the cards in the browser; every named field goes to v3/listings/. #}
+<form id="market-filters" class="buyer-filters" role="search" novalidate>
+<div class="buyer-market-tools">
 <label class="buyer-search"><span class="fth-sr-only">Search the Marketplace</span>{% icon "search" %}<input id="market-search" type="search" placeholder="Search crops or Farms" autocomplete="off"></label>
-<label class="fth-field buyer-filter"><span class="fth-sr-only">Crop</span><select id="market-crop"><option value="">All crops</option></select></label>
-<label class="fth-field buyer-filter"><span class="fth-sr-only">Farm</span><select id="market-farm"><option value="">All Farms</option></select></label>
-<label class="fth-field buyer-filter"><span class="fth-sr-only">In stock or Preorder</span><select id="market-kind"><option value="">Any stock</option><option value="stock">In stock</option><option value="preorder">Preorder</option></select></label>
+<label class="fth-field buyer-filter"><span class="fth-sr-only">Crop</span><select id="market-crop" name="crop_type_id"><option value="">All crops</option></select></label>
+<label class="fth-field buyer-filter"><span class="fth-sr-only">In stock or Preorder</span><select id="market-kind" name="kind"><option value="">Any stock</option><option value="available">In stock</option><option value="preorder">Preorder</option></select></label>
+<label class="fth-field buyer-filter"><span class="fth-sr-only">Sort</span><select name="sort"><option value="">As listed</option><option value="price">Lowest price first</option><option value="-price">Highest price first</option><option value="newest">Newest first</option><option value="harvest">Ready soonest</option></select></label>
 </div>
+<details class="buyer-filters-more"><summary>{% icon "list-filter" %}<span>Filters</span> <span class="fth-count" id="market-filters-count" hidden></span></summary>
+<div class="buyer-filter-fields">
+<label class="fth-field">Category<select name="category"><option value="">Any category</option>{% for value, label in categories %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></label>
+<label class="fth-field">Province<select name="province"><option value="">Any province</option>{% for place in places %}<option value="{{ place.name }}">{{ place.name }}</option>{% endfor %}</select></label>
+<label class="fth-field">Town or city<select name="municipality_city"><option value="">Any town or city</option>{% for place in places %}<optgroup label="{{ place.name }}">{% for town in place.towns %}<option value="{{ town }}">{{ town }}</option>{% endfor %}</optgroup>{% endfor %}</select></label>
+<label class="fth-field">Farm<select id="market-farm"><option value="">All Farms</option></select></label>
+<label class="fth-field">At least (kg) <span class="fth-hint">In stock, or Preorder kg still open</span><input name="min_kg" type="number" inputmode="decimal" min="0" step="any" autocomplete="off"></label>
+<label class="fth-field">Price per kg up to (₱)<input name="max_price" type="number" inputmode="decimal" min="0" step="any" autocomplete="off"></label>
+<label class="fth-field">Harvest from <span class="fth-hint">Preorders only</span><input name="harvest_from" type="date"></label>
+<label class="fth-field">Harvest to <span class="fth-hint">Preorders only</span><input name="harvest_to" type="date"></label>
+<label class="buyer-check"><input name="freshness" type="checkbox" value="fresh"><span><strong>Fresh only</strong> <span class="fth-hint">From the harvest date and the crop's shelf life: an estimate, not proof of quality.</span></span></label>
+</div>
+<div class="fth-actions"><button class="fth-btn is-primary">Apply</button><button type="button" class="fth-btn is-quiet" id="market-filters-clear">Clear all</button></div>
+</details>
+<p class="buyer-form-error" id="market-filters-result" role="status"></p>
+</form>
 <p id="market-count" class="buyer-market-count" role="status"></p>
 <article id="basket" class="fth-card buyer-basket" aria-labelledby="basket-title" hidden>
 <div class="fth-card-head"><h2 id="basket-title">{% icon "package" %}<span>Your selection</span></h2><span id="basket-count" class="fth-badge"></span></div>

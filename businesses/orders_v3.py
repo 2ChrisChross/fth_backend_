@@ -17,6 +17,7 @@ from payments.service import live_payment, payment_data
 from shared.pagination import paginated_response
 from shared.registration import resolve_enum_order_id
 
+from . import listing_filters
 from .arrival_photos import photo_url_response
 from .commerce import BuyerView, listing_data
 from .delivery_fees import ATTRIBUTION, DeliveryFeeError, area, pickup_address, quote
@@ -108,9 +109,13 @@ def listing_v3_data(listing, farmer_role):
     """The v1 listing fields plus what a v3 Buyer needs to order."""
     data = listing_data(listing, farmer_role)
     calendar = listing.calendar
+    crop_type = listing.crop.crop_type
     preorder = is_preorder_listing(listing)
     data.update(
         {
+            # What the browse filters take (capstone ticket 06).
+            "crop_type_id": listing.crop.crop_type_id,
+            "category": crop_type.category if crop_type else None,
             "is_preorder": preorder,
             "farmer_delivers": listing.farmer_delivers,
             "expected_quantity_kg": calendar.expected_quantity_kg,
@@ -187,10 +192,11 @@ class ListingsV3View(BuyerView):
     """Listings orderable in v3, including Preorder Listings (ticket 11)."""
 
     def get(self, request):
+        filters = listing_filters.clean(request.query_params)
         farmer_role = resolve_enum_order_id("role", "Farmer")
         return paginated_response(
             request,
-            orderable_listings().order_by("listing_id"),
+            listing_filters.arranged(orderable_listings(), filters),
             lambda page: [listing_v3_data(item, farmer_role) for item in page],
         )
 
