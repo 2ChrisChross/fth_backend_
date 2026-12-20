@@ -27,6 +27,46 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-20 — Portal fixes from the UI/UX research (capstone ticket 47)
+**What:**
+- Field borders darkened to `#7d8696` (`--fth-grey-line`), 3:1 against
+  white and every page tint (WCAG 1.4.11).
+- The Verification Code field takes a pasted code: `maxlength` is
+  `CODE_INPUT_MAX_LENGTH`, `one-time-code`, capitals, no spellcheck, a hint
+  ("for example ABCD-EFGH. Spaces and dashes are fine.").
+- Registration says what to do in each error ("Enter your mobile number,
+  like 0917 123 4567.") and lists them under "There is a problem" at the
+  top, each a link to its field, focused on Next or Send; the page title
+  starts "Error: ".
+- Examples moved from placeholders to hints on every portal and Staff page.
+- No `type="number"`: number fields are text fields with `inputmode` and
+  `data-min`/`data-max`/`data-places`, checked as one types with plain
+  messages ("Enter the number without commas, like 1200.").
+- Date of birth is Day, Month and Year, sent as the same ISO date.
+- The Ratings Due skip question is neutral: "A skip is final. You can't
+  rate Order #12 later.", with Skip and Rate now as equal buttons.
+- Staff: no dialog on edits they can undo (crop types, crop names,
+  Reference Prices, calendar seasons, weight thresholds, Produce
+  Categories); destructive actions keep one. Deleting a Farmer means
+  typing the username (or name), checked again by the server.
+- Staff: "Account history" on the Farmer, Buyer, Mover and both Code
+  Request pages, from the audit log, newest first, for Staff who may read
+  the audit log.
+- "Contact Farm to Home" ends every portal page and registration page.
+**Why:** the UI/UX research (WCAG 2.2, GOV.UK, MoJ, Carbon, FTC/OECD
+neutral choices) found these gaps.
+**Migrations:** none
+**API impact:** none. The Staff Farmer delete form now needs
+`confirm_name`; without it the delete is refused.
+**Config/ops:** none
+**Files:** `shared/static/shared/{look.css,look.js,registration.js,ratings_due.js,account.css}`,
+`shared/templates/shared/{_code_input.html,frame.html,registration/*}`,
+`shared/templatetags/look.py`, `dashboard/{farmer_views.py,timeline.py,templatetags/staff_timeline.py}`,
+`dashboard/templates/dashboard/{farmer_detail.html,_account_timeline.html,…}`,
+portal dashboards and registration templates; tests
+`shared/test_portal_forms.py`, `shared/test_number_fields.js`,
+`dashboard/test_staff_confirmations.py`, `dashboard/test_account_timeline.py`.
+
 ### 2026-12-20 — Farmers propose new Crop Types, Staff decide (capstone ticket 43)
 **What:** a Farmer proposes a crop type (a name and an active Produce
 Category); it is a **Proposed Crop Type** until Staff approve it, reject it
