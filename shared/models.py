@@ -672,6 +672,51 @@ class SmsSetting(models.Model):
         db_table = "SMS_SETTINGS"
 
 
+class PushDevice(models.Model):
+    """A phone of an Account that gets push notifications (capstone ticket 35,
+    ADR 0010): one row per FCM registration token. A token belongs to the
+    last Account that registered it, and is removed when the Account signs
+    out on that phone or FCM says it is no longer valid (shared/push.py)."""
+
+    class Platform(models.TextChoices):
+        ANDROID = "android", "Android"
+        IOS = "ios", "iOS"
+
+    device_id = models.BigAutoField(primary_key=True)
+    user = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name="push_devices"
+    )
+    token = models.CharField(max_length=1024, unique=True)
+    platform = models.CharField(
+        max_length=10, choices=Platform.choices, blank=True, default=""
+    )
+    created_at = models.DateTimeField(default=timezone.now)
+    # Each registration of the same token moves this forward; an Account
+    # keeps its most recently seen devices (shared/push.py, MAX_DEVICES).
+    last_seen_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        db_table = "PUSH_DEVICES"
+        indexes = [
+            models.Index(fields=["user", "-last_seen_at"], name="push_device_user_idx")
+        ]
+
+
+class PushSetting(models.Model):
+    """An Account's push switch (capstone ticket 35). Without a row push is
+    on: an Account gets pushes only on phones it registered, and the phone
+    itself asked the person first."""
+
+    user = models.OneToOneField(
+        User, on_delete=models.CASCADE, primary_key=True, related_name="push_setting"
+    )
+    enabled = models.BooleanField(default=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "PUSH_SETTINGS"
+
+
 class SmsConfirmation(models.Model):
     """A change asked for by SMS, waiting for ``YES <code>`` from the same
     phone (capstone ticket 16, ADR 0008; shared/sms_confirmations.py). Only a

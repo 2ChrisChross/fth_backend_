@@ -160,11 +160,15 @@ presigned URL. Django then verifies the object and copies it to a permanent key
 | `EMAIL_HOST` | settings | Turns on SMTP for the `default` mailer. Without it email is printed to the console and `check --deploy` reports mail.E001. |
 | `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS`, `EMAIL_TIMEOUT` | settings | SMTP options; defaults 587, empty, empty, on, 10 s |
 | `DEFAULT_FROM_EMAIL` | settings | Sender address. Default `Farm to Home <no-reply@farmtohome.invalid>`; set a real one. |
-| `NOTIFICATION_CHANNELS` | settings | Comma-separated channel classes (§12). Default `shared.notifications.EmailChannel,shared.sms_notifications.SmsChannel` (SMS since capstone ticket 15). |
+| `NOTIFICATION_CHANNELS` | settings | Comma-separated channel classes (§12). Default `shared.notifications.EmailChannel,shared.sms_notifications.SmsChannel,shared.push.PushChannel` (SMS since capstone ticket 15, push since ticket 35). |
 | `SMS_INBOUND_TOKEN` | settings, [shared/sms_inbound.py](../shared/sms_inbound.py) | The shared token the SMS provider sends in the `X-SMS-Token` header to `POST /api/sms/inbound/` (compared in constant time). Empty (default): every inbound text is refused (401). Set it with the provider (ticket 21). |
 | `SMS_KEYWORD` | settings, [shared/sms_parser.py](../shared/sms_parser.py) | Optional service keyword before a command (`FTH LIST …` = `LIST …`), any case; default `FTH`; empty means none. A shared provider number may deliver a text only if it starts with it. |
 | `SMS_TEXTS_PER_HOUR` | settings, [shared/sms_inbound.py](../shared/sms_inbound.py) | Inbound texts one phone may send in an hour (default 30); more are logged and ignored, with no reply. |
 | `SMS_PROVIDER` | settings, [shared/sms.py](../shared/sms.py) | The SMS provider (ADR 0008). `fake` ([shared/fake_sms.py](../shared/fake_sms.py)) sends nothing and records every text; it is the default with `DEBUG` on and under `manage.py test`. Empty, the production default until a provider is chosen (ticket 20), turns SMS off: texts are skipped and logged, never an error. While it is `fake`, the Staff SMS tester (§13, ticket 29) works with `DEBUG` on or off; any other value hides it (404). |
+| `SMS_PROVIDER` | settings, [shared/sms.py](../shared/sms.py) | The SMS provider (ADR 0008). `fake` ([shared/fake_sms.py](../shared/fake_sms.py)) sends nothing and records every text; it is the default with `DEBUG` on and under `manage.py test`. Empty, the production default until a provider is chosen (ticket 20), turns SMS off: texts are skipped and logged, never an error. |
+| `PUSH_PROVIDER` | settings, [shared/push.py](../shared/push.py) | The push provider (ADR 0010). `fake` ([shared/fake_push.py](../shared/fake_push.py)) sends nothing and records every push; it is the default with `DEBUG` on and under `manage.py test`. `fcm`, the production default, sends through Firebase Cloud Messaging once a service account is set; until then push is off. Empty turns push off. Off, pushes are skipped and logged, never an error. |
+| `FCM_SERVICE_ACCOUNT_JSON` | settings, [shared/fcm.py](../shared/fcm.py) | **Secret.** The Firebase service account key (the JSON file Firebase gives, pasted whole) for push (capstone tickets 35, 38). Empty (default): push is off. Unreadable, or lacking `project_id`, `private_key` or `client_email`: push is off with a WARNING. Needs the `cryptography` library (not in requirements.txt yet, ADR 0010). Set it on the web service and the Order deadlines cron job. |
+| `FCM_SERVICE_ACCOUNT_FILE` | settings, [shared/fcm.py](../shared/fcm.py) | Instead of the JSON: the path of that file, such as a Render secret file `/etc/secrets/fcm-service-account.json`. Used only when `FCM_SERVICE_ACCOUNT_JSON` is empty. |
 | `ROUTING_PROVIDERS` | settings, [shared/routing.py](../shared/routing.py) | Road-distance sources, asked in this order (ADR 0006). Default `openrouteservice,osrm`. A source with no key or URL, or one that is down or refusing, is skipped. If none is configured, Delivery quotes and proposals return 503 "Road distance is not configured."; Buyer Pickup still works. |
 | `OPENROUTESERVICE_API_KEY` | settings, [shared/routing.py](../shared/routing.py) | Turns on OpenRouteService, the first road-distance source. Free key at openrouteservice.org. Without it, OSRM is used. |
 | `OPENROUTESERVICE_URL` | settings | Optional. Default `https://api.openrouteservice.org/v2/directions/driving-car`. |
@@ -443,6 +447,7 @@ Root URLconf ([fth_backend/urls.py](../fth_backend/urls.py)), in order:
 | Mock buyers (flag) | `mock-buyers/`, `mock-buyers/<id>/`, `mock-buyers/<id>/replies/<message_id>/` |
 | Staff (session auth) | `admin/code-requests/…` (list, detail, review, issue-code, mark-mailed), `admin/farmers/<id>/document-requests/`, `admin/document-requests/<id>/revoke/`, `admin/farmers/<id>/verify/` |
 | Messaging and notifications | `conversations/…`, `notifications/…` (see §12) |
+| Push (capstone ticket 35) | `devices/` (POST register, DELETE forget an FCM token), `push-settings/` (GET/PUT/PATCH) (§12 "Push notifications"; the same under the Buyer and Mover APIs) |
 | Ratings | `ratings/to-give/`, `ratings/orders/<id>/`, `ratings/orders/<id>/<buyer\|mover>/` (PUT), `ratings/received/`, `ratings/summary/` (§10 "Ratings"; the same under the Buyer and Mover APIs) |
 
 ### Buyer API (`/api/businesses/`)
@@ -459,8 +464,9 @@ ask for a Strike Review),
 `v3/orders/<id>/withdraw/`, `v3/orders/<id>/pay/` (view in
 `payments/views.py`), `v3/orders/<id>/arrival-photo/`,
 `v3/orders/<id>/report-problem/`,
-`v3/orders/<id>/unchosen-choice/`, `conversations/…`, `notifications/…` and
-`ratings/…` (§10 "Ratings").
+`v3/orders/<id>/unchosen-choice/`, `conversations/…`, `notifications/…`,
+`ratings/…` (§10 "Ratings"), `devices/` and `push-settings/` (§12 "Push
+notifications").
 Buyers have no Payout number.
 
 ### Mover API (`/api/movers/`, deprecated alias `/api/logistics/`)
@@ -477,7 +483,8 @@ filters and `sort`), `open-deliveries/filters/` (GET/PUT, saved defaults),
 `v3/deliveries/`, `v3/trips/` (POST),
 `v3/deliveries/<order_id>/picked-up/`, `…/photo-slot/`, `…/arrived/`,
 `…/photo/`, `…/release/`, `trips/` (GET/POST), `trips/<id>/` (PATCH status,
-v1 Trips only), `conversations/…`, `notifications/…` and `ratings/…`.
+v1 Trips only), `conversations/…`, `notifications/…`, `ratings/…`, `devices/`
+and `push-settings/` (§12 "Push notifications").
 
 ## 6. Identity, roles and authentication
 
@@ -1938,14 +1945,16 @@ sequenceDiagram
   leaves no notification and sends nothing. External delivery runs after
   commit, for every class in `settings.NOTIFICATION_CHANNELS` (env
   `NOTIFICATION_CHANNELS`, comma-separated dotted paths; default
-  `shared.notifications.EmailChannel`).
+  `shared.notifications.EmailChannel,shared.sms_notifications.SmsChannel,shared.push.PushChannel`).
 - **Email** is sent only for events marked `email=True` (review decisions,
   farmer document requests, Payout number requests and decisions, a Payout
   waiting for a number), to the user's active `EMAIL_ADDRESSES`
   rows, or for Mover Managers without one, the Mover's `contact_email`.
 - **SMS** (`shared.sms_notifications.SmsChannel`, capstone ticket 15): see
-  "SMS" below. **Push:** write a class with `send(notification, email)` (copy
-  `LogChannel`) and add it to `NOTIFICATION_CHANNELS`. Nothing else changes.
+  "SMS" below. **Push** (`shared.push.PushChannel`, capstone ticket 35):
+  see "Push notifications" below. Another channel is a class with
+  `send(notification, email)` (copy `LogChannel`) added to
+  `NOTIFICATION_CHANNELS`. Nothing else changes.
 - **Names, not roles (UI refresh ticket 19).** Texts name the other parties
   of the Order through
   [businesses/party_names.py](../businesses/party_names.py): a Farmer is
@@ -2243,6 +2252,68 @@ flowchart LR
   can never show a sent text. `fake_sms.fake_provider_on()` (the configured
   provider is `FakeSmsProvider`) gates the tester, its menu item and the
   Fake SMS page. `SMS_MESSAGES` still never stores a code.
+
+### Push notifications (ADR 0010)
+
+Phones show notifications while the app is closed (capstone ticket 35,
+frontend team request C1). Built like SMS (ADR 0008): one port, a `fake`
+provider, one adapter that knows the provider.
+
+```mermaid
+flowchart LR
+    N[notify] -->|after commit| C[PushChannel]
+    C --> P[shared/push.py push_notification]
+    P --> D[(PUSH_DEVICES)]
+    P --> V[provider: fake / fcm]
+    V -->|token no longer valid| P
+```
+
+- **The port** ([shared/push.py](../shared/push.py)): `PushChannel` pushes
+  every notification to every phone the Account registered, unless the
+  Account turned push off. The push is the notification's `title` and
+  `body` (body cut at 1,000 characters, left out when empty) with `data`:
+  `notification_id`, `kind` and the notification's own `data`, every value a
+  string (numbers and lists as JSON); keys FCM keeps for itself (`from`,
+  `notification`, `message_type`, `google…`, `gcm…`) are left out. A
+  provider has `name` and `send(token, title, body, data)`; it raises
+  `InvalidToken` when the token will never work again, and the port deletes
+  that device, or `PushFailed` (or anything else) for a failure, which is
+  logged and the device kept. One phone failing never stops the others. Log
+  lines name notification, device and Account ids, never tokens.
+- **Providers.** `PUSH_PROVIDER=fake`
+  ([shared/fake_push.py](../shared/fake_push.py)) keeps pushes in `OUTBOX`
+  (one process); `forget(token)` makes it answer as FCM does for an
+  uninstalled app. `fcm` ([shared/fcm.py](../shared/fcm.py)) calls the FCM
+  HTTP v1 API with `urllib`: it signs a JWT (RS256) with the service
+  account's private key, trades it at the account's `token_uri` for an
+  access token (kept per process until 60 s before it expires; forgotten on
+  a 401), and POSTs `{"message": {token, notification, data, android:
+  {priority: high, sound default}, apns: {sound default}}}` to
+  `projects/<project_id>/messages:send`, 5 s timeout. `UNREGISTERED`,
+  `SENDER_ID_MISMATCH` and `INVALID_ARGUMENT` naming `message.token` are
+  `InvalidToken`; every other refusal is `PushFailed`. Signing needs the
+  `cryptography` library, which is **not in requirements.txt** (ADR 0010):
+  without it the adapter refuses to start and push stays off, logged at
+  WARNING. Without a service account (`FCM_SERVICE_ACCOUNT_JSON` or
+  `FCM_SERVICE_ACCOUNT_FILE`) push is off, logged at INFO per notification
+  for an Account with phones.
+- **Devices** (`PUSH_DEVICES`, `api.0029`): one row per FCM registration
+  token (unique), with the Account, `platform` (`android`, `ios` or empty),
+  `created_at` and `last_seen_at`. `POST {role}/devices/` registers (201
+  new, 200 again; a token another Account registered moves to this one, the
+  last to sign in on the phone); an Account keeps its 10 most recently seen
+  (`MAX_DEVICES`). `DELETE {role}/devices/` (`{"token"}` or `?token=`) is
+  for sign-out: it only removes the caller's own row and answers 204 either
+  way. Code: [shared/push_api.py](../shared/push_api.py), mounted by
+  `push_patterns(authentication)` in the three role APIs.
+- **The push switch** (`PUSH_SETTINGS`, `api.0029`): `{role}/push-settings/`
+  GET, PUT or PATCH `{"enabled"}`. No row means on: an Account gets pushes
+  only on phones it registered, after the phone's own permission prompt.
+  GET also gives `devices` (how many) and `push_available` (whether the
+  server has a provider). Off, nothing is pushed; inbox, email and SMS are
+  unchanged.
+- Not in the web portals: the portals get no push (web push would need a
+  service worker and its own keys), so they show no switch.
 
 ## 13. Staff dashboard
 
@@ -3596,6 +3667,7 @@ Strike Review; `removed_at` set) and `STRIKE_REVIEWS.decided_by`.
 | App | Tables |
 |---|---|
 | shared (`api`) | USERS, ADDRESSES, PHONE_NUMBERS, EMAIL_ADDRESSES, ENUMERATED_VALUES, ELECTRONIC_DOCUMENTS, AUDIT_LOGS, ORDERS, ORDER_ITEMS, ORDER_STATUS_HISTORY, ACCOUNT_CODE_REQUESTS, NOTIFICATIONS, FARMER_MESSAGES (legacy), CONVERSATIONS, CONVERSATION_MESSAGES, MESSAGE_IMAGES, MESSAGE_BLOCKS, MESSAGE_REPORTS, PROVINCES, MUNICIPALITIES, BARANGAYS, PAYOUT_ACCOUNTS, PAYOUT_NUMBER_CHANGES, SMS_MESSAGES, SMS_SETTINGS, SMS_CONFIRMATIONS, FAKE_SMS_TEXTS, api_mockbuyer, api_mockbuyerreply |
+| shared (`api`) | USERS, ADDRESSES, PHONE_NUMBERS, EMAIL_ADDRESSES, ENUMERATED_VALUES, ELECTRONIC_DOCUMENTS, AUDIT_LOGS, ORDERS, ORDER_ITEMS, ORDER_STATUS_HISTORY, ACCOUNT_CODE_REQUESTS, NOTIFICATIONS, FARMER_MESSAGES (legacy), CONVERSATIONS, CONVERSATION_MESSAGES, MESSAGE_IMAGES, MESSAGE_BLOCKS, MESSAGE_REPORTS, PROVINCES, MUNICIPALITIES, BARANGAYS, PAYOUT_ACCOUNTS, PAYOUT_NUMBER_CHANGES, SMS_MESSAGES, SMS_SETTINGS, SMS_CONFIRMATIONS, PUSH_DEVICES, PUSH_SETTINGS, api_mockbuyer, api_mockbuyerreply |
 | farmers | FARMS, CROP_TYPES, CROP_ALIASES, REFERENCE_PRICES, REGIONAL_CROP_SEASONS, CROPS, CROP_CALENDARS, CROP_STAGE_PHOTOS, CROP_OPERATING_EXPENSES, MARKETPLACE_LISTINGS, LISTING_OPERATING_EXPENSES, FARMER_CODE_REQUESTS, FARMER_DOCUMENT_REQUESTS, FARMER_REVOKED_REFRESH_TOKENS, FARMER_ADMIN_AUDIT_EVENTS |
 | businesses | BULK_BUYERS, businesses_orderreservation, businesses_orderrequest, businesses_buyerdocumentupload, ORDER_TERMS, ORDER_STATUS_CHANGES, RATE_CARD_BANDS, BUYER_STRIKES, STRIKE_REVIEWS, RATINGS |
 | movers (app label `logistics`) | MOVERS (was LOGISTICS_COMPANIES), VEHICLES, DRIVERS, DELIVERY_TRIPS, TRIP_MANIFESTS, VEHICLE_STATUS_HISTORY, DELIVERIES, STRIKES, logistics_deliveryassignment, logistics_moverdocumentupload |
@@ -3696,8 +3768,8 @@ Latest migration per app:
 
 | App | Latest migration |
 |---|---|
-| shared/api | `0027_sms_only_accounts` |
-| farmers | `0023_grant_staff_monitoring_permission` |
+| shared/api | `0030_push_devices_and_settings` |
+| farmers | `0024_produce_categories` |
 | businesses | `0032_ratings` |
 | logistics (package `movers/`) | `0017_weight_thresholds_and_ready_loads` |
 | payments | `0005_remove_refunds_and_owed` |
@@ -4072,3 +4144,14 @@ changelog) when it is fixed.
     rows are pruned only when the fake provider sends, so after switching to
     a real provider up to a day of old test texts stay until someone deletes
     them (they are unreadable through the app by then).
+36. **Push is built but off until ticket 38** (capstone ticket 35, ADR
+    0010). Nothing is pushed in production until the owner's Firebase
+    service account is set and `cryptography` is added to requirements.txt;
+    the FCM adapter's tests skip where that library is missing (CI's unit
+    job installs requirements-dev.txt only). The real FCM answers were
+    checked against Google's documentation only, never a live project.
+    Pushes go out in the request after commit, one HTTP call per phone (5 s
+    timeout each), with no queue or retry: a push FCM refused for a
+    passing reason is not sent again. The access token is kept per gunicorn
+    worker. iOS needs the APNs key uploaded in Firebase. Push has no
+    per-kind choice: every notification is pushed, or none.

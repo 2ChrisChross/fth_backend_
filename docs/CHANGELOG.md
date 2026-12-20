@@ -27,6 +27,35 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-20 — Push notifications to phones (capstone ticket 35)
+**What:** every notification is also pushed to the phones the Account
+registered, through one push port (`shared/push.py`, ADR 0010) with a
+`fake` provider and an FCM HTTP v1 adapter (`shared/fcm.py`, `urllib`, the
+service account's JWT signed with `cryptography`). New channel
+`shared.push.PushChannel` in the default `NOTIFICATION_CHANNELS`. Phones
+register their FCM token with `POST {role}/devices/` and remove it with
+`DELETE {role}/devices/`; one row per token, moved to the last Account that
+registered it, at most 10 per Account; a token FCM says is no longer valid
+is deleted. Per-Account switch `{role}/push-settings/`, on by default.
+Without the owner's Firebase service account (ticket 38), or without the
+`cryptography` library, push is off and logged, never an error.
+**Why:** frontend team request C1: phones ring while the app is closed.
+**Migrations:** api.0030_push_devices_and_settings (depends on
+api.0029_sms_tester)
+**API impact:** new `devices/` (POST, DELETE) and `push-settings/` (GET,
+PUT, PATCH) under `/api/farmers/`, `/api/businesses/` and `/api/movers/`.
+Mobile apps must add FCM, register the token after sign-in and remove it on
+sign-out (MOBILE_API_CHANGELOG).
+**Config/ops:** new env vars `PUSH_PROVIDER` (default `fcm` in production,
+`fake` with DEBUG and in tests), `FCM_SERVICE_ACCOUNT_JSON` or
+`FCM_SERVICE_ACCOUNT_FILE` (secret; ticket 38). Push also needs
+`cryptography` added to requirements.txt (ticket 38). Nothing to do until
+then: push stays off.
+**Files:** shared/push.py, shared/fake_push.py, shared/fcm.py,
+shared/push_api.py, shared/models.py, fth_backend/settings.py, the three
+api_urls, render.yaml (comment), docs/adr/0010-push-notifications-through-one-port.md,
+shared/test_push.py, shared/test_fcm.py.
+
 ### 2026-12-20 — Staff SMS tester while the fake provider is on (capstone ticket 29)
 **What:** the **SMS tester** Staff page (`/dashboard/sms-tester/`, menu
 group Accounts) and its JSON endpoints (`send/`, `texts/`): while

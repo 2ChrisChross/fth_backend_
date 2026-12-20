@@ -247,6 +247,16 @@ _Avoid_: Synonym, nickname
 The **Staff** page for trying two-way SMS on a test server while no real SMS provider is set: a tester sends a **Text** as any phone, handled as if that phone had texted Farm to Home, and reads the latest **Texts** with **Confirmation Codes** in full. It lets its holder act as any **Farmer** by text, so it is for test servers only, needs its own permission and is audited. It is gone once a real provider is set.
 _Avoid_: Fake SMS page (that is the local-development page), SMS simulator
 
+### Push
+
+**Push**:
+A notification shown on an **Account**'s **Device** while the app is closed, with the same title and words as in the app's notifications. Every notification is pushed, unless the **Account** turned pushes off.
+_Avoid_: Alert, FCM message
+
+**Device**:
+A phone on which an **Account** signed in to the app and let it show notifications; Farm to Home knows it only by the token the phone gave. A phone is the **Device** of one **Account** at a time, the last one to sign in on it. Signing out removes it, and so does FCM saying the app is gone from the phone.
+_Avoid_: Token (that is how a Device is known), handset
+
 ### Messaging
 
 **Conversation**:
