@@ -353,6 +353,7 @@ def _switch_to_buyer_pickup(terms, buyer, request=None):
     terms.fulfilment = OrderTerms.Fulfilment.BUYER_PICKUP
     terms.delivery_fee = 0
     terms.distance_km = None
+    terms.travel_minutes = None
     # The 3 days to collect count from now, not from the Pickup Date.
     terms.switched_to_pickup_at = timezone.now()
     terms.save(
@@ -360,6 +361,7 @@ def _switch_to_buyer_pickup(terms, buyer, request=None):
             "fulfilment",
             "delivery_fee",
             "distance_km",
+            "travel_minutes",
             "switched_to_pickup_at",
         ]
     )

@@ -163,6 +163,10 @@ class OrderTerms(models.Model):
     distance_km = models.DecimalField(
         max_digits=10, decimal_places=2, null=True, blank=True
     )
+    # The road travel time (whole minutes) quoted with the distance and fixed
+    # with it, for the ETA (capstone ticket 02). Empty for a Buyer Pickup, for
+    # Orders quoted before it, and when the router gave no time.
+    travel_minutes = models.PositiveIntegerField(null=True, blank=True)
     delivery_fee = models.DecimalField(
         max_digits=12, decimal_places=2, default=0, db_default=0
     )

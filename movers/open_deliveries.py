@@ -16,6 +16,7 @@ from rest_framework.response import Response
 
 from businesses.buyer_record import buyer_record_data, with_buyer_record
 from businesses.delivery_fees import business_address, pickup_address
+from businesses.eta import order_eta
 from businesses.models import OrderTerms
 from businesses.order_core import OrderFlowError, crop_label, locked_terms
 from businesses.orders_v3 import flow_error_response
@@ -90,6 +91,9 @@ def open_delivery_data(terms):
         "crop_name": crop_label(terms),
         "weight_kg": terms.quantity_kg,
         "distance_km": terms.distance_km,
+        "travel_minutes": terms.travel_minutes,
+        # When it should reach the Business: an estimate, or None (ticket 02).
+        "eta": order_eta(terms),
         "delivery_fee": terms.delivery_fee,
         "route_attribution": ATTRIBUTION if terms.distance_km is not None else None,
     }

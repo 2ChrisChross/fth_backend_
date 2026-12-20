@@ -14,6 +14,7 @@ from django.test import TestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
 
+from businesses.delivery_fees import RoadRoute
 from businesses.models import BulkBuyer, OrderStatusChange, OrderTerms, RateCardBand
 from farmers.models import Crop, CropCalendar, CropType, Farm, MarketplaceListing
 from shared.models import Address, Notification, User
@@ -88,9 +89,11 @@ class OrderFlowTestBase(TestCase):
     def setUp(self):
         self.buyer_api = self.login("businesses", self.buyer)
         self.farmer_api = self.login("farmers", self.farmer)
-        # Road distance comes from OpenRouteService; tests use a fixed 30 km.
+        # Road distance comes from OpenRouteService; tests use a fixed 30 km
+        # and 45 minutes (businesses/test_eta.py fakes the router itself).
         router = patch(
-            "businesses.delivery_fees.road_distance_km", return_value=Decimal("30.00")
+            "businesses.delivery_fees.road_route",
+            return_value=RoadRoute(Decimal("30.00"), 45),
         )
         self.road_distance = router.start()
         self.addCleanup(router.stop)

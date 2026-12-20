@@ -6,13 +6,25 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved (branch cap-13-route-optimization)
 
-- [ ] Matrix call in `shared/routing.py` for both sources, never a guess
-- [ ] Optimizer with tests on fixed matrices (pickups before drop-offs, deterministic)
-- [ ] Pickup sequence stored; Trip shows both sequences
-- [ ] Mover web "Suggest stop order" button
-- [ ] Tests
-- [ ] Docs in the same change: API_GUIDE.md, farmers/MOBILE_API_CHANGELOG.md, docs/ARCHITECTURE.md, docs/CHANGELOG.md, GLOSSARY.md for new terms
+- [x] Matrix call in `shared/routing.py` for both sources, never a guess
+- [x] Optimizer with tests on fixed matrices (pickups before drop-offs, deterministic)
+- [x] Pickup sequence stored; Trip shows both sequences
+- [x] Mover web "Suggest stop order" button
+- [x] Tests
+- [x] Docs in the same change: API_GUIDE.md, farmers/MOBILE_API_CHANGELOG.md, docs/ARCHITECTURE.md, docs/CHANGELOG.md, GLOSSARY.md for new terms
 
 ## Comments
+
+- **Decisions made while building (owner may want to confirm):**
+  - The cap is **100 places** (distinct Farms and Businesses) per matrix, not 100 Deliveries. OpenRouteService's free matrix allows only 59 places; bigger Trips fall through to OSRM, and past 100 the Mover's order is kept.
+  - Nearest-neighbour plus 2-opt alone was up to 25% worse than the best order on small test Trips. I added single-stop moves and several deterministic starts (closest last-pickup/first-drop-off pairs, as many as `100³ / size³`). On 300 random road-like Trips of 3 to 4 Farms and Businesses it matched the exact optimum every time, and it takes about 1 s at 100 stops.
+  - Route stops are one entry per Order. Orders at the same Farm or Business follow each other with the same minutes, and sequences stay unique per Order.
+  - `POST v3/trips/` with `optimize` asks the router only after the Trip is saved and its locks are released. A failed suggestion never fails the planning.
+  - A Delivery leaving the Trip clears the suggestion and keeps the drop-off order.
+  - After the first pickup, a stop's clock time is that pickup time plus the minutes along the route. Loading time at each Farm is not counted, so it is labelled an estimate.
+- **Deferred:**
+  - The Buyer's and Farmer's Order `eta` still uses the direct Farm-to-Business time even when the Order rides a Trip with a Suggested Stop Order; only the Mover's Trip stops follow the route.
+  - The Mover web has the "Suggest stop order" button on Planned Trip cards, but no `optimize` checkbox in the Trip dialog (the API takes `optimize: true`).
+  - No map of the route is drawn.

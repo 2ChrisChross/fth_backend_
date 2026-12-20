@@ -32,6 +32,14 @@
         return {orderId, title: `Order #${orderId}`, route: "", state: finished ? "Completed" : "", tone: finished ? "done" : "ended", href: "", kg: null, pickupDate: null};
     }
 
+    // "Suggested stop order: 70 km, about 1 h 10 min of driving (a
+    // suggestion, not counting stops)"; "" when the Trip has none.
+    function suggestionText(route) {
+        if (!route) return "";
+        const km = route.total_km === null || route.total_km === undefined ? "" : `${format.distance(route.total_km)}, `;
+        return `Suggested stop order: ${km}about ${format.duration(route.total_minutes)} of driving (a suggestion, not counting stops)`;
+    }
+
     const GROUPS = ["road", "planned", "done"];
     // The weight a Trip carries: its stops' weights, or, when some have left
     // the list, its share of the Vehicle's cap (weight_utilization_pct).
@@ -47,7 +55,9 @@
             const kind = TRIP[trip.trip_status] || {status: "Unknown", tone: "ended", group: "done"};
             const vehicle = vehicles.find((row) => row.vehicle_id === trip.vehicle_id);
             const driver = drivers.find((row) => row.driver_id === trip.driver_id);
-            const stops = trip.order_ids.map((orderId) => stop(orderId, deliveries, older, trip.trip_status === 3, now));
+            // Each stop's ETA from the server (capstone ticket 02), an estimate.
+            const etas = Object.fromEntries((trip.stops || []).map((row) => [row.order_id, window.ordersV3.etaText(row.eta, now) || undefined]));
+            const stops = trip.order_ids.map((orderId) => ({...stop(orderId, deliveries, older, trip.trip_status === 3, now), eta: etas[orderId]}));
             const kg = carried(trip, stops, vehicle);
             const dates = stops.map((item) => item.pickupDate).filter(Boolean).sort();
             return {
@@ -61,9 +71,16 @@
                 phone: driver ? driver.phone_number : "",
                 pickup: dates.length ? format.date(dates[0], now) : "",
                 load: kg === null ? "" : vehicle ? `${format.weight(kg)} of ${format.weight(vehicle.max_weight_capacity_kg)}` : format.weight(kg),
-                eta: trip.eta ? format.dateTime(trip.eta, now) : "",
+                // The ETA the Mover typed, else the last stop's (an estimate).
+                eta: trip.eta ? `${format.dateTime(trip.eta, now)}${trip.eta_is_estimate ? " · estimate" : ""}` : "",
                 stops: stops.map(({kg: _kg, pickupDate: _date, ...rest}) => rest),
                 older: trip.flow !== "v3",
+                // The Suggested Stop Order (capstone ticket 13): a Planned
+                // v3 Trip can ask for one; once given it is shown as a
+                // suggestion, with the pickups in their order.
+                canSuggest: trip.flow === "v3" && trip.trip_status === 1,
+                suggestion: suggestionText(trip.route),
+                pickupOrder: (trip.pickup_order_ids || []).map((orderId) => stops.find((item) => item.orderId === orderId)).filter(Boolean).map((item) => item.title),
             };
         }).sort((a, b) => GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group) || b.id - a.id);
     }

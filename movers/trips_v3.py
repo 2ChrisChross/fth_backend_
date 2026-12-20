@@ -38,17 +38,33 @@ from .operations import (
     trip_data,
 )
 from .releases import release
+from .route_suggestion import Suggestion, suggest
 from .trip_progress import advance_trip
 
 MOVER = OrderStatusChange.Role.MOVER
 
 
+class TripV3InputSerializer(TripInputSerializer):
+    # Ask the server to suggest the stop order (capstone ticket 13).
+    optimize = serializers.BooleanField(default=False)
+
+
+def suggested_trip_data(trip_id, suggestion):
+    """The Trip as it now stands, and whether its stop order was suggested
+    (`optimized`) or the Mover's kept, and why (`optimize_detail`)."""
+    return trip_data(DeliveryTrip.objects.select_related("driver").get(pk=trip_id)) | {
+        "optimized": suggestion.optimized,
+        "optimize_detail": suggestion.detail,
+    }
+
+
 class TripsV3View(MoverView):
-    """POST /api/movers/v3/trips/: put chosen Deliveries on a Trip."""
+    """POST /api/movers/v3/trips/: put chosen Deliveries on a Trip and, with
+    `optimize`, have the server suggest their stop order."""
 
     def post(self, request):
         company = company_for(request.user)
-        serializer = TripInputSerializer(data=request.data)
+        serializer = TripV3InputSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
         with transaction.atomic():
@@ -105,7 +121,27 @@ class TripsV3View(MoverView):
                 TripManifest.objects.create(
                     trip=trip, order_id=order_id, dropoff_sequence=sequence
                 )
-        return Response(trip_data(trip), status=201)
+        # The router is asked only once the Trip is saved and its locks freed.
+        suggestion = suggest(trip.pk) if data["optimize"] else Suggestion(False, None)
+        return Response(suggested_trip_data(trip.pk, suggestion), status=201)
+
+
+class TripOptimizeView(MoverView):
+    """POST /api/movers/v3/trips/{trip_id}/optimize/: suggest the stop order
+    of one of the Mover's Planned v3 Trips (capstone ticket 13)."""
+
+    def post(self, request, trip_id):
+        company = company_for(request.user)
+        trip = get_object_or_404(
+            DeliveryTrip.objects.filter(deleted_at__isnull=True),
+            pk=trip_id,
+            pk__in=Delivery.objects.filter(mover=company).values("trip_id"),
+        )
+        try:
+            suggestion = suggest(trip.pk)
+        except OrderFlowError as error:
+            return flow_error_response(error)
+        return Response(suggested_trip_data(trip.pk, suggestion))
 
 
 def carried_by(company):

@@ -248,6 +248,37 @@ test("Trips read as run sheets, on the road first, without visiting Vehicles fir
     assert.equal(page.find("trips", /load|%/).length, 0);
 });
 
+test("Suggest stop order asks the server and shows the suggestion, or why the order was kept (capstone ticket 13)", async () => {
+    const planned = trip(4, {trip_status: 1, order_ids: [12, 13]});
+    const route = {suggestion: true, estimate: true, total_km: "70.00", total_minutes: 70, stops: []};
+    let trips = [planned];
+    const page = await moverOn("trips", {
+        "/api/movers/trips/": () => ({data: trips}),
+        "/api/movers/v3/deliveries/": [delivery(12, {trip_id: 4}), delivery(13, {trip_id: 4, crop_name: "Rice"})],
+        "/api/movers/vehicles/": [ELF],
+        "/api/movers/drivers/": [ANA],
+        "POST /api/movers/v3/trips/4/optimize/": () => {
+            trips = [{...planned, order_ids: [13, 12], pickup_order_ids: [12, 13], route}];
+            return {data: {...trips[0], optimized: true, optimize_detail: null}};
+        },
+    });
+    button(page, "trips", /^Suggest stop order$/).click();
+    await page.settle();
+    assert.equal(sent(page, "/v3/trips/4/optimize/").length, 1);
+    assert.equal(texts(page, "trips", /^Suggested stop order: 70 km, about 1 h 10 min of driving \(a suggestion, not counting stops\)$/).length, 1);
+    assert.equal(texts(page, "trips", /^Pick up in this order$/).length, 1);
+
+    trips = [planned];
+    const kept = await moverOn("trips", {
+        "/api/movers/trips/": () => ({data: trips}),
+        "/api/movers/v3/deliveries/": [delivery(12, {trip_id: 4})],
+        "POST /api/movers/v3/trips/4/optimize/": () => ({data: {...planned, optimized: false, optimize_detail: "Road travel times are unavailable right now, so your stop order was kept."}}),
+    });
+    button(kept, "trips", /^Suggest stop order$/).click();
+    await kept.settle();
+    assert.deepEqual(said(kept, "trips", /stop order was kept/), ["Road travel times are unavailable right now, so your stop order was kept."]);
+});
+
 test("the Trip form marks the Driver and Vehicle already on an active Trip, and picks a free pair", async () => {
     const page = await moverOn("orders/12", {
         "/api/movers/v3/deliveries/": [delivery(12)],

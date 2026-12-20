@@ -148,3 +148,11 @@ _Avoid_: Crew, logistics person
 **Trip**:
 One run by a **Carrier** that picks up and drops off one or more **Deliveries**, from different **Farms** to different **Buyers**, up to its **Vehicle**'s cap.
 _Avoid_: Manifest, route, run
+
+**ETA**:
+An estimate of when a **Delivery** reaches the **Business**, from the road travel time quoted with its **Delivery Fee**. Before pickup it is only the day (the same day as the **Pickup Date**), never a clock time; once Picked Up it is the pickup time plus the travel time. Always shown labelled as an estimate, and not shown at all when the travel time is unknown.
+_Avoid_: Arrival time, delivery time, schedule
+
+**Suggested Stop Order**:
+The order in which Farm to Home suggests a **Trip** visits its stops: every pickup first, ending at the **Farm** nearest the drop-offs, then the drop-offs in order of travel time. It is worked out from road travel times and is only a suggestion; the **Mover Manager** may keep their own order, and it is dropped when a **Delivery** leaves the **Trip**.
+_Avoid_: Optimized route, route plan, routing

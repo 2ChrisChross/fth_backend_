@@ -7,6 +7,54 @@ Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`
 unless an entry names another. Mover apps use `/api/movers/` (see
 "The Mover API is `/api/movers/`" below).
 
+## Suggested Stop Order (2026-12-20, capstone ticket 13)
+
+Under `/api/movers/`, additive:
+
+- `POST v3/trips/` takes optional `optimize: true`: once the Trip is planned,
+  the server suggests its stop order. **New** `POST v3/trips/{trip_id}/optimize/`
+  does the same for a Planned v3 Trip (`409` once it is on the road).
+- Both answer with the trip object plus `optimized` (boolean) and
+  `optimize_detail` (why the Mover's order was kept, else `null`). When no
+  router answers, the Trip is still planned, in the Mover's order.
+- Trip objects add `pickup_order_ids` and `route` (`{"suggestion": true,
+  "estimate": true, "total_km", "total_minutes", "suggested_at", "stops":
+  [{"kind": "pickup" | "dropoff", "sequence", "order_id",
+  "minutes_from_start", "arrives_at"}]}`), both `null` until a stop order is
+  suggested, and each `stops` item adds `pickup_sequence`. With a suggestion,
+  `order_ids` (drop-off order) may change.
+
+**App change:** optional; offer "Suggest stop order" on a Planned Trip, show
+the pickups and drop-offs in the suggested order, and label it a
+suggestion. Show `optimize_detail` when `optimized` is `false`.
+
+## Travel time and ETA (2026-12-20, capstone ticket 02)
+
+Additive, read-only fields; nothing existing changes:
+
+- Every v3 Order (`/api/farmers/v3/orders/…`, `/api/businesses/v3/orders/…`),
+  every Open and chosen Delivery (`/api/movers/open-deliveries/`,
+  `/api/movers/v3/deliveries/…`) and the Buyer's `v3/listings/{id}/quote/`
+  add `travel_minutes`: the road travel time from the Farm to the Business,
+  in whole minutes, quoted and fixed with `distance_km`. `null` for a Buyer
+  Pickup, for Orders quoted before this change, and when the router sent no
+  time.
+- v3 Orders and Deliveries add `eta`: `{"estimate": true, "arrives_on":
+  "YYYY-MM-DD", "arrives_at": null | datetime, "travel_minutes": 45}`, or
+  `null`. While Accepted, `arrives_at` is `null`: it arrives the same day as
+  the Pickup Date, and no clock time is shown. Once Picked Up, `arrives_at` is
+  `picked_up_at` plus the travel time. `null` before acceptance, from Arrived
+  on, for a Buyer Pickup, and without `travel_minutes`.
+- Trip objects (`/api/movers/trips/`, `v3/trips/`) add `stops` (each drop-off
+  with its Order's `eta`) and `eta_is_estimate`. When the Mover typed no ETA,
+  `eta` now defaults to the last stop's `arrives_at` once it has one, with
+  `eta_is_estimate: true`.
+
+**App change:** optional; show the ETA beside the Pickup Date. It must be
+labelled as an estimate (Delimitation 6), and before pickup show only "the
+same day as pickup", never a time. Show an estimated Trip `eta` as an
+estimate too.
+
 ## Open Delivery filters and saved defaults (2026-12-20, capstone ticket 09)
 
 Two additive changes under `/api/movers/`:

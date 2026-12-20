@@ -42,6 +42,15 @@
     // wherever one is shown (ticket 13).
     const roadDistance = (item) => (item.distance_km === null || item.distance_km === undefined ? null : `${format().distance(item.distance_km)} by road (${item.route_attribution})`);
 
+    // When a delivered Order should reach the Business (capstone ticket 02),
+    // from the server's eta: always labelled an estimate (Delimitation 6).
+    // Before pickup only the day is known, so no clock time is invented.
+    function etaText(eta, now = Date.now()) {
+        if (!eta) return null;
+        if (!eta.arrives_at) return `${format().date(eta.arrives_on, now)}, the same day as pickup (about ${format().duration(eta.travel_minutes)} by road) · estimate`;
+        return `About ${format().time(eta.arrives_at)} ${onDay(eta.arrives_at, now)} · estimate`;
+    }
+
     // The other parties by name (UI refresh ticket 19), from what the Orders
     // APIs send each party: the Farmer as a person ("Ana Dela Cruz", else the
     // Farm), "Ana" where a word or two must do, the Buyer by their Business,
@@ -345,6 +354,7 @@
         if (role === "farmer") add("Your Payout", farmerPayoutText(order));
         add("How it travels", travels(order, role));
         add("Pickup Date", format().date(order.pickup_date, now));
+        add("ETA", etaText(order.eta, now));
         if (order.pay_by && owes(order)) add("Pay by", when(order.pay_by, now));
         add("Buyer's record", buyerRecord(order.buyer_record));
         return rows;
@@ -509,5 +519,5 @@
         return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
     }
 
-    window.ordersV3 = {STATUS, PROBLEM, problemText, settledText, FULFILMENT, ENDED, ACTIVE, when, roadDistance, buyerRecord, buyerActions, withdrawGivesStrike, collectBy, farmerActions, moverActions, steps, nextStep, view, noteDetails, messageLabel, party, pickImage, uploadArrivalPhoto, idempotencyKey};
+    window.ordersV3 = {STATUS, PROBLEM, problemText, settledText, FULFILMENT, ENDED, ACTIVE, when, roadDistance, etaText, buyerRecord, buyerActions, withdrawGivesStrike, collectBy, farmerActions, moverActions, steps, nextStep, view, noteDetails, messageLabel, party, pickImage, uploadArrivalPhoto, idempotencyKey};
 })();

@@ -67,6 +67,13 @@
         return text ? `${text} km` : "";
     }
 
+    // A road travel time in whole minutes: "45 min", "1 h", "2 h 15 min".
+    function duration(minutes) {
+        if (empty(minutes) || Number.isNaN(Number(minutes))) return "";
+        const hours = Math.floor(Number(minutes) / 60), rest = Number(minutes) % 60;
+        return [hours ? `${hours} h` : "", rest || !hours ? `${rest} min` : ""].filter(Boolean).join(" ");
+    }
+
     // Today's calendar day in the Philippines, as the API writes dates
     // ("2026-12-18"): for date inputs' defaults and limits, and for "is the
     // Pickup Date today?", whatever the device's zone.
@@ -99,5 +106,5 @@
         return match ? `0${match[1]} ${match[2]} ${match[3]}` : String(value);
     }
 
-    window.fthFormat = {date, time, dateTime, money, weight, number: plain, distance, today, longDate, place, phone};
+    window.fthFormat = {date, time, dateTime, money, weight, number: plain, distance, duration, today, longDate, place, phone};
 })();

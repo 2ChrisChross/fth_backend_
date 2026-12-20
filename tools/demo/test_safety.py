@@ -66,6 +66,9 @@ class DemoEnvironmentTests(SimpleTestCase):
 
         self.assertEqual(env["PAYMENTS_GATEWAY"], "fake")
         self.assertEqual(env["OPENROUTESERVICE_URL"], "http://127.0.0.1:8765/")
+        self.assertEqual(
+            env["OPENROUTESERVICE_MATRIX_URL"], "http://127.0.0.1:8765/matrix"
+        )
         # No fallback to a real routing server (ADR 0006).
         self.assertEqual(env["ROUTING_PROVIDERS"], "openrouteservice")
         self.assertEqual(env["R2_ENDPOINT_URL"], "http://127.0.0.1:5050")

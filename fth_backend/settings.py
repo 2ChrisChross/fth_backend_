@@ -379,6 +379,9 @@ ROUTING_PROVIDERS = [
 ]
 OPENROUTESERVICE_API_KEY = os.environ.get("OPENROUTESERVICE_API_KEY", "")
 OPENROUTESERVICE_URL = os.environ.get("OPENROUTESERVICE_URL", "")
+# The travel-time matrix for the Suggested Stop Order (capstone ticket 13);
+# empty means OpenRouteService's own (v2/matrix/driving-car).
+OPENROUTESERVICE_MATRIX_URL = os.environ.get("OPENROUTESERVICE_MATRIX_URL", "")
 # The public OSRM server by default (fair use: about one request a second;
 # results are cached for a week). Point it at a self-hosted OSRM when traffic
 # grows. Tests never reach the network: there it is empty unless a test sets it.

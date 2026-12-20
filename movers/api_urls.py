@@ -37,6 +37,7 @@ from .trips_v3 import (
     DeliveryPhotoView,
     DeliveryPickedUpView,
     DeliveryReleaseView,
+    TripOptimizeView,
     TripsV3View,
 )
 from .views import register, verify_code
@@ -101,6 +102,11 @@ urlpatterns = [
     ),
     path("v3/deliveries/", ChosenDeliveriesView.as_view(), name="chosen_deliveries"),
     path("v3/trips/", TripsV3View.as_view(), name="trips_v3"),
+    path(
+        "v3/trips/<int:trip_id>/optimize/",
+        TripOptimizeView.as_view(),
+        name="trip_optimize",
+    ),
     path(
         "v3/deliveries/<int:order_id>/picked-up/",
         DeliveryPickedUpView.as_view(),
