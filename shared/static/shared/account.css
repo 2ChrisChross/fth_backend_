@@ -41,10 +41,6 @@
 .fth-option[open] > summary::after { transform: rotate(-135deg); }
 .fth-option > :not(summary) { margin: 0; padding: 0 var(--fth-space-3) var(--fth-space-3); }
 .fth-option > p { color: var(--fth-muted); }
-.fth-contact { display: grid; gap: var(--fth-space-2); padding: var(--fth-space-3); border-radius: var(--fth-radius); background: var(--fth-grey-soft); }
-.fth-contact h2 { margin: 0; font-size: var(--fth-text); }
-.fth-contact p { margin: 0; color: var(--fth-muted); }
-.fth-contact a { display: inline-flex; align-items: center; gap: var(--fth-space-2); min-height: var(--fth-tap); color: var(--fth-accent); font-weight: 600; }
 
 /* ---- Registration ---- */
 .fth-reg-top { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: var(--fth-space-3); min-height: 60px; padding: var(--fth-space-2) var(--fth-space-4); border-bottom: 1px solid var(--fth-line); background: var(--fth-surface); }

@@ -11,7 +11,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 from django.conf import settings
-from django.test import SimpleTestCase
+from django.contrib.auth import get_user_model
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 
 from shared.verification_codes import CODE_INPUT_MAX_LENGTH
@@ -131,3 +132,60 @@ class DateOfBirthTests(SimpleTestCase):
     def test_the_farmer_registration_asks_no_date_of_birth(self, rows):
         html = self.client.get(reverse("farmer_registration_preview")).content.decode()
         self.assertNotIn("data-date-of-birth", html)
+
+
+CONTACT = '<section class="fth-contact"'
+
+
+@patch("movers.web_views.enum_rows", return_value=[(1, "Other"), (2, "Flatbed")])
+class HelpOnEveryPageTests(SimpleTestCase):
+    """WCAG 3.2.6 Consistent Help: "Contact Farm to Home" in the same place."""
+
+    def test_every_signed_in_portal_page_ends_with_contact_farm_to_home(self, rows):
+        for name in (
+            "farmer_web_dashboard",
+            "buyer_web_dashboard",
+            "mover_web_dashboard",
+        ):
+            with self.subTest(page=name):
+                html = self.client.get(reverse(name)).content.decode()
+                self.assertEqual(html.count(CONTACT), 1)
+                main = html[html.index('<main class="fth-main') : html.index("</main>")]
+                after = main[main.index(CONTACT) :]
+                self.assertIn("Contact Farm to Home", after)
+                self.assertRegex(after, r"</section>\s*</footer>\s*$")
+
+    def test_registration_pages_end_with_it_too(self, rows):
+        for name in REGISTER:
+            with self.subTest(page=name):
+                html = self.client.get(reverse(name)).content.decode()
+                self.assertEqual(html.count(CONTACT), 1)
+                main = html[
+                    html.index('<main class="fth-reg-main') : html.index("</main>")
+                ]
+                self.assertRegex(main[main.index(CONTACT) :], r"</section>\s*$")
+
+    def test_sign_in_pages_keep_it_under_trouble_signing_in(self, rows):
+        for name in SIGN_IN:
+            with self.subTest(page=name):
+                html = self.client.get(reverse(name)).content.decode()
+                self.assertEqual(html.count(CONTACT), 1)
+
+    @override_settings(
+        CONTACT_PHONE="+63 900 000 0000", CONTACT_EMAIL="help@example.org"
+    )
+    def test_the_frame_uses_the_contact_settings(self, rows):
+        html = self.client.get(reverse("buyer_web_dashboard")).content.decode()
+        self.assertIn('href="tel:+639000000000"', html)
+        self.assertIn('href="mailto:help@example.org"', html)
+
+
+class StaffPagesHaveNoContactTests(TestCase):
+    def test_staff_pages_do_not_tell_staff_to_contact_farm_to_home(self):
+        staff = get_user_model().objects.create_superuser(
+            username="help_staff", password="LocalStaff!482"
+        )
+        self.client.force_login(staff)
+        page = self.client.get("/dashboard/")
+        self.assertEqual(page.status_code, 200)
+        self.assertNotContains(page, CONTACT)

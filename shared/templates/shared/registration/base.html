@@ -31,6 +31,7 @@
 <main class="fth-reg-main" id="main">
 {% include "shared/registration/_error_summary.html" %}
 {% block main %}{% endblock %}
+{# Help in the same place on every registration page (capstone ticket 47). #}{% include "shared/_contact.html" %}
 </main>
 </div>
 <script src="{% url 'farmer_web_map_asset' asset='maplibre-gl.js' %}" defer></script>
