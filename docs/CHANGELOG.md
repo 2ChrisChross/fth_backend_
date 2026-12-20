@@ -27,6 +27,24 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-20 — Farmer analytics count sales on the day they complete (capstone ticket 26)
+**What:** in `GET /api/farmers/analytics/`, `kg_sold` and `revenue` count
+each Completed Order in the range and month of its `completed_at` (Manila
+days; the proposal day for an Order completed before `completed_at` was
+recorded). Order counts, `orders_by_status` and `estimated_revenue` stay on
+the proposal day. The answer adds `counted_on`, naming the date each figure
+uses, and the "Your sales" card's hint says the same.
+**Why:** an Order proposed in October and completed in January is a
+January sale (owner, grilling Q2).
+**Migrations:** none
+**API impact:** changed figures and a new `counted_on` field; mobile apps
+with an Analytics screen should say which day each figure counts on
+(farmers/MOBILE_API_CHANGELOG.md).
+**Config/ops:** none
+**Files:** farmers/analytics.py, farmers/templates/farmers/dashboard.html,
+farmers/static/farmers/analytics_web.js (comment), farmers/test_analytics.py,
+farmers/test_registration_web.py.
+
 ### 2026-12-20 — Freshness names the last good day (capstone ticket 23)
 **What:** every Freshness object adds `good_until`, the last good day (the
 harvest's Philippine day plus the shelf life, less one): a 7-day harvest

@@ -435,7 +435,7 @@ Root URLconf ([fth_backend/urls.py](../fth_backend/urls.py)), in order:
 | Listings | `listings/` (GET/POST), `listings/<id>/` (PATCH), `listings/<id>/calendar/` (dates and `crop_stage`), `listings/<id>/expenses/[<expense_id>/]`, `listings/<id>/pricing/` |
 | Orders | `orders/` (v1/v2, read-only), `v3/orders/`, `v3/orders/<id>/`, `v3/orders/<id>/accept/`, `v3/orders/<id>/decline/`, and for Orders the Farmer carries `v3/orders/<id>/picked-up/` (also marks a Buyer Pickup collected, which requests its Payment), `photo-slot/`, `arrived/`, `photo/` |
 | Payouts | `payout-number/` (GET/PUT), `payouts/` (GET: own Payouts and totals; `payments/my_payouts.py`) |
-| Analytics | `analytics/` (GET `?from=&to=`: active Listings, Orders by status, kg sold, revenue and estimated revenue, per Crop and per month; [farmers/analytics.py](../farmers/analytics.py), capstone ticket 04) |
+| Analytics | `analytics/` (GET `?from=&to=`: active Listings, Orders by status, kg sold, revenue and estimated revenue, per Crop and per month; [farmers/analytics.py](../farmers/analytics.py), capstone tickets 04, 26) |
 | Mock buyers (flag) | `mock-buyers/`, `mock-buyers/<id>/`, `mock-buyers/<id>/replies/<message_id>/` |
 | Staff (session auth) | `admin/code-requests/…` (list, detail, review, issue-code, mark-mailed), `admin/farmers/<id>/document-requests/`, `admin/document-requests/<id>/revoke/`, `admin/farmers/<id>/verify/` |
 | Messaging and notifications | `conversations/…`, `notifications/…` (see §12) |
@@ -749,10 +749,14 @@ Every query is scoped to the caller's farms.
   themselves or the Buyer collects it
   ([farmers/orders_v3.py](../farmers/orders_v3.py)).
 - **Analytics** ([farmers/analytics.py](../farmers/analytics.py), capstone
-  ticket 04): `GET analytics/?from=&to=` sums the Farmer's v3 Orders over a
-  range of Philippine days (default the last 90, at most 366). An Order
-  counts on the day it was proposed, so all figures in one answer come from
-  the same Orders. Per group (all, each Crop, each month): Orders by status;
+  tickets 04 and 26): `GET analytics/?from=&to=` sums the Farmer's v3 Orders
+  over a range of Philippine days (default the last 90, at most 366). Kg sold
+  and revenue count each Completed Order on its `completed_at` day (ticket
+  26; `proposed_at` when `completed_at` is unset, for Orders completed before
+  it was recorded); Orders, Orders by status and estimated revenue on the
+  `proposed_at` day. `COUNTED_ON` says so and is in the answer as
+  `counted_on`. Two queries: Orders proposed in the range and Orders
+  completed in it. Per group (all, each Crop, each month): Orders by status;
   kg sold and revenue from Completed Orders (produce at the Agreed Price less
   the Farmer's Problem shortfall: the Payout amount, no Delivery Fees);
   estimated revenue from Accepted, Picked Up and Arrived Orders; and the same
@@ -2967,8 +2971,10 @@ has a `data-orders-count` badge.
   per month for revenue (one series in the accent, at most 24 px wide, 4 px
   rounded top, only the tallest labelled; every column has its amount as
   its accessible name and title), the months as a table under "Each month
-  as a table", and a table per Crop. The hint says Orders count on the day
-  they were proposed and that estimated amounts may change.
+  as a table", and a table per Crop. The hint says revenue and kilograms
+  sold count on the day each Order was completed, Order counts and
+  estimated amounts on the day it was proposed (ticket 26), and that
+  estimated amounts may change.
 
 Tests: `farmers/test_farmer_dashboard.js` (Home, Orders, deep link and
 dialogs, in `shared/fake_page.js`), `test_farmer_analytics.js` (Your sales),
@@ -3631,11 +3637,12 @@ changelog) when it is fixed.
     skips the catalogue check, and Staff confirm the area. The catalogue can
     grow later. Farmer V1 `register/` (legacy) still stores
     addresses unchecked.
-21. **Farmer analytics count by proposal day** (capstone ticket 04). A
-    month's revenue is from the Orders proposed that month, even if they
-    completed later, so a long Preorder shows its revenue in the month it
-    was proposed. Counting sales by completion day instead would need a
-    second date per figure; revisit if Farmers find it confusing. Analytics
+21. **Farmer analytics use two days** (capstone tickets 04 and 26). Kg sold
+    and revenue count on the completion day, Order counts and estimates on
+    the proposal day, so a month's `orders_by_status.completed` is not the
+    number of Orders behind its revenue; the answer's `counted_on` and the
+    card's hint say which is which. A Completed Order without `completed_at`
+    (completed before it was recorded) counts on its proposal day. Analytics
     are summed in Python per request, fine for one Farmer's Orders; a Farmer
     with many thousands would need it in SQL.
 22. **The Buyer's selection is not saved** (capstone ticket 07). It lives

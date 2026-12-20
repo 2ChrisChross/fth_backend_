@@ -7,6 +7,24 @@ Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`
 unless an entry names another. Mover apps use `/api/movers/` (see
 "The Mover API is `/api/movers/`" below).
 
+## Farmer analytics count sales on the day they complete (2026-12-20, capstone ticket 26)
+
+In `GET analytics/`, `kg_sold` and `revenue` (in `totals`, `by_crop`,
+`by_month` and `preorders`) now count each Completed Order on the day it was
+completed (`completed_at`, Philippine days), not the day it was proposed. An
+Order proposed in October and completed in January adds to January's revenue
+and is still one of October's `orders`. `orders`, `orders_by_status` and
+`estimated_revenue` still count on the day the Order was proposed. The answer
+adds `counted_on`: `{"orders": "proposed_at", "orders_by_status":
+"proposed_at", "estimated_revenue": "proposed_at", "kg_sold": "completed_at",
+"revenue": "completed_at"}`. A `by_crop` row can now have revenue but no
+`orders` in the range.
+
+**App change:** on an Analytics screen, say which day each figure counts on,
+as the web does: "Revenue and kilograms sold count on the day each Order was
+completed; Order counts and estimated amounts on the day it was proposed."
+Do not work out revenue from `orders_by_status.completed`: they can differ.
+
 ## Freshness names the last good day (2026-12-20, capstone ticket 23)
 
 Every Freshness object (Farmer Listings, Buyer `v3/listings/`, v3 Orders for

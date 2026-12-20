@@ -1,6 +1,6 @@
 (() => {
     "use strict";
-    // The Farmer's Analytics on Home (capstone ticket 04): GET
+    // The Farmer's Analytics on Home (capstone tickets 04, 26): GET
     // /api/farmers/analytics/ for the range in #analytics-form (empty: the
     // last 90 days), drawn as totals, a column per month for revenue and a
     // table per Crop. Every number also has a text form: the column's label,

@@ -945,18 +945,18 @@ A short-lived (5 minute) link to the arrival photo of any v3 Order on the Farmer
 ### Analytics
 
 #### GET /api/farmers/analytics/
-The Farmer's basic analytics (capstone ticket 04; the paper's Farmer 8), from their own v3 Orders only. Deleted Orders and v1/v2 Orders are not counted.
+The Farmer's basic analytics (capstone tickets 04 and 26; the paper's Farmer 8), from their own v3 Orders only. Deleted Orders and v1/v2 Orders are not counted.
 - **Auth:** Farmer JWT (Bearer)
 - **Query:** `from`, `to` (optional, `YYYY-MM-DD`, Philippine days, both included). `to` defaults to today; `from` to 89 days before `to` (so the default is the last 90 days). At most 366 days.
-- **Which Orders:** an Order counts on the day it was **proposed** (Philippine time), in the range and in that month, so every figure in one answer comes from the same Orders. Preorders are counted with the others and also on their own under `preorders`.
+- **Which day counts** (changed 2026-12-20, ticket 26): `kg_sold` and `revenue` count on the day each Order was **completed** (`completed_at`, Philippine time), so a sale counts in the range and the month it happened; a Completed Order from before completion times were recorded counts on the day it was proposed. `orders`, `orders_by_status` and `estimated_revenue` count on the day the Order was **proposed** (`proposed_at`). So an Order proposed in October and completed in January is one of October's `orders` (and `completed` there), and its revenue is January's. `counted_on` in the answer names the date each figure uses. Preorders are counted with the others and also on their own under `preorders`.
 - **Figures** (in `totals`, each `by_crop` row and each `by_month` row):
 
 | field | meaning |
 |---|---|
 | orders | Orders proposed in the period |
 | orders_by_status | a count for every Order Status (`proposed` … `unpaid`), 0 when none |
-| kg_sold | kilograms of Completed Orders |
-| revenue | Completed Orders: the produce at the Agreed Price, less the Farmer's share of a Problem Staff settled. This is what the Farmer's Payout is made of; Delivery Fees are not included, even when the Farmer delivered |
+| kg_sold | kilograms of the Orders completed in the period |
+| revenue | Orders completed in the period: the produce at the Agreed Price, less the Farmer's share of a Problem Staff settled. This is what the Farmer's Payout is made of; Delivery Fees are not included, even when the Farmer delivered |
 | estimated_revenue | Accepted, Picked Up and Arrived Orders: the produce at the Agreed Price. An estimate: these Orders may still end otherwise |
 | preorders | `{orders, kg_sold, revenue, estimated_revenue}` for the Preorders among them |
 
@@ -965,6 +965,8 @@ The Farmer's basic analytics (capstone ticket 04; the paper's Farmer 8), from th
 ```json
 {
   "from": "2026-10-01", "to": "2026-11-30",
+  "counted_on": {"orders": "proposed_at", "orders_by_status": "proposed_at", "estimated_revenue": "proposed_at",
+                 "kg_sold": "completed_at", "revenue": "completed_at"},
   "active_listings": 2,
   "totals": {"orders": 7, "kg_sold": 11.5, "revenue": 315.05, "estimated_revenue": 860.0,
              "orders_by_status": {"proposed": 1, "accepted": 1, "picked_up": 1, "arrived": 1, "completed": 2,
@@ -977,7 +979,7 @@ The Farmer's basic analytics (capstone ticket 04; the paper's Farmer 8), from th
                 "orders_by_status": {"…": 0}, "preorders": {"…": 0}}]
 }
 ```
-  `active_listings` counts the Farmer's active Listings now (on Farms and Crops that are not deleted), not over the range. `by_crop` has one row per Crop that has an active Listing or an Order in the range, by crop name (`crop_name` is the crop type's name, or `"produce"`; `farm_name` may be `null`). `by_month` has every month the range touches, oldest first, including empty ones.
+  `active_listings` counts the Farmer's active Listings now (on Farms and Crops that are not deleted), not over the range. `by_crop` has one row per Crop that has an active Listing, an Order proposed in the range or an Order completed in it, by crop name (`crop_name` is the crop type's name, or `"produce"`; `farm_name` may be `null`). `by_month` has every month the range touches, oldest first, including empty ones.
 - **Errors:** `400` `{"from": ["Date has wrong format. Use one of these formats instead: YYYY-MM-DD."]}` (or `to`); `400` `{"to": ["The end date must be on or after the start date."]}`; `400` `{"to": ["Choose a range of at most 366 days."]}`; `401`.
 
 ---
