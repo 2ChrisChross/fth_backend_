@@ -26,6 +26,7 @@ from .models import (
     ListingOperatingExpense,
     MarketplaceListing,
 )
+from .reference_prices import latest_for, reference_price_data
 
 
 class FarmerView(APIView):
@@ -224,6 +225,10 @@ def listing_pricing_data(listing):
         else None,
         "suggested_price_per_kg": str(price) if price is not None else None,
         "unavailable_reason": reason,
+        # Beside the suggestion: a reference, not a set price (ticket 03).
+        "reference_price": reference_price_data(
+            latest_for(listing.crop.crop_type_id if listing.crop else None)
+        ),
     }
 
 

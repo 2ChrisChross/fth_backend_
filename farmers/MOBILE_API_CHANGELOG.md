@@ -7,6 +7,19 @@ Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`
 unless an entry names another. Mover apps use `/api/movers/` (see
 "The Mover API is `/api/movers/`" below).
 
+## Reference Prices in pricing (2026-12-20, capstone ticket 03)
+
+`GET listings/{id}/pricing/` (and `PATCH`) add `reference_price`: `{"low",
+"high", "market", "observed_on", "source", "is_old"}` or `null`. It is the
+latest market price Staff recorded for the Crop's type (entered by hand from
+the DA's Bantay Presyo); `is_old` is `true` once it was observed more than 14
+days ago.
+
+**App change:** show it beside the suggested price with its date and source
+("Reference price: ₱40.00–₱55.00 per kg at Balintawak Market on Dec 18 (DA
+Bantay Presyo)"), mark it when `is_old`, and always add "A reference, not a
+set price."
+
 ## Freshness (2026-12-20, capstone ticket 01)
 
 A `freshness` field, `{"harvested_at", "best_before", "days_left", "level"}`

@@ -93,6 +93,10 @@ _Avoid_: Advance order, reservation, forward order
 The day an **Order**'s produce is ready to leave the **Farm**, set by the **Farmer** on accepting the **Order**; for a **Preorder** it falls within the **Crop**'s harvesting window.
 _Avoid_: Delivery date, harvest date
 
+**Reference Price**:
+What a **Crop Type** sold for per kilogram, low to high, at a market on a given day, as **Staff** recorded it from a named source such as the Department of Agriculture's price monitoring. **Farmers** see the latest one beside their suggested price. A reference, never a set price: Farm to Home does not set or enforce prices.
+_Avoid_: Market price, SRP, price ceiling, official price
+
 **Agreed Price**:
 The price per kilogram the **Buyer** proposes in an **Order**; it may differ from the **Listing**'s price and is fixed once the **Farmer** accepts.
 _Avoid_: Offer price, negotiated price

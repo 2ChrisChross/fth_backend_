@@ -6,12 +6,23 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved (branch cap-03-reference-prices)
 
-- [ ] Staff create, edit and retire Reference Prices (permission-guarded, audited), with history kept
-- [ ] `reference_price` in the pricing response: `{low, high, market, observed_on, source, is_old}` or `null`
-- [ ] Farmer web pricing panel and Listing form show it with the reference wording
-- [ ] Tests: latest wins, old flag, none
-- [ ] Docs in the same change: API_GUIDE.md, farmers/MOBILE_API_CHANGELOG.md, docs/ARCHITECTURE.md, docs/CHANGELOG.md, GLOSSARY.md for new terms
+- [x] Staff create, edit and retire Reference Prices (permission-guarded, audited), with history kept
+- [x] `reference_price` in the pricing response: `{low, high, market, observed_on, source, is_old}` or `null`
+- [x] Farmer web pricing panel and Listing form show it with the reference wording
+- [x] Tests: latest wins, old flag, none
+- [x] Docs in the same change: API_GUIDE.md, farmers/MOBILE_API_CHANGELOG.md, docs/ARCHITECTURE.md, docs/CHANGELOG.md, GLOSSARY.md for new terms
 
 ## Comments
+
+- "Latest" is the latest `observed_on` among prices not retired, then the
+  latest recorded; a correction is an Edit, so the latest is never two rows.
+- "Older than 14 days" is read as observed more than 14 days ago (14 days is
+  not old; 15 is). The setting is `REFERENCE_PRICE_OLD_AFTER_DAYS`.
+- History is kept by never deleting: Retire sets `retired_at`/`retired_by`,
+  replaced prices stay, and edits are in the audit log with old and new
+  values. The page's History shows the 50 latest replaced or retired prices.
+- One price per crop type is shown, whatever its market. Several markets for
+  the same crop type at once (a range by market) would need its own ticket.
+- Copy everywhere: "A reference, not a set price."

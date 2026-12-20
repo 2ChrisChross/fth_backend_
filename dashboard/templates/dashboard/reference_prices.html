@@ -1,0 +1,89 @@
+{% extends "dashboard/base.html" %}
+{% load static look staff_look %}
+{% block title %}Reference Prices | Staff{% endblock %}
+{% block page_title %}Reference Prices{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'dashboard/orders_money.css' %}">{% endblock %}
+{% block page %}
+<p class="fth-lead staff-lead">Market prices Farmers see beside their suggested price: a reference, not a set price.</p>
+<details class="fth-how">
+    <summary>How this works</summary>
+    <div class="staff-how">
+        <p>Enter each price by hand from the Department of Agriculture's price monitoring (Bantay Presyo) or another source you name. Farmers see the latest one for their crop type, with its date and source.</p>
+        <p>One observed more than {{ old_after_days }} days ago is shown to Farmers as old. Farm to Home does not set or enforce prices.</p>
+        <p>Retire a price to stop showing it. Nothing is deleted, and every change is recorded in the audit log.</p>
+    </div>
+</details>
+
+<h2>In use</h2>
+{% if current %}
+<table class="staff-reference-prices">
+    <thead><tr><th>Crop type</th><th>Price per kg</th><th>Market or area</th><th>Observed</th><th>Source</th><th><span class="fth-sr-only">Change</span></th></tr></thead>
+    <tbody>
+    {% for price in current %}
+        <tr{% if editing and editing.pk == price.pk %} class="is-editing"{% endif %}>
+            <td data-label="Crop type"><strong>{{ price.crop_type.crop_name|default:"No name" }}</strong></td>
+            <td data-label="Price per kg">{{ price.low_price_per_kg|peso }} – {{ price.high_price_per_kg|peso }}</td>
+            <td data-label="Market or area">{{ price.market }}</td>
+            <td data-label="Observed">{{ price.observed_on|date:"M j, Y" }}{% if price.old %} <span class="fth-badge tone-wait">Old: observed more than {{ old_after_days }} days ago</span>{% endif %}</td>
+            <td data-label="Source">{{ price.source }}</td>
+            <td data-label="">
+                <div class="staff-row-actions">
+                    <a class="fth-btn" href="?edit={{ price.pk }}#edit">{% icon "pencil" %}Edit</a>
+                    <form method="post">{% csrf_token %}
+                        <input type="hidden" name="retire" value="{{ price.pk }}">
+                        <button type="submit" class="fth-btn is-danger" data-confirm="Retire the Reference Price for {{ price.crop_type.crop_name|default:'this crop type' }}?" data-confirm-message="Farmers then see the next latest one, or none. It stays in the history." data-confirm-label="Retire price">{% icon "archive" %}Retire</button>
+                    </form>
+                </div>
+            </td>
+        </tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<div class="fth-empty">{% icon "receipt" %}<h2>No Reference Prices in use</h2><p>Farmers see only their suggested price until you add one.</p></div>
+{% endif %}
+
+{% if editing %}
+<section id="edit" class="fth-card staff-action" aria-labelledby="edit-title">
+    <h2 id="edit-title">Edit the Reference Price for {{ editing.crop_type.crop_name|default:"this crop type" }}</h2>
+    <form method="post" class="staff-action-form">{% csrf_token %}
+        <input type="hidden" name="reference_price_id" value="{{ editing.pk }}">
+        {% include "dashboard/_reference_price_fields.html" with price=editing %}
+        <div class="fth-actions">
+            <button type="submit" class="fth-btn is-primary" data-confirm="Save the Reference Price for {{ editing.crop_type.crop_name|default:'this crop type' }}?" data-confirm-message="Farmers see the change at once." data-confirm-tone="primary" data-confirm-label="Save price">Save price</button>
+            <a class="fth-btn is-quiet" href="{% url 'dashboard_reference_prices' %}">Cancel</a>
+        </div>
+    </form>
+</section>
+{% endif %}
+
+<section class="fth-card staff-action" aria-labelledby="add-title">
+    <h2 id="add-title">Add a Reference Price</h2>
+    <form method="post" class="staff-action-form">{% csrf_token %}
+        {% include "dashboard/_reference_price_fields.html" with price=None %}
+        <div class="fth-actions"><button type="submit" class="fth-btn is-primary" data-confirm="Add a Reference Price?" data-confirm-message="If it is the latest for its crop type, Farmers see it at once." data-confirm-tone="primary" data-confirm-label="Add price">{% icon "plus" %}Add price</button></div>
+    </form>
+</section>
+
+<h2 id="history">History</h2>
+{% if history %}
+<table class="staff-reference-history">
+    <thead><tr><th>Crop type</th><th>Price per kg</th><th>Market or area</th><th>Observed</th><th>Source</th><th>Now</th></tr></thead>
+    <tbody>
+    {% for price in history %}
+        <tr>
+            <td data-label="Crop type">{{ price.crop_type.crop_name|default:"No name" }}</td>
+            <td data-label="Price per kg">{{ price.low_price_per_kg|peso }} – {{ price.high_price_per_kg|peso }}</td>
+            <td data-label="Market or area">{{ price.market }}</td>
+            <td data-label="Observed">{{ price.observed_on|date:"M j, Y" }}</td>
+            <td data-label="Source">{{ price.source }}</td>
+            <td data-label="Now">{% if price.retired_at %}Retired {{ price.retired_at|when }}{% if price.retired_by %} by {{ price.retired_by.get_username }}{% endif %}{% else %}Replaced by a later price{% endif %}</td>
+        </tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<p class="staff-ref">No earlier or retired prices yet.</p>
+{% endif %}
+{% endblock %}
+{% block page_scripts %}<script src="{% static 'dashboard/when.js' %}"></script>{% endblock %}

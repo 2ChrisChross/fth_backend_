@@ -125,6 +125,21 @@ test("the suggested price is explained in one line and can be applied to the Lis
     assert.deepEqual(bodyOf(sent("PATCH", /^\/api\/farmers\/listings\/4\/$/)[0]), {price_per_kg: "52.30"});
 });
 
+test("the latest Reference Price shows beside the suggestion, as a reference and not a set price, and marked when old (capstone ticket 03)", async () => {
+    const reference = {low: "40.00", high: "55.00", market: "Balintawak Market", observed_on: "2027-03-01", source: "DA Bantay Presyo", is_old: false};
+    const pricing = {4: {...NO_PRICE(4), reference_price: reference}};
+    const {page} = await farmsPage({pricing});
+    const card = cropCard(page, "Tomato");
+    const line = /^Reference price: ₱40\.00–₱55\.00 per kg at Balintawak Market on Mar 1, 2027 \(DA Bantay Presyo\)\. A reference, not a set price\.$/;
+    const form = page.within(card, /^/).find((node) => node.tagName === "FORM");
+    assert.equal(page.within(card, line).length, 2, "on the Listing and in its edit form");
+    assert.equal(page.within(form, line).length, 1, "in the edit form");
+    const old = await farmsPage({pricing: {4: {...NO_PRICE(4), reference_price: {...reference, is_old: true}}}});
+    assert.equal(old.page.within(cropCard(old.page, "Tomato"), /\(DA Bantay Presyo; old\)\. A reference, not a set price\.$/).length, 2, "old, on the Listing and in its form");
+    const none = await farmsPage();
+    assert.equal(none.page.within(cropCard(none.page, "Tomato"), /Reference price/).length, 0);
+});
+
 test("without expenses the Farmer is told how to get a suggested price", async () => {
     const {page} = await farmsPage();
     const card = cropCard(page, "Tomato");

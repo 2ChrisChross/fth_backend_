@@ -801,9 +801,13 @@ Returns the suggested price: total expenses ÷ calendar `expected_quantity_kg` +
 - **Response:** `200` (all amounts are **strings** or `null`):
 ```json
 {"listing_id": 11, "markup_per_kg": "5.00", "total_expenses": "1500.00", "expected_quantity_kg": "500.00",
- "suggested_price_per_kg": "8.00", "unavailable_reason": null}
+ "suggested_price_per_kg": "8.00", "unavailable_reason": null,
+ "reference_price": {"low": "40.00", "high": "55.00", "market": "Balintawak Market, Quezon City",
+                     "observed_on": "2026-12-18", "source": "DA Bantay Presyo", "is_old": false}}
 ```
 `unavailable_reason` is `"no_expenses"` (no expenses), `"missing_quantity"` (no calendar, or quantity null or ≤ 0) or `null`; `suggested_price_per_kg` is `null` when a reason is set. The suggestion is not applied to the listing.
+
+`reference_price` (capstone ticket 03) is the latest **Reference Price** Staff recorded for the Crop's type: not retired, the latest `observed_on`, then the latest recorded; `null` when there is none. `low` and `high` are prices per kg (strings); `market` is the market or area; `source` where Staff read it (for example the Department of Agriculture's Bantay Presyo, entered by hand). `is_old` is `true` when it was observed more than 14 days ago (setting `REFERENCE_PRICE_OLD_AFTER_DAYS`). Show it beside the suggestion with its date and source, and say it is **a reference, not a set price**: Farm to Home does not set or enforce prices. `PATCH pricing/` returns it too.
 - **Errors:** `400` `{"calendar": [...]}` (data inconsistency); `401`; `404`.
 
 #### PATCH /api/farmers/listings/{listing_id}/pricing/

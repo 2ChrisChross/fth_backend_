@@ -44,6 +44,7 @@ who should do that work:
 | --- | --- | --- |
 | Rate Card | `businesses.manage_rate_card` | Staff who set Delivery Fees |
 | Crop types | `farmers.manage_crop_types` | Staff who keep the crop types Farmers can list |
+| Reference Prices | `farmers.manage_reference_prices` | Staff who enter market prices from the DA's price monitoring |
 | Payout Numbers | `api.review_payout_number_changes` | Staff who approve GCash number changes |
 | Payouts | `payments.manage_payouts` | Staff who watch and retry Payouts |
 | Marketplace Orders | `businesses.manage_orders` | Staff who settle problems, cancel Orders, sort out flagged Payments and record no-shows |
@@ -187,6 +188,27 @@ Listings already on the marketplace stay.
   table `CROP_TYPES`).
 - Access needs `farmers.manage_crop_types` (superusers have it; grant it to
   other Staff in Django admin).
+
+## Reference Prices
+
+The **Reference Prices** page (`/dashboard/reference-prices/`, menu Produce)
+keeps the market prices Farmers see beside their suggested price. There is no
+DA connection: enter each one by hand, for example from the Department of
+Agriculture's Bantay Presyo.
+
+- Each price has a crop type, a low and a high price per kg, the market or
+  area, the date it was observed and the source.
+- Farmers see the latest one for their crop type (the latest date observed),
+  with its date and source, and the words "A reference, not a set price."
+  Farm to Home does not set or enforce prices.
+- A price observed more than 14 days ago is marked Old, for Staff and
+  Farmers (`REFERENCE_PRICE_OLD_AFTER_DAYS` changes the 14).
+- Edit corrects a price; Retire stops showing it (Farmers then see the next
+  latest one, or none). Nothing is deleted: replaced and retired prices are
+  listed under History.
+- Every change is written to the audit log as `REFERENCE_PRICE_CREATED`,
+  `REFERENCE_PRICE_UPDATED` or `REFERENCE_PRICE_RETIRED` (target table
+  `REFERENCE_PRICES`).
 
 ## Payout Numbers
 

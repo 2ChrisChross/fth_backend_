@@ -100,6 +100,8 @@
 .farms-crop-names { flex: 1; min-width: 0; }
 .farms-crop-names h3 { margin: 0; font-size: 18px; line-height: 1.3; }
 .farms-stock { margin: 0; font-weight: 700; }
+/* A Reference Price beside the suggestion (capstone ticket 03). */
+.farms-reference { margin: 0; color: var(--fth-muted); font-size: var(--fth-text-small); }
 /* Freshness (capstone ticket 01): green, amber in its last third, red once past. */
 .farms-fresh { margin: 0; font-size: var(--fth-text-small); font-weight: 600; color: var(--fth-green); }
 .farms-fresh.is-use_soon { color: var(--fth-amber); }

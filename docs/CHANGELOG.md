@@ -27,6 +27,34 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-20 — DA Reference Prices (capstone ticket 03)
+**What:** Staff record Reference Prices per crop type on a new page,
+Reference Prices (menu Produce, permission `farmers.manage_reference_prices`):
+a low and high price per kg, the market or area, the date observed and the
+source (for example DA Bantay Presyo, entered by hand). They can edit and
+retire them; nothing is deleted, and replaced or retired prices are listed
+under History. Each change is audited (`REFERENCE_PRICE_CREATED`, `_UPDATED`,
+`_RETIRED`). The Farmer's pricing response adds `reference_price`
+`{low, high, market, observed_on, source, is_old}` (or `null`): the latest one
+for the Crop's type, old once observed more than 14 days ago. The Farms page
+shows it beside the suggestion and in the Listing's form, "A reference, not a
+set price."
+**Why:** paper Objectives Farmer 4 and Admin 3; Farm to Home does not set or
+enforce prices (Price Act, paper Chapter II).
+**Migrations:** farmers.0018_reference_prices
+**API impact:** additive `reference_price` on `GET`/`PATCH
+/api/farmers/listings/{id}/pricing/` (see farmers/MOBILE_API_CHANGELOG.md).
+**Config/ops:** new optional `REFERENCE_PRICE_OLD_AFTER_DAYS` (default 14).
+Grant `farmers.manage_reference_prices` to the Staff who enter prices.
+**Files:** farmers/models.py, farmers/reference_prices.py,
+farmers/marketplace.py, fth_backend/settings.py, dashboard/reference_prices.py,
+dashboard/templates/dashboard/reference_prices.html,
+_reference_price_fields.html, dashboard/frame.py, dashboard/urls.py,
+farmers/static/farmers/farm_crops.js, farms_web.js, farmer_look.css; tests
+farmers/test_reference_prices.py, dashboard/test_reference_prices_page.py,
+farmers/test_farms_page.js; API_GUIDE.md, docs/ARCHITECTURE.md, GLOSSARY.md
+(Reference Price), dashboard/ADMIN_GUIDE.md
+
 ### 2026-12-20 — Shelf life and Freshness (capstone ticket 01)
 **What:** Staff set each crop type's shelf life in days on the Crop types
 page (blank: no Freshness; audited with the other crop-type fields). A

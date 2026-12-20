@@ -71,6 +71,56 @@ class CropType(models.Model):
         ]
 
 
+class ReferencePrice(models.Model):
+    """What a crop type sold for at a market on a day, as Staff recorded it
+    by hand (capstone ticket 03; GLOSSARY: Reference Price). A reference,
+    not a set price. Retired, never deleted, so the history stays."""
+
+    reference_price_id = models.AutoField(primary_key=True)
+    crop_type = models.ForeignKey(
+        CropType, on_delete=models.PROTECT, related_name="reference_prices"
+    )
+    low_price_per_kg = models.DecimalField(max_digits=12, decimal_places=2)
+    high_price_per_kg = models.DecimalField(max_digits=12, decimal_places=2)
+    market = models.CharField(max_length=255)
+    observed_on = models.DateField()
+    source = models.CharField(max_length=255)
+    created_at = models.DateTimeField(auto_now_add=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="recorded_reference_prices",
+    )
+    retired_at = models.DateTimeField(null=True, blank=True)
+    retired_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="retired_reference_prices",
+    )
+
+    class Meta:
+        db_table = "REFERENCE_PRICES"
+        permissions = [
+            ("manage_reference_prices", "Can record and retire Reference Prices"),
+        ]
+        indexes = [
+            models.Index(
+                fields=["crop_type", "-observed_on"], name="reference_price_latest"
+            )
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(low_price_per_kg__gte=0)
+                & models.Q(high_price_per_kg__gte=models.F("low_price_per_kg")),
+                name="reference_price_range_valid",
+            ),
+        ]
+
+
 class Crop(models.Model):
     crop_id = models.AutoField(primary_key=True)
     farm = models.ForeignKey(

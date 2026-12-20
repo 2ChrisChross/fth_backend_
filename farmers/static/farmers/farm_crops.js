@@ -76,21 +76,32 @@
         return rows;
     }
 
+    // The latest Reference Price in one line (capstone ticket 03), or ""
+    // when Staff recorded none: a reference, never a set price.
+    function reference(price) {
+        if (!price) return "";
+        const range = price.low === price.high ? format().money(price.low) : `${format().money(price.low)}–${format().money(price.high)}`;
+        const day = format().date(price.observed_on);
+        return `Reference price: ${range} per kg at ${price.market} on ${day} (${price.source}${price.is_old ? "; old" : ""}). A reference, not a set price.`;
+    }
+
     // The suggested price in one line, and the price to apply (null when
-    // there is none yet). `pricing` is the Listing's pricing, or null when it
-    // could not be loaded.
+    // there is none yet), with the Reference Price beside it. `pricing` is
+    // the Listing's pricing, or null when it could not be loaded.
     function suggestion(pricing) {
-        if (!pricing) return {line: "", price: null};
+        if (!pricing) return {line: "", price: null, reference: ""};
+        const referenceLine = reference(pricing.reference_price);
         if (pricing.unavailable_reason === "no_expenses") {
-            return {line: "No suggested price yet: add your operating expenses (under More).", price: null};
+            return {line: "No suggested price yet: add your operating expenses (under More).", price: null, reference: referenceLine};
         }
         if (pricing.unavailable_reason === "missing_quantity") {
-            return {line: "No suggested price yet: set the expected harvest in the crop calendar.", price: null};
+            return {line: "No suggested price yet: set the expected harvest in the crop calendar.", price: null, reference: referenceLine};
         }
         const price = pricing.suggested_price_per_kg;
         return {
             line: `Suggested ${format().money(price)} per kg: your costs per expected kg, plus your ${format().money(pricing.markup_per_kg)} markup.`,
             price,
+            reference: referenceLine,
         };
     }
 
@@ -111,5 +122,5 @@
             .filter((group) => group.types.length);
     }
 
-    window.farmCrops = {group, stock, area, place, calendarRows, suggestion, freshness, cropTypeGroups, CROP_STAGES, SQUARE_METERS, UNIT_NAMES};
+    window.farmCrops = {group, stock, area, place, calendarRows, suggestion, reference, freshness, cropTypeGroups, CROP_STAGES, SQUARE_METERS, UNIT_NAMES};
 })();

@@ -179,6 +179,7 @@
             line.append(node("span", hint.line), button(`Use ${window.fthFormat.money(hint.price)}`, "fth-btn is-quiet", () => openEdit(hint.price)));
             row.append(line);
         }
+        if (hint.reference) row.append(node("p", hint.reference, "farms-reference"));
         const note = node("p", "", "farms-saved");
         note.setAttribute("role", "status");
         if (state.saved === listing.listing_id) {
@@ -251,6 +252,7 @@
             }
             form.append(line);
         }
+        if (hint.reference) form.append(node("p", hint.reference, "farms-reference"));
         const listedLabel = node("label", null, "farms-check");
         const listed = document.createElement("input");
         listed.type = "checkbox";
