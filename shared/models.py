@@ -666,6 +666,9 @@ class SmsSetting(models.Model):
     # An SMS-only Account (capstone ticket 19): a Farmer Staff registered for
     # a keypad phone, with no app password shown. SMS is on for these.
     sms_only = models.BooleanField(default=False)
+    # The Manila day the Account was last texted about Ratings Due (capstone
+    # ticket 41): at most one such Text a day (shared/sms_notifications.py).
+    rating_texted_on = models.DateField(null=True, blank=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:

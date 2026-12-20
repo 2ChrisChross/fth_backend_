@@ -27,6 +27,40 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-20 — Rating and skipping by text (capstone ticket 41)
+**What:** SMS-only Farmers rate and skip by text. New SMS Commands, each
+confirmed with a Confirmation Code: `RATE <order> <stars>` (the Buyer),
+`RATE <order> MOVER <stars>` (the Mover), `SKIP <order>` and `SKIP ALL`,
+whose code texts are the "Are you sure?" step ("Ratings help everyone on
+Farm to Home and we really appreciate them. Reply YES 4821 within 10 min to
+skip Order 12 anyway."). They call `ratings.answer` and
+`ratings_due.skip`, as the API does. While a Farmer has Ratings Due, `LIST`,
+`STOCK`, `PRICE` and `YES` for their codes reply with the rate prompt
+instead and change nothing; every other command, `YES` for an Order under
+way included, runs as usual. The `order.rate_requested` and `rating.due`
+texts say how to rate by text. A new "Ratings Due texts" sweep in
+`process_order_deadlines` texts each SMS-only Farmer with Ratings Due once
+a day from 08:00 Manila, listing the Orders; nobody gets more than one
+Ratings Due text a Manila day (`SmsSetting.rating_texted_on`, claimed by
+the daily text and by `SmsChannel` for `rating.due`). `reply.help` was
+reworded shorter ("Send HELP and one, e.g. HELP RATE") so one Text lists
+RATE and SKIP too; `HELP RATE` and `HELP SKIP` explain them.
+**Why:** owner grilling R10, R21 and the gentler SMS version; tickets 37
+and 40 left SMS-only Farmers texted to rate with no way to do it by text,
+and SMS Commands ungated.
+**Migrations:** api.0031_sms_setting_rating_texted_on (adds
+`SMS_SETTINGS.rating_texted_on`, nullable date).
+**API impact:** none to endpoints. SMS Commands and texts above.
+MOBILE_API_CHANGELOG notes no app change is required.
+**Config/ops:** none new: the existing `process_order_deadlines` cron job
+now runs nine sweeps (it says `All 9 deadline sweeps ran.`).
+**Files:** farmers/sms_commands.py, farmers/sms_ratings.py (new),
+shared/sms_parser.py, shared/sms_catalogue.py, shared/sms_notifications.py,
+shared/models.py, businesses/ratings_due.py,
+businesses/management/commands/process_order_deadlines.py,
+farmers/test_sms_ratings.py (new), and the tests of the changed texts and
+sweep count.
+
 ### 2026-12-20 — Ratings Due: rate or skip first (capstone ticket 40)
 **What:** from day 3 after an Order's completion (Manila days) until the
 person has answered everyone they rate on it, or the 7 days end

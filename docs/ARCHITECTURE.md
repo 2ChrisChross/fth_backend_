@@ -1625,6 +1625,20 @@ full lock.
   by `data.order_id`), so each person is reminded once per Order, on day 3,
   or at the next run after an outage. `rating.due` is a Farmer SMS kind, on
   by default. There is no day-5 reminder.
+- **By text (capstone ticket 41):** SMS-only Farmers rate and skip with the
+  SMS Commands `RATE` and `SKIP` (§12 "SMS"), and `LIST`, `STOCK` and
+  `PRICE` get the rate prompt while due, the SMS form of `ratings_pending`
+  ([farmers/sms_ratings.py](../farmers/sms_ratings.py)). Each SMS-only
+  Farmer with Ratings Due is texted once a day (`text_ratings_due`, the
+  "Ratings Due texts" sweep, run just before `remind_due`), and no Account
+  gets more than one Ratings Due text a Manila day:
+  `shared.sms_notifications.claim_rating_text` marks
+  `SmsSetting.rating_texted_on` in one conditional `UPDATE`, which the daily
+  text and `SmsChannel` (for `rating.due`) must both win before texting.
+  Because the daily text runs first, an SMS-only Farmer's one text on the
+  day an Order reaches day 3 is the list that names it; the `rating.due`
+  notification is still in the inbox. `due_on(day)` and `reminder_day(now)`
+  are shared by both sweeps.
 - **Web portals:** the rating screen
   ([shared/templates/shared/ratings_due.html](../shared/templates/shared/ratings_due.html),
   `shared/ratings_due.js`), included beside the Ratings panel on each
@@ -2337,6 +2351,28 @@ flowchart LR
   carries, `reply.share_already` / `reply.noshare_already` with no code when
   nothing would change), through `farmers/shared_pickup.set_shared_pickup`,
   which checks again at `YES` with the row locked.
+  Ticket 41 adds `RATE <order> [MOVER|BUYER] <stars>` (1 to 5, no comment;
+  the Buyer unless `MOVER` is named), `SKIP <order>` and `SKIP ALL`
+  (actions `rate`, `skip`, `skip_all`), through `businesses.ratings.answer`
+  and `businesses.ratings_due.skip`, as the Ratings API. Before the code,
+  `rating_order` refuses an Order that isn't the sender's
+  (`reply.order_unknown`), not Completed (`reply.rate_not_completed`) or
+  past its 7 days (`reply.rate_closed`); `RATE` also refuses a Mover on an
+  Order no Mover carried (`reply.rate_no_mover`) and a revealed Rating
+  (`reply.rate_fixed`), and `SKIP` one with nothing left
+  (`reply.skip_nothing`, `reply.skip_all_nothing`), all with no code. The
+  skip codes' texts are the "Are you sure?" step (`confirm.skip`,
+  `confirm.skip_all`). `SKIP ALL` stores the ids of the Orders due when it
+  was asked and skips those still in their window at `YES`.
+  `done.rate_then_mover` / `_then_buyer` name who is left to rate on the
+  Order. While the Farmer has Ratings Due, `new_business` (in
+  `farmers/sms_ratings.py`) wraps `LIST`, `STOCK`, `PRICE` and their `YES`
+  actions: they reply `rating.first` (one Order: "reply RATE 12 5 (1-5
+  stars) or SKIP 12") or `rating.first_many` (the Order numbers that fit,
+  and SKIP ALL) instead. Everything else, `EXP`, `SUGGEST`, the Order
+  commands and `YES` for them included, runs as usual. `reply.help` was
+  reworded shorter ("Send HELP and one, e.g. HELP RATE") to fit RATE and
+  SKIP in one Text; `HELP RATE` / `HELP SKIP` explain them.
 - **Audit**: every inbound Text is in `AUDIT_LOGS`, target `SMS_MESSAGES`
   and the Text's id: `SMS_COMMAND` (user the sender; `{"command",
   "reply"}`), `SMS_FROM_UNKNOWN_NUMBER` (no user) or `SMS_THROTTLED`. No
@@ -3672,20 +3708,22 @@ settings.
      `sending` for 10 minutes with the same reference (`process_payouts`).
      With payments unconfigured, Payouts simply stay pending. It sends no
      refunds: v3 has none (ticket 47);
-  4. from 08:00 Manila on day 3 after an Order completed, sends
-     `rating.due` once to each person still owing a Rating on it
-     (`remind_due`, capstone ticket 40, §10 "Ratings Due"). Each Order is
-     locked while its reminders are checked and sent.
+  4. from 08:00 Manila, texts each SMS-only Farmer with Ratings Due the
+     Orders to rate, once a day (`text_ratings_due`, capstone ticket 41);
+     then, on day 3 after an Order completed, sends `rating.due` once to
+     each person still owing a Rating on it (`remind_due`, capstone ticket
+     40, §10 "Ratings Due"). Each Order is locked while its reminders are
+     checked and sent; nobody gets more than one Ratings Due text a day.
 
-  **It fails safe and visibly** (ops-safety ticket 01): each of its eight
+  **It fails safe and visibly** (ops-safety ticket 01): each of its nine
   sweeps (payment reminders, overdue payments, unchosen Delivery alerts,
   unchosen Delivery offers, unanswered Delivery offers, uncollected Buyer
-  Pickups, Payouts, Ratings Due reminders) runs even if an earlier one raised. A failure is logged
+  Pickups, Payouts, Ratings Due texts, Ratings Due reminders) runs even if an earlier one raised. A failure is logged
   with its traceback (`ERROR businesses.management.commands.process_order_deadlines:
   Deadline sweep <name> failed`), the summary lines of the sweeps that ran
-  are still printed, and the command ends with `CommandError: N of 8 deadline
+  are still printed, and the command ends with `CommandError: N of 9 deadline
   sweeps failed: <names>`, so it exits 1 and Render marks the cron run
-  failed. A clean run ends with `All 8 deadline sweeps ran.` One failing
+  failed. A clean run ends with `All 9 deadline sweeps ran.` One failing
   Order inside a sweep still stops the rest of that sweep until the next run.
   `run_daily_maintenance` logs a failed step the same way.
 
@@ -3898,7 +3936,7 @@ Latest migration per app:
 
 | App | Latest migration |
 |---|---|
-| shared/api | `0030_push_devices_and_settings` |
+| shared/api | `0031_sms_setting_rating_texted_on` |
 | farmers | `0024_produce_categories` |
 | businesses | `0032_ratings` |
 | logistics (package `movers/`) | `0017_weight_thresholds_and_ready_loads` |
@@ -4300,12 +4338,23 @@ changelog) when it is fixed.
 38. **Ratings Due is a soft gate, and only on the API** (capstone ticket
     40). It holds up only the endpoints listed in §10 "Ratings Due"; a new
     endpoint that starts new business must add `NoRatingsDue` itself, or
-    it is not gated. SMS Commands are not gated yet: an SMS-only Farmer can
-    still `LIST` while due, and is texted `rating.due` without a way to rate
-    by text, until ticket 41. A Mover with Ratings Due cannot plan a Trip
+    it is not gated. SMS Commands are gated since ticket 41 (gap 39). A Mover with Ratings Due cannot plan a Trip
     for Deliveries it chose before day 3 until it rates or skips (owner's
     choice: planning a new Trip is new business). `due()` is worked out on
     each gated write (one query when nothing is due). The portal's "Later"
     is remembered per browser session, not per sign-in. Reminders are
     looked up by `data.order_id` in `NOTIFICATIONS`, with no index on it;
     the query is per Order on day 3 to 7, so fine at pilot volume.
+39. **Ratings Due by text is gated by command word** (capstone ticket 41).
+    Only `LIST`, `STOCK`, `PRICE` and their `YES` actions get the rate
+    prompt while due; a new SMS Command that starts new business must be
+    wrapped in `new_business` itself. A malformed `LIST` still gets its
+    usage text (the parser answers before the gate). `RATE` gives stars
+    only: comments are given in the app or portal. A skipped Order can
+    still be rated by text until it is revealed, as through the API
+    (`answer()` changes any hidden answer). The text a day goes only to
+    SMS-only Accounts with the `rating.due` kind on; Farmers with the app
+    and SMS on get only the day-3 `rating.due`, at most one a day, so on a
+    day two Orders reach day 3 they are texted about one. The day mark
+    (`rating_texted_on`) is set before the Text is sent, so a provider
+    failure means no Ratings Due text that day, and one the next.

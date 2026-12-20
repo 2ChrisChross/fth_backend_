@@ -30,8 +30,9 @@ class DeadlineSweepFailureTests(TestCase):
         self.assertIn("Payments: 0 Buyer(s) reminded, 0 overdue order(s)", out)
         self.assertIn("Uncollected Buyer Pickups: 0 lapsed.", out)
         self.assertIn("Payouts: 0 released, 0 sent, 0 resent.", out)
+        self.assertIn("Ratings Due texts: 0 SMS-only Farmer(s) texted.", out)
         self.assertIn("Ratings Due: 0 reminder(s) sent.", out)
-        self.assertIn("All 8 deadline sweeps ran.", out)
+        self.assertIn("All 9 deadline sweeps ran.", out)
         self.assertEqual(err, "")
 
     def test_a_failing_sweep_does_not_stop_the_later_ones(self):
@@ -58,7 +59,7 @@ class DeadlineSweepFailureTests(TestCase):
             self.assertLogs(COMMAND, level="ERROR") as logs,
             self.assertRaisesMessage(
                 CommandError,
-                "2 of 8 deadline sweeps failed: unchosen Delivery alerts, Payouts",
+                "2 of 9 deadline sweeps failed: unchosen Delivery alerts, Payouts",
             ),
         ):
             call_command("process_order_deadlines", stdout=out, stderr=err)

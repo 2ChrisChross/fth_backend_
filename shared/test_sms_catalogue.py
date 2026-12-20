@@ -3,6 +3,7 @@ texts comes from one catalogue keyed by message id, English for now. Each
 message must fit one 160-character plain-ASCII text even with the longest
 values the database allows, and a new language is catalogue entries only."""
 
+import re
 import string
 from unittest.mock import patch
 
@@ -37,6 +38,8 @@ LONG_VALUES = {
     "total": "9999999999.99",
     "suggested": "99999.99",
     "reference": "99999.99",
+    "party": "Mover",
+    "stars": "5",
 }
 
 
@@ -62,6 +65,38 @@ class MessageCatalogueTests(SimpleTestCase):
                 self.assertLessEqual(len(text), 160)
                 self.assertTrue(text.isascii())
                 self.assertTrue(text.isprintable())
+
+    def test_how_to_rate_by_text_is_never_cut(self):
+        """Capstone ticket 41: with the longest values, the rating texts
+        still end with the whole instruction."""
+        order = LONG_VALUES["order"]
+        rate = f"RATE {order} 5 (1-5 stars)"
+        endings = {
+            "order.rate_requested": f"reply {rate}. Ratings help everyone on",
+            "rating.due": f"Reply {rate} or SKIP {order}.",
+            "rating.first": f"reply {rate} or SKIP {order}. Then send",
+            "rating.due_many": "or SKIP <Order no.>, or SKIP ALL.",
+            "rating.first_many": "or SKIP ALL. Then send it again.",
+            "done.rate_then_mover": f"reply RATE {order} MOVER 5 (1-5 stars).",
+            "confirm.skip": f"YES 4821 within 10 min to skip Order {order} anyway.",
+        }
+        for message_id, ending in endings.items():
+            names = placeholders(CATALOGUE["en"][message_id])
+            text = render(message_id, "en", **{n: LONG_VALUES[n] for n in names})
+            with self.subTest(message_id=message_id):
+                self.assertIn(ending, text)
+
+    def test_help_names_every_command(self):
+        """``reply.help`` was reworded shorter to fit RATE and SKIP (ticket
+        41): one Text still lists every command."""
+        text = render("reply.help", "en")
+        words = re.findall(r"[A-Z]{2,}", text)
+        for word in (
+            "ORDERS ACCEPT DECLINE PICKED SHARE NOSHARE LIST STOCK PRICE EXP "
+            "SUGGEST RATE SKIP"
+        ).split():
+            self.assertIn(word, words)
+        self.assertTrue(text.endswith("Confirm with YES."))
 
     def test_values_become_plain_ascii(self):
         text = render(

@@ -582,13 +582,14 @@ class RateRequestTextTests(RatingsTestBase):
         texts = [
             sent.text
             for sent in fake_sms.OUTBOX
-            if sent.phone == "+639171110001" and "rate" in sent.text
+            if sent.phone == "+639171110001" and "Rate it by" in sent.text
         ]
         self.assertEqual(
             texts,
             [
-                f"FTH Order {order_id}: how did 10kg V3 tomato go? Please rate it "
-                f"by {last_day:%m/%d}. Ratings help everyone on Farm to Home."
+                f"FTH Order {order_id}: how did 10kg V3 tomato go? Rate it by "
+                f"{last_day:%m/%d}: reply RATE {order_id} 5 (1-5 stars). Ratings "
+                "help everyone on Farm to Home."
             ],
         )
 

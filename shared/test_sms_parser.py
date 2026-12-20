@@ -53,6 +53,38 @@ class ParserTests(SimpleTestCase):
             with self.subTest(text=text):
                 self.assertEqual(error_of(text).message_id, "usage.yes")
 
+    def test_rate_names_the_order_who_and_the_stars(self):
+        """Capstone ticket 41: the Buyer unless MOVER (or BUYER) is named."""
+        cases = {
+            "RATE 12 5": {"order": 12, "rated": "buyer", "stars": 5},
+            "rate #12 1": {"order": 12, "rated": "buyer", "stars": 1},
+            "RATE 12 mover 4": {"order": 12, "rated": "mover", "stars": 4},
+            "FTH RATE 12 BUYER 3": {"order": 12, "rated": "buyer", "stars": 3},
+        }
+        for text, args in cases.items():
+            with self.subTest(text=text):
+                self.assertEqual(parse(text), Command("RATE", args))
+        for text in (
+            "RATE",
+            "RATE 12",
+            "RATE 12 0",
+            "RATE 12 6",
+            "RATE 12 4.5",
+            "RATE 12 FARMER 5",
+            "RATE x 5",
+            "RATE 12 MOVER 5 great",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(error_of(text).message_id, "usage.rate")
+
+    def test_skip_names_one_order_or_all(self):
+        self.assertEqual(parse("SKIP 12"), Command("SKIP", {"order": 12}))
+        self.assertEqual(parse("skip #12"), Command("SKIP", {"order": 12}))
+        self.assertEqual(parse("Skip All"), Command("SKIP", {"order": None}))
+        for text in ("SKIP", "SKIP 12 13", "SKIP everything"):
+            with self.subTest(text=text):
+                self.assertEqual(error_of(text).message_id, "usage.skip")
+
     def test_an_unknown_command_is_named_back(self):
         error = error_of("HELLO there")
         self.assertEqual(error.message_id, "reply.unknown")
