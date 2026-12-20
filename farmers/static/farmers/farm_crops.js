@@ -93,5 +93,14 @@
         };
     }
 
-    window.farmCrops = {group, stock, area, place, calendarRows, suggestion, CROP_STAGES, SQUARE_METERS, UNIT_NAMES};
+    // The crop types for the Add crop picker, grouped by category in this
+    // order (capstone ticket 05); a category with no crop type is left out.
+    const CATEGORIES = [["fruit", "Fruits"], ["vegetable", "Vegetables"], ["grain", "Grains"], ["legume", "Legumes"]];
+    function cropTypeGroups(types) {
+        return CATEGORIES
+            .map(([key, label]) => ({label, types: types.filter((type) => type.category === key)}))
+            .filter((group) => group.types.length);
+    }
+
+    window.farmCrops = {group, stock, area, place, calendarRows, suggestion, cropTypeGroups, CROP_STAGES, SQUARE_METERS, UNIT_NAMES};
 })();

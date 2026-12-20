@@ -57,8 +57,12 @@ _Avoid_: Approved, activated
 
 ### Marketplace
 
+**Crop Type**:
+A kind of produce Farm to Home supports, such as Tomato or Mango, kept by **Staff** with its category: fruit, vegetable, grain or legume. A Crop Type with no category cannot be listed; processed food and livestock are never supported.
+_Avoid_: Product, commodity, produce type
+
 **Crop**:
-A **Farmer**'s batch of one crop type on a **Farm**; it holds the stock that its **Listings** sell from.
+A **Farmer**'s batch of one **Crop Type** on a **Farm**; it holds the stock that its **Listings** sell from.
 _Avoid_: Product, produce batch
 
 **Crop Stage**:

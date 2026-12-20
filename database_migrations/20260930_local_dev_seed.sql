@@ -34,9 +34,9 @@ SET "ordering" = EXCLUDED."ordering";
 INSERT INTO "CROP_TYPES" ("crop_name", "category", "base_shelf_life_days")
 SELECT seed."crop_name", seed."category", seed."base_shelf_life_days"
 FROM (VALUES
-    ('Mango', 'Fruit', 10),
-    ('Banana', 'Fruit', 7),
-    ('Tomato', 'Vegetable', 7)
+    ('Mango', 'fruit', 10),
+    ('Banana', 'fruit', 7),
+    ('Tomato', 'vegetable', 7)
 ) AS seed("crop_name", "category", "base_shelf_life_days")
 WHERE NOT EXISTS (
     SELECT 1 FROM "CROP_TYPES" existing WHERE existing."crop_name" = seed."crop_name"

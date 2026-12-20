@@ -70,8 +70,12 @@ def seed():
     farm = Farm.objects.create(
         user=farmer, address=farm_address, farm_name="Dela Cruz Farm"
     )
-    tomato = CropType.objects.get_or_create(crop_name="Tomato")[0]
-    mango = CropType.objects.get_or_create(crop_name="Carabao mango")[0]
+    tomato = CropType.objects.get_or_create(
+        crop_name="Tomato", defaults={"category": "vegetable"}
+    )[0]
+    mango = CropType.objects.get_or_create(
+        crop_name="Carabao mango", defaults={"category": "fruit"}
+    )[0]
 
     crop = Crop.objects.create(
         farm=farm, crop_type=tomato, available_stock_kg=Decimal("500")

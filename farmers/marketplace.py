@@ -394,12 +394,15 @@ class FarmDetailView(FarmerView):
 
 
 class CropTypesView(FarmerView):
+    """The crop types a Farmer may list: only those with a supported category
+    (capstone ticket 05), so an app can group its picker by category."""
+
     def get(self, request):
         return Response(
             list(
-                CropType.objects.order_by("crop_name", "crop_type_id").values(
-                    "crop_type_id", "crop_name"
-                )
+                CropType.objects.filter(category__isnull=False)
+                .order_by("crop_name", "crop_type_id")
+                .values("crop_type_id", "crop_name", "category")
             )
         )
 
@@ -547,6 +550,20 @@ class ListingCalendarView(FarmerView):
         return Response(ListingCalendarSerializer(saved).data)
 
 
+def refuse_unsupported(crop_type, field):
+    """A Listing only of fruits, vegetables, grains and legumes (ticket 05)."""
+    if crop_type.category is None:
+        raise serializers.ValidationError(
+            {
+                field: [
+                    f"{crop_type.crop_name or 'This crop type'} can't be listed: "
+                    "Farm to Home sells fresh fruits, vegetables, grains and "
+                    "legumes only."
+                ]
+            }
+        )
+
+
 class FarmerListingsView(FarmerView):
     def get(self, request):
         listings = (
@@ -577,6 +594,7 @@ class FarmerListingsView(FarmerView):
                 raise serializers.ValidationError(
                     {"crop_id": "This crop has no crop type and cannot be listed."}
                 )
+            refuse_unsupported(crop.crop_type, "crop_id")
             if "batch_number" in data:
                 crop.batch_number = data["batch_number"]
                 crop.save(update_fields=["batch_number"])
@@ -595,6 +613,7 @@ class FarmerListingsView(FarmerView):
                 deleted_at__isnull=True,
             )
             crop_type = get_object_or_404(CropType, pk=data["crop_type_id"])
+            refuse_unsupported(crop_type, "crop_type_id")
             crop = Crop.objects.create(
                 farm=farm,
                 crop_type=crop_type,

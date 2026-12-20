@@ -155,7 +155,7 @@ test("Add crop asks for the stock, price and Listed straight away, and sends the
     let listings = [TOMATO];
     const {page, sent} = await farmsPage({
         reply: (url, options) => {
-            if (url === "/api/farmers/crop-types/") return {data: [{crop_type_id: 2, crop_name: "Okra"}]};
+            if (url === "/api/farmers/crop-types/") return {data: [{crop_type_id: 2, crop_name: "Okra", category: "vegetable"}]};
             if (url === "/api/farmers/listings/" && options.method === "POST") { listings = [TOMATO, created]; return {status: 201, data: created}; }
             if (url === "/api/farmers/listings/") return {data: listings};
             return null;
@@ -180,8 +180,26 @@ test("Add crop asks for the stock, price and Listed straight away, and sends the
     assert.equal(page.within(card, /^Saved\. Buyers see it on the Marketplace\.$/).length, 1);
 });
 
+test("Add crop groups the crop types by category: fruits, vegetables, grains, legumes", async () => {
+    const types = [
+        {crop_type_id: 5, crop_name: "Rice", category: "grain"},
+        {crop_type_id: 2, crop_name: "Okra", category: "vegetable"},
+        {crop_type_id: 3, crop_name: "Mango", category: "fruit"},
+        {crop_type_id: 4, crop_name: "Tomato", category: "vegetable"},
+    ];
+    const {page} = await farmsPage({reply: (url) => (url === "/api/farmers/crop-types/" ? {data: types} : null)});
+    buttons(page, "farm-list", /^Add crop$/)[0].click();
+    await page.settle();
+    const groups = page.byId("crop-form").elements.crop_type_id.children;
+    assert.deepEqual(groups.map((group) => [group.label, group.children.map((option) => option.textContent)]), [
+        ["Fruits", ["Mango"]],
+        ["Vegetables", ["Okra", "Tomato"]],
+        ["Grains", ["Rice"]],
+    ]);
+});
+
 test("Add crop refuses a missing price next to its field", async () => {
-    const {page, sent} = await farmsPage({reply: (url) => (url === "/api/farmers/crop-types/" ? {data: [{crop_type_id: 2, crop_name: "Okra"}]} : null)});
+    const {page, sent} = await farmsPage({reply: (url) => (url === "/api/farmers/crop-types/" ? {data: [{crop_type_id: 2, crop_name: "Okra", category: "vegetable"}]} : null)});
     buttons(page, "farm-list", /^Add crop$/)[0].click();
     await page.settle();
     const e = page.byId("crop-form").elements;

@@ -643,6 +643,18 @@ Every query is scoped to the caller's farms.
   a **new** `ADDRESSES` row, so existing pickup addresses never change. V2 farm
   creation validates the address against the Region III catalogue and a
   confirmed map pin. A farm can have one photo.
+- **Crop Type** (`CROP_TYPES`, capstone ticket 05): a kind of produce,
+  kept by Staff on the Crop types page (§13). Its `category` is `fruit`,
+  `vegetable`, `grain` or `legume` (paper Delimitation 3; database check
+  `crop_type_category_supported`) or empty. `GET crop-types/` lists only
+  crop types with a category, with the category so apps group the picker,
+  and `POST listings/` refuses one with none ("can't be listed: Farm to Home
+  sells fresh fruits, vegetables, grains and legumes only"); Listings
+  already made stay. `farmers.0016` mapped the old free-text values (Fruit,
+  Vegetable(s), Root Crop → vegetable, Grain, Cereal, Legume, Pulse; case
+  ignored). What it could not map (in the review seed: Spice, Mushroom) is
+  kept in `unmapped_category`, printed by the migration and listed on the
+  Crop types page until Staff choose a category.
 - **Crop:** belongs to a farm and has a crop type, `available_stock_kg`,
   `price_per_kg`, an image and stage photos (land_preparation, planting,
   growing, harvesting, packing; at most 10 per stage). **Stock belongs to the
@@ -1658,6 +1670,7 @@ no group includes, declared on the models they guard:
 | `businesses.manage_orders` | `OrderTerms` (`businesses.0015`) | Marketplace Orders |
 | `businesses.lift_unpaid_block` | `OrderTerms` (`businesses.0026`) | Lift the block an Unpaid Order puts on its Buyer (on the Order page; needs `manage_orders` too) |
 | `businesses.review_strikes` | `BuyerStrike` (`businesses.0028`) | Strike Reviews; the decision form on a Buyer's page |
+| `farmers.manage_crop_types` | `CropType` (`farmers.0016`) | Crop types |
 
 | Group (migration 0005/0007) | Permissions |
 |---|---|
@@ -1695,6 +1708,7 @@ Staff navy.
   - Accounts: Code Requests, Farmers, Buyers, Movers, Strike Reviews;
   - Orders;
   - Money: Payouts, Payout numbers, Rate Card;
+  - Produce: Crop types (capstone ticket 05);
   - Reports: Reports, Message reports, Audit log.
 
   It lists only the pages the user's permissions open. On a phone the
@@ -1898,6 +1912,15 @@ loaded in `extra_head`.
   one save. Each change is audited as `RATE_CARD_BAND_UPDATED`, `_CREATED` or
   `_DELETED` with old and new values. Changes apply to new quotes and to
   Orders not yet accepted.
+- **Crop types** (`/dashboard/crop-types/`,
+  [dashboard/crop_types.py](../dashboard/crop_types.py), capstone ticket 05,
+  `farmers.manage_crop_types`, menu group Produce): every crop type with its
+  category; a notice names those with no category (with the old text the
+  migration could not map) and links to their edit form. Edit
+  (`?edit=<id>`) and add are separate confirmed forms; a blank name, a name
+  another crop type has (case ignored) or a category other than the four is
+  refused. Audited as `CROP_TYPE_CREATED` / `CROP_TYPE_UPDATED` with old
+  and new values. No delete: Crops keep their type.
 - **Payout numbers** (`/dashboard/payout-numbers/`,
   [dashboard/payout_numbers.py](../dashboard/payout_numbers.py)): pending
   Payout number changes, each with the phone on the Account to call first,
@@ -2851,6 +2874,7 @@ These are the constraints enforced in the database itself:
   | `order_terms_accepted_has_pickup_date` | an accepted Order has a Pickup Date |
   | `order_terms_preorder_taken_within_quantity` | 0 ≤ `preorder_taken_kg` ≤ `quantity_kg` |
   | `rate_band_weight_positive`, `rate_band_fees_nonnegative` | `RATE_CARD_BANDS` weight > 0, fees ≥ 0 |
+  | `crop_type_category_supported` | `CROP_TYPES.category` is fruit, vegetable, grain or legume (`farmers.0016`) |
   | `vehicle_weight_capacity_positive`, `vehicle_volume_capacity_positive` | `VEHICLES` capacities > 0 |
   | `driver_name_present` | `DRIVERS.full_name` not empty |
   | `payment_amount_positive` | `PAYMENTS.amount` > 0 |
@@ -2915,7 +2939,7 @@ Latest migration per app:
 | App | Latest migration |
 |---|---|
 | shared/api | `0024_delivery_chosen_kinds` |
-| farmers | `0015_who_carries_the_order` |
+| farmers | `0016_crop_type_categories` |
 | businesses | `0027_switched_to_pickup_at` |
 | logistics (package `movers/`) | `0013_trip_soft_delete` |
 | payments | `0005_remove_refunds_and_owed` |

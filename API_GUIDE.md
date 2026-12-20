@@ -584,9 +584,9 @@ Country is always set to `Philippines`. `street_address` is stored as `"<house_n
 ### Crops and photos
 
 #### GET /api/farmers/crop-types/
-Lists all crop types (for the listing form).
+Lists the crop types a Farmer may list (for the listing form).
 - **Auth:** Farmer JWT (Bearer)
-- **Response:** `200` `[{"crop_type_id": 1, "crop_name": "Rice"}]`, sorted by name. Not paginated.
+- **Response:** `200` `[{"crop_type_id": 1, "crop_name": "Rice", "category": "grain"}]`, sorted by name. Not paginated. `category` is one of `fruit`, `vegetable`, `grain` or `legume` (paper Delimitation 3: fresh fruits and vegetables, grains and legumes); group the picker by it. A crop type Staff have not given a supported category is left out: it cannot be listed.
 - **Errors:** `401`.
 
 #### GET /api/farmers/crops/
@@ -720,7 +720,7 @@ Creates a listing, either for an existing crop or for a new crop.
 
 Mode A copies the crop's latest calendar (or makes an empty one) and does not change the crop's own price. Mode B creates a crop with the given stock and price, plus an empty calendar.
 - **Response:** `201` listing object.
-- **Errors:** `400` `{"non_field_errors": ["Choose an existing crop or a farm and crop type, not both."]}`, `"Update existing crop stock separately after creating the listing."`, `"Provide an existing crop ID, or both a farm ID and crop type ID."`, `{"available_stock_kg": ["Enter available stock for the new crop."]}`, `{"crop_id": ["This crop has no crop type and cannot be listed."]}`; `401`; `404` crop, farm or crop type not found.
+- **Errors:** `400` `{"non_field_errors": ["Choose an existing crop or a farm and crop type, not both."]}`, `"Update existing crop stock separately after creating the listing."`, `"Provide an existing crop ID, or both a farm ID and crop type ID."`, `{"available_stock_kg": ["Enter available stock for the new crop."]}`, `{"crop_id": ["This crop has no crop type and cannot be listed."]}`, `{"crop_type_id": ["<crop type> can't be listed: Farm to Home sells fresh fruits, vegetables, grains and legumes only."]}` (the crop type has no supported category; in mode A the same message comes under `crop_id`); `401`; `404` crop, farm or crop type not found. Listings already made of such a crop type stay as they are.
 
 #### PATCH /api/farmers/listings/{listing_id}/
 Partially updates a listing and its crop.

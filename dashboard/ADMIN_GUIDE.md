@@ -36,13 +36,14 @@ no group opens no page; see below):
 | `Support editor` | View and manage ordinary farmer, bulk-buyer, and Mover records. |
 
 Django combines permissions from all assigned groups. Superusers have all
-permissions. Four pages have their own permission, which **no group
+permissions. Some pages have their own permission, which **no group
 includes**; grant it in Django admin (user → User permissions) to the staff
 who should do that work:
 
 | Page | Permission | Who needs it |
 | --- | --- | --- |
 | Rate Card | `businesses.manage_rate_card` | Staff who set Delivery Fees |
+| Crop types | `farmers.manage_crop_types` | Staff who keep the crop types Farmers can list |
 | Payout Numbers | `api.review_payout_number_changes` | Staff who approve GCash number changes |
 | Payouts | `payments.manage_payouts` | Staff who watch and retry Payouts |
 | Marketplace Orders | `businesses.manage_orders` | Staff who settle problems, cancel Orders, sort out flagged Payments and record no-shows |
@@ -160,6 +161,24 @@ cannot be delivered, only collected by the Buyer.
   `RATE_CARD_BAND_CREATED` or `RATE_CARD_BAND_DELETED`, with old and new
   values. Filter Audit Logs by target table `RATE_CARD_BANDS` to review them.
 - Access needs `businesses.manage_rate_card` (superusers have it; grant it to
+  other Staff in Django admin).
+
+## Crop types
+
+The **Crop types** page (`/dashboard/crop-types/`, menu Produce) keeps the
+kinds of produce Farmers can list. Each has a name and a category: fruit,
+vegetable, grain or legume. Farm to Home supports only these (no processed
+food or livestock), so a crop type with no category cannot be listed;
+Listings already on the marketplace stay.
+
+- A notice at the top names each crop type that needs a category, with the
+  old category text the upgrade could not map (for example "Spice" or
+  "Mushroom"). Open it, choose a category and save.
+- Edit and Add each ask before saving. A blank name, a name another crop
+  type already has (case ignored) and any other category are refused.
+- Every change is written to the audit log as `CROP_TYPE_CREATED` or
+  `CROP_TYPE_UPDATED`, with old and new values (target table `CROP_TYPES`).
+- Access needs `farmers.manage_crop_types` (superusers have it; grant it to
   other Staff in Django admin).
 
 ## Payout Numbers

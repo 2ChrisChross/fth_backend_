@@ -34,14 +34,41 @@ class Farm(models.Model):
 
 
 class CropType(models.Model):
+    """A kind of produce Farmers may grow and list (GLOSSARY: Crop Type)."""
+
+    class Category(models.TextChoices):
+        # Paper Delimitation 3: fresh fruits and vegetables, grains and
+        # legumes; never processed food or livestock (capstone ticket 05).
+        FRUIT = "fruit", "Fruit"
+        VEGETABLE = "vegetable", "Vegetable"
+        GRAIN = "grain", "Grain"
+        LEGUME = "legume", "Legume"
+
     crop_type_id = models.AutoField(primary_key=True)
     crop_name = models.CharField(max_length=255, null=True, blank=True)
-    category = models.CharField(max_length=255, null=True, blank=True)
+    # No category: Farmers cannot list it until Staff choose one.
+    category = models.CharField(
+        max_length=20, choices=Category.choices, null=True, blank=True
+    )
+    # The free-text category farmers.0016 could not map, kept for Staff.
+    unmapped_category = models.CharField(
+        max_length=255, blank=True, default="", db_default=""
+    )
     base_shelf_life_days = models.SmallIntegerField(null=True, blank=True)
 
     class Meta:
         managed = True
         db_table = "CROP_TYPES"
+        permissions = [
+            ("manage_crop_types", "Can edit crop types and their categories"),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(category__isnull=True)
+                | models.Q(category__in=["fruit", "vegetable", "grain", "legume"]),
+                name="crop_type_category_supported",
+            ),
+        ]
 
 
 class Crop(models.Model):

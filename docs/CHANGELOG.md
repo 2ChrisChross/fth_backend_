@@ -27,6 +27,39 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-20 — Supported produce categories (capstone ticket 05)
+**What:** `CROP_TYPES.category` is one of `fruit`, `vegetable`, `grain` or
+`legume`, or empty (database check `crop_type_category_supported`), per the
+paper's Delimitation 3. A data migration maps the old free-text values
+(Fruit, Vegetable(s), Root Crop → vegetable, Grain, Cereal, Legume, Pulse;
+case ignored) and keeps what it cannot map (Spice, Mushroom in the Region III
+review seed) in `unmapped_category`, prints it, and leaves the category
+empty. `GET crop-types/` returns `category` and lists only crop types with
+one; `POST listings/` refuses a crop type with none. A new Staff page,
+Crop types (menu Produce, permission `farmers.manage_crop_types`), lists
+crop types, names those needing a category, and edits or adds them,
+audited `CROP_TYPE_CREATED` / `CROP_TYPE_UPDATED`. The Farmer web portal's
+Add crop picker groups crop types by category.
+**Why:** the paper supports fresh fruits and vegetables, grains and legumes
+only; the category was free text that nothing checked.
+**Migrations:** farmers.0016_crop_type_categories
+**API impact:** `GET /api/farmers/crop-types/` adds `category` and leaves
+out crop types with none; `POST /api/farmers/listings/` can answer `400`
+"<name> can't be listed: Farm to Home sells fresh fruits, vegetables, grains
+and legumes only." Mobile app: group the picker by category (see
+farmers/MOBILE_API_CHANGELOG.md).
+**Config/ops:** after deploying, open Crop types and choose a category for
+each crop type the notice names; grant `farmers.manage_crop_types` to the
+Staff who keep crop types. The SQL seeds use the new category values.
+**Files:** farmers/models.py, farmers/migrations/0016_crop_type_categories.py,
+farmers/marketplace.py, farmers/test_crop_types.py, dashboard/crop_types.py,
+dashboard/templates/dashboard/crop_types.html, _crop_type_fields.html,
+dashboard/frame.py, dashboard/urls.py, dashboard/test_produce_pages.py,
+farmers/static/farmers/farm_crops.js, farms_web.js, test_farms_page.js,
+database_migrations/*seed*.sql, tools/demo/seed.py, API_GUIDE.md,
+farmers/MOBILE_API_CHANGELOG.md, docs/ARCHITECTURE.md, GLOSSARY.md,
+dashboard/ADMIN_GUIDE.md
+
 ### 2026-12-18 — OSRM is a second source of road distance (ADR 0006)
 **What:** road distance comes from the sources in `ROUTING_PROVIDERS`, asked
 in order: OpenRouteService (when `OPENROUTESERVICE_API_KEY` is set), then

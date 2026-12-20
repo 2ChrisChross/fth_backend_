@@ -7,6 +7,19 @@ Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`
 unless an entry names another. Mover apps use `/api/movers/` (see
 "The Mover API is `/api/movers/`" below).
 
+## Crop types have a category (2026-12-20, capstone ticket 05)
+
+- `GET crop-types/` adds `category` to each item: `fruit`, `vegetable`,
+  `grain` or `legume`. It now lists only crop types with one of these
+  categories; one Staff have not given a category is left out.
+- `POST listings/` refuses a crop type with no supported category with a
+  `400`: `{"crop_type_id": ["<name> can't be listed: Farm to Home sells fresh
+  fruits, vegetables, grains and legumes only."]}` (under `crop_id` when you
+  list an existing Crop). Existing Listings are unchanged.
+
+**App change:** group the crop-type picker by `category` (Fruits,
+Vegetables, Grains, Legumes) and show the `400` message next to the picker.
+
 ## Buyer standing and Farm area (2026-12-18, UI refresh ticket 08)
 
 Two additive, read-only changes under `/api/businesses/`:

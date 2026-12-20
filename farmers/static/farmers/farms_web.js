@@ -493,10 +493,15 @@
         ["title", "available_stock_kg", "price_per_kg"].forEach((name) => fieldError(cropForm, name, ""));
         const select = cropForm.elements.crop_type_id;
         const types = await loadCropTypes();
-        select.replaceChildren(...types.map((type) => {
-            const option = node("option", type.crop_name);
-            option.value = type.crop_type_id;
-            return option;
+        select.replaceChildren(...crops.cropTypeGroups(types).map((group) => {
+            const options = node("optgroup");
+            options.label = group.label;
+            options.append(...group.types.map((type) => {
+                const option = node("option", type.crop_name);
+                option.value = type.crop_type_id;
+                return option;
+            }));
+            return options;
         }));
         if (!types.length) setResult(cropForm, "No crop types are available yet. Please contact Farm to Home.", false);
         document.getElementById("crop-dialog-farm").textContent = farm.farm_name || "your farm";

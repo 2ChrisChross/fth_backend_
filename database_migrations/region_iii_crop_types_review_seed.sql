@@ -9,8 +9,11 @@
 -- 2. Compare existing crop names, local names and varieties; reconcile aliases
 --    manually. The name comparison below only handles case and outer spaces.
 --    It does not merge aliases. Duplicate matching names abort the transaction.
--- 3. Decide whether the category labels and distinction between pepper types
---    suit the application. This script updates shelf life for matching names
+-- 3. Decide whether the categories and distinction between pepper types
+--    suit the application. A category is one of fruit, vegetable, grain or
+--    legume (capstone ticket 05); root crops are vegetables. Ginger and the
+--    mushrooms have none, so they cannot be listed until Staff choose one on
+--    the Crop types page. This script updates shelf life for matching names
 --    with an estimate but leaves their names and categories unchanged. For
 --    rows with NULL estimates it preserves existing values.
 -- 4. Run only with explicit approval on the intended PostgreSQL database.
@@ -114,41 +117,41 @@ LOCK TABLE "CROP_TYPES" IN SHARE ROW EXCLUSIVE MODE;
 
 CREATE TEMPORARY TABLE crop_type_review_seed (
     crop_name TEXT PRIMARY KEY,
-    category TEXT NOT NULL,
+    category TEXT,
     base_shelf_life_days SMALLINT CHECK (base_shelf_life_days > 0)
 ) ON COMMIT DROP;
 
 INSERT INTO crop_type_review_seed (crop_name, category, base_shelf_life_days)
 VALUES
-    ('Mango', 'Fruit', 4),                     -- R5; S1
-    ('Calamansi', 'Fruit', NULL),              -- R6; kalamansi
-    ('Guava', 'Fruit', 4),                     -- R4; bayabas, S2
-    ('Watermelon', 'Fruit', 11),               -- R7; pakwan, S3
-    ('Eggplant', 'Vegetable', 4),              -- R1, R2; talong, S4
-    ('Tomato', 'Vegetable', 7),                -- R1, R2; kamatis, S4
-    ('Hot Pepper', 'Vegetable', 5),            -- R1; hot chili, S6
-    ('Siling Panigang', 'Vegetable', 5),       -- R1; long green chili, S6
-    ('Squash', 'Vegetable', NULL),             -- R1, R2; kalabasa
-    ('String Bean', 'Vegetable', 3),           -- R1, R2; sitaw, S7
-    ('Bitter Gourd', 'Vegetable', 4),          -- R1, R2; ampalaya, S8
-    ('Okra', 'Vegetable', 5),                  -- R1; S4, S5
-    ('Sponge Gourd', 'Vegetable', NULL),       -- R1; patola
-    ('Bottle Gourd', 'Vegetable', 10),         -- R1; upo, S15
-    ('Onion', 'Vegetable', NULL),              -- R2, R3; sibuyas
-    ('Pechay', 'Vegetable', 5),                -- R8; bok choy, S9
-    ('Lettuce', 'Vegetable', 7),               -- R8; S14
-    ('Peanut', 'Legume', NULL),                -- R2, R3; mani
-    ('Mung Bean', 'Legume', NULL),             -- R2, R3; monggo
-    ('Soybean', 'Legume', NULL),               -- R3; research/feed
-    ('Sweet Potato', 'Root Crop', NULL),       -- R3; kamote
-    ('Cassava', 'Root Crop', 2),               -- R3; kamoteng kahoy, S12
-    ('Yam Bean', 'Root Crop', NULL),           -- R3; singkamas
-    ('Rice', 'Grain', NULL),                   -- R2, R3, R4; palay, S10
-    ('Corn', 'Grain', NULL),                   -- R3; yellow corn, mais
-    ('Sorghum', 'Grain', NULL),                -- R3; research/feed, S11
-    ('Ginger', 'Spice', NULL),                 -- R9; luya
-    ('Oyster Mushroom', 'Mushroom', NULL),     -- R4; kabuteng pamaypay
-    ('Paddy Straw Mushroom', 'Mushroom', 1);   -- R4; kabuteng saging, S13
+    ('Mango', 'fruit', 4),                     -- R5; S1
+    ('Calamansi', 'fruit', NULL),              -- R6; kalamansi
+    ('Guava', 'fruit', 4),                     -- R4; bayabas, S2
+    ('Watermelon', 'fruit', 11),               -- R7; pakwan, S3
+    ('Eggplant', 'vegetable', 4),              -- R1, R2; talong, S4
+    ('Tomato', 'vegetable', 7),                -- R1, R2; kamatis, S4
+    ('Hot Pepper', 'vegetable', 5),            -- R1; hot chili, S6
+    ('Siling Panigang', 'vegetable', 5),       -- R1; long green chili, S6
+    ('Squash', 'vegetable', NULL),             -- R1, R2; kalabasa
+    ('String Bean', 'vegetable', 3),           -- R1, R2; sitaw, S7
+    ('Bitter Gourd', 'vegetable', 4),          -- R1, R2; ampalaya, S8
+    ('Okra', 'vegetable', 5),                  -- R1; S4, S5
+    ('Sponge Gourd', 'vegetable', NULL),       -- R1; patola
+    ('Bottle Gourd', 'vegetable', 10),         -- R1; upo, S15
+    ('Onion', 'vegetable', NULL),              -- R2, R3; sibuyas
+    ('Pechay', 'vegetable', 5),                -- R8; bok choy, S9
+    ('Lettuce', 'vegetable', 7),               -- R8; S14
+    ('Peanut', 'legume', NULL),                -- R2, R3; mani
+    ('Mung Bean', 'legume', NULL),             -- R2, R3; monggo
+    ('Soybean', 'legume', NULL),               -- R3; research/feed
+    ('Sweet Potato', 'vegetable', NULL),       -- R3; kamote
+    ('Cassava', 'vegetable', 2),               -- R3; kamoteng kahoy, S12
+    ('Yam Bean', 'vegetable', NULL),           -- R3; singkamas
+    ('Rice', 'grain', NULL),                   -- R2, R3, R4; palay, S10
+    ('Corn', 'grain', NULL),                   -- R3; yellow corn, mais
+    ('Sorghum', 'grain', NULL),                -- R3; research/feed, S11
+    ('Ginger', NULL, NULL),                    -- R9; luya; was 'Spice'
+    ('Oyster Mushroom', NULL, NULL),           -- R4; kabuteng pamaypay; was 'Mushroom'
+    ('Paddy Straw Mushroom', NULL, 1);         -- R4; kabuteng saging, S13; was 'Mushroom'
 
 DO $$
 BEGIN

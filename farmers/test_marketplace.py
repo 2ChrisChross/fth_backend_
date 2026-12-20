@@ -72,7 +72,9 @@ class FarmerMarketplaceTests(TestCase):
             user=cls.farmer, address=cls.address, farm_size_hectares=Decimal("3")
         )
         cls.other_farm = Farm.objects.create(user=cls.other, address=cls.address)
-        cls.crop_type = CropType.objects.create(crop_name="Test tomato")
+        cls.crop_type = CropType.objects.create(
+            crop_name="Test tomato", category="vegetable"
+        )
         cls.old_crop = Crop.objects.create(farm=cls.farm, crop_type=cls.crop_type)
         cls.old_calendar = CropCalendar.objects.create(
             crop=cls.old_crop, pickup_address=cls.address

@@ -1,0 +1,7 @@
+<div class="staff-fields">
+    <label class="fth-field">Name<input name="crop_name" maxlength="255" value="{{ crop_type.crop_name|default:'' }}" required></label>
+    <label class="fth-field">Category<select name="category">
+        <option value=""{% if crop_type and not crop_type.category %} selected{% endif %}>No category: can't be listed</option>
+        {% for value, label in categories %}<option value="{{ value }}"{% if crop_type.category == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select></label>
+</div>
