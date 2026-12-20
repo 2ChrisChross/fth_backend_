@@ -234,3 +234,13 @@ _Avoid_: Offline account, feature-phone account
 **Crop Alias**:
 Another name a **Farmer** may text for a crop type in an **SMS Command**, such as "kamatis" for Tomato. **Staff** keep the list; a name belongs to one crop type only.
 _Avoid_: Synonym, nickname
+
+### Messaging
+
+**Conversation**:
+The private chat between two **Accounts** of different roles (a **Farmer** and a **Buyer**, a **Farmer** and a **Mover Manager**, or a **Buyer** and a **Mover Manager**), one per pair, not per **Order**. Either person may block the other or report the conversation to **Staff**.
+_Avoid_: Thread, chat room, inbox
+
+**Unsent Message**:
+A message in a **Conversation** that its sender took back within the unsend limit (15 minutes by default). Both people see "Message unsent" in its place, with no text and no photos; **Staff** still see what it said on the conversation's report. Only the sender can unsend, and never after the limit.
+_Avoid_: Deleted message, recalled message

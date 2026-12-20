@@ -1032,7 +1032,7 @@ The caller's own Payouts (newest 200, by `payout_id` descending) and their total
 
 ### Conversations and notifications
 
-- `conversations/…` (7 routes, Farmer JWT) — see [Conversations](#conversations-all-roles).
+- `conversations/…` (8 routes, Farmer JWT) — see [Conversations](#conversations-all-roles).
 - `notifications/…` (4 routes, Farmer JWT) — see [Notifications](#notifications-all-roles).
 
 ---
@@ -2364,7 +2364,7 @@ Give back a chosen Delivery that is still **Accepted** (not picked up). It becom
 
 ### Conversations and notifications (mounted at the end of this router)
 
-- `/api/movers/conversations/...` (list/create, messages, uploads, images, read, block, report), authenticated with the Mover JWT. See [Conversations](#conversations-all-roles).
+- `/api/movers/conversations/...` (list/create, messages, unsend a message, uploads, images, read, block, report), authenticated with the Mover JWT. See [Conversations](#conversations-all-roles).
 - `/api/movers/notifications/...` (list, unread-count, read-all, `{id}/read/`), authenticated with the Mover JWT. See [Notifications](#notifications-all-roles).
 
 ---
@@ -2447,14 +2447,16 @@ Every conversation response carries `Cache-Control` headers that prevent caching
                  "is_mock": false, "mock_buyer_id": null},
  "blocked": false, "blocked_by_me": false, "unread_count": 3,
  "last_message": {"body": "Is Order #12 ready?", "created_at": "2026-12-17T06:30:00Z",
-                  "from_me": false, "image_count": 0}}
+                  "from_me": false, "image_count": 0, "unsent": false}}
 ```
 - `participant.role` is `Farmer`, `Bulk_Buyer` or `Mover_Manager` (was `Logistics_Manager` before the rename). `name` is first, middle and last name joined, or the username when those are empty. For a mock buyer, `verified` is false, `is_mock` is true and `mock_buyer_id` is set.
 - When the other user is deleted or unverified, `participant` is only `{"name": "Unavailable user", "role": null, "verified": false}`. **There is no `user_id` in that case.**
 - `unread_count` counts messages from the other user with an id above your read pointer.
-- `last_message` is the latest message, for a preview and a time in the list: `body` (its first 140 characters; empty for a photo-only message), `created_at`, `from_me` (you sent it) and `image_count`. It is `null` before the first message (added 2026-12-18, UI refresh ticket 07).
+- `last_message` is the latest message, for a preview and a time in the list: `body` (its first 140 characters; empty for a photo-only message), `created_at`, `from_me` (you sent it) and `image_count`. It is `null` before the first message (added 2026-12-18, UI refresh ticket 07). `unsent` (added 2026-12-20, capstone ticket 36) is true when that message was unsent: then `body` is `""` and `image_count` is 0; show "Message unsent" (or "You: Message unsent").
 
-**Message object**: `{"message_id": 55, "sender_id": 12, "body": "Hello", "created_at": "…", "images": [{"image_id": 3}]}`. `sender_id` can be null if the sender row was removed.
+**Message object**: `{"message_id": 55, "sender_id": 12, "body": "Hello", "created_at": "…", "images": [{"image_id": 3}], "unsent": false, "unsent_at": null, "unsend_until": "2026-12-20T06:45:00Z"}`. `sender_id` can be null if the sender row was removed.
+- `unsent`, `unsent_at` and `unsend_until` were added 2026-12-20 (capstone ticket 36). `unsend_until` is the last moment the sender may unsend the message (`created_at` + `MESSAGE_UNSEND_MINUTES`, 15 by default); `null` once it is unsent. Offer **Unsend** only on your own message (`sender_id` is you) while now is before `unsend_until`.
+- An **unsent message** keeps its place, id and `created_at`, but `body` is `""` and `images` is `[]` for both people; show "Message unsent" instead of the bubble's text. Its images' `images/{image_id}/` route answers 404. Staff still see the text and images on the message report page.
 
 #### GET {role}/conversations/
 List my conversations, newest conversation first (ordered by conversation id, **not** by latest message).
@@ -2475,6 +2477,15 @@ Fetch messages in ascending id order, at most **100** per call.
 - **Query:** `after` (int ≥ 0, default 0): returns messages with `message_id > after`. This is a **cursor**, not limit/offset pagination. To load history, call with `after=0`, then repeat with the last `message_id` you received until you get fewer than 100. To poll for new messages, pass the newest id you have.
 - **Response:** 200 `[message, ...]` (plain array).
 - **Errors:** 400 `{"after": "Provide a nonnegative message ID."}`. 404.
+- A message unsent after you fetched it does not come back with `after`: reload the conversation from `after=0` when you open it to show which messages were unsent since.
+
+#### DELETE {role}/conversations/{conversation_id}/messages/{message_id}/
+Unsend one of my own messages (capstone ticket 36). Both people then see it as "Message unsent", with no text and no images; Staff keep its text and images for reports, so a message already reported can still be unsent and the report keeps its copy.
+- **Auth:** the role's JWT (Bearer)
+- **Time limit:** until the message's `unsend_until`, `MESSAGE_UNSEND_MINUTES` (default 15) after it was sent.
+- **Works while blocked:** yes; unsending only removes content.
+- **Response:** 200 message object (`unsent: true`, `body: ""`, `images: []`, `unsent_at` set, `unsend_until: null`). Unsending a message that is already unsent answers 200 with the same object, even after the limit, so a retry is safe. The other person gets no notification.
+- **Errors:** 403 `{"detail": "Only the sender can unsend a message."}` (the other person's message). 404 (not a participant, or the message is not in this conversation). 409 `{"detail": "This message can no longer be unsent."}` (past `unsend_until`).
 
 #### POST {role}/conversations/{conversation_id}/uploads/
 Get a presigned R2 slot for one message image.
@@ -2507,7 +2518,7 @@ At least one of these must be present: non-blank `body` or one upload.
 Get a short-lived link to view one message image.
 - **Auth:** the role's JWT (Bearer)
 - **Response:** 200 `{"url": "https://…"}` (presigned GET, valid 300 s; fetch a new one when it expires).
-- **Errors:** 404 (not a participant, or the image is not in this conversation). 503 `{"detail": "Image storage is unavailable."}`.
+- **Errors:** 404 (not a participant, the image is not in this conversation, or its message was unsent). 503 `{"detail": "Image storage is unavailable."}`.
 
 #### POST {role}/conversations/{conversation_id}/read/
 Move my read pointer forward.

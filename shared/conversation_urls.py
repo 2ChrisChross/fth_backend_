@@ -4,6 +4,7 @@ from shared.conversations import (
     ConversationBlockView,
     ConversationImageSlotView,
     ConversationMessagesView,
+    ConversationMessageView,
     ConversationReadView,
     ConversationReportView,
     ConversationsView,
@@ -21,6 +22,11 @@ def conversation_patterns(authentication):
             "conversations/<int:conversation_id>/messages/",
             ConversationMessagesView.as_view(**kwargs),
             name="conversation_messages",
+        ),
+        path(
+            "conversations/<int:conversation_id>/messages/<int:message_id>/",
+            ConversationMessageView.as_view(**kwargs),
+            name="conversation_message",
         ),
         path(
             "conversations/<int:conversation_id>/uploads/",

@@ -228,6 +228,9 @@ class ConversationMessage(models.Model):
     )
     body = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    # When the sender unsent it (capstone ticket 36). The text and images are
+    # kept for Staff and reports; both people see "Message unsent".
+    unsent_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         db_table = "CONVERSATION_MESSAGES"

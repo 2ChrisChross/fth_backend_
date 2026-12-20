@@ -27,6 +27,31 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-20 — Unsend a chat message (capstone ticket 36)
+**What:** `DELETE {role}/conversations/{id}/messages/{message_id}/` lets the
+sender unsend a message within `MESSAGE_UNSEND_MINUTES` (default 15) of
+sending it, under every role's prefix (Farmer, Buyer, Mover). 403 for the
+other person, 409 after the limit, 200 again for one already unsent. The
+message gets `unsent_at` and is kept: both people get it with `unsent: true`,
+an empty `body` and no `images`, its image route answers 404, and the
+conversation list's `last_message` has `unsent` and no text. Message objects
+add `unsent`, `unsent_at` and `unsend_until`. Staff's message report page
+still shows the text and images, marked "Unsent by the sender", so a
+reported message keeps its copy. The web portals' Messages offer Unsend
+under one's own message until `unsend_until` (asked in the shared confirm)
+and show "Message unsent". Rules in `shared/unsend.py`.
+**Why:** frontend team request C2.
+**Migrations:** api.0028_conversation_message_unsent_at
+**API impact:** new endpoint and new message fields, additive; mobile apps
+should add Unsend and show unsent messages (farmers/MOBILE_API_CHANGELOG.md).
+**Config/ops:** optional `MESSAGE_UNSEND_MINUTES` (default `15`).
+**Files:** shared/unsend.py, shared/conversations.py,
+shared/conversation_urls.py, shared/models.py, fth_backend/settings.py,
+dashboard/templates/dashboard/message_report_detail.html,
+shared/static/shared/messages.{js,css}, shared/test_unsend.py,
+shared/test_messages.js, API_GUIDE.md, farmers/MOBILE_API_CHANGELOG.md,
+docs/ARCHITECTURE.md, GLOSSARY.md.
+
 ### 2026-12-20 — Road distances between stops for the Mover app (capstone ticket 32)
 **What:** `POST /api/movers/v3/road-matrix/` takes 2 to 25 stops (latitude,
 longitude) and answers the road km and driving minutes between every pair

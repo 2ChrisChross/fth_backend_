@@ -5,6 +5,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Count, OuterRef, Q, Subquery
 from django.http import Http404
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 from rest_framework import serializers
@@ -26,6 +27,7 @@ from shared.models import (
 from shared.notifications import notify_message
 from shared.pagination import paginated_response
 from shared.registration import resolve_enum_order_id
+from shared.unsend import NOT_SENDER, TOO_LATE, unsend_refusal, unsend_until
 
 logger = logging.getLogger(__name__)
 ROLES = ("Farmer", "Bulk_Buyer", "Mover_Manager")
@@ -99,11 +101,14 @@ PREVIEW_LENGTH = 140
 
 
 def _preview(message, user):
+    # An unsent message previews with no text and no photos (ticket 36).
+    unsent = message.unsent_at is not None
     return {
-        "body": message.body[:PREVIEW_LENGTH],
+        "body": "" if unsent else message.body[:PREVIEW_LENGTH],
         "created_at": message.created_at,
         "from_me": message.sender_id == user.pk,
-        "image_count": message.image_count,
+        "image_count": 0 if unsent else message.image_count,
+        "unsent": unsent,
     }
 
 
@@ -261,12 +266,20 @@ class MessageInput(serializers.Serializer):
 
 
 def message_data(message):
+    """A message as both people see it. An unsent one has no text and no
+    images; Staff still see both on the report page (ticket 36)."""
+    unsent = message.unsent_at is not None
     return {
         "message_id": message.pk,
         "sender_id": message.sender_id,
-        "body": message.body,
+        "body": "" if unsent else message.body,
         "created_at": message.created_at,
-        "images": [{"image_id": image.pk} for image in message.images.all()],
+        "images": []
+        if unsent
+        else [{"image_id": image.pk} for image in message.images.all()],
+        "unsent": unsent,
+        "unsent_at": message.unsent_at,
+        "unsend_until": unsend_until(message),
     }
 
 
@@ -361,11 +374,41 @@ class ConversationMessagesView(ConversationView):
         return Response(message_data(message), status=201)
 
 
+class ConversationMessageView(ConversationView):
+    """The sender unsends one message (ticket 36)."""
+
+    def delete(self, request, conversation_id, message_id):
+        with transaction.atomic():
+            conversation = participant_conversation(request.user, conversation_id)
+            message = get_object_or_404(
+                ConversationMessage.objects.select_for_update(),
+                conversation=conversation,
+                pk=message_id,
+            )
+            refusal = unsend_refusal(message, request.user, timezone.now())
+            if refusal == NOT_SENDER:
+                return Response(
+                    {"detail": "Only the sender can unsend a message."}, status=403
+                )
+            if refusal == TOO_LATE:
+                return Response(
+                    {"detail": "This message can no longer be unsent."}, status=409
+                )
+            if message.unsent_at is None:
+                message.unsent_at = timezone.now()
+                message.save(update_fields=["unsent_at"])
+        return Response(message_data(message))
+
+
 class MessageImageView(ConversationView):
     def get(self, request, conversation_id, image_id):
         conversation = participant_conversation(request.user, conversation_id)
+        # An unsent message's images are for Staff only (ticket 36).
         image = get_object_or_404(
-            MessageImage, pk=image_id, message__conversation=conversation
+            MessageImage,
+            pk=image_id,
+            message__conversation=conversation,
+            message__unsent_at__isnull=True,
         )
         try:
             url = r2.presigned_view_url(image.storage_key)

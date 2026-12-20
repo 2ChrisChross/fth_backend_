@@ -147,6 +147,7 @@ presigned URL. Django then verifies the object and copies it to a permanent key
 | `SECURE_HSTS_SECONDS` | settings | Default `3600` when `DEBUG` is off. Raise it once HTTPS is confirmed. `SECURE_HSTS_INCLUDE_SUBDOMAINS` defaults to off. |
 | `NUM_PROXIES` | settings | Default `1` (Render). The number of proxies that append to `X-Forwarded-For`; rate limits use the client IP this implies. |
 | `REFERENCE_PRICE_OLD_AFTER_DAYS` | settings, [farmers/reference_prices.py](../farmers/reference_prices.py) | Default `14`. A Reference Price observed more than this many days ago is shown to Farmers as old (capstone ticket 03). |
+| `MESSAGE_UNSEND_MINUTES` | settings, [shared/unsend.py](../shared/unsend.py) | Default `15`. How long after sending a chat message its sender may still unsend it (capstone ticket 36). |
 | `CACHE_BACKEND` | settings | Default: database cache (table `fth_cache`). `locmem` gives per-process memory. |
 | `THROTTLE_*` | settings | Override individual rate limits (§18) |
 | `DATABASE_URL` | settings | Takes precedence. Must be PostgreSQL. |
@@ -1695,6 +1696,7 @@ authentication.
 |---|---|
 | `conversations/` | GET: list. POST: open a conversation with a user. |
 | `conversations/<id>/messages/` | GET: `?after=` cursor, at most 100 per call. POST: body (up to 4000 characters) and/or up to 5 image upload tokens. |
+| `conversations/<id>/messages/<message_id>/` | DELETE: the sender unsends the message (capstone ticket 36) |
 | `conversations/<id>/uploads/` | Image upload slot |
 | `conversations/<id>/images/<image_id>/` | Presigned view URL |
 | `conversations/<id>/read/` | Advance the read pointer |
@@ -1713,6 +1715,17 @@ Rules:
   07). A page's latest messages come in one query (`last_messages`, code
   review S10). A conversation is per pair of users, not per Order, so the API names no
   Order.
+- **Unsending** (capstone ticket 36, [shared/unsend.py](../shared/unsend.py)):
+  only the sender, until `created_at` + `MESSAGE_UNSEND_MINUTES` (15; each
+  message carries it as `unsend_until`); 403 for the other person, 409 after
+  the limit, 200 again for one already unsent. It sets
+  `CONVERSATION_MESSAGES.unsent_at` and deletes nothing: both people get
+  `unsent: true` with an empty `body`, no `images` (the image route answers
+  404) and a `last_message` preview with no text, and see "Message unsent".
+  Staff's message report page reads the stored text and images, marked
+  "Unsent by the sender …", so a report made before the unsend keeps its
+  copy (reports are per conversation and read the live messages, so there is
+  no separate copy to keep). Allowed while blocked; no notification.
 - The web UI ([shared/static/shared/messages.js](../shared/static/shared/messages.js))
   polls every 30 seconds. There is no websocket or push. See "Messages,
   Notifications and Payout number" in §14.
@@ -2252,7 +2265,9 @@ loaded in `extra_head`.
   Below, the 8 latest audit entries in the same words.
 - **Message reports:** a table of who reported whom and why; a report's
   page shows the conversation (context `conversation_messages`, so
-  `base.html`'s flash `messages` still show).
+  `base.html`'s flash `messages` still show). An unsent message still shows
+  its text and images there, marked "Unsent by the sender" with when
+  (capstone ticket 36).
 
 ### Pages
 
@@ -2898,6 +2913,10 @@ is linked by the portals.
     While a conversation is open, the page title and anything else beside the
     component are hidden.
   - Block asks in `fthLook.confirm`. Report opens a dialog asking why.
+  - Unsend (capstone ticket 36) shows under one's own message until its
+    `unsend_until`, asks in `fthLook.confirm`, then reloads the
+    conversation. An unsent message shows "Message unsent" in the
+    conversation and the list.
   - "See an example conversation" renders only with DEBUG on (`dev_mode`).
 - **Notifications** (`{% include "shared/notifications.html" with notification_api=… routes=… %}`):
   - Grouped by day (Today, Yesterday, "Mon, Dec 14"), newest first. Each
@@ -3702,3 +3721,10 @@ changelog) when it is fixed.
     14): the Consolidation page computes every current group as Movers'
     GET does, and computes Preorder room per Preorder Listing on the
     Listings page (one query each, 50 a page at most). Fine at pilot scale.
+28. **Unsending reaches the other person only on a reload** (capstone ticket
+    36). Messages come by an `after=` cursor, so a message unsent after the
+    other person fetched it stays on their screen until they reload the
+    conversation from `after=0` (the web portal does on every open). Unsent
+    messages' images stay in R2 for Staff, like every message image; there
+    is no retention limit on unsent text either. A mock buyer still answers
+    a message unsent within its 10-second wait.
