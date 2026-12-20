@@ -139,6 +139,26 @@ class BrowseFilterTests(OrderFlowTestBase):
             with self.subTest(value):
                 self.assertIn("crop_type_id", self.refused(crop_type_id=value))
 
+    def test_a_proposed_crop_type_is_no_filter_choice(self):
+        """Ticket 43: a Farmer's Proposed Crop Type, waiting or rejected, is
+        unknown to Buyers."""
+        for status in (CropType.Proposal.WAITING, CropType.Proposal.REJECTED):
+            proposed = CropType.objects.create(
+                crop_name=f"Kamote Tops {status}",
+                category="vegetable",
+                proposal_status=status,
+            )
+            with self.subTest(status):
+                self.assertEqual(
+                    [
+                        str(error)
+                        for error in self.refused(crop_type_id=proposed.pk)[
+                            "crop_type_id"
+                        ]
+                    ],
+                    ["No crop type has this id."],
+                )
+
     def test_province_keeps_listings_collected_in_that_region_iii_province(self):
         angeles = self.listed_crop(province="Pampanga", town="City of Angeles")
         tarlac = self.listed_crop(province="Tarlac", town="City of Tarlac")

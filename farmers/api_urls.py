@@ -10,7 +10,10 @@ from shared.sms_settings_api import sms_setting_patterns
 
 from .analytics import FarmerAnalyticsView
 from .authentication import FarmerJWTAuthentication
+from .crop_type_proposals_api import CropTypeProposalsView
 from .marketplace import (
+    CropCalendarView,
+    CropDetailView,
     CropsView,
     CropTypeCalendarView,
     CropTypeReferencePriceView,
@@ -119,6 +122,11 @@ urlpatterns = [
     path("farms/<int:farm_id>/", FarmDetailView.as_view(), name="farm_detail"),
     path("crop-types/", CropTypesView.as_view(), name="crop_types"),
     path(
+        "crop-types/proposals/",
+        CropTypeProposalsView.as_view(),
+        name="crop_type_proposals",
+    ),
+    path(
         "crop-types/<int:crop_type_id>/calendar/",
         CropTypeCalendarView.as_view(),
         name="crop_type_calendar",
@@ -129,6 +137,12 @@ urlpatterns = [
         name="crop_type_reference_price",
     ),
     path("crops/", CropsView.as_view(), name="crops"),
+    path("crops/<int:crop_id>/", CropDetailView.as_view(), name="crop_detail"),
+    path(
+        "crops/<int:crop_id>/calendar/",
+        CropCalendarView.as_view(),
+        name="crop_calendar",
+    ),
     path("listings/", FarmerListingsView.as_view(), name="listings"),
     path(
         "listings/<int:listing_id>/calendar/",

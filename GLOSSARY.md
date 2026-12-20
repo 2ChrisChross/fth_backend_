@@ -61,6 +61,10 @@ _Avoid_: Approved, activated
 A kind of produce Farm to Home supports, such as Tomato or Mango, kept by **Staff** with its **Produce Category** and its shelf life in days. A Crop Type with no **Produce Category** cannot be listed; processed food and livestock are never supported.
 _Avoid_: Product, commodity, produce type
 
+**Proposed Crop Type**:
+A **Crop Type** a **Farmer** asks for, with a name and a **Produce Category**, that waits for **Staff** to decide. Until then only that **Farmer** sees it: they may grow it on their own **Farm** and keep its crop calendar and photos, but not list it. **Staff** approve it, and it becomes an ordinary **Crop Type** everyone sees; reject it with a reason, and it is never listed; or match it to an existing **Crop Type**, which the **Farmer**'s **Crops** then use, its name becoming a **Crop Alias**. A name that is already a **Crop Type** or a **Crop Alias** can't be proposed.
+_Avoid_: Crop request, custom crop, pending crop
+
 **Produce Category**:
 A group of **Crop Types** that Farm to Home sells, such as fruit, vegetable, grain or legume, kept by **Staff**, who may add more. A retired Produce Category takes no new **Listings**; those already up stay.
 _Avoid_: Category on its own, type, class

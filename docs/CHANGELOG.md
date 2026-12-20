@@ -27,6 +27,45 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-20 — Farmers propose new Crop Types, Staff decide (capstone ticket 43)
+**What:** a Farmer proposes a crop type (a name and an active Produce
+Category); it is a **Proposed Crop Type** until Staff approve it, reject it
+with a reason, or match it to an existing crop type. Refused when the name
+is already a crop type the Farmer sees or a Crop Alias (case and outer
+spaces ignored), with that crop type returned; at most 5 waiting per
+Farmer. While waiting only its proposer sees it: they may add a Crop of it
+(new `POST crops/`, no Listing), keep that Crop's calendar (new
+`crops/{id}/calendar/`) and photos; `POST listings/` and SMS `LIST` refuse
+it until approved, and a rejected one for ever (the Crop's type may be
+changed with new `PATCH crops/{id}/` while never listed). Staff decide on
+the Crop types page (`farmers.manage_crop_types`), audited as
+`CROP_TYPE_APPROVED` / `_REJECTED` / `_MATCHED`; matching moves the
+Farmer's Crops and adds the proposed name as a Crop Alias unless it
+clashes. The Farmer is notified (`crop_type.approved`, `.rejected`,
+`.matched`; SMS kinds, on for SMS-only Farmers). Every `CropType` query was
+audited: `CropType.objects.approved()` for Buyers, filters and Staff
+pages, `.visible_to(farmer)` for the Farmer API and SMS lookup.
+**Why:** the owner wants Farmers to add crop types, verified by Staff.
+**Migrations:** `farmers.0025_crop_type_proposals` (after
+`farmers.0024_produce_categories` and `api.0031_sms_setting_rating_texted_on`):
+adds `proposal_status` (default and database default `approved`, so every
+existing crop type stays as it was), `proposed_by`, `proposed_name`,
+`proposed_at`, `decided_by`, `decided_at`, `rejection_reason`, `matched_to`
+to `CROP_TYPES`.
+**API impact:** new `GET`/`POST crop-types/proposals/`, `POST crops/`,
+`PATCH crops/{id}/`, `GET`/`PATCH crops/{id}/calendar/`; `GET
+crop-types/` items gain `proposal_status`; new listing refusals and
+notification kinds. Mobile action: farmers/MOBILE_API_CHANGELOG.md.
+**Config/ops:** none; no new permission.
+**Files:** farmers/crop_type_proposals.py, farmers/crop_type_proposals_api.py,
+farmers/models.py, farmers/marketplace.py, farmers/sms_commands.py,
+dashboard/crop_types.py, dashboard/templates/dashboard/crop_types.html,
+dashboard/crop_names.py, dashboard/filters.py, dashboard/monitoring.py,
+dashboard/reference_prices.py, dashboard/regional_calendar.py,
+businesses/listing_filters.py, shared/notifications.py,
+shared/sms_notifications.py, shared/sms_catalogue.py,
+shared/management/commands/seed_farms.py.
+
 ### 2026-12-20 — How to wipe the server database (docs)
 **What:** docs/ARCHITECTURE.md §17 gives the three Shell commands that wipe
 the server database and rebuild it (the original SQL schema, then

@@ -71,7 +71,8 @@ class ListingFilters(serializers.Serializer):
         return value
 
     def validate_crop_type_id(self, value):
-        if not CropType.objects.filter(pk=value).exists():
+        # Never a Proposed Crop Type still waiting or rejected (ticket 43).
+        if not CropType.objects.approved().filter(pk=value).exists():
             raise serializers.ValidationError("No crop type has this id.")
         return value
 

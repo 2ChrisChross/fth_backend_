@@ -593,11 +593,34 @@ Country is always set to `Philippines`. `street_address` is stored as `"<house_n
 #### GET /api/farmers/crop-types/
 Lists the crop types a Farmer may list (for the listing form).
 - **Auth:** Farmer JWT (Bearer)
-- **Response:** `200` `[{"crop_type_id": 1, "crop_name": "Rice", "category": "grain", "category_name": "Grain", "reference_price": null}]`, sorted by name. Not paginated. `category` is the key of the crop type's **Produce Category** and `category_name` its name: group the picker by `category` and label each group with `category_name`. Fruit, vegetable, grain and legume are seeded (paper Delimitation 3: fresh fruits and vegetables, grains and legumes); Staff may add more and rename them, so never hard-code the list (capstone ticket 25). A key never changes; a name may. A crop type with no Produce Category, or in one Staff retired, is left out: it cannot be listed. `reference_price` (capstone ticket 33) is the crop type's latest **Reference Price**, the same object as on [`listings/{id}/pricing/`](#get-apifarmerslistingslisting_idpricing), or `null` when Staff recorded none.
+- **Response:** `200` `[{"crop_type_id": 1, "crop_name": "Rice", "category": "grain", "proposal_status": "approved", "category_name": "Grain", "reference_price": null}]`, sorted by name. Not paginated. `category` is the key of the crop type's **Produce Category** and `category_name` its name: group the picker by `category` and label each group with `category_name`. Fruit, vegetable, grain and legume are seeded (paper Delimitation 3: fresh fruits and vegetables, grains and legumes); Staff may add more and rename them, so never hard-code the list (capstone ticket 25). A key never changes; a name may. A crop type with no Produce Category, or in one Staff retired, is left out: it cannot be listed. `reference_price` (capstone ticket 33) is the crop type's latest **Reference Price**, the same object as on [`listings/{id}/pricing/`](#get-apifarmerslistingslisting_idpricing), or `null` when Staff recorded none. `proposal_status` (capstone ticket 43) is `approved` for every ordinary crop type, or `waiting` for one **this** Farmer proposed that Staff have not decided yet: they may add a Crop of it ([`POST crops/`](#post-apifarmerscrops)), but not list it (mark it "Waiting for Staff" in the picker). Other Farmers' proposals, and this Farmer's rejected ones, are never in the list.
 - **Errors:** `401`.
 
+#### GET /api/farmers/crop-types/proposals/
+The crop types this Farmer proposed (capstone ticket 43; GLOSSARY: Proposed Crop Type), newest first, whatever Staff decided. Not paginated.
+- **Auth:** Farmer JWT (Bearer)
+- **Response:** `200`
+```json
+[{"crop_type_id": 41, "crop_name": "Sweet Potato Tops", "proposed_name": "Kamote Tops",
+  "category": "vegetable", "category_name": "Vegetable", "status": "approved",
+  "rejection_reason": "", "matched_to": null,
+  "proposed_at": "2026-12-20T09:15:00+08:00", "decided_at": "2026-12-20T14:02:11+08:00"}]
+```
+`status` is `waiting` (Staff have not decided; only this Farmer sees it, and it can't be listed), `approved` (an ordinary crop type now, which every Farmer and Buyer sees; `crop_name` is the name Staff approved, `proposed_name` what the Farmer typed), `rejected` (`rejection_reason` is Staff's reason; the Farmer's Crops keep it, but it can never be listed: offer to change their crop type with [`PATCH crops/{id}/`](#patch-apifarmerscropscrop_id)) or `matched` (Staff found it is an existing crop type, `matched_to` `{"crop_type_id", "crop_name"}`; the Farmer's Crops now use that one, and the proposed name finds it from then on). `decided_at` is `null` while waiting.
+- **Errors:** `401`.
+
+#### POST /api/farmers/crop-types/proposals/
+Proposes a new crop type (capstone ticket 43). It waits for Staff, who approve it, reject it with a reason, or match it to an existing crop type; the Farmer is notified of the decision (`crop_type.approved`, `crop_type.rejected`, `crop_type.matched`). Proposing by SMS is not possible.
+- **Auth:** Farmer JWT (Bearer)
+- **Request (JSON):** `crop_name` (string, required; spaces inside are collapsed and outer ones dropped; 1–60 characters), `category` (string, required: the key of an active Produce Category, from `GET /api/businesses/v3/produce-categories/` or the categories in `GET crop-types/`).
+- **Response:** `201` a proposal object as in `GET crop-types/proposals/`, `status` `waiting`.
+- **Errors:**
+  - `409` when the name already means a crop type this Farmer sees (case and outer spaces ignored): `{"detail": "Tomato is already a crop type: use it.", "crop_type": {"crop_type_id": 3, "crop_name": "Tomato", "category": "vegetable", "category_name": "Vegetable", "proposal_status": "approved"}}`. The same for a **Crop Alias** (`"Kamatis is another name for Tomato: use it."`, with Tomato), and for the Farmer's own waiting or rejected proposal of that name (`"You already proposed Kamote Tops."`, `proposal_status` `waiting` or `rejected`). Offer the returned crop type instead. Another Farmer's proposal is never returned.
+  - `400` `{"detail": "You have 5 crop types waiting for Staff. Propose more once Staff decide on one."}` (at most 5 waiting per Farmer; decided ones don't count).
+  - `400` `{"crop_name": ["Enter the crop type's name."]}`, `{"crop_name": ["Use at most 60 characters."]}`, `{"category": ["Choose one of the Produce Categories Farm to Home sells."]}` (unknown or retired); `401`.
+
 #### GET /api/farmers/crop-types/{crop_type_id}/reference-price/
-A crop type's latest **Reference Price** (capstone ticket 33), for the price screen before a Listing of it exists.
+A crop type's latest **Reference Price** (capstone ticket 33), for the price screen before a Listing of it exists. Another Farmer's Proposed Crop Type, waiting or rejected, is `404` (ticket 43).
 - **Auth:** Farmer JWT (Bearer)
 - **Response:** `200`
 ```json
@@ -609,7 +632,7 @@ A crop type's latest **Reference Price** (capstone ticket 33), for the price scr
 - **Errors:** `401`; `404` unknown crop type.
 
 #### GET /api/farmers/crop-types/{crop_type_id}/calendar/
-A crop type's **Regional Crop Calendar** (capstone ticket 08): the seasons Staff recorded for when it is usually planted, harvested and available in Central Luzon. Show it beside the Farmer's own crop calendar while they plan. It is informational only: always show `disclaimer` with it, never present it as a guarantee of yield.
+A crop type's **Regional Crop Calendar** (capstone ticket 08; another Farmer's Proposed Crop Type is `404`, ticket 43): the seasons Staff recorded for when it is usually planted, harvested and available in Central Luzon. Show it beside the Farmer's own crop calendar while they plan. It is informational only: always show `disclaimer` with it, never present it as a guarantee of yield.
 - **Auth:** Farmer JWT (Bearer)
 - **Response:** `200`
 ```json
@@ -636,6 +659,31 @@ Lists the farmer's crops on non-deleted farms (by `crop_id`).
 ```
 `image_url` is a 5-minute presigned R2 link when a photo was uploaded, otherwise the legacy stored URL, otherwise `null`.
 - **Errors:** `400` bad pagination; `401`.
+
+#### POST /api/farmers/crops/
+Adds a Crop to one of the Farmer's Farms **without listing it** (capstone ticket 43), for example of a Proposed Crop Type still waiting for Staff. Its photos ([`v2/crops/{id}/photo/`](#put-apifarmersv2cropscrop_idphoto), stage photos) and its crop calendar ([`crops/{id}/calendar/`](#get-apifarmerscropscrop_idcalendar)) work as for any Crop; list it later with `POST listings/` mode A (`crop_id`) once its crop type may be listed.
+- **Auth:** Farmer JWT (Bearer)
+- **Request (JSON):** `farm_id` (integer, required: an active Farm of yours), `crop_type_id` (integer, required: one `GET crop-types/` lists for you, so approved or your own waiting proposal, in an active Produce Category), `batch_number` (string, optional, max 255, blank allowed). No stock or price: those come with the Listing.
+- **Response:** `201` a crop object as in `GET crops/` (`available_stock_kg` and `price_per_kg` `null`).
+- **Errors:** `400` `{"crop_type_id": ["Choose one of your crop types."]}` (unknown, another Farmer's proposal, your rejected one, or no active category), field validation; `401`; `404` Farm not found.
+
+#### PATCH /api/farmers/crops/{crop_id}/
+Changes the crop type of a Crop that has never been listed (capstone ticket 43), for example away from a Proposed Crop Type Staff rejected.
+- **Auth:** Farmer JWT (Bearer)
+- **Request (JSON):** `crop_type_id` (integer, required; the same choices as `POST crops/`).
+- **Response:** `200` crop object.
+- **Errors:** `400` `{"crop_type_id": ["A Crop that has been listed keeps its crop type."]}`, `{"crop_type_id": ["Choose one of your crop types."]}`; `401`; `404` Crop not found.
+
+#### GET /api/farmers/crops/{crop_id}/calendar/
+A Crop's own crop calendar (capstone ticket 43): its latest calendar, the one a new Listing of the Crop (`POST listings/` mode A) starts from. Same object as [`listings/{id}/calendar/`](#get-apifarmerslistingslisting_idcalendar) (every field `null` when it has none).
+- **Auth:** Farmer JWT (Bearer)
+- **Errors:** `401`; `404` Crop not found.
+
+#### PATCH /api/farmers/crops/{crop_id}/calendar/
+Updates the Crop's own calendar, creating it (pickup at the Farm's address) when it has none. Same fields, rules and errors as [`PATCH listings/{id}/calendar/`](#patch-apifarmerslistingslisting_idcalendar), including reporting `crop_stage` `harvesting` or `ready_for_delivery`. A calendar a Listing or an Order already uses is copied first and never changed from here, so **`calendar_id` may change**.
+- **Auth:** Farmer JWT (Bearer)
+- **Response:** `200` calendar object.
+- **Errors:** as `PATCH listings/{id}/calendar/`; `404` Crop not found.
 
 #### PUT /api/farmers/v2/farms/{farm_id}/photo/
 Sets (or replaces) the farm photo from an uploaded image (step 3 of the flow; slot purpose `farm_photo`).
@@ -766,7 +814,7 @@ Creates a listing, either for an existing crop or for a new crop.
 
 Mode A copies the crop's latest calendar (or makes an empty one) and does not change the crop's own price. Mode B creates a crop with the given stock and price, plus an empty calendar.
 - **Response:** `201` listing object.
-- **Errors:** `400` `{"non_field_errors": ["Choose an existing crop or a farm and crop type, not both."]}`, `"Update existing crop stock separately after creating the listing."`, `"Provide an existing crop ID, or both a farm ID and crop type ID."`, `{"available_stock_kg": ["Enter available stock for the new crop."]}`, `{"crop_id": ["This crop has no crop type and cannot be listed."]}`, `{"crop_type_id": ["<crop type> can't be listed: Farm to Home sells fresh fruits, vegetables, grains and legumes only."]}` (the crop type has no Produce Category), `{"crop_type_id": ["<crop type> can't be listed: <Produce Category> takes no new Listings."]}` (Staff retired its Produce Category, capstone ticket 25); in mode A the same messages come under `crop_id`; `401`; `404` crop, farm or crop type not found. Listings already made of such a crop type stay as they are and can still be edited.
+- **Errors:** `400` `{"non_field_errors": ["Choose an existing crop or a farm and crop type, not both."]}`, `"Update existing crop stock separately after creating the listing."`, `"Provide an existing crop ID, or both a farm ID and crop type ID."`, `{"available_stock_kg": ["Enter available stock for the new crop."]}`, `{"crop_id": ["This crop has no crop type and cannot be listed."]}`, `{"crop_type_id": ["<crop type> can't be listed: Farm to Home sells fresh fruits, vegetables, grains and legumes only."]}` (the crop type has no Produce Category), `{"crop_type_id": ["<crop type> can't be listed: <Produce Category> takes no new Listings."]}` (Staff retired its Produce Category, capstone ticket 25), `{"crop_type_id": ["<crop type> can't be listed until Staff approve it."]}` (your own Proposed Crop Type, still waiting; capstone ticket 43), `{"crop_type_id": ["<crop type> can't be listed: Staff did not approve it. Change the Crop's crop type to list it."]}` (your rejected one); in mode A the same messages come under `crop_id`; `401`; `404` crop, farm or crop type not found. Listings already made of such a crop type stay as they are and can still be edited.
 
 #### PATCH /api/farmers/listings/{listing_id}/
 Partially updates a listing and its crop.
@@ -1663,7 +1711,7 @@ Listings a Buyer can order from in v3, ordered by `listing_id` unless filtered o
 | `regional_season` | Preorder Listings only: the season of the crop type's Regional Crop Calendar whose harvest or availability months include the month the Listing's harvest starts, in the shape of a `seasons` item of [`crop-types/{id}/calendar/`](#get-apifarmerscrop-typescrop_type_idcalendar); show its `availability` and say it is a typical season, not a guarantee of the harvest. `null` for other Listings or when no season matches (capstone ticket 08) |
 | `farmer_rating` | The Farmer's [rating summary](#ratings-all-roles) (average, count and latest approved comments), or `null` below 3 revealed Ratings (capstone ticket 37) |
 
-- **Errors:** `400` naming each refused filter, never an empty list for a value that names nothing: for example `{"category": ["\"meat\" is not a valid choice."]}`, `{"crop_type_id": ["No crop type has this id."]}`, `{"province": ["Not a Region III province."]}`, `{"municipality_city": ["Not a Region III city or municipality."]}` (or `"Not a city or municipality of Tarlac."` with `province=Tarlac`), `{"harvest_to": ["Must not be before harvest_from."]}`, or with `kind=available`, `{"harvest_from": ["Listings with stock have no harvest ahead: harvest dates are for Preorders."]}`. `400` bad pagination. 401.
+- **Errors:** `400` naming each refused filter, never an empty list for a value that names nothing: for example `{"category": ["\"meat\" is not a valid choice."]}`, `{"crop_type_id": ["No crop type has this id."]}` (also for a Farmer's Proposed Crop Type that Staff have not approved, ticket 43), `{"province": ["Not a Region III province."]}`, `{"municipality_city": ["Not a Region III city or municipality."]}` (or `"Not a city or municipality of Tarlac."` with `province=Tarlac`), `{"harvest_to": ["Must not be before harvest_from."]}`, or with `kind=available`, `{"harvest_from": ["Listings with stock have no harvest ahead: harvest dates are for Preorders."]}`. `400` bad pagination. 401.
 
 #### GET /api/businesses/v3/produce-categories/
 Every active **Produce Category**, by name, for the `category` filter of [`v3/listings/`](#get-apibusinessesv3listings) (capstone ticket 25). Staff keep the list: fruit, vegetable, grain and legume are seeded and Staff may add, rename or retire one, so build the filter from this and never hard-code it.
@@ -2657,6 +2705,9 @@ Mark every unread notification as read.
 | `trip.planned` | buyer and farmer of every order on the trip | `{"order_id": int, "trip_id": int}` | a Mover Manager creates a trip (status 1) | no |
 | `trip.in_transit` | same | same | trip status changes to 2 | no |
 | `trip.completed` | same | same | trip status changes to 3. The reservations become `delivered` | no |
+| `crop_type.approved` | the Farmer who proposed it | `{"crop_type_id": int}` | Staff approve a Proposed Crop Type (capstone ticket 43). Title `<crop type> is approved` (the name Staff approved) | no |
+| `crop_type.rejected` | same | `{"crop_type_id": int}` | Staff reject it. Title `<crop type> was not approved`, body `Reason: <reason> Your Crops keep it, but it can't be listed: change their crop type to list them.` | no |
+| `crop_type.matched` | same | `{"crop_type_id": int, "matched_to": int}` | Staff match it to an existing crop type. Title `<proposed> is now <crop type>`; the Farmer's Crops now use `matched_to` | no |
 | `message.received` | the other conversation participant | `{"conversation_id": int}` | a message is sent. **At most one unread notification per conversation:** no new one is created while an unread one for that conversation exists. Title: `New message from <name>` | no |
 
 The buyer does not get a notification for v1/v2 orders they place or cancel themselves. A buyer can get the `account.*` kinds, the v3 `order.*` kinds except `order.proposed`, `order.withdrawn` and `order.problem`, the `delivery.chosen` / `released` / `unchosen` kinds, `trip.*` and `message.received`. Account notifications sent before verification are in the inbox once the user can log in. Email goes to the user's non-deleted email addresses, or, for Mover Managers with none, to the Mover's contact email.
@@ -2877,6 +2928,7 @@ Farm to Home texts Order updates to Accounts that turn SMS on (capstone ticket 1
 | `order.rate_requested` (capstone ticket 37) | yes | | | yes |
 | `rating.due` (capstone tickets 40 and 41; SMS-only Farmers: once a day while due) | yes | | | yes |
 | `payout.sent` | yes | | yes | yes |
+| `crop_type.approved`, `crop_type.rejected`, `crop_type.matched` (capstone ticket 43) | yes | | | |
 
 Example texts: `FTH Order 101: Reyes Grocery proposes 10kg Tomato at P35.00/kg. Reply ACCEPT 101 MM/DD (pickup date) or DECLINE 101` and `FTH: Payout of P350.00 for Order 101 was sent to your GCash.`
 

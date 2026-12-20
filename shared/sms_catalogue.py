@@ -95,6 +95,19 @@ CATALOGUE = {
         "payout.sent": (
             "FTH: Payout of P{amount} for Order {order} was sent to your GCash."
         ),
+        # Capstone ticket 43: Staff decided a Proposed Crop Type.
+        "crop_type.approved": (
+            "FTH: Staff approved {name} as a crop type. List it in the app or "
+            "reply LIST {name} <kg> <price>"
+        ),
+        "crop_type.rejected": (
+            "FTH: Staff did not approve the crop type {crop}: {reason}. It can't "
+            "be listed."
+        ),
+        "crop_type.matched": (
+            "FTH: Your crop type {crop} is now {name}. Your Crops use it: reply "
+            "LIST {name} <kg> <price> to list."
+        ),
         # Replies to SMS Commands (shared/sms_inbound.py, ticket 16).
         "reply.help": (
             "FTH commands: ORDERS ACCEPT DECLINE PICKED SHARE NOSHARE LIST STOCK "

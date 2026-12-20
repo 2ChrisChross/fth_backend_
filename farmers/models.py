@@ -82,8 +82,41 @@ class ProduceCategoryKey(models.ForeignKey):
     forward_related_accessor_class = CategoryByKey
 
 
+class CropTypeQuerySet(models.QuerySet):
+    def approved(self):
+        """The ordinary Crop Types every Farmer, Buyer and Staff page sees."""
+        return self.filter(proposal_status=CropType.Proposal.APPROVED)
+
+    def visible_to(self, farmer):
+        """The approved ones, and ``farmer``'s own Proposed Crop Types that
+        wait for Staff or were rejected (capstone ticket 43): nobody else
+        sees those."""
+        return self.filter(
+            models.Q(proposal_status=CropType.Proposal.APPROVED)
+            | models.Q(
+                proposed_by=farmer,
+                proposal_status__in=(
+                    CropType.Proposal.WAITING,
+                    CropType.Proposal.REJECTED,
+                ),
+            )
+        )
+
+
 class CropType(models.Model):
-    """A kind of produce Farmers may grow and list (GLOSSARY: Crop Type)."""
+    """A kind of produce Farmers may grow and list (GLOSSARY: Crop Type).
+
+    A Farmer may propose one (GLOSSARY: Proposed Crop Type, capstone ticket
+    43): it waits for Staff, who approve it, reject it with a reason, or
+    match it to an existing Crop Type. Only an approved one is shown to
+    anyone but its proposer; query with ``CropType.objects.approved()`` or
+    ``.visible_to(farmer)``."""
+
+    class Proposal(models.TextChoices):
+        APPROVED = "approved", "Approved"
+        WAITING = "waiting", "Waiting for Staff"
+        REJECTED = "rejected", "Rejected"
+        MATCHED = "matched", "Matched to another crop type"
 
     crop_type_id = models.AutoField(primary_key=True)
     crop_name = models.CharField(max_length=255, null=True, blank=True)
@@ -103,6 +136,43 @@ class CropType(models.Model):
         max_length=255, blank=True, default="", db_default=""
     )
     base_shelf_life_days = models.SmallIntegerField(null=True, blank=True)
+    # A Farmer's proposal (ticket 43); every Crop Type Staff add is approved.
+    proposal_status = models.CharField(
+        max_length=10,
+        choices=Proposal.choices,
+        default=Proposal.APPROVED,
+        db_default=Proposal.APPROVED,
+    )
+    proposed_by = models.ForeignKey(
+        "api.User",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="proposed_crop_types",
+    )
+    # The name as the Farmer typed it; ``crop_name`` is what Staff approved.
+    proposed_name = models.CharField(
+        max_length=60, blank=True, default="", db_default=""
+    )
+    proposed_at = models.DateTimeField(null=True, blank=True)
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="decided_crop_types",
+    )
+    decided_at = models.DateTimeField(null=True, blank=True)
+    rejection_reason = models.TextField(blank=True, default="", db_default="")
+    matched_to = models.ForeignKey(
+        "self",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="matched_proposals",
+    )
+
+    objects = CropTypeQuerySet.as_manager()
 
     class Meta:
         managed = True

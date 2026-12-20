@@ -17,6 +17,61 @@
 </details>
 {% if last_change %}<p class="staff-ref">Last changed {{ last_change.created_at|when }}{% if last_change.staff_user %} by {{ last_change.staff_user.get_username }}{% endif %}.</p>{% endif %}
 
+{% if proposals %}
+<section class="fth-card staff-action" aria-labelledby="proposals-title">
+    <h2 id="proposals-title">Proposed by Farmers</h2>
+    <p class="staff-notice">{% icon "inbox" %}<span>{{ proposals|length }} proposed crop type{{ proposals|length|pluralize:" waits,s wait" }} for you. Until you decide, only the Farmer who proposed it sees it: they can grow it on their Farm but can't list it.</span></p>
+    <table class="staff-crop-types">
+        <thead><tr><th>Proposed name</th><th>Category</th><th>Proposed by</th><th>In use</th><th><span class="fth-sr-only">Decide</span></th></tr></thead>
+        <tbody>
+        {% for row in proposals %}
+            <tr{% if deciding and deciding.pk == row.pk %} class="is-editing"{% endif %}>
+                <td data-label="Proposed name"><strong>{{ row.crop_name }}</strong>{% if row.proposed_at %}<span class="staff-ref">Proposed {{ row.proposed_at|when }}</span>{% endif %}</td>
+                <td data-label="Category">{% if row.category %}{{ row.category.name }}{% if row.category.is_retired %} <span class="fth-badge tone-ended">Retired</span>{% endif %}{% else %}None{% endif %}</td>
+                <td data-label="Proposed by">{{ row.proposer_name }}</td>
+                <td data-label="In use">{{ row.crop_count }} Crop{{ row.crop_count|pluralize }}</td>
+                <td data-label=""><div class="staff-row-actions"><a class="fth-btn" href="?decide={{ row.pk }}#decide">{% icon "check" %}Decide</a></div></td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</section>
+{% endif %}
+
+{% if deciding %}
+<section id="decide" class="fth-card staff-action" aria-labelledby="decide-title">
+    <h2 id="decide-title">Decide on {{ deciding.crop_name }}</h2>
+    <p class="fth-hint">Proposed by {{ deciding.proposer_name }}, used by {{ deciding.crop_count }} Crop{{ deciding.crop_count|pluralize }}. The Farmer is told of your decision.</p>
+    <h3>Approve</h3>
+    <form method="post" class="staff-action-form">{% csrf_token %}
+        <input type="hidden" name="proposal_action" value="approve">
+        <input type="hidden" name="crop_type_id" value="{{ deciding.pk }}">
+        {% include "dashboard/_crop_type_fields.html" with crop_type=deciding %}
+        <div class="staff-shelf-life-help"><p class="fth-hint">Shelf life suggestion for {{ deciding.crop_name }}. You choose the number; it is never filled in for you.</p>{% include "dashboard/_shelf_life_suggestion.html" with suggestion=deciding.shelf_life_suggestion %}</div>
+        <div class="fth-actions"><button type="submit" class="fth-btn is-primary" data-confirm="Approve this crop type?" data-confirm-message="It becomes an ordinary crop type: every Farmer can list it and Buyers see it." data-confirm-tone="primary" data-confirm-label="Approve">{% icon "check" %}Approve</button></div>
+    </form>
+    <h3>Match to an existing crop type</h3>
+    <form method="post" class="staff-action-form">{% csrf_token %}
+        <input type="hidden" name="proposal_action" value="match">
+        <input type="hidden" name="crop_type_id" value="{{ deciding.pk }}">
+        <div class="staff-fields">
+            <label class="fth-field">It is<select name="matched_to" required><option value="">Choose a crop type</option>{% for row in rows %}<option value="{{ row.pk }}">{{ row.crop_name|default:"No name" }}</option>{% endfor %}</select><span class="fth-hint">The Farmer's Crops move to it, and “{{ deciding.proposed_name|default:deciding.crop_name }}” becomes one of its crop names unless another crop already has that name.</span></label>
+        </div>
+        <div class="fth-actions"><button type="submit" class="fth-btn" data-confirm="Match {{ deciding.crop_name }}?" data-confirm-message="The Farmer's Crops move to the crop type you chose." data-confirm-tone="primary" data-confirm-label="Match">{% icon "circle-check" %}Match</button></div>
+    </form>
+    <h3>Reject</h3>
+    <form method="post" class="staff-action-form">{% csrf_token %}
+        <input type="hidden" name="proposal_action" value="reject">
+        <input type="hidden" name="crop_type_id" value="{{ deciding.pk }}">
+        <div class="staff-fields">
+            <label class="fth-field">Reason the Farmer sees<textarea name="reason" maxlength="500" rows="2" required></textarea><span class="fth-hint">Their Crops keep it, but it can never be listed; they can change their Crops to another crop type.</span></label>
+        </div>
+        <div class="fth-actions"><button type="submit" class="fth-btn" data-confirm="Reject {{ deciding.crop_name }}?" data-confirm-message="This can't be undone." data-confirm-label="Reject">{% icon "x" %}Reject</button></div>
+        <a class="fth-btn is-quiet" href="{% url 'dashboard_crop_types' %}">Cancel</a>
+    </form>
+</section>
+{% endif %}
+
 {% if needing %}
 <p class="staff-notice">{% icon "triangle-alert" %}<span>{{ needing|length }} crop type{{ needing|length|pluralize:" needs,s need" }} a category before Farmers can list {{ needing|length|pluralize:"it,them" }}: {% for row in needing %}<a href="?edit={{ row.pk }}#edit">{{ row.crop_name|default:"No name" }}</a>{% if row.unmapped_category %} (was “{{ row.unmapped_category }}”){% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}.</span></p>
 {% endif %}

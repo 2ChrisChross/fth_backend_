@@ -51,7 +51,7 @@ def parse(post):
     crop_type_id = (post.get("crop_type_id") or "").strip()
     if (
         not crop_type_id.isdigit()
-        or not CropType.objects.filter(pk=crop_type_id).exists()
+        or not CropType.objects.approved().filter(pk=crop_type_id).exists()
     ):
         return None, "Choose a crop type."
     try:
@@ -133,7 +133,9 @@ def reference_prices(request):
             "editing": next(
                 (price for price in prices if str(price.pk) == editing), None
             ),
-            "crop_types": CropType.objects.order_by("crop_name", "crop_type_id"),
+            "crop_types": CropType.objects.approved().order_by(
+                "crop_name", "crop_type_id"
+            ),
             "old_after_days": settings.REFERENCE_PRICE_OLD_AFTER_DAYS,
             "today": today,
             "frame": staff_frame(request.user, "reference_prices"),

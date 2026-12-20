@@ -14,16 +14,23 @@ grain and legume are seeded, and Staff may add more, rename one or retire it.
 A retired category takes no new Listings and is no longer offered for a crop
 type; the crop types already in it keep it, and Listings already up stay. A
 category in use is never deleted. Every change is written to the audit log.
+
+Farmers' Proposed Crop Types (ticket 43) wait in a queue on the same page.
+Staff approve one (confirming or changing its name and category, and setting
+its shelf life beside the suggestion), reject it with a reason, or match it
+to an existing crop type. Only approved crop types are listed and edited
+here; the rules are in farmers/crop_type_proposals.py.
 """
 
 from django.contrib import messages
 from django.db import IntegrityError, transaction
-from django.db.models import Count, ProtectedError
+from django.db.models import Count, ProtectedError, Q
 from django.shortcuts import redirect, render
 from django.utils import timezone
 from django.utils.text import slugify
 from django.views.decorators.cache import never_cache
 
+from farmers import crop_type_proposals
 from farmers.models import CropType, ProduceCategory
 from farmers.produce_categories import active_choices
 from farmers.shelf_life_reference import crop_type_suggestion
@@ -31,6 +38,7 @@ from shared.audit import log_staff_audit_change
 from shared.models import AuditLog
 
 from .frame import staff_frame
+from .people import display_name
 from .permissions import dashboard_permission_required
 
 PERMISSION = "farmers.manage_crop_types"
@@ -46,18 +54,27 @@ def snapshot(crop_type):
     }
 
 
+def shelf_life_days(post):
+    """The shelf life typed (None when blank), or ValueError with the error."""
+    shelf_life = (post.get("base_shelf_life_days") or "").strip()
+    if not shelf_life:
+        return None
+    if not (shelf_life.isdigit() and 1 <= int(shelf_life) <= MAX_SHELF_LIFE_DAYS):
+        raise ValueError(
+            f"Shelf life is a whole number of days from 1 to {MAX_SHELF_LIFE_DAYS}"
+            ", or blank for no Freshness."
+        )
+    return int(shelf_life)
+
+
 def parse(post, crop_type):
     """Cleaned values for one crop type (None when new), or (None, error)."""
     name = " ".join((post.get("crop_name") or "").split())
     key = (post.get("category") or "").strip() or None
-    shelf_life = (post.get("base_shelf_life_days") or "").strip()
-    if shelf_life and not (
-        shelf_life.isdigit() and 1 <= int(shelf_life) <= MAX_SHELF_LIFE_DAYS
-    ):
-        return None, (
-            f"Shelf life is a whole number of days from 1 to {MAX_SHELF_LIFE_DAYS}"
-            ", or blank for no Freshness."
-        )
+    try:
+        shelf_life = shelf_life_days(post)
+    except ValueError as error:
+        return None, str(error)
     if not name:
         return None, "Enter the crop type's name."
     if len(name) > 255:
@@ -70,7 +87,7 @@ def parse(post, crop_type):
         kept = crop_type is not None and crop_type.category_id == key
         if category.is_retired and not kept:
             return None, f"{category} is retired: choose an active Produce Category."
-    same_name = CropType.objects.filter(crop_name__iexact=name)
+    same_name = CropType.objects.approved().filter(crop_name__iexact=name)
     if crop_type is not None:
         same_name = same_name.exclude(pk=crop_type.pk)
     if same_name.exists():
@@ -78,7 +95,7 @@ def parse(post, crop_type):
     return {
         "crop_name": name,
         "category": key,
-        "base_shelf_life_days": int(shelf_life) if shelf_life else None,
+        "base_shelf_life_days": shelf_life,
     }, None
 
 
@@ -88,6 +105,8 @@ def crop_types(request):
     if request.method == "POST":
         if "category_action" in request.POST:
             error, done = change_category(request)
+        elif "proposal_action" in request.POST:
+            error, done = decide_proposal(request)
         else:
             error, done = save_crop_type(request), "Crop type saved."
         if error:
@@ -96,12 +115,15 @@ def crop_types(request):
             messages.success(request, done)
         return redirect("dashboard_crop_types")
     rows = list(
-        CropType.objects.select_related("category")
+        CropType.objects.approved()
+        .select_related("category")
         .prefetch_related("aliases")
         .order_by("crop_name", "crop_type_id")
     )
     for row in rows:
         row.shelf_life_suggestion = crop_type_suggestion(row)
+    proposals = waiting_proposals()
+    deciding = request.GET.get("decide", "")
     editing = request.GET.get("edit", "")
     return render(
         request,
@@ -110,6 +132,10 @@ def crop_types(request):
             "rows": rows,
             "needing": [row for row in rows if row.category_id is None],
             "editing": next((row for row in rows if str(row.pk) == editing), None),
+            "proposals": proposals,
+            "deciding": next(
+                (row for row in proposals if str(row.pk) == deciding), None
+            ),
             "categories": active_choices(),
             "produce_categories": ProduceCategory.objects.annotate(
                 crop_type_count=Count("crop_types")
@@ -131,7 +157,10 @@ def save_crop_type(request):
     crop_type = None
     if crop_type_id:
         crop_type = (
-            CropType.objects.select_for_update().filter(pk=crop_type_id).first()
+            CropType.objects.approved()
+            .select_for_update()
+            .filter(pk=crop_type_id)
+            .first()
             if crop_type_id.isdigit()
             else None
         )
@@ -301,3 +330,61 @@ def change_category(request):
     if action == "delete":
         return delete_category(request, category)
     return "Choose what to do with the Produce Category.", None
+
+
+# Proposed Crop Types (ticket 43)
+
+
+def waiting_proposals():
+    """The Proposed Crop Types waiting for Staff, oldest first, each with
+    its proposer's name, how many Crops use it and its suggested shelf life."""
+    rows = list(
+        CropType.objects.filter(proposal_status=CropType.Proposal.WAITING)
+        .select_related("category", "proposed_by")
+        .prefetch_related("aliases")
+        .annotate(crop_count=Count("crops", filter=Q(crops__deleted_at__isnull=True)))
+        .order_by("proposed_at", "crop_type_id")
+    )
+    for row in rows:
+        row.proposer_name = (
+            display_name(row.proposed_by) if row.proposed_by else "A deleted Account"
+        )
+        row.shelf_life_suggestion = crop_type_suggestion(row)
+    return rows
+
+
+def decide_proposal(request):
+    """Approve, reject or match one Proposed Crop Type; returns (error, done)."""
+    post = request.POST
+    action = post.get("proposal_action")
+    crop_type_id = (post.get("crop_type_id") or "").strip()
+    try:
+        if action == "approve":
+            shelf_life = shelf_life_days(post)
+            crop_type = crop_type_proposals.approve(
+                crop_type_id,
+                request.user,
+                name=" ".join((post.get("crop_name") or "").split()),
+                category=(post.get("category") or "").strip(),
+                shelf_life_days=shelf_life,
+                request=request,
+            )
+            return None, f"{crop_type.crop_name} approved."
+        if action == "reject":
+            crop_type = crop_type_proposals.reject(
+                crop_type_id, request.user, reason=post.get("reason"), request=request
+            )
+            return None, f"{crop_type.crop_name} rejected."
+        if action == "match":
+            crop_type = crop_type_proposals.match(
+                crop_type_id,
+                request.user,
+                matched_to=(post.get("matched_to") or "").strip(),
+                request=request,
+            )
+            return None, (
+                f"{crop_type.crop_name} matched to {crop_type.matched_to.crop_name}."
+            )
+    except (ValueError, crop_type_proposals.Refused) as error:
+        return str(error), None
+    return "Choose what to do with the proposed crop type.", None

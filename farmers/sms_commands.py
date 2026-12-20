@@ -24,6 +24,7 @@ from shared.sms_notifications import money, order_values, weight
 from shared.sms_parser import pickup_date
 from shared.throttles import CodeAccountThrottle
 
+from .crop_type_proposals import named
 from .marketplace import (
     CropListingInput,
     CropListingUpdate,
@@ -35,7 +36,7 @@ from .marketplace import (
     refuse_unsupported,
     update_listing,
 )
-from .models import CropAlias, CropType, Farm
+from .models import Farm
 from .orders_v3 import (
     AcceptOrderSerializer,
     DeclineOrderSerializer,
@@ -114,15 +115,10 @@ def confirm_with_code(sender, action, params, message_id, **values):
 # Ticket 17: Listings, stock and expenses.
 
 
-def crop_type_named(name):
-    """The crop type a Farmer means: by its name, else by a Staff alias."""
-    name = " ".join(name.split())
-    found = CropType.objects.filter(crop_name__iexact=name).order_by("pk").first()
-    if found is not None:
-        return found
-    alias = CropAlias.objects.filter(alias__iexact=name).select_related("crop_type")
-    alias = alias.first()
-    return alias.crop_type if alias else None
+def crop_type_named(name, farmer):
+    """The crop type a Farmer means: by its name, else by a Staff alias.
+    Of the Proposed Crop Types, only the Farmer's own are found (ticket 43)."""
+    return named(name, farmer)
 
 
 def farm_label(farm):
@@ -150,7 +146,7 @@ def listing_input(params):
 
 def list_command(sender, args):
     """LIST <crop> <kg> <price> [F<farm>]: a new Listing on the Farmer's Farm."""
-    crop_type = crop_type_named(args["crop"])
+    crop_type = crop_type_named(args["crop"], sender.user)
     if crop_type is None:
         raise CommandRefused("reply.crop_unknown", crop=args["crop"])
     unsupported(crop_type)

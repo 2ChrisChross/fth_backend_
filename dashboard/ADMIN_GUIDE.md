@@ -276,6 +276,47 @@ Category cannot be listed; Listings already on the marketplace stay.
   `CROP_TYPE_UPDATED`, with old and new values, shelf life included (target
   table `CROP_TYPES`).
 
+### Proposed by Farmers
+
+Farmers can propose a crop type that isn't in the list, with a name and a
+Produce Category (capstone ticket 43). Until you decide, only the Farmer who
+proposed it sees it: they can add a Crop of it to their own Farm, keep its
+crop calendar and photos, but can't list it. A Farmer has at most 5
+waiting. A name that is already a crop type or one of its Crop names is
+refused in the app, so the queue holds new names only (two Farmers may
+propose the same new name: approve one and match the other to it).
+
+The **Proposed by Farmers** card at the top of Crop types lists each
+waiting one, oldest first, with its proposed name, category, who proposed
+it and how many Crops use it. **Decide** opens three choices, each asked
+before it is done:
+
+- **Approve:** confirm or correct the name and category (an active one is
+  required) and set the shelf life, with the suggested shelf life shown
+  beside it as for any crop type. It becomes an ordinary crop type: every
+  Farmer can list it and Buyers see it. A name another crop type has, or
+  one that is already a Crop name of another crop, is refused: match it
+  instead.
+- **Reject:** type the reason the Farmer sees (up to 500 characters). Their
+  Crops keep it, but it can never be listed; they can change those Crops to
+  another crop type.
+- **Match:** choose the existing crop type it is ("Kamatis" is Tomato). The
+  Farmer's Crops move to it and the proposed name becomes one of its Crop
+  names, so the Farmer can text it, unless another crop already has that
+  name. A harvest already recorded keeps the Freshness it had, as when a
+  shelf life changes.
+
+A decision is final and the Farmer is told in the app (and by text if the
+Farmer is SMS-only). Each is written to the audit log as
+`CROP_TYPE_APPROVED` (old and new name, category, shelf life),
+`CROP_TYPE_REJECTED` (with the reason) or `CROP_TYPE_MATCHED` (the crop
+type chosen, the Crop name added, if any, and how many Crops moved), with
+you as Staff and the Farmer as the account (target table `CROP_TYPES`).
+It needs the page's permission, `farmers.manage_crop_types`: nothing new to
+grant. Proposed crop types appear on no other Staff page (Crop names,
+Reference Prices, Listings, the Farmers filter, Regional crop calendar)
+until approved.
+
 ### Produce Categories
 
 The **Produce Categories** card at the bottom of the same page keeps the

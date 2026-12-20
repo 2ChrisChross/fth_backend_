@@ -93,6 +93,37 @@ class ListCommandTests(SmsListingTestBase):
         self.assertIn("don't know the crop dragonfruit", text)
         self.assertFalse(SmsConfirmation.objects.exists())
 
+    def test_the_proposers_own_waiting_crop_type_is_found_but_not_listed(self):
+        """Ticket 43: a Proposed Crop Type can't be listed until approved."""
+        CropType.objects.create(
+            crop_name="Kamote Tops",
+            category="vegetable",
+            proposal_status=CropType.Proposal.WAITING,
+            proposed_by=self.farmer,
+        )
+        reply = self.reply(FARMER_PHONE, "LIST kamote tops 5 40")
+        self.assertIn(
+            "Not done: Kamote Tops can't be listed until Staff approve it.", reply
+        )
+        self.assertFalse(SmsConfirmation.objects.exists())
+
+    def test_another_farmers_proposed_crop_type_is_unknown(self):
+        other = User.objects.create(
+            username="sms_other_proposer",
+            password_hash=make_password("unused"),
+            role=resolve_enum_order_id("role", "Farmer"),
+            is_verified=1,
+        )
+        CropType.objects.create(
+            crop_name="Kamote Tops",
+            category="vegetable",
+            proposal_status=CropType.Proposal.WAITING,
+            proposed_by=other,
+        )
+        text = self.reply(FARMER_PHONE, "LIST kamote tops 5 40")
+        self.assertIn("don't know the crop kamote tops", text)
+        self.assertFalse(SmsConfirmation.objects.exists())
+
     def test_with_several_farms_the_farmer_names_one(self):
         upper = Farm.objects.create(
             user=self.farmer,

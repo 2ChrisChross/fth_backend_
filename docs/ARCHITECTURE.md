@@ -438,7 +438,7 @@ Root URLconf ([fth_backend/urls.py](../fth_backend/urls.py)), in order:
 | Verification and recovery | `verify-code/`, `code-requests/`, `recover/` |
 | Document requests (credentials in the body) | `document-requests/`, `document-requests/<id>/submit/` (V1 URL), `v2/document-requests/<id>/upload-url/`, `v2/document-requests/<id>/submit/` |
 | Farms | `farms/` (GET/POST), `farms/<id>/` (PATCH), `v2/farms/` (POST with validated address), `v2/farms/<id>/photo/` |
-| Crops | `crop-types/` (each with its `reference_price`), `crop-types/<id>/calendar/` (Regional Crop Calendar), `crop-types/<id>/reference-price/` (capstone ticket 33), `crops/`, `v2/crops/<id>/photo/`, `v2/crops/<id>/stage-photos/[<photo_id>/]` |
+| Crops | `crop-types/` (each with its `reference_price` and `proposal_status`), `crop-types/proposals/` (GET/POST, capstone ticket 43), `crop-types/<id>/calendar/` (Regional Crop Calendar), `crop-types/<id>/reference-price/` (capstone ticket 33), `crops/` (GET; POST a Crop without a Listing, ticket 43), `crops/<id>/` (PATCH its crop type while never listed), `crops/<id>/calendar/` (GET/PATCH), `v2/crops/<id>/photo/`, `v2/crops/<id>/stage-photos/[<photo_id>/]` |
 | Uploads | `v2/uploads/` (image slot) |
 | Listings | `listings/` (GET/POST), `listings/<id>/` (PATCH), `listings/<id>/calendar/` (dates and `crop_stage`), `listings/<id>/expenses/[<expense_id>/]`, `listings/<id>/pricing/` |
 | Orders | `orders/` (v1/v2, read-only), `v3/orders/`, `v3/orders/<id>/`, `v3/orders/<id>/accept/`, `v3/orders/<id>/decline/`, and for Orders the Farmer carries `v3/orders/<id>/picked-up/` (also marks a Buyer Pickup collected, which requests its Payment), `photo-slot/`, `arrived/`, `photo/` |
@@ -714,6 +714,46 @@ Every query is scoped to the caller's farms.
   `v3/listings/?category=` (§ browse filters), whose choices are listed by
   `GET /api/businesses/v3/produce-categories/`. A retired category keeps its
   crop types and the Listings already up.
+- **Proposed Crop Type** (capstone ticket 43;
+  [farmers/crop_type_proposals.py](../farmers/crop_type_proposals.py),
+  API in [farmers/crop_type_proposals_api.py](../farmers/crop_type_proposals_api.py)):
+  a row of `CROP_TYPES` a Farmer proposed. `proposal_status` is `approved`
+  (every crop type Staff add, and every row from before `farmers.0025`),
+  `waiting`, `rejected` or `matched`; `proposed_by` (the Farmer's
+  `api.User`), `proposed_name` (as typed; `crop_name` is what Staff
+  approved), `proposed_at`, `decided_by` (Staff), `decided_at`,
+  `rejection_reason` and `matched_to` record the rest. **Every query of
+  Crop Types goes through the manager's** `CropType.objects.approved()`
+  (Buyers, browse filters, Staff pages, `seed_farms`) or
+  `.visible_to(farmer)` (approved, plus that Farmer's own `waiting` and
+  `rejected`: the Farmer API's `crop-types/` and its calendar and
+  reference price, `POST listings/` mode B, and the SMS crop lookup
+  `named()` used by `LIST`); the reverse relation `category.crop_types`
+  still counts every row, since a proposal also holds its category
+  (`PROTECT`). `POST crop-types/proposals/` (`propose()`) locks the
+  Farmer's `USERS` row, refuses (409, with the crop type) a name that is a
+  crop type the Farmer sees or a Crop Alias of one (case and spaces
+  ignored), and allows 5 `waiting` per Farmer; names are 1–60 characters
+  (the Crop Alias length, so a match can keep it). `GET crop-types/` adds
+  the Farmer's own `waiting` ones (`pickable_crop_types()`), which
+  `POST crops/` (a Crop with no stock, price or Listing),
+  `PATCH crops/<id>/` (crop type, only while the Crop has no Listing) and
+  `crops/<id>/calendar/` (the Crop's latest calendar, copied first when a
+  Listing or Order item uses it; the one `POST listings/` mode A copies)
+  accept. `refuse_unsupported()` refuses `waiting` ("can't be listed until
+  Staff approve it.") and `rejected`/`matched` ("Staff did not approve
+  it...") before the category checks, for the API and `LIST`. Staff
+  decide on the Crop types page (§13): `approve()` (a name no approved
+  crop type or Crop Alias has, an active category, a shelf life or none),
+  `reject()` (a reason, at most 500 characters) and `match()` (to an
+  approved crop type: `CROPS.crop_type` moves in one update, and the
+  lower-cased proposed name becomes a `CROP_ALIASES` row of the target
+  unless a crop type or alias already has it or it is too long); each
+  locks the row, refuses one no longer `waiting`, writes
+  `CROP_TYPE_APPROVED` / `_REJECTED` / `_MATCHED` (Staff, and the Farmer
+  as `user`) and notifies the Farmer (`crop_type.*`, §12). A harvest's
+  `expires_at` is not recomputed by an approval or a match, as for any
+  shelf-life change.
 - **Suggested shelf life** ([farmers/shelf_life_reference.py](../farmers/shelf_life_reference.py),
   capstone ticket 24): a table kept in the code (no external service) of
   shelf-life figures from primary sources (Acedo 1997, Acedo et al. 2009,
@@ -2133,6 +2173,7 @@ sequenceDiagram
 | `order.rate_requested` | Buyer, Farmer and the Mover who carried it | Order Completed: rate the others by `rate_by` (capstone ticket 37) | no |
 | `rating.comment_not_shown` | The Rating's writer | Staff rejected their comment, with the reason and the last day to rewrite it (capstone ticket 39) | no |
 | `rating.reviewed` | The person rated who asked | Staff decided their Rating Review (capstone ticket 39) | no |
+| `crop_type.approved` / `.rejected` / `.matched` | The Farmer who proposed it | Staff decided a Proposed Crop Type (`data.crop_type_id`; `matched_to` too; capstone ticket 43) | no |
 | `delivery.chosen` / `delivery.released` | Buyer and Farmer | A Mover chooses / releases an Open Delivery (or Staff record a no-show) | no |
 | `delivery.unchosen` | Buyer and Farmer | No Mover by the Pickup Date; and when the Buyer switches to Buyer Pickup | no |
 | `load.ready` | Mover Managers whose saved filters match | A Consolidation Group became a Ready Load (once per Mover per group; capstone ticket 11) | no |
@@ -2282,7 +2323,11 @@ flowchart LR
   Mover Manager: `payout.sent`). The text is the catalogue message named
   after the kind, filled from the Order as it is now (number, kg, crop,
   Agreed Price, Pickup Date as MM/DD, total); `payout.sent` reads the Payout
-  named by the notification's new `payout_id`. There is no separate
+  named by the notification's new `payout_id`. The three `crop_type.*`
+  kinds (ticket 43; Farmer only, off by default, so on only for SMS-only
+  Farmers or a Farmer who turns them on) read the proposal
+  (`crop_type_values()`: `crop` the proposed name, `name` the approved or
+  matched one, `reason` without its last full stop). There is no separate
   "arrived" kind: an Arrived Order texts the Buyer `order.payment_requested`.
   Like every channel it runs after commit and a failure is logged by
   `deliver()`, never raised.
@@ -2828,7 +2873,16 @@ loaded in `extra_head`.
   with `{slug, name, retired}` before and after. Each shelf life shows the
   suggested shelf life (ticket 24, `_shelf_life_suggestion.html`, a
   `<details>` with each figure and its linked source), as does the edit
-  form; the field itself is never filled in.
+  form; the field itself is never filled in. Only approved crop types are
+  listed and edited (an edit POST for a Proposed one says it no longer
+  exists). A **Proposed by Farmers** card (ticket 43, `waiting_proposals()`)
+  lists the `waiting` ones, oldest first, with the proposer
+  (`people.display_name`), category and Crop count (not deleted);
+  `?decide=<id>` opens Approve (the shared crop type fields and the
+  suggested shelf life), Match (a select of approved crop types) and Reject
+  (a reason), each a confirmed POST with `proposal_action`
+  `approve` / `match` / `reject`, handled by `decide_proposal()` with the
+  rules in `farmers/crop_type_proposals.py`. Same permission.
 - **Regional crop calendar** (`/dashboard/crop-types/<id>/calendar/`,
   [dashboard/regional_calendar.py](../dashboard/regional_calendar.py),
   capstone ticket 08, `farmers.manage_crop_types`, opened from each row of
@@ -3937,7 +3991,7 @@ Latest migration per app:
 | App | Latest migration |
 |---|---|
 | shared/api | `0031_sms_setting_rating_texted_on` |
-| farmers | `0024_produce_categories` |
+| farmers | `0025_crop_type_proposals` |
 | businesses | `0033_rating_moderation` |
 | logistics (package `movers/`) | `0017_weight_thresholds_and_ready_loads` |
 | payments | `0005_remove_refunds_and_owed` |
@@ -4371,3 +4425,14 @@ changelog) when it is fixed.
     day two Orders reach day 3 they are texted about one. The day mark
     (`rating_texted_on`) is set before the Text is sent, so a provider
     failure means no Ratings Due text that day, and one the next.
+40. **Proposed Crop Types are hidden by convention, not by the database**
+    (capstone ticket 43). `CropType.objects` still returns every row: new
+    code that lists crop types must use `.approved()` or
+    `.visible_to(farmer)`, or it shows other Farmers' proposals.
+    Proposing is by the app only (not by SMS). Expenses belong to a
+    Listing, so a Crop of a waiting crop type has none until it is listed.
+    Two Farmers may propose the same new name; Staff approve one and match
+    the other. A decision is final (no undo); a matched proposal's row
+    stays, with no Crops, for the Farmer's history. The queue is only on
+    the Crop types page (not in Needs attention). Approving or matching
+    does not recompute the Freshness of a harvest already recorded.

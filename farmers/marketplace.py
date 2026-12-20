@@ -411,21 +411,33 @@ class FarmDetailView(FarmerView):
         return Response(serializer.data)
 
 
+def pickable_crop_types(user):
+    """The crop types a Farmer may pick for a Crop: those in an active
+    Produce Category (tickets 05 and 25), approved or the Farmer's own
+    waiting for Staff (ticket 43)."""
+    return (
+        CropType.objects.visible_to(user)
+        .exclude(proposal_status=CropType.Proposal.REJECTED)
+        .filter(category__isnull=False, category__retired_at__isnull=True)
+    )
+
+
 class CropTypesView(FarmerView):
     """The crop types a Farmer may list: only those in an active Produce
     Category (capstone tickets 05 and 25), with the category's key and name
-    so an app can group its picker by category."""
+    so an app can group its picker by category. The Farmer's own Proposed
+    Crop Types waiting for Staff are among them, marked ``waiting`` (ticket
+    43): usable on their Farm, not yet listable."""
 
     def get(self, request):
         types = list(
-            CropType.objects.filter(
-                category__isnull=False, category__retired_at__isnull=True
-            )
+            pickable_crop_types(request.user)
             .order_by("crop_name", "crop_type_id")
             .values(
                 "crop_type_id",
                 "crop_name",
                 "category",
+                "proposal_status",
                 category_name=F("category__name"),
             )
         )
@@ -444,7 +456,9 @@ class CropTypeReferencePriceView(FarmerView):
     pricing, or null. A reference, not a set price."""
 
     def get(self, request, crop_type_id):
-        crop_type = get_object_or_404(CropType, pk=crop_type_id)
+        crop_type = get_object_or_404(
+            CropType.objects.visible_to(request.user), pk=crop_type_id
+        )
         return Response(
             {
                 "crop_type_id": crop_type.pk,
@@ -459,37 +473,152 @@ class CropTypeCalendarView(FarmerView):
     seasons in Central Luzon, for planning only."""
 
     def get(self, request, crop_type_id):
-        return Response(calendar_data(get_object_or_404(CropType, pk=crop_type_id)))
+        crop_type = get_object_or_404(
+            CropType.objects.visible_to(request.user), pk=crop_type_id
+        )
+        return Response(calendar_data(crop_type))
+
+
+def owned_crops(user):
+    return Crop.objects.filter(
+        farm__user=user, farm__deleted_at__isnull=True, deleted_at__isnull=True
+    )
+
+
+def crop_data(crop):
+    return {
+        "crop_id": crop.pk,
+        "farm_id": crop.farm_id,
+        "crop_type_id": crop.crop_type_id,
+        "crop_name": crop.crop_type.crop_name if crop.crop_type else None,
+        "batch_number": crop.batch_number,
+        "available_stock_kg": crop.available_stock_kg,
+        "price_per_kg": crop.price_per_kg,
+        "image_url": crop_image_url(crop),
+    }
+
+
+def pickable_crop_type(user, crop_type_id):
+    """One of the Farmer's pickable crop types, or a refusal (ticket 43)."""
+    crop_type = (
+        pickable_crop_types(user)
+        .select_related("category")
+        .filter(pk=crop_type_id)
+        .first()
+    )
+    if crop_type is None:
+        raise serializers.ValidationError(
+            {"crop_type_id": ["Choose one of your crop types."]}
+        )
+    return crop_type
+
+
+class CropInput(serializers.Serializer):
+    farm_id = serializers.IntegerField(min_value=1)
+    crop_type_id = serializers.IntegerField(min_value=1)
+    batch_number = serializers.CharField(
+        max_length=255, required=False, allow_blank=True
+    )
+
+
+class CropTypeChange(serializers.Serializer):
+    crop_type_id = serializers.IntegerField(min_value=1)
 
 
 class CropsView(FarmerView):
     def get(self, request):
         crops = (
-            Crop.objects.filter(
-                farm__user=request.user,
-                farm__deleted_at__isnull=True,
-                deleted_at__isnull=True,
-            )
-            .select_related("crop_type")
-            .order_by("crop_id")
+            owned_crops(request.user).select_related("crop_type").order_by("crop_id")
         )
         return paginated_response(
-            request,
-            crops,
-            lambda page: [
-                {
-                    "crop_id": crop.pk,
-                    "farm_id": crop.farm_id,
-                    "crop_type_id": crop.crop_type_id,
-                    "crop_name": crop.crop_type.crop_name if crop.crop_type else None,
-                    "batch_number": crop.batch_number,
-                    "available_stock_kg": crop.available_stock_kg,
-                    "price_per_kg": crop.price_per_kg,
-                    "image_url": crop_image_url(crop),
-                }
-                for crop in page
-            ],
+            request, crops, lambda page: [crop_data(crop) for crop in page]
         )
+
+    @transaction.atomic
+    def post(self, request):
+        """A Crop on one of the Farmer's Farms, not listed (ticket 43): of
+        any crop type they may pick, their own waiting ones included."""
+        serializer = CropInput(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        farm = get_object_or_404(
+            Farm.objects.select_for_update(),
+            pk=data["farm_id"],
+            user=request.user,
+            deleted_at__isnull=True,
+        )
+        crop = Crop.objects.create(
+            farm=farm,
+            crop_type=pickable_crop_type(request.user, data["crop_type_id"]),
+            batch_number=data.get("batch_number", ""),
+        )
+        return Response(crop_data(crop), status=201)
+
+
+class CropDetailView(FarmerView):
+    @transaction.atomic
+    def patch(self, request, crop_id):
+        """Change the crop type of a Crop never listed (ticket 43), e.g.
+        away from a Proposed Crop Type Staff rejected."""
+        serializer = CropTypeChange(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        crop = get_object_or_404(
+            owned_crops(request.user).select_for_update(of=("self",)), pk=crop_id
+        )
+        if crop.marketplace_listings.exists():
+            raise serializers.ValidationError(
+                {"crop_type_id": ["A Crop that has been listed keeps its crop type."]}
+            )
+        crop.crop_type = pickable_crop_type(
+            request.user, serializer.validated_data["crop_type_id"]
+        )
+        crop.save(update_fields=["crop_type"])
+        return Response(crop_data(crop))
+
+
+class CropCalendarView(FarmerView):
+    """A Crop's own crop calendar (ticket 43), for a Crop not yet listed:
+    its latest calendar, which a new Listing of the Crop starts from."""
+
+    def get_crop(self, request, crop_id, lock=False):
+        crops = owned_crops(request.user).select_related("farm")
+        if lock:
+            crops = crops.select_for_update(of=("self",))
+        return get_object_or_404(crops, pk=crop_id)
+
+    def get(self, request, crop_id):
+        crop = self.get_crop(request, crop_id)
+        calendar = crop.calendars.order_by("-calendar_id").first()
+        return Response(ListingCalendarSerializer(calendar or CropCalendar()).data)
+
+    @transaction.atomic
+    def patch(self, request, crop_id):
+        crop = self.get_crop(request, crop_id, lock=True)
+        calendar = crop.calendars.select_for_update().order_by("-calendar_id").first()
+        candidate = calendar or CropCalendar(
+            crop=crop, pickup_address=crop.farm.address
+        )
+        serializer = ListingCalendarSerializer(
+            candidate, data=request.data, partial=True
+        )
+        serializer.is_valid(raise_exception=True)
+        if not serializer.validated_data:
+            raise serializers.ValidationError("Provide at least one schedule field.")
+        if calendar and (
+            calendar.marketplace_listings.exists() or calendar.order_items.exists()
+        ):
+            # A Listing's or an Order's calendar is never changed from here.
+            serializer.instance = copy_calendar(calendar)
+        saved = serializer.save()
+        if request.data.get("crop_stage") in HARVESTED_STAGES:
+            crop = (
+                Crop.objects.select_for_update(of=("self",))
+                .select_related("crop_type")
+                .get(pk=crop.pk)
+            )
+            record_harvest(crop, stock_entered=False)
+            crop.save(update_fields=["harvested_at", "expires_at", "stock_entered_at"])
+        return Response(ListingCalendarSerializer(saved).data)
 
 
 class ListingExpensesView(FarmerView):
@@ -628,8 +757,22 @@ class ListingCalendarView(FarmerView):
 
 def refuse_unsupported(crop_type, field):
     """A new Listing only of a crop type in an active Produce Category
-    (tickets 05 and 25). Listings already up stay when Staff retire one."""
+    (tickets 05 and 25). Listings already up stay when Staff retire one.
+    A Proposed Crop Type is listed only once Staff approve it (ticket 43)."""
     name = crop_type.crop_name or "This crop type"
+    if crop_type.proposal_status == CropType.Proposal.WAITING:
+        raise serializers.ValidationError(
+            {field: [f"{name} can't be listed until Staff approve it."]}
+        )
+    if crop_type.proposal_status != CropType.Proposal.APPROVED:
+        raise serializers.ValidationError(
+            {
+                field: [
+                    f"{name} can't be listed: Staff did not approve it. Change "
+                    "the Crop's crop type to list it."
+                ]
+            }
+        )
     if crop_type.category_id is None:
         raise serializers.ValidationError(
             {
@@ -709,7 +852,9 @@ def create_listing(user, data):
             user=user,
             deleted_at__isnull=True,
         )
-        crop_type = get_object_or_404(CropType, pk=data["crop_type_id"])
+        crop_type = get_object_or_404(
+            CropType.objects.visible_to(user), pk=data["crop_type_id"]
+        )
         refuse_unsupported(crop_type, "crop_type_id")
         crop = Crop(
             farm=farm,

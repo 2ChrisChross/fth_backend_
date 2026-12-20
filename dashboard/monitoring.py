@@ -130,7 +130,7 @@ def listings(request):
             ),
             "page_obj": page,
             "query_string": keep.urlencode(),
-            "crop_types": CropType.objects.order_by("crop_name"),
+            "crop_types": CropType.objects.approved().order_by("crop_name"),
             "provinces": Province.objects.order_by("name").values_list(
                 "name", flat=True
             ),

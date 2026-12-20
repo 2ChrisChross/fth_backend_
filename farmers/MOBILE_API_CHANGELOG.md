@@ -7,6 +7,48 @@ Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`
 unless an entry names another. Mover apps use `/api/movers/` (see
 "The Mover API is `/api/movers/`" below).
 
+## Farmers propose new crop types (2026-12-20, capstone ticket 43)
+
+Farmer app only. A Farmer may propose a crop type that isn't in the list;
+Staff approve it, reject it with a reason, or match it to an existing one.
+Full payloads in API_GUIDE.md "Crops and photos".
+
+New endpoints:
+- `GET crop-types/proposals/`: the Farmer's proposals, newest first, each
+  with `status` `waiting`, `approved`, `rejected` (with
+  `rejection_reason`) or `matched` (with `matched_to`).
+- `POST crop-types/proposals/` `{"crop_name", "category"}`: `201` a
+  waiting proposal. `409 {"detail", "crop_type"}` when the name already
+  means a crop type (or a Crop Alias, or the Farmer's own proposal):
+  offer `crop_type` instead. `400` at 5 waiting.
+- `POST crops/` `{"farm_id", "crop_type_id", "batch_number"}`: a Crop on a
+  Farm **without** a Listing (no stock or price).
+- `PATCH crops/{crop_id}/` `{"crop_type_id"}`: change the crop type of a
+  Crop never listed (e.g. after Staff rejected its proposal).
+- `GET` / `PATCH crops/{crop_id}/calendar/`: the Crop's own crop calendar,
+  same object and fields as `listings/{id}/calendar/`; a later Listing of
+  the Crop starts from it.
+
+Changed:
+- Each `GET crop-types/` item has `proposal_status`: `approved`, or
+  `waiting` for the Farmer's own proposal not yet decided. Show it as
+  "Waiting for Staff"; such a crop type can be used for a Crop, its
+  calendar and photos, but not listed.
+- `POST listings/` (and `LIST` by text) refuses a waiting one with
+  `{"crop_type_id": ["<crop> can't be listed until Staff approve it."]}`
+  (under `crop_id` in mode A), and a rejected one with `"... can't be
+  listed: Staff did not approve it. Change the Crop's crop type to list
+  it."`.
+- New notification kinds `crop_type.approved`, `crop_type.rejected`,
+  `crop_type.matched` (`data.crop_type_id`; `matched` adds `matched_to`):
+  open the proposals screen on tap. They are new `available_kinds` in
+  `sms-settings/`, off by default (on for SMS-only Farmers).
+
+**App change:** add "Propose a crop type" beside the crop picker (name and
+Produce Category), handle the `409` by offering the returned crop type, a
+proposals screen with each state and reason, a way to add a Crop without
+listing it, and "Change crop type" on a Crop whose proposal was rejected.
+
 ## A skip is final (2026-12-20, capstone tickets 37, 40)
 
 All apps. A **No opinion** answer (a skip, or "No opinion" for one person)

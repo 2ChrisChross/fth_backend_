@@ -83,7 +83,7 @@ def parse(post):
 @never_cache
 @dashboard_permission_required(PERMISSION)
 def regional_calendar(request, crop_type_id):
-    crop_type = get_object_or_404(CropType, pk=crop_type_id)
+    crop_type = get_object_or_404(CropType.objects.approved(), pk=crop_type_id)
     if request.method == "POST":
         if request.POST.get("delete"):
             error, done = delete(request, crop_type), "Season deleted."
