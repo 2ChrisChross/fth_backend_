@@ -84,11 +84,13 @@ class SupportedCategoryTests(TestCase):
                     "crop_type_id": self.mango.pk,
                     "crop_name": "Mango",
                     "category": "fruit",
+                    "reference_price": None,
                 },
                 {
                     "crop_type_id": self.tomato.pk,
                     "crop_name": "Tomato",
                     "category": "vegetable",
+                    "reference_price": None,
                 },
             ],
         )

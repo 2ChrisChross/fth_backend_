@@ -27,7 +27,7 @@ from .models import (
     ListingOperatingExpense,
     MarketplaceListing,
 )
-from .reference_prices import latest_for, reference_price_data
+from .reference_prices import latest_by_crop_type, latest_for, reference_price_data
 from .regional_calendar import calendar_data
 
 
@@ -415,12 +415,33 @@ class CropTypesView(FarmerView):
     (capstone ticket 05), so an app can group its picker by category."""
 
     def get(self, request):
-        return Response(
-            list(
-                CropType.objects.filter(category__isnull=False)
-                .order_by("crop_name", "crop_type_id")
-                .values("crop_type_id", "crop_name", "category")
+        types = list(
+            CropType.objects.filter(category__isnull=False)
+            .order_by("crop_name", "crop_type_id")
+            .values("crop_type_id", "crop_name", "category")
+        )
+        # Each with its latest Reference Price (capstone ticket 33).
+        prices = latest_by_crop_type([item["crop_type_id"] for item in types])
+        for item in types:
+            item["reference_price"] = reference_price_data(
+                prices.get(item["crop_type_id"])
             )
+        return Response(types)
+
+
+class CropTypeReferencePriceView(FarmerView):
+    """A crop type's latest Reference Price for the price screen before a
+    Listing exists (capstone ticket 33): the same object as a Listing's
+    pricing, or null. A reference, not a set price."""
+
+    def get(self, request, crop_type_id):
+        crop_type = get_object_or_404(CropType, pk=crop_type_id)
+        return Response(
+            {
+                "crop_type_id": crop_type.pk,
+                "crop_name": crop_type.crop_name,
+                "reference_price": reference_price_data(latest_for(crop_type.pk)),
+            }
         )
 
 

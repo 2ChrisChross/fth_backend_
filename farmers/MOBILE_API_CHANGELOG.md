@@ -7,6 +7,20 @@ Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`
 unless an entry names another. Mover apps use `/api/movers/` (see
 "The Mover API is `/api/movers/`" below).
 
+## Reference Prices per crop type (2026-12-20, capstone ticket 33)
+
+Each `GET /api/farmers/crop-types/` item adds `reference_price`, and new
+`GET /api/farmers/crop-types/{id}/reference-price/` returns
+`{"crop_type_id", "crop_name", "reference_price"}` (`404` for an unknown
+crop type). `reference_price` is the same object as on
+`listings/{id}/pricing/`: `low`, `high`, `market`, `observed_on`, `source`,
+`is_old`, or `null` when Staff recorded none.
+
+**App change:** optional. On the price screen for a new Listing, show the
+chosen crop type's `reference_price` with its date and source, marked old
+when `is_old`, and labelled "A reference, not a set price". Read it from the
+crop-types list you already load, or from the new endpoint.
+
 ## Editing a Farm's address keeps ordering working (2026-12-20, capstone ticket 30)
 
 Bug fix. `PATCH /api/farmers/farms/{id}/` with an `address` used to give the

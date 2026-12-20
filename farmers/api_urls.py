@@ -11,6 +11,7 @@ from .authentication import FarmerJWTAuthentication
 from .marketplace import (
     CropsView,
     CropTypeCalendarView,
+    CropTypeReferencePriceView,
     CropTypesView,
     FarmDetailView,
     FarmerListingDetailView,
@@ -119,6 +120,11 @@ urlpatterns = [
         "crop-types/<int:crop_type_id>/calendar/",
         CropTypeCalendarView.as_view(),
         name="crop_type_calendar",
+    ),
+    path(
+        "crop-types/<int:crop_type_id>/reference-price/",
+        CropTypeReferencePriceView.as_view(),
+        name="crop_type_reference_price",
     ),
     path("crops/", CropsView.as_view(), name="crops"),
     path("listings/", FarmerListingsView.as_view(), name="listings"),

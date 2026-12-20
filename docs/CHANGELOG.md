@@ -27,6 +27,24 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-20 — Reference Prices per crop type for the price screen (capstone ticket 33)
+**What:** each `GET /api/farmers/crop-types/` item adds `reference_price`
+(all crop types' latest prices in one query), and new
+`GET /api/farmers/crop-types/{id}/reference-price/` gives a crop type's
+latest Reference Price; both use the same object as `listings/{id}/pricing/`
+(ticket 03), or `null`. The Farms page's Add crop dialog shows the chosen
+crop type's Reference Price under the crop picker.
+**Why:** the app's price screen needs the Reference Price before a Listing
+exists (frontend team request B3).
+**Migrations:** none
+**API impact:** new endpoint and a new field on `crop-types/`; mobile-app
+change optional (show it on the new Listing's price screen).
+**Config/ops:** none
+**Files:** farmers/reference_prices.py, farmers/marketplace.py,
+farmers/api_urls.py, farmers/static/farmers/farms_web.js,
+farmers/templates/farmers/dashboard.html, farmers/test_reference_prices.py,
+farmers/test_crop_types.py, farmers/test_farms_page.js
+
 ### 2026-12-20 — Editing a Farm's address keeps its crop calendars' pickup address (capstone ticket 30)
 **What:** `PATCH /api/farmers/farms/{id}/` with an `address` now moves every
 crop calendar of the Farm whose pickup address was the Farm's old address to

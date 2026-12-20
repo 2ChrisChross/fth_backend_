@@ -433,7 +433,7 @@ Root URLconf ([fth_backend/urls.py](../fth_backend/urls.py)), in order:
 | Verification and recovery | `verify-code/`, `code-requests/`, `recover/` |
 | Document requests (credentials in the body) | `document-requests/`, `document-requests/<id>/submit/` (V1 URL), `v2/document-requests/<id>/upload-url/`, `v2/document-requests/<id>/submit/` |
 | Farms | `farms/` (GET/POST), `farms/<id>/` (PATCH), `v2/farms/` (POST with validated address), `v2/farms/<id>/photo/` |
-| Crops | `crop-types/`, `crop-types/<id>/calendar/` (Regional Crop Calendar), `crops/`, `v2/crops/<id>/photo/`, `v2/crops/<id>/stage-photos/[<photo_id>/]` |
+| Crops | `crop-types/` (each with its `reference_price`), `crop-types/<id>/calendar/` (Regional Crop Calendar), `crop-types/<id>/reference-price/` (capstone ticket 33), `crops/`, `v2/crops/<id>/photo/`, `v2/crops/<id>/stage-photos/[<photo_id>/]` |
 | Uploads | `v2/uploads/` (image slot) |
 | Listings | `listings/` (GET/POST), `listings/<id>/` (PATCH), `listings/<id>/calendar/` (dates and `crop_stage`), `listings/<id>/expenses/[<expense_id>/]`, `listings/<id>/pricing/` |
 | Orders | `orders/` (v1/v2, read-only), `v3/orders/`, `v3/orders/<id>/`, `v3/orders/<id>/accept/`, `v3/orders/<id>/decline/`, and for Orders the Farmer carries `v3/orders/<id>/picked-up/` (also marks a Buyer Pickup collected, which requests its Payment), `photo-slot/`, `arrived/`, `photo/` |
@@ -747,7 +747,11 @@ Every query is scoped to the caller's farms.
   `observed_on` then latest recorded, with `is_old` once observed more than
   `REFERENCE_PRICE_OLD_AFTER_DAYS` (14) days ago. The Farms page shows it
   beside the suggestion and in the Listing's form, "A reference, not a set
-  price." The markup only feeds this suggestion; buyers are charged
+  price." Before a Listing exists (capstone ticket 33), the same object is
+  on each `GET crop-types/` item (all crop types' latest prices in one
+  `DISTINCT ON` query, `latest_by_crop_type`) and at
+  `GET crop-types/<id>/reference-price/`, and the Farms page's Add crop
+  dialog shows the chosen crop type's under the crop picker. The markup only feeds this suggestion; buyers are charged
   `listing_price_per_kg`. `CROP_OPERATING_EXPENSES` is the older per-crop table,
   which no API view uses.
 - **Orders (farmer view):** v1/v2 orders reserving the farmer's crops, with
@@ -3011,7 +3015,9 @@ registration's (`shared/registration/_address.html`).
   is saved only with Save. The markup is set in the Operating expenses
   dialog.
 - **Add crop** asks for the crop type, name, stock, price per kg and
-  Listed, and posts them all at once (`POST listings/`).
+  Listed, and posts them all at once (`POST listings/`). Under the crop
+  picker it shows the chosen crop type's latest Reference Price, if any
+  (capstone ticket 33).
 - **Crop calendar** asks the stage dates, expected harvest, packing days
   and Crop Stage. The calendar's old `delivery_date` is neither shown nor
   sent, so a stored value is kept.

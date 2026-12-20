@@ -225,6 +225,27 @@ test("Add crop groups the crop types by category: fruits, vegetables, grains, le
     ]);
 });
 
+test("Add crop shows the chosen crop type's Reference Price before a Listing exists, as a reference and not a set price (capstone ticket 33)", async () => {
+    const reference = {low: "40.00", high: "55.00", market: "Balintawak Market", observed_on: "2027-03-01", source: "DA Bantay Presyo", is_old: true};
+    const types = [
+        {crop_type_id: 2, crop_name: "Okra", category: "vegetable", reference_price: reference},
+        {crop_type_id: 5, crop_name: "Rice", category: "grain", reference_price: null},
+    ];
+    const {page} = await farmsPage({reply: (url) => (url === "/api/farmers/crop-types/" ? {data: types} : null)});
+    buttons(page, "farm-list", /^Add crop$/)[0].click();
+    await page.settle();
+    const form = page.byId("crop-form");
+    const select = form.elements.crop_type_id;
+    const shown = form.querySelector("[data-crop-reference]");
+    const choose = (id) => { select.value = id; select.listeners.change.forEach((listener) => listener({})); };
+    choose("2");
+    assert.equal(shown.textContent, "Reference price: ₱40.00–₱55.00 per kg at Balintawak Market on Mar 1, 2027 (DA Bantay Presyo; old). A reference, not a set price.");
+    assert.equal(shown.hidden, false);
+    choose("5");
+    assert.equal(shown.textContent, "", "none recorded for Rice");
+    assert.equal(shown.hidden, true);
+});
+
 test("Add crop refuses a missing price next to its field", async () => {
     const {page, sent} = await farmsPage({reply: (url) => (url === "/api/farmers/crop-types/" ? {data: [{crop_type_id: 2, crop_name: "Okra", category: "vegetable"}]} : null)});
     buttons(page, "farm-list", /^Add crop$/)[0].click();
