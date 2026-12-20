@@ -159,6 +159,9 @@ presigned URL. Django then verifies the object and copies it to a permanent key
 | `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS`, `EMAIL_TIMEOUT` | settings | SMTP options; defaults 587, empty, empty, on, 10 s |
 | `DEFAULT_FROM_EMAIL` | settings | Sender address. Default `Farm to Home <no-reply@farmtohome.invalid>`; set a real one. |
 | `NOTIFICATION_CHANNELS` | settings | Comma-separated channel classes (§12). Default `shared.notifications.EmailChannel,shared.sms_notifications.SmsChannel` (SMS since capstone ticket 15). |
+| `SMS_INBOUND_TOKEN` | settings, [shared/sms_inbound.py](../shared/sms_inbound.py) | The shared token the SMS provider sends in the `X-SMS-Token` header to `POST /api/sms/inbound/` (compared in constant time). Empty (default): every inbound text is refused (401). Set it with the provider (ticket 21). |
+| `SMS_KEYWORD` | settings, [shared/sms_parser.py](../shared/sms_parser.py) | Optional service keyword before a command (`FTH LIST …` = `LIST …`), any case; default `FTH`; empty means none. A shared provider number may deliver a text only if it starts with it. |
+| `SMS_TEXTS_PER_HOUR` | settings, [shared/sms_inbound.py](../shared/sms_inbound.py) | Inbound texts one phone may send in an hour (default 30); more are logged and ignored, with no reply. |
 | `SMS_PROVIDER` | settings, [shared/sms.py](../shared/sms.py) | The SMS provider (ADR 0007). `fake` ([shared/fake_sms.py](../shared/fake_sms.py)) sends nothing and records every text; it is the default with `DEBUG` on and under `manage.py test`. Empty, the production default until a provider is chosen (ticket 20), turns SMS off: texts are skipped and logged, never an error. |
 | `ROUTING_PROVIDERS` | settings, [shared/routing.py](../shared/routing.py) | Road-distance sources, asked in this order (ADR 0006). Default `openrouteservice,osrm`. A source with no key or URL, or one that is down or refusing, is skipped. If none is configured, Delivery quotes and proposals return 503 "Road distance is not configured."; Buyer Pickup still works. |
 | `OPENROUTESERVICE_API_KEY` | settings, [shared/routing.py](../shared/routing.py) | Turns on OpenRouteService, the first road-distance source. Free key at openrouteservice.org. Without it, OSRM is used. |
@@ -1702,6 +1705,49 @@ flowchart LR
   "arrived" kind: an Arrived Order texts the Buyer `order.payment_requested`.
   Like every channel it runs after commit and a failure is logged by
   `deliver()`, never raised.
+- **Inbound texts** ([shared/sms_inbound.py](../shared/sms_inbound.py),
+  capstone ticket 16): `POST /api/sms/inbound/` takes the provider's body
+  (`provider.parse_inbound(data)`; the fake provider reads `{"message_id",
+  "from", "text"}`) with `X-SMS-Token` = `SMS_INBOUND_TOKEN` (constant-time;
+  none set: 401), throttled per IP (`sms_inbound_ip`, 600/minute). Every
+  valid request gets `200 {"received": true}`, whoever sent it and even for
+  a repeat, so the answer never tells whether a number has an Account.
+  `receive()` then: logs the Text in `SMS_MESSAGES` (unique per provider and
+  provider message id for inbound rows, so a repeat is dropped; `YES` and
+  `VERIFY` codes are stored as `****`); ignores a phone past
+  `SMS_TEXTS_PER_HOUR`; finds the sender, the one Account that is Verified
+  with a Verified phone matching any spelling of the number (none, or more
+  than one: unknown); gives an unknown number `reply.unknown_sender` at most
+  once a day; parses the SMS Command
+  ([shared/sms_parser.py](../shared/sms_parser.py)); runs its handler; and
+  texts the reply to the same phone after commit, in the sender's SMS
+  language. A handler that raises unexpectedly is logged and answered
+  `reply.error`. Commands are for Farmers; a Buyer or Mover Manager gets
+  `reply.help_other` / `reply.farmers_only`.
+- **The parser** (`parse(text) -> Command(word, args)` or `ParseError(message_id,
+  **values)`): case-insensitive, extra spaces ignored, an optional
+  `SMS_KEYWORD` first; an empty text or the keyword alone is `HELP`. Each
+  command word has a grammar in `GRAMMARS`. Words are the same in every
+  language. Ticket 16: `HELP [command]`, `ORDERS`, `YES <4 digits>`.
+- **Confirmation Codes** ([shared/sms_confirmations.py](../shared/sms_confirmations.py),
+  `SMS_CONFIRMATIONS`): a handler for a command that changes something calls
+  `ask(user, phone, action, params)` and texts the code; `YES <code>` from
+  the same phone within 10 minutes runs `farmers.sms_commands.ACTIONS[action]`
+  once (`take()` locks the row and marks it used). Only an HMAC of the code
+  (keyed by `SECRET_KEY` and the Account) is stored. A wrong code counts
+  against every open confirmation of that phone; the third cancels them all.
+  Replies: `reply.code_none_open`, `_wrong`, `_expired`, `_cancelled`.
+- **Farmers' commands** ([farmers/sms_commands.py](../farmers/sms_commands.py)):
+  `COMMANDS[word](sender, args) -> Reply` and `ACTIONS`. `ORDERS` lists
+  proposed and accepted Orders, newest first, each `<order> <crop> <kg>kg
+  P<price> new` or `… pickup MM/DD`; when they don't fit one Text it shows
+  as many as fit and how many there are (`orders.list_more`).
+- **Audit**: every inbound Text is in `AUDIT_LOGS`, target `SMS_MESSAGES`
+  and the Text's id: `SMS_COMMAND` (user the sender; `{"command",
+  "reply"}`), `SMS_FROM_UNKNOWN_NUMBER` (no user) or `SMS_THROTTLED`. No
+  phone number or text in the entry.
+- **Fake SMS page** (DEBUG and `fake` only): a form texts the server as any
+  phone, through the same `receive()`.
 
 ## 13. Staff dashboard
 
@@ -2791,7 +2837,8 @@ settings.
   `ORDER_PROBLEM_SETTLED_BY_STAFF`), `ORDER_CANCELLED_BY_STAFF`,
   `ORDER_CLOSED_UNPAID_BY_STAFF`, `BUYER_UNPAID_BLOCK_LIFTED_BY_STAFF`,
   `PAYMENT_SORTED_BY_STAFF` and `MOVER_NO_SHOW_STRIKE` (older rows may say `REFUND_RETRIED`, from before
-  ticket 47).
+  ticket 47), and for inbound SMS (target `SMS_MESSAGES`) `SMS_COMMAND`,
+  `SMS_FROM_UNKNOWN_NUMBER` and `SMS_THROTTLED` (capstone ticket 16).
 - **Every early end of an Order is audited** (ticket 37,
   [businesses/order_audit.py](../businesses/order_audit.py)
   `audit_order_ended`): target `ORDER_TERMS` and the Order's id, `user` the
@@ -2880,7 +2927,7 @@ Strike Review; `removed_at` set) and `STRIKE_REVIEWS.decided_by`.
 
 | App | Tables |
 |---|---|
-| shared (`api`) | USERS, ADDRESSES, PHONE_NUMBERS, EMAIL_ADDRESSES, ENUMERATED_VALUES, ELECTRONIC_DOCUMENTS, AUDIT_LOGS, ORDERS, ORDER_ITEMS, ORDER_STATUS_HISTORY, ACCOUNT_CODE_REQUESTS, NOTIFICATIONS, FARMER_MESSAGES (legacy), CONVERSATIONS, CONVERSATION_MESSAGES, MESSAGE_IMAGES, MESSAGE_BLOCKS, MESSAGE_REPORTS, PROVINCES, MUNICIPALITIES, BARANGAYS, PAYOUT_ACCOUNTS, PAYOUT_NUMBER_CHANGES, SMS_MESSAGES, SMS_SETTINGS, api_mockbuyer, api_mockbuyerreply |
+| shared (`api`) | USERS, ADDRESSES, PHONE_NUMBERS, EMAIL_ADDRESSES, ENUMERATED_VALUES, ELECTRONIC_DOCUMENTS, AUDIT_LOGS, ORDERS, ORDER_ITEMS, ORDER_STATUS_HISTORY, ACCOUNT_CODE_REQUESTS, NOTIFICATIONS, FARMER_MESSAGES (legacy), CONVERSATIONS, CONVERSATION_MESSAGES, MESSAGE_IMAGES, MESSAGE_BLOCKS, MESSAGE_REPORTS, PROVINCES, MUNICIPALITIES, BARANGAYS, PAYOUT_ACCOUNTS, PAYOUT_NUMBER_CHANGES, SMS_MESSAGES, SMS_SETTINGS, SMS_CONFIRMATIONS, api_mockbuyer, api_mockbuyerreply |
 | farmers | FARMS, CROP_TYPES, CROPS, CROP_CALENDARS, CROP_STAGE_PHOTOS, CROP_OPERATING_EXPENSES, MARKETPLACE_LISTINGS, LISTING_OPERATING_EXPENSES, FARMER_CODE_REQUESTS, FARMER_DOCUMENT_REQUESTS, FARMER_REVOKED_REFRESH_TOKENS, FARMER_ADMIN_AUDIT_EVENTS |
 | businesses | BULK_BUYERS, businesses_orderreservation, businesses_orderrequest, businesses_buyerdocumentupload, ORDER_TERMS, ORDER_STATUS_CHANGES, RATE_CARD_BANDS, BUYER_STRIKES, STRIKE_REVIEWS |
 | movers (app label `logistics`) | MOVERS (was LOGISTICS_COMPANIES), VEHICLES, DRIVERS, DELIVERY_TRIPS, TRIP_MANIFESTS, VEHICLE_STATUS_HISTORY, DELIVERIES, STRIKES, logistics_deliveryassignment, logistics_moverdocumentupload |
@@ -2978,7 +3025,7 @@ Latest migration per app:
 
 | App | Latest migration |
 |---|---|
-| shared/api | `0025_sms_messages_and_settings` |
+| shared/api | `0026_sms_confirmations_and_inbound_ids` |
 | farmers | `0015_who_carries_the_order` |
 | businesses | `0027_switched_to_pickup_at` |
 | logistics (package `movers/`) | `0013_trip_soft_delete` |
@@ -3014,6 +3061,7 @@ with `THROTTLE_*` environment variables. A limited request gets 429.
 | Farmer password and phone change | 10/h per user |
 | Farmer photo endpoints | 120/h per user |
 | v3 `photo-slot/` and `arrived/` (Movers and Farmers) | `arrival_photo` (120/h per user, one counter for both) |
+| SMS inbound webhook `/api/sms/inbound/` | `sms_inbound_ip` (600/minute; wrong-token requests count), plus `SMS_TEXTS_PER_HOUR` (30) inbound texts per phone, beyond which texts get no reply |
 | Payment gateway webhook | `payment_webhook_ip` (600/minute; Xendit sends from a few addresses, so the rate sits well above its callback and retry volume; wrong-token requests count) |
 | Other authenticated domain endpoints (orders, v3 quotes, listings, messaging, trips) | None |
 

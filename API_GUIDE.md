@@ -2399,8 +2399,26 @@ Example texts: `FTH Order 101: Reyes Grocery proposes 10kg Tomato at P35.00/kg. 
 - **Response:** 200 SMS setting object.
 - **Errors:** 400 for a language not in `languages`, or a kind not in `available_kinds`.
 
-#### GET /api/sms/fake/
-**Development only:** the Fake SMS page lists the latest texts sent and received, newest first. 404 unless `DEBUG` is on and `SMS_PROVIDER=fake`.
+### SMS Commands (Farmers, by text)
+
+Farmers text commands to Farm to Home's number; the reply is texted back to the same phone. Case and extra spaces don't matter, and the service keyword (`SMS_KEYWORD`, default `FTH`) may come first: `FTH ORDERS` is `ORDERS`. Command words are the same in every SMS language. The sender is the Account that is Verified with a Verified phone matching the number; any other number gets one help text a day at most. Buyers and Mover Managers get help pointing to the app. A command that changes something replies with a summary and a 4-digit Confirmation Code; it happens only when `YES <code>` comes from the same phone within 10 minutes, once. Three wrong codes cancel every open one.
+
+| Command | What it does | Confirmed |
+|---|---|---|
+| `HELP` / `HELP <command>` | The command list, or how to use one | no |
+| `ORDERS` | Proposed and accepted Orders, newest first: `<order> <crop> <kg>kg P<price> new` or `… pickup MM/DD`; if they don't fit one Text, as many as fit and the count | no |
+| `YES <code>` | Carries out the command the code was texted for | — |
+
+#### POST /api/sms/inbound/
+The SMS provider calls this with each text received (capstone ticket 16).
+- **Auth:** header `X-SMS-Token` must equal the server's `SMS_INBOUND_TOKEN` (constant-time). No JWT, no CSRF. Wrong or no token, or none set on the server: `401 {"detail": "Invalid token."}` and nothing is read.
+- **Throttle:** `sms_inbound_ip` (600/minute per IP, `THROTTLE_SMS_INBOUND_IP`); wrong-token requests count. Per phone, texts beyond `SMS_TEXTS_PER_HOUR` (30) are logged and get no reply.
+- **Request** (the fake provider's format; ticket 21 maps the real provider's): `{"message_id": "provider id", "from": "+639171234567", "text": "ORDERS"}`.
+- **Response:** `200 {"received": true}` for every text, from any number, and for a repeat of a `message_id` already received (handled once). The reply goes out as a text, never in this response.
+- **Errors:** `400 {"detail": "Not an inbound text."}`; `503 {"detail": "SMS is off."}` when `SMS_PROVIDER` is empty.
+
+#### GET, POST /api/sms/fake/
+**Development only:** the Fake SMS page lists the latest texts sent and received, newest first, and has a form (`phone`, `text`) that texts the server as any phone, handled like the webhook. 404 unless `DEBUG` is on and `SMS_PROVIDER=fake`.
 
 ---
 

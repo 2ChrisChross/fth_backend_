@@ -355,6 +355,7 @@ REST_FRAMEWORK = {
         "payment_webhook_ip": throttle_rate(
             "THROTTLE_PAYMENT_WEBHOOK_IP", "600/minute"
         ),
+        "sms_inbound_ip": throttle_rate("THROTTLE_SMS_INBOUND_IP", "600/minute"),
     },
 }
 
@@ -410,3 +411,12 @@ PAYMENT_RETURN_URL = os.environ.get("PAYMENT_RETURN_URL", "").strip()
 SMS_PROVIDER = os.environ.get(
     "SMS_PROVIDER", "fake" if DEBUG or TESTING else ""
 ).strip()
+# The shared token the provider sends with each inbound text (X-SMS-Token
+# header) to POST /api/sms/inbound/. Empty: every inbound text is refused.
+SMS_INBOUND_TOKEN = os.environ.get("SMS_INBOUND_TOKEN", "").strip()
+# An optional service keyword before a command ("FTH LIST ..."); a shared
+# provider number may need it. Any case; empty means none.
+SMS_KEYWORD = os.environ.get("SMS_KEYWORD", "FTH").strip()
+# Texts one phone may send in an hour; beyond that they are logged and
+# ignored, with no reply (each reply costs a text).
+SMS_TEXTS_PER_HOUR = int(os.environ.get("SMS_TEXTS_PER_HOUR", "30"))

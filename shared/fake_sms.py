@@ -33,3 +33,16 @@ class FakeSmsProvider:
         message_id = f"fake_{uuid.uuid4().hex[:16]}"
         OUTBOX.append(SentSms(phone, text, message_id))
         return message_id
+
+    def parse_inbound(self, data):
+        """``{"message_id": "...", "from": "+639...", "text": "..."}``."""
+        from .sms import InboundSms
+
+        if not hasattr(data, "get"):
+            return None
+        message_id, phone, text = (data.get(k) for k in ("message_id", "from", "text"))
+        if not all(isinstance(v, str) for v in (message_id, phone, text)):
+            return None
+        if not message_id.strip() or not phone.strip():
+            return None
+        return InboundSms(message_id.strip()[:100], phone.strip()[:32], text)

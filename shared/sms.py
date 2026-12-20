@@ -10,8 +10,10 @@ chosen by ``SMS_PROVIDER``:
 - empty (the default in production until a provider is chosen, ticket 20):
   SMS is off. Sending is skipped and logged, never an error.
 
-A provider is any object with ``name`` and ``send(phone, text) -> provider
-message id``. The real one (ticket 21) goes in ``get_provider``.
+A provider is any object with ``name``, ``send(phone, text) -> provider
+message id`` and ``parse_inbound(data) -> InboundSms or None`` (the inbound
+webhook's body in the provider's format, ticket 16). The real one (ticket
+21) goes in ``get_provider``.
 
 Texts are sent at once: callers inside a transaction send after commit
 (notifications already do, through ``shared.notifications.deliver``). Every
@@ -20,6 +22,7 @@ lines name the message id and Account id, never the phone number or text.
 """
 
 import logging
+from dataclasses import dataclass
 
 from django.conf import settings
 
@@ -33,6 +36,15 @@ MASK = "****"
 
 class SmsUnavailable(Exception):
     """SMS is off or not configured."""
+
+
+@dataclass(frozen=True)
+class InboundSms:
+    """One text the provider received for us (capstone ticket 16)."""
+
+    provider_message_id: str
+    phone: str
+    text: str
 
 
 def get_provider():

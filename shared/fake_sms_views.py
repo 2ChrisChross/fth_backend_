@@ -1,15 +1,19 @@
 """The Fake SMS page (development only; see fake_sms.py): the latest texts
-the SMS port logged, newest first. It answers 404 unless DEBUG is on and the
-fake provider is the configured one."""
+the SMS port logged, newest first, and a form to text the server as any
+phone, which goes through the same handling as the inbound webhook. It
+answers 404 unless DEBUG is on and the fake provider is the configured one:
+anyone who can open it can text as anyone."""
+
+import uuid
 
 from django.conf import settings
 from django.http import Http404
-from django.shortcuts import render
-from django.views.decorators.http import require_GET
+from django.shortcuts import redirect, render
+from django.views.decorators.http import require_http_methods
 
-from .fake_sms import FakeSmsProvider
+from .fake_sms import NAME, FakeSmsProvider
 from .models import SmsMessage
-from .sms import SmsUnavailable, get_provider
+from .sms import InboundSms, SmsUnavailable, get_provider
 
 
 def require_fake_provider():
@@ -23,8 +27,16 @@ def require_fake_provider():
         raise Http404
 
 
-@require_GET
+@require_http_methods(["GET", "POST"])
 def fake_sms(request):
     require_fake_provider()
+    if request.method == "POST":
+        from .sms_inbound import receive
+
+        phone = request.POST.get("phone", "").strip()
+        text = request.POST.get("text", "")
+        if phone:
+            receive(NAME, InboundSms(f"fake-page-{uuid.uuid4().hex}", phone, text))
+        return redirect("sms:fake_sms")
     texts = SmsMessage.objects.select_related("user")[:100]
     return render(request, "shared/fake_sms.html", {"texts": texts})

@@ -16,6 +16,12 @@
 <body>
 <main>
   <p class="banner"><strong>Development only.</strong> Fake SMS: nothing is sent to a phone. These are the latest texts the server sent and received, newest first.</p>
+  <h1>Text the server</h1>
+  <form method="post">{% csrf_token %}
+    <label>From phone <input name="phone" required placeholder="+639171234567"></label>
+    <label>Text <input name="text" size="40" placeholder="ORDERS"></label>
+    <button>Send</button>
+  </form>
   <h1>Texts</h1>
   {% if texts %}
   <table>

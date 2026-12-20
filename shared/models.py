@@ -615,6 +615,15 @@ class SmsMessage(models.Model):
                 name="sms_phone_idx",
             )
         ]
+        constraints = [
+            # Inbound texts are handled once per provider message id
+            # (capstone ticket 16).
+            models.UniqueConstraint(
+                fields=["provider", "provider_message_id"],
+                condition=models.Q(direction="in") & ~models.Q(provider_message_id=""),
+                name="uq_inbound_sms_provider_message",
+            )
+        ]
 
 
 class SmsSetting(models.Model):
@@ -634,3 +643,31 @@ class SmsSetting(models.Model):
 
     class Meta:
         db_table = "SMS_SETTINGS"
+
+
+class SmsConfirmation(models.Model):
+    """A change asked for by SMS, waiting for ``YES <code>`` from the same
+    phone (capstone ticket 16, ADR 0007; shared/sms_confirmations.py). Only a
+    digest of the 4-digit Confirmation Code is kept."""
+
+    confirmation_id = models.BigAutoField(primary_key=True)
+    user = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name="sms_confirmations"
+    )
+    phone = models.CharField(max_length=32)
+    # What YES carries out: a key of farmers.sms_commands.ACTIONS, and its
+    # arguments.
+    action = models.CharField(max_length=30)
+    params = models.JSONField(default=dict)
+    code_digest = models.CharField(max_length=64)
+    wrong_codes = models.SmallIntegerField(default=0)
+    created_at = models.DateTimeField(default=timezone.now)
+    expires_at = models.DateTimeField()
+    used_at = models.DateTimeField(null=True, blank=True)
+    cancelled_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "SMS_CONFIRMATIONS"
+        indexes = [
+            models.Index(fields=["user", "phone", "expires_at"], name="sms_confirm_idx")
+        ]

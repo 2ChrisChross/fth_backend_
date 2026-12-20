@@ -79,3 +79,13 @@ class FakeSmsPageTests(TestCase):
         self.assertEqual(self.client.get(self.url).status_code, 404)
         with override_settings(DEBUG=True, SMS_PROVIDER=""):
             self.assertEqual(self.client.get(self.url).status_code, 404)
+
+    def test_the_page_texts_the_server_as_any_phone(self):
+        with override_settings(DEBUG=True):
+            response = self.client.post(self.url, {"phone": PHONE, "text": "HELP"})
+        self.assertEqual(response.status_code, 302)
+        inbound = SmsMessage.objects.get(direction=SmsMessage.Direction.IN)
+        self.assertEqual((inbound.phone, inbound.text), (PHONE, "HELP"))
+        with override_settings(DEBUG=False):
+            response = self.client.post(self.url, {"phone": PHONE, "text": "HELP"})
+        self.assertEqual(response.status_code, 404)

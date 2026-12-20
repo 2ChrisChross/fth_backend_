@@ -27,6 +27,28 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-20 — Inbound SMS, sender by phone, Confirmation Codes (capstone ticket 16)
+**What:** `POST /api/sms/inbound/` receives texts from the SMS provider:
+believed only with `X-SMS-Token` = `SMS_INBOUND_TOKEN` (constant time),
+throttled per IP and per phone, handled once per provider message id, and
+answered the same whoever sent it. The sender is the Account Verified with a
+Verified phone matching the number; an unknown number gets one help text a
+day. The SMS Command parser (`shared/sms_parser.py`) ignores case, extra
+spaces and an optional leading `SMS_KEYWORD` (default `FTH`). Farmers can
+send `HELP [command]`, `ORDERS` and `YES <code>`; Confirmation Codes
+(`shared/sms_confirmations.py`) are 4 digits, 10 minutes, one use, same
+phone, stored as a digest, and three wrong codes cancel them. Every inbound
+text is audited (`SMS_COMMAND`, `SMS_FROM_UNKNOWN_NUMBER`, `SMS_THROTTLED`)
+without the phone. The Fake SMS page can text the server as any phone.
+**Why:** the paper's Objective 2: two-way SMS for Farmers on keypad phones.
+**Migrations:** api.0026_sms_confirmations_and_inbound_ids
+**API impact:** new `POST /api/sms/inbound/` (for the provider). No app change.
+**Config/ops:** new `SMS_INBOUND_TOKEN`, `SMS_KEYWORD`, `SMS_TEXTS_PER_HOUR`,
+`THROTTLE_SMS_INBOUND_IP`.
+**Files:** shared/sms_inbound.py, shared/sms_parser.py,
+shared/sms_confirmations.py, farmers/sms_commands.py, shared/sms_catalogue.py,
+shared/fake_sms.py, shared/fake_sms_views.py, shared/models.py
+
 ### 2026-12-20 — SMS port and SMS notifications (capstone ticket 15, ADR 0007)
 **What:** every SMS goes through one port, `shared/sms.py` (`send_message`),
 with the provider chosen by `SMS_PROVIDER`: `fake` records texts and sends

@@ -69,6 +69,54 @@ CATALOGUE = {
         "payout.sent": (
             "FTH: Payout of P{amount} for Order {order} was sent to your GCash."
         ),
+        # Replies to SMS Commands (shared/sms_inbound.py, ticket 16).
+        "reply.help": (
+            "FTH commands: ORDERS (your Orders). Changes are confirmed with "
+            "YES <code>. Send HELP and a command, e.g. HELP ORDERS."
+        ),
+        "reply.help_other": (
+            "FTH texts you updates on your Orders. Commands by text are for "
+            "Farmers. Change your texts in the app under Profile."
+        ),
+        "reply.farmers_only": (
+            "FTH: Commands by text are for Farmers. Please use the app for this."
+        ),
+        "reply.unknown": "FTH: {word} is not a command. Send HELP for the list.",
+        "reply.unknown_sender": (
+            "FTH: This number is not on a verified Farm to Home Account. To "
+            "register, use the app or ask Farm to Home Staff."
+        ),
+        "reply.error": (
+            "FTH: Something went wrong and nothing was changed. Please try again later."
+        ),
+        "reply.code_none_open": (
+            "FTH: There is nothing to confirm. Codes last 10 minutes; send the "
+            "command again for a new one."
+        ),
+        "reply.code_wrong": (
+            "FTH: That code is not right. Reply YES and the 4-digit code we texted you."
+        ),
+        "reply.code_expired": (
+            "FTH: That code has expired and nothing was changed. Send the "
+            "command again for a new one."
+        ),
+        "reply.code_cancelled": (
+            "FTH: Too many wrong codes, so nothing was changed. Send the command "
+            "again for a new code."
+        ),
+        "usage.yes": (
+            "FTH: To confirm a change, reply YES and the 4-digit code we texted "
+            "you, e.g. YES 4821."
+        ),
+        "usage.orders": (
+            "FTH: Send ORDERS for your proposed and accepted Orders: number, "
+            "crop, kg, price, and the Pickup Date once accepted."
+        ),
+        "orders.none": "FTH: You have no proposed or accepted Orders.",
+        "orders.list": "FTH Orders: {items}",
+        "orders.list_more": "FTH {count} Orders, newest: {items}. More in the app.",
+        "orders.item_proposed": "{order} {crop} {kg}kg P{price} new",
+        "orders.item_accepted": "{order} {crop} {kg}kg P{price} pickup {date}",
     },
 }
 

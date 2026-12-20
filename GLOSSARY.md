@@ -158,3 +158,11 @@ _Avoid_: Templates, translations
 **SMS Setting**:
 Whether an **Account** gets **Texts**, in which SMS language, and for which notifications. It is off until the **Account** turns it on.
 _Avoid_: SMS opt-in, subscription
+
+**SMS Command**:
+A **Text** a **Farmer** sends Farm to Home to see or change something, such as `ORDERS`, `LIST`, `ACCEPT` or `YES`, from the phone of their **Verified** **Account**. The words are the same in every SMS language, and an optional `FTH` before them is ignored.
+_Avoid_: SMS keyword, text command
+
+**Confirmation Code**:
+The one-time 4-digit code Farm to Home texts back for an **SMS Command** that changes something; the change happens only when the **Farmer** replies `YES` and the code from the same phone within 10 minutes. It is never a **Verification Code**.
+_Avoid_: OTP, PIN, SMS code
