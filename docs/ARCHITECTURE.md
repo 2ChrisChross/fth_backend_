@@ -3938,13 +3938,27 @@ Latest migration per app:
 |---|---|
 | shared/api | `0031_sms_setting_rating_texted_on` |
 | farmers | `0024_produce_categories` |
-| businesses | `0032_ratings` |
+| businesses | `0033_rating_moderation` |
 | logistics (package `movers/`) | `0017_weight_thresholds_and_ready_loads` |
 | payments | `0005_remove_refunds_and_owed` |
 
 The original tables come from
 [database_migrations/20260930_local_dev_schema.sql](../database_migrations/20260930_local_dev_schema.sql).
 A fresh database needs that script **before** `migrate`.
+
+**Wiping the server database** (Render → web service → Shell; deletes every
+account, Order, Payment and message, and cannot be undone):
+
+```
+python manage.py shell -c "from pathlib import Path; from django.db import connection; c = connection.cursor(); c.execute('DROP SCHEMA public CASCADE; CREATE SCHEMA public;'); c.execute(Path('database_migrations/20260930_local_dev_schema.sql').read_text(encoding='utf-8')); print('Database wiped.')"
+python manage.py migrate --noinput
+python manage.py createsuperuser
+```
+
+`migrate` puts back what the migrations seed: the Staff role groups, the
+four Produce Categories, the Enumerated Values and the rate card. Crop Types
+start empty, and Staff add them on the Crop types page. Files in R2 (photos,
+documents) are not deleted.
 
 ## 18. Throttling and abuse protection
 

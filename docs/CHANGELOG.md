@@ -27,6 +27,13 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-20 — How to wipe the server database (docs)
+**What:** docs/ARCHITECTURE.md §17 gives the three Shell commands that wipe
+the server database and rebuild it (the original SQL schema, then
+`migrate`, then a superuser), tested on a scratch database. Also fixes the
+latest businesses migration (`0033_rating_moderation`).
+**API impact:** none.
+
 ### 2026-12-20 — A skip is final (capstone tickets 37, 40, 41)
 **What:** a **No opinion** answer (a skip) can no longer be changed, even
 before it is revealed: `PUT ratings/orders/{id}/{rated}/` answers 409, the
