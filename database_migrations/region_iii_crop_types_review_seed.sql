@@ -75,6 +75,67 @@
 -- S15: Unpacked bottle gourd control 10 days at room temperature; actual
 --      temperature is not specified in the abstract, so verify locally.
 -- https://worldveg.tind.io/record/28302
+-- S16: Kangkong 1 day in the open at 22-27 C (Vietnam; 3 days if bagged).
+--      Abstract only; slightly cooler than our assumption.
+-- https://phtnet.agri.cmu.ac.th/research/download/pdf/mg857.pdf
+-- S17: USDA Agriculture Handbook 66, Garlic: cured bulbs keep 1-2 months
+--      at 20-30 C and under 75% RH; the midpoint is entered as 45 days.
+-- https://ageconsearch.umn.edu/record/348552/files/ah66rev.pdf
+-- S18: Untreated 'Cardaba' banana 11 days at ambient (Mindanao; abstract
+--      only; C not given). Acedo 1997 gives Saba 10.3 days at 29.1 C.
+--      Cooking-banana figures; dessert types (Lakatan, Latundan) may differ.
+-- https://mjst.ustp.edu.ph/index.php/mjst/article/view/1000
+-- S19: 'Queen' pineapple control marketable 3 days at ambient (partial
+--      abstract; C not given).
+-- https://agris.fao.org/search/en/providers/122430/records/647369b72c1d629bc980a81e
+-- S20: Untreated 'Hass' avocado discarded after 14 days at about 25 C,
+--      53% RH (South Africa), not a local cultivar.
+-- https://pmc.ncbi.nlm.nih.gov/articles/PMC7334236
+-- S21: Soursop senescence began at 6 days at 28 +/- 2 C (NaOCl-dipped);
+--      eating ripe at 3 days.
+-- https://pmc.ncbi.nlm.nih.gov/articles/PMC9325311
+-- S22: Sugar apple softened and split by 4 days at 28 +/- 2 C (abstract).
+-- https://www.jstage.jst.go.jp/article/jafps1987/14/1/14_1_3/_article/-char/en
+-- S23: Lime control 18 days at 26.4 C, 64% RH (Thailand); with S24 the
+--      midpoint is 14; the shorter observed life is 10 days.
+-- https://www.jstage.jst.go.jp/article/hortj/92/2/92_QH-033/_html/-char/en
+-- S24: Lime control 10 days at 29 +/- 1 C, 74% RH (abstract only).
+-- https://www.jstage.jst.go.jp/article/hortj/91/3/91_UTD-359/_article/-char/en
+-- S25: Uncoated tangerine wilted after 8 days at 25 C (abstract only).
+-- https://www.ishs.org/ishs-article/768_33
+-- S26: Java plum (jamun) in bamboo baskets 4.0 days at room temperature;
+--      the temperature is not stated, so verify locally.
+-- https://www.phytojournal.com/archives/2021/vol10issue1/PartM/10-1-138-365.pdf
+-- S27: Whole unhusked tender coconut: water good to day 5 at 27 +/- 2 C.
+-- https://pmc.ncbi.nlm.nih.gov/articles/PMC3551135
+-- S28: Mature coconut with husk 3-5 months at ambient (guideline, not a
+--      trial); the 4-month midpoint is entered as 120 days.
+-- https://www3.ctahr.hawaii.edu/oc/freepubs/pdf/F_N-45.pdf
+-- S29: Acedo 1997: mature-green sweet pepper 8.1 days at 29.1 C, 78% RH.
+-- https://transactions.nast.ph/wp-content/uploads/2026/03/TNP-1997-19_12_Improving-Quality-and-Shelf-Life-of-Vegetables-and-Fruits.pdf
+-- S30: Malunggay leaves, alugbati and pako 2 days at 25.7 C, 84% RH,
+--      regardless of treatment (unwrapped ambient control included).
+-- https://cgspace.cgiar.org/items/119d6ca1-8e40-464b-85ed-0e267b90a7ef
+-- S31: Unpackaged moringa pods 4.00 days at 25-28 C (Bangladesh).
+-- https://www.banglajol.info/index.php/JBAU/article/view/73635
+-- S32: Mustard greens "one day or less" at 27-34 C (Laos; abstract only).
+-- https://phtnet.agri.cmu.ac.th/research/download/pdf/mg873.pdf
+-- S33: Jute mallow (saluyot) tops 2 days at 28 C (abstract only).
+-- https://ukdr.uplb.edu.ph/pas/vol109/iss2/15
+-- S34: Unwrapped cucumber at 29-33 C: 2 days in the abstract, 4 in the
+--      results; the midpoint 3 is entered.
+-- https://pmc.ncbi.nlm.nih.gov/articles/PMC3550898
+-- S35: Green beans 2-3 days at 21.9-33.5 C; rounded midpoint 3 (abstract).
+-- https://www.ishs.org/ishs-article/1364_53
+-- S36: Asparagus lost commercial value after 5 days in a carton; the paper
+--      reports the room temperature inconsistently (26.3 C or 21.5-22.5 C).
+-- https://www.jstage.jst.go.jp/article/jjshs1/83/4/83_CH-113/_html/-char/en
+-- S37: FAO edible-aroids compendium: taro corms unfit after 5-10 days in
+--      traditional ambient storage; midpoint 8 (secondary compilation).
+-- https://www.fao.org/fileadmin/user_upload/inpho/docs/Post_Harvest_Compendium_-_Edible_aroids.pdf
+-- S9 is also used for radish, spinach, baby corn and basil (3-7 days,
+--      midpoint 5). That UPLB infographic gives no conditions and may assume
+--      bagging; measured trials found pechay 2.3 days (S29's paper).
 --
 -- The lock prevents concurrent writes while this script checks and inserts.
 -- It cannot prevent future inserts of duplicates. There is no unique name
@@ -99,17 +160,26 @@
 -- https://rfo3.da.gov.ph/index.php/sama-samang-pagtatanim-isinagawa-ng-da-rfo-3/
 -- R9: Planned ginger planting-material distribution in Region III:
 -- https://rfo3.da.gov.ph/index.php/supply-and-delivery-of-4000-kilograms-luya-rhizomes-to-be-distributed-to-indigenous-people-group-of-region-3-under-da-4ks-program-cy-2023-with-pr-no-2023-01-0166-and-abc-of-php-600000-00/
+-- R10-R13: Philippine Statistics Authority OpenSTAT, annual volume of
+--      production by province, 2023-2025, queried 2026-12-20. A row cites
+--      one if Region III produced at least 1 tonne in one of those years.
+--      They also support several of the national candidates listed below,
+--      which are now in the insert.
+-- R10: Fruit Crops:
+-- https://openstat.psa.gov.ph/PXWeb/pxweb/en/DB/DB__2E__CS/0072E4EVCP2.px/
+-- R11: Vegetables and Root Crops:
+-- https://openstat.psa.gov.ph/PXWeb/pxweb/en/DB/DB__2E__CS/0082E4EVCP3.px/
+-- R12: Non-Food and Industrial Crops (coconut, cashew, pili, oregano):
+-- https://openstat.psa.gov.ph/PXWeb/pxweb/en/DB/DB__2E__CS/0072E4EVCP1.px/
+-- R13: Palay and Corn (cross-check for the rice and corn rows):
+-- https://openstat.psa.gov.ph/PXWeb/pxweb/en/DB/DB__2E__CS/0012E4EVCP0.px/
 --
--- Additional Philippine candidates, NOT included in the executable insert:
--- banana (saging), melon, papaya, strawberry, cucumber (pipino), bell pepper,
--- chayote (sayote), water spinach (kangkong), mustard greens (mustasa),
--- Chinese cabbage (wombok), kale, radish (labanos), carrot (karot), turmeric
--- (luyang dilaw), basil (balanoy), mint (yerba buena), oregano, lemongrass
--- (tanglad), parsley, coriander, spring onion (sibuyas dahon), cherry tomato.
--- Source: https://nupap.da.gov.ph/commodities-produced/
--- These national programme listings alone do not prove local production or
--- suitability in Region III. Check local evidence and avoid overlapping
--- generic/variety names before adding any of them.
+-- Candidates NOT included in the executable insert (checked 2026-12-20):
+-- strawberry, kale, carrot, cabbage, potato, broccoli, cauliflower, celery,
+-- zucchini, parsley and mint (yerba buena) show no Region III production in
+-- PSA 2023-2025 (R10-R13); coriander, chives and mint fall under 1 t a year;
+-- cherry tomato is an alias of Tomato. Reasons for every skipped candidate are
+-- in .scratch/capstone-scope/region-iii-crop-types.md.
 
 BEGIN;
 
@@ -151,7 +221,106 @@ VALUES
     ('Sorghum', 'grain', NULL),                -- R3; research/feed, S11
     ('Ginger', 'vegetable', NULL),             -- R9; luya; was 'Spice'
     ('Oyster Mushroom', 'vegetable', NULL),    -- R4; kabuteng pamaypay; was 'Mushroom'
-    ('Paddy Straw Mushroom', 'vegetable', 1);  -- R4; kabuteng saging, S13; was 'Mushroom'
+    ('Paddy Straw Mushroom', 'vegetable', 1),  -- R4; kabuteng saging, S13; was 'Mushroom'
+    ('Banana', 'fruit', 11),                   -- R10; saging; Saba, Lakatan, Latundan, Bungulan; S18
+    ('Pineapple', 'fruit', 3),                 -- R10; pinya; S19
+    ('Papaya', 'fruit', NULL),                 -- R10; ripe; Hawaiian, Solo, native
+    ('Melon', 'fruit', NULL),                  -- R10; honeydew, muskmelon/cantaloupe
+    ('Star Apple', 'fruit', NULL),             -- R10; kaimito, caimito
+    ('Santol', 'fruit', NULL),                 -- R10; cotton fruit
+    ('Tamarind', 'fruit', NULL),               -- R10; sampalok, fruit
+    ('Jackfruit', 'fruit', NULL),              -- R10; langka, ripe
+    ('Avocado', 'fruit', 14),                  -- R10; abokado; S20
+    ('Chico', 'fruit', NULL),                  -- R10; tsiko, sapodilla
+    ('Guyabano', 'fruit', 6),                  -- R10; soursop; S21
+    ('Pomelo', 'fruit', NULL),                 -- R10; suha
+    ('Atis', 'fruit', 4),                      -- R10; sugar apple; S22
+    ('Duhat', 'fruit', 4),                     -- R10; Java plum; S26
+    ('Dragon Fruit', 'fruit', NULL),           -- R10; pitaya
+    ('Rambutan', 'fruit', NULL),               -- R10
+    ('Breadfruit', 'fruit', NULL),             -- R10; rimas
+    ('Canistel', 'fruit', NULL),               -- R10; tiesa, chesa
+    ('Camachile', 'fruit', NULL),              -- R10; kamatsile; PSA Camatchili
+    ('Mandarin', 'fruit', 8),                  -- R10; dalanghita; S25
+    ('Sineguelas', 'fruit', NULL),             -- R10; siniguelas, Spanish plum
+    ('Lemon', 'fruit', NULL),                  -- R10; limon
+    ('Makopa', 'fruit', NULL),                 -- R10; wax apple
+    ('Lime', 'fruit', 14),                     -- R10; dayap; S23, S24
+    ('Mabolo', 'fruit', NULL),                 -- R10; velvet apple
+    ('Bignay', 'fruit', NULL),                 -- R10
+    ('Aratiles', 'fruit', NULL),               -- R10; Jamaican cherry; PSA Aratelis (Manzanita)
+    ('Balimbing', 'fruit', NULL),              -- R10; star fruit, carambola
+    ('Lanzones', 'fruit', NULL),               -- R10; lansones
+    ('Grapes', 'fruit', NULL),                 -- R10; ubas; red and green
+    ('Karamay', 'fruit', NULL),                -- R10; PSA Karamay
+    ('Pomegranate', 'fruit', NULL),            -- R10; granada
+    ('Miracle Fruit', 'fruit', NULL),          -- R10
+    ('Mulberry', 'fruit', NULL),               -- R10; amoras
+    ('Orange', 'fruit', NULL),                 -- R10; kahel
+    ('Lipote', 'fruit', NULL),                 -- R10
+    ('Young Coconut', 'fruit', 5),             -- R12; buko; S27
+    ('Mature Coconut', 'fruit', 120),          -- R12; niyog; S28
+    ('Cashew', 'fruit', NULL),                 -- R12; kasoy; raw nuts, no nut category
+    ('Pili Nut', 'fruit', NULL),               -- R12; pili; no nut category
+    ('Kangkong', 'vegetable', 1),              -- R11; water spinach, swamp cabbage; S16
+    ('Taro', 'vegetable', 8),                  -- R11; gabi, corms; S37
+    ('Taro Leaves', 'vegetable', NULL),        -- R11; dahon ng gabi, with stem
+    ('Taro Runners', 'vegetable', NULL),       -- R11; gabi runner
+    ('Garlic', 'vegetable', 45),               -- R11; bawang, dried bulb; S17
+    ('Radish', 'vegetable', 5),                -- R11; labanos; S9
+    ('Greater Yam', 'vegetable', NULL),        -- R11; ubi, purple yam
+    ('Lesser Yam', 'vegetable', NULL),         -- R11; tugi; PSA Tugue
+    ('Arrowroot', 'vegetable', NULL),          -- R11; uraro
+    ('Banana Blossom', 'vegetable', NULL),     -- R11; puso ng saging
+    ('Bell Pepper', 'vegetable', 8),           -- R11; sweet pepper; S29
+    ('Cucumber', 'vegetable', 3),              -- R11; pipino; S34
+    ('Sweet Potato Tops', 'vegetable', NULL),  -- R11; talbos ng kamote, camote tops
+    ('Squash Tops', 'vegetable', NULL),        -- R11; talbos ng kalabasa
+    ('Bitter Gourd Leaves', 'vegetable', NULL),-- R11; dahon ng ampalaya
+    ('Chili Pepper Leaves', 'vegetable', NULL),-- R11; dahon ng sili
+    ('Chayote Tops', 'vegetable', NULL),       -- R11; talbos ng sayote
+    ('Cowpea Tops', 'vegetable', NULL),        -- R11; talbos ng paayap
+    ('Cassava Tops', 'vegetable', NULL),       -- R11; talbos ng kamoteng kahoy
+    ('Alugbati', 'vegetable', 2),              -- R11; Malabar spinach; S30
+    ('Jute Mallow', 'vegetable', 2),           -- R11; saluyot; S33
+    ('Mustard Greens', 'vegetable', 1),        -- R11; mustasa; S32
+    ('Spinach', 'vegetable', 5),               -- R11; S9
+    ('Amaranth', 'vegetable', NULL),           -- R11; kulitis
+    ('Chinese Cabbage', 'vegetable', NULL),    -- R11; wombok, pechay Baguio
+    ('Edible Fern', 'vegetable', 2),           -- R11; pako; S30
+    ('Moringa Leaves', 'vegetable', 2),        -- R11; dahon ng malunggay; S30
+    ('Moringa Pods', 'vegetable', 4),          -- R11; bunga ng malunggay; S31
+    ('Chinese Malunggay', 'vegetable', NULL),  -- R11; PSA Chinese malunggay
+    ('Papait', 'vegetable', NULL),             -- R11; sasalida
+    ('Alibangbang Leaves', 'vegetable', NULL), -- R11; kulibangbang
+    ('Alukon', 'vegetable', NULL),             -- R11; himbabao flowers; PSA Alucon
+    ('Katuray Flowers', 'vegetable', NULL),    -- R11; katuray
+    ('Bagbagkong Flowers', 'vegetable', NULL), -- R11; sabidokong
+    ('Tamarind Flowers', 'vegetable', NULL),   -- R11; bulaklak ng sampalok
+    ('Young Jackfruit', 'vegetable', NULL),    -- R11; langkang hilaw
+    ('Green Papaya', 'vegetable', NULL),       -- R11; papayang hilaw
+    ('Breadnut', 'vegetable', NULL),           -- R11; kamansi
+    ('Wax Gourd', 'vegetable', NULL),          -- R11; kundol
+    ('Kamias', 'vegetable', NULL),             -- R11; bilimbi; PSA lists it as a vegetable
+    ('Bamboo Shoots', 'vegetable', NULL),      -- R11; labong
+    ('Coconut Pith', 'vegetable', NULL),       -- R11; ubod
+    ('Baby Corn', 'vegetable', 5),             -- R11; young corn; S9
+    ('Asparagus', 'vegetable', 5),             -- R11; S36, S9
+    ('Winged Bean', 'vegetable', NULL),        -- R11; sigarilyas, pods
+    ('Snap Bean', 'vegetable', 3),             -- R11; habichuelas, Baguio beans, Kentucky beans; S35
+    ('Cowpea', 'vegetable', NULL),             -- R11; paayap, green pods
+    ('Spring Onion', 'vegetable', NULL),       -- R11; sibuyas dahon
+    ('Chinese Celery', 'vegetable', NULL),     -- R11; kinchay
+    ('Basil', 'vegetable', 5),                 -- R11; balanoy; S9
+    ('Lemongrass', 'vegetable', NULL),         -- R11; tanglad
+    ('Pandan Leaves', 'vegetable', NULL),      -- R11; pandan
+    ('Oregano', 'vegetable', NULL),            -- R12; Philippine oregano
+    ('Turmeric', 'vegetable', NULL),           -- R11; luyang dilaw
+    ('Annatto', 'vegetable', NULL),            -- R11; achuete, atsuete
+    ('Lima Bean', 'legume', NULL),             -- R11; patani
+    ('Kidney Bean', 'legume', NULL),           -- R11; red and white
+    ('Pigeon Pea', 'legume', NULL),            -- R11; kadios
+    ('Black Bean', 'legume', NULL);            -- R11
 
 DO $$
 BEGIN

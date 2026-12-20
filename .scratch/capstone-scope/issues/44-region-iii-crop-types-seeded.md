@@ -10,9 +10,16 @@
 - Gets its categories from the seeded Produce Categories (fruit, vegetable, grain, legume).
 - The SQL review file stays as the readable source list, with a note that the migration now applies it.
 
-**Blocked by:** the Region III crop research (running 2026-12-20), and ticket 43 if both add a `farmers` migration (number this one after it).
+**Owner's decisions (2026-12-20), after the research** (`.scratch/capstone-scope/region-iii-crop-types.md`, 128 rows):
+- **Plant parts stay separate** Crop Types (Green Papaya and Papaya, Young and Mature Coconut, Sweet Potato Tops, Taro Leaves and so on).
+- **A new Produce Category "Nuts"** (slug `nut`), seeded by this migration, holds Cashew and Pili Nut.
+- **Pechay: 2 days** (Acedo 1997, measured open-air), not 5. Change the SQL review file to match.
+- **Weak shelf-life figures stay blank** (NULL) for Staff to fill: Taro 8, Mature Coconut 120, Duhat 4, Asparagus 5, Radish 5, Spinach 5, Baby Corn 5, Basil 5, Lime 14, Banana 11, Pineapple 3 (the research notes' "weakest shelf lives used"). The other sourced figures are seeded. Change the SQL review file to match.
+- The migration never overwrites a shelf life Staff set; it only fills an empty one.
 
-**Status:** needs-info (until the research is in)
+**Blocked by:** none (research in). If ticket 43 also adds a `farmers` migration, number this one after it at merge.
+
+**Status:** ready-for-agent
 
 - [ ] Data migration adding missing Crop Types and filling empty shelf lives only
 - [ ] Crop Aliases from local names, with no clashes
