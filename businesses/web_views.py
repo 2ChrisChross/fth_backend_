@@ -1,5 +1,6 @@
 """What the Buyer web portal's public pages need besides their templates."""
 
+from dashboard.region3 import geography
 from shared.account_pages import NATIONAL_ID, Document
 
 # The documents a Buyer sends (businesses/registration_v2.py DOCUMENT_TYPES),
@@ -27,3 +28,14 @@ BUYER_DOCUMENTS = (
         "Shows your business is at the address you gave.",
     ),
 )
+
+
+def region3_places():
+    """Each Region III province and its towns and cities, in the catalogue's
+    spelling, for the Marketplace's place filters (capstone ticket 06). A
+    template calls it when it renders."""
+    provinces, _ = geography()
+    return [
+        {"name": item["name"], "towns": sorted(city["name"] for city in item["cities"])}
+        for item in provinces
+    ]

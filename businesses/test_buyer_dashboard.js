@@ -265,17 +265,26 @@ test("Message buttons on an Order name the Farmer and the Mover and start a conv
 // search and filters by crop, Farm, and in stock vs Preorder.
 const AREA = {barangay: "San Jose", municipality_city: "Angeles City", province: "Pampanga"};
 const MARKET = [
-    {...LISTING, title: "Fresh tomatoes", farm_area: AREA, image_url: "https://photos.example/tomato.jpg"},
-    {listing_id: 6, crop_name: "Rice", title: "Rice", farm_name: "Valley Farm", farm_area: null, price_per_kg: "52.50", available_stock_kg: "300", farmer_id: 8},
-    {listing_id: 7, crop_name: "Tomato", title: "Tomato (next harvest)", farm_name: "Valley Farm", farm_area: AREA, price_per_kg: "38", available_stock_kg: "0", is_preorder: true, preorder_available_kg: "80", harvesting_start: "2027-01-05", harvesting_end: "2027-01-20", farmer_id: 8},
+    {...LISTING, crop_type_id: 1, title: "Fresh tomatoes", farm_area: AREA, image_url: "https://photos.example/tomato.jpg"},
+    {listing_id: 6, crop_type_id: 2, crop_name: "Rice", title: "Rice", farm_name: "Valley Farm", farm_area: null, price_per_kg: "52.50", available_stock_kg: "300", farmer_id: 8},
+    {listing_id: 7, crop_type_id: 1, crop_name: "Tomato", title: "Tomato (next harvest)", farm_name: "Valley Farm", farm_area: AREA, price_per_kg: "38", available_stock_kg: "0", is_preorder: true, preorder_available_kg: "80", harvesting_start: "2027-01-05", harvesting_end: "2027-01-20", farmer_id: 8},
 ];
-async function buyerShopping() {
+// The browse filters go to the server (capstone ticket 06): this stand-in
+// narrows by crop type and stock vs Preorder as the API does, and answers
+// `refusals` (a query string to a 400 body) as refused filters.
+async function buyerShopping({refusals = {}} = {}) {
     const page = loadPage({
         scripts: SCRIPTS,
         hash: "marketplace",
         api: async (url) => {
             if (url === "/api/businesses/me/") return {data: {user_id: 7}};
-            if (url === "/api/businesses/v3/listings/") return {data: MARKET};
+            const [base, query = ""] = url.split("?");
+            if (base === "/api/businesses/v3/listings/") {
+                if (refusals[query]) return {status: 400, data: refusals[query]};
+                const params = new URLSearchParams(query);
+                return {data: MARKET.filter((listing) => (!params.get("crop_type_id") || String(listing.crop_type_id) === params.get("crop_type_id"))
+                    && (!params.get("kind") || (params.get("kind") === "preorder") === Boolean(listing.is_preorder)))};
+            }
             return {data: url === "/api/businesses/strikes/" ? {strikes: [], unpaid_blocks: []} : []};
         },
     });
@@ -326,23 +335,83 @@ test("searching the Marketplace matches crop and Farm", async () => {
     assert.match(page.byId("market-count").textContent, /^2 of 3 Listings$/);
 });
 
-test("the Marketplace filters by crop, by Farm, and in stock vs Preorder", async () => {
+const marketAsked = (page) => page.requests.filter((request) => request.method === "GET" && request.url.split("?")[0] === "/api/businesses/v3/listings/")
+    .map((request) => Object.fromEntries(new URLSearchParams(request.url.split("?")[1] || "")));
+const marketForm = (page) => page.byId("market-filters");
+async function changed(page, name) {
+    const field = marketForm(page).elements[name];
+    marketForm(page).listeners.change.forEach((listener) => listener({target: field}));
+    await page.settle();
+}
+async function applied(page) {
+    marketForm(page).listeners.submit.forEach((listener) => listener({preventDefault() {}}));
+    await page.settle();
+}
+
+test("the crop, stock or Preorder and sort chosen are asked of the server at once (capstone ticket 06)", async () => {
     const page = await buyerShopping();
-    assert.deepEqual(page.byId("market-crop").children.map((option) => option.value), ["", "Rice", "Tomato"]);
+    assert.deepEqual(marketAsked(page), [{}]);
+    const form = marketForm(page);
+    assert.deepEqual(form.elements.crop_type_id.children.map((option) => [option.value, option.textContent]), [["", "All crops"], ["2", "Rice"], ["1", "Tomato"]]);
+    form.elements.crop_type_id.value = "1";
+    form.elements.crop_type_id.tagName = "SELECT";
+    await changed(page, "crop_type_id");
+    assert.deepEqual(marketAsked(page).at(-1), {crop_type_id: "1"});
+    assert.deepEqual(cards(page).map((card) => heading(card)[0]), ["Tomato", "Tomato"]);
+    // The other crops stay on offer while one is chosen.
+    assert.deepEqual(form.elements.crop_type_id.children.map((option) => option.value), ["", "2", "1"]);
+    assert.equal(form.elements.crop_type_id.value, "1");
+    form.elements.kind.value = "preorder";
+    form.elements.kind.tagName = "SELECT";
+    form.elements.sort.value = "price";
+    await changed(page, "kind");
+    assert.deepEqual(marketAsked(page).at(-1), {crop_type_id: "1", kind: "preorder", sort: "price"});
+    assert.equal(cards(page).length, 1);
+    assert.match(page.byId("market-count").textContent, /^1 Listing matches$/);
+});
+
+test("the filters behind Filters apply on Apply, trimmed, and their count shows on Filters", async () => {
+    const page = await buyerShopping();
+    const form = marketForm(page);
+    form.elements.min_kg.value = " 50 ";
+    form.elements.max_price.value = "45";
+    form.elements.province.value = "Pampanga";
+    form.elements.freshness.checked = true;
+    await applied(page);
+    assert.deepEqual(marketAsked(page).at(-1), {province: "Pampanga", min_kg: "50", max_price: "45", freshness: "fresh"});
+    assert.equal(page.byId("market-filters-count").textContent, "4");
+    assert.equal(page.byId("market-filters-count").hidden, false);
+});
+
+test("a refused filter says which one and why, next to the filters", async () => {
+    const page = await buyerShopping({refusals: {"harvest_from=2027-01-09&harvest_to=2027-01-05": {harvest_to: ["Must not be before harvest_from."]}}});
+    const form = marketForm(page);
+    form.elements.harvest_from.value = "2027-01-09";
+    form.elements.harvest_to.value = "2027-01-05";
+    await applied(page);
+    assert.equal(page.byId("market-filters-result").textContent, "Harvest to: Must not be before harvest_from.");
+    assert.equal(page.byId("banner").textContent, "", "not in a page banner");
+});
+
+test("Farm and search narrow the cards in the browser, and Show all Listings clears every filter", async () => {
+    const page = await buyerShopping();
     assert.deepEqual(page.byId("market-farm").children.map((option) => option.value), ["", "Sunrise Farm", "Valley Farm"]);
-    await type(page, "market-crop", "Tomato", "change");
-    assert.equal(cards(page).length, 2);
-    await type(page, "market-kind", "stock", "change");
-    assert.deepEqual(cards(page).map((card) => page.within(card, /^Sunrise Farm/).length), [1]);
-    await type(page, "market-kind", "preorder", "change");
     await type(page, "market-farm", "Sunrise Farm", "change");
+    assert.equal(cards(page).length, 1);
+    marketForm(page).elements.max_price.value = "10";
+    await applied(page);
+    await type(page, "market-search", "rice");
     assert.equal(cards(page).length, 0);
     assert.ok(page.find("listings", /^No Listings match$/).some((node) => node.tagName === "H2"));
     const clear = page.find("listings", /^Show all Listings$/).find((node) => node.tagName === "BUTTON");
     clear.click();
     await page.settle();
     assert.equal(cards(page).length, 3);
-    assert.equal(page.byId("market-crop").value, "");
+    assert.equal(page.byId("market-farm").value, "");
+    assert.equal(page.byId("market-search").value, "");
+    assert.equal(marketForm(page).elements.max_price.value, "");
+    assert.deepEqual(marketAsked(page).at(-1), {});
+    assert.equal(page.byId("market-filters-count").hidden, true);
 });
 
 // The Propose dialog's price, as a short receipt.

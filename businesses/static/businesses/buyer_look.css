@@ -42,6 +42,17 @@
     .buyer-market-tools { grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr)); }
     .buyer-search { grid-column: auto; }
 }
+/* The rest of the browse filters, behind "Filters" (capstone ticket 06), as on the Mover's Open Deliveries. */
+.buyer-filters { margin: 0 0 var(--fth-space-2); }
+.buyer-filters-more { margin: 0 0 var(--fth-space-2); border: 1px solid var(--fth-line); border-radius: var(--fth-radius); background: var(--fth-surface); }
+.buyer-filters-more > summary { display: flex; align-items: center; gap: var(--fth-space-2); min-height: var(--fth-tap); padding: 0 var(--fth-space-4); font-weight: 600; cursor: pointer; }
+.buyer-filter-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--fth-space-3); padding: 0 var(--fth-space-4); }
+.buyer-filter-fields .fth-field { margin: 0; }
+.buyer-filters-more .fth-actions { margin: 0; padding: var(--fth-space-3) var(--fth-space-4) var(--fth-space-4); }
+.buyer-check { display: flex; align-items: flex-start; gap: var(--fth-space-3); min-height: var(--fth-tap); padding: var(--fth-space-2) 0; cursor: pointer; }
+.buyer-check input { flex: none; width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--fth-accent); }
+.buyer-check > span { display: grid; gap: 2px; }
+.buyer-filters .buyer-form-error:empty { display: none; }
 
 /* ---- Marketplace: cards ---- */
 .buyer-market-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--fth-space-4); align-items: stretch; }

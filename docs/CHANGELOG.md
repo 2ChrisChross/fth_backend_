@@ -27,6 +27,43 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-20 — Buyer browse filters (capstone ticket 06)
+**What:** `GET /api/businesses/v3/listings/` takes filters, checked by
+`businesses/listing_filters.py`: `category` (fruit, vegetable, grain,
+legume), `crop_type_id`, `province` and `municipality_city` (Region III
+catalogue names, case ignored, matched on where the produce is collected, as
+`farm_area`), `kind` (`available` or `preorder`), `min_kg` (stock, or for a
+Preorder Listing the Preorder kg still open), `max_price` (Listing price per
+kg), `harvest_from`/`harvest_to` (Preorder Listings whose harvesting window
+overlaps the range; Listings with stock are left out) and `freshness`
+(`fresh` only: the current harvest's estimated level), plus `sort`
+(`price`, `-price`, `newest`, `harvest`: ready soonest). Filters combine
+with AND; an empty value counts as not sent; a value that names nothing (an
+unknown category, crop type, province or town, a town outside the province
+asked for, `harvest_to` before `harvest_from`, harvest dates with
+`kind=available`) is a 400 naming the parameter, never an empty list.
+Pagination counts and pages the filtered list. Each item adds
+`crop_type_id` and `category`. The Buyer web Marketplace sends them: search,
+Crop, In stock or Preorder and Sort always shown, the rest (Category,
+Province, Town or city, Farm, At least kg, Price per kg up to, Harvest from
+and to, Fresh only, labelled an estimate) behind "Filters" with a count,
+Apply and Clear all; a refused filter shows next to the filters. Search and
+Farm still narrow in the browser.
+**Why:** the paper's Bulk Buyer 2 (find produce by category, place, amount,
+price, harvest and freshness).
+**Migrations:** none.
+**API impact:** additive; no mobile change needed. See
+farmers/MOBILE_API_CHANGELOG.md.
+**Config/ops:** none. `min_kg` (Preorder room) and `freshness` are worked
+out in Python after the database filters, like Open Delivery's straight-line
+km.
+**Files:** businesses/listing_filters.py, businesses/orders_v3.py,
+businesses/web_views.py, businesses/web_urls.py,
+businesses/templates/businesses/dashboard.html,
+businesses/static/businesses/dashboard.js,
+businesses/static/businesses/buyer_look.css,
+businesses/test_browse_filters.py, businesses/test_buyer_dashboard.js.
+
 ### 2026-12-20 — Staff-assisted registration and SMS VERIFY (capstone ticket 19)
 **What:** a Staff dashboard page, **Register a Farmer**
 (`/dashboard/register-farmer/`, permission `farmers.register_farmers`, in no

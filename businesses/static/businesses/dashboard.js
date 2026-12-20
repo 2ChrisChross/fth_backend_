@@ -128,11 +128,29 @@
     async function loadHome() { renderHome(await api(`${V3}/orders/`)); }
 
     // Marketplace: each card leads with the crop and its price per kg, then
-    // the Farm and where it is. Search and the filters (crop, Farm, in stock
-    // or Preorder) narrow the cards without asking the server again.
+    // the Farm and where it is. The browse filters (capstone ticket 06) go to
+    // v3/listings/: Crop, In stock or Preorder and Sort always shown, the rest
+    // behind "Filters". Search and Farm narrow the cards it sends, in the browser.
     const marketSearch = document.getElementById("market-search");
-    const marketFilters = ["market-crop", "market-farm", "market-kind"].map((id) => document.getElementById(id));
-    const [marketCrop, marketFarm, marketKind] = marketFilters;
+    const marketFarm = document.getElementById("market-farm");
+    const marketForm = document.getElementById("market-filters");
+    const marketResult = document.getElementById("market-filters-result");
+    const marketFilterCount = document.getElementById("market-filters-count");
+    const MARKET_FILTERS = {
+        crop_type_id: "Crop", kind: "In stock or Preorder", sort: "Sort", category: "Category", province: "Province",
+        municipality_city: "Town or city", min_kg: "At least (kg)", max_price: "Price per kg up to", harvest_from: "Harvest from",
+        harvest_to: "Harvest to", freshness: "Fresh only",
+    };
+    const SHOWN_FILTERS = ["crop_type_id", "kind", "sort"];
+    const marketField = (name) => marketForm.elements[name];
+    // The filters that are set, trimmed, in the order of MARKET_FILTERS.
+    const marketFilterValues = () => Object.fromEntries(Object.keys(MARKET_FILTERS)
+        .map((name) => [name, name === "freshness" ? (marketField(name).checked ? "fresh" : "") : String(marketField(name).value || "").trim()])
+        .filter(([, value]) => value));
+    // Narrowed by the server: any filter but the sort.
+    const serverNarrowed = () => Object.keys(marketFilterValues()).some((name) => name !== "sort");
+    // Every crop type seen, so the Crop list keeps them all while one is chosen.
+    const knownCrops = new Map();
     const cropOf = (listing) => listing.crop_name || listing.title || "Crop";
     const placeOf = (area) => format.place(area, {short: true});
     function stockLine(listing) {
@@ -142,17 +160,16 @@
         }
         return `${format.weight(listing.available_stock_kg)} available`;
     }
-    function fillOptions(select, values, all) {
+    // `choices` are [value, label] pairs.
+    function fillOptions(select, choices, all) {
         const current = select.value;
-        select.replaceChildren(...[["", all], ...values.map((value) => [value, value])].map(([value, label]) => { const option = node("option", label); option.value = value; return option; }));
-        select.value = values.includes(current) ? current : "";
+        select.replaceChildren(...[["", all], ...choices].map(([value, label]) => { const option = node("option", label); option.value = value; return option; }));
+        select.value = choices.some(([value]) => value === current) ? current : "";
     }
     const distinct = (values) => [...new Set(values.filter(Boolean))].sort((a, b) => a.localeCompare(b));
     function shownListings() {
         const query = marketSearch.value.trim().toLowerCase();
-        return listings.filter((listing) => (!marketCrop.value || cropOf(listing) === marketCrop.value)
-            && (!marketFarm.value || listing.farm_name === marketFarm.value)
-            && (!marketKind.value || (marketKind.value === "preorder") === Boolean(listing.is_preorder))
+        return listings.filter((listing) => (!marketFarm.value || listing.farm_name === marketFarm.value)
             && (!query || [cropOf(listing), listing.title, listing.farm_name, placeOf(listing.farm_area)].join(" ").toLowerCase().includes(query)));
     }
     function photoBox(listing) {
@@ -203,15 +220,18 @@
     }
     function renderListings() {
         const shown = shownListings();
-        const filtered = Boolean(marketSearch.value.trim() || marketFilters.some((select) => select.value));
+        const narrowed = serverNarrowed();
+        const filtered = Boolean(marketSearch.value.trim() || marketFarm.value);
         const noun = (count) => `Listing${count === 1 ? "" : "s"}`;
-        document.getElementById("market-count").textContent = filtered ? `${shown.length} of ${listings.length} ${noun(listings.length)}` : `${listings.length} ${noun(listings.length)}`;
+        // Narrowed by the server, the full count is not known here.
+        document.getElementById("market-count").textContent = narrowed ? `${shown.length} ${noun(shown.length)} ${shown.length === 1 ? "matches" : "match"}`
+            : filtered ? `${shown.length} of ${listings.length} ${noun(listings.length)}` : `${listings.length} ${noun(listings.length)}`;
         if (!shown.length) {
             const none = node("div", undefined, "fth-empty buyer-market-none");
-            if (!listings.length) {
+            if (!listings.length && !narrowed) {
                 none.append(window.fthLook.icon("store"), node("h2", "Nothing for sale right now"), node("p", "Farms list their produce here. Check again soon."));
             } else {
-                const clear = button("Show all Listings", () => { marketSearch.value = ""; marketFilters.forEach((select) => { select.value = ""; }); renderListings(); }, "is-quiet");
+                const clear = button("Show all Listings", () => { marketSearch.value = ""; marketFarm.value = ""; return clearMarketFilters(); }, "is-quiet");
                 none.append(window.fthLook.icon("search"), node("h2", "No Listings match"), node("p", "Try another search or filter."), clear);
             }
             listingBox.replaceChildren(none);
@@ -219,14 +239,42 @@
         }
         listingBox.replaceChildren(...shown.map(listingCard));
     }
+    // Each refused filter by its label, as the API names them.
+    const marketRefusal = (data) => (data && typeof data === "object" && !data.detail
+        ? Object.entries(data).map(([name, words]) => `${MARKET_FILTERS[name] || name}: ${[].concat(words).join(" ")}`).join(" ")
+        : portal.flatten(data));
     async function loadListings() {
-        listings = await api(`${V3}/listings/`);
-        fillOptions(marketCrop, distinct(listings.map(cropOf)), "All crops");
-        fillOptions(marketFarm, distinct(listings.map((listing) => listing.farm_name)), "All Farms");
+        const values = marketFilterValues();
+        const hidden = Object.keys(values).filter((name) => !SHOWN_FILTERS.includes(name)).length;
+        marketFilterCount.textContent = String(hidden); marketFilterCount.hidden = !hidden;
+        const query = new URLSearchParams(values).toString();
+        const response = await portal.api(`${V3}/listings/${query ? `?${query}` : ""}`);
+        if (!response.ok) {
+            if (response.status !== 400) throw new Error(portal.flatten(response.data) || `Request failed (${response.status}).`);
+            marketResult.textContent = marketRefusal(response.data) || `Request failed (${response.status}).`;
+            return;
+        }
+        marketResult.textContent = "";
+        listings = response.data;
+        listings.forEach((listing) => { if (listing.crop_type_id) knownCrops.set(String(listing.crop_type_id), cropOf(listing)); });
+        fillOptions(marketField("crop_type_id"), [...knownCrops].sort(([, a], [, b]) => a.localeCompare(b)), "All crops");
+        fillOptions(marketFarm, distinct(listings.map((listing) => listing.farm_name)).map((name) => [name, name]), "All Farms");
         renderListings();
     }
+    function clearMarketFilters() {
+        Object.keys(MARKET_FILTERS).forEach((name) => { if (name === "freshness") marketField(name).checked = false; else marketField(name).value = ""; });
+        return loadListings();
+    }
     marketSearch.addEventListener("input", renderListings);
-    marketFilters.forEach((select) => select.addEventListener("change", renderListings));
+    marketFarm.addEventListener("change", renderListings);
+    marketForm.addEventListener("submit", (event) => { event.preventDefault(); loadListings().catch(showError); });
+    // A changed choice (a list, a date or Fresh only) applies at once; typed numbers on Apply.
+    marketForm.addEventListener("change", (event) => {
+        const field = event && event.target;
+        if (!field || !Object.keys(MARKET_FILTERS).some((name) => marketField(name) === field)) return;
+        if (field.tagName === "SELECT" || field.type === "date" || field.type === "checkbox") loadListings().catch(showError);
+    });
+    document.getElementById("market-filters-clear").addEventListener("click", () => { clearMarketFilters().catch(showError); });
 
     // Proposing an Order
     function openOrderDialog(listing) {

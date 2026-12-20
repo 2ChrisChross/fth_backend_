@@ -1588,14 +1588,32 @@ returned by every v3 order endpoint for both the Buyer and the Farmer:
 - **Buyer views only** also add `unchosen_choice_open` (boolean): `true` while the Buyer may answer [`unchosen-choice/`](#post-apibusinessesv3ordersorder_idunchosen-choice), that is, the Order is an Accepted Mover Delivery, the Pickup Date offer was made, and no Mover holds it; and `unchosen_choice_until` (datetime or `null`): while the choice is open, when it closes (2 days after the offer). Unanswered by then, the Order is cancelled for the Buyer, free and with no Strike.
 
 #### GET /api/businesses/v3/listings/
-Listings a Buyer can order from in v3, ordered by `listing_id`. Includes Preorder Listings, which never appear in the v1 `listings/` feed.
+Listings a Buyer can order from in v3, ordered by `listing_id` unless filtered or sorted (capstone ticket 06). Includes Preorder Listings, which never appear in the v1 `listings/` feed.
 - **Auth:** Buyer JWT (Bearer)
-- **Pagination:** opt-in `?limit=&offset=`
+- **Pagination:** opt-in `?limit=&offset=`; `count` counts the filtered list and `next`/`previous` keep the filters.
 - **Filter (server side):** as `listings/`, except that a Crop with no stock is included when its calendar has an expected quantity above 0 and both harvesting dates.
+- **Query (all optional, combined with AND; an empty value counts as not sent; code: `businesses/listing_filters.py`):**
+
+  | Parameter | Keeps Listings whose… |
+  |---|---|
+  | `category` | crop type's category is this: `fruit`, `vegetable`, `grain` or `legume` |
+  | `crop_type_id` | crop type is this one (the `crop_type_id` each Listing item gives) |
+  | `province` | produce is collected in this Region III province (where `farm_area` says: the calendar's pickup address, else the Farm's). The catalogue's names, as the registration address picker spells them; case is ignored |
+  | `municipality_city` | produce is collected in this Region III city or municipality; with `province`, the town must be one of that province's |
+  | `kind` | `available`: the Crop has stock to order now; `preorder`: a Preorder Listing |
+  | `min_kg` | stock (`available_stock_kg`), or for a Preorder Listing the Preorder kg still open (`preorder_available_kg`), is at least this |
+  | `max_price` | Listing price (`price_per_kg`) is at most this. The Buyer may still propose another Agreed Price |
+  | `harvest_from`, `harvest_to` | **Preorder Listings only** (Listings with stock are left out): the harvesting window overlaps the range, that is `harvesting_end` is on or after `harvest_from` and `harvesting_start` on or before `harvest_to` (`YYYY-MM-DD`) |
+  | `freshness` | `fresh` (the only value): the current harvest's [Freshness](#listings-calendars-expenses-and-pricing) `level` is `fresh`. An estimate, not proof of quality; a Listing with no Freshness is left out |
+
+  `sort` is one of `price` (lowest Listing price first), `-price` (highest first), `newest` (the latest listed first) and `harvest` (ready soonest: Listings with stock first, the latest harvest first, then Preorder Listings by `harvesting_start`). Ties go by `listing_id` (`newest`: the latest first).
+
+  Kg and prices are numbers of 0 or more with up to 2 decimal places.
 - **Response:** 200 `[listing, ...]`: the `listings/` fields plus:
 
 | field | meaning |
 |---|---|
+| `crop_type_id`, `category` | the crop type and its category (`fruit`, `vegetable`, `grain`, `legume` or `null`), as the filters take them (capstone ticket 06) |
 | `is_preorder` | `true` when the Crop has no stock and the Listing takes Preorders |
 | `farmer_delivers` | `true` when the Farmer carries delivered Orders |
 | `expected_quantity_kg` | calendar's expected harvest, or `null` |
@@ -1605,7 +1623,7 @@ Listings a Buyer can order from in v3, ordered by `listing_id`. Includes Preorde
 | `freshness` | the Crop's current harvest as a [Freshness object](#listings-calendars-expenses-and-pricing), or `null`; a Crop past its best-before day is left out of the feed (capstone ticket 01) |
 | `regional_season` | Preorder Listings only: the season of the crop type's Regional Crop Calendar whose harvest or availability months include the month the Listing's harvest starts, in the shape of a `seasons` item of [`crop-types/{id}/calendar/`](#get-apifarmerscrop-typescrop_type_idcalendar); show its `availability` and say it is a typical season, not a guarantee of the harvest. `null` for other Listings or when no season matches (capstone ticket 08) |
 
-- **Errors:** 400 bad pagination. 401.
+- **Errors:** `400` naming each refused filter, never an empty list for a value that names nothing: for example `{"category": ["\"meat\" is not a valid choice."]}`, `{"crop_type_id": ["No crop type has this id."]}`, `{"province": ["Not a Region III province."]}`, `{"municipality_city": ["Not a Region III city or municipality."]}` (or `"Not a city or municipality of Tarlac."` with `province=Tarlac`), `{"harvest_to": ["Must not be before harvest_from."]}`, or with `kind=available`, `{"harvest_from": ["Listings with stock have no harvest ahead: harvest dates are for Preorders."]}`. `400` bad pagination. 401.
 
 #### GET /api/businesses/v3/listings/{listing_id}/quote/
 The full price of a quantity before proposing: produce at the Agreed Price plus the Delivery Fee.

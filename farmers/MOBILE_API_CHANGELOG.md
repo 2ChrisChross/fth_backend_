@@ -7,6 +7,23 @@ Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`
 unless an entry names another. Mover apps use `/api/movers/` (see
 "The Mover API is `/api/movers/`" below).
 
+## Buyer browse filters (2026-12-20, capstone ticket 06)
+
+Buyer `GET /api/businesses/v3/listings/` takes optional query parameters,
+combined with AND: `category`, `crop_type_id`, `province`,
+`municipality_city`, `kind` (`available` or `preorder`), `min_kg`,
+`max_price`, `harvest_from`, `harvest_to` (Preorders only) and `freshness`
+(`fresh` only), and `sort` (`price`, `-price`, `newest`, `harvest`). Without
+them the list is unchanged. A refused value is a `400` naming the parameter,
+for example `{"province": ["Not a Region III province."]}`. Each item adds
+`crop_type_id` and `category`.
+
+**App change:** none needed. To offer filters, send province and town names
+as the Region III address picker spells them, show a `400`'s message under
+the filter it names, and label "Fresh only" an estimate, not proof of
+quality. With `?limit=`, `count` counts the filtered list and `next` keeps
+the filters.
+
 ## Staff-registered Farmers and VERIFY by text (2026-12-20, capstone ticket 19)
 
 Staff can now register a Farmer without a smartphone; that Farmer verifies by

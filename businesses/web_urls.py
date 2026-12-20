@@ -2,7 +2,8 @@ from django.urls import path
 from django.views.generic import TemplateView
 
 from businesses.frame import BUYER_FRAME
-from businesses.web_views import BUYER_DOCUMENTS
+from businesses.web_views import BUYER_DOCUMENTS, region3_places
+from farmers.models import CropType
 from shared.account_pages import AccountPage
 
 urlpatterns = [
@@ -26,7 +27,11 @@ urlpatterns = [
         "dashboard/",
         TemplateView.as_view(
             template_name="businesses/dashboard.html",
-            extra_context={"frame": BUYER_FRAME},
+            extra_context={
+                "frame": BUYER_FRAME,
+                "categories": CropType.Category.choices,
+                "places": region3_places,
+            },
         ),
         name="buyer_web_dashboard",
     ),
