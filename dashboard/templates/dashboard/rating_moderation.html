@@ -1,0 +1,103 @@
+{% extends "dashboard/base.html" %}
+{% load static look staff_look %}
+{% block title %}Ratings | Staff{% endblock %}
+{% block page_title %}Ratings{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'dashboard/orders_money.css' %}"><link rel="stylesheet" href="{% static 'dashboard/accounts.css' %}">{% endblock %}
+{% block page %}
+<p class="fth-lead staff-lead">Check Rating comments before anyone but their writer sees them, and look again at Ratings people believe are unfair.</p>
+<details class="fth-how">
+    <summary>How this works</summary>
+    <div class="staff-how">
+        <p>Every comment waits here. The stars count as soon as the Rating is revealed; the comment is shown only once you <strong>approve</strong> it. <strong>Reject</strong> it with a reason if it is abusive, gives personal details or is not about the Order: the person rated never sees it, and its writer sees "Not shown" with the reason and may rewrite it within the Rating's 7 days, when it comes back here.</p>
+        <p>A person rated may ask for one <strong>Rating Review</strong> per Rating, saying why it is unfair. Remove its stars (they stop counting in every average; you still see them), its comment or both, or keep it with a note. The person who asked is told.</p>
+        <p>Ratings are opinions only: they never give a Strike or block anyone. The low averages below are information only; nothing happens to those Accounts automatically. Every decision goes in the audit log.</p>
+    </div>
+</details>
+
+<h2 id="comments">Comments waiting for approval {% if comments %}<span class="fth-count">{{ comments|length }}</span>{% endif %}</h2>
+{% if comments %}
+<ul class="staff-changes" role="list">
+{% for rating in comments %}
+    <li class="fth-card staff-change staff-review">
+        <div class="staff-change-who">
+            <h3>{% person people rating.rater %} <span class="staff-sub">the {{ rating.get_rater_role_display }}</span></h3>
+            <p class="staff-ref">Written {{ rating.comment_changed_at|when }}</p>
+        </div>
+        <dl class="staff-change-numbers">
+            <div><dt>About</dt><dd>{% person people rating.rated %}<span class="staff-sub">the {{ rating.get_rated_role_display }} · {% if can_open_orders %}<a href="{% url 'dashboard_marketplace_order_detail' rating.order_id %}">Order #{{ rating.order_id }}</a>{% else %}Order #{{ rating.order_id }}{% endif %}</span></dd></div>
+            <div><dt>Stars</dt><dd>{{ rating.stars }} star{{ rating.stars|pluralize }}</dd></div>
+            <div><dt>Comment</dt><dd><strong>{{ rating.comment }}</strong></dd></div>
+        </dl>
+        <div class="staff-change-actions">{% include "dashboard/_rating_comment_decision.html" %}</div>
+    </li>
+{% endfor %}
+</ul>
+{% else %}
+<p class="staff-none">{% icon "circle-check" %}No comments are waiting.</p>
+{% endif %}
+
+<h2 id="reviews">Rating Reviews waiting for a decision {% if reviews %}<span class="fth-count">{{ reviews|length }}</span>{% endif %}</h2>
+{% if reviews %}
+<ul class="staff-changes" role="list">
+{% for review in reviews %}{% with rating=review.rating %}
+    <li class="fth-card staff-change staff-review">
+        <div class="staff-change-who">
+            <h3>{% person people rating.rated %} <span class="staff-sub">the {{ rating.get_rated_role_display }}</span></h3>
+            <p class="staff-ref">Asked {{ review.asked_at|when }}</p>
+        </div>
+        <dl class="staff-change-numbers">
+            <div><dt>Rating</dt><dd>{{ rating.stars }} star{{ rating.stars|pluralize }} from {% person people rating.rater %}<span class="staff-sub">the {{ rating.get_rater_role_display }} · {% if can_open_orders %}<a href="{% url 'dashboard_marketplace_order_detail' rating.order_id %}">Order #{{ rating.order_id }}</a>{% else %}Order #{{ rating.order_id }}{% endif %}</span></dd></div>
+            <div><dt>Comment</dt><dd>{% if rating.comment %}{{ rating.comment }}<span class="staff-sub">{{ rating.get_comment_state_display }}</span>{% else %}None{% endif %}</dd></div>
+            <div><dt>They say</dt><dd><strong>{{ review.reason }}</strong></dd></div>
+        </dl>
+        <div class="staff-change-actions">{% include "dashboard/_rating_review_decision.html" %}</div>
+    </li>
+{% endwith %}{% endfor %}
+</ul>
+{% else %}
+<p class="staff-none">{% icon "circle-check" %}No Rating Reviews are waiting.</p>
+{% endif %}
+
+<h2 id="low-averages">Low averages {% if low %}<span class="fth-count">{{ low|length }}</span>{% endif %}</h2>
+<p class="staff-sub">An average below {{ low_average }} across at least {{ low_average_from }} revealed Ratings with stars. Information only: nothing happens automatically.</p>
+{% if low %}
+<table>
+    <thead><tr><th>Account</th><th>Average</th><th>Ratings with stars</th></tr></thead>
+    <tbody>
+    {% for row in low %}
+        <tr><td>{% person people row.user %}</td><td>{{ row.average }}</td><td>{{ row.count }}</td></tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<p class="staff-none">{% icon "circle-check" %}No one has a low average.</p>
+{% endif %}
+
+<h2>Recent decisions</h2>
+{% if recent_comments or recent_reviews %}
+<table>
+    <thead><tr><th>Order</th><th>What</th><th>Decision</th><th>Reason or note</th></tr></thead>
+    <tbody>
+    {% for review in recent_reviews %}
+        <tr>
+            <td>#{{ review.rating.order_id }}</td>
+            <td>Rating Review of {% person people review.rating.rated %}'s Rating: {{ review.reason }}</td>
+            <td><span class="fth-badge {% if review.decision == 'kept' %}tone-danger{% else %}tone-done{% endif %}">{{ review.get_decision_display }}</span> {{ review.decided_at|when }}{% if review.decided_by %} by {{ review.decided_by.username }}{% endif %}</td>
+            <td>{{ review.note|default:"-" }}</td>
+        </tr>
+    {% endfor %}
+    {% for rating in recent_comments %}
+        <tr>
+            <td>#{{ rating.order_id }}</td>
+            <td>Comment by {% person people rating.rater %}: “{{ rating.comment }}”</td>
+            <td><span class="fth-badge {% if rating.comment_state == 'approved' %}tone-done{% else %}tone-danger{% endif %}">{{ rating.get_comment_state_display }}</span> {{ rating.comment_decided_at|when }}{% if rating.comment_decided_by %} by {{ rating.comment_decided_by.username }}{% endif %}</td>
+            <td>{% if rating.comment_reject_reason %}{{ rating.get_comment_reject_reason_display }}{% if rating.comment_reject_note %}: {{ rating.comment_reject_note }}{% endif %}{% else %}-{% endif %}</td>
+        </tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<p class="staff-none">No decisions yet.</p>
+{% endif %}
+{% endblock %}
+{% block page_scripts %}<script src="{% static 'dashboard/when.js' %}"></script>{% endblock %}

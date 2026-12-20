@@ -27,6 +27,49 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-20 — Staff moderate Rating comments and Rating Reviews (capstone ticket 39)
+**What:** every Rating comment waits for Staff with the new
+`businesses.moderate_ratings` permission (in no group) before anyone but its
+writer sees it; the stars count as soon as the Rating is revealed. Staff
+approve it (shown to the person rated and beside the average) or reject it
+with a reason (abusive, personal details, not about this Order, other with a
+note). The writer sees "Not shown" and the reason, is told
+(`rating.comment_not_shown`), and may rewrite it within the 7 days; it waits
+again. The person rated may ask for one Rating Review per revealed Rating,
+with a reason; Staff remove its stars (they leave every average), its
+comment or both, or keep it with a note, and the person is told
+(`rating.reviewed`). A new Staff **Ratings** page (`/dashboard/ratings/`,
+laid out like Strike Reviews) lists waiting comments, open Rating Reviews,
+people whose average is below 2.5 across 5 or more revealed Ratings
+(information only) and recent decisions; Needs attention counts all three.
+Every approval, rejection and review decision is audited. The Staff account
+pages show reject reasons, removed stars and reviews. The portals' Ratings
+panel shows comment states, a "Comments not shown" list with Rewrite, and
+"Ask for a review".
+**Why:** owner grilling R5-R7, R9, R11, R15.
+**Migrations:** businesses.0033_rating_moderation (depends on
+api.0028_conversation_message_unsent_at, businesses.0032_ratings and the
+user model)
+**API impact:** new `GET ratings/given/`, `PUT ratings/given/<id>/comment/`,
+`POST ratings/received/<id>/review/` under `/api/farmers/`,
+`/api/businesses/` and `/api/movers/`; new fields on My Rating objects and
+`received/` items; `comment_state` may be `removed`; new notification kinds
+`rating.comment_not_shown` and `rating.reviewed` (app only). Mobile apps
+must show "Not shown", Rewrite and "Ask for a review" (MOBILE_API_CHANGELOG).
+**Config/ops:** grant `businesses.moderate_ratings` to the Staff who check
+Ratings (Django admin → user → User permissions); until someone has it no
+comment is shown to anyone but its writer.
+**Files:** businesses/rating_moderation.py,
+businesses/rating_moderation_api.py, businesses/ratings.py,
+businesses/ratings_api.py, businesses/models.py,
+dashboard/rating_moderation.py, dashboard/attention.py, dashboard/frame.py,
+dashboard/urls.py, dashboard/templates/dashboard/rating_moderation.html,
+`_rating_comment_decision.html`, `_rating_review_decision.html`,
+`_ratings.html`, shared/notifications.py, shared/static/shared/ratings.js,
+ratings.css, shared/templates/shared/ratings.html, the three portal
+dashboards (notification routes), businesses/test_rating_moderation.py,
+shared/test_ratings.js.
+
 ### 2026-12-20 — Ratings after delivery (capstone ticket 37)
 **What:** after a v3 Order is Completed, each party rates the others within
 7 Manila days (rate by the completion day plus 7): Buyer and Farmer rate

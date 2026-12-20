@@ -18,6 +18,7 @@ from .monitoring import consolidation, listings
 from .payout_numbers import payout_numbers
 from .payouts import payouts
 from .rate_card import rate_card
+from .rating_moderation import rating_moderation
 from .reference_prices import reference_prices
 from .regional_calendar import regional_calendar
 from .simulator import (
@@ -99,6 +100,7 @@ urlpatterns = [
     path("dashboard/payout-numbers/", payout_numbers, name="dashboard_payout_numbers"),
     path("dashboard/payouts/", payouts, name="dashboard_payouts"),
     path("dashboard/strike-reviews/", strike_reviews, name="dashboard_strike_reviews"),
+    path("dashboard/ratings/", rating_moderation, name="dashboard_rating_moderation"),
     path(
         "dashboard/marketplace-orders/",
         marketplace_orders,

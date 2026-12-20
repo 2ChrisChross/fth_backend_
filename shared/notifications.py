@@ -77,6 +77,10 @@ class Kind:
     PAYOUT_NUMBER_REJECTED = "payout_number.rejected"
     PREORDER_SHORT = "preorder.short"
     STRIKE_REVIEWED = "strike.reviewed"
+    # Staff did not show a Rating comment; a Rating Review was decided
+    # (capstone ticket 39, businesses/rating_moderation.py).
+    RATING_COMMENT_NOT_SHOWN = "rating.comment_not_shown"
+    RATING_REVIEWED = "rating.reviewed"
 
 
 def notify(user, kind, title, body="", data=None, email=False):

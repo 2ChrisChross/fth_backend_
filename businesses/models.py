@@ -484,8 +484,9 @@ class RatingQuerySet(models.QuerySet):
         )
 
     def scored(self):
-        """Ratings with stars: "No opinion" never counts in an average."""
-        return self.filter(stars__isnull=False)
+        """Ratings with stars: "No opinion" never counts in an average, nor
+        do stars Staff removed after a Rating Review (capstone ticket 39)."""
+        return self.filter(stars__isnull=False, stars_removed_at__isnull=True)
 
 
 class Rating(models.Model):
@@ -500,6 +501,11 @@ class Rating(models.Model):
     waits for Staff approval (``comment_state``, driven by ticket 39) before
     anyone but its writer sees it. ``about`` is a copy of what the Order was
     about, for the person rated and Staff only.
+
+    Ticket 39 (``businesses.rating_moderation``): Staff approve or reject
+    each comment (a rejected one keeps its ``comment_reject_reason``), and
+    after a Rating Review may remove the stars (``stars_removed_at``; the
+    stars are kept for Staff) or the comment (state ``removed``).
     """
 
     class Party(models.TextChoices):
@@ -513,6 +519,16 @@ class Rating(models.Model):
         PENDING = "pending", "Waiting for Staff approval"
         APPROVED = "approved", "Approved"
         REJECTED = "rejected", "Not shown"
+        # Ticket 39: Staff removed it after a Rating Review.
+        REMOVED = "removed", "Removed after a Rating Review"
+
+    class RejectReason(models.TextChoices):
+        # Why Staff did not show a comment (ticket 39); its writer reads it.
+        NONE = "", "None"
+        ABUSIVE = "abusive", "Abusive or insulting"
+        PERSONAL_DETAILS = "personal_details", "Gives personal details"
+        NOT_ABOUT_ORDER = "not_about_order", "Not about this Order"
+        OTHER = "other", "Other"
 
     rating_id = models.AutoField(primary_key=True)
     order = models.ForeignKey(
@@ -538,6 +554,23 @@ class Rating(models.Model):
         max_length=16, choices=CommentState.choices, blank=True, default=""
     )
     comment_changed_at = models.DateTimeField(null=True, blank=True)
+    # Ticket 39: Staff's decision on the comment as it now reads. Emptied
+    # when the writer changes the comment, which waits again.
+    comment_reject_reason = models.CharField(
+        max_length=32, choices=RejectReason.choices, blank=True, default=""
+    )
+    comment_reject_note = models.CharField(max_length=300, blank=True, default="")
+    comment_decided_at = models.DateTimeField(null=True, blank=True)
+    comment_decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="decided_rating_comments",
+    )
+    # Ticket 39: Staff removed the stars after a Rating Review. They no
+    # longer count in any average; Staff still see them.
+    stars_removed_at = models.DateTimeField(null=True, blank=True)
     about = models.JSONField(default=dict, blank=True)
     given_at = models.DateTimeField(default=timezone.now)
     changed_at = models.DateTimeField(null=True, blank=True)
@@ -549,6 +582,12 @@ class Rating(models.Model):
     class Meta:
         db_table = "RATINGS"
         ordering = ("-given_at", "-rating_id")
+        permissions = [
+            (
+                "moderate_ratings",
+                "Can approve or reject Rating comments and decide Rating Reviews",
+            ),
+        ]
         constraints = [
             models.UniqueConstraint(
                 fields=["order", "rater_role", "rated_role"],
@@ -576,13 +615,67 @@ class Rating(models.Model):
                         models.Q(stars__isnull=False)
                         & ~models.Q(comment="")
                         & models.Q(
-                            comment_state__in=["pending", "approved", "rejected"]
+                            comment_state__in=[
+                                "pending",
+                                "approved",
+                                "rejected",
+                                "removed",
+                            ]
                         )
                     )
                 ),
                 name="rating_comment_has_stars_and_state",
             ),
+            # Ticket 39: a reason only on a rejected comment, and always there.
+            models.CheckConstraint(
+                condition=(
+                    models.Q(comment_state="rejected")
+                    & ~models.Q(comment_reject_reason="")
+                )
+                | (
+                    ~models.Q(comment_state="rejected")
+                    & models.Q(comment_reject_reason="", comment_reject_note="")
+                ),
+                name="rating_reject_reason_iff_rejected",
+            ),
         ]
         indexes = [
             models.Index(fields=["rated", "revealed_at"], name="rating_rated_idx"),
         ]
+
+
+class RatingReview(models.Model):
+    """A rated person's request that Staff look again at one Rating they
+    believe is unfair (capstone ticket 39; see GLOSSARY.md: Rating Review).
+    One per Rating; open until Staff remove its stars, its comment or both,
+    or keep it with a note. ``businesses.rating_moderation`` holds the
+    rules."""
+
+    class Decision(models.TextChoices):
+        REMOVED_STARS = "removed_stars", "Stars removed"
+        REMOVED_COMMENT = "removed_comment", "Comment removed"
+        REMOVED_BOTH = "removed_both", "Stars and comment removed"
+        KEPT = "kept", "Kept"
+
+    review_id = models.AutoField(primary_key=True)
+    rating = models.OneToOneField(
+        Rating, on_delete=models.PROTECT, related_name="review"
+    )
+    reason = models.CharField(max_length=500)
+    asked_at = models.DateTimeField(default=timezone.now)
+    decision = models.CharField(
+        max_length=16, choices=Decision.choices, blank=True, default=""
+    )
+    note = models.CharField(max_length=500, blank=True, default="")
+    decided_at = models.DateTimeField(null=True, blank=True)
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="decided_rating_reviews",
+    )
+
+    class Meta:
+        db_table = "RATING_REVIEWS"
+        ordering = ("asked_at", "review_id")

@@ -80,6 +80,24 @@ def _open_strike_reviews():
     return open_reviews().count()
 
 
+def _waiting_rating_comments():
+    from businesses.rating_moderation import waiting_comments
+
+    return waiting_comments().count()
+
+
+def _open_rating_reviews():
+    from businesses.rating_moderation import open_reviews
+
+    return open_reviews().count()
+
+
+def _low_averages():
+    from businesses.rating_moderation import low_averages
+
+    return len(low_averages())
+
+
 def _waiting_payout_numbers():
     return PayoutNumberChange.objects.filter(
         status=PayoutNumberChange.Status.PENDING
@@ -150,6 +168,40 @@ QUEUES = (
         counter=_open_strike_reviews,
         url="dashboard_strike_reviews",
         menu="strike_reviews",
+    ),
+    # Capstone ticket 39: Rating comments and Rating Reviews.
+    Queue(
+        key="rating_comments",
+        label="Rating comments",
+        hint="Comments wait for Staff before anyone but their writer sees them.",
+        icon="message-circle",
+        permission="businesses.moderate_ratings",
+        counter=_waiting_rating_comments,
+        url="dashboard_rating_moderation",
+        anchor="#comments",
+        menu="rating_moderation",
+    ),
+    Queue(
+        key="rating_reviews",
+        label="Rating Reviews",
+        hint="People ask Staff to look again at a Rating. Remove or keep it.",
+        icon="history",
+        permission="businesses.moderate_ratings",
+        counter=_open_rating_reviews,
+        url="dashboard_rating_moderation",
+        anchor="#reviews",
+        menu="rating_moderation",
+    ),
+    Queue(
+        key="low_averages",
+        label="Low averages",
+        hint="Average below 2.5 across 5 or more Ratings. Information only.",
+        icon="chart-column",
+        permission="businesses.moderate_ratings",
+        counter=_low_averages,
+        url="dashboard_rating_moderation",
+        anchor="#low-averages",
+        menu="rating_moderation",
     ),
 )
 

@@ -13,13 +13,15 @@ const ORDER = {
     ],
 };
 
-function panel({role = "buyer", toGive = [ORDER], summary, received = [], onPut} = {}) {
+function panel({role = "buyer", toGive = [ORDER], summary, received = [], given = [], onPut, onPost} = {}) {
     const page = loadPage({
         scripts: ["shared/static/shared/format.js", "shared/static/shared/ratings.js"],
         elements: {"[data-ratings]": {dataset: {api: "/api/businesses", role}}},
         api: async (url, options) => {
             if (options.method === "PUT") return onPut(url, JSON.parse(options.body));
+            if (options.method === "POST") return onPost(url, JSON.parse(options.body));
             if (url.endsWith("/to-give/")) return {data: toGive};
+            if (url.includes("/given/")) return {data: {count: given.length, results: given}};
             if (url.endsWith("/summary/")) return {data: summary || {average: null, count: 1, shown_from: 3, comments: []}};
             return {data: {count: received.length, results: received}};
         },
@@ -86,6 +88,60 @@ test("a Mover sees the average and, on each Rating, the Driver and Vehicle", asy
     const list = box.querySelector("[data-received]");
     assert.equal(leaves(page, list, /^2 stars from a Buyer · Order #12$/).length, 1);
     assert.equal(leaves(page, list, /^Driver: Dan · Vehicle: Isuzu Elf TRK 321$/).length, 1);
+});
+
+// Capstone ticket 39: comment approval, "Not shown" and Rating Reviews.
+const REJECTED = {
+    rating_id: 7, order_id: 12, rated: "farmer", stars: 2, no_opinion: false, comment: "You idiot",
+    comment_state: "rejected", comment_not_shown_reason: "abusive", comment_not_shown_reason_text: "Abusive or insulting",
+    comment_not_shown_note: null, can_rewrite_comment: true, revealed: true,
+};
+
+test("a comment Staff did not show says why, and can be rewritten", async () => {
+    let sent = null;
+    const {page, box} = panel({toGive: [], given: [REJECTED], onPut: (url, body) => { sent = {url, body}; return {status: 200, data: {}}; }});
+    await page.settle();
+    const notShown = box.querySelector("[data-not-shown]");
+    assert.equal(leaves(page, notShown, /^Order #12, your comment on the Farmer: Not shown\. Abusive or insulting\.$/).length, 1);
+    descendantsOf(notShown).find((el) => el.tagName === "TEXTAREA").value = "Came two hours late";
+    leaves(page, notShown, /^Rewrite comment$/)[0].click();
+    await page.settle();
+    assert.equal(sent.url, "/api/businesses/ratings/given/7/comment/");
+    assert.deepEqual(sent.body, {comment: "Came two hours late"});
+    assert.match(box.querySelector("[data-result]").textContent, /waits for Staff/);
+});
+
+test("an answer shows whether its comment is waiting, shown or not shown", async () => {
+    const order = {...ORDER, people: [{...ORDER.people[1], rating: {...REJECTED, revealed: false}}]};
+    const {page, box} = panel({toGive: [order]});
+    await page.settle();
+    assert.equal(leaves(page, box.querySelector("[data-to-give]"), /^You gave 2 stars · comment not shown: Abusive or insulting · hidden until/).length, 1);
+});
+
+test("the person rated asks for a Rating Review with a reason, and sees its outcome", async () => {
+    let sent = null;
+    const received = [
+        {rating_id: 3, order_id: 12, from: "a Buyer", stars: 1, no_opinion: false, comment: null, about: null, can_ask_review: true, review: null},
+        {rating_id: 4, order_id: 13, from: "a Buyer", stars: null, no_opinion: false, stars_removed: true, comment: null, about: null, can_ask_review: false,
+            review: {state: "removed_stars", state_text: "Stars removed", note: "", reason: "Unfair"}},
+        {rating_id: 5, order_id: 14, from: "a Mover", stars: 2, no_opinion: false, comment: null, about: null, can_ask_review: false,
+            review: {state: "kept", state_text: "Kept", note: "The photos show it.", reason: "Unfair"}},
+    ];
+    const {page, box} = panel({toGive: [], received, onPost: (url, body) => { sent = {url, body}; return {status: 201, data: {}}; }});
+    await page.settle();
+    const list = box.querySelector("[data-received]");
+    assert.equal(leaves(page, list, /^Stars removed after a Rating Review from a Buyer · Order #13$/).length, 1);
+    assert.equal(leaves(page, list, /^Rating Review: Stars removed\.$/).length, 1);
+    assert.equal(leaves(page, list, /^Rating Review: Kept\. Staff wrote: The photos show it\.$/).length, 1);
+    leaves(page, list, /^Ask for a review$/)[0].click();
+    await page.settle();
+    assert.equal(sent, null);
+    assert.equal(leaves(page, list, /^Tell Staff why this Rating is unfair\.$/).length, 1);
+    descendantsOf(list).find((el) => el.tagName === "TEXTAREA").value = "I was never late";
+    leaves(page, list, /^Ask for a review$/)[0].click();
+    await page.settle();
+    assert.equal(sent.url, "/api/businesses/ratings/received/3/review/");
+    assert.deepEqual(sent.body, {reason: "I was never late"});
 });
 
 // Elements under `root` whose own text (not a child element's) matches.

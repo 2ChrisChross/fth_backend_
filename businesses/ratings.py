@@ -43,6 +43,12 @@ from shared.notifications import Kind, notify
 from .models import OrderTerms, Rating
 from .order_core import OrderFlowError, crop_label, locked_terms
 from .party_names import OrderNames, business_name
+from .rating_moderation import (
+    received_extra,
+    reset_comment_decision,
+    review_of,
+    writer_extra,
+)
 
 MANILA = ZoneInfo("Asia/Manila")
 Party = Rating.Party
@@ -305,6 +311,7 @@ def answer(user, order_id, rated_party, stars=None, no_opinion=False, comment=""
         rating.comment = comment
         rating.comment_state = CommentState.PENDING if comment else CommentState.NONE
         rating.comment_changed_at = now if comment else None
+        reset_comment_decision(rating)
     rating.stars = stars
     rating.save()
     reveal_if_both_answered(rating, now)
@@ -365,10 +372,11 @@ def my_rating_data(rating, now=None):
         "revealed_at": revealed_at(rating) if revealed else None,
         "can_change": not revealed
         and (now or timezone.now()) < rating.window_closes_at,
+        **writer_extra(rating, now),
     }
 
 
-def received_data(rating):
+def received_data(rating, now=None):
     """A revealed Rating as the person rated sees it: stars, the comment once
     approved, who wrote it (by role) and what the Order was about."""
     return {
@@ -381,6 +389,8 @@ def received_data(rating):
         "comment": shown_comment(rating),
         "revealed_at": revealed_at(rating),
         "about": rating.about,
+        # Ticket 39: removed stars, and the Rating Review.
+        **received_extra(rating, now),
     }
 
 
@@ -389,7 +399,7 @@ def received(user, now=None):
     return (
         Rating.objects.revealed(now)
         .filter(rated=user)
-        .select_related("rater")
+        .select_related("rater", "review")
         .order_by(F("revealed_at").desc(nulls_last=True), "-window_closes_at", "-pk")
     )
 
@@ -575,8 +585,11 @@ def staff_ratings(user, limit=50):
     if user is None:
         return None
     now = timezone.now()
-    ratings = list(Rating.objects.filter(rated=user).select_related("rater")[:limit])
+    ratings = list(
+        Rating.objects.filter(rated=user).select_related("rater", "review")[:limit]
+    )
     for rating in ratings:
         rating.is_revealed = is_revealed(rating, now)
         rating.from_word = from_word(rating)
+        rating.rating_review = review_of(rating)
     return {"summary": own_summary(user, now), "ratings": ratings}

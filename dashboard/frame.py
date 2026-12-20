@@ -99,6 +99,17 @@ STAFF_MENU = (
         ),
     ),
     (
+        "businesses.moderate_ratings",
+        MenuItem(
+            key="rating_moderation",
+            label="Ratings",
+            icon="message-circle",
+            href="dashboard_rating_moderation",
+            group="Accounts",
+            phone_tab=False,
+        ),
+    ),
+    (
         "businesses.manage_orders",
         MenuItem(
             key="marketplace_orders",

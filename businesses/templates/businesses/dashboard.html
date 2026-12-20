@@ -64,7 +64,7 @@
 
 <section data-panel="messages" hidden><header class="fth-page-head"><h1>Messages</h1><p class="fth-lead">Talk with Farmers and Movers about your Orders.</p></header>{% include "shared/messages.html" with message_api="/api/businesses" %}</section>
 
-<section data-panel="notifications" hidden><header class="fth-page-head"><h1>Notifications</h1><p class="fth-lead">Updates on your Orders and Account.</p></header>{% include "shared/notifications.html" with notification_api="/api/businesses" routes='{"order.rate_requested":"profile","order":"orders/{order_id}","trip":"orders","delivery":"orders/{order_id}","message":"messages","strike":"profile"}' %}</section>
+<section data-panel="notifications" hidden><header class="fth-page-head"><h1>Notifications</h1><p class="fth-lead">Updates on your Orders and Account.</p></header>{% include "shared/notifications.html" with notification_api="/api/businesses" routes='{"order.rate_requested":"profile","rating":"profile","order":"orders/{order_id}","trip":"orders","delivery":"orders/{order_id}","message":"messages","strike":"profile"}' %}</section>
 
 <section data-panel="profile" hidden>
 <header class="fth-page-head"><h1>Profile</h1><p class="fth-lead">Your Account and your standing.</p></header>

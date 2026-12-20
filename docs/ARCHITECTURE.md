@@ -347,7 +347,7 @@ Required on Render:
 | [businesses/](../businesses/) | Businesses (`BULK_BUYERS`), v1/v2 order reservations, idempotent order requests, the v3 Order flow (`order_flow.py`, Buyer views in `orders_v3.py`), completion (`completion.py`), cancellation (`cancellation.py`), arrival photos (`arrival_photos.py`), Delivery Fees (`delivery_fees.py`) and the Rate Card model, the `process_order_deadlines` command, buyer V2 registration and uploads, buyer web portal |
 | [movers/](../movers/) | **App label `logistics`** (see below). Movers, vehicles, Drivers, trips, manifests, delivery assignments, operations API (`operations.py`), Open Deliveries (`open_deliveries.py`), Consolidation Groups (`consolidation.py`, the pure rule, and `consolidation_groups.py`), v3 Trips and Delivery progress (`trips_v3.py`, `trip_progress.py`), releases, Strikes and unchosen Deliveries (`releases.py`), Mover V2 registration, Mover web portal |
 | [payments/](../payments/) | Payments and Payouts (ADR 0002; no refunds, ADR 0005). `gateway.py` (what the rest of the code sees: `get_gateway()`, the live-mode guard), `xendit.py` (**the only module that knows Xendit**), `fake_gcash.py` + `fake_gcash_views.py` + `templates/payments/` (Fake GCash, development only), `service.py` (start a Payment, apply charge events, clear a flagged Payment), `payouts.py`, `views.py` (`pay/` and the webhook) |
-| [dashboard/](../dashboard/) | Staff UI, permissions, verification queue, reports, message reports, filters, the Rate Card (`rate_card.py`), Payout Numbers (`payout_numbers.py`), Payouts (`payouts.py`), Strike Reviews (`strike_reviews.py`) and Marketplace Orders (`marketplace_orders.py`) pages, Region III validation, map data serving, simulators |
+| [dashboard/](../dashboard/) | Staff UI, permissions, verification queue, reports, message reports, filters, the Rate Card (`rate_card.py`), Payout Numbers (`payout_numbers.py`), Payouts (`payouts.py`), Strike Reviews (`strike_reviews.py`), Ratings (`rating_moderation.py`, capstone ticket 39) and Marketplace Orders (`marketplace_orders.py`) pages, Region III validation, map data serving, simulators |
 | [database_migrations/](../database_migrations/) | Historical raw SQL schema and local seeds. **Not** general upgrade scripts. |
 | [tools/demo/](../tools/demo/) | **Development only, never deployed.** The local demo and browser check (`python -m tools.demo`): reset and seed a demo database, serve it with Fake GCash and local stand-ins for road distance and photo storage, Orders in every state, skip-ahead, page screenshots, the 21 scripted flows and the button audit. Own requirements in `tools/demo/requirements.txt` (Playwright, moto). See §19. |
 
@@ -443,7 +443,7 @@ Root URLconf ([fth_backend/urls.py](../fth_backend/urls.py)), in order:
 | Mock buyers (flag) | `mock-buyers/`, `mock-buyers/<id>/`, `mock-buyers/<id>/replies/<message_id>/` |
 | Staff (session auth) | `admin/code-requests/…` (list, detail, review, issue-code, mark-mailed), `admin/farmers/<id>/document-requests/`, `admin/document-requests/<id>/revoke/`, `admin/farmers/<id>/verify/` |
 | Messaging and notifications | `conversations/…`, `notifications/…` (see §12) |
-| Ratings | `ratings/to-give/`, `ratings/orders/<id>/`, `ratings/orders/<id>/<buyer\|mover>/` (PUT), `ratings/received/`, `ratings/summary/` (§10 "Ratings"; the same under the Buyer and Mover APIs) |
+| Ratings | `ratings/to-give/`, `ratings/orders/<id>/`, `ratings/orders/<id>/<buyer\|mover>/` (PUT), `ratings/received/`, `ratings/summary/`, and from ticket 39 `ratings/given/`, `ratings/given/<id>/comment/` (PUT), `ratings/received/<id>/review/` (POST) (§10 "Ratings"; the same under the Buyer and Mover APIs) |
 
 ### Buyer API (`/api/businesses/`)
 
@@ -1474,9 +1474,9 @@ holds no Order rules.
   `window_closes_at` has passed (`Rating.objects.revealed()`), so no job is
   needed for day 7. Until revealed it can be changed; then 409.
 - **Comments:** `comment_state` is `pending` for every new or changed
-  comment, `approved` or `rejected` once ticket 39's Staff decide. Anyone
-  but the writer sees only approved comments (`shown_comment`). Until ticket
-  39 nothing approves them, so none are shown to others.
+  comment, `approved` or `rejected` once Staff decide (ticket 39, below),
+  `removed` after a Rating Review. Anyone but the writer sees only approved
+  comments (`shown_comment`).
 - **What it was about:** `about` (JSON) is copied when the Rating is first
   given: for a Mover the Trip's Driver and Vehicle, for a Farmer the Farm,
   crop, Freshness at pickup (`freshness()` as of `picked_up_at`) and Pickup
@@ -1501,8 +1501,7 @@ holds no Order rules.
 - **Room for tickets 39-41:** `owed(user)` lists Orders with people not yet
   answered (Ratings Due, ticket 40); `answer()` takes `no_opinion` for the
   skips and for `RATE`/`SKIP` by text (ticket 41); `comment_state` and
-  `comment_changed_at` are for moderation (ticket 39), whose rejected
-  comments may be rewritten after reveal; that exception goes in `answer()`.
+  `comment_changed_at` are for moderation (ticket 39, below).
 - **Web portals:** the shared Ratings panel
   ([shared/templates/shared/ratings.html](../shared/templates/shared/ratings.html),
   `shared/ratings.js`, `ratings.css`) on each portal's Profile: Orders to
@@ -1510,7 +1509,65 @@ holds no Order rules.
   Ratings with what each was about. `order.rate_requested` opens Profile.
 - **Staff:** the Buyer, Farmer and Mover account pages include
   `dashboard/_ratings.html` (`staff_ratings(user)`): the summary and every
-  Rating received, hidden ones marked, with comment state and `about`.
+  Rating received, hidden ones marked, with comment state and `about`, and
+  from ticket 39 the reject reason, removed stars (struck through) and the
+  Rating Review.
+
+### Comment approval and Rating Reviews (capstone ticket 39)
+
+See GLOSSARY.md: Rating, Rating Review. Code:
+[businesses/rating_moderation.py](../businesses/rating_moderation.py) (the
+rules; it imports nothing from `ratings.py`, which calls into it),
+[businesses/rating_moderation_api.py](../businesses/rating_moderation_api.py)
+(`moderation_patterns`, mounted by `rating_patterns`),
+[dashboard/rating_moderation.py](../dashboard/rating_moderation.py) (the
+Staff page). Migration `businesses.0033_rating_moderation`: new `RATINGS`
+columns `comment_reject_reason`, `comment_reject_note`,
+`comment_decided_at`, `comment_decided_by`, `stars_removed_at`; comment
+state `removed`; table `RATING_REVIEWS`; permission
+`businesses.moderate_ratings` (declared on `Rating`, in no group).
+
+- **Approval:** `decide_comment(rating_id, staff, action, seen, reason,
+  note)` approves or rejects a `pending` comment. `seen` is the
+  `comment_changed_at` the Staff member read; a comment changed since is
+  refused (409), so Staff never approve text they did not see. A rejection
+  needs a `Rating.RejectReason` (abusive, personal details, not about this
+  Order, other) and, for other, a note; a check constraint keeps a reason on
+  every rejected comment and on no other. The writer is told
+  (`rating.comment_not_shown`).
+- **Rewriting:** `answer()` calls `reset_comment_decision()` whenever the
+  comment changes, so a changed comment waits again with no stale reason.
+  After reveal `answer()` still refuses changes; a rejected comment is
+  rewritten through `rewrite_comment()` (`PUT given/<id>/comment/`) until
+  `window_closes_at`, which changes only the comment. `writer_extra()` adds
+  the reason and `can_rewrite_comment` to every My Rating object.
+- **Rating Reviews:** `RatingReview` (one-to-one with `Rating`, `PROTECT`),
+  like `StrikeReview`. `ask_for_review()` lets the person rated ask once per
+  revealed Rating with stars, with a reason; no time limit.
+  `decide_review()` sets `stars_removed_at` (stars kept for Staff), sets the
+  comment `removed`, both, or keeps it with a note (needed), audits it and
+  tells the person who asked (`rating.reviewed`).
+- **Averages:** `Rating.objects.scored()` leaves out removed stars, so every
+  average and count (`summaries`, `own_summary`) follows a removal;
+  `received_extra()` shows removed stars as `null` with `stars_removed`.
+- **Audit:** `RATING_COMMENT_APPROVED`, `RATING_COMMENT_REJECTED`,
+  `RATING_REMOVED_AFTER_REVIEW`, `RATING_KEPT_AFTER_REVIEW`, target table
+  `RATINGS`, target the Rating.
+- **Low averages:** `low_averages()` lists people whose shown average (one
+  decimal, half up) is below `LOW_AVERAGE` (2.5) across at least
+  `LOW_AVERAGE_FROM` (5) revealed Ratings with stars, that is a true average
+  below 2.45. Information only: nothing reads it but the Staff page.
+- **Staff page** (`/dashboard/ratings/`, `dashboard_rating_moderation`, menu
+  Accounts → Ratings): comments waiting (with the decision form
+  `_rating_comment_decision.html`), open Rating Reviews (the Strike Review
+  card and `_rating_review_decision.html`), low averages and the last 30
+  decisions of each kind. Needs attention queues `rating_comments`
+  (`#comments`), `rating_reviews` (`#reviews`) and `low_averages`
+  (`#low-averages`), all under `businesses.moderate_ratings`.
+- **Portals:** the shared Ratings panel shows each comment's state, a
+  "Comments not shown" list from `given/` with a Rewrite box, and on each
+  received Rating its review state or "Ask for a review". `rating.*`
+  notifications open Profile.
 
 ### Lock order
 
@@ -1990,6 +2047,8 @@ sequenceDiagram
 | `order.problem_settled` | Buyer, Farmer and whoever carried it | Staff settled a reported problem: what the Buyer pays, and each Payout (ticket 44) | no |
 | `order.completed` | Buyer, Farmer and the Mover who carried it | Order Completed | no |
 | `order.rate_requested` | Buyer, Farmer and the Mover who carried it | Order Completed: rate the others by `rate_by` (capstone ticket 37) | no |
+| `rating.comment_not_shown` | The Rating's writer | Staff rejected their comment, with the reason and the last day to rewrite it (capstone ticket 39) | no |
+| `rating.reviewed` | The person rated who asked | Staff decided their Rating Review (capstone ticket 39) | no |
 | `delivery.chosen` / `delivery.released` | Buyer and Farmer | A Mover chooses / releases an Open Delivery (or Staff record a no-show) | no |
 | `delivery.unchosen` | Buyer and Farmer | No Mover by the Pickup Date; and when the Buyer switches to Buyer Pickup | no |
 | `load.ready` | Mover Managers whose saved filters match | A Consolidation Group became a Ready Load (once per Mover per group; capstone ticket 11) | no |
@@ -2250,6 +2309,7 @@ no group includes, declared on the models they guard:
 | `businesses.manage_orders` | `OrderTerms` (`businesses.0015`) | Marketplace Orders |
 | `businesses.lift_unpaid_block` | `OrderTerms` (`businesses.0026`) | Lift the block an Unpaid Order puts on its Buyer (on the Order page; needs `manage_orders` too) |
 | `businesses.review_strikes` | `BuyerStrike` (`businesses.0028`) | Strike Reviews; the decision form on a Buyer's page |
+| `businesses.moderate_ratings` | `Rating` (`businesses.0033`) | Ratings: comment approval, Rating Reviews, low averages (capstone ticket 39) |
 | `farmers.manage_crop_types` | `CropType` (`farmers.0016`) | Crop types |
 | `farmers.manage_reference_prices` | `ReferencePrice` (`farmers.0018`) | Reference Prices |
 | `farmers.manage_crop_aliases` | `CropAlias` (`farmers.0020`) | Crop names |
@@ -2290,7 +2350,8 @@ Staff navy.
   page's permission and its `MenuItem`, built with keywords, `href` the URL
   name until `staff_frame()` reverses it):
   - Needs attention;
-  - Accounts: Code Requests, Farmers, Buyers, Movers, Strike Reviews;
+  - Accounts: Code Requests, Farmers, Buyers, Movers, Strike Reviews,
+    Ratings (capstone ticket 39);
   - Orders;
   - Money: Payouts, Payout numbers, Rate Card;
   - Produce: Crop types (capstone ticket 05), Reference Prices (ticket 03);
@@ -2314,6 +2375,9 @@ Staff navy.
   | Waiting Code Requests | Farmer and account requests in Pending review | Code Requests `?status=pending_review` | Code Requests |
   | Payout number changes | Changes waiting for review | Payout numbers | Payout numbers |
   | Strike Reviews | Strike Reviews not yet decided (`open_reviews()`) | Strike Reviews | Strike Reviews |
+  | Rating comments | Comments waiting for approval (`waiting_comments()`) | Ratings `#comments` | Ratings |
+  | Rating Reviews | Rating Reviews not yet decided | Ratings `#reviews` | Ratings |
+  | Low averages | People with an average below 2.5 across 5 or more revealed Ratings; information only | Ratings `#low-averages` | Ratings |
 
   Needs attention's badge is the sum. Staff land on the home
   (`/dashboard/`, `dashboard_home`) after signing in.
@@ -3564,7 +3628,7 @@ Strike Review; `removed_at` set) and `STRIKE_REVIEWS.decided_by`.
 |---|---|
 | shared (`api`) | USERS, ADDRESSES, PHONE_NUMBERS, EMAIL_ADDRESSES, ENUMERATED_VALUES, ELECTRONIC_DOCUMENTS, AUDIT_LOGS, ORDERS, ORDER_ITEMS, ORDER_STATUS_HISTORY, ACCOUNT_CODE_REQUESTS, NOTIFICATIONS, FARMER_MESSAGES (legacy), CONVERSATIONS, CONVERSATION_MESSAGES, MESSAGE_IMAGES, MESSAGE_BLOCKS, MESSAGE_REPORTS, PROVINCES, MUNICIPALITIES, BARANGAYS, PAYOUT_ACCOUNTS, PAYOUT_NUMBER_CHANGES, SMS_MESSAGES, SMS_SETTINGS, SMS_CONFIRMATIONS, api_mockbuyer, api_mockbuyerreply |
 | farmers | FARMS, CROP_TYPES, CROP_ALIASES, REFERENCE_PRICES, REGIONAL_CROP_SEASONS, CROPS, CROP_CALENDARS, CROP_STAGE_PHOTOS, CROP_OPERATING_EXPENSES, MARKETPLACE_LISTINGS, LISTING_OPERATING_EXPENSES, FARMER_CODE_REQUESTS, FARMER_DOCUMENT_REQUESTS, FARMER_REVOKED_REFRESH_TOKENS, FARMER_ADMIN_AUDIT_EVENTS |
-| businesses | BULK_BUYERS, businesses_orderreservation, businesses_orderrequest, businesses_buyerdocumentupload, ORDER_TERMS, ORDER_STATUS_CHANGES, RATE_CARD_BANDS, BUYER_STRIKES, STRIKE_REVIEWS, RATINGS |
+| businesses | BULK_BUYERS, businesses_orderreservation, businesses_orderrequest, businesses_buyerdocumentupload, ORDER_TERMS, ORDER_STATUS_CHANGES, RATE_CARD_BANDS, BUYER_STRIKES, STRIKE_REVIEWS, RATINGS, RATING_REVIEWS |
 | movers (app label `logistics`) | MOVERS (was LOGISTICS_COMPANIES), VEHICLES, DRIVERS, DELIVERY_TRIPS, TRIP_MANIFESTS, VEHICLE_STATUS_HISTORY, DELIVERIES, STRIKES, logistics_deliveryassignment, logistics_moverdocumentupload |
 | payments | PAYMENTS, PAYMENT_GATEWAY_EVENTS, PAYOUTS |
 
@@ -4020,12 +4084,23 @@ changelog) when it is fixed.
     refrigeration are not considered, and a Vehicle on a Trip still counts.
     A Ready Load check with a saved `fits_my_vehicles` adds a query per
     Mover per Ready Load. Fine at pilot volume.
-34. **Ratings are only half built until tickets 39-41** (capstone ticket
-    37). No Staff can approve a comment yet, so every comment is shown to
-    its writer only; there are no Rating Reviews, no Ratings Due (nothing
+34. **Ratings are not fully built until tickets 40-41** (capstone ticket
+    37; comment approval and Rating Reviews came with ticket 39, see 35).
+    There are no Ratings Due (nothing
     refuses new business while Ratings are owed) and no rating by text: the
     SMS-only Farmer's text asks for a Rating they can't give yet. Averages
     are worked out per request (two queries a page; one per Order detail
     for the Mover), and Consolidation Groups don't carry averages. A
     Mover's Ratings are kept on its Manager's Account, so a Mover whose
     Manager changes keeps its Ratings only if the Account stays the same.
+35. **Rating moderation is by hand and in one queue** (capstone ticket 39).
+    Every comment waits for a Staff member with
+    `businesses.moderate_ratings`; until one is granted it, no comment is
+    shown to anyone but its writer. There is no filter for abusive words,
+    and Staff can't hide an approved comment except through a Rating Review
+    the person rated asks for. Rating Reviews have no time limit. The
+    writer of a removed comment or of removed stars is not told. SMS-only
+    Farmers are not texted when their comment is not shown or a review is
+    decided (`rating.*` kinds are app only), and can't ask for a Rating
+    Review by text. Low averages are worked out on every Staff page load for
+    Staff with the permission (one grouped query); fine at pilot volume.
