@@ -1409,7 +1409,17 @@ migrations keep the words `claim` and `unclaimed`.
   (`max_weight_capacity_kg`) and a volume cap (`max_volume_capacity_m3`).
   **Only the weight cap is enforced** (ticket 33): Trips refuse Orders that
   pass it. The volume cap is information only, because produce and Orders
-  carry no volume.
+  carry no volume. The Mover Manager sets the cap, never a Driver. It also
+  shows the Mover which Orders fit (capstone ticket 34):
+  [movers/vehicle_fit.py](../movers/vehicle_fit.py) has `mover_vehicles`
+  (not deleted, cap > 0, smallest cap first), the pure `fits_vehicles(load_kg,
+  vehicles)` (at or under the cap, as for a Trip; deleted or capless
+  Vehicles left out) and `largest_cap`. Each Open Delivery in
+  `GET open-deliveries/`, each Consolidation Group (on its `total_kg`) and
+  each Delivery inside a group carry `fits_vehicles` (`vehicle_id`, `name`
+  = `truck_model` or the plate, `plate_number`, `max_weight_capacity_kg`,
+  `load_kg`). Busy Vehicles still count. This is separate from Staff's
+  Weight Threshold (ticket 11); there is no per-company load percentage.
 - **Drivers** (`DRIVERS`, ticket 08): records the Mover Manager keeps (name,
   phone, licence number stored upper-case and unique among the Mover's current
   Drivers, optional expiry). They are not Accounts. Soft delete, refused while
@@ -1449,7 +1459,11 @@ migrations keep the words `claim` and `unclaimed`.
   capstone ticket 09): `OpenDeliveryFilters` checks the query parameters
   (`max_km`, `max_km_to_pickup`, `max_km_from_dropoff`, `pickup_from`,
   `pickup_to`, `min_kg`, `max_kg`, `min_lead_days`, `max_lead_days`,
-  `sort`); `arranged()` applies them. Everything but the two distance-from
+  `fits_my_vehicles`, `sort`); `arranged()` applies them.
+  `fits_my_vehicles` (capstone ticket 34) is `quantity_kg <= largest_cap`
+  of the Mover's Vehicles; `false` is dropped as no filter (so never
+  saved), and with no Vehicle it is a 400 (`NO_VEHICLES`), as the
+  distance-from filters are without a pin. Everything but the two distance-from
   filters is a database filter. Those two measure **straight-line** km
   (`straight_line_km`, great-circle) from the map pin of the Mover's
   registered address (`Mover.address`) to the pickup and drop-off pins, in
@@ -1499,8 +1513,11 @@ migrations keep the words `claim` and `unclaimed`.
   [movers/ready_loads.py](../movers/ready_loads.py):
   `announce_ready_loads()` works out the groups, and for each Ready Load
   and each Mover (not deleted, Account Verified and not deleted) whose saved
-  filters every Delivery passes (`clean` + `arranged`; filters that no
-  longer check out match nothing; none saved matches everything), inserts
+  filters every Delivery passes (`matches(mover, group)`: `clean` +
+  `arranged`; filters that no longer check out match nothing; none saved
+  matches everything; a saved `fits_my_vehicles` also needs the whole
+  group's `total_kg` to fit one of the Mover's Vehicles, capstone ticket
+  34), inserts
   a `READY_LOAD_NOTICES` row (unique Mover + ascending `order_ids`) and
   sends `load.ready`. `announce_after_commit()` runs it on commit, logging
   rather than raising on failure, on the `delivery_opened` signal
@@ -2812,7 +2829,13 @@ list behaves as above.
   when `consolidated_with` is above 0. A Ready Load card (ticket 11) has a
   "Ready Load" badge and a green edge; a lighter one says "Needs 950 kg
   more to be a Ready Load (1,000 kg)" and can still be chosen. A
-  `load.ready` notification opens `#open`.
+  `load.ready` notification opens `#open`. Capstone ticket 34: behind
+  "Filters", "Vehicle fit" (`fits_my_vehicles`: "Any weight" or "Fits one
+  of my Vehicles") is saved with the rest; each group card and the open
+  Open Delivery (under "Where", `vehicleFit()` in `dashboard.js`) say "Fits
+  your Isuzu Elf: 820 kg of 1,000 kg" (", and N more of your Vehicles"), or
+  "Fits none of your Vehicles", from `fits_vehicles`; nothing when the
+  field is missing.
 - **Mine** draws `v3/deliveries/` grouped To do (Accepted), On the road
   (Picked up) and Done (Arrived; Completed ones leave the list). The open
   Delivery shows its addresses as Maps links (by the pin where it has one)
@@ -2859,7 +2882,10 @@ draws it.
 - **Vehicles** and **Drivers** list each one with "On Trip #N" while busy
   (then no Remove: the server refuses it), else a red Remove asked in a red
   dialog. The add forms disable their button while sending and say the
-  result next to it.
+  result next to it. The Vehicle form (and the first Vehicle at
+  registration) says the Mover Manager sets the weight cap, not their
+  Drivers, and that it holds each Trip to it and shows which Open
+  Deliveries and suggested groups fit (capstone ticket 34).
 - **Profile** shows Failed and No Payout number Payouts as notes above the
   Payout list, and each Payout's state as a badge.
 
@@ -3702,3 +3728,9 @@ changelog) when it is fixed.
     14): the Consolidation page computes every current group as Movers'
     GET does, and computes Preorder room per Preorder Listing on the
     Listings page (one query each, 50 a page at most). Fine at pilot scale.
+28. **Vehicle fit is by weight only, per request** (capstone ticket 34):
+    `fits_vehicles` and `fits_my_vehicles` read the Mover's Vehicles once
+    per request and compare kg with each weight cap; volume, body type and
+    refrigeration are not considered, and a Vehicle on a Trip still counts.
+    A Ready Load check with a saved `fits_my_vehicles` adds a query per
+    Mover per Ready Load. Fine at pilot volume.

@@ -37,6 +37,7 @@ from shared.routing import ATTRIBUTION
 from .models import Delivery, Mover
 from .open_delivery_filters import arranged, clean, save_filters, saved_filters
 from .operations import MoverView, address_data, company_for
+from .vehicle_fit import fits_vehicles, mover_vehicles
 
 TAKEN = "Another Mover has already chosen this Delivery."
 # Statuses in which a chosen Delivery is still the Mover's to carry.
@@ -212,11 +213,17 @@ class OpenDeliveriesView(MoverView):
         mover = company_for(request.user)
         filters = clean(request.query_params, mover)
         terms = arranged(open_deliveries(), filters, mover)
+        vehicles = list(mover_vehicles(mover))
         return paginated_response(
             request,
             with_buyer_record(terms),
             lambda page: [
-                open_delivery_data(terms) | {"buyer_record": buyer_record_data(terms)}
+                open_delivery_data(terms)
+                | {
+                    "buyer_record": buyer_record_data(terms),
+                    # Which of the Mover's Vehicles it fits (ticket 34).
+                    "fits_vehicles": fits_vehicles(terms.quantity_kg, vehicles),
+                }
                 for terms in page
             ],
         )

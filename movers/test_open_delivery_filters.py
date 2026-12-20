@@ -29,6 +29,7 @@ FILTER_NAMES = (
     "max_kg",
     "min_lead_days",
     "max_lead_days",
+    "fits_my_vehicles",
     "sort",
 )
 

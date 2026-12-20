@@ -37,6 +37,7 @@ from .open_deliveries import (
     open_delivery_data,
 )
 from .operations import MoverView, company_for
+from .vehicle_fit import fits_vehicles, mover_vehicles
 
 MAX_GROUP_SIZE = 100
 # The weight threshold when Staff have set none at all (capstone ticket 11);
@@ -191,7 +192,9 @@ def pooling_for(terms):
     }
 
 
-def group_data(group, members, thresholds):
+def group_data(group, members, thresholds, vehicles=()):
+    """``vehicles`` are the Mover's, to show which of them the group and each
+    of its Deliveries fit (capstone ticket 34)."""
     pickup_areas = []
     for terms in members:
         area = town(pickup_address(terms.listing))
@@ -200,7 +203,11 @@ def group_data(group, members, thresholds):
     return {
         "order_ids": group.order_ids,
         "deliveries": [
-            open_delivery_data(terms) | {"buyer_record": buyer_record_data(terms)}
+            open_delivery_data(terms)
+            | {
+                "buyer_record": buyer_record_data(terms),
+                "fits_vehicles": fits_vehicles(terms.quantity_kg, vehicles),
+            }
             for terms in members
         ],
         "total_kg": group.total_kg,
@@ -213,13 +220,18 @@ def group_data(group, members, thresholds):
         "dropoff_area": town(business_address(members[0].order.buyer)),
         # A Farmer in the group is open to a shared pickup (ticket 12).
         "open_to_shared_pickup": any(item.open_to_share for item in group.members),
+        # The Mover's Vehicles the whole group fits, as one load.
+        "fits_vehicles": fits_vehicles(group.total_kg, vehicles),
     } | load_status(group, thresholds)
 
 
 class ConsolidationGroupsView(MoverView):
     def get(self, request):
         thresholds = weight_thresholds()
-        return Response([group_data(*pair, thresholds) for pair in current_groups()])
+        vehicles = list(mover_vehicles(company_for(request.user)))
+        return Response(
+            [group_data(*pair, thresholds, vehicles) for pair in current_groups()]
+        )
 
 
 class GroupChoiceError(Exception):

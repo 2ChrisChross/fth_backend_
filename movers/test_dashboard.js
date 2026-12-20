@@ -437,7 +437,7 @@ test("Picked up and Arrived name the Buyer and the Farmer instead of their roles
 });
 
 // Capstone ticket 09: Open Delivery filters, started from the Mover's saved defaults.
-const NO_FILTERS = {max_km: null, max_km_to_pickup: null, max_km_from_dropoff: null, pickup_from: null, pickup_to: null, min_kg: null, max_kg: null, min_lead_days: null, max_lead_days: null, sort: null};
+const NO_FILTERS = {max_km: null, max_km_to_pickup: null, max_km_from_dropoff: null, pickup_from: null, pickup_to: null, min_kg: null, max_kg: null, min_lead_days: null, max_lead_days: null, fits_my_vehicles: null, sort: null};
 const openAsked = (page) => page.requests.filter((request) => request.method === "GET" && request.url.startsWith("/api/movers/open-deliveries/") && !request.url.includes("/filters/") && !request.url.includes("/groups/"))
     .map((request) => Object.fromEntries(new URLSearchParams(request.url.split("?")[1] || "")));
 const submit = async (page) => { page.byId("open-filters").listeners.submit[0]({preventDefault() {}}); await page.settle(); };
@@ -559,4 +559,48 @@ test("a Ready Load is marked, and a lighter group says how many kg it still need
     assert.equal(page.find("open-groups", /^Ready Load$/).length, 1);
     assert.equal(page.find("open-groups", /^Needs 950 kg more to be a Ready Load \(1,000 kg\)$/).length, 1);
     assert.ok(button(page, "open-groups", /^Choose all 2$/), "a lighter group can still be chosen");
+});
+
+// Capstone ticket 34: which of the Mover's Vehicles an Open Delivery or a
+// group fits, and the "fits one of my vehicles" filter.
+const fit = (vehicle_id, name, cap, load) => ({vehicle_id, name, plate_number: "NBC 1234", max_weight_capacity_kg: cap, load_kg: load});
+
+test("an open Open Delivery says which of the Mover's Vehicles it fits", async () => {
+    const open = [
+        delivery(4, {weight_kg: "820.00", fits_vehicles: [fit(2, "Elf truck", "1000.00", "820.00")]}),
+        delivery(5, {weight_kg: "20.00", fits_vehicles: [fit(3, "L300", "500.00", "20.00"), fit(2, "Elf truck", "1000.00", "20.00")]}),
+        delivery(6, {weight_kg: "1200.00", fits_vehicles: []}),
+        delivery(7),
+    ];
+    const said = async (orderId) => {
+        const page = await moverOn(`open/${orderId}`, {"/api/movers/open-deliveries/": open});
+        return page.find("open-list", /^Fits/).map((node) => node.textContent);
+    };
+    assert.deepEqual(await said(4), ["Fits your Elf truck: 820 kg of 1,000 kg"]);
+    assert.deepEqual(await said(5), ["Fits your L300: 20 kg of 500 kg, and 1 more of your Vehicles"]);
+    assert.deepEqual(await said(6), ["Fits none of your Vehicles"]);
+    // An older server sends no fits_vehicles: nothing is said.
+    assert.deepEqual(await said(7), []);
+});
+
+test("a group says which of the Mover's Vehicles it fits as one load", async () => {
+    const fits = {...GROUP, fits_vehicles: [fit(2, "Elf truck", "1000.00", "50.00")]};
+    const none = {...GROUP, order_ids: [6, 7], fits_vehicles: []};
+    const page = await moverOn("open", {"/api/movers/open-deliveries/groups/": [fits, none]});
+    assert.equal(page.find("open-groups", /^Fits your Elf truck: 50 kg of 1,000 kg$/).length, 1);
+    assert.equal(page.find("open-groups", /^Fits none of your Vehicles$/).length, 1);
+});
+
+test("Fits one of my Vehicles starts from the saved filters, asks the API and is saved", async () => {
+    const page = await moverOn("open", {
+        "/api/movers/open-deliveries/filters/": {...NO_FILTERS, fits_my_vehicles: true},
+        "PUT /api/movers/open-deliveries/filters/": (options) => ({data: {...NO_FILTERS, ...JSON.parse(options.body)}}),
+    });
+    assert.equal(page.byId("open-filters").elements.fits_my_vehicles.value, "true");
+    assert.deepEqual(openAsked(page).at(-1), {fits_my_vehicles: "true"});
+    assert.equal(page.byId("open-filters-count").textContent, "1");
+    page.byId("open-filters-save").click();
+    await page.settle();
+    const saved = page.requests.filter((request) => request.method === "PUT");
+    assert.deepEqual(JSON.parse(saved[0].body), {fits_my_vehicles: "true"});
 });

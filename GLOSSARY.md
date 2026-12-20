@@ -170,7 +170,7 @@ A **Buyer**'s request that **Staff** look again at one of their **Strikes** beca
 _Avoid_: Appeal, dispute (that is a **Problem**)
 
 **Vehicle**:
-A vehicle a **Mover** owns or uses, with a cap on the weight and volume it can carry, which its **Mover Manager** sets (never a **Driver**). A **Trip** is held to the weight cap only; the volume cap is information for the **Mover Manager**, because produce carries no volume.
+A vehicle a **Mover** owns or uses, with a cap on the weight and volume it can carry, which its **Mover Manager** sets (never a **Driver**). A **Trip** is held to the weight cap only; the volume cap is information for the **Mover Manager**, because produce carries no volume. The weight cap also shows the **Mover** which **Open Deliveries** and **Consolidation Groups** fit one of its Vehicles: a load fits when its weight is at or under the cap.
 _Avoid_: Truck, unit
 
 **Carrier**:
@@ -194,7 +194,7 @@ A **Farmer**'s word that one **Order** may travel with **Orders** from nearby **
 _Avoid_: Pooling (in copy for people), carpool
 
 **Weight Threshold**:
-The weight at which **Staff** judge a **Consolidation Group** worth dispatching, set for each destination province, with a default for every other province.
+The weight at which **Staff** judge a **Consolidation Group** worth dispatching, set for each destination province, with a default for every other province. The same for every **Mover**; not a **Vehicle**'s weight cap, and there is no per-**Mover** load percentage.
 _Avoid_: Minimum load, quota
 
 **Ready Load**:

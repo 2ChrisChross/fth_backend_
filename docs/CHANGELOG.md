@@ -27,6 +27,34 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-20 — Movers see which Orders fit their Vehicles (capstone ticket 34)
+**What:** Open Deliveries (`GET /api/movers/open-deliveries/`), each
+Consolidation Group (on its total kg) and each Delivery inside a group carry
+`fits_vehicles`: the caller's Vehicles the load fits (at or under the weight
+cap, as for a Trip), smallest cap first, with vehicle id, name, plate, cap
+and the load's kg; removed Vehicles are left out. New Open Delivery filter
+`fits_my_vehicles` (API, Mover portal "Vehicle fit", saved filters); with no
+Vehicle it is a 400 with a message. A saved `fits_my_vehicles` also limits
+`load.ready` to Ready Loads whose total fits one Vehicle. The Mover portal
+says "Fits your Isuzu Elf: 820 kg of 1,000 kg" on groups and the open Open
+Delivery, and the Vehicle form (and registration) says the Mover Manager
+sets the cap and that it shows which Orders fit. New rule module
+`movers/vehicle_fit.py`.
+**Why:** frontend team request B4 and owner decision W1: the Mover Manager's
+Vehicle caps, not a per-company "% load before dispatch", help Movers choose
+Orders. Staff's Weight Threshold (ticket 11) is unchanged.
+**Migrations:** none (saved filters are JSON on `MOVERS.open_delivery_filters`)
+**API impact:** additive fields and filter; mobile app change needed: drop
+its own per-company %, read `fits_vehicles` and `threshold_kg`, offer the
+filter, add the Vehicle form copy (farmers/MOBILE_API_CHANGELOG.md)
+**Config/ops:** none
+**Files:** movers/vehicle_fit.py, movers/open_delivery_filters.py,
+movers/open_deliveries.py, movers/consolidation_groups.py,
+movers/ready_loads.py, movers/static/movers/dashboard.js,
+movers/templates/movers/dashboard.html, movers/templates/movers/register.html,
+movers/test_vehicle_fit.py, movers/test_open_delivery_filters.py,
+movers/test_web.py, movers/test_dashboard.js
+
 ### 2026-12-20 — Road distances between stops for the Mover app (capstone ticket 32)
 **What:** `POST /api/movers/v3/road-matrix/` takes 2 to 25 stops (latitude,
 longitude) and answers the road km and driving minutes between every pair
