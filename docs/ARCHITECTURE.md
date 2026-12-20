@@ -1770,7 +1770,7 @@ sequenceDiagram
 | `order.payment_reminder` | Buyer | 4 hours before the 24 hours to pay run out (ticket 43) | no |
 | `order.payment_overdue` | Buyer (Staff are emailed) | The 24 hours to pay ran out: a Strike, and no new Orders until they pay (ticket 43) | no |
 | `order.unpaid` | Buyer, Farmer and whoever carried it | Staff closed an overdue Order as Unpaid; nobody is paid (ticket 43) | no |
-| `order.picked_up` | Buyer | A delivered Order was Picked Up | no |
+| `order.picked_up` | Buyer; the Farmer when a Mover picked it up (capstone ticket 27) | A delivered Order was Picked Up | no |
 | `order.problem` | Farmer and the Mover who carried it | Buyer reports a problem | no |
 | `order.problem_settled` | Buyer, Farmer and whoever carried it | Staff settled a reported problem: what the Buyer pays, and each Payout (ticket 44) | no |
 | `order.completed` | Buyer, Farmer and the Mover who carried it | Order Completed | no |
@@ -1904,9 +1904,14 @@ flowchart LR
   `SmsChannel` texts a notification when the Account turned SMS on, chose
   that kind, and the Account and its phone are Verified
   (`PHONE_NUMBERS.is_verified = 1`). `SMS_KINDS` lists the kinds each role
-  may have texted and the defaults (Farmer: `order.proposed`, `payout.sent`;
-  Buyer: `order.accepted`, `order.picked_up`, `order.payment_requested`;
-  Mover Manager: `payout.sent`). The text is the catalogue message named
+  may have texted and, per role, the defaults (`SmsKind.defaults`; Farmer:
+  `order.proposed`, `payout.sent`; Buyer: `order.accepted`,
+  `order.picked_up`, `order.payment_requested`; Mover Manager:
+  `payout.sent`). An SMS-only Account's defaults are every kind of its role
+  (`default_kinds(user, sms_only)`, capstone ticket 27): a Farmer with no
+  app hears of each Order it is in by text (proposed, withdrawn, cancelled,
+  chosen, picked up by a Mover, completed, Payout sent). Its `kinds` stay
+  editable like anyone's. The text is the catalogue message named
   after the kind, filled from the Order as it is now (number, kg, crop,
   Agreed Price, Pickup Date as MM/DD, total); `payout.sent` reads the Payout
   named by the notification's new `payout_id`. There is no separate
@@ -1990,7 +1995,9 @@ flowchart LR
   `usage.verify`. Audited `SMS_VERIFY`; the code is logged as `****`.
 - **SMS-only Accounts** (ticket 19): `SMS_SETTINGS.sms_only` (`api.0027`)
   marks a Farmer Staff registered on the **Register a Farmer** page; SMS is
-  on for them from the start with the role's default kinds.
+  on for them from the start, with every Farmer kind on by default (ticket
+  27; `kinds` stays null, so a kind added for Farmers later is on for them
+  too).
 - **Fake SMS page** (DEBUG and `fake` only): a form texts the server as any
   phone, through the same `receive()`. Texts the fake provider sent show in
   full, Confirmation Codes included, from its in-process `OUTBOX`; the log
@@ -3556,6 +3563,11 @@ changelog) when it is fixed.
    Confirmation Code's change is checked again only at `YES`. An SMS-only
    Farmer can set an app password only through account recovery, and
    has no way to change SMS kinds by text (STOP/START is deferred).
+   Some Farmer notifications have no SMS kind yet, so even SMS-only Farmers
+   are not texted them: `order.lapsed`, `order.problem`,
+   `order.problem_settled`, `order.unpaid`, `delivery.released`,
+   `delivery.unchosen` and `preorder.short` (capstone ticket 27 covered the
+   kinds the owner listed).
 8. **Delivery Fees depend on outside routers.** With no key they use the
    public OSRM server, which is fair-use only and may block heavy traffic
    (ADR 0006); a self-hosted OSRM is the way out. ADR 0003 asks for about 20 real routes to

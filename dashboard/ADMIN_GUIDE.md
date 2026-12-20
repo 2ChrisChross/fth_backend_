@@ -295,7 +295,9 @@ Home by text.
 3. Choose **Register Farmer**. A wrong field or file is named at the top and
    nothing is saved.
 
-The Account is **SMS-only**: texts are on, no password is shown to anyone,
+The Account is **SMS-only**: texts are on, with every update on the
+Farmer's Orders texted (proposed, withdrawn, cancelled, chosen by a Mover,
+picked up, completed, Payout sent), no password is shown to anyone,
 and the Farmer cannot sign in to the app until they set a password through
 account recovery. Unlike the app, this page accepts an address outside the
 Region III list, for a Farmer from a neighbouring area: check that the area

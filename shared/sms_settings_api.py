@@ -25,6 +25,7 @@ from .sms_notifications import (
 
 def sms_setting_data(setting):
     user = setting.user
+    defaults = default_kinds(user, setting.sms_only)
     phone = user.phone_numbers.order_by("phone_id").first()
     return {
         "enabled": setting.enabled,
@@ -35,11 +36,11 @@ def sms_setting_data(setting):
             {
                 "kind": kind,
                 "label": SMS_KINDS[kind].label,
-                "default": SMS_KINDS[kind].default,
+                "default": kind in defaults,
             }
             for kind in kinds_for(user)
         ],
-        "default_kinds": default_kinds(user),
+        "default_kinds": defaults,
         "phone_number": phone.mobile_number if phone else None,
         "phone_verified": verified_phone(user) is not None,
     }

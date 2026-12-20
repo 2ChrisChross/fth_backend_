@@ -228,7 +228,7 @@ The one-time 4-digit code Farm to Home texts back for an **SMS Command** that ch
 _Avoid_: OTP, PIN, SMS code
 
 **SMS-only Account**:
-A **Farmer**'s **Account** that **Staff** registered for someone without a smartphone. **Texts** are on, no app password is shown, and the **Farmer** verifies it by texting `VERIFY` and the mailed **Verification Code**.
+A **Farmer**'s **Account** that **Staff** registered for someone without a smartphone. **Texts** are on, every **Order** notification that concerns the **Farmer** is texted by default, no app password is shown, and the **Farmer** verifies it by texting `VERIFY` and the mailed **Verification Code**.
 _Avoid_: Offline account, feature-phone account
 
 **Crop Alias**:

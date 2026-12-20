@@ -7,6 +7,22 @@ Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`
 unless an entry names another. Mover apps use `/api/movers/` (see
 "The Mover API is `/api/movers/`" below).
 
+## SMS-only Farmers get every Order text (2026-12-20, capstone ticket 27)
+
+Farmers now get the in-app notification `order.picked_up` (data
+`{"order_id", "version": 3}`, title "Haul Co picked up Order #12") when a
+Mover marks their Order Picked Up; before, only the Buyer did. It is not
+sent when the Farmer marked it themselves. `GET sms-settings/` offers
+`order.picked_up` to Farmers too, off by default for Farmers with the app,
+so their `default_kinds` stay `["order.proposed", "payout.sent"]`. For an
+SMS-only Account (Staff-registered, ticket 19) `default_kinds` and, until it
+chooses, `kinds` are every Farmer kind, and each `available_kinds` item
+says `"default": true`.
+
+**App change:** optional. Open the Order when an `order.picked_up`
+notification is tapped, as for the other `order.*` kinds. The SMS settings
+screen needs no change: read `default` from `available_kinds` as before.
+
 ## Group pooling (2026-12-20, capstone ticket 12)
 
 The Farmer's v3 Orders add `open_to_shared_pickup` (boolean) and `pooling`:

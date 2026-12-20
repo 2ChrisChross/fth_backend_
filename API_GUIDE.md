@@ -2564,7 +2564,7 @@ Mark every unread notification as read.
 | `order.payment_overdue` | Buyer | `{"order_id": int, "version": 3}` | the 24 hours to pay ran out: a Strike was recorded and the Buyer can't propose new Orders until they pay (ticket 43) | no |
 | `order.unpaid` | Buyer, Farmer and whoever carried it | `{"order_id": int, "version": 3}` | Staff closed an overdue Order as Unpaid; it can't be paid and no Payout is made (ticket 43); the Buyer's body says they can't propose until Farm to Home lifts the block | no |
 | `preorder.short` | Farmer | `{"crop_id": int, "order_ids": [int, ...]}` (the short Preorders) | the stock entered for a Crop does not cover its accepted Preorders; stock is set to 0 and Staff are emailed. Body lists each short Order and by how many kg | no |
-| `order.picked_up` | Buyer | `{"order_id": int, "version": 3}` | the Mover or Farmer marks it Picked Up | no |
+| `order.picked_up` | Buyer; and the Farmer when a Mover marks it (capstone ticket 27) | `{"order_id": int, "version": 3}` | the Mover or Farmer marks it Picked Up. The Farmer's title names the Mover | no |
 | `order.problem` | Farmer, and the Mover if one carried it | `{"order_id": int, "version": 3}` | the Buyer reports a problem | no |
 | `order.problem_settled` | Buyer, Farmer, and the Mover if one carried it | `{"order_id": int, "version": 3}` | Staff settle a reported problem: what the Buyer now pays and by when, or each recipient's Payout (ticket 44) | no |
 | `order.completed` | Buyer, Farmer, and the Mover if one carried it | `{"order_id": int, "version": 3}` | the Buyer's Payment clears (an Arrived Order or a Picked Up Buyer Pickup), or Staff settle a reported problem at nothing | no |
@@ -2597,9 +2597,10 @@ Farm to Home texts Order updates to Accounts that turn SMS on (capstone ticket 1
  "phone_number": "+639171234567", "phone_verified": true}
 ```
 - `kinds`: the notification kinds texted. Until the Account chooses, the defaults for its role (`default_kinds`).
+- An **SMS-only Account** (a Farmer Staff registered for a keypad phone, capstone ticket 19) has every Farmer kind on by default, because texts are its only way to hear of its Orders (ticket 27): `default_kinds` and, until it chooses, `kinds` list them all, and each `available_kinds` item says `"default": true`. Choosing `kinds` works as for any Account.
 - `available_kinds`: what the role may have texted, in display order, with an English label for the screen.
 
-| kind | Farmer | Buyer | Mover Manager | on by default |
+| kind | Farmer | Buyer | Mover Manager | on by default (SMS-only Farmers: every Farmer kind) |
 |---|---|---|---|---|
 | `order.proposed` | yes | | | yes |
 | `order.accepted` | | yes | | yes |
@@ -2607,7 +2608,7 @@ Farm to Home texts Order updates to Accounts that turn SMS on (capstone ticket 1
 | `order.withdrawn` | yes | | yes | |
 | `order.cancelled` | yes | yes | yes | |
 | `delivery.chosen` | yes | yes | | |
-| `order.picked_up` | | yes | | yes |
+| `order.picked_up` (the Farmer: when a Mover picked it up) | yes | yes | | Buyer |
 | `order.payment_requested` (Arrived, or a Buyer Pickup collected) | | yes | | yes |
 | `order.completed` | yes | yes | yes | |
 | `payout.sent` | yes | | yes | yes |

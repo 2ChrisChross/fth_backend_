@@ -27,6 +27,26 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-20 — SMS-only Farmers get every Order text (capstone ticket 27)
+**What:** an SMS-only Account (a Farmer Staff registered for a keypad phone,
+ticket 19) has every Farmer SMS kind on by default: proposed, withdrawn,
+cancelled, chosen by a Mover, picked up, completed and Payout sent, plus
+any kind added for Farmers later. Farmers with the app keep the two
+defaults (`order.proposed`, `payout.sent`): defaults are now kept per role
+(`SmsKind.defaults`). Farmers also get `order.picked_up` in the app when a
+Mover picks their Order up, and may have it texted. The SMS setting stays
+editable.
+**Why:** grilling Q5: a Farmer with no app hears of its Orders only by
+text.
+**Migrations:** none (SMS-only Accounts keep `kinds` null, so they get the
+new defaults at once).
+**API impact:** Farmers get `order.picked_up`; `sms-settings/` offers it to
+Farmers, and an SMS-only Account's `default_kinds` list every Farmer kind.
+See farmers/MOBILE_API_CHANGELOG.md; no app change needed.
+**Config/ops:** none
+**Files:** shared/sms_notifications.py, shared/sms_settings_api.py,
+businesses/order_flow.py, shared/test_sms_only_texts.py
+
 ### 2026-12-20 — The Fake SMS page shows texted Confirmation Codes (capstone ticket 16)
 **What:** the development-only Fake SMS page shows each text the fake provider
 sent as it was sent, Confirmation Code included, from the provider's
