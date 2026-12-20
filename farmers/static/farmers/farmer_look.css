@@ -199,3 +199,10 @@ fieldset.farms-subform legend { float: left; width: 100%; margin-bottom: var(--f
 .farms-photo img { display: block; width: 100%; aspect-ratio: 4 / 3; border-radius: 6px; background: var(--fth-accent-soft); object-fit: cover; }
 .farms-photo figcaption { display: grid; font-size: var(--fth-text-small); }
 #farm-dialog .fth-pin { margin: 0; }
+
+/* Group pooling (capstone ticket 12): the open Order's shared-pickup panel. */
+.farmer-pooling { display: grid; gap: var(--fth-space-2); margin: var(--fth-space-4) 0; }
+.farmer-pooling h3 { margin: 0; font-size: 18px; }
+.farmer-pooling p { margin: 0; }
+.farmer-pooling-line { font-weight: 600; }
+.farmer-pooling .fth-btn { justify-self: start; }

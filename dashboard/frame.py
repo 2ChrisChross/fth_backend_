@@ -121,6 +121,28 @@ STAFF_MENU = (
         ),
     ),
     (
+        "logistics.manage_weight_thresholds",
+        MenuItem(
+            key="weight_thresholds",
+            label="Weight thresholds",
+            icon="truck",
+            href="dashboard_weight_thresholds",
+            group="Orders",
+            phone_tab=False,
+        ),
+    ),
+    (
+        "farmers.view_marketplace_monitoring",
+        MenuItem(
+            key="monitoring_consolidation",
+            label="Consolidation",
+            icon="truck",
+            href="dashboard_consolidation",
+            group="Orders",
+            phone_tab=False,
+        ),
+    ),
+    (
         "payments.manage_payouts",
         MenuItem(
             key="payouts",
@@ -150,6 +172,17 @@ STAFF_MENU = (
             icon="scale",
             href="dashboard_rate_card",
             group="Money",
+            phone_tab=False,
+        ),
+    ),
+    (
+        "farmers.view_marketplace_monitoring",
+        MenuItem(
+            key="monitoring_listings",
+            label="Listings",
+            icon="package",
+            href="dashboard_listings",
+            group="Produce",
             phone_tab=False,
         ),
     ),

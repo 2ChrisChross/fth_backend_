@@ -341,7 +341,7 @@ Required on Render:
 | [shared/](../shared/) | **App label `api`** (kept for migration compatibility). Users, addresses, phones, emails, enum values, documents, audit logs, orders, Region III localities, Buyer and Mover account API, account code workflows (`code_workflows.py`, with code normalisation in `verification_codes.py`), conversations, notifications, road distance (`routing.py`), Payout numbers (`payout_numbers.py`), the deprecated-API middleware (`middleware.py`), the shared look of the web portals (`look.py`, `templatetags/look.py`, `static/shared/look.{css,js}`, `format.js`, `icons/`, `templates/shared/frame.html`; §14), mock-buyer models, Django admin registration, seed/purge/audit/map-asset commands. |
 | [farmers/](../farmers/) | Farmer models (farms, crops, calendars, listings, expenses, stage photos, code and document requests, token revocation, admin audit events), JWT tokens and auth, V1/V2 registration, R2 helper, marketplace views, Crop Stages (`crop_stages.py`), the Farmer side of v3 Orders (`orders_v3.py`: accept, decline, and carrying Farmer-delivered Orders and Buyer Pickups), workflows, mock buyers, farmer web portal. **Also declares the original dashboard permission codenames.** |
 | [businesses/](../businesses/) | Businesses (`BULK_BUYERS`), v1/v2 order reservations, idempotent order requests, the v3 Order flow (`order_flow.py`, Buyer views in `orders_v3.py`), completion (`completion.py`), cancellation (`cancellation.py`), arrival photos (`arrival_photos.py`), Delivery Fees (`delivery_fees.py`) and the Rate Card model, the `process_order_deadlines` command, buyer V2 registration and uploads, buyer web portal |
-| [movers/](../movers/) | **App label `logistics`** (see below). Movers, vehicles, Drivers, trips, manifests, delivery assignments, operations API (`operations.py`), Open Deliveries (`open_deliveries.py`), v3 Trips and Delivery progress (`trips_v3.py`, `trip_progress.py`), releases, Strikes and unchosen Deliveries (`releases.py`), Mover V2 registration, Mover web portal |
+| [movers/](../movers/) | **App label `logistics`** (see below). Movers, vehicles, Drivers, trips, manifests, delivery assignments, operations API (`operations.py`), Open Deliveries (`open_deliveries.py`), Consolidation Groups (`consolidation.py`, the pure rule, and `consolidation_groups.py`), v3 Trips and Delivery progress (`trips_v3.py`, `trip_progress.py`), releases, Strikes and unchosen Deliveries (`releases.py`), Mover V2 registration, Mover web portal |
 | [payments/](../payments/) | Payments and Payouts (ADR 0002; no refunds, ADR 0005). `gateway.py` (what the rest of the code sees: `get_gateway()`, the live-mode guard), `xendit.py` (**the only module that knows Xendit**), `fake_gcash.py` + `fake_gcash_views.py` + `templates/payments/` (Fake GCash, development only), `service.py` (start a Payment, apply charge events, clear a flagged Payment), `payouts.py`, `views.py` (`pay/` and the webhook) |
 | [dashboard/](../dashboard/) | Staff UI, permissions, verification queue, reports, message reports, filters, the Rate Card (`rate_card.py`), Payout Numbers (`payout_numbers.py`), Payouts (`payouts.py`), Strike Reviews (`strike_reviews.py`) and Marketplace Orders (`marketplace_orders.py`) pages, Region III validation, map data serving, simulators |
 | [database_migrations/](../database_migrations/) | Historical raw SQL schema and local seeds. **Not** general upgrade scripts. |
@@ -466,7 +466,9 @@ Buyers have no Payout number.
 (GET, own Strikes; `movers/strikes.py`), `drivers/` (GET/POST), `drivers/<id>/`
 (GET/PATCH/DELETE), `deliveries/` (v1/v2), `open-deliveries/` (with
 filters and `sort`), `open-deliveries/filters/` (GET/PUT, saved defaults),
-`open-deliveries/<order_id>/choose/`, `v3/deliveries/`, `v3/trips/` (POST),
+`open-deliveries/<order_id>/choose/`, `open-deliveries/groups/` and
+`open-deliveries/groups/choose/` (Consolidation Groups, capstone ticket 10),
+`v3/deliveries/`, `v3/trips/` (POST),
 `v3/deliveries/<order_id>/picked-up/`, `…/photo-slot/`, `…/arrived/`,
 `…/photo/`, `…/release/`, `trips/` (GET/POST), `trips/<id>/` (PATCH status,
 v1 Trips only), `conversations/…` and `notifications/…`.
@@ -1466,6 +1468,62 @@ migrations keep the words `claim` and `unclaimed`.
   get `delivery.chosen`. `Delivery.objects.active()` is the not-released
   filter everywhere; `movers.deliveries.active_delivery(order_id)` locks
   the Order's active Delivery and `release_delivery(terms)` frees it.
+- **Consolidation Groups** (capstone ticket 10, ADR 0009):
+  [movers/consolidation.py](../movers/consolidation.py) is the pure rule
+  (`Candidate`, `consolidation_groups`, `one_group`, `window_days`):
+  partition by (pickup province, or the pickup place without one;
+  drop-off town and province, or the Business without one), names compared
+  case- and space-blind; within each, in Pickup Date order, a Delivery joins
+  the open group while max − min Pickup Date stays under the window
+  (3 days, or the shortest `CropType.base_shelf_life_days` if shorter),
+  else starts the next. Groups have two or more members, soonest first.
+  [movers/consolidation_groups.py](../movers/consolidation_groups.py)
+  builds the Candidates from `open_deliveries()` on every request (never
+  stored): `GET open-deliveries/groups/`. `POST open-deliveries/groups/choose/`
+  (`choose_group`) locks the named Orders' terms in `order_id` order, checks
+  they are all still open (else 409 `unavailable_order_ids`, nothing
+  chosen) and `one_group` (else 400), then calls `choose()` for each in the
+  same transaction with one `DELIVERIES.chosen_group` UUID. The Buyer's v3
+  Order adds `consolidated_with` (`consolidated_with(terms)`: the group's
+  other members while open, else the other active Deliveries sharing its
+  `chosen_group`; lists work the groups out once with
+  `consolidated_counts()`). `businesses/orders_v3.py` imports it inside the
+  function (movers imports businesses).
+- **Weight thresholds and Ready Loads** (capstone ticket 11):
+  `WEIGHT_THRESHOLDS` (`WeightThreshold`: unique `province`, `""` the
+  default, seeded at 1,000 kg by logistics.0017; `threshold_kg` > 0;
+  `updated_by`). `weight_thresholds()` and `load_status()` in
+  `consolidation_groups.py` (pure `threshold_for` and `readiness` in
+  `consolidation.py`, province names compared as for groups) add
+  `threshold_kg`, `ready` and `kg_to_threshold` to each group.
+  [movers/ready_loads.py](../movers/ready_loads.py):
+  `announce_ready_loads()` works out the groups, and for each Ready Load
+  and each Mover (not deleted, Account Verified and not deleted) whose saved
+  filters every Delivery passes (`clean` + `arranged`; filters that no
+  longer check out match nothing; none saved matches everything), inserts
+  a `READY_LOAD_NOTICES` row (unique Mover + ascending `order_ids`) and
+  sends `load.ready`. `announce_after_commit()` runs it on commit, logging
+  rather than raising on failure, on the `delivery_opened` signal
+  ([businesses/order_signals.py](../businesses/order_signals.py)) that
+  `order_flow.accept` sends for a Mover-carried Order (the movers app
+  connects it in `MoversConfig.ready`, so the flow imports nothing above
+  it), from `releases._release` (given back or no-show) and from the Staff
+  Weight thresholds page.
+- **Group pooling** (capstone ticket 12): `ORDER_TERMS.open_to_shared_pickup`
+  (businesses.0031), set by the Farmer with `PUT v3/orders/<id>/shared-pickup/`
+  (`FarmerOrderV3SharedPickupView`; Accepted, Mover-carried only, else
+  409). `Candidate.open_to_share` puts groups holding such an Order first
+  (`consolidation_groups` sorts by it, then soonest), and each group says
+  `open_to_shared_pickup`. `pooling_for(terms)` in
+  `consolidation_groups.py` gives the Farmer's Order `pooling`: from
+  `shipping_terms()` (Accepted, Mover-carried, chosen or not, not offered
+  the unchosen choice) within ±2 days of its Pickup Date and from other
+  Farms, the pure `pooling_partners()` keeps those with a pickup in the same
+  town and province, the same drop-off key and `fits([own, other])`; it
+  returns counts only (`nearby_farms` distinct Farms, `total_kg`, the date
+  span, this Order's drop-off town), or `None`. The Farmer portal's open
+  Order shows a "Shared pickup" panel (`orders_web.js`, `extra`) with the
+  line and an "I'm open to a shared pickup" toggle.
 - **v3 Trips** (`POST v3/trips/`, `TripsV3View`): the Mover's own chosen,
   unreleased, Accepted Deliveries that are on no Trip yet, from any Farms to any
   Buyers, on one Carrier, within the Vehicle's **weight cap only** (Orders
@@ -1718,6 +1776,7 @@ sequenceDiagram
 | `order.completed` | Buyer, Farmer and the Mover who carried it | Order Completed | no |
 | `delivery.chosen` / `delivery.released` | Buyer and Farmer | A Mover chooses / releases an Open Delivery (or Staff record a no-show) | no |
 | `delivery.unchosen` | Buyer and Farmer | No Mover by the Pickup Date; and when the Buyer switches to Buyer Pickup | no |
+| `load.ready` | Mover Managers whose saved filters match | A Consolidation Group became a Ready Load (once per Mover per group; capstone ticket 11) | no |
 | `payout.needs_number` | Payout recipient | A Payout waits for a Payout number | yes |
 | `payout.sent` | Payout recipient | A Payout succeeded | no |
 | `payout_number.requested` / `.approved` / `.rejected` | Farmer or Mover Manager | Payout number change requested or reviewed | yes |
@@ -1958,13 +2017,15 @@ no group includes, declared on the models they guard:
 | `farmers.manage_reference_prices` | `ReferencePrice` (`farmers.0018`) | Reference Prices |
 | `farmers.manage_crop_aliases` | `CropAlias` (`farmers.0020`) | Crop names |
 | `farmers.register_farmers` | `FarmerCodeRequest` (`farmers.0021`) | Register a Farmer |
+| `logistics.manage_weight_thresholds` | `WeightThreshold` (`logistics.0017`) | Weight thresholds |
+| `farmers.view_marketplace_monitoring` | `MarketplaceListing` (`farmers.0022`; granted to Auditor and Support editor by `farmers.0023`) | Listings, Consolidation |
 
 | Group (migration 0005/0007) | Permissions |
 |---|---|
 | Reviewer | view_farmer_applications, view_farmer_code_requests, review_farmer_code_requests, manually_verify_farmer, request_farmer_documents |
 | Code-mail clerk | view_farmer_code_requests, issue_farmer_codes, request_farmer_documents |
-| Auditor | view_dashboard_reports, view_dashboard_audit_logs, request_farmer_documents |
-| Support editor | manage_dashboard_records, request_farmer_documents |
+| Auditor | view_dashboard_reports, view_dashboard_audit_logs, request_farmer_documents, view_marketplace_monitoring (0021) |
+| Support editor | manage_dashboard_records, request_farmer_documents, view_marketplace_monitoring (0021) |
 
 **Deny by default** (owner's decision, 2026-12-18; ops-safety ticket 02):
 `has_dashboard_permission(user, permission)` is true for an active superuser,
@@ -2219,6 +2280,30 @@ loaded in `extra_head`.
   one save. Each change is audited as `RATE_CARD_BAND_UPDATED`, `_CREATED` or
   `_DELETED` with old and new values. Changes apply to new quotes and to
   Orders not yet accepted.
+- **Weight thresholds** (`/dashboard/weight-thresholds/`,
+  [dashboard/weight_thresholds.py](../dashboard/weight_thresholds.py),
+  capstone ticket 11, `logistics.manage_weight_thresholds` (no group has
+  it), menu group Orders): the default ("Every other province") and each
+  province's threshold, with who changed it last. Edit (`?edit=<id>`),
+  Remove (a province only, confirmed, red) and "Set a province's
+  threshold" (a Region III province from `PROVINCES`; one already set is
+  replaced). Refuses non-numbers, 0 or less and 1,000,000 kg or more.
+  Audited as `WEIGHT_THRESHOLD_CREATED`, `_UPDATED` and `_DELETED` (target
+  table `WEIGHT_THRESHOLDS`); each save announces any new Ready Loads.
+- **Consolidation** (`/dashboard/consolidation/`) and **Listings**
+  (`/dashboard/listings/`), [dashboard/monitoring.py](../dashboard/monitoring.py),
+  capstone ticket 14, `farmers.view_marketplace_monitoring` (Auditor and
+  Support editor), menu groups Orders and Produce; read-only (`require_safe`,
+  POST is 405, nothing audited). Consolidation lists `current_groups()` with
+  `load_status()` against `weight_thresholds()`, whether a Farmer is open to
+  a shared pickup and each Delivery (linked to the Order page), then
+  `chosen_groups()`: active Deliveries sharing a `chosen_group` whose Orders
+  are Accepted, Picked up or Arrived, with the Mover and `chosen_at`.
+  Listings (`filtered_listings`: active/not, crop type, province of the Farm
+  or the pickup address, search by number, title, crop, Farm or Farmer; 50 a
+  page) shows Farm and Farmer, crop, stock, price per kg, Freshness
+  (`farmers.freshness.freshness`), Preorder room (`preorder_room` for a
+  Preorder Listing) and active or not.
 - **Crop types** (`/dashboard/crop-types/`,
   [dashboard/crop_types.py](../dashboard/crop_types.py), capstone ticket 05,
   `farmers.manage_crop_types`, menu group Produce): every crop type with its
@@ -2690,6 +2775,18 @@ list behaves as above.
   changed list or date applies at once, typed numbers on Apply. "Save as my
   defaults" PUTs what is shown; "Clear all" empties it. A refused filter is
   shown under the form by its label. Straight-line km are labelled as such.
+  Above the filters, `#open-groups` (capstone ticket 10) shows the
+  Consolidation Groups from `open-deliveries/groups/` (not filtered) as
+  "Suggested group" cards: route by town, Pickup Dates, total kg and
+  Delivery Fees, each Order, the window labelled a suggestion, and "Choose
+  all N", asked first, which posts `groups/choose/` and opens Mine with a
+  notice. A 409 reloads the groups and says `detail` above them. The single
+  list below still has every Open Delivery. The shared Order view gives the
+  Buyer a "Consolidated" row ("Travels with 2 other Orders to your area")
+  when `consolidated_with` is above 0. A Ready Load card (ticket 11) has a
+  "Ready Load" badge and a green edge; a lighter one says "Needs 950 kg
+  more to be a Ready Load (1,000 kg)" and can still be chosen. A
+  `load.ready` notification opens `#open`.
 - **Mine** draws `v3/deliveries/` grouped To do (Accepted), On the road
   (Picked up) and Done (Arrived; Completed ones leave the list). The open
   Delivery shows its addresses as Maps links (by the pin where it has one)
@@ -3290,9 +3387,9 @@ Latest migration per app:
 | App | Latest migration |
 |---|---|
 | shared/api | `0027_sms_only_accounts` |
-| farmers | `0021_staff_registers_farmers` |
-| businesses | `0030_order_freshness_of_held_stock` |
-| logistics (package `movers/`) | `0015_suggested_stop_order` |
+| farmers | `0023_grant_staff_monitoring_permission` |
+| businesses | `0031_order_open_to_shared_pickup` |
+| logistics (package `movers/`) | `0017_weight_thresholds_and_ready_loads` |
 | payments | `0005_remove_refunds_and_owed` |
 
 The original tables come from
@@ -3545,3 +3642,28 @@ changelog) when it is fixed.
     the address text, so an address stored before the Region III check
     (Farmer V1, item 20) with another spelling is not found by them. Search
     has no server parameter: the web searches the page it was sent.
+24. **Consolidation Groups are worked out per request** (capstone ticket
+    10, ADR 0009). Each request reads every Open Delivery and its Business
+    address; the Buyer's Order list works them out once per page, a single
+    Order once per request. Fine at pilot volume; a busy region would want
+    the areas denormalised. Grouping is by province and town names as typed
+    (case and spaces ignored), so "City of San Fernando" and "San Fernando"
+    differ until addresses come from the Region III catalogue everywhere.
+    The groups list ignores the Mover's saved filters.
+25. **Ready Loads are announced on events, not on a schedule** (capstone
+    ticket 11): accepting a Mover-carried Order, giving a Delivery back and
+    a Staff threshold change. Each announcement works out every group and
+    checks every Mover's saved filters (a query per Mover per Ready Load),
+    after the commit, so a failure is logged and the Ready Load waits for
+    the next event. A Mover who saves new filters is not told of Ready
+    Loads already standing until something changes. The 1,000 kg default
+    is a starting value for Staff to tune.
+26. **Group pooling is worked out per Order** (capstone ticket 12): each
+    Farmer v3 Order in a list reads the nearby shipping Orders and their
+    Business addresses. Fine for one Farmer's few Accepted Orders. It
+    counts Farms by the pickup's town name as typed (case and spaces
+    ignored), like Consolidation Groups.
+27. **Staff monitoring pages work out groups per request** (capstone ticket
+    14): the Consolidation page computes every current group as Movers'
+    GET does, and computes Preorder room per Preorder Listing on the
+    Listings page (one query each, 50 a page at most). Fine at pilot scale.

@@ -169,6 +169,22 @@ _Avoid_: Manifest, route, run
 An estimate of when a **Delivery** reaches the **Business**, from the road travel time quoted with its **Delivery Fee**. Before pickup it is only the day (the same day as the **Pickup Date**), never a clock time; once Picked Up it is the pickup time plus the travel time. Always shown labelled as an estimate, and not shown at all when the travel time is unknown.
 _Avoid_: Arrival time, delivery time, schedule
 
+**Consolidation Group**:
+Two or more **Open Deliveries** that Farm to Home suggests one **Mover** carries together: the same drop-off area (the same town, or the same **Business**), pickups in the same province, and **Pickup Dates** within 3 days, or within the shortest shelf life among their **Crop Types** if that is shorter. Worked out from the current **Open Deliveries** whenever they are shown, never imposed: a **Mover** may choose the whole group, all or nothing, or its **Deliveries** one by one, and **Pickup Dates** and **Strikes** are unchanged. The window is an estimate. A **Buyer** sees only how many other **Orders** theirs travels with.
+_Avoid_: Batch, bundle, pool (for a **Farmer**'s view, say nearby **Farms**), load (a heavy enough group is a **Ready Load**)
+
+**Shared pickup**:
+A **Farmer**'s word that one **Order** may travel with **Orders** from nearby **Farms**: **Consolidation Groups** that hold such an **Order** are suggested to **Movers** first. Before choosing, the **Farmer** sees how many other **Farms** in the same town ship to the same drop-off area in one window, and their total weight, never which **Farms** they are.
+_Avoid_: Pooling (in copy for people), carpool
+
+**Weight Threshold**:
+The weight at which **Staff** judge a **Consolidation Group** worth dispatching, set for each destination province, with a default for every other province.
+_Avoid_: Minimum load, quota
+
+**Ready Load**:
+A **Consolidation Group** whose total weight has reached the **Weight Threshold** of the province it goes to. **Movers** whose saved filters it matches are told of it once. A signal, not a lock: a lighter group can still be chosen.
+_Avoid_: Full truck, dispatch
+
 **Suggested Stop Order**:
 The order in which Farm to Home suggests a **Trip** visits its stops: every pickup first, ending at the **Farm** nearest the drop-offs, then the drop-offs in order of travel time. It is worked out from road travel times and is only a suggestion; the **Mover Manager** may keep their own order, and it is dropped when a **Delivery** leaves the **Trip**.
 _Avoid_: Optimized route, route plan, routing

@@ -6,12 +6,19 @@
 
 **Blocked by:** 10
 
-**Status:** ready-for-agent
+**Status:** resolved (branch cap-11-ready-loads)
 
-- [ ] Staff threshold editor (permission-guarded, audited)
-- [ ] `ready` and `kg_to_threshold` on each group
-- [ ] `load.ready` notification, de-duplicated
-- [ ] Tests
-- [ ] Docs in the same change: API_GUIDE.md, farmers/MOBILE_API_CHANGELOG.md, docs/ARCHITECTURE.md, docs/CHANGELOG.md, GLOSSARY.md for new terms
+- [x] Staff threshold editor (permission-guarded, audited)
+- [x] `ready` and `kg_to_threshold` on each group
+- [x] `load.ready` notification, de-duplicated
+- [x] Tests
+- [x] Docs in the same change: API_GUIDE.md, farmers/MOBILE_API_CHANGELOG.md, docs/ARCHITECTURE.md, docs/CHANGELOG.md, GLOSSARY.md for new terms
 
 ## Comments
+
+- 2026-12-20 (agent): Built as specified. Choices to confirm:
+  - **Default threshold 1,000 kg** (seeded by logistics.0017), a starting value for Staff to tune. Province rows use Region III catalogue names.
+  - A Mover's saved filters "match" a group when **every** Delivery in it passes them (they would carry them all). A Mover with **no saved filters** hears of every Ready Load. Saved filters that no longer check out (a distance filter without a company pin) match nothing.
+  - "Not again unless it changes" = once per Mover per set of Orders. A group that gains or loses a Delivery is announced again.
+  - Announcements run after commit on events (a Mover-carried Order accepted, a Delivery given back or no-show, a Staff threshold change), not on a schedule. Deferred: a scheduled sweep, and announcing standing Ready Loads when a Mover saves new filters (ARCHITECTURE §20 item 25).
+  - The editor permission `logistics.manage_weight_thresholds` is in no group, like the Rate Card's; Staff grant it by hand.

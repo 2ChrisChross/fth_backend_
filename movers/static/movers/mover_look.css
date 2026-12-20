@@ -136,3 +136,15 @@ body:not([data-legacy="shown"]) [data-menu-key="deliveries"] { display: none; }
 .mover-strike-meta { color: var(--fth-muted); font-size: var(--fth-text-small); overflow-wrap: anywhere; }
 .mover-strike-meta a { display: inline-flex; align-items: center; padding: 12px 0; margin: -12px 0; color: var(--fth-accent); font-weight: 600; }
 #mover-strikes .fth-how { margin: var(--fth-space-3) 0 0; }
+
+/* Consolidation Groups (capstone ticket 10): suggested groups above the single Open Deliveries. */
+.mover-groups { display: grid; gap: var(--fth-space-3); margin: 0 0 var(--fth-space-4); }
+.mover-groups > h2 { margin: 0; font-size: 20px; }
+.mover-group { display: grid; gap: var(--fth-space-2); }
+.mover-group h3 { margin: 0; font-size: 18px; }
+.mover-group p { margin: 0; }
+.mover-group-route { font-weight: 600; }
+.mover-group-items { margin: 0; padding-left: var(--fth-space-4); }
+.mover-group .fth-btn { justify-self: start; }
+.mover-group.is-ready { border-color: var(--fth-green-line); }
+.mover-group > .fth-badge { justify-self: start; }

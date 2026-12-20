@@ -7,6 +7,55 @@ Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`
 unless an entry names another. Mover apps use `/api/movers/` (see
 "The Mover API is `/api/movers/`" below).
 
+## Group pooling (2026-12-20, capstone ticket 12)
+
+The Farmer's v3 Orders add `open_to_shared_pickup` (boolean) and `pooling`:
+`{"nearby_farms", "total_kg", "window_start", "window_end", "dropoff_area"}`
+or `null`. For an Accepted Order a Mover carries, it counts the other Farms
+in the same town shipping to the same drop-off area within one window, and
+their total kg; it never names them. New
+`PUT /api/farmers/v3/orders/{id}/shared-pickup/` with
+`{"open_to_shared_pickup": true|false}` (Accepted, Mover-carried Orders only;
+`409` otherwise). Mover groups add `open_to_shared_pickup`, and groups with
+it come first.
+
+**App change:** optional. On an Accepted Order a Mover carries, show "3
+nearby Farms are shipping 120 kg to San Fernando, Pampanga between Dec 21
+and Dec 23" when `pooling` is set, and an "I'm open to a shared pickup"
+switch that PUTs the flag.
+
+## Ready Loads (2026-12-20, capstone ticket 11)
+
+Mover apps: each group from `GET /api/movers/open-deliveries/groups/` adds
+`threshold_kg`, `ready` and `kg_to_threshold`. A group with `ready: true`
+is a Ready Load: its weight reached the threshold Staff set for the
+province it goes to. New notification kind `load.ready`, data
+`{"order_ids": [...], "version": 3}`, sent once per group to Movers whose
+saved Open Delivery filters it matches.
+
+**App change:** optional. Mark Ready Loads in the groups list, show "Needs
+N kg more" on the others (they can still be chosen), and open the Open
+Deliveries screen when a `load.ready` notification is tapped.
+
+## Consolidation Groups (2026-12-20, capstone ticket 10)
+
+Mover apps: new `GET /api/movers/open-deliveries/groups/` lists suggested
+Consolidation Groups of Open Deliveries (same drop-off town, pickups in one
+province, Pickup Dates within 3 days or the shortest shelf life), each with
+`order_ids`, `deliveries`, `total_kg`, `total_delivery_fee`, `pickup_from`,
+`pickup_to`, `window_days`, `pickup_areas` and `dropoff_area`. New
+`POST /api/movers/open-deliveries/groups/choose/` with `{"order_ids": [...]}`
+chooses them all or none: `201 {"deliveries": [...]}`, or `409` with
+`unavailable_order_ids` when another Mover chose one first. Buyer v3 Orders
+add `consolidated_with`: how many other Orders travel with it to the same
+area (a count, `0` for none).
+
+**App change:** optional. Mover apps may show the groups above the single
+Open Deliveries, labelled as a suggestion, with a "Choose all" button; on
+`409`, show `detail` and reload. Buyer apps may show "Travels with N other
+Orders to your area" when `consolidated_with` is above 0. Single choosing is
+unchanged.
+
 ## Buyer browse filters (2026-12-20, capstone ticket 06)
 
 Buyer `GET /api/businesses/v3/listings/` takes optional query parameters,

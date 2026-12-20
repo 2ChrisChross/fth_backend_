@@ -43,6 +43,7 @@ from shared.notifications import Kind, email_staff
 from .deliveries import active_delivery
 from .models import Delivery, Strike
 from .open_deliveries import open_deliveries
+from .ready_loads import announce_after_commit
 from .trip_progress import mark_released
 
 Status = OrderTerms.Status
@@ -70,6 +71,8 @@ def _release(terms, delivery, reason=None, note="", staff_user=None):
     )
     notify_order(terms.order.buyer, Kind.DELIVERY_RELEASED, title, body, terms)
     notify_order(terms.farmer, Kind.DELIVERY_RELEASED, title, body, terms)
+    # Open again, it may complete a Ready Load (capstone ticket 11).
+    announce_after_commit()
     return strike
 
 

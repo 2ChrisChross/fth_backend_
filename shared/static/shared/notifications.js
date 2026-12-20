@@ -72,7 +72,7 @@
                 return `${on || ""}${shown}`;
             });
     }
-    const ICONS = {order: "package", delivery: "truck", trip: "route", message: "message-circle", payout: "wallet", payout_number: "wallet", account: "badge-check", documents: "file-text", preorder: "sprout", strike: "flag"};
+    const ICONS = {order: "package", delivery: "truck", load: "truck", trip: "route", message: "message-circle", payout: "wallet", payout_number: "wallet", account: "badge-check", documents: "file-text", preorder: "sprout", strike: "flag"};
     const icon = (name) => (look && look.icon ? look.icon(name) : node("span"));
 
     // What the Order is about now, or null for a notification without one.

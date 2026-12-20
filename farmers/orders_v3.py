@@ -25,6 +25,7 @@ from businesses.order_flow import (
 )
 from businesses.orders_v3 import flow_error_response
 from businesses.party_names import annotated_buyer_name, with_buyer_name
+from movers.consolidation_groups import pooling_for
 from shared.pagination import paginated_response
 from shared.throttles import ArrivalPhotoThrottle
 
@@ -58,6 +59,9 @@ def farmer_order_data(terms):
         "buyer_record": buyer_record_data(terms),
         # The Buyer by their Business name (UI refresh ticket 19).
         "buyer_name": annotated_buyer_name(terms),
+        # Group pooling (capstone ticket 12): counts only, never whose.
+        "open_to_shared_pickup": terms.open_to_shared_pickup,
+        "pooling": pooling_for(terms),
     }
 
 
@@ -111,6 +115,34 @@ class FarmerOrderV3DeclineView(FarmerView):
         return Response(
             farmer_order_data(farmer_terms(request.user).get(order_id=order_id))
         )
+
+
+class SharedPickupSerializer(serializers.Serializer):
+    open_to_shared_pickup = serializers.BooleanField()
+
+
+class FarmerOrderV3SharedPickupView(FarmerView):
+    """The Farmer says whether they are open to a shared pickup with nearby
+    Farms (capstone ticket 12), while a Mover is still to carry the Order."""
+
+    def put(self, request, order_id):
+        serializer = SharedPickupSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        terms = get_object_or_404(farmer_terms(request.user), order_id=order_id)
+        if (
+            terms.status != OrderTerms.Status.ACCEPTED
+            or terms.fulfilment != OrderTerms.Fulfilment.MOVER
+        ):
+            return Response(
+                {
+                    "detail": "Only an accepted Order a Mover carries can be "
+                    "shared, before it is picked up."
+                },
+                status=409,
+            )
+        terms.open_to_shared_pickup = serializer.validated_data["open_to_shared_pickup"]
+        terms.save(update_fields=["open_to_shared_pickup"])
+        return Response(farmer_order_data(terms))
 
 
 FARMER = OrderStatusChange.Role.FARMER

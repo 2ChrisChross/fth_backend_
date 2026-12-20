@@ -355,6 +355,8 @@
         add("How it travels", travels(order, role));
         add("Pickup Date", format().date(order.pickup_date, now));
         add("ETA", etaText(order.eta, now));
+        // Consolidated with other Orders to the same town (capstone ticket 10): a count, never whose.
+        if (Number(order.consolidated_with) > 0) add("Consolidated", `Travels with ${order.consolidated_with} other Order${Number(order.consolidated_with) === 1 ? "" : "s"} to your area`);
         // An estimate, never proof of quality (capstone ticket 01).
         if (order.freshness) add("Freshness", `${format().freshness(order.freshness, now)}. ${format().FRESHNESS_NOTE}`);
         if (order.pay_by && owes(order)) add("Pay by", when(order.pay_by, now));

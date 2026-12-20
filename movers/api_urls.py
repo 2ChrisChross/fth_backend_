@@ -15,6 +15,7 @@ from shared.payout_numbers import MoverPayoutNumberView
 from shared.sms_settings_api import sms_setting_patterns
 
 from . import registration_v2
+from .consolidation_groups import ChooseGroupView, ConsolidationGroupsView
 from .open_deliveries import (
     ChooseDeliveryView,
     ChosenDeliveriesView,
@@ -91,6 +92,16 @@ urlpatterns = [
     path("drivers/<int:driver_id>/", DriverDetailView.as_view(), name="driver_detail"),
     path("deliveries/", DeliveriesView.as_view(), name="deliveries"),
     path("open-deliveries/", OpenDeliveriesView.as_view(), name="open_deliveries"),
+    path(
+        "open-deliveries/groups/",
+        ConsolidationGroupsView.as_view(),
+        name="consolidation_groups",
+    ),
+    path(
+        "open-deliveries/groups/choose/",
+        ChooseGroupView.as_view(),
+        name="choose_consolidation_group",
+    ),
     path(
         "open-deliveries/filters/",
         OpenDeliveryFiltersView.as_view(),

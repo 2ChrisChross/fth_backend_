@@ -19,6 +19,8 @@
 <section data-panel="open" class="fth-orders-page" hidden>
 <header class="fth-page-head"><h1>Open Deliveries</h1><p class="fth-lead">Accepted Orders that need a Mover. The first Mover to choose one gets it.</p></header>
 <details class="fth-how"><summary>How this works</summary><p>You see the town and province until you choose a Delivery; the full addresses show once it is yours. The Buyer pays once it arrives, and your Delivery Fee is paid out after their Payment. Giving a Delivery back less than 24 hours before its Pickup Date records a Strike.</p></details>
+{# Capstone ticket 10: suggested Consolidation Groups, each chosen whole, above the single Open Deliveries. #}
+<section id="open-groups" class="mover-groups" aria-label="Suggested groups" hidden></section>
 {# Capstone ticket 09: Sort and Pickup within always shown, the rest behind "Filters", as on the Staff lists. #}
 <form id="open-filters" class="mover-filters" role="search" novalidate>
 <div class="mover-filters-row">
@@ -90,7 +92,7 @@
 <div class="fth-actions"><button class="fth-btn is-primary">{% icon "plus" %}<span>Add Driver</span></button></div>
 </form></article></section>
 <section data-panel="messages" hidden><header class="fth-page-head"><h1>Messages</h1><p class="fth-lead">Talk with Buyers and Farmers about your Deliveries.</p></header>{% include "shared/messages.html" with message_api="/api/movers" %}</section>
-<section data-panel="notifications" hidden><header class="fth-page-head"><h1>Notifications</h1><p class="fth-lead">New Deliveries, cancellations, messages and account updates.</p></header>{% include "shared/notifications.html" with notification_api="/api/movers" routes='{"delivery.assigned":"deliveries","order.placed":"deliveries","order":"orders/{order_id}","delivery":"orders/{order_id}","trip":"trips","message":"messages","payout_number":"profile","payout":"profile"}' %}</section>
+<section data-panel="notifications" hidden><header class="fth-page-head"><h1>Notifications</h1><p class="fth-lead">New Deliveries, cancellations, messages and account updates.</p></header>{% include "shared/notifications.html" with notification_api="/api/movers" routes='{"delivery.assigned":"deliveries","order.placed":"deliveries","order":"orders/{order_id}","delivery":"orders/{order_id}","trip":"trips","load":"open","message":"messages","payout_number":"profile","payout":"profile"}' %}</section>
 <section data-panel="profile" hidden>
 <header class="fth-page-head"><h1>Profile</h1><p class="fth-lead">Your Account, your Payouts and your standing.</p></header>
 <article class="fth-card"><div class="fth-card-head"><h2>{% icon "circle-user" %} Your details</h2><button id="edit-profile" type="button" class="fth-btn is-quiet">{% icon "pencil" %}<span>Edit</span></button></div>

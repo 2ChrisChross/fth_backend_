@@ -316,6 +316,9 @@ class Delivery(models.Model):
         blank=True,
         related_name="deliveries",
     )
+    # Shared by the Deliveries a Mover chose together as one Consolidation
+    # Group (capstone ticket 10); empty for one chosen on its own.
+    chosen_group = models.UUIDField(null=True, blank=True, db_index=True)
 
     objects = DeliveryQuerySet.as_manager()
 
@@ -363,3 +366,60 @@ class Strike(models.Model):
     class Meta:
         db_table = "STRIKES"
         ordering = ("-created_at", "-strike_id")
+
+
+class WeightThreshold(models.Model):
+    """The kg at which a Consolidation Group going to a province is worth
+    dispatching: a Ready Load (capstone ticket 11). Staff set one per
+    destination province; the row with a blank province is the default for
+    every other province."""
+
+    threshold_id = models.AutoField(primary_key=True)
+    # A Region III province name as on addresses; "" for the default.
+    province = models.CharField(max_length=255, blank=True, unique=True)
+    threshold_kg = models.DecimalField(max_digits=10, decimal_places=2)
+    updated_at = models.DateTimeField(auto_now=True)
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="weight_thresholds",
+    )
+
+    class Meta:
+        db_table = "WEIGHT_THRESHOLDS"
+        ordering = ("province",)
+        permissions = [
+            (
+                "manage_weight_thresholds",
+                "Can set the weight thresholds of Ready Loads",
+            ),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(threshold_kg__gt=0),
+                name="weight_threshold_above_zero",
+            )
+        ]
+
+
+class ReadyLoadNotice(models.Model):
+    """A Ready Load announced to a Mover (capstone ticket 11): the group's
+    Orders, so the same group is never announced to them twice."""
+
+    notice_id = models.AutoField(primary_key=True)
+    mover = models.ForeignKey(
+        Mover, on_delete=models.CASCADE, related_name="ready_load_notices"
+    )
+    # The group's Order numbers, ascending, comma-separated.
+    order_ids = models.CharField(max_length=1000)
+    notified_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "READY_LOAD_NOTICES"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["mover", "order_ids"], name="uq_ready_load_notice"
+            )
+        ]

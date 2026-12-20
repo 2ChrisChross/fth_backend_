@@ -1,0 +1,73 @@
+{% extends "dashboard/base.html" %}
+{% load static look staff_look %}
+{% block title %}Weight thresholds | Staff{% endblock %}
+{% block page_title %}Weight thresholds{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'dashboard/orders_money.css' %}">{% endblock %}
+{% block page %}
+<p class="fth-lead staff-lead">The weight at which a Consolidation Group is worth dispatching: a Ready Load.</p>
+<details class="fth-how">
+    <summary>How this works</summary>
+    <div class="staff-how">
+        <p>Farm to Home suggests Consolidation Groups of Open Deliveries going to one town. A group whose total weight reaches the threshold of the province it goes to is marked a Ready Load, and Movers whose saved filters match it are told once.</p>
+        <p>A province without its own threshold uses the default. The threshold is a signal, not a lock: Movers can still choose a lighter group, or any Delivery on its own. Every change is recorded in the audit log.</p>
+    </div>
+</details>
+
+<table class="staff-weight-thresholds">
+    <thead><tr><th>Destination province</th><th>Ready at</th><th>Last changed</th><th><span class="fth-sr-only">Change</span></th></tr></thead>
+    <tbody>
+    {% if default %}
+        <tr{% if editing and editing.pk == default.pk %} class="is-editing"{% endif %}>
+            <td data-label="Destination province"><strong>Every other province</strong> <span class="fth-badge tone-ended">Default</span></td>
+            <td data-label="Ready at">{{ default.threshold_kg|kg }}</td>
+            <td data-label="Last changed">{% if default.updated_by %}{{ default.updated_at|when }} by {{ default.updated_by.get_username }}{% else %}Not changed yet{% endif %}</td>
+            <td data-label=""><div class="staff-row-actions"><a class="fth-btn" href="?edit={{ default.pk }}#edit">{% icon "pencil" %}Edit</a></div></td>
+        </tr>
+    {% endif %}
+    {% for row in provinces %}
+        <tr{% if editing and editing.pk == row.pk %} class="is-editing"{% endif %}>
+            <td data-label="Destination province"><strong>{{ row.province }}</strong></td>
+            <td data-label="Ready at">{{ row.threshold_kg|kg }}</td>
+            <td data-label="Last changed">{% if row.updated_by %}{{ row.updated_at|when }} by {{ row.updated_by.get_username }}{% else %}{{ row.updated_at|when }}{% endif %}</td>
+            <td data-label="">
+                <div class="staff-row-actions">
+                    <a class="fth-btn" href="?edit={{ row.pk }}#edit">{% icon "pencil" %}Edit</a>
+                    <form method="post">{% csrf_token %}
+                        <input type="hidden" name="remove" value="{{ row.pk }}">
+                        <button type="submit" class="fth-btn is-danger" data-confirm="Remove the threshold for {{ row.province }}?" data-confirm-message="Groups going to {{ row.province }} then use the default, {{ default.threshold_kg|kg }}." data-confirm-label="Remove threshold">{% icon "trash-2" %}Remove</button>
+                    </form>
+                </div>
+            </td>
+        </tr>
+    {% endfor %}
+    </tbody>
+</table>
+
+{% if editing %}
+<section id="edit" class="fth-card staff-action" aria-labelledby="edit-title">
+    <h2 id="edit-title">Edit the threshold for {% if editing.province %}{{ editing.province }}{% else %}every other province{% endif %}</h2>
+    <form method="post" class="staff-action-form">{% csrf_token %}
+        <input type="hidden" name="province" value="{{ editing.province }}">
+        <div class="staff-fields">
+            <label class="fth-field">Ready at (kg)<input name="threshold_kg" type="number" min="0.01" step="0.01" value="{{ editing.threshold_kg }}" inputmode="decimal" required></label>
+        </div>
+        <div class="fth-actions">
+            <button type="submit" class="fth-btn is-primary" data-confirm="Save the threshold for {% if editing.province %}{{ editing.province }}{% else %}every other province{% endif %}?" data-confirm-message="Groups are marked Ready Loads by it at once, and Movers are told of any new Ready Load." data-confirm-tone="primary" data-confirm-label="Save threshold">Save threshold</button>
+            <a class="fth-btn is-quiet" href="{% url 'dashboard_weight_thresholds' %}">Cancel</a>
+        </div>
+    </form>
+</section>
+{% endif %}
+
+<section class="fth-card staff-action" aria-labelledby="add-title">
+    <h2 id="add-title">Set a province's threshold</h2>
+    <form method="post" class="staff-action-form">{% csrf_token %}
+        <div class="staff-fields">
+            <label class="fth-field">Destination province<select name="province" required><option value="">Choose a province</option>{% for name in province_names %}<option value="{{ name }}">{{ name }}</option>{% endfor %}</select></label>
+            <label class="fth-field">Ready at (kg)<input name="threshold_kg" type="number" min="0.01" step="0.01" inputmode="decimal" required></label>
+        </div>
+        <div class="fth-actions"><button type="submit" class="fth-btn is-primary" data-confirm="Set this province's threshold?" data-confirm-message="It replaces the province's threshold if it has one. Movers are told of any new Ready Load." data-confirm-tone="primary" data-confirm-label="Set threshold">{% icon "plus" %}Set threshold</button></div>
+    </form>
+</section>
+{% endblock %}
+{% block page_scripts %}<script src="{% static 'dashboard/when.js' %}"></script>{% endblock %}

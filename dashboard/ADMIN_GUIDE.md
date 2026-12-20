@@ -32,8 +32,8 @@ no group opens no page; see below):
 | --- | --- |
 | `Reviewer` | View farmer applications and documents, approve/reject code requests, and manually verify farmers. |
 | `Code-mail clerk` | View the code-request queue, issue codes, and record mailing. The plaintext code is shown only on issuance. |
-| `Auditor` | View reports and audit logs. |
-| `Support editor` | View and manage ordinary farmer, bulk-buyer, and Mover records. |
+| `Auditor` | View reports and audit logs, and the read-only Listings and Consolidation pages. |
+| `Support editor` | View and manage ordinary farmer, bulk-buyer, and Mover records, and view the Listings and Consolidation pages. |
 
 Django combines permissions from all assigned groups. Superusers have all
 permissions. Some pages have their own permission, which **no group
@@ -47,6 +47,7 @@ who should do that work:
 | Reference Prices | `farmers.manage_reference_prices` | Staff who enter market prices from the DA's price monitoring |
 | Crop names | `farmers.manage_crop_aliases` | Staff who keep the other crop names Farmers may text |
 | Register a Farmer | `farmers.register_farmers` | Staff who register Farmers without smartphones |
+| Weight thresholds | `logistics.manage_weight_thresholds` | Staff who decide when a Consolidation Group is a Ready Load |
 | Payout Numbers | `api.review_payout_number_changes` | Staff who approve GCash number changes |
 | Payouts | `payments.manage_payouts` | Staff who watch and retry Payouts |
 | Marketplace Orders | `businesses.manage_orders` | Staff who settle problems, cancel Orders, sort out flagged Payments and record no-shows |
@@ -165,6 +166,54 @@ cannot be delivered, only collected by the Buyer.
   values. Filter Audit Logs by target table `RATE_CARD_BANDS` to review them.
 - Access needs `businesses.manage_rate_card` (superusers have it; grant it to
   other Staff in Django admin).
+
+## Weight thresholds
+
+The **Weight thresholds** page (`/dashboard/weight-thresholds/`, menu Orders)
+sets when a Consolidation Group counts as a **Ready Load**. Farm to Home
+suggests groups of Open Deliveries going to one town with pickups close in
+time; a group whose total weight reaches the threshold of the province it
+goes to is marked a Ready Load, and Movers whose saved filters match it are
+told once (`load.ready`).
+
+- The default ("Every other province") starts at 1,000 kg. Edit it to suit
+  the Movers you have; it cannot be removed.
+- "Set a province's threshold" gives one Region III province its own value;
+  setting it again replaces it. Remove a province's row to make it use the
+  default again.
+- The page refuses values that are not numbers, 0 kg or less, and 1,000,000
+  kg or more.
+- A lower threshold applies at once: Movers are told of any group it makes a
+  Ready Load. The threshold is a signal, not a lock; Movers can still choose
+  a lighter group or a single Delivery.
+- Every change is written to the audit log as `WEIGHT_THRESHOLD_CREATED`,
+  `WEIGHT_THRESHOLD_UPDATED` or `WEIGHT_THRESHOLD_DELETED` (target table
+  `WEIGHT_THRESHOLDS`).
+- Access needs `logistics.manage_weight_thresholds`, which no group includes
+  (superusers have it; grant it in Django admin).
+
+## Listings and Consolidation (monitoring)
+
+Two read-only pages for watching the marketplace (capstone ticket 14). Both
+need `farmers.view_marketplace_monitoring`, which the `Auditor` and
+`Support editor` groups have (migration `farmers.0023`); nothing on them
+changes data, so they write no audit entries.
+
+- **Listings** (`/dashboard/listings/`, menu Produce): every Listing, newest
+  first, 50 a page, with its Farm and Farmer, crop, stock, price per kg,
+  Freshness (an estimate from the harvest date and shelf life), Preorder
+  room (80% of the expected harvest less the Preorders already taken, for a
+  Listing with no stock yet) and whether Buyers see it. Filter by active or
+  not, crop type and province (the Farm's or the pickup address's), and
+  search by Listing number, title, crop, Farm or Farmer.
+- **Consolidation** (`/dashboard/consolidation/`, menu Orders): the
+  Consolidation Groups suggested to Movers right now, each with its total
+  weight, drop-off town, Pickup Dates, Delivery Fees, Ready Load status
+  against its Weight threshold, whether a Farmer is open to a shared pickup,
+  and its Deliveries (linked to the Order's page); then the groups Movers
+  chose as one (`Delivery.chosen_group`) whose Orders are still Accepted,
+  Picked up or Arrived, with the Mover and when they chose them. Suggested
+  groups are worked out when the page opens, as Movers see them.
 
 ## Crop types
 

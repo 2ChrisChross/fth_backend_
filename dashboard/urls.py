@@ -14,6 +14,7 @@ from .crop_types import crop_types
 from .farmer_views import farmer_detail
 from .marketplace_order_views import marketplace_order_detail, marketplace_order_list
 from .marketplace_orders import marketplace_orders
+from .monitoring import consolidation, listings
 from .payout_numbers import payout_numbers
 from .payouts import payouts
 from .rate_card import rate_card
@@ -47,6 +48,7 @@ from .views import (
     farmers_dashboard,
     movers_dashboard,
 )
+from .weight_thresholds import weight_thresholds
 
 farmer_urlpatterns = [
     path("", farmers_dashboard, name="dashboard"),
@@ -66,6 +68,17 @@ movers_urlpatterns = [
 
 urlpatterns = [
     path("dashboard/rate-card/", rate_card, name="dashboard_rate_card"),
+    path(
+        "dashboard/weight-thresholds/",
+        weight_thresholds,
+        name="dashboard_weight_thresholds",
+    ),
+    path(
+        "dashboard/consolidation/",
+        consolidation,
+        name="dashboard_consolidation",
+    ),
+    path("dashboard/listings/", listings, name="dashboard_listings"),
     path("dashboard/crop-types/", crop_types, name="dashboard_crop_types"),
     path(
         "dashboard/crop-types/<int:crop_type_id>/calendar/",

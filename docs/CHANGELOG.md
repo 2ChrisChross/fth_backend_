@@ -27,6 +27,115 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-20 — Staff monitoring of Listings and groups (capstone ticket 14)
+**What:** two read-only Staff pages. **Listings** (`/dashboard/listings/`,
+menu Produce): every Listing with Farm and Farmer, crop, stock, price,
+Freshness, Preorder room and active or not, filtered by state, crop type,
+province and search, 50 a page. **Consolidation**
+(`/dashboard/consolidation/`, menu Orders): the Consolidation Groups
+suggested now with Ready Load status and their Deliveries, then the groups
+Movers chose that are still under way. New permission
+`farmers.view_marketplace_monitoring`, granted to the Auditor and Support
+editor groups.
+**Why:** paper Objective Admin 2.
+**Migrations:** farmers.0022_staff_monitoring_permission,
+farmers.0023_grant_staff_monitoring_permission
+**API impact:** none.
+**Config/ops:** Staff in Auditor or Support editor see two new menu items.
+**Files:** dashboard/monitoring.py, dashboard/templates/dashboard/
+monitoring_listings.html, monitoring_consolidation.html,
+_monitoring_deliveries.html, dashboard/urls.py, dashboard/frame.py,
+farmers/models.py; tests dashboard/test_monitoring_pages.py,
+dashboard/test_staff_access.py; dashboard/ADMIN_GUIDE.md,
+docs/ARCHITECTURE.md
+
+### 2026-12-20 — Group pooling for Farmers (capstone ticket 12)
+**What:** a Farmer's Accepted, Mover-carried v3 Order adds `pooling`: how
+many other Farms in the same town ship to the same drop-off area within one
+window (3 days, or the shorter shelf life), their total kg and the date
+span, as counts only (never names, Farms or places), or `null`. The Farmer
+can say they are open to a shared pickup
+(`PUT /api/farmers/v3/orders/{id}/shared-pickup/`, `open_to_shared_pickup`);
+Consolidation Groups with such an Order are listed first and say so. The
+Farmer portal's open Order shows a "Shared pickup" panel with the line and
+the toggle.
+**Why:** paper Objective Farmer 6 (group pooling).
+**Migrations:** businesses.0031_order_open_to_shared_pickup
+**API impact:** additive Farmer Order fields, one new Farmer endpoint, an
+additive group field (see farmers/MOBILE_API_CHANGELOG.md).
+**Config/ops:** none.
+**Files:** businesses/models.py, movers/consolidation.py,
+movers/consolidation_groups.py, farmers/orders_v3.py, farmers/api_urls.py,
+farmers/static/farmers/orders_web.js, farmer_look.css; tests
+movers/test_consolidation.py, farmers/test_group_pooling.py,
+farmers/test_farmer_dashboard.js; API_GUIDE.md, docs/ARCHITECTURE.md,
+GLOSSARY.md (Shared pickup)
+
+### 2026-12-20 — Weight thresholds and Ready Loads (capstone ticket 11)
+**What:** Staff set weight thresholds on a new page, Weight thresholds (menu
+Orders, permission `logistics.manage_weight_thresholds`): the kg at which a
+Consolidation Group is worth dispatching, per destination province, with a
+default of 1,000 kg. Changes are confirmed and audited
+(`WEIGHT_THRESHOLD_CREATED`, `_UPDATED`, `_DELETED`). Each group from
+`GET /api/movers/open-deliveries/groups/` adds `threshold_kg`, `ready` and
+`kg_to_threshold`. A group at or over its threshold is a Ready Load: Movers
+whose saved Open Delivery filters it matches get one `load.ready`
+notification per group (again only if the group's Orders change), sent after
+a Farmer accepts a Mover-carried Order, a Delivery is given back, or Staff
+change a threshold. The Mover portal marks Ready Loads and says how many kg
+the others need; they can still be chosen.
+**Why:** paper Objectives Logistics 3 (scheduled trucking with weight
+thresholds) and Admin 3.
+**Migrations:** logistics.0017_weight_thresholds_and_ready_loads (seeds the
+1,000 kg default)
+**API impact:** additive fields on the groups list; new notification kind
+`load.ready` (see farmers/MOBILE_API_CHANGELOG.md).
+**Config/ops:** grant `logistics.manage_weight_thresholds` to the Staff who
+tune Ready Loads; review the 1,000 kg default.
+**Files:** movers/models.py, movers/consolidation.py,
+movers/consolidation_groups.py, movers/ready_loads.py, movers/releases.py,
+businesses/order_flow.py, businesses/order_signals.py, movers/apps.py,
+shared/notifications.py,
+dashboard/weight_thresholds.py, dashboard/templates/dashboard/weight_thresholds.html,
+dashboard/urls.py, dashboard/frame.py, dashboard/audit_entries.py,
+movers/static/movers/dashboard.js, mover_look.css,
+movers/templates/movers/dashboard.html, shared/static/shared/notifications.js;
+tests movers/test_consolidation.py, movers/test_ready_loads.py,
+dashboard/test_weight_thresholds_page.py, movers/test_dashboard.js;
+API_GUIDE.md, docs/ARCHITECTURE.md, GLOSSARY.md (Weight Threshold, Ready
+Load), dashboard/ADMIN_GUIDE.md
+
+### 2026-12-20 — Consolidation Groups (capstone ticket 10)
+**What:** Farm to Home suggests Consolidation Groups of Open Deliveries and
+Movers choose them. `GET /api/movers/open-deliveries/groups/` lists groups of
+two or more Open Deliveries with the same drop-off area (town and province,
+or the same Business), pickups in one province, and Pickup Dates within 3
+days or the shortest shelf life among their Crops if shorter, with total kg,
+total Delivery Fees, areas, date span and `window_days`. Worked out from the
+current Open Deliveries on every request, never stored. `POST
+.../groups/choose/` with `order_ids` chooses them all or none (409 names the
+Orders another Mover took first; 400 when they don't make one group), each
+through the single `choose()`, and marks them with one
+`DELIVERIES.chosen_group`. Buyer v3 Orders add `consolidated_with` (a
+count). The Mover portal shows "Suggested group" cards with "Choose all"
+above the single Open Deliveries; the Buyer's Order shows "Travels with N
+other Orders to your area". Pickup Dates, Strikes and single choosing are
+unchanged.
+**Why:** paper Objectives Bulk Buyer 5 and Logistics 3; owner's decision
+that consolidation is suggested, not imposed (spec Decisions).
+**Migrations:** logistics.0016_delivery_chosen_as_a_group
+**API impact:** two new Mover endpoints; additive `consolidated_with` on the
+Buyer's v3 Order (see farmers/MOBILE_API_CHANGELOG.md).
+**Config/ops:** none.
+**Files:** movers/consolidation.py (the rule), movers/consolidation_groups.py,
+movers/open_deliveries.py, movers/models.py, movers/api_urls.py,
+businesses/orders_v3.py, movers/static/movers/dashboard.js,
+mover_look.css, movers/templates/movers/dashboard.html,
+shared/static/shared/orders_v3.js; tests movers/test_consolidation.py,
+movers/test_consolidation_groups.py, movers/test_dashboard.js,
+shared/test_orders_v3.js; docs/adr/0009, API_GUIDE.md, docs/ARCHITECTURE.md,
+GLOSSARY.md (Consolidation Group)
+
 ### 2026-12-20 — SMS LIST refuses produce Farm to Home does not sell (capstone tickets 05, 17)
 **What:** `LIST <crop> …` by text now replies "Not done: <crop> can't be
 listed: Farm to Home sells fresh fruits, vegetables, grains and legumes only."

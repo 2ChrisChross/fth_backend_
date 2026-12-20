@@ -125,9 +125,10 @@ def chosen_delivery_data(delivery):
 
 
 @transaction.atomic
-def choose(mover, user, order_id):
+def choose(mover, user, order_id, chosen_group=None):
     """Give the Open Delivery to this Mover. Raises OrderFlowError if it isn't
-    open (any more)."""
+    open (any more). ``chosen_group`` marks the Deliveries of one
+    Consolidation Group chosen together (capstone ticket 10)."""
     terms = locked_terms(order_id)
     if (
         terms.status != OrderTerms.Status.ACCEPTED
@@ -140,7 +141,10 @@ def choose(mover, user, order_id):
     try:
         with transaction.atomic():
             delivery = Delivery.objects.create(
-                order_id=order_id, mover=mover, chosen_by=user
+                order_id=order_id,
+                mover=mover,
+                chosen_by=user,
+                chosen_group=chosen_group,
             )
     except IntegrityError:
         raise OrderFlowError(TAKEN) from None

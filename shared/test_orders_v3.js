@@ -211,3 +211,11 @@ test("the ETA is labelled an estimate and invents no clock time before pickup (c
     // No ETA, no row: an Order without a travel time shows nothing rather than a guess.
     assert.equal(plain(orders.view({...accepted, eta: null}, "farmer", NOW).details).find(([label]) => label === "ETA"), undefined);
 });
+
+test("the Buyer sees how many other Orders theirs travels with, as a count only (capstone ticket 10)", () => {
+    const row = (fields, role = "buyer") => plain(orders.view(order({status: "accepted", ...fields}), role, NOW).details).find(([label]) => label === "Consolidated");
+    assert.deepEqual(row({consolidated_with: 2}), ["Consolidated", "Travels with 2 other Orders to your area"]);
+    assert.deepEqual(row({consolidated_with: 1}), ["Consolidated", "Travels with 1 other Order to your area"]);
+    assert.equal(row({consolidated_with: 0}), undefined);
+    assert.equal(row({}), undefined);
+});
