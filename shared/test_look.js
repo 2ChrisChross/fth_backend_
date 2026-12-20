@@ -93,3 +93,11 @@ test("the phone's More panel fits the screen and scrolls by itself", () => {
     assert.ok(more.includes("overflow-y: auto"), "scrolls when taller than the space");
     assert.ok(more.includes("overscroll-behavior: contain"), "scrolling it never scrolls the page behind");
 });
+
+// A dialog taller than the screen scrolls inside, and fits the screen a
+// phone shows under its address bar, not the taller screen 100vh means
+// there (capstone ticket 49).
+test("a dialog is never taller than the phone's visible screen", () => {
+    const heights = declarations(".fth-dialog").filter((d) => d.startsWith("max-height:"));
+    assert.deepEqual(heights, ["max-height: calc(100vh - 32px)", "max-height: calc(100dvh - 32px)"]);
+});

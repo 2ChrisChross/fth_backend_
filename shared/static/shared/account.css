@@ -87,7 +87,9 @@
 .fth-pin { display: grid; gap: var(--fth-space-3); margin: 0 0 var(--fth-space-4); }
 .fth-pin > p { margin: 0; }
 .fth-pin-help { color: var(--fth-muted); }
-.fth-pin .region3-map { height: 280px; border: 1px solid var(--fth-line); border-radius: var(--fth-radius); background: #f0eee3; }
+/* At most 60% of the screen's height, so a phone held sideways (360px
+   tall) still has page to touch and scroll past the map (ticket 49). */
+.fth-pin .region3-map { height: min(280px, 60vh); border: 1px solid var(--fth-line); border-radius: var(--fth-radius); background: #f0eee3; }
 @media (min-width: 900px) { .fth-pin .region3-map { height: 340px; } }
 .fth-pin [data-map-status]:not(.error) { display: none; }
 .fth-pin [data-map-status].error, .fth-pin [data-pin-status].error { color: var(--fth-red); }
