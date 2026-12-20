@@ -9,6 +9,7 @@ from unittest import skipUnless
 from django.contrib.auth.hashers import make_password
 from django.utils import timezone
 
+from businesses.delivery_fees import RoadRoute
 from businesses.test_orders_v3 import PASSWORD, OrderFlowTestBase
 from movers.models import Mover
 from movers.open_delivery_filters import NO_BASE
@@ -52,7 +53,7 @@ class OpenDeliveryFilterTests(OrderFlowTestBase):
     def order(self, km="30.00", kg="10.00", days=3):
         """An Open Delivery of ``kg`` over ``km`` of road, picked up in
         ``days`` days."""
-        self.road_distance.return_value = Decimal(km)
+        self.road_distance.return_value = RoadRoute(Decimal(km), 45)
         order_id = self.propose(quantity=kg).data["order_id"]
         self.assertEqual(self.accept(order_id, days=days).status_code, 200)
         return order_id
