@@ -2,12 +2,15 @@ from django.core.paginator import Paginator
 from django.db.models import CharField, F, Prefetch, Q, Value
 from django.shortcuts import redirect, render
 from django.urls import reverse
+from django.utils.dateparse import parse_datetime
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 
 from farmers.models import FarmerCodeRequest
+from shared import code_vault
 from shared.models import AccountCodeRequest, PhoneNumber
 
+from . import code_views
 from .account_views import _table_ready
 from .filters import DashboardFilterForm, apply_date_filter
 from .frame import staff_frame
@@ -32,6 +35,28 @@ STATUS_CHIPS = (
     ("all", "All"),
 )
 KIND_LABELS = {"farmers": "Farmer", "businesses": "Buyer", "movers": "Mover Manager"}
+
+
+def _just_issued_letter(issued):
+    """The letter offered beside a code just issued (capstone ticket 45)."""
+    kind = issued.get("kind")
+    request_id = issued.get("request_id")
+    if kind == "farmers":
+        requests = FarmerCodeRequest.objects.all()
+    elif kind in ("businesses", "movers"):
+        requests = AccountCodeRequest.objects.filter(kind=kind)
+    else:
+        return None
+    code_request = (
+        requests.select_related("user", "user__personal_address")
+        .filter(request_id=request_id)
+        .first()
+    )
+    if code_request is None or not issued.get("code"):
+        return None
+    return code_views.just_issued_letter(
+        code_request, issued["code"], parse_datetime(issued.get("expires_at") or "")
+    )
 
 
 def return_to_unified_queue(request):
@@ -219,6 +244,7 @@ def verification_requests(request):
         item.kind_label = KIND_LABELS[kind]
         phone = next(iter(item.user.phone_numbers.all()), None)
         item.phone_number = phone.mobile_number if phone else None
+        item.code_state = code_views.code_state(item, can_issue)
         items.append(item)
 
     farmer_code = request.session.pop("issued_farmer_code", None)
@@ -228,10 +254,14 @@ def verification_requests(request):
         issued_codes.append({**farmer_code, "kind": "farmers"})
     if account_code:
         issued_codes.append(account_code)
+    issued_codes = [code for code in issued_codes if code] if can_issue else []
+    for issued in issued_codes:
+        issued["letter"] = _just_issued_letter(issued)
     context.update(
         code_requests=items,
         page_obj=page_obj,
-        issued_codes=[code for code in issued_codes if code] if can_issue else [],
+        issued_codes=issued_codes,
+        codes_kept=code_vault.enabled(),
     )
     params = request.GET.copy()
     params.pop("page", None)

@@ -27,6 +27,44 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-20 — Printable code letter; Staff can see a code again (capstone ticket 45, ADR 0011)
+**What:** issuing a Verification Code now offers **Download letter (PDF)**:
+one Letter ("short bond") page for a #10 window envelope, folded in three,
+with a green "Farm to Home" wordmark and drawn leaf, the Account holder's name
+and home address in the window, date issued, Code Request number and role,
+the code in two groups of four, valid until (Manila date), how to use it
+(portal sign-in; `VERIFY <code>` by text for an SMS-only Farmer; account
+recovery for a recovery code), safety lines and the help lines that are set.
+Built by `shared/code_letter.py` from plain values, on demand, never stored.
+Owner decision the same day: Staff who may issue codes can see a code again
+while it works. Issuing keeps the code encrypted (Fernet, `shared/code_vault.py`)
+in `USERS.verification_code_copy`; redeeming still checks the hash. The copy
+is wiped whenever the code is cleared (`User.save()`: redeemed, recovery used,
+verified by hand, new Code Request, phone changed), replaced on reissue, never
+shown after expiry and wiped by `run_daily_maintenance`. The Code Requests
+list and each request's page show a working code as ••••-•••• with **Show
+code** and **Download letter (PDF)** (`POST /dashboard/code-requests/<kind>/<id>/show-code/`
+and `…/letter/`, issuers only, CSRF, `no-store`), each audited as
+`CODE_REVEALED` / `CODE_LETTER_DOWNLOADED` without the code. Without
+`CODE_ENCRYPTION_KEY` nothing is kept: the code is shown once with its letter
+embedded in that page, and the page says so. The Farmer Code Request page is
+now `never_cache`; the copy is hidden in Django admin.
+**Why:** owner request: an official-looking printable letter for each new
+code, and being able to see a code more than once (lost page, reprint).
+**Migrations:** api.0032_user_verification_code_copy
+**API impact:** none (dashboard only).
+**Config/ops:** new `CODE_ENCRYPTION_KEY` (secret, optional; make one with
+`python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`),
+`CODE_LETTER_CONTACT_PHONE`, `CODE_LETTER_CONTACT_EMAIL` (default to
+`CONTACT_PHONE` / `CONTACT_EMAIL`) and `CODE_LETTER_CONTACT_ADDRESS`. New
+dependency `reportlab==5.1.3` (with Pillow). `run_daily_maintenance` also
+wipes expired code copies.
+**Files:** shared/code_letter.py, shared/code_vault.py, shared/models.py,
+farmers/workflows.py, shared/code_workflows.py, dashboard/code_views.py,
+dashboard/issued_codes.py, dashboard/views.py, dashboard/account_views.py,
+dashboard/verification_views.py, dashboard templates, run_daily_maintenance,
+docs/adr/0011-issued-codes-kept-encrypted-to-show-again.md.
+
 ### 2026-12-20 — The house number and street are optional (capstone ticket 46)
 **What:** every registration path accepts an address with no house number
 or street (left out, blank or spaces): Farmer V1 and V2, Buyer and Mover V1

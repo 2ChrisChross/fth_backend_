@@ -13,6 +13,7 @@ from django.views.decorators.http import require_http_methods
 from businesses.models import BulkBuyer
 from farmers import r2
 from movers.models import Mover, Vehicle
+from shared import code_vault
 from shared.audit import log_staff_audit_change
 from shared.code_workflows import (
     AccountWorkflowConflict,
@@ -29,6 +30,7 @@ from shared.models import (
     EmailAddress,
 )
 
+from . import code_views
 from .frame import staff_frame
 from .permissions import (
     dashboard_permission_required,
@@ -41,6 +43,8 @@ AUDIT_ACTION_LABELS = {
     "CODE_REQUEST_REJECTED": "Request rejected",
     "CODE_ISSUED": "Code issued",
     "CODE_MAILED": "Mailing recorded",
+    "CODE_REVEALED": "Code shown again",
+    "CODE_LETTER_DOWNLOADED": "Code letter downloaded",
     "CODE_EXPIRED": "Code expired",
     "ACCOUNT_MANUALLY_VERIFIED": "Account manually verified",
 }
@@ -130,9 +134,7 @@ def account_code_requests(request, kind):
                 "code": code,
                 "expires_at": expires_at.isoformat(),
             }
-            messages.success(
-                request, "Code issued. Copy and mail it now; it is shown once."
-            )
+            messages.success(request, code_views.issued_message())
         else:
             mark_account_code_mailed(
                 code_request.request_id, request.user, request=request
@@ -243,6 +245,9 @@ def account_code_request_detail(request, kind, request_id):
             "code": issued_code.get("code"),
             "expires_at": parse_datetime(issued_code.get("expires_at") or ""),
         }
+        issued_code["letter"] = code_views.just_issued_letter(
+            code_request, issued_code["code"], issued_code["expires_at"]
+        )
     else:
         issued_code = None
     return render(
@@ -268,6 +273,9 @@ def account_code_request_detail(request, kind, request_id):
             "can_review": True,
             "can_issue": can_issue,
             "issued_code": issued_code,
+            "code_kind": kind,
+            "code_state": code_views.code_state(code_request, can_issue),
+            "codes_kept": code_vault.enabled(),
             "documents": documents,
             "action_url": reverse("dashboard_account_code_requests", args=[kind])
             + "?back=detail",

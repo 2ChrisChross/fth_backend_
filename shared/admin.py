@@ -5,7 +5,7 @@ from .models import User
 
 
 class ApiUserAdmin(admin.ModelAdmin):
-    exclude = ("password_hash", "verification_code")
+    exclude = ("password_hash", "verification_code", "verification_code_copy")
     list_display = (
         "user_id",
         "username",

@@ -31,7 +31,7 @@ no group opens no page; see below):
 | Group | Access |
 | --- | --- |
 | `Reviewer` | View farmer applications and documents, approve/reject code requests, and manually verify farmers. |
-| `Code-mail clerk` | View the code-request queue, issue codes, and record mailing. The plaintext code is shown only on issuance. |
+| `Code-mail clerk` | View the code-request queue, issue codes, print their letters, and record mailing. Can show a working code again (each look is audited). |
 | `Auditor` | View reports and audit logs, and the read-only Listings and Consolidation pages. |
 | `Support editor` | View and manage ordinary farmer, bulk-buyer, and Mover records, and view the Listings and Consolidation pages. |
 
@@ -74,10 +74,48 @@ permission (username, email, last sign-in), or says there are none.
 ## Verification Codes
 
 Registration creates a pending verification request. A reviewer approves or
-rejects it; a code-mail clerk issues the code and mails it outside the
-application, then records that it was mailed. Issuing a code displays it once in
-the staff dashboard message; do not copy it into logs, tickets, or farmer-facing
-responses. Codes are stored as hashes and expire 14 days after issuance.
+rejects it; a code-mail clerk issues the code and mails it, then records that
+it was mailed. Do not copy a code into logs, tickets, or farmer-facing
+responses. Codes are checked against a hash and expire 14 days after issuance.
+
+### Printing and mailing the code letter
+
+Issuing a code shows it with **Download letter (PDF)**: a one-page letter
+with the Account holder's name and home address, the code, the date it stops
+working and how to use it (in the app or website; by texting `VERIFY` and the
+code for an SMS-only Farmer; in account recovery for a recovery code).
+
+1. Download the letter and print it on **short bond** (Letter, 8.5 x 11 in)
+   paper at 100% scale ("Actual size", not "Fit to page"), or the address
+   will not line up with the window.
+2. Fold it in three along the small marks at the edges: bottom third up,
+   then the top third down over it, with the name and address facing out.
+3. Put it in a **#10 window envelope** so the name and address show through
+   the window, seal it and post it.
+4. Choose **Mark mailed**. The code works only after it is marked mailed.
+
+The letter is made when you download it and is never stored. The help lines
+at its foot come from `CODE_LETTER_CONTACT_PHONE`, `CODE_LETTER_CONTACT_EMAIL`
+and `CODE_LETTER_CONTACT_ADDRESS` (phone and email fall back to
+`CONTACT_PHONE` and `CONTACT_EMAIL`); any that is not set is left out.
+
+### Seeing a code again
+
+While a code works (issued or mailed, not used, not expired, not replaced),
+Staff who may issue codes see it on the Code Requests list and on the
+request's page as ••••-•••• with **Show code** and **Download letter
+(PDF)**. Each Show code and each download is recorded in the audit log
+("Verification Code shown again", "Code letter downloaded") with your name;
+the code itself is never logged. Other Staff see neither button. Once the
+code is used, expires or is replaced, it can no longer be shown: a lost
+letter then means issuing a new code (for a Farmer, **New code** under
+"Code lost or mistyped?"; a Buyer or Mover Manager asks for a new code under
+"Trouble signing in?"). Codes issued before this feature say "Issued before
+codes could be shown again; reissue to see it".
+
+This needs `CODE_ENCRYPTION_KEY` on the server (ADR 0011). Without it, a
+code and its letter are shown only once, right after issuing, and the page
+says so: download the letter then.
 
 Users may type the code in lowercase or with spaces or dashes; it still
 matches. Verifying an Account (by code or by hand) also marks all its phone

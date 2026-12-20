@@ -51,6 +51,12 @@ existing services instead of creating second ones):
 - Delivery Fees use the public OSRM server with no setup. Optionally set
   `OPENROUTESERVICE_API_KEY` (free at openrouteservice.org) to ask
   OpenRouteService first, and `OSRM_URL` for a self-hosted OSRM (ADR 0006).
+- set `CODE_ENCRYPTION_KEY` (a Fernet key: `python -c "from cryptography.fernet
+  import Fernet; print(Fernet.generate_key().decode())"`) so Staff who issue
+  Verification Codes can see a code again and print its letter while it
+  works (ADR 0011); without it a code is shown once. Optionally set
+  `CODE_LETTER_CONTACT_PHONE`, `CODE_LETTER_CONTACT_EMAIL` and
+  `CODE_LETTER_CONTACT_ADDRESS` for the help lines on the letter.
 
 Payments (Xendit, GCash) are configured with these environment variables:
 

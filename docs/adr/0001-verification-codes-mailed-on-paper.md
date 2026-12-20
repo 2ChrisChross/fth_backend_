@@ -10,3 +10,5 @@ Every new Account must be Verified before it can trade. We mail an 8-character V
 ## Consequences
 
 Verification takes days, not seconds, so codes live for 14 days and an expired code needs a new Code Request.
+
+Codes are redeemed against their hash. Since 2026-12-20 (ADR 0011), an encrypted copy is also kept while the code works, so Staff who issue codes can see it again and print its letter (capstone ticket 45); without `CODE_ENCRYPTION_KEY` a code is shown once, as before.

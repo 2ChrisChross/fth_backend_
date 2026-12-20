@@ -1,0 +1,6 @@
+{% load look %}{% comment %}
+The letter of a code just issued (capstone ticket 45). With: letter
+(dashboard.code_views.just_issued_letter): a POST download when codes are
+kept, otherwise the PDF itself in this page, since nothing is kept to make
+it again.
+{% endcomment %}{% if letter.post %}<form method="post" action="{{ letter.post }}" class="staff-issued-letter">{% csrf_token %}<button type="submit" class="fth-btn is-primary">{% icon "file-text" %}Download letter (PDF)</button></form>{% elif letter.href %}<a class="fth-btn is-primary staff-issued-letter" href="{{ letter.href }}" download="{{ letter.filename }}">{% icon "file-text" %}Download letter (PDF)</a>{% endif %}

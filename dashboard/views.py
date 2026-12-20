@@ -26,10 +26,12 @@ from farmers.workflows import (
     review_farmer_code_request,
 )
 from movers.models import Mover, Vehicle
+from shared import code_vault
 from shared.audit import log_staff_audit_change
 from shared.models import AccountCodeRequest, AuditLog, ElectronicDocument
 from shared.registration import resolve_enum_order_id
 
+from . import code_views
 from .audit_entries import describe
 from .farmer_views import dashboard_user_delete
 from .filters import DashboardFilterForm
@@ -108,9 +110,7 @@ def farmer_code_requests(request):
                 "code": code,
                 "expires_at": expires_at.isoformat(),
             }
-            messages.success(
-                request, "Code issued. Copy and mail it now; it is shown once."
-            )
+            messages.success(request, code_views.issued_message())
         else:
             code_request = mark_farmer_code_mailed(
                 request_id, request.user, request=request
@@ -128,10 +128,11 @@ def farmer_code_requests(request):
     return return_to_unified_queue(request) or open_unified_queue(request, "farmers")
 
 
+@never_cache
 @dashboard_permission_required("farmers.view_farmer_applications")
 def farmer_code_request_detail(request, request_id):
     code_request = get_object_or_404(
-        FarmerCodeRequest.objects.select_related("user"),
+        FarmerCodeRequest.objects.select_related("user", "user__personal_address"),
         request_id=request_id,
     )
     issued_code = None
@@ -147,12 +148,18 @@ def farmer_code_request_detail(request, request_id):
                 messages.success(
                     request,
                     "New code generated; the previous code no longer works. "
-                    "It is shown only on this page load.",
+                    + (
+                        "Download its letter and mail it."
+                        if code_vault.enabled()
+                        else "It is shown only on this page load."
+                    ),
                 )
             except FarmerWorkflowConflict as exc:
                 messages.error(request, str(exc))
             code_request = get_object_or_404(
-                FarmerCodeRequest.objects.select_related("user"),
+                FarmerCodeRequest.objects.select_related(
+                    "user", "user__personal_address"
+                ),
                 request_id=request_id,
             )
         else:
@@ -210,6 +217,10 @@ def farmer_code_request_detail(request, request_id):
             "code": queue_code.get("code"),
             "expires_at": parse_datetime(queue_code.get("expires_at") or ""),
         }
+    if issued_code is not None:
+        issued_code["letter"] = code_views.just_issued_letter(
+            code_request, issued_code["code"], issued_code["expires_at"]
+        )
     return render(
         request,
         "dashboard/farmer_code_request_detail.html",
@@ -234,6 +245,9 @@ def farmer_code_request_detail(request, request_id):
                 request.user, "farmers.review_farmer_code_requests"
             ),
             "can_issue": can_issue,
+            "code_kind": "farmers",
+            "code_state": code_views.code_state(code_request, can_issue),
+            "codes_kept": code_vault.enabled(),
             "action_url": reverse("dashboard_code_requests") + "?back=detail",
         },
     )

@@ -9,6 +9,7 @@ from .account_views import (
 )
 from .assisted_registration import register_farmer
 from .attention import needs_attention
+from .code_views import code_letter, code_reveal
 from .crop_names import crop_names
 from .crop_types import crop_types
 from .farmer_views import farmer_detail
@@ -192,6 +193,16 @@ urlpatterns = [
         "dashboard/account-code-requests/<str:kind>/<int:request_id>/",
         account_code_request_detail,
         name="dashboard_account_code_request_detail",
+    ),
+    path(
+        "dashboard/code-requests/<str:kind>/<int:request_id>/show-code/",
+        code_reveal,
+        name="dashboard_code_reveal",
+    ),
+    path(
+        "dashboard/code-requests/<str:kind>/<int:request_id>/letter/",
+        code_letter,
+        name="dashboard_code_letter",
     ),
     path(
         "dashboard/account-code-requests/<str:kind>/<int:request_id>/documents/<int:doc_id>/",

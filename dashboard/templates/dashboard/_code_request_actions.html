@@ -2,15 +2,18 @@
 The next step on a Code Request's own page (ticket 15): review it after
 seeing the Account and documents, then issue and mail the code. The forms
 post to the queue's handlers with ?back=detail, which return here.
-Needs code_request, action_url, can_review, can_issue, issued_code, name.
+Needs code_request, action_url, can_review, can_issue, issued_code, name,
+and for an issued code (ticket 45) code_kind, code_state and codes_kept.
 {% endcomment %}<section class="staff-section staff-decide" aria-labelledby="next-step">
     <h2 id="next-step">Next step</h2>
     {% if issued_code %}
     <div class="staff-message is-warning staff-code" role="alert">
         {% icon "key-round" %}
-        <span class="staff-message-text"><strong>Mail this Verification Code:</strong> <code class="staff-code-value">{{ issued_code.code }}</code>{% if issued_code.expires_at %} It expires {{ issued_code.expires_at|when }}.{% endif %} It is shown only once.</span>
+        <span class="staff-message-text"><strong>Mail this Verification Code:</strong> <code class="staff-code-value">{{ issued_code.code }}</code>{% if issued_code.expires_at %} It expires {{ issued_code.expires_at|when }}.{% endif %} {% if codes_kept %}Download its letter now, or later with Show code while the code works.{% else %}It is shown only once: CODE_ENCRYPTION_KEY is not set, so it is not kept.{% endif %}</span>
+        {% include "dashboard/_issued_letter.html" with letter=issued_code.letter %}
     </div>
     {% endif %}
+    {% if code_state and not issued_code %}{% include "dashboard/_issued_code_controls.html" with kind=code_kind request_id=code_request.request_id state=code_state %}{% endif %}
     {% if code_request.status == 'pending_review' %}
         {% if can_review %}
         <p>Check the details and documents above, then decide.</p>

@@ -30,6 +30,11 @@
 .fth-staff .staff-scope { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fth-space-2); }
 .fth-staff .staff-code { margin: 0 0 var(--fth-space-3); }
 .fth-staff .fth-main .staff-code-value { font-size: 18px; font-weight: 700; letter-spacing: .08em; }
+/* An issued code hidden behind Show code, and its letter (ticket 45). */
+.fth-staff .fth-main .staff-issued-code { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fth-space-2); margin-top: var(--fth-space-2); }
+.fth-staff .fth-main .staff-issued-code form { margin: 0; }
+.fth-staff .fth-main .staff-code-hidden { font-family: ui-monospace, monospace; font-weight: 700; letter-spacing: .08em; color: var(--fth-muted); }
+.fth-staff .fth-main .staff-issued-letter { margin: var(--fth-space-2) 0 0; }
 /* A Mover's Vehicles inside its row. */
 .fth-staff .staff-vehicles { display: grid; gap: var(--fth-space-1); margin: 0; padding: 0; list-style: none; }
 .fth-staff .staff-vehicles li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fth-space-2); }
