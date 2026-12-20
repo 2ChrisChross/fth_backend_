@@ -27,6 +27,37 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-20 — Consolidation Groups (capstone ticket 10)
+**What:** Farm to Home suggests Consolidation Groups of Open Deliveries and
+Movers choose them. `GET /api/movers/open-deliveries/groups/` lists groups of
+two or more Open Deliveries with the same drop-off area (town and province,
+or the same Business), pickups in one province, and Pickup Dates within 3
+days or the shortest shelf life among their Crops if shorter, with total kg,
+total Delivery Fees, areas, date span and `window_days`. Worked out from the
+current Open Deliveries on every request, never stored. `POST
+.../groups/choose/` with `order_ids` chooses them all or none (409 names the
+Orders another Mover took first; 400 when they don't make one group), each
+through the single `choose()`, and marks them with one
+`DELIVERIES.chosen_group`. Buyer v3 Orders add `consolidated_with` (a
+count). The Mover portal shows "Suggested group" cards with "Choose all"
+above the single Open Deliveries; the Buyer's Order shows "Travels with N
+other Orders to your area". Pickup Dates, Strikes and single choosing are
+unchanged.
+**Why:** paper Objectives Bulk Buyer 5 and Logistics 3; owner's decision
+that consolidation is suggested, not imposed (spec Decisions).
+**Migrations:** logistics.0016_delivery_chosen_as_a_group
+**API impact:** two new Mover endpoints; additive `consolidated_with` on the
+Buyer's v3 Order (see farmers/MOBILE_API_CHANGELOG.md).
+**Config/ops:** none.
+**Files:** movers/consolidation.py (the rule), movers/consolidation_groups.py,
+movers/open_deliveries.py, movers/models.py, movers/api_urls.py,
+businesses/orders_v3.py, movers/static/movers/dashboard.js,
+mover_look.css, movers/templates/movers/dashboard.html,
+shared/static/shared/orders_v3.js; tests movers/test_consolidation.py,
+movers/test_consolidation_groups.py, movers/test_dashboard.js,
+shared/test_orders_v3.js; docs/adr/0009, API_GUIDE.md, docs/ARCHITECTURE.md,
+GLOSSARY.md (Consolidation Group)
+
 ### 2026-12-20 — Regional crop calendar (capstone ticket 08)
 **What:** Staff keep a Regional Crop Calendar per crop type
 (`/dashboard/crop-types/<id>/calendar/`, opened by the Calendar button on

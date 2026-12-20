@@ -232,6 +232,7 @@
         const narrowed = Object.keys(values).some((name) => name !== "sort");
         say(filterResult, narrowed && !items.length ? "No Open Deliveries match these filters. Clear all to see every one." : "", true);
         openList.render(items.map((item) => ({...item, open: true})));
+        renderGroups(await api(`${API}/open-deliveries/groups/`));
     }
     filterForm.addEventListener("submit", (event) => { event.preventDefault(); loadOpen().catch(showError); });
     // A changed choice (a list or a date) applies at once; typed numbers on Apply.
@@ -259,6 +260,57 @@
         pendingNotice = {orderId: item.order_id, text: `You chose Order #${item.order_id}. Put it on a Trip before you collect it.`, tone: "done"};
         location.hash = `orders/${item.order_id}`;
     }
+    // ---- Consolidation Groups (capstone ticket 10) ----
+    // Suggested by Farm to Home, chosen whole by the Mover: shown above the
+    // single Open Deliveries, which still list every Delivery. Filters apply
+    // to the single list only.
+    const groupBox = document.getElementById("open-groups");
+    const orderList = (ids) => (ids.length === 1 ? `#${ids[0]}` : `${ids.slice(0, -1).map((id) => `#${id}`).join(", ")} and #${ids.at(-1)}`);
+    function groupCard(group) {
+        const count = group.order_ids.length;
+        const card = node("article", undefined, "fth-card mover-group");
+        const from = group.pickup_areas.map((value) => format.place(value) || "Not set").join(" + ");
+        card.append(
+            node("h3", `Suggested group: ${count} Deliveries · ${format.weight(group.total_kg)}`),
+            node("p", `${from} → ${format.place(group.dropoff_area) || "Not set"}`, "mover-group-route"),
+            node("p", group.pickup_from === group.pickup_to ? `Pickup ${format.date(group.pickup_from)}` : `Pickups ${format.date(group.pickup_from)} to ${format.date(group.pickup_to)}`),
+            node("p", `${peso(group.total_delivery_fee)} in Delivery Fees`, "mover-group-fees"),
+        );
+        const list = node("ul", undefined, "mover-group-items");
+        group.deliveries.forEach((item) => list.append(node("li", `#${item.order_id} ${crop(item)} · ${format.weight(item.weight_kg)} · Pickup ${format.date(item.pickup_date)}`)));
+        card.append(list,
+            node("p", `A suggestion: these go to one town, with pickups in one province within ${group.window_days} day${group.window_days === 1 ? "" : "s"} (an estimate from the crops' shelf life). You can still choose them one by one below.`, "fth-hint"),
+            button(`Choose all ${count}`, () => chooseGroup(group), {kind: "primary", icon: "truck", onError: sayGroupError}));
+        return card;
+    }
+    function renderGroups(groups) {
+        const list = Array.isArray(groups) ? groups : [];
+        groupBox.hidden = !list.length;
+        groupBox.replaceChildren(...(list.length ? [node("h2", "Suggested groups"), ...list.map(groupCard)] : []));
+    }
+    // Said above the groups, which are shown again as they now stand.
+    function sayGroupError(error) {
+        groupBox.hidden = false;
+        groupBox.replaceChildren(notice(error.message, "danger"), ...groupBox.children);
+    }
+    async function chooseGroup(group) {
+        const ids = group.order_ids;
+        const yes = await look.confirm({
+            title: `Choose all ${ids.length} Deliveries (${format.weight(group.total_kg)})?`,
+            message: `You commit to collecting each at its Farm on its Pickup Date and delivering it. Either you get them all or none. Giving one back less than 24 hours before its Pickup Date records a Strike against you.`,
+            confirmLabel: "Choose all", cancelLabel: "Not now", tone: "primary",
+        });
+        if (!yes) return;
+        const response = await portal.api(`${API}/open-deliveries/groups/choose/`, {method: "POST", body: JSON.stringify({order_ids: ids})});
+        if (!response.ok) {
+            const message = portal.flatten(response.data) || `Request failed (${response.status}).`;
+            await loadOpen().catch(() => {});
+            throw new Error(response.data && response.data.detail ? response.data.detail : message);
+        }
+        pendingNotice = {orderId: ids[0], text: `You chose Orders ${orderList(ids)} as one group. Put them on a Trip before you collect them.`, tone: "done"};
+        location.hash = `orders/${ids[0]}`;
+    }
+
     // From and To for an Open Delivery (areas only until it is chosen).
     function areas(item) {
         const box = node("section", undefined, "mover-where");

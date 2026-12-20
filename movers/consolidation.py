@@ -1,0 +1,145 @@
+"""The consolidation grouping rule (capstone ticket 10, ADR 0009).
+
+Pure: it knows nothing of the database. ``movers.consolidation_groups``
+builds the Candidates from the current Open Deliveries.
+"""
+
+from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal
+
+WINDOW_DAYS = 3
+
+
+@dataclass(frozen=True)
+class Candidate:
+    """One Open Delivery, as the grouping rule sees it."""
+
+    order_id: int
+    pickup_date: date
+    shelf_life_days: int | None
+    pickup_province: str | None
+    pickup_place_id: int | None
+    dropoff_municipality: str | None
+    dropoff_province: str | None
+    business_id: int | None
+    weight_kg: Decimal
+    delivery_fee: Decimal
+
+
+@dataclass(frozen=True)
+class Group:
+    """A Consolidation Group: its members in Pickup Date order."""
+
+    members: tuple
+
+    @property
+    def order_ids(self):
+        return [item.order_id for item in self.members]
+
+    @property
+    def total_kg(self):
+        return sum((item.weight_kg for item in self.members), Decimal("0"))
+
+    @property
+    def total_delivery_fee(self):
+        return sum((item.delivery_fee for item in self.members), Decimal("0"))
+
+    @property
+    def pickup_from(self):
+        return min(item.pickup_date for item in self.members)
+
+    @property
+    def pickup_to(self):
+        return max(item.pickup_date for item in self.members)
+
+    @property
+    def window_days(self):
+        return window_days(self.members)
+
+
+def name_key(name):
+    """A place name compared without case or extra spaces."""
+    return " ".join((name or "").split()).casefold()
+
+
+def pickup_key(item):
+    """Pickups group by province; without one, only the same pickup place
+    groups, and with no pickup place at all a Delivery never groups."""
+    province = name_key(item.pickup_province)
+    if province:
+        return ("province", province)
+    if item.pickup_place_id is not None:
+        return ("place", item.pickup_place_id)
+    return None
+
+
+def dropoff_key(item):
+    """The drop-off area: the town and province, or the Business itself
+    when its address names no town and province."""
+    town = name_key(item.dropoff_municipality)
+    province = name_key(item.dropoff_province)
+    if town and province:
+        return ("town", town, province)
+    if item.business_id is not None:
+        return ("business", item.business_id)
+    return None
+
+
+def window_days(candidates):
+    """The days a group's Pickup Dates may span: 3, or the shortest shelf
+    life among its Crops if shorter. An unknown shelf life doesn't count."""
+    known = [item.shelf_life_days for item in candidates if item.shelf_life_days]
+    return min([WINDOW_DAYS, *(days for days in known if days > 0)])
+
+
+def fits(members):
+    """True when every Pickup Date falls within the members' window."""
+    dates = [item.pickup_date for item in members]
+    return (max(dates) - min(dates)).days < window_days(members)
+
+
+def consolidation_groups(candidates):
+    """The Consolidation Groups among ``candidates``, soonest first: each at
+    least two Deliveries sharing a pickup province and a drop-off area, with
+    Pickup Dates within the group's window. A Delivery is in one group at
+    most; one that fits none stays single."""
+    areas = {}
+    for item in candidates:
+        key = (pickup_key(item), dropoff_key(item))
+        if None not in key:
+            areas.setdefault(key, []).append(item)
+    groups = [group for members in areas.values() for group in windows(members)]
+    return sorted(groups, key=lambda group: soonest(group.members))
+
+
+def soonest(members):
+    return min((item.pickup_date, item.order_id) for item in members)
+
+
+def windows(candidates):
+    """Candidates of one area, cut into groups: in Pickup Date order, each
+    joins the open group while every date still fits its window, else
+    starts the next one."""
+    ordered = sorted(candidates, key=lambda item: (item.pickup_date, item.order_id))
+    groups, current = [], []
+    for item in ordered:
+        if current and fits([*current, item]):
+            current.append(item)
+            continue
+        if len(current) > 1:
+            groups.append(Group(tuple(current)))
+        current = [item]
+    if len(current) > 1:
+        groups.append(Group(tuple(current)))
+    return groups
+
+
+def one_group(members):
+    """True when ``members`` could be one Consolidation Group: at least two,
+    one pickup province and drop-off area, every Pickup Date within their
+    window. What a Mover chooses as a group is checked with this."""
+    if len(members) < 2:
+        return False
+    keys = {(pickup_key(item), dropoff_key(item)) for item in members}
+    return len(keys) == 1 and None not in next(iter(keys)) and fits(members)

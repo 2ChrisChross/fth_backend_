@@ -316,6 +316,9 @@ class Delivery(models.Model):
         blank=True,
         related_name="deliveries",
     )
+    # Shared by the Deliveries a Mover chose together as one Consolidation
+    # Group (capstone ticket 10); empty for one chosen on its own.
+    chosen_group = models.UUIDField(null=True, blank=True, db_index=True)
 
     objects = DeliveryQuerySet.as_manager()
 

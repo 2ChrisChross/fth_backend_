@@ -1584,6 +1584,7 @@ returned by every v3 order endpoint for both the Buyer and the Farmer:
 ```
 `checkout_url` is set only while the Payment is `pending`.
 - **Buyer views only** also add `withdraw_free_until` (ISO datetime or `null`): for an Accepted Order, the moment from which [`withdraw/`](#post-apibusinessesv3ordersorder_idwithdraw) records a Buyer Strike (24 hours before the start of the Pickup Date); `null` in any other status (a Proposed Order is free to withdraw).
+- **Buyer views only** also add `consolidated_with` (whole number, capstone ticket 10): how many other Orders this one travels with to the same drop-off area. While it is an Open Delivery, the other Deliveries of its [Consolidation Group](#get-apimoversopen-deliveriesgroups); once a Mover chose the group together, the others of that choice the Mover still carries. `0` when it is in no group, was chosen on its own, or is not carried by a Mover. A count only: never whose Orders.
 - **Buyer views only** also add `unchosen_choice_open` (boolean): `true` while the Buyer may answer [`unchosen-choice/`](#post-apibusinessesv3ordersorder_idunchosen-choice), that is, the Order is an Accepted Mover Delivery, the Pickup Date offer was made, and no Mover holds it; and `unchosen_choice_until` (datetime or `null`): while the choice is open, when it closes (2 days after the offer). Unanswered by then, the Order is cancelled for the Buyer, free and with no Strike.
 
 #### GET /api/businesses/v3/listings/
@@ -2203,6 +2204,28 @@ Give the Open Delivery to the caller's Mover. The Order is locked and a partial 
 - **Request:** no body.
 - **Response:** `201` chosen delivery object.
 - **Errors:** `401`. `404 {"detail": "This is not an Open Delivery."}` (not Accepted, not Mover-carried, or its Buyer was already offered cancelling or Buyer Pickup) or `404 {"detail": "Order not found."}`. `409 {"detail": "Another Mover has already chosen this Delivery."}`.
+
+#### GET /api/movers/open-deliveries/groups/
+The **Consolidation Groups** among the current Open Deliveries (capstone ticket 10, ADR 0009): suggested by Farm to Home, chosen by Movers. A group is two or more Open Deliveries with the same **drop-off area** (the same town and province of the Business address, or the same Business when its address names no town and province), **pickups in the same province** (or the same pickup place when the pickup address names no province), and **Pickup Dates within the group's window**: 3 days (for example Monday to Wednesday), or the shortest shelf life among its Crops in days if that is shorter. Each Open Delivery is in one group at most; the rest stay single. Groups are worked out from the current Open Deliveries on every request (never stored), soonest first. The Mover's filters do not apply; every Open Delivery is still listed singly by `GET open-deliveries/` too. Code: `movers/consolidation.py` (the rule), `movers/consolidation_groups.py`.
+- **Auth:** Mover JWT (Bearer)
+- **Response:** `200` (decimals are numbers):
+  ```json
+  [{"order_ids": [140, 141],
+    "deliveries": [{"order_id": 140, "...": "open delivery object, with buyer_record"}, {"order_id": 141, "...": "..."}],
+    "total_kg": 35.0, "total_delivery_fee": 1430.0,
+    "pickup_from": "2026-12-21", "pickup_to": "2026-12-23", "window_days": 3,
+    "pickup_areas": [{"municipality_city": "Capas", "province": "Tarlac"}],
+    "dropoff_area": {"municipality_city": "San Fernando", "province": "Pampanga"}}]
+  ```
+  `order_ids` and `deliveries` are in Pickup Date order. `pickup_areas` lists each pickup town once. `window_days` is an **estimate** (Delimitation 6): show the group as a suggestion. Only areas are shown until the group is chosen.
+- **Errors:** `401`, `404` (no Mover).
+
+#### POST /api/movers/open-deliveries/groups/choose/
+Choose a whole Consolidation Group at once: **all of the Orders or none**. The Orders are locked in Order number order; each must still be an Open Delivery, and together they must still make one group (any Open Deliveries that share one drop-off area and pickup province with Pickup Dates within their window, even if the list cut them differently). Then each is chosen as by [`choose/`](#post-apimoversopen-deliveriesorder_idchoose), in one transaction: the Buyers and Farmers each get `delivery.chosen`, and the Deliveries are marked as chosen together (the Buyers' `consolidated_with`). Pickup Dates and the release Strike rule are unchanged; each Delivery can later be given back on its own.
+- **Auth:** Mover JWT (Bearer)
+- **Request:** `{"order_ids": [140, 141]}`: 2 to 100 different Order numbers.
+- **Response:** `201 {"deliveries": [chosen delivery, ...]}` in Pickup Date order.
+- **Errors:** `400 {"order_ids": [...]}` (missing, fewer than 2, repeated, or the Deliveries don't make one group: nothing is chosen). `409 {"detail": "Order #141 is no longer open: another Mover may have chosen it first. Nothing was chosen; choose the rest again as a group or one by one.", "unavailable_order_ids": [141]}` names every Order that is no longer an Open Delivery (chosen by another Mover, withdrawn, or not an Open Delivery at all). `401`, `404` (no Mover).
 
 #### GET /api/movers/v3/deliveries/
 The caller's chosen Deliveries that are still Accepted, Picked Up or Arrived (not released), ordered by Pickup Date. **Supports opt-in pagination.**

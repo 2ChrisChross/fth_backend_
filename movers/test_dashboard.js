@@ -438,7 +438,7 @@ test("Picked up and Arrived name the Buyer and the Farmer instead of their roles
 
 // Capstone ticket 09: Open Delivery filters, started from the Mover's saved defaults.
 const NO_FILTERS = {max_km: null, max_km_to_pickup: null, max_km_from_dropoff: null, pickup_from: null, pickup_to: null, min_kg: null, max_kg: null, min_lead_days: null, max_lead_days: null, sort: null};
-const openAsked = (page) => page.requests.filter((request) => request.method === "GET" && request.url.startsWith("/api/movers/open-deliveries/") && !request.url.includes("/filters/"))
+const openAsked = (page) => page.requests.filter((request) => request.method === "GET" && request.url.startsWith("/api/movers/open-deliveries/") && !request.url.includes("/filters/") && !request.url.includes("/groups/"))
     .map((request) => Object.fromEntries(new URLSearchParams(request.url.split("?")[1] || "")));
 const submit = async (page) => { page.byId("open-filters").listeners.submit[0]({preventDefault() {}}); await page.settle(); };
 
@@ -499,4 +499,55 @@ test("Clear all empties the filters and shows every Open Delivery, and an empty 
     assert.deepEqual(openAsked(page).at(-1), {});
     assert.equal(page.byId("open-filters-result").textContent, "");
     assert.equal(page.byId("open-filters-count").hidden, true);
+});
+
+// Consolidation Groups (capstone ticket 10): suggested groups above the
+// single Open Deliveries, each chosen whole.
+const GROUP = {
+    order_ids: [4, 5], deliveries: [delivery(4), delivery(5, {crop_name: "Rice", weight_kg: "30.00"})],
+    total_kg: "50.00", total_delivery_fee: "361.52", pickup_from: day(0), pickup_to: day(2), window_days: 3,
+    pickup_areas: [{municipality_city: "Arayat", province: "Pampanga"}], dropoff_area: {municipality_city: "Malolos", province: "Bulacan"},
+};
+
+test("Consolidation Groups show above the single Open Deliveries, labelled as suggestions", async () => {
+    const page = await moverOn("open", {"/api/movers/open-deliveries/groups/": [GROUP]});
+    assert.equal(page.byId("open-groups").hidden, false);
+    assert.equal(page.find("open-groups", /^Suggested group: 2 Deliveries · 50 kg$/).length, 1);
+    assert.equal(page.find("open-groups", /^Arayat, Pampanga → Malolos, Bulacan$/).length, 1);
+    assert.equal(page.find("open-groups", /^₱361\.52 in Delivery Fees$/).length, 1);
+    assert.equal(page.find("open-groups", /^#5 Rice · 30 kg/).length, 1);
+    assert.ok(page.find("open-groups", /suggestion/).length);
+    const none = await moverOn("open");
+    assert.equal(none.byId("open-groups").hidden, true);
+});
+
+test("Choose all asks first, sends the group's Orders and opens Mine", async () => {
+    const page = await moverOn("open", {
+        "/api/movers/open-deliveries/groups/": [GROUP],
+        "POST /api/movers/open-deliveries/groups/choose/": () => ({status: 201, data: {deliveries: GROUP.deliveries}}),
+        "/api/movers/v3/deliveries/": GROUP.deliveries,
+    });
+    button(page, "open-groups", /^Choose all 2$/).click();
+    await page.settle();
+    assert.equal(page.asked.length, 1);
+    assert.match(page.asked[0].title, /Choose all 2 Deliveries/);
+    assert.match(page.asked[0].message, /Strike/);
+    const posts = sent(page, "/open-deliveries/groups/choose/");
+    assert.equal(posts.length, 1);
+    assert.deepEqual(JSON.parse(posts[0].body), {order_ids: [4, 5]});
+    assert.equal(page.hash(), "#orders/4");
+    assert.deepEqual(said(page, "mine-list", /^You chose/), ["You chose Orders #4 and #5 as one group. Put them on a Trip before you collect them."]);
+});
+
+test("a group another Mover took part of says so beside the group, and nothing is chosen", async () => {
+    const detail = "Order #5 is no longer open: another Mover may have chosen it first. Nothing was chosen; choose the rest again as a group or one by one.";
+    const page = await moverOn("open", {
+        "/api/movers/open-deliveries/groups/": [GROUP],
+        "POST /api/movers/open-deliveries/groups/choose/": () => ({status: 409, data: {detail, unavailable_order_ids: [5]}}),
+    });
+    button(page, "open-groups", /^Choose all 2$/).click();
+    await page.settle();
+    assert.deepEqual(said(page, "open-groups", /^Order #5 is no longer open/), [detail]);
+    assert.equal(page.byId("banner").hidden, true);
+    assert.equal(page.hash(), "#open");
 });

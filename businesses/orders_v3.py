@@ -72,11 +72,16 @@ def buyer_terms(user):
     )
 
 
-def buyer_order_data(terms):
+def buyer_order_data(terms, consolidated=None):
     """terms_data plus the Buyer's current Payment (ticket 17), whether the
-    unchosen-Delivery choice is open, and until when withdrawing an Accepted
-    Order is free of a Strike (ticket 42)."""
+    unchosen-Delivery choice is open, until when withdrawing an Accepted
+    Order is free of a Strike (ticket 42), and how many other Orders it is
+    consolidated with (capstone ticket 10; ``consolidated`` is
+    consolidated_counts() when a list works it out once)."""
+    from movers.consolidation_groups import consolidated_with
+
     data = terms_data(terms)
+    data["consolidated_with"] = consolidated_with(terms, consolidated)
     data["withdraw_free_until"] = (
         strike_free_until(terms) if terms.status == OrderTerms.Status.ACCEPTED else None
     )
@@ -97,11 +102,22 @@ def buyer_order_data(terms):
     return data | {"payment": payment_data(live_payment(terms.order_id))}
 
 
+def buyer_orders_data(page):
+    """buyer_order_data for a list, working out the Consolidation Groups once."""
+    from movers.consolidation_groups import consolidated_counts
+
+    counts = consolidated_counts() if page else {}
+    return [buyer_order_data(item, counts) for item in page]
+
+
 def buyer_orders_by_id(user, order_ids):
     """The Buyer's own v3 Orders among ``order_ids``, as buyer_order_data,
     for their notifications (UI refresh ticket 19)."""
-    terms = buyer_terms(user).filter(order_id__in=order_ids)
-    return {item.order_id: buyer_order_data(item) for item in terms}
+    terms = list(buyer_terms(user).filter(order_id__in=order_ids))
+    return {
+        item.order_id: item_data
+        for item, item_data in zip(terms, buyer_orders_data(terms))
+    }
 
 
 def listing_v3_data(listing, farmer_role):
@@ -204,7 +220,7 @@ class OrdersV3View(BuyerView):
         return paginated_response(
             request,
             terms.order_by("-order_id"),
-            lambda page: [buyer_order_data(item) for item in page],
+            lambda page: buyer_orders_data(page),
         )
 
     def post(self, request):

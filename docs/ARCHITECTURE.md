@@ -336,7 +336,7 @@ Required on Render:
 | [shared/](../shared/) | **App label `api`** (kept for migration compatibility). Users, addresses, phones, emails, enum values, documents, audit logs, orders, Region III localities, Buyer and Mover account API, account code workflows (`code_workflows.py`, with code normalisation in `verification_codes.py`), conversations, notifications, road distance (`routing.py`), Payout numbers (`payout_numbers.py`), the deprecated-API middleware (`middleware.py`), the shared look of the web portals (`look.py`, `templatetags/look.py`, `static/shared/look.{css,js}`, `format.js`, `icons/`, `templates/shared/frame.html`; §14), mock-buyer models, Django admin registration, seed/purge/audit/map-asset commands. |
 | [farmers/](../farmers/) | Farmer models (farms, crops, calendars, listings, expenses, stage photos, code and document requests, token revocation, admin audit events), JWT tokens and auth, V1/V2 registration, R2 helper, marketplace views, Crop Stages (`crop_stages.py`), the Farmer side of v3 Orders (`orders_v3.py`: accept, decline, and carrying Farmer-delivered Orders and Buyer Pickups), workflows, mock buyers, farmer web portal. **Also declares the original dashboard permission codenames.** |
 | [businesses/](../businesses/) | Businesses (`BULK_BUYERS`), v1/v2 order reservations, idempotent order requests, the v3 Order flow (`order_flow.py`, Buyer views in `orders_v3.py`), completion (`completion.py`), cancellation (`cancellation.py`), arrival photos (`arrival_photos.py`), Delivery Fees (`delivery_fees.py`) and the Rate Card model, the `process_order_deadlines` command, buyer V2 registration and uploads, buyer web portal |
-| [movers/](../movers/) | **App label `logistics`** (see below). Movers, vehicles, Drivers, trips, manifests, delivery assignments, operations API (`operations.py`), Open Deliveries (`open_deliveries.py`), v3 Trips and Delivery progress (`trips_v3.py`, `trip_progress.py`), releases, Strikes and unchosen Deliveries (`releases.py`), Mover V2 registration, Mover web portal |
+| [movers/](../movers/) | **App label `logistics`** (see below). Movers, vehicles, Drivers, trips, manifests, delivery assignments, operations API (`operations.py`), Open Deliveries (`open_deliveries.py`), Consolidation Groups (`consolidation.py`, the pure rule, and `consolidation_groups.py`), v3 Trips and Delivery progress (`trips_v3.py`, `trip_progress.py`), releases, Strikes and unchosen Deliveries (`releases.py`), Mover V2 registration, Mover web portal |
 | [payments/](../payments/) | Payments and Payouts (ADR 0002; no refunds, ADR 0005). `gateway.py` (what the rest of the code sees: `get_gateway()`, the live-mode guard), `xendit.py` (**the only module that knows Xendit**), `fake_gcash.py` + `fake_gcash_views.py` + `templates/payments/` (Fake GCash, development only), `service.py` (start a Payment, apply charge events, clear a flagged Payment), `payouts.py`, `views.py` (`pay/` and the webhook) |
 | [dashboard/](../dashboard/) | Staff UI, permissions, verification queue, reports, message reports, filters, the Rate Card (`rate_card.py`), Payout Numbers (`payout_numbers.py`), Payouts (`payouts.py`), Strike Reviews (`strike_reviews.py`) and Marketplace Orders (`marketplace_orders.py`) pages, Region III validation, map data serving, simulators |
 | [database_migrations/](../database_migrations/) | Historical raw SQL schema and local seeds. **Not** general upgrade scripts. |
@@ -461,7 +461,9 @@ Buyers have no Payout number.
 (GET, own Strikes; `movers/strikes.py`), `drivers/` (GET/POST), `drivers/<id>/`
 (GET/PATCH/DELETE), `deliveries/` (v1/v2), `open-deliveries/` (with
 filters and `sort`), `open-deliveries/filters/` (GET/PUT, saved defaults),
-`open-deliveries/<order_id>/choose/`, `v3/deliveries/`, `v3/trips/` (POST),
+`open-deliveries/<order_id>/choose/`, `open-deliveries/groups/` and
+`open-deliveries/groups/choose/` (Consolidation Groups, capstone ticket 10),
+`v3/deliveries/`, `v3/trips/` (POST),
 `v3/deliveries/<order_id>/picked-up/`, `…/photo-slot/`, `…/arrived/`,
 `…/photo/`, `…/release/`, `trips/` (GET/POST), `trips/<id>/` (PATCH status,
 v1 Trips only), `conversations/…` and `notifications/…`.
@@ -1441,6 +1443,27 @@ migrations keep the words `claim` and `unclaimed`.
   get `delivery.chosen`. `Delivery.objects.active()` is the not-released
   filter everywhere; `movers.deliveries.active_delivery(order_id)` locks
   the Order's active Delivery and `release_delivery(terms)` frees it.
+- **Consolidation Groups** (capstone ticket 10, ADR 0009):
+  [movers/consolidation.py](../movers/consolidation.py) is the pure rule
+  (`Candidate`, `consolidation_groups`, `one_group`, `window_days`):
+  partition by (pickup province, or the pickup place without one;
+  drop-off town and province, or the Business without one), names compared
+  case- and space-blind; within each, in Pickup Date order, a Delivery joins
+  the open group while max − min Pickup Date stays under the window
+  (3 days, or the shortest `CropType.base_shelf_life_days` if shorter),
+  else starts the next. Groups have two or more members, soonest first.
+  [movers/consolidation_groups.py](../movers/consolidation_groups.py)
+  builds the Candidates from `open_deliveries()` on every request (never
+  stored): `GET open-deliveries/groups/`. `POST open-deliveries/groups/choose/`
+  (`choose_group`) locks the named Orders' terms in `order_id` order, checks
+  they are all still open (else 409 `unavailable_order_ids`, nothing
+  chosen) and `one_group` (else 400), then calls `choose()` for each in the
+  same transaction with one `DELIVERIES.chosen_group` UUID. The Buyer's v3
+  Order adds `consolidated_with` (`consolidated_with(terms)`: the group's
+  other members while open, else the other active Deliveries sharing its
+  `chosen_group`; lists work the groups out once with
+  `consolidated_counts()`). `businesses/orders_v3.py` imports it inside the
+  function (movers imports businesses).
 - **v3 Trips** (`POST v3/trips/`, `TripsV3View`): the Mover's own chosen,
   unreleased, Accepted Deliveries that are on no Trip yet, from any Farms to any
   Buyers, on one Carrier, within the Vehicle's **weight cap only** (Orders
@@ -2501,6 +2524,15 @@ list behaves as above.
   changed list or date applies at once, typed numbers on Apply. "Save as my
   defaults" PUTs what is shown; "Clear all" empties it. A refused filter is
   shown under the form by its label. Straight-line km are labelled as such.
+  Above the filters, `#open-groups` (capstone ticket 10) shows the
+  Consolidation Groups from `open-deliveries/groups/` (not filtered) as
+  "Suggested group" cards: route by town, Pickup Dates, total kg and
+  Delivery Fees, each Order, the window labelled a suggestion, and "Choose
+  all N", asked first, which posts `groups/choose/` and opens Mine with a
+  notice. A 409 reloads the groups and says `detail` above them. The single
+  list below still has every Open Delivery. The shared Order view gives the
+  Buyer a "Consolidated" row ("Travels with 2 other Orders to your area")
+  when `consolidated_with` is above 0.
 - **Mine** draws `v3/deliveries/` grouped To do (Accepted), On the road
   (Picked up) and Done (Arrived; Completed ones leave the list). The open
   Delivery shows its addresses as Maps links (by the pin where it has one)
@@ -3102,7 +3134,7 @@ Latest migration per app:
 | shared/api | `0024_delivery_chosen_kinds` |
 | farmers | `0019_regional_crop_calendar` |
 | businesses | `0030_order_freshness_of_held_stock` |
-| logistics (package `movers/`) | `0015_suggested_stop_order` |
+| logistics (package `movers/`) | `0016_delivery_chosen_as_a_group` |
 | payments | `0005_remove_refunds_and_owed` |
 
 The original tables come from
@@ -3334,3 +3366,11 @@ changelog) when it is fixed.
     in the open page; reloading or signing out empties it (a proposal whose
     outcome was unknown is still kept for Retry). Proposing it is all or
     nothing, so one sold-out item stops the rest until it is removed.
+23. **Consolidation Groups are worked out per request** (capstone ticket
+    10, ADR 0009). Each request reads every Open Delivery and its Business
+    address; the Buyer's Order list works them out once per page, a single
+    Order once per request. Fine at pilot volume; a busy region would want
+    the areas denormalised. Grouping is by province and town names as typed
+    (case and spaces ignored), so "City of San Fernando" and "San Fernando"
+    differ until addresses come from the Region III catalogue everywhere.
+    The groups list ignores the Mover's saved filters.

@@ -169,6 +169,10 @@ _Avoid_: Manifest, route, run
 An estimate of when a **Delivery** reaches the **Business**, from the road travel time quoted with its **Delivery Fee**. Before pickup it is only the day (the same day as the **Pickup Date**), never a clock time; once Picked Up it is the pickup time plus the travel time. Always shown labelled as an estimate, and not shown at all when the travel time is unknown.
 _Avoid_: Arrival time, delivery time, schedule
 
+**Consolidation Group**:
+Two or more **Open Deliveries** that Farm to Home suggests one **Mover** carries together: the same drop-off area (the same town, or the same **Business**), pickups in the same province, and **Pickup Dates** within 3 days, or within the shortest shelf life among their **Crop Types** if that is shorter. Worked out from the current **Open Deliveries** whenever they are shown, never imposed: a **Mover** may choose the whole group, all or nothing, or its **Deliveries** one by one, and **Pickup Dates** and **Strikes** are unchanged. The window is an estimate. A **Buyer** sees only how many other **Orders** theirs travels with.
+_Avoid_: Batch, bundle, pool (for a **Farmer**'s view, say nearby **Farms**), load (that is a Ready Load)
+
 **Suggested Stop Order**:
 The order in which Farm to Home suggests a **Trip** visits its stops: every pickup first, ending at the **Farm** nearest the drop-offs, then the drop-offs in order of travel time. It is worked out from road travel times and is only a suggestion; the **Mover Manager** may keep their own order, and it is dropped when a **Delivery** leaves the **Trip**.
 _Avoid_: Optimized route, route plan, routing

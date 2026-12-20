@@ -7,6 +7,25 @@ Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`
 unless an entry names another. Mover apps use `/api/movers/` (see
 "The Mover API is `/api/movers/`" below).
 
+## Consolidation Groups (2026-12-20, capstone ticket 10)
+
+Mover apps: new `GET /api/movers/open-deliveries/groups/` lists suggested
+Consolidation Groups of Open Deliveries (same drop-off town, pickups in one
+province, Pickup Dates within 3 days or the shortest shelf life), each with
+`order_ids`, `deliveries`, `total_kg`, `total_delivery_fee`, `pickup_from`,
+`pickup_to`, `window_days`, `pickup_areas` and `dropoff_area`. New
+`POST /api/movers/open-deliveries/groups/choose/` with `{"order_ids": [...]}`
+chooses them all or none: `201 {"deliveries": [...]}`, or `409` with
+`unavailable_order_ids` when another Mover chose one first. Buyer v3 Orders
+add `consolidated_with`: how many other Orders travel with it to the same
+area (a count, `0` for none).
+
+**App change:** optional. Mover apps may show the groups above the single
+Open Deliveries, labelled as a suggestion, with a "Choose all" button; on
+`409`, show `detail` and reload. Buyer apps may show "Travels with N other
+Orders to your area" when `consolidated_with` is above 0. Single choosing is
+unchanged.
+
 ## Regional crop calendar (2026-12-20, capstone ticket 08)
 
 New `GET /api/farmers/crop-types/{id}/calendar/`: the crop type's typical
