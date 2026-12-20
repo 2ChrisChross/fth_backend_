@@ -1566,6 +1566,16 @@ migrations keep the words `claim` and `unclaimed`.
   `pickup_order_ids` is set whenever any manifest has a `pickup_sequence`.
   `clear_suggestion` now touches only a suggested Trip, so a Delivery
   leaving keeps the Mover's own pickup order for the rest.
+- **Road matrix for the Mover app** (capstone ticket 32):
+  `POST v3/road-matrix/` ([movers/road_matrix.py](../movers/road_matrix.py),
+  `RoadMatrixView`) takes 2 to 25 `{"latitude", "longitude"}` stops
+  (validated by the serializer, so a bad pin never reaches a router) and
+  answers `shared.routing.travel_matrix` as `km` (2 dp) and `minutes`
+  (rounded up) between every pair, `null` where no road joins two stops,
+  with `estimate: true` and `route_attribution`. `RoutingUnavailable` is
+  503 and any other `RoutingError` 400: never a straight line. Same sources,
+  order and 7-day cache as the Suggested Stop Order. Throttled per Mover
+  Manager by `RoadMatrixThrottle` (`road_matrix`, 60/h).
 - **Progress** ([movers/trip_progress.py](../movers/trip_progress.py)): each
   Delivery is marked Picked Up (it must be on a Trip) and Arrived (with a
   photo) on its own, through `order_flow`. In the same transaction
@@ -3438,6 +3448,7 @@ with `THROTTLE_*` environment variables. A limited request gets 429.
 | Farmer password and phone change | 10/h per user |
 | Farmer photo endpoints | 120/h per user |
 | v3 `photo-slot/` and `arrived/` (Movers and Farmers) | `arrival_photo` (120/h per user, one counter for both) |
+| Mover `v3/road-matrix/` | `road_matrix` (60/h per user; each new list of stops is a call to a free road router) |
 | SMS inbound webhook `/api/sms/inbound/` | `sms_inbound_ip` (600/minute; wrong-token requests count), plus `SMS_TEXTS_PER_HOUR` (30) inbound texts per phone, beyond which texts get no reply |
 | Payment gateway webhook | `payment_webhook_ip` (600/minute; Xendit sends from a few addresses, so the rate sits well above its callback and retry volume; wrong-token requests count) |
 | Other authenticated domain endpoints (orders, v3 quotes, listings, messaging, trips) | None |
@@ -3578,6 +3589,11 @@ changelog) when it is fixed.
    free plan allows 59 places, the public OSRM server about 100, and the
    server asks for at most 100, so a bigger Trip keeps the Mover's order. Its
    minutes leave out loading at each Farm, so stop ETAs along it run early.
+   The Mover app's road matrix (ticket 32) uses the same free routers: at
+   60 requests an hour per Mover Manager and a 7-day cache it stays within
+   their limits at pilot volume, but many Movers re-planning at once could
+   reach the public OSRM server's fair use; a self-hosted OSRM is the way
+   out, as for Delivery Fees.
    A Mover's own stop order (ticket 31) has no minutes along it: its stop
    ETAs are each Order's direct drive, and the Mover website shows it but
    can't edit it (only the app, by `PUT v3/trips/<id>/stops/`).

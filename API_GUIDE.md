@@ -124,6 +124,7 @@ client IP and, where a username or phone is in the body, per account. Defaults
 | `buyer_register_v2` / `movers_register_v2`, `buyer_upload_v2` / `movers_upload_v2` | 20 / 60 | V2 registration, reapply and upload slots |
 | `map_lookup_ip` | 300 | web map lookup |
 | `arrival_photo` | 120 per user | v3 `photo-slot/` and `arrived/` for Movers and Farmers (one shared counter per Account) |
+| `road_matrix` | 60 per user | Mover `v3/road-matrix/` (`THROTTLE_ROAD_MATRIX`) |
 | `payment_webhook_ip` | 600 **per minute** | `POST /api/payments/xendit/webhook/` (`THROTTLE_PAYMENT_WEBHOOK_IP`) |
 
 On `429`, show "too many attempts, try again later" and do not retry
@@ -2300,6 +2301,21 @@ Save the Mover's own stop order on one of their **Planned** v3 Trips (capstone t
 - **Effect:** the manifests get `pickup_sequence` (and `dropoff_sequence`) from the lists, and the Trip's `stop_order_source` becomes `"mover"`. A Suggested Stop Order the Trip had is dropped (`route` back to `null`, no minutes along the route, so stop ETAs fall back to each Order's own). Sending exactly the order the Trip already has changes nothing: a Suggested Stop Order the Mover keeps as it is stays a suggestion, with its route and minutes. The router is not asked. A later [`optimize/`](#post-apimoversv3tripstrip_idoptimize) replaces the Mover's order, but only when the Mover asks for it.
 - **Response:** `200` trip object.
 - **Errors:** `400 {"pickup_order_ids": ["List every Order on this Trip once."]}` (or the same on `order_ids`) when an Order is missing, repeated or not on the Trip; `401`; `404` (not a v3 Trip of this Mover, or removed); `409 {"detail": "Only a Planned Trip's stop order can be changed."}` (In transit or Completed).
+
+#### POST /api/movers/v3/road-matrix/
+Road distances and driving times between every pair of stops, for a Mover app that plans its own routes (capstone ticket 32). From the same road routers as Delivery Fees and the Suggested Stop Order (OpenRouteService `matrix`, else OSRM `table`; ADR 0006, ADR 0007), cached for 7 days per list of stops. Never a straight-line guess: when no router answers, the answer is `503` and the app keeps its own estimate.
+- **Auth:** Mover JWT (Bearer)
+- **Throttle:** `road_matrix` (60/hour per Mover Manager)
+- **Request:** `{"stops": [{"latitude": 15.1450, "longitude": 120.5887}, {"latitude": 14.5995, "longitude": 120.9842}]}`: 2 to 25 stops, each a map pin (latitude −90 to 90, longitude −180 to 180), in any order; a stop may repeat.
+- **Response:** `200`
+```json
+{"km": [[0.0, 98.31], [97.9, 0.0]],
+ "minutes": [[0, 104], [101, 0]],
+ "estimate": true,
+ "route_attribution": "© OpenStreetMap contributors"}
+```
+`km[a][b]` (2 dp) and `minutes[a][b]` (whole minutes, rounded up) are for the drive from stop `a` to stop `b`, in the order sent; the two directions can differ. A cell is `null` where no road joins the two stops (or the router sent no distance). Driving time only, with no time for loading or traffic: show it as an estimate (Delimitation 6), and show `route_attribution` wherever the figures are used.
+- **Errors:** `400` (fewer than 2 or more than 25 stops, or a bad pin: `{"stops": ...}`; `{"detail": "No road route was found between these places."}` when the router finds no road near a pin); `401` (not a Mover); `404` (no Mover); `429`; `503 {"detail": "Road distance is unavailable right now."}` or `{"detail": "Road distance is not configured."}` (keep the app's own estimate).
 
 **How a v3 Trip moves:** it becomes **In transit (2)** at its first pickup and
 **Completed (3)** once every Delivery still on it has arrived, which frees the

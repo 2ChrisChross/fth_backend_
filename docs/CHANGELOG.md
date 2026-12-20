@@ -27,6 +27,23 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-20 — Road distances between stops for the Mover app (capstone ticket 32)
+**What:** `POST /api/movers/v3/road-matrix/` takes 2 to 25 stops (latitude,
+longitude) and answers the road km and driving minutes between every pair
+from `shared/routing.travel_matrix` (OpenRouteService, then OSRM), cached 7
+days, with `estimate: true` and the OpenStreetMap attribution. `null` where
+no road joins two stops; 503 when no router answers, never a straight-line
+guess. Movers only, throttled per Mover Manager (`road_matrix`, 60/hour).
+**Why:** frontend team request B7: the Mover app plans routes from
+straight-line distance × a road factor.
+**Migrations:** none
+**API impact:** new endpoint, additive; optional app change
+(farmers/MOBILE_API_CHANGELOG.md).
+**Config/ops:** optional `THROTTLE_ROAD_MATRIX` (default `60/hour`).
+**Files:** movers/road_matrix.py, movers/api_urls.py, shared/throttles.py,
+fth_backend/settings.py, movers/test_road_matrix.py, API_GUIDE.md,
+farmers/MOBILE_API_CHANGELOG.md, docs/ARCHITECTURE.md.
+
 ### 2026-12-20 — The Mover app saves its own stop order on a Trip (capstone ticket 31)
 **What:** `PUT /api/movers/v3/trips/{id}/stops/` saves the Mover's own pickup
 order (`pickup_order_ids`, required) and drop-off order (`order_ids`,

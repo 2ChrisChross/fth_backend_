@@ -32,6 +32,7 @@ from .operations import (
     VehicleDetailView,
     VehiclesView,
 )
+from .road_matrix import RoadMatrixView
 from .strikes import StrikesView
 from .trips_v3 import (
     DeliveryArrivedView,
@@ -120,6 +121,7 @@ urlpatterns = [
         TripOptimizeView.as_view(),
         name="trip_optimize",
     ),
+    path("v3/road-matrix/", RoadMatrixView.as_view(), name="road_matrix"),
     path(
         "v3/trips/<int:trip_id>/stops/",
         TripStopsView.as_view(),
