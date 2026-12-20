@@ -19,6 +19,35 @@ Most of the paper's scope is already built: verified accounts for the four kinds
 - **Test seams** (owner, 2026-12-20): each endpoint over HTTP, as the repo's tests already do, plus the rule modules with many cases tested directly: freshness levels, consolidation grouping, the stop-order optimizer and the SMS command parser. Only outside services are faked: the road router and the SMS provider.
 - **Shipping** (owner, 2026-12-20): each ticket on its own branch, merged into `fth-web-v3` locally when its tests pass. Nothing is pushed until the owner says so.
 
+## Decisions from the grilling (owner, 2026-12-20)
+- **Freshness names the last good day** (Q1): "Good until Thu, Dec 24", the last day on sale. Staff still enter shelf life in days (ticket 23).
+- **Staff get a suggested shelf life with its source** (Q1, Q15–Q18): a table kept in the code from primary sources, room temperature (no cold chain); the low end marked safer; never filled in for Staff; cold-storage-only figures labelled and never suggested; no AI or live service (ticket 24).
+- **Analytics count completed sales on the day they complete** (Q2); counts and estimates stay by proposal day (ticket 26).
+- **Produce Categories are kept by Staff** (Q3, Q10): the four seeded; add, rename, retire (never delete one in use); every active one can be listed; onion, garlic, ginger and mushroom are vegetables (ticket 25).
+- **Consolidation stays as built** (Q4): a 3-day window (or the shortest shelf life), Ready Loads at 1,000 kg by default, tuned by Staff.
+- **SMS-only Farmers get every Order text that concerns them** (Q5; ticket 27). Dates in texts are month first (Q6).
+- **Shared pickup** keeps its glossary name (Q7). Farmers are told, honestly, that such Orders are shown to Movers first; SMS-only Farmers answer with `SHARE` / `NOSHARE` (Q11, Q12; ticket 28).
+- **New Staff pages stay granted per person** (Q8).
+- **The SMS provider is chosen later** (Q9). Until then Staff test SMS on the server with a Staff-only tester while the fake provider is on; the Render server is for testing only for now (Q13, Q14; ticket 29).
+
+## Frontend team requests (2026-12-20)
+The mobile team's backend list, against what is built:
+
+| Request | State |
+|---|---|
+| A1 Xendit keys and webhook, A2 `PAYMENT_RETURN_URL`, A4 two address fixes, A5 waiting accounts | Owner steps: ticket 38 |
+| A3 Editing a Farm's address breaks ordering | Bug: ticket 30 |
+| B1 Two-way SMS | Built (15–19) with a fake provider; real provider later (20, 21); tester (29) |
+| B2 Shelf life (asked as `shelf_life_hours`) | Built as days on crop types plus a Freshness object (01); the app reads `freshness`, not hours |
+| B3 DA Reference Prices | Built (03) on `listings/{id}/pricing/`; per crop type: ticket 33 |
+| B4 Weight threshold | Built differently (kg per province, 11); owner decides: ticket 34 |
+| B5 Group pooling | Built (12) |
+| B6 Pickup order on Trips | Server suggests it (13); the app saving its own: ticket 31 |
+| B7 Road-distance matrix | Used inside the server (13); for the app: ticket 32 |
+| B8 Admin screens | Built (01, 03, 05, 08, 11, 14) |
+| B9 Wallet | Left out (Decisions above) |
+| C1 Push, C2 unsend, C3 ratings | Tickets 35, 36, 37 |
+
 ## Standing rules for every ticket
 - Vertical slices: model, API, web portal where a portal shows that area, tests, and docs in the same change.
 - Docs in the same change: API_GUIDE.md, farmers/MOBILE_API_CHANGELOG.md (what the mobile app must do), docs/ARCHITECTURE.md (with §20 gaps), docs/CHANGELOG.md, GLOSSARY.md for new terms (Freshness, Consolidation Group, Ready Load, Reference Price, SMS Command), and an ADR where a ticket says so.
@@ -50,5 +79,21 @@ Most of the paper's scope is already built: verified accounts for the four kinds
 | 20 | Choose an SMS provider (human) | Delimitation 2 | — |
 | 21 | Real SMS provider adapter | Objective 2 | 15, 20 |
 | 22 | Region III check on Farmer registration | Delimitation 1 | — |
+| 23 | Freshness shows the last good day | Grilling Q1 | — |
+| 24 | Suggested shelf life for Staff, with its source | Grilling Q1, Q15–Q18 | — |
+| 25 | Produce Categories that Staff can add | Grilling Q3, Q10 | — |
+| 26 | Farmer analytics count sales on the day they complete | Grilling Q2 | — |
+| 27 | SMS-only Farmers get every Order text that concerns them | Grilling Q5 | — |
+| 28 | Shared pickup: the nudge and SHARE by text | Grilling Q7, Q11, Q12 | — |
+| 29 | Staff SMS tester while the fake provider is on | Grilling Q9, Q13, Q14 | — |
+| 30 | Editing a Farm's address keeps its crop calendars' pickup address | Frontend team request A3 | — |
+| 31 | The Mover app can save its own pickup order on a Trip | Frontend team request B6 | — |
+| 32 | Road distances between a Trip's stops for the Mover app | Frontend team request B7 | — |
+| 33 | Reference Prices per crop type for the price screen | Frontend team request B3 | — |
+| 34 | Weight threshold: per province in kg, or per company in % of the vehicle? | Frontend team request B4 | — |
+| 35 | Push notifications to phones (FCM) | Frontend team request C1 | 38 |
+| 36 | Unsend a chat message | Frontend team request C2 | — |
+| 37 | Ratings after delivery | Frontend team request C3 | — |
+| 38 | Server setup and data fixes the owner does | Frontend team request A1, A2, A4, A5 | — |
 
-01–05, 07–09, 13, 15, 20 and 22 can start at once (12 tickets). 06 waits for 01 and 05; 10 unlocks 11, 12 and 14; 16 unlocks 17–19; 21 waits for 15 and 20.
+01–05, 07–09, 13, 15, 20 and 22 can start at once (12 tickets). 06 waits for 01 and 05; 10 unlocks 11, 12 and 14; 16 unlocks 17–19; 21 waits for 15 and 20. Of 23–38: 34 and 37 need the owner first, 38 is the owner's, 35's real provider waits for 38; the rest can start at once.

@@ -58,8 +58,12 @@ _Avoid_: Approved, activated
 ### Marketplace
 
 **Crop Type**:
-A kind of produce Farm to Home supports, such as Tomato or Mango, kept by **Staff** with its category (fruit, vegetable, grain or legume) and its shelf life in days. A Crop Type with no category cannot be listed; processed food and livestock are never supported.
+A kind of produce Farm to Home supports, such as Tomato or Mango, kept by **Staff** with its **Produce Category** and its shelf life in days. A Crop Type with no **Produce Category** cannot be listed; processed food and livestock are never supported.
 _Avoid_: Product, commodity, produce type
+
+**Produce Category**:
+A group of **Crop Types** that Farm to Home sells, such as fruit, vegetable, grain or legume, kept by **Staff**, who may add more. A retired Produce Category takes no new **Listings**; those already up stay.
+_Avoid_: Category on its own, type, class
 
 **Regional Crop Calendar**:
 The seasons **Staff** record for a **Crop Type** in Central Luzon: the months it is usually planted, harvested and available, by area, with a source. **Farmers** read it while planning a **Crop**'s own crop calendar and **Buyers** see it on **Preorder** Listings. Informational only, never a guarantee of yield; a **Farmer**'s own crop calendar is separate.
@@ -74,8 +78,8 @@ Where the **Farmer** plans or reports a **Crop** to be in its life: Land Prepara
 _Avoid_: Calendar status, phase
 
 **Freshness**:
-An estimate of how fresh a **Crop**'s harvest is, from when it was harvested and its **Crop Type**'s shelf life: Fresh, Use soon (the last third of the shelf life) or Past its best-before day, after which it is no longer offered. An **Order** keeps the Freshness of the harvest its stock came from. Never proof of quality.
-_Avoid_: Quality, expiry, grade
+An estimate of how fresh a **Crop**'s harvest is, from when it was harvested and its **Crop Type**'s shelf life: Fresh, Use soon (the last third of the shelf life) or Past. A harvest is good until its last good day, the day before harvest day plus the shelf life; the day after, it is Past and no longer offered. An **Order** keeps the Freshness of the harvest its stock came from. Never proof of quality.
+_Avoid_: Quality, expiry, grade, best-before day (say last good day)
 
 **Listing**:
 An offer of a **Crop** on the marketplace at a price per kilogram, which also says whether the **Farmer** delivers; several Listings of one **Crop** share its stock.

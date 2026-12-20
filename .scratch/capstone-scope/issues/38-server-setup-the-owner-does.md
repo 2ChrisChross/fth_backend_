@@ -1,0 +1,17 @@
+# 38: Server setup and data fixes the owner does
+
+**Source:** Frontend team request A1, A2, A4, A5 (2026-12-20)
+
+**What to build:** Not code: steps on Render, Xendit, Firebase and the Staff dashboard. (1) Xendit: put the secret key and webhook token on Render, and register the webhook URL in Xendit, so GCash payments and payouts can be tested. (2) Set `PAYMENT_RETURN_URL` so Buyers come back to the app after paying (the API guide's open question). (3) Fix the two addresses the frontend team named (a Farm address missing its pin; a residence address whose GPS is a place name instead of a pin) in Django admin; the exact rows are in the team's note, kept out of this public repo. (4) Review the waiting Farmer, Buyer and Mover accounts. (5) For ticket 35 later: create a Firebase project and put its service-account key on Render.
+
+**Blocked by:** None
+
+**Status:** ready-for-human
+
+- [ ] Xendit keys, webhook token and webhook URL
+- [ ] PAYMENT_RETURN_URL
+- [ ] The two address fixes
+- [ ] Waiting accounts reviewed
+- [ ] Firebase project (when ticket 35 is built)
+
+## Comments
