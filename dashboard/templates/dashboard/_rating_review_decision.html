@@ -1,0 +1,10 @@
+{% comment %}Staff decide one open Rating Review (capstone ticket 39), like a Strike Review. Needs `review` and `rating` (its Rating).{% endcomment %}
+<form method="post" action="{% url 'dashboard_rating_moderation' %}" class="staff-action-form staff-review-form">{% csrf_token %}<input type="hidden" name="review_id" value="{{ review.pk }}">
+    <label class="fth-field">Note to the person who asked<span class="fth-hint">Needed to keep the Rating; they read it.</span><textarea name="note" maxlength="500" rows="2"></textarea></label>
+    <div class="fth-actions">
+        <button type="submit" name="action" value="remove_stars" class="fth-btn is-primary" data-confirm="Remove the stars of this Rating on Order #{{ rating.order_id }}?" data-confirm-message="They stop counting in every average. Staff still see them. The person who asked is told." data-confirm-tone="primary">Remove the stars</button>
+        {% if rating.comment %}<button type="submit" name="action" value="remove_comment" class="fth-btn" data-confirm="Remove the comment of this Rating on Order #{{ rating.order_id }}?" data-confirm-message="It is never shown again. The person who asked is told." data-confirm-tone="primary">Remove the comment</button>
+        <button type="submit" name="action" value="remove_both" class="fth-btn" data-confirm="Remove the stars and the comment of this Rating on Order #{{ rating.order_id }}?" data-confirm-message="The stars stop counting and the comment is never shown. The person who asked is told." data-confirm-tone="primary">Remove both</button>{% endif %}
+        <button type="submit" name="action" value="keep" class="fth-btn" data-confirm="Keep this Rating on Order #{{ rating.order_id }}?" data-confirm-message="It keeps counting. The person who asked reads your note." data-confirm-tone="primary">Keep the Rating</button>
+    </div>
+</form>

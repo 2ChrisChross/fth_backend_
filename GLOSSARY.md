@@ -158,7 +158,7 @@ A mark against a **Mover** or a **Buyer** for letting an **Order** down. A **Mov
 _Avoid_: Penalty, demerit
 
 **Rating**:
-One party's score of another party on a **Completed** **Order**, 1 to 5 stars with an optional comment, or **No opinion**, given within 7 days of completion (until the end of the seventh Manila day after it): the **Buyer**, the **Farmer** and the **Mover** (when one carried it) each rate the others. An opinion only: it never makes a **Strike**, never blocks the person rated (only **Staff** and the system's own rules do that) and never changes an **Order**. It stays hidden until both people have answered each other or the 7 days end, can be changed until then, and its comment is shown only once **Staff** approve it. Each Rating keeps what its **Order** was about (for a **Mover**, the **Trip**'s **Driver** and **Vehicle**), which only the person rated and **Staff** see. An average shows from 3 revealed Ratings with stars.
+One party's score of another party on a **Completed** **Order**, 1 to 5 stars with an optional comment, or **No opinion**, given within 7 days of completion (until the end of the seventh Manila day after it): the **Buyer**, the **Farmer** and the **Mover** (when one carried it) each rate the others. An opinion only: it never makes a **Strike**, never blocks the person rated (only **Staff** and the system's own rules do that) and never changes an **Order**. It stays hidden until both people have answered each other or the 7 days end, can be changed until then, and its comment is shown only once **Staff** approve it. A comment **Staff** reject is "Not shown": the person rated never sees it, and its writer sees why and may rewrite it within the 7 days. Each Rating keeps what its **Order** was about (for a **Mover**, the **Trip**'s **Driver** and **Vehicle**), which only the person rated and **Staff** see. An average shows from 3 revealed Ratings with stars.
 _Avoid_: Review, feedback, score (on its own)
 
 **No opinion**:
@@ -170,7 +170,7 @@ A person's state from day 3 after a **Completed** **Order** until they rate or s
 _Avoid_: Rating lock, rating block
 
 **Rating Review**:
-A rated person's request that **Staff** look again at one **Rating** they believe is unfair, once per **Rating**, with a reason. **Staff** may remove its stars, its comment or both.
+A rated person's request that **Staff** look again at one **Rating** they believe is unfair, once per **Rating**, with a reason. **Staff** may remove its stars (they no longer count in any average, though **Staff** still see them), its comment or both, or keep it with a note; the person who asked is told.
 _Avoid_: Appeal, dispute (that is a **Problem**)
 
 **Strike Review**:

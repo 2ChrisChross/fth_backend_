@@ -7,6 +7,38 @@ Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`
 unless an entry names another. Mover apps use `/api/movers/` (see
 "The Mover API is `/api/movers/`" below).
 
+## Comment approval and Rating Reviews (2026-12-20, capstone ticket 39)
+
+All three apps; builds on "Ratings after delivery" below. Full payloads in
+API_GUIDE.md "Comment approval and Rating Reviews".
+
+- Staff now approve or reject every Rating comment. My Rating objects (in
+  `to-give/`, `orders/{id}/` and the new `given/`) gain
+  `comment_not_shown_reason`, `comment_not_shown_reason_text`,
+  `comment_not_shown_note` and `can_rewrite_comment`; `comment_state` may
+  also be `removed`.
+- `GET ratings/given/`: the Ratings the person gave, newest first.
+- `PUT ratings/given/{rating_id}/comment/` with `{"comment": "..."}`: rewrite
+  a comment Staff did not show, within the 7 days; it waits for Staff again.
+  409 when not rejected or after the 7 days.
+- `POST ratings/received/{rating_id}/review/` with `{"reason": "..."}`: ask
+  for a Rating Review, once per Rating; 201, 409 the second time.
+- `received/` items gain `stars_removed`, `comment_removed`,
+  `can_ask_review` and `review` (`state`, `state_text`, `reason`, `note`,
+  `asked_at`, `decided_at`). Stars Staff removed read `null` and count in no
+  average.
+- New notification kinds, app only: `rating.comment_not_shown` (to the
+  writer) and `rating.reviewed` (to the person who asked). Open the Ratings
+  on Profile.
+
+**App change:** required to show moderation.
+- Show "Not shown" with the reason (and Staff's note) on a rejected comment,
+  and a Rewrite box while `can_rewrite_comment` is true. List them from
+  `given/`, since a revealed Rating leaves `to-give/`.
+- On each received Rating with `can_ask_review`, offer "Ask for a review"
+  with a reason box; then show the `review` state and Staff's note.
+- Show "Stars removed after a Rating Review" when `stars_removed` is true.
+
 ## Push notifications (2026-12-20, capstone ticket 35)
 
 All three apps. Every notification in the inbox is now also pushed to the

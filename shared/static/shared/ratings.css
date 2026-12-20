@@ -10,3 +10,5 @@
 .fth-ratings-received { display: grid; gap: var(--fth-space-2); margin: 0; padding: 0; list-style: none; }
 .fth-ratings-result { margin: var(--fth-space-2) 0 0; color: var(--fth-green); font-size: var(--fth-text-small); }
 .fth-ratings-result:empty { display: none; }
+.fth-ratings-review { display: grid; gap: var(--fth-space-1); }
+.fth-ratings-review textarea, .fth-ratings-not-shown textarea { width: 100%; min-height: 3em; font: inherit; }

@@ -53,6 +53,7 @@ who should do that work:
 | Payouts | `payments.manage_payouts` | Staff who watch and retry Payouts |
 | Marketplace Orders | `businesses.manage_orders` | Staff who settle problems, cancel Orders, sort out flagged Payments and record no-shows |
 | Lift the block on a Buyer (on an Unpaid Order's page) | `businesses.lift_unpaid_block`, as well as `businesses.manage_orders` | Staff trusted to let a Buyer who never paid propose again |
+| Ratings | `businesses.moderate_ratings` | Staff who approve or reject Rating comments and decide Rating Reviews |
 
 **Staff with no group get nothing (deny by default).** An `is_staff` account
 that is not a superuser and has no group (and no permission granted directly)
@@ -610,6 +611,40 @@ This records a `no_show` Strike against that Mover, reopens the Delivery for
 other Movers, notifies the Buyer and Farmer, and is audited as
 `MOVER_NO_SHOW_STRIKE`. It works only while the Order is still Paid (not
 picked up).
+
+## Ratings
+
+After an Order is Completed, its Buyer, Farmer and Mover rate each other
+(GLOSSARY: Rating). The **Ratings** page (`/dashboard/ratings/`, under
+Accounts) is where Staff with `businesses.moderate_ratings` check them. The
+permission is in no group: grant it person by person.
+
+- **Comments waiting for approval.** Every comment waits here before anyone
+  but its writer sees it; the stars count as soon as the Rating is revealed.
+  **Approve** shows it to the person rated and beside their average.
+  **Reject** needs a reason: abusive, gives personal details, not about this
+  Order, or Other (with a note for the writer). The person rated never sees
+  a rejected comment; its writer sees "Not shown" with the reason, is told in
+  the app, and may rewrite it until the Rating's 7 days end, when it comes
+  back to this list. If the writer changes a comment while you read it, the
+  decision is refused: read it again.
+- **Rating Reviews.** The person rated may ask once per Rating, saying why it
+  is unfair. Check the Order and decide: **Remove the stars** (they stop
+  counting in every average; you still see them, struck through, on the
+  Account's page), **Remove the comment**, **Remove both**, or **Keep the
+  Rating** with a note (needed), which the person who asked reads. They are
+  told either way. A review is decided once.
+- **Low averages.** Anyone whose average is below 2.5 across at least 5
+  revealed Ratings with stars. This is information only: nothing happens to
+  the Account. Use it, like Strikes, to decide whether to talk to them.
+- Needs attention shows the waiting comments, the open Rating Reviews and the
+  low averages to Staff with the permission.
+- Every approval, rejection and Rating Review decision is in the audit log:
+  `RATING_COMMENT_APPROVED`, `RATING_COMMENT_REJECTED`,
+  `RATING_REMOVED_AFTER_REVIEW`, `RATING_KEPT_AFTER_REVIEW` (target table
+  `RATINGS`).
+- A Rating never gives a Strike or blocks anyone; only Staff and the
+  system's own rules do that.
 
 ## Scheduled Jobs, Logs And The Health Check
 

@@ -1,0 +1,9 @@
+{% comment %}Staff approve or reject one waiting Rating comment (capstone ticket 39). Needs `rating` and `reject_reasons`; `seen` is the comment's version, so a comment changed meanwhile is refused.{% endcomment %}
+<form method="post" action="{% url 'dashboard_rating_moderation' %}" class="staff-action-form staff-review-form">{% csrf_token %}<input type="hidden" name="rating_id" value="{{ rating.pk }}"><input type="hidden" name="seen" value="{{ rating.comment_changed_at.isoformat }}">
+    <label class="fth-field">Reason, to reject<select name="reason"><option value="">Choose a reason</option>{% for value, label in reject_reasons %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></label>
+    <label class="fth-field">Note for the writer<span class="fth-hint">Needed for "Other"; the writer reads it.</span><textarea name="note" maxlength="300" rows="2"></textarea></label>
+    <div class="fth-actions">
+        <button type="submit" name="action" value="approve" class="fth-btn is-primary">Approve</button>
+        <button type="submit" name="action" value="reject" class="fth-btn" data-confirm="Don't show this comment?" data-confirm-message="The person rated never sees it. Its writer sees the reason and may rewrite it within the 7 days." data-confirm-tone="primary">Reject</button>
+    </div>
+</form>

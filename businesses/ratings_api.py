@@ -27,6 +27,7 @@ from shared.pagination import paginated_response
 from .models import OrderTerms, Rating
 from .order_core import OrderFlowError
 from .orders_v3 import flow_error_response
+from .rating_moderation_api import moderation_patterns
 from .ratings import (
     answer,
     my_rating_data,
@@ -107,6 +108,8 @@ class RatingSummaryView(RatingView):
 def rating_patterns(authentication):
     kwargs = {"authentication_classes": [authentication]}
     return [
+        # Ticket 39: given/, rewriting a comment, asking for a Rating Review.
+        *moderation_patterns(authentication),
         path(
             "ratings/to-give/",
             RatingsToGiveView.as_view(**kwargs),

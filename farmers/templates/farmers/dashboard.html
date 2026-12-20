@@ -76,7 +76,7 @@
 
 <section id="view-notifications" data-panel="notifications" hidden>
     <header class="fth-page-head"><h1>Notifications</h1><p class="fth-lead">Orders, deliveries, messages and account updates.</p></header>
-    {% include "shared/notifications.html" with notification_api="/api/farmers" routes='{"message":"messages","order.rate_requested":"profile","order":"orders/{order_id}","delivery":"orders/{order_id}","trip":"orders","payout_number":"profile","payout":"home"}' %}
+    {% include "shared/notifications.html" with notification_api="/api/farmers" routes='{"message":"messages","order.rate_requested":"profile","rating":"profile","order":"orders/{order_id}","delivery":"orders/{order_id}","trip":"orders","payout_number":"profile","payout":"home"}' %}
 </section>
 
 <section id="view-messages" data-panel="messages" hidden>

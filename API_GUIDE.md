@@ -2644,6 +2644,8 @@ Mark every unread notification as read.
 | `order.completed` | Buyer, Farmer, and the Mover if one carried it | `{"order_id": int, "version": 3}` | the Buyer's Payment clears (an Arrived Order or a Picked Up Buyer Pickup), or Staff settle a reported problem at nothing | no |
 | `order.shared_pickup_suggested` | Farmer | `{"order_id": int, "version": 3}` | **once per Order** (capstone ticket 28), after a Farmer accepts an Order a Mover carries: to the Farmer of each Open Delivery (not yet chosen by a Mover) that now has other Farms in the same town shipping to the same drop-off area in its window (`pooling.nearby_farms` above 0), and whose Farmer has not said yes to Shared pickup. That is the accepted Order and the nearby ones it joined. Body: the counts (never which Farms) and "Orders open to shared pickup are shown to Movers first, so yours may be picked up sooner." Open the Order's Shared pickup panel on tap | no |
 | `order.rate_requested` | Buyer, Farmer, and the Mover if one carried it | `{"order_id": int, "version": 3, "rate_by": "YYYY-MM-DD"}` | the Order completes (however it completes). Title `How did Order #12 go?`, body `Rate it by Dec 27.`; `rate_by` is the last Manila day to rate (capstone ticket 37; see Ratings) | no |
+| `rating.comment_not_shown` | the Rating's writer | `{"order_id": int, "rating_id": int}` | Staff rejected their comment. Title `Your comment is not shown`; the body gives the reason and, within the 7 days, the last day to rewrite it (capstone ticket 39). Open the Ratings on Profile | no |
+| `rating.reviewed` | the person rated who asked for a Rating Review | `{"order_id": int, "rating_id": int}` | Staff decided the Rating Review: title `Rating changed after review` or `Rating kept after review`, the body says what was removed or Staff's note (capstone ticket 39). Open the Ratings on Profile | no |
 | `delivery.chosen` | Buyer and Farmer | `{"order_id": int, "version": 3}` | a Mover chooses the Open Delivery (title names the Mover) | no |
 | `delivery.released` | Buyer and Farmer | `{"order_id": int, "version": 3}` | the Mover releases the Delivery, or Staff record a no-show; it is open again | no |
 | `load.ready` | Mover Manager | `{"order_ids": [int, ...], "version": 3}` | a Consolidation Group became a Ready Load and every Delivery in it passes the Mover's saved Open Delivery filters (no saved filters: every Ready Load). With `fits_my_vehicles` saved, the whole group must also fit one of the Mover's Vehicles as one load (capstone ticket 34). Once per Mover per group (the same Orders); a group that gains or loses a Delivery is announced again. Sent when a Farmer accepts an Order a Mover carries, a Delivery is given back, or Staff change a threshold (capstone ticket 11) | no |
@@ -2667,7 +2669,8 @@ Capstone ticket 37 (see GLOSSARY.md: Rating). After a v3 Order reaches **Complet
 **Mobile developers, read this first:**
 - **Never show the App Store or Play review prompt** (`SKStoreReviewController`, Play In-App Review) during the rating flow or right after someone rates or skips. A Rating here is of another person on an Order, not of the app; mixing the two confuses people and breaks the store rules on asking for reviews.
 - A Rating is hidden from the person rated until both have answered each other, or the 7 days end. Say so next to the Save button ("Hidden until they rate you, or until Dec 27 ends").
-- Comments are checked by Staff before anyone but their writer sees them (ticket 39). Show the writer "Waiting for Staff" until then.
+- Comments are checked by Staff before anyone but their writer sees them (ticket 39). Show the writer "Waiting for Staff" until then. A comment Staff did not show reads "Not shown" with the reason, and its writer can rewrite it within the 7 days (see "Comment approval" below).
+- The person rated can ask for one **Rating Review** per Rating (ticket 39; see below). Put "Ask for a review" on each Rating in `received/` whose `can_ask_review` is true.
 - Ratings Due (ticket 40) will add a rating screen when the app opens, "Skip this Order" and "Skip all", and a `403 ratings_pending` answer on actions that start new business. It is not built yet; build the screens below so that it can use them.
 
 **Who rates whom:**
@@ -2689,7 +2692,7 @@ Capstone ticket 37 (see GLOSSARY.md: Rating). After a v3 Order reaches **Complet
 {"average": "4.3", "count": 7,
  "comments": [{"comment": "Always on time", "from": "a Buyer", "stars": 5, "at": "2026-12-22T04:00:00Z"}]}
 ```
-- `comments`: the latest 5 approved comments (none until ticket 39 lets Staff approve them).
+- `comments`: the latest 5 approved comments.
 - `from`: the writer's role ("a Buyer", "a Farmer", "a Mover"), never their name, or "a former user" once their Account is deleted. A deleted Account's stars stay in the averages.
 
 Where summaries appear:
@@ -2712,7 +2715,12 @@ Where summaries appear:
  "given_at": "2026-12-20T05:00:00Z", "changed_at": null,
  "revealed": false, "revealed_at": null, "can_change": true}
 ```
-`comment_state`: `null` (no comment), `pending` (waiting for Staff), `approved`, or `rejected` (ticket 39).
+`comment_state`: `null` (no comment), `pending` (waiting for Staff), `approved`, `rejected` ("Not shown") or `removed` (Staff removed it after a Rating Review). Ticket 39 adds to every My Rating object:
+```json
+{"comment_not_shown_reason": "abusive", "comment_not_shown_reason_text": "Abusive or insulting",
+ "comment_not_shown_note": null, "can_rewrite_comment": true}
+```
+The reason fields are `null` unless `comment_state` is `rejected`. Reasons: `abusive` ("Abusive or insulting"), `personal_details` ("Gives personal details"), `not_about_order` ("Not about this Order"), `other` ("Other", always with Staff's `comment_not_shown_note`). Show the writer "Not shown", `comment_not_shown_reason_text` and the note.
 
 **Order to rate object:**
 ```json
@@ -2744,12 +2752,42 @@ The person's revealed Ratings, newest first; supports `?limit`/`offset`. Each:
  "stars": 2, "no_opinion": false, "comment": null,
  "revealed_at": "2026-12-21T03:00:00Z", "about": {...}}
 ```
-`comment` is shown only once Staff approved it (`null` until then).
+`comment` is shown only once Staff approved it (`null` until then, and for a comment Staff rejected or removed). Ticket 39 adds:
+```json
+{"stars_removed": false, "comment_removed": false, "can_ask_review": true,
+ "review": null}
+```
+- `stars_removed`: Staff removed the stars after a Rating Review; `stars` is then `null` (with `no_opinion` still false) and they count in no average. Show "Stars removed after a Rating Review".
+- `review`: the Rating Review, or `null`: `{"state": "asked" | "removed_stars" | "removed_comment" | "removed_both" | "kept", "state_text": "Stars removed", "reason": "...", "asked_at": "...", "note": "Staff's note", "decided_at": "..." | null}`.
+- `can_ask_review`: true while no review was asked and the Rating has stars ("No opinion" has nothing to review).
 
 #### GET {role}/ratings/summary/
 The person's own Profile summary: `{"average": "4.3" | null, "count": 2, "shown_from": 3, "comments": [...]}`. `count` is shown even below 3; `average` from 3. `comments` are all approved comments, newest first.
 
 **Notification:** `order.rate_requested` when an Order completes, to each party (see Notification kinds). SMS-only Farmers get it as a text: `FTH Order 12: how did 10kg Tomato go? Please rate it by 12/27. Ratings help everyone on Farm to Home.` Rating by text comes with ticket 41.
+
+### Comment approval and Rating Reviews (capstone ticket 39)
+
+See GLOSSARY.md: Rating Review. The rules are in `businesses/rating_moderation.py`; Staff decide on the dashboard's **Ratings** page.
+
+**Comment approval:** every comment waits for Staff (`pending`) before anyone but its writer sees it; the stars count as soon as the Rating is revealed. Staff **approve** it (shown to the person rated and beside the average) or **reject** it with a reason. The person rated never sees a rejected comment. Its writer sees "Not shown" and the reason, gets the `rating.comment_not_shown` notification, and until the Rating's 7 days end can rewrite it (`PUT given/{rating_id}/comment/`), and it waits for Staff again. Before the Rating is revealed the writer can also just change it with `PUT orders/{order_id}/{rated}/`. A changed comment always waits again.
+
+**Rating Review:** the person rated asks Staff to look again at one revealed Rating they believe is unfair, once per Rating, with a reason. Staff remove its stars (they stop counting in every average), its comment or both, or keep it with a note. The person who asked gets the `rating.reviewed` notification and sees the outcome on the Rating (`review`). There is no time limit for asking. A Rating Review never changes the writer's other Ratings and never blocks anyone.
+
+#### GET {role}/ratings/given/
+The Ratings the person gave, newest first: My Rating objects; supports `?limit`/`offset`. Use it for the writer's "Comments not shown" list (`comment_state: "rejected"`), since a revealed Rating leaves `to-give/`.
+
+#### PUT {role}/ratings/given/{rating_id}/comment/
+Rewrite a comment Staff did not show.
+- **Request:** `{"comment": "Came two hours late"}`; an empty comment removes it. The stars stay as they are.
+- **Response:** 200 My Rating object, `comment_state: "pending"` (or `null` when emptied).
+- **Errors:** 400 for over 500 characters; 404 for a Rating the person did not write; 409 when the comment is not `rejected`, or the 7 days ended.
+
+#### POST {role}/ratings/received/{rating_id}/review/
+Ask for a Rating Review.
+- **Request:** `{"reason": "I was on time; the Buyer was not there."}` (required, up to 500 characters).
+- **Response:** 201, the Rating as in `received/`, with `review.state: "asked"` and `can_ask_review: false`.
+- **Errors:** 400 without a reason or over 500 characters; 404 for a Rating not of the person or not revealed yet; 409 for a second request on the same Rating, or a "No opinion".
 
 ---
 
