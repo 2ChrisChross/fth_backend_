@@ -581,6 +581,62 @@ number is already used by another account." There is no database rule yet,
 because existing shared numbers must be sorted out first;
 `audit_data_integrity` lists them by Account id.
 
+### Registering without a map pin (capstone ticket 48)
+
+A pin can be left out **only when the request says so**: `personal_no_pin` /
+`farm_no_pin` on the Farmer's flat fields (`FarmerRegistrationSerializer`,
+V1 and V2), `no_pin` inside each address object for Buyers and Movers
+(`AddressInputSerializer`, V1 and V2) and the Farmer web `address-check/`.
+A pin with the flag is refused ("Send a map pin or no_pin, not both.");
+without the flag a missing pin is refused as before. The V2 paths call
+`check_address(address, allow_no_pin=True)` ([farmers/web_views.py](../farmers/web_views.py)),
+which still checks the place and postal code through
+`dashboard.region3.validate_address(address, pin=False)`. Adding a Farm later
+(`v2/farms/`) still calls it with the default `allow_no_pin=False`. The
+address is stored with `gps_coordinates = ""`.
+
+[shared/map_pins.py](../shared/map_pins.py) is the rule module:
+
+- `has_pin(address)` means `shared.routing.parse_gps` reads the value, so
+  `""`, `NULL` and legacy region text ("Region III") are all "no pin".
+- `needed_pins(user)` lists the addresses a distance waits for: each Farm
+  that is not deleted, the Business address (`delivery_fees.business_address`)
+  and the Mover company address. A home address is never needed.
+- `add_pin(address, gps, staff_user=None, reason="")` adds a pin to an
+  address that has none. The pin must resolve, through the Region III
+  catalogue, to the address's own barangay, town and province
+  (`pin_problem`). Staff adds are audited (`MAP_PIN_ADDED` on `ADDRESSES`).
+- `remind_missing_pins(user)` sends `map_pin.missing` once per Account. It is
+  called from `shared.code_workflows.mark_contacts_verified`, which every
+  verification path goes through.
+
+The holder adds a pin through `GET/POST {role}/map-pins/`
+([shared/map_pin_api.py](../shared/map_pin_api.py), mounted by each role's
+`api_urls.py`) or the portals' "Add your map pin" banner
+(`shared/map_pin.html` + `shared/map_pin.js`). Staff use
+`POST /dashboard/map-pins/<address_id>/` ([dashboard/map_pins.py](../dashboard/map_pins.py)).
+
+**Holds**, only where a distance is needed, each with a message that says how
+to fix it:
+
+| Hold | Enforced in |
+|---|---|
+| A Farm without a pin can't be listed (active Listing created, or turned active; SMS `LIST`) | `refuse_unpinned` in [farmers/marketplace.py](../farmers/marketplace.py); `reply.farm_no_pin` in [farmers/sms_commands.py](../farmers/sms_commands.py) |
+| No Delivery Fee to or from an address without a pin (quote, proposal, batch); Buyer Pickup still works | `route_for` in [businesses/delivery_fees.py](../businesses/delivery_fees.py) (`FARM_NO_PIN`, `BUSINESS_NO_PIN`) |
+| A Mover without a pin can't use the distance filters; Open Deliveries still list, unsorted by distance | `NO_BASE` in [movers/open_delivery_filters.py](../movers/open_delivery_filters.py) |
+
+The other distance users need no change: routing (`shared/routing.py`)
+already refuses an address without a pin, and every Delivery has both pins
+because its fee needed them, so the Suggested Stop Order, Ready Loads and the
+road matrix are not reached without one. Consolidation Groups and Shared
+pickup use the town and province. Nothing guesses a point or a straight line.
+
+The portal registration forms show "Can't use the map?" under each pin, and
+the skip panel opens by itself after 10 seconds without a map or on a map
+error ([shared/static/shared/pin_skip.js](../shared/static/shared/pin_skip.js),
+fed by the picker's `data-map` and `region3-map` event). The picker now fills
+the province, town and barangay lists even when the map can't be drawn.
+
 ### Code request state machine
 
 Farmers use `FARMER_CODE_REQUESTS` ([farmers/workflows.py](../farmers/workflows.py)).
@@ -2197,6 +2253,7 @@ sequenceDiagram
 | `rating.comment_not_shown` | The Rating's writer | Staff rejected their comment, with the reason and the last day to rewrite it (capstone ticket 39) | no |
 | `rating.reviewed` | The person rated who asked | Staff decided their Rating Review (capstone ticket 39) | no |
 | `crop_type.approved` / `.rejected` / `.matched` | The Farmer who proposed it | Staff decided a Proposed Crop Type (`data.crop_type_id`; `matched_to` too; capstone ticket 43) | no |
+| `map_pin.missing` | Farmer, Buyer or Mover Manager | Verified while a Farm, the Business or the company address has no map pin; once per Account (`data.needed`; capstone ticket 48, §7) | no |
 | `delivery.chosen` / `delivery.released` | Buyer and Farmer | A Mover chooses / releases an Open Delivery (or Staff record a no-show) | no |
 | `delivery.unchosen` | Buyer and Farmer | No Mover by the Pickup Date; and when the Buyer switches to Buyer Pickup | no |
 | `load.ready` | Mover Managers whose saved filters match | A Consolidation Group became a Ready Load (once per Mover per group; capstone ticket 11) | no |
@@ -2350,7 +2407,9 @@ flowchart LR
   kinds (ticket 43; Farmer only, off by default, so on only for SMS-only
   Farmers or a Farmer who turns them on) read the proposal
   (`crop_type_values()`: `crop` the proposed name, `name` the approved or
-  matched one, `reason` without its last full stop). There is no separate
+  matched one, `reason` without its last full stop). `map_pin.missing`
+  (ticket 48; Farmer only, off by default) is texted only when a Farm needs
+  the pin (`farm`: the Farm names). There is no separate
   "arrived" kind: an Arrived Order texts the Buyer `order.payment_requested`.
   Like every channel it runs after commit and a failure is logged by
   `deliver()`, never raised.
@@ -4243,8 +4302,16 @@ changelog) when it is fixed.
    leaves out loading, traffic and the other stops on a Trip, so it is shown
    only as an estimate. Orders quoted before 2026-12-20 have no travel time
    and show no ETA.
-9. **Buyer map pin:** the Buyer API treats a Business's `gps_coordinates` as
-   optional, but Delivery quotes need it (a clear 400 otherwise).
+9. **Addresses without a map pin** (capstone ticket 48): a Business, Farm or
+   company address may have none (registered without one, Staff's Register
+   a Farmer, which has no map, or older rows). Delivery Fees, listing and
+   Mover distance filters wait for it, with a clear 400. A Mover with saved
+   distance filters but no pin gets no Ready Load notifications that need
+   them. A pin can only be added, not changed, through `map-pins/`; an
+   older address whose place is not in the Region III catalogue can't take
+   one until Staff correct the address. The local simulator has no skip.
+   Nothing reminds a Farmer again after the one `map_pin.missing`
+   notification, apart from the portal banner and the listing refusal.
 10. **Payments are sandbox-only and unverified against Xendit.** The field
     names of e-wallet charges and Payouts (v2; Xendit also has a newer v3
     Payouts API), and of their webhooks, follow Xendit's documentation but

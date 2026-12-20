@@ -23,6 +23,7 @@ from django.test import Client, override_settings
 from django.utils import timezone
 
 from businesses.models import BuyerStrike, OrderTerms
+from businesses.test_orders_v3 import give_business
 from movers.test_trips_v3 import TripsV3TestBase
 from payments.gateway import Charge, PayoutResult
 from payments.models import Payment, Payout
@@ -43,6 +44,11 @@ PAGE = "/dashboard/marketplace-orders/"
 @skipUnless(RUN_DATABASE_TESTS, "Requires a preinitialized PostgreSQL test database")
 @override_settings(**SANDBOX)
 class PaymentWindowTests(TripsV3TestBase):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        give_business(cls.other_buyer)
+
     def setUp(self):
         super().setUp()
         self.charges = []

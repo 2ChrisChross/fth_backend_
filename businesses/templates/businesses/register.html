@@ -17,7 +17,7 @@
 </section>
 <section class="fth-reg-step" data-step="2" data-step-title="Where you live" aria-labelledby="step-2-title" hidden>
 <h2 id="step-2-title">Where you live</h2><p class="fth-lead">Your own home address. We post your Verification Code here.</p>
-{% include "shared/registration/_address.html" with prefix="personal_" place="your home" %}
+{% include "shared/registration/_address.html" with prefix="personal_" place="your home" skip="yes" %}
 </section>
 <section class="fth-reg-step" data-step="3" data-step-title="{{ business }}" aria-labelledby="step-3-title" hidden>
 <h2 id="step-3-title">{{ business }}</h2><p class="fth-lead">The business you buy for, and where Orders are delivered.</p>
@@ -25,7 +25,7 @@
 <label class="fth-field is-wide">Business name<input name="business_name" required maxlength="255" autocomplete="organization"></label>
 </div>
 <h3>Where the business is</h3>
-{% include "shared/registration/_address.html" with prefix="business_" place="your business" %}
+{% include "shared/registration/_address.html" with prefix="business_" place="your business" skip="yes" %}
 </section>
 <section class="fth-reg-step" data-step="4" data-step-title="Documents" aria-labelledby="step-4-title" hidden>
 <h2 id="step-4-title">Documents</h2>

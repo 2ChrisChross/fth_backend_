@@ -29,6 +29,7 @@ FARMER_KINDS = [
     "crop_type.approved",  # ticket 43
     "crop_type.rejected",  # ticket 43
     "crop_type.matched",  # ticket 43
+    "map_pin.missing",  # ticket 48
 ]
 
 

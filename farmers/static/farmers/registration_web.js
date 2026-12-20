@@ -26,10 +26,11 @@
     };
 
     const value = (name) => ((form.elements[name] || {}).value || "").trim();
+    // The pin, or no_pin when the address is registered without one (ticket 48).
     function address(prefix) {
         const values = {};
         fields.forEach((name) => { values[name] = value(`${prefix}${name}`); });
-        return values;
+        return Object.assign(values, fthPinSkip.pinFields(values.gps_coordinates, fthPinSkip.skipped(form, prefix)));
     }
 
     async function postJson(url, body) {
@@ -112,6 +113,7 @@
             postal_code: personal.postal_code,
             country: personal.country,
             personal_gps_coordinates: personal.gps_coordinates,
+            personal_no_pin: personal.no_pin,
             farm_size: value("farm_size"),
             farm_size_unit: value("farm_size_unit"),
             farm_region: "Region III",
@@ -123,6 +125,7 @@
             farm_postal_code: farm.postal_code,
             farm_country: farm.country,
             farm_gps_coordinates: farm.gps_coordinates,
+            farm_no_pin: farm.no_pin,
             uploads: slots.data.uploads.map((slot) => slot.upload_token),
         });
         if (!registration.ok) throw fthRegister.serverError(registration.data, "Registration failed.");

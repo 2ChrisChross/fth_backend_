@@ -14,6 +14,7 @@ from django.utils import timezone
 from businesses.models import BuyerStrike, OrderTerms
 from businesses.order_core import locked_terms
 from businesses.strikes import strike_buyer
+from businesses.test_orders_v3 import give_business
 from movers.test_trips_v3 import TripsV3TestBase
 from shared.models import Order, PhoneNumber
 
@@ -27,6 +28,11 @@ BUYER_FIELDS = {"buyer_id", "buyer_record", "buyer_name", "buyer_rating"}
 
 @skipUnless(RUN_DATABASE_TESTS, "Requires a preinitialized PostgreSQL test database")
 class BuyerRecordTests(TripsV3TestBase):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        give_business(cls.other_buyer)
+
     def give_history(self, buyer, completed, strikes, deleted=0):
         """Orders this Buyer has finished (some since deleted), and Strikes on
         its record."""

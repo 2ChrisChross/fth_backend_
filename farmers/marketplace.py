@@ -12,6 +12,7 @@ from rest_framework.views import APIView
 
 from businesses.commerce import ORDER_RELATED, order_assignment, order_data
 from businesses.ratings_gate import NoRatingsDue
+from shared.map_pins import FARM_HOLD, has_pin
 from shared.models import Address, Order
 from shared.pagination import paginated_response
 
@@ -795,6 +796,13 @@ def refuse_unsupported(crop_type, field):
         )
 
 
+def refuse_unpinned(farm, data, field):
+    """A Farm without a map pin can't be listed yet (capstone ticket 48): no
+    Delivery Fee can be worked out from it. A hidden Listing may wait."""
+    if data.get("is_active") and not has_pin(farm.address):
+        raise serializers.ValidationError({field: [FARM_HOLD]})
+
+
 class FarmerListingsView(FarmerView):
     # New business waits while Ratings are Due (ticket 40).
     permission_classes = [*FarmerView.permission_classes, NoRatingsDue]
@@ -837,6 +845,7 @@ def create_listing(user, data):
                 {"crop_id": "This crop has no crop type and cannot be listed."}
             )
         refuse_unsupported(crop.crop_type, "crop_id")
+        refuse_unpinned(crop.farm, data, "crop_id")
         if "batch_number" in data:
             crop.batch_number = data["batch_number"]
             crop.save(update_fields=["batch_number"])
@@ -858,6 +867,7 @@ def create_listing(user, data):
             CropType.objects.visible_to(user), pk=data["crop_type_id"]
         )
         refuse_unsupported(crop_type, "crop_type_id")
+        refuse_unpinned(farm, data, "farm_id")
         crop = Crop(
             farm=farm,
             crop_type=crop_type,
@@ -932,6 +942,8 @@ def update_listing(user, listing_id, data):
     if "title" in data:
         listing.listing_title = data["title"]
     if "is_active" in data:
+        if data["is_active"] and not listing.is_active:
+            refuse_unpinned(crop.farm, data, "is_active")
         listing.is_active = int(data["is_active"])
     if "farmer_delivers" in data:
         listing.farmer_delivers = data["farmer_delivers"]

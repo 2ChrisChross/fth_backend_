@@ -7,6 +7,7 @@
 {% block sidebar_foot %}<button type="button" class="fth-btn is-block" id="signout">{% icon "log-out" %}<span>Sign out</span></button>{% endblock %}
 {% block content %}
 <div id="banner" class="mover-banner" role="alert" hidden><span id="banner-text"></span><button type="button" class="fth-close mover-banner-close" id="banner-close" aria-label="Close">{% icon "x" %}</button></div>
+{% include "shared/map_pin.html" with pin_api="/api/movers" %}
 <section data-panel="home" hidden>
 <header class="fth-page-head"><h1>Today</h1><p class="fth-lead" id="home-date">Your pickups and deliveries for today.</p></header>
 <div class="mover-today">
@@ -94,7 +95,7 @@
 <div class="fth-actions"><button class="fth-btn is-primary">{% icon "plus" %}<span>Add Driver</span></button></div>
 </form></article></section>
 <section data-panel="messages" hidden><header class="fth-page-head"><h1>Messages</h1><p class="fth-lead">Talk with Buyers and Farmers about your Deliveries.</p></header>{% include "shared/messages.html" with message_api="/api/movers" %}</section>
-<section data-panel="notifications" hidden><header class="fth-page-head"><h1>Notifications</h1><p class="fth-lead">New Deliveries, cancellations, messages and account updates.</p></header>{% include "shared/notifications.html" with notification_api="/api/movers" routes='{"delivery.assigned":"deliveries","order.placed":"deliveries","order.rate_requested":"profile","rating":"profile","order":"orders/{order_id}","delivery":"orders/{order_id}","trip":"trips","load":"open","message":"messages","payout_number":"profile","payout":"profile"}' %}</section>
+<section data-panel="notifications" hidden><header class="fth-page-head"><h1>Notifications</h1><p class="fth-lead">New Deliveries, cancellations, messages and account updates.</p></header>{% include "shared/notifications.html" with notification_api="/api/movers" routes='{"delivery.assigned":"deliveries","order.placed":"deliveries","order.rate_requested":"profile","rating":"profile","order":"orders/{order_id}","delivery":"orders/{order_id}","trip":"trips","load":"open","message":"messages","payout_number":"profile","payout":"profile","map_pin":"home"}' %}</section>
 <section data-panel="profile" hidden>
 <header class="fth-page-head"><h1>Profile</h1><p class="fth-lead">Your Account, your Payouts and your standing.</p></header>
 <article class="fth-card"><div class="fth-card-head"><h2>{% icon "circle-user" %} Your details</h2><button id="edit-profile" type="button" class="fth-btn is-quiet">{% icon "pencil" %}<span>Edit</span></button></div>
@@ -134,4 +135,4 @@
 <div class="fth-dialog-actions"><button type="button" class="fth-btn" data-close>Cancel</button><button class="fth-btn is-primary">Create Trip</button></div>
 </form></dialog>
 {% endblock %}
-{% block scripts %}{{ body_type_labels|json_script:"body-types" }}<script src="{% static 'businesses/portal.js' %}"></script><script src="{% static 'shared/orders_v3.js' %}"></script><script src="{% static 'shared/orders_list.js' %}"></script><script src="{% static 'movers/fleet.js' %}"></script><script src="{% static 'shared/messages.js' %}" defer></script><script src="{% static 'shared/notifications.js' %}" defer></script><script src="{% static 'shared/payout_number.js' %}" defer></script><script src="{% static 'shared/sms_setting.js' %}" defer></script><script src="{% static 'shared/ratings.js' %}" defer></script><script src="{% static 'shared/ratings_due.js' %}" defer></script><script src="{% static 'movers/dashboard.js' %}" defer></script>{% endblock %}
+{% block scripts %}{{ body_type_labels|json_script:"body-types" }}<script src="{% static 'businesses/portal.js' %}"></script><script src="{% static 'shared/orders_v3.js' %}"></script><script src="{% static 'shared/orders_list.js' %}"></script><script src="{% static 'movers/fleet.js' %}"></script><script src="{% static 'shared/messages.js' %}" defer></script><script src="{% static 'shared/notifications.js' %}" defer></script><script src="{% static 'shared/payout_number.js' %}" defer></script><script src="{% static 'shared/sms_setting.js' %}" defer></script><script src="{% static 'shared/map_pin.js' %}" defer></script><script src="{% static 'shared/ratings.js' %}" defer></script><script src="{% static 'shared/ratings_due.js' %}" defer></script><script src="{% static 'movers/dashboard.js' %}" defer></script>{% endblock %}

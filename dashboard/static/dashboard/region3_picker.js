@@ -25,7 +25,30 @@
         ],
     };
 
-    function setupPicker(element, provinces) {
+    // Without a map (capstone ticket 48) the province, town and barangay
+    // lists and "Enter coordinates instead" still work; these stand in for
+    // the map and its marker.
+    function noMap() {
+        return {addControl() {}, on() {}, flyTo() {}, resize() {}, getZoom: () => 0};
+    }
+    function noMarker() {
+        const marker = {setLngLat: () => marker, addTo: () => marker, remove() {}, on() {}, getLngLat: () => ({lat: 0, lng: 0})};
+        return marker;
+    }
+    // The picker's data-map ("loaded" or "failed") and a "region3-map"
+    // event, for shared/pin_skip.js.
+    function mapState(element, state) {
+        element.dataset.map = state;
+        element.dispatchEvent(new CustomEvent("region3-map", {bubbles: true, detail: {state}}));
+    }
+    function mapFailed(element, message) {
+        const status = element.querySelector("[data-map-status]");
+        status.textContent = message;
+        status.classList.add("error");
+        mapState(element, "failed");
+    }
+
+    function setupPicker(element, provinces, drawMap = true) {
         const prefix = element.dataset.prefix;
         const form = element.closest("form");
         const province = form.elements[`${prefix}province`];
@@ -36,15 +59,15 @@
         const longitude = element.querySelector("[data-longitude]");
         const status = element.querySelector("[data-pin-status]");
         const mapStatus = element.querySelector("[data-map-status]");
-        const map = new maplibregl.Map({
+        const map = drawMap ? new maplibregl.Map({
             container: element.querySelector(".region3-map"),
             style,
             center: [120.75, 15.4],
             zoom: 7,
             maxZoom: 19,
-        });
-        map.addControl(new maplibregl.NavigationControl());
-        const marker = new maplibregl.Marker({draggable: true});
+        }) : noMap();
+        if (drawMap) map.addControl(new maplibregl.NavigationControl());
+        const marker = drawMap ? new maplibregl.Marker({draggable: true}) : noMarker();
         let markerPlaced = false;
         let lookupGeneration = 0;
         let lookupTimer;
@@ -186,11 +209,13 @@
             setPoint(point.lat, point.lng);
         });
         map.on("load", () => {
-            if (!mapStatus.classList.contains("error")) mapStatus.textContent = "Local map loaded.";
+            if (!mapStatus.classList.contains("error")) {
+                mapStatus.textContent = "Local map loaded.";
+                mapState(element, "loaded");
+            }
         });
         map.on("error", (event) => {
-            mapStatus.textContent = `Map error: ${event.error?.message || "Map data could not be loaded."} Check the map setup in README.`;
-            mapStatus.classList.add("error");
+            mapFailed(element, `Map error: ${event.error?.message || "Map data could not be loaded."} Check the map setup in README.`);
         });
         element.querySelector("[data-confirm-pin]").addEventListener("click", async () => {
             clearTimeout(lookupTimer);
@@ -222,10 +247,15 @@
         const response = await fetch(root.dataset.locationsUrl, {credentials: "same-origin"});
         if (!response.ok) throw new Error("Region III locality data could not be loaded.");
         const data = await response.json();
-        if (typeof maplibregl === "undefined") throw new Error("Map renderer missing. Run npm install and restart the server.");
-        const tileCheck = await fetch(root.dataset.tileUrl, {credentials: "same-origin"});
-        if (!tileCheck.ok) throw new Error("Local map tiles are missing or unavailable. See README for setup.");
-        const instances = pickers.map((element) => ({element, picker: setupPicker(element, data.provinces)}));
+        // A map that can't be drawn still leaves the lists to choose from.
+        let problem = "";
+        if (typeof maplibregl === "undefined") problem = "Map renderer missing. Run npm install and restart the server.";
+        else {
+            const tileCheck = await fetch(root.dataset.tileUrl, {credentials: "same-origin"}).catch(() => null);
+            if (!tileCheck || !tileCheck.ok) problem = "Local map tiles are missing or unavailable. See README for setup.";
+        }
+        const instances = pickers.map((element) => ({element, picker: setupPicker(element, data.provinces, !problem)}));
+        if (problem) pickers.forEach((element) => mapFailed(element, problem));
         return {
             fillTest(form) {
                 instances.filter((item) => item.element.closest("form") === form)
@@ -233,11 +263,7 @@
             },
         };
     })().catch((error) => {
-        pickers.forEach((element) => {
-            const status = element.querySelector("[data-map-status]");
-            status.textContent = error.message;
-            status.classList.add("error");
-        });
+        pickers.forEach((element) => mapFailed(element, error.message));
         return null;
     });
 })();

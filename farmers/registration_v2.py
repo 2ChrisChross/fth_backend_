@@ -133,7 +133,8 @@ class FarmerRegistrationV2Serializer(FarmerRegistrationSerializer):
                 ("personal_address", residence_address(attrs)),
                 ("farm_address", farm_address(attrs)),
             )
-            if (error := check_address(address))
+            # Either may go without a pin when it says so (ticket 48).
+            if (error := check_address(address, allow_no_pin=True))
         }
         if errors:
             raise serializers.ValidationError(errors)

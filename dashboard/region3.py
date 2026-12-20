@@ -160,11 +160,16 @@ def locate_point(latitude, longitude):
     return {"status": "matched", **matches[0]}
 
 
-def validate_address(address):
+def validate_address(address, pin=True):
+    """Why ``address`` is not a complete Region III address, or None.
+    ``pin=False`` checks everything but the map pin, for an address
+    registered without one (capstone ticket 48)."""
     if not isinstance(address, dict):
         return "Provide a complete address."
     for field in ADDRESS_FIELDS:
         value = address.get(field)
+        if field == "gps_coordinates" and not pin:
+            continue
         if field in OPTIONAL_ADDRESS_FIELDS:
             if value is not None and not isinstance(value, str):
                 return f"Provide {field.replace('_', ' ')} as text."
@@ -192,6 +197,8 @@ def validate_address(address):
         b["name"] == address["barangay"].strip() for b in city["barangays"]
     ):
         return "Select a valid Region III province, city or municipality, and barangay."
+    if not pin:
+        return None
     try:
         parts = address["gps_coordinates"].split(",")
         if len(parts) != 2:

@@ -13,6 +13,7 @@ from dashboard.map_data import (
 )
 from dashboard.region3 import ADDRESS_FIELDS, postal_code_for, validate_address
 from shared.account_pages import NATIONAL_ID, PHOTO, Document
+from shared.map_pins import BOTH, NO_PIN, blank, skipped
 from shared.throttles import plain_view_rate_limited, too_many_requests
 
 ADDRESS_NAMES = ("personal_address", "farm_address")
@@ -82,20 +83,28 @@ def normalized_address(address):
     return {
         field: value.strip() if isinstance(value, str) else value
         for field, value in address.items()
-        if field in ADDRESS_FIELDS
+        if field in ADDRESS_FIELDS or field == NO_PIN
     }
 
 
-def check_address(address):
-    """validate_address plus the web form's pin and postal code rules."""
+def check_address(address, allow_no_pin=False):
+    """validate_address plus the web form's pin and postal code rules.
+
+    ``allow_no_pin`` (the registration paths, capstone ticket 48): an
+    address that says ``no_pin: true`` and sends no pin is checked without
+    one; its province, town, barangay and postal code still are."""
+    no_pin = False
     if isinstance(address, dict):
         gps = address.get("gps_coordinates")
-        if not isinstance(gps, str) or not gps.strip():
+        no_pin = allow_no_pin and skipped(address.get(NO_PIN))
+        if no_pin and not blank(gps):
+            return BOTH
+        if not no_pin and (not isinstance(gps, str) or not gps.strip()):
             return (
                 'You have not clicked "Confirm pin" yet. Place the pin on the map '
                 'and click "Confirm pin" to save the GPS coordinates.'
             )
-    error = validate_address(address)
+    error = validate_address(address, pin=not no_pin)
     if error:
         return error
     postal_code = address["postal_code"]
@@ -122,7 +131,8 @@ def address_check(request):
     errors = {
         name: [error]
         for name, address in addresses.items()
-        if (error := check_address(address))
+        # Registration may skip the pin when it says so (capstone ticket 48).
+        if (error := check_address(address, allow_no_pin=True))
     }
     if errors:
         return JsonResponse(errors, status=400)

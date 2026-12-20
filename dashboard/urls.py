@@ -12,6 +12,7 @@ from .attention import needs_attention
 from .crop_names import crop_names
 from .crop_types import crop_types
 from .farmer_views import farmer_detail
+from .map_pins import add_map_pin
 from .marketplace_order_views import marketplace_order_detail, marketplace_order_list
 from .marketplace_orders import marketplace_orders
 from .monitoring import consolidation, listings
@@ -199,6 +200,11 @@ urlpatterns = [
         name="dashboard_account_document",
     ),
     path("dashboard/", needs_attention, name="dashboard_home"),
+    path(
+        "dashboard/map-pins/<int:address_id>/",
+        add_map_pin,
+        name="dashboard_add_map_pin",
+    ),
     path(
         "dashboard/farmer-documents/<int:doc_id>/",
         farmer_document_view,

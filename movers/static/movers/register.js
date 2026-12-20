@@ -7,7 +7,11 @@
     const form = document.getElementById("movers-register");
     const fields = ["street_address", "barangay", "municipality_city", "province", "postal_code", "country", "gps_coordinates"];
     const value = (name) => form.elements[name].value.trim();
-    const address = (prefix) => Object.fromEntries(fields.map((field) => [field, value(`${prefix}${field}`)]));
+    // The pin, or no_pin when the address is registered without one (ticket 48).
+    const address = (prefix) => {
+        const values = Object.fromEntries(fields.map((field) => [field, value(`${prefix}${field}`)]));
+        return Object.assign(values, fthPinSkip.pinFields(values.gps_coordinates, fthPinSkip.skipped(form, prefix)));
+    };
     const postJson = async (url, body) => {
         const response = await fetch(url, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
         let data = {};

@@ -1,0 +1,11 @@
+{% load staff_look %}{% comment %}
+The "No map pin" marker and Staff's Add map pin form (capstone ticket 48,
+dashboard/map_pins.py). With: address, next (the page to come back to).
+Shows nothing for an address that has a pin.
+{% endcomment %}{% if address and not address|has_map_pin %}<span class="fth-badge tone-wait staff-no-pin">No map pin</span>
+{% if user|can_add_map_pin %}<details class="staff-map-pin"><summary>Add map pin</summary>
+<form method="post" action="{% url 'dashboard_add_map_pin' address.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ next }}">
+<label class="fth-field">Pin (latitude, longitude)<input name="gps_coordinates" required maxlength="60" inputmode="decimal" placeholder="15.75999, 121.56087"><span class="fth-hint">It must fall in {{ address.barangay|default:"the barangay" }}, {{ address.municipality_city|default:"the town" }}, {{ address.province|default:"the province" }}.</span></label>
+<label class="fth-field">Reason<input name="reason" required maxlength="500" placeholder="e.g. Read out by the Farmer on the phone"></label>
+<button class="fth-btn" type="submit">Add pin</button>
+</form></details>{% endif %}{% endif %}

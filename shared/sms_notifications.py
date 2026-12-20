@@ -74,6 +74,9 @@ SMS_KINDS = {
     Kind.CROP_TYPE_MATCHED: SmsKind(
         "Staff match a crop type you proposed to another", (FARMER,)
     ),
+    # Capstone ticket 48: off for Farmers with the app (they see it there);
+    # SMS-only Farmers have every kind on. Texted only for a Farm's pin.
+    Kind.MAP_PIN_MISSING: SmsKind("A Farm still needs its map pin", (FARMER,)),
 }
 
 CROP_TYPE_KINDS = (
@@ -196,6 +199,11 @@ def message_values(notification):
     data = notification.data or {}
     if notification.kind in CROP_TYPE_KINDS:
         return crop_type_values(notification)
+    if notification.kind == Kind.MAP_PIN_MISSING:
+        farms = [
+            item["label"] for item in data.get("needed", []) if item["kind"] == "farm"
+        ]
+        return {"farm": ", ".join(farms)} if farms else None
     if notification.kind == Kind.PAYOUT_SENT:
         from payments.models import Payout
 

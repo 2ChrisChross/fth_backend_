@@ -17,7 +17,10 @@
   name, such as a Mover's, for the same link;
 - ``{{ address|place }}``: an address in one line from the parts that are
   set, "12 Rizal St, San Jose, Arayat, Pampanga" or, with no house number
-  or street (capstone ticket 46), "San Jose, Arayat, Pampanga".
+  or street (capstone ticket 46), "San Jose, Arayat, Pampanga";
+- ``address|has_map_pin``, ``account|needs_map_pin`` and
+  ``request.user|can_add_map_pin`` for the "No map pin" marker and Staff's
+  Add map pin form (capstone ticket 48, dashboard/_map_pin.html).
 
 They give the same text as the shared format helper's absolute forms.
 """
@@ -30,6 +33,8 @@ from zoneinfo import ZoneInfo
 
 from django import template
 from django.utils.html import format_html
+
+from shared import map_pins
 
 register = template.Library()
 
@@ -146,3 +151,26 @@ def place(address):
 def lookup(mapping, key):
     """``{% with found=people|lookup:user_id %}``: one entry of a dict."""
     return mapping.get(key) if mapping else None
+
+
+@register.filter
+def has_map_pin(address):
+    """``{% if address|has_map_pin %}``: the address has a map pin that reads
+    as a point (capstone ticket 48)."""
+    return map_pins.has_pin(address)
+
+
+@register.filter
+def needs_map_pin(user):
+    """``{% if account|needs_map_pin %}``: a Farm, Business or company of the
+    Account still waits for its map pin (capstone ticket 48)."""
+    return bool(user) and bool(map_pins.needed_pins(user))
+
+
+@register.filter
+def can_add_map_pin(staff_user):
+    """``{% if request.user|can_add_map_pin %}``: may add a missing pin."""
+    from dashboard.map_pins import PERMISSIONS
+    from dashboard.permissions import has_dashboard_permission
+
+    return has_dashboard_permission(staff_user, PERMISSIONS)

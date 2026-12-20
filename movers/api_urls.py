@@ -11,6 +11,7 @@ from shared.account_api import (
     RefreshView,
 )
 from shared.conversation_urls import conversation_patterns
+from shared.map_pin_api import map_pin_patterns
 from shared.notification_api import notification_patterns
 from shared.payout_numbers import MoverPayoutNumberView
 from shared.push_api import push_patterns
@@ -161,5 +162,6 @@ urlpatterns = [
 urlpatterns += conversation_patterns(MoverAuthentication)
 urlpatterns += notification_patterns(MoverAuthentication, mover_orders_by_id)
 urlpatterns += sms_setting_patterns(MoverAuthentication)
+urlpatterns += map_pin_patterns(MoverAuthentication)
 urlpatterns += push_patterns(MoverAuthentication)
 urlpatterns += rating_patterns(MoverAuthentication)

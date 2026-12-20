@@ -17,7 +17,7 @@
 <h2>Business</h2>
 <dl class="staff-facts">
     <div><dt>Registration no.</dt><dd>{{ business.registration_number|default:"Not set" }}</dd></div>
-    <div><dt>Address</dt><dd>{% include "dashboard/_account_address.html" with address=business.address only %}</dd></div>
+    <div><dt>Address</dt><dd>{% include "dashboard/_account_address.html" with address=business.address only %}{% include "dashboard/_map_pin.html" with address=business.address next=request.get_full_path %}</dd></div>
     <div><dt>Created</dt><dd>{% if business.date_time_created %}{{ business.date_time_created|day }}{% else %}Not recorded{% endif %}</dd></div>
     <div><dt>Strikes</dt><dd>{{ strike_count }}</dd></div>
 </dl>

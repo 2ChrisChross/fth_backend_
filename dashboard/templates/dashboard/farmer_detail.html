@@ -115,7 +115,7 @@
     </div>
     <dl class="staff-facts">
         <div><dt>Size</dt><dd>{% if farm.farm_size_hectares %}{{ farm.farm_size_hectares|floatformat:"-2g" }} ha{% else %}Not set{% endif %}</dd></div>
-        <div><dt>Address</dt><dd>{% if farm.address %}{{ farm.address|place }} {{ farm.address.postal_code|default:"" }}{% if farm.address.gps_coordinates %}<span class="staff-sub">{{ farm.address.gps_coordinates }}</span>{% endif %}{% else %}Not set{% endif %}</dd></div>
+        <div><dt>Address</dt><dd>{% if farm.address %}{{ farm.address|place }} {{ farm.address.postal_code|default:"" }}{% if farm.address|has_map_pin %}<span class="staff-sub">{{ farm.address.gps_coordinates }}</span>{% endif %}{% include "dashboard/_map_pin.html" with address=farm.address next=request.get_full_path %}{% else %}Not set{% endif %}</dd></div>
         <div><dt>Active Crops</dt><dd>{{ farm.active_crop_count }}</dd></div>
         {% if farm.photo_storage_key %}<div><dt>Photo</dt><dd><a href="{% url 'dashboard_farmer_photo' 'farm' farm.farm_id %}" target="_blank" rel="noopener">Open Farm photo</a></dd></div>{% endif %}
     </dl>

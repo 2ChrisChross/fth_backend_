@@ -104,6 +104,13 @@
 .fth-coords[open] > .fth-reg-fields { margin-top: var(--fth-space-2); }
 .fth-credit { color: var(--fth-muted); font-size: var(--fth-text-tiny); }
 .fth-credit a { color: inherit; }
+/* Registering without a pin (capstone ticket 48; script shared/pin_skip.js) */
+.fth-pin-skip-open .fth-btn { padding-inline: 0; }
+.fth-pin-skip { display: grid; gap: var(--fth-space-2); padding: var(--fth-space-3); border: 1px solid var(--fth-line); border-radius: var(--fth-radius); background: var(--fth-accent-soft); }
+.fth-pin-skip[hidden] { display: none; }
+/* A map that could not load leaves no empty box behind. */
+.fth-pin.region3-picker[data-map="failed"] .region3-map { display: none; }
+.fth-pin-skip p { margin: 0; }
 
 /* Documents */
 .fth-docs { display: grid; gap: var(--fth-space-3); }

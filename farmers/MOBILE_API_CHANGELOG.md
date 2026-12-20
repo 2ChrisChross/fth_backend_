@@ -7,6 +7,46 @@ Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`
 unless an entry names another. Mover apps use `/api/movers/` (see
 "The Mover API is `/api/movers/`" below).
 
+## Registering without a map pin, and adding it later (2026-12-20, capstone ticket 48)
+
+All apps. A person whose map won't load (or who can't use it) may now
+register without a map pin, **only when the request says so**, and add the
+pin later. Details: API_GUIDE.md, "Map pins".
+
+- **Saying "no pin".** Farmer `register/` and `v2/register/`:
+  `personal_no_pin: true` / `farm_no_pin: true` next to the
+  `..._gps_coordinates` fields. Buyer and Mover `register/` and
+  `v2/register/`: `"no_pin": true` inside `personal_address`,
+  `business_address` or `company_address`. Leave the pin out (or `null` /
+  `""`) then; a pin and `no_pin` together are `400` "Send a map pin or
+  no_pin, not both.". The province, town and barangay are still required
+  and checked. Without `no_pin`, a missing pin is refused as before.
+- **New endpoints:** `GET` / `POST` `map-pins/` under `/api/farmers/`,
+  `/api/businesses/` and `/api/movers/`. GET lists the Account's addresses
+  and `needed` (the ones a distance waits for); POST `{"address_id",
+  "gps_coordinates"}` adds the pin to an address that has none (`400
+  {"gps_coordinates": [...]}` when it is outside Region III, in another
+  barangay, or the address already has one).
+- **New refusals** while a pin is missing (each message says how to fix it):
+  listing a Farm (`POST listings/` with `is_active: true`, or turning
+  `is_active` on: "Add a map pin to this Farm before listing it."); a
+  Delivery quote or proposal to or from an address without a pin (`400`,
+  "… Choose Buyer Pickup …"; Buyer Pickup still works); a Mover's
+  `max_km_to_pickup` / `max_km_from_dropoff` Open Delivery filters (the
+  Open Deliveries themselves still list).
+- **New notification kind `map_pin.missing`**, sent once when the Account is
+  Verified while a pin is still needed. `data.needed` is as in `map-pins/`.
+
+**App change:** (1) on the registration map, after about 10 seconds without
+the map, on a map error, or when the person taps an always-visible "Can't
+use the map?" link, offer "Register without a map pin for now" and send the
+flag above; (2) add an "Add map pin" screen (use the phone's location or a
+map, then POST `map-pins/`), and show an "Add your map pin" banner while
+`GET map-pins/` `needed` is not empty; (3) show the new refusals' `detail`
+or field message as is, and offer Buyer Pickup when a Delivery quote is
+refused; (4) open the "Add map pin" screen from a `map_pin.missing`
+notification.
+
 ## The house number and street are optional (2026-12-20, capstone ticket 46)
 
 All apps. Registration no longer needs a house number or a street; the

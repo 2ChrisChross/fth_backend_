@@ -27,6 +27,46 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-20 — Register without a map pin when the map won't load (capstone ticket 48)
+**What:** every registration path that asks for a map pin accepts none when
+the request says so: Farmer V1 and V2 (`personal_no_pin`, `farm_no_pin`),
+Buyer and Mover V1 and V2 and the Farmer web `address-check/` (`no_pin`
+inside the address). The barangay, town, province and postal code are still
+checked; a pin with the flag, or no pin without it, is refused. The pin can
+be added later by the Account holder (`GET/POST {role}/map-pins/`, and an
+"Add your map pin" banner in the three portals) or by Staff on the Farmer,
+Buyer, Mover and Code Request pages (`/dashboard/map-pins/<address_id>/`,
+reason required, audited as `MAP_PIN_ADDED`); the pin must lie in the
+address's own barangay. Until then only what needs a distance waits, with
+messages that say how to fix it: a Farm can't be listed (API and SMS
+`LIST`), no Delivery Fee is quoted to or from an address without a pin
+(Buyer Pickup works), and a Mover's distance filters are refused (Open
+Deliveries still list). Reminders: one `map_pin.missing` notification when
+the Account is Verified (texted to SMS-only Farmers when a Farm needs it),
+the portal banner, and a Staff "No map pin" marker in Verification Requests
+and on the Account pages. The portal registration forms offer the skip
+after 10 seconds without a map or on a map error, and always through
+"Can't use the map?"; the Region III picker now fills its lists without a
+map.
+**Why:** the owner: "Allow registration without a map pin when the map
+won't load." A Farmer on weak data was left typing coordinates.
+**Migrations:** none (`gps_coordinates` is already nullable; a skipped pin is
+stored as `""`).
+**API impact:** new optional flags and `map-pins/` endpoints, new 400s on
+listing, Delivery quotes and Mover distance filters for addresses without a
+pin, new notification kind `map_pin.missing`. Mobile action:
+farmers/MOBILE_API_CHANGELOG.md.
+**Config/ops:** none.
+**Files:** shared/map_pins.py, shared/map_pin_api.py, dashboard/map_pins.py,
+farmers/serializers.py, farmers/registration.py, farmers/web_views.py,
+shared/serializers.py, farmers/marketplace.py, farmers/sms_commands.py,
+businesses/delivery_fees.py, movers/open_delivery_filters.py,
+shared/code_workflows.py, shared/notifications.py,
+shared/sms_notifications.py, shared/sms_catalogue.py,
+dashboard/region3.py, dashboard/static/dashboard/region3_picker.js,
+shared/static/shared/pin_skip.js, shared/static/shared/map_pin.js, the
+registration, portal and Staff templates.
+
 ### 2026-12-20 — The house number and street are optional (capstone ticket 46)
 **What:** every registration path accepts an address with no house number
 or street (left out, blank or spaces): Farmer V1 and V2, Buyer and Mover V1

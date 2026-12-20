@@ -1,4 +1,4 @@
-{% load look %}{# The Region III map pin (script: dashboard/region3_picker.js). With: prefix, place ("your home"). #}<div class="region3-picker fth-pin" data-prefix="{{ prefix }}">
+{% load look %}{# The Region III map pin (script: dashboard/region3_picker.js). With: prefix, place ("your home"), skip (set: may register without a pin, capstone ticket 48; script shared/pin_skip.js). #}<div class="region3-picker fth-pin" data-prefix="{{ prefix }}">
 <p class="fth-pin-help">Tap the map where {{ place }} is, or pick the province, town and barangay to zoom in. Then tap “Confirm pin”.</p>
 <div class="fth-reg-fields is-three">
 <label class="fth-field">Province<select name="{{ prefix }}province" required><option value="">Choose a province</option></select></label>
@@ -9,6 +9,11 @@
 <p data-map-status role="status">Loading map…</p>
 <div class="fth-pin-confirm"><button type="button" class="fth-btn" data-confirm-pin>{% icon "map-pin" %}Confirm pin</button><p data-pin-status role="status">No pin confirmed.</p></div>
 <p class="fth-error" data-error-for="{{ prefix }}gps_coordinates" role="alert"></p>
+{% if skip %}<p class="fth-pin-skip-open"><button type="button" class="fth-btn is-quiet" data-pin-skip-open aria-expanded="false" aria-controls="{{ prefix }}pin-skip">Can’t use the map?</button></p>
+<div class="fth-pin-skip" id="{{ prefix }}pin-skip" data-pin-skip hidden>
+<p><strong data-pin-skip-reason></strong> You can register without a map pin and add it later in the app (“Add map pin”), when your signal is better, or Farm to Home Staff can add it for you. The province, town and barangay above are still needed. Until the pin is added, anything that needs a distance, like a Delivery Fee, waits for it.</p>
+<label class="fth-check"><input type="checkbox" name="{{ prefix }}no_pin" value="true" data-no-pin>Register without a map pin for now</label>
+</div>{% endif %}
 <details class="fth-coords"><summary>Enter coordinates instead</summary>
 <div class="fth-reg-fields is-two">
 <label class="fth-field">Latitude<input type="number" step="any" inputmode="decimal" data-latitude></label>

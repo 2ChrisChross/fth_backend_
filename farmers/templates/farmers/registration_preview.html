@@ -22,7 +22,7 @@
 </section>
 <section class="fth-reg-step" data-step="2" data-step-title="Where you live" aria-labelledby="step-2-title" hidden>
 <h2 id="step-2-title">Where you live</h2><p class="fth-lead">We post your Verification Code here.</p>
-{% include "shared/registration/_address.html" with prefix="personal_" place="your home" house="optional" %}
+{% include "shared/registration/_address.html" with prefix="personal_" place="your home" house="optional" skip="yes" %}
 </section>
 <section class="fth-reg-step" data-step="3" data-step-title="{{ business }}" aria-labelledby="step-3-title" hidden>
 <h2 id="step-3-title">{{ business }}</h2><p class="fth-lead">Your first farm. You can add more farms later.</p>
@@ -32,7 +32,7 @@
 <span class="fth-hint" id="farm-size-hint" data-size-hint>From 0.1 to 1,000 hectares.</span></div>
 </div>
 <h3>Where the farm is</h3>
-{% include "shared/registration/_address.html" with prefix="farm_" place="your farm" house="optional" %}
+{% include "shared/registration/_address.html" with prefix="farm_" place="your farm" house="optional" skip="yes" %}
 </section>
 <section class="fth-reg-step" data-step="4" data-step-title="Documents" aria-labelledby="step-4-title" hidden>
 <h2 id="step-4-title">Documents</h2>

@@ -91,7 +91,8 @@ class MoverRegistrationV2Serializer(MoverRegistrationSerializer):
                 {"password_confirm": ["The passwords do not match."]}
             )
         for field in ("personal_address", "company_address"):
-            error = check_address(attrs[field])
+            # Either may go without a pin when it says so (ticket 48).
+            error = check_address(attrs[field], allow_no_pin=True)
             if error:
                 raise serializers.ValidationError({field: [error]})
         try:

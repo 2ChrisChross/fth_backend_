@@ -7,6 +7,7 @@
 {% block sidebar_foot %}<button type="button" class="fth-btn is-block" id="signout">{% icon "log-out" %}<span>Sign out</span></button>{% endblock %}
 {% block content %}
 <div id="banner" class="farmer-banner" role="alert" hidden></div>
+{% include "shared/map_pin.html" with pin_api="/api/farmers" %}
 
 <section id="view-home" data-panel="home" hidden>
     <header class="fth-page-head">
@@ -76,7 +77,7 @@
 
 <section id="view-notifications" data-panel="notifications" hidden>
     <header class="fth-page-head"><h1>Notifications</h1><p class="fth-lead">Orders, deliveries, messages and account updates.</p></header>
-    {% include "shared/notifications.html" with notification_api="/api/farmers" routes='{"message":"messages","order.rate_requested":"profile","rating":"profile","order":"orders/{order_id}","delivery":"orders/{order_id}","trip":"orders","payout_number":"profile","payout":"home"}' %}
+    {% include "shared/notifications.html" with notification_api="/api/farmers" routes='{"message":"messages","order.rate_requested":"profile","rating":"profile","order":"orders/{order_id}","delivery":"orders/{order_id}","trip":"orders","payout_number":"profile","payout":"home","map_pin":"home"}' %}
 </section>
 
 <section id="view-messages" data-panel="messages" hidden>
@@ -344,6 +345,7 @@
 <script src="{% static 'shared/notifications.js' %}" defer></script>
 {% if enable_mock_buyers %}<script src="{% static 'farmers/mock_buyers.js' %}" defer></script>{% endif %}
 <script src="{% static 'shared/payout_number.js' %}" defer></script>
+<script src="{% static 'shared/map_pin.js' %}" defer></script>
 <script src="{% static 'shared/sms_setting.js' %}" defer></script>
 <script src="{% static 'shared/ratings.js' %}" defer></script>
 <script src="{% static 'shared/ratings_due.js' %}" defer></script>
