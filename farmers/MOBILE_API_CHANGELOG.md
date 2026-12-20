@@ -7,6 +7,20 @@ Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`
 unless an entry names another. Mover apps use `/api/movers/` (see
 "The Mover API is `/api/movers/`" below).
 
+## Region III crop types and a Nuts category (2026-12-20, capstone ticket 44)
+
+All apps. No endpoint, field or payload changed. Every database now comes
+with 128 Region III crop types, so `GET crop-types/` returns that many (in
+the categories `fruit`, `vegetable`, `grain`, `legume` and the new `nut`,
+"Nuts", for Cashew and Pili Nut), and the Buyer
+`v3/produce-categories/` lists Nuts too. Farmers can text the crops' local
+names in `LIST` (for example `LIST saging 50 40`).
+
+**App change:** group the crop picker by `category` and label it with
+`category_name`, reading the categories from the API; never hard-code the
+four. A long list needs search or grouping in the picker. A crop type's
+shelf life may be empty, so its Listings may have no Freshness.
+
 ## A skip is final (2026-12-20, capstone tickets 37, 40)
 
 All apps. A **No opinion** answer (a skip, or "No opinion" for one person)

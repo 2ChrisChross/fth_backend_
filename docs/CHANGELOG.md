@@ -27,6 +27,44 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-20 — Region III Crop Types seeded automatically (capstone ticket 44)
+**What:** a data migration adds the 128 Region III Crop Types (PSA
+2023–2025 production; research `.scratch/capstone-scope/region-iii-crop-types.md`)
+on every `migrate`, so a fresh or wiped database has them: vegetable 74,
+fruit 42, legume 7, grain 3 and nut 2. It adds the Produce Category `nut`
+"Nuts" (Cashew, Pili Nut) if there is none. A Crop Type is added only if
+no Crop Type has its name (case and spaces ignored); an existing one keeps
+its name and category and gets a shelf life only if it had none. 31 have a
+shelf life; the owner's decisions are applied (Pechay 2 days; Taro, Mature
+Coconut, Duhat, Asparagus, Radish, Spinach, Baby Corn, Basil, Lime, Banana
+and Pineapple blank for Staff). 131 local names become Crop Aliases for
+SMS ("kamatis", "saging", "talbos ng kamote"), skipping any that is a Crop
+Type's name or already an alias. Reverse removes nothing. The SQL review
+file matches the decisions, says the migration applies it, adds the Nuts
+category if missing and now fills only empty shelf lives.
+**Why:** the owner asked for as many Region III crop types as possible in
+the seed, applied automatically and after every wipe.
+**Migrations:** farmers.0025_region_iii_crop_types (data only).
+**API impact:** no endpoint or field changed. `GET /api/farmers/crop-types/`
+returns the 128 on a fresh database, and `v3/produce-categories/` lists
+Nuts: apps must read the categories, never hard-code them
+(farmers/MOBILE_API_CHANGELOG.md).
+**Config/ops:** none; the next deploy's `migrate` applies it.
+**Files:** farmers/migrations/0025_region_iii_crop_types.py,
+farmers/test_region_iii_crop_seed.py,
+database_migrations/region_iii_crop_types_review_seed.sql, tests that
+assumed no Crop Types (below), docs/ARCHITECTURE.md (§9, §12 SMS, §17,
+§20 item 40), GLOSSARY.md, dashboard/ADMIN_GUIDE.md, API_GUIDE.md,
+farmers/MOBILE_API_CHANGELOG.md.
+**Tests changed:** tests whose expectation needed an empty Crop Type
+table now start with `without_seeded_crop_types()` (farmers/test_crop_types.py:
+removes Crop Types no Crop uses, rolled back with the test): the Crop types
+and Crop names pages and the suggested shelf life rows (they list every
+row or count them), the Farmer `crop-types/` lists, the 0016 and 0024
+migration tests, the SMS `LIST` tests (a seeded Basil or "kamatis" was
+found first) and the Buyer browse filters (a seeded Basil was reused).
+`v3/produce-categories/`'s expected list gains Nuts.
+
 ### 2026-12-20 — How to wipe the server database (docs)
 **What:** docs/ARCHITECTURE.md §17 gives the three Shell commands that wipe
 the server database and rebuild it (the original SQL schema, then

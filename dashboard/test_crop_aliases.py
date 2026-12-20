@@ -9,6 +9,7 @@ from django.test import TestCase
 
 from dashboard.test_needs_attention import staff_user
 from farmers.models import CropAlias, CropType
+from farmers.test_crop_types import without_seeded_crop_types
 from shared.models import AuditLog
 
 RUN_DATABASE_TESTS = os.environ.get("FTH_DATABASE_TESTS") == "1"
@@ -22,6 +23,8 @@ class CropNamesPageTests(TestCase):
 
     @classmethod
     def setUpTestData(cls):
+        # The page lists every alias; leave out the seeded ones (ticket 44).
+        without_seeded_crop_types()
         cls.tomato = CropType.objects.create(crop_name="Alias tomato")
         cls.onion = CropType.objects.create(crop_name="Alias onion")
 

@@ -225,6 +225,20 @@ such as fruit, vegetable, grain or legume. Farm to Home sells fresh produce
 only (no processed food or livestock), so a crop type with no Produce
 Category cannot be listed; Listings already on the marketplace stay.
 
+- **The Region III list** (capstone ticket 44). The upgrade, and every wipe
+  of the database, adds 128 crop types grown in Central Luzon (from the
+  Philippine Statistics Authority's 2023–2025 production figures), from
+  Mango and Pechay to Taro Leaves and Pili Nut, each with its category.
+  Leaves, tops and flowers are their own crop types (Green Papaya and
+  Papaya, Young and Mature Coconut). Cashew and Pili Nut are in a new
+  **Nuts** category. A crop type you already have (same name, case
+  ignored) is not added again and keeps its name and category; its shelf
+  life is filled in only if it was blank, never changed. 31 crop types
+  come with a shelf life from a measured source; the rest are blank
+  because no good source was found (Banana, Pineapple, Taro and Lime
+  among them): fill them in from the suggestion below and your Farmers'
+  experience. The list and its sources are in
+  `database_migrations/region_iii_crop_types_review_seed.sql`.
 - **Shelf life** is how many days a crop type keeps after harvest (1–365).
   Each harvest's Freshness (Fresh, Use soon, Past) is estimated from it and
   named by its last good day, the day before harvest day plus the shelf
@@ -418,6 +432,11 @@ keeps the other names Farmers may text for a crop. A Farmer lists produce by
 SMS with `LIST <crop> <kg> <price>` (for example `LIST kamatis 100 45`); Farm
 to Home matches the crop's own name first, then these names, in any case.
 
+- The Region III crop types come with their usual Filipino names already
+  here (capstone ticket 44), such as "kamatis" for Tomato, "saging" and
+  "saba" for Banana and "talbos ng kamote" for Sweet Potato Tops. A name
+  you had already given another crop stays with it. Kapampangan names are
+  not included yet: add the ones your Farmers text.
 - Pick the crop, type the name and choose **Add name**. Names are stored lower
   case with single spaces.
 - The page refuses an empty name, a name over 60 characters, a name already

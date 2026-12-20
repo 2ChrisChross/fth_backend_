@@ -13,6 +13,7 @@ from django.test import override_settings
 from django.utils import timezone
 
 from farmers.models import CropAlias, CropCalendar, CropType, Farm, ProduceCategory
+from farmers.test_crop_types import without_seeded_crop_types
 from shared.models import Address, PhoneNumber, SmsConfirmation, SmsMessage, User
 from shared.registration import resolve_enum_order_id
 from shared.test_sms_inbound import FARMER_PHONE, TOKEN, InboundSmsTestBase
@@ -35,6 +36,9 @@ class SmsListingTestBase(InboundSmsTestBase):
         super().setUpTestData()
         # Only fruits, vegetables, grains and legumes can be listed (ticket 05).
         CropType.objects.filter(pk=cls.crop.crop_type_id).update(category="vegetable")
+        # Crops are named by their own Crop Types and aliases, not the seeded
+        # Region III ones of the same names (ticket 44).
+        without_seeded_crop_types()
 
     def listings(self):
         response = self.farmer_api.get("/api/farmers/listings/")

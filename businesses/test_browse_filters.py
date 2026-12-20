@@ -18,6 +18,7 @@ from farmers.models import (
     MarketplaceListing,
     ProduceCategory,
 )
+from farmers.test_crop_types import without_seeded_crop_types
 from shared.models import Address
 
 RUN_DATABASE_TESTS = os.environ.get("FTH_DATABASE_TESTS") == "1"
@@ -31,6 +32,9 @@ class BrowseFilterTests(OrderFlowTestBase):
         super().setUpTestData()
         # Each test lists its own Listings.
         MarketplaceListing.objects.filter(pk=cls.listing.pk).update(is_active=0)
+        # Each test names its own Crop Types, not the seeded Region III ones
+        # (ticket 44).
+        without_seeded_crop_types()
 
     def crop_type(self, name, category):
         crop_type, _ = CropType.objects.get_or_create(
@@ -124,6 +128,8 @@ class BrowseFilterTests(OrderFlowTestBase):
                 {"category": "grain", "category_name": "Grain"},
                 {"category": "herb", "category_name": "Herbs"},
                 {"category": "legume", "category_name": "Legume"},
+                # Seeded with the Region III Crop Types (ticket 44).
+                {"category": "nut", "category_name": "Nuts"},
                 {"category": "vegetable", "category_name": "Vegetable"},
             ],
         )

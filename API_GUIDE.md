@@ -593,7 +593,7 @@ Country is always set to `Philippines`. `street_address` is stored as `"<house_n
 #### GET /api/farmers/crop-types/
 Lists the crop types a Farmer may list (for the listing form).
 - **Auth:** Farmer JWT (Bearer)
-- **Response:** `200` `[{"crop_type_id": 1, "crop_name": "Rice", "category": "grain", "category_name": "Grain", "reference_price": null}]`, sorted by name. Not paginated. `category` is the key of the crop type's **Produce Category** and `category_name` its name: group the picker by `category` and label each group with `category_name`. Fruit, vegetable, grain and legume are seeded (paper Delimitation 3: fresh fruits and vegetables, grains and legumes); Staff may add more and rename them, so never hard-code the list (capstone ticket 25). A key never changes; a name may. A crop type with no Produce Category, or in one Staff retired, is left out: it cannot be listed. `reference_price` (capstone ticket 33) is the crop type's latest **Reference Price**, the same object as on [`listings/{id}/pricing/`](#get-apifarmerslistingslisting_idpricing), or `null` when Staff recorded none.
+- **Response:** `200` `[{"crop_type_id": 1, "crop_name": "Rice", "category": "grain", "category_name": "Grain", "reference_price": null}]`, sorted by name. Not paginated. `category` is the key of the crop type's **Produce Category** and `category_name` its name: group the picker by `category` and label each group with `category_name`. Fruit, vegetable, grain and legume are seeded (paper Delimitation 3: fresh fruits and vegetables, grains and legumes), and nut ("Nuts": Cashew, Pili Nut) since capstone ticket 44; Staff may add more and rename them, so never hard-code the list (capstone ticket 25). A fresh database has the 128 Region III crop types (ticket 44), so expect a long list: offer search or grouping in the picker. A key never changes; a name may. A crop type with no Produce Category, or in one Staff retired, is left out: it cannot be listed. `reference_price` (capstone ticket 33) is the crop type's latest **Reference Price**, the same object as on [`listings/{id}/pricing/`](#get-apifarmerslistingslisting_idpricing), or `null` when Staff recorded none.
 - **Errors:** `401`.
 
 #### GET /api/farmers/crop-types/{crop_type_id}/reference-price/
@@ -1634,7 +1634,7 @@ Listings a Buyer can order from in v3, ordered by `listing_id` unless filtered o
 
   | Parameter | Keeps Listings whose… |
   |---|---|
-  | `category` | crop type's Produce Category is this one: the key of an active category from [`v3/produce-categories/`](#get-apibusinessesv3produce-categories) (`fruit`, `vegetable`, `grain`, `legume` and any Staff added). A retired category is refused like an unknown one |
+  | `category` | crop type's Produce Category is this one: the key of an active category from [`v3/produce-categories/`](#get-apibusinessesv3produce-categories) (`fruit`, `vegetable`, `grain`, `legume`, `nut` and any Staff added). A retired category is refused like an unknown one |
   | `crop_type_id` | crop type is this one (the `crop_type_id` each Listing item gives) |
   | `province` | produce is collected in this Region III province (where `farm_area` says: the calendar's pickup address, else the Farm's). The catalogue's names, as the registration address picker spells them; case is ignored |
   | `municipality_city` | produce is collected in this Region III city or municipality; with `province`, the town must be one of that province's |
@@ -1666,7 +1666,7 @@ Listings a Buyer can order from in v3, ordered by `listing_id` unless filtered o
 - **Errors:** `400` naming each refused filter, never an empty list for a value that names nothing: for example `{"category": ["\"meat\" is not a valid choice."]}`, `{"crop_type_id": ["No crop type has this id."]}`, `{"province": ["Not a Region III province."]}`, `{"municipality_city": ["Not a Region III city or municipality."]}` (or `"Not a city or municipality of Tarlac."` with `province=Tarlac`), `{"harvest_to": ["Must not be before harvest_from."]}`, or with `kind=available`, `{"harvest_from": ["Listings with stock have no harvest ahead: harvest dates are for Preorders."]}`. `400` bad pagination. 401.
 
 #### GET /api/businesses/v3/produce-categories/
-Every active **Produce Category**, by name, for the `category` filter of [`v3/listings/`](#get-apibusinessesv3listings) (capstone ticket 25). Staff keep the list: fruit, vegetable, grain and legume are seeded and Staff may add, rename or retire one, so build the filter from this and never hard-code it.
+Every active **Produce Category**, by name, for the `category` filter of [`v3/listings/`](#get-apibusinessesv3listings) (capstone ticket 25). Staff keep the list: fruit, vegetable, grain, legume and nut ("Nuts", capstone ticket 44) are seeded and Staff may add, rename or retire one, so build the filter from this and never hard-code it.
 - **Auth:** Buyer JWT (Bearer)
 - **Response:** `200` `[{"category": "fruit", "category_name": "Fruit"}, {"category": "grain", "category_name": "Grain"}, …]`. Not paginated. `category` is the key the filter takes and never changes; `category_name` may change when Staff rename it. A retired category is left out.
 - **Errors:** `401`.

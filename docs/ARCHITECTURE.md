@@ -692,6 +692,28 @@ Every query is scoped to the caller's farms.
   ignored). What it could not map (in the review seed: Spice, Mushroom) is
   kept in `unmapped_category`, printed by the migration and listed on the
   Crop types page until Staff choose a category.
+- **Region III Crop Types** (`farmers.0025_region_iii_crop_types`, capstone
+  ticket 44): a data migration that seeds 128 Crop Types grown in Central
+  Luzon (PSA OpenSTAT production 2023–2025; research in
+  `.scratch/capstone-scope/region-iii-crop-types.md`) on every `migrate`,
+  so a fresh or wiped database has them. Categories: vegetable 74, fruit
+  42, legume 7, grain 3 and nut 2 (Cashew, Pili Nut), the migration adding
+  the Produce Category `nut` "Nuts" if there is none (one already named
+  Nuts under another key is used). Plant parts are separate rows (Green
+  Papaya, Taro Leaves, Sweet Potato Tops). 31 carry a
+  `base_shelf_life_days` (Pechay 2, the owner's choice of Acedo 1997's
+  measured figure); the weakly sourced ones (Banana, Pineapple, Taro,
+  Mature Coconut, Duhat, Lime, Asparagus, Radish, Spinach, Baby Corn,
+  Basil) and those with no source are NULL. It adds a Crop Type only if no
+  Crop Type has that name (case and spaces ignored), leaves an existing
+  one's name and category alone and fills its shelf life only if empty.
+  It adds 131 local names as Crop Aliases (lower case) on the Crop Type of
+  that name, the oldest if there are several, skipping any that is a Crop
+  Type's name or already an alias of any Crop Type. Reverse is a no-op.
+  The data is a frozen tuple in the migration;
+  `database_migrations/region_iii_crop_types_review_seed.sql` is the
+  readable list with the sources and now fills only empty shelf lives too.
+  Tests: `farmers/test_region_iii_crop_seed.py`.
 - **Produce Category** (`PRODUCE_CATEGORIES`, capstone ticket 25;
   [farmers/produce_categories.py](../farmers/produce_categories.py)): a
   table Staff keep on the Crop types page (§13) instead of ticket 05's four
@@ -2334,7 +2356,8 @@ flowchart LR
   `add_expense`), which checks again at `YES`; a refusal is
   `reply.not_done` with the serializer's first error. A crop is found by
   `CROP_TYPES.crop_name` (any case), then by a **Crop Alias**
-  (`CROP_ALIASES`, `farmers.0016`) that Staff keep on the Crop names page. A
+  (`CROP_ALIASES`, `farmers.0020`) that Staff keep on the Crop names page
+  (the Region III local names are seeded by `farmers.0025`, §9). A
   Farmer with several Farms is asked to end LIST with `F<farm id>`.
   Ticket 18 adds `ACCEPT <order> <date>`, `DECLINE <order> [reason]` and
   `PICKED <order>` (actions `accept`, `decline`, `picked`), carried out by
@@ -3937,7 +3960,7 @@ Latest migration per app:
 | App | Latest migration |
 |---|---|
 | shared/api | `0031_sms_setting_rating_texted_on` |
-| farmers | `0024_produce_categories` |
+| farmers | `0025_region_iii_crop_types` |
 | businesses | `0033_rating_moderation` |
 | logistics (package `movers/`) | `0017_weight_thresholds_and_ready_loads` |
 | payments | `0005_remove_refunds_and_owed` |
@@ -3956,9 +3979,12 @@ python manage.py createsuperuser
 ```
 
 `migrate` puts back what the migrations seed: the Staff role groups, the
-four Produce Categories, the Enumerated Values and the rate card. Crop Types
-start empty, and Staff add them on the Crop types page. Files in R2 (photos,
-documents) are not deleted.
+five Produce Categories (fruit, vegetable, grain, legume and nut), the 128
+Region III Crop Types with their 131 Crop Aliases (`farmers.0025`, §9), the
+Region III provinces, towns and barangays (`api.0013`), the Enumerated
+Values and the rate card. Shelf lives Staff typed, Crop Types
+and aliases Staff added, Regional Crop Calendar seasons and Reference
+Prices are not restored. Files in R2 (photos, documents) are not deleted.
 
 ## 18. Throttling and abuse protection
 
@@ -4371,3 +4397,16 @@ changelog) when it is fixed.
     day two Orders reach day 3 they are texted about one. The day mark
     (`rating_texted_on`) is set before the Text is sent, so a provider
     failure means no Ratings Due text that day, and one the next.
+40. **The Region III seed is a starting list** (capstone ticket 44,
+    `farmers.0025`). It covers crops PSA reports at 1 tonne or more a year
+    in Region III (2023–2025); a crop a Farmer grows below that, or one PSA
+    does not report (Pao Galiang, Alubihod), is missing until Staff add it.
+    97 of the 128 have no shelf life, so their Harvests show no Freshness
+    until Staff fill one in. The aliases are Tagalog and common names from
+    the research; no Kapampangan names are seeded. Variety names (saba,
+    lakatan, carabao, piko) are aliases of one Crop Type, so a Farmer
+    texting `LIST saba …` lists Banana. On a database that already has two
+    Crop Types of one name (case ignored), the aliases go to the older one
+    and every empty shelf life of that name is filled. The migration runs
+    once: Crop Types or aliases Staff later delete are not put back, and a
+    later change to the list needs a new migration.

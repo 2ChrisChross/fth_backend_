@@ -13,7 +13,7 @@ from django.test import TestCase
 from django.utils import timezone
 
 from farmers.models import Crop, CropType, ProduceCategory
-from farmers.test_crop_types import farmer_client
+from farmers.test_crop_types import farmer_client, without_seeded_crop_types
 
 RUN_DATABASE_TESTS = os.environ.get("FTH_DATABASE_TESTS") == "1"
 
@@ -46,6 +46,8 @@ class SeededCategoryTests(TestCase):
         migration = importlib.import_module(
             "farmers.migrations.0024_produce_categories"
         )
+        # The migration ran before any Crop Type was seeded (ticket 44).
+        without_seeded_crop_types()
         for name, unmapped in (
             ("Red Onion", ""),
             ("garlic", ""),
@@ -96,6 +98,8 @@ class RetiredCategoryTests(TestCase):
     databases = {"default"} if RUN_DATABASE_TESTS else set()
 
     def setUp(self):
+        # The list is every Crop Type; leave out the seeded ones (ticket 44).
+        without_seeded_crop_types()
         self.api, self.farm = farmer_client("retired_category_farmer")
         self.herbs = ProduceCategory.objects.create(slug="herb", name="Herbs")
         self.basil = CropType.objects.create(crop_name="Basil", category=self.herbs)
