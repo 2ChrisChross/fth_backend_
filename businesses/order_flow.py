@@ -454,11 +454,16 @@ def propose(
     return terms, True
 
 
+def check_pickup_date(pickup_date):
+    """A Pickup Date must not be in the past (Philippine time)."""
+    if pickup_date < timezone.localdate():
+        raise OrderFlowError("Pickup date cannot be in the past.", 400, "pickup_date")
+
+
 @transaction.atomic
 def accept(farmer, order_id, pickup_date):
     """The Farmer accepts a Proposed Order: stock is held, Pickup Date set."""
-    if pickup_date < timezone.localdate():
-        raise OrderFlowError("Pickup date cannot be in the past.", 400, "pickup_date")
+    check_pickup_date(pickup_date)
     terms = locked_terms(order_id, farmer=farmer)
     if terms.status != Status.PROPOSED:
         raise OrderFlowError("Only a proposed Order can be accepted.")

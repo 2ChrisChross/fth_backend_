@@ -7,6 +7,14 @@ Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`
 unless an entry names another. Mover apps use `/api/movers/` (see
 "The Mover API is `/api/movers/`" below).
 
+## SMS Orders (2026-12-20, capstone ticket 18)
+
+Farmers can now text `ACCEPT`, `DECLINE` and `PICKED` for their Orders (see
+"SMS Commands" in API_GUIDE.md); `ARRIVED` stays in the app. An Order changed
+by text sends the same notifications as one changed in the app. **App
+change:** none. Refresh Orders when the screen opens, as an Order may have
+been answered by text.
+
 ## SMS Listings (2026-12-20, capstone ticket 17)
 
 Farmers can now also text `LIST`, `STOCK`, `PRICE`, `EXP` and `SUGGEST` (see

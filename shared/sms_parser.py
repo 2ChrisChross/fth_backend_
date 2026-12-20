@@ -15,6 +15,7 @@ reads the text: whether the sender may do it is the handler's business.
 
 import re
 from dataclasses import dataclass, field
+from datetime import date
 
 from django.conf import settings
 
@@ -36,6 +37,8 @@ CODE = re.compile(r"^\d{4}$")
 AMOUNT = re.compile(r"^\d{1,10}(\.\d{1,2})?$")
 FARM = re.compile(r"^F(\d{1,9})$", re.IGNORECASE)
 NUMBER = re.compile(r"^#?(\d{1,9})$")
+MONTH_DAY = re.compile(r"^(\d{1,2})/(\d{1,2})$")
+FULL_DATE = re.compile(r"^(\d{4})-(\d{1,2})-(\d{1,2})$")
 
 
 def amount(word):
@@ -118,6 +121,64 @@ def suggest_args(words):
     return {"listing": record_number(words[0])}
 
 
+def pickup_date(word, today):
+    """The date a Farmer typed: ``12/24`` (month/day) or ``2026-12-24``, or
+    None when there is no such date. A month/day takes the year that puts it
+    nearest ``today`` (Philippine time), so in late December ``01/05`` is next
+    January and ``12/19`` is a day just gone, which ACCEPT then refuses."""
+    full = FULL_DATE.match(word or "")
+    if full:
+        try:
+            return date(*(int(part) for part in full.groups()))
+        except ValueError:
+            return None
+    month_day = MONTH_DAY.match(word or "")
+    if not month_day:
+        return None
+    month, day = (int(part) for part in month_day.groups())
+    candidates = []
+    for year in (today.year - 1, today.year, today.year + 1):
+        try:
+            candidates.append(date(year, month, day))
+        except ValueError:
+            continue
+    if not candidates:
+        return None
+    return min(candidates, key=lambda candidate: abs(candidate - today))
+
+
+def is_date_word(word):
+    return bool(MONTH_DAY.match(word) or FULL_DATE.match(word))
+
+
+def accept_args(words):
+    """ACCEPT <order> <pickup date>; the handler reads the date in Philippine
+    time with pickup_date()."""
+    if len(words) != 2 or record_number(words[0]) is None:
+        raise ParseError("usage.accept")
+    if not is_date_word(words[1]):
+        raise ParseError("usage.accept")
+    return {"order": record_number(words[0]), "date": words[1]}
+
+
+def decline_args(words):
+    """DECLINE <order> [reason]: the reason may be several words."""
+    if not words or record_number(words[0]) is None:
+        raise ParseError("usage.decline")
+    return {"order": record_number(words[0]), "reason": " ".join(words[1:])}
+
+
+def picked_args(words):
+    if len(words) != 1 or record_number(words[0]) is None:
+        raise ParseError("usage.picked")
+    return {"order": record_number(words[0])}
+
+
+def arrived_args(words):
+    """Arrived needs a photo, so it stays in the app."""
+    raise ParseError("reply.arrived_in_app")
+
+
 GRAMMARS = {
     "HELP": help_args,
     "ORDERS": no_args,
@@ -128,6 +189,11 @@ GRAMMARS = {
     "PRICE": listing_and_amount("price", "usage.price"),
     "EXP": exp_args,
     "SUGGEST": suggest_args,
+    # Ticket 18: Orders.
+    "ACCEPT": accept_args,
+    "DECLINE": decline_args,
+    "PICKED": picked_args,
+    "ARRIVED": arrived_args,
 }
 
 

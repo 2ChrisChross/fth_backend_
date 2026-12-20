@@ -34,6 +34,8 @@ TEXT_WIDTHS = {
     "reason": 40,
     "note": 30,
     "word": 12,
+    "status": 12,
+    "change": 12,
     "detail": 120,
     "items": 150,
     "farms": 150,
@@ -72,8 +74,9 @@ CATALOGUE = {
         ),
         # Replies to SMS Commands (shared/sms_inbound.py, ticket 16).
         "reply.help": (
-            "FTH commands: ORDERS, LIST, STOCK, PRICE, EXP, SUGGEST. Send HELP "
-            "and a command to learn it, e.g. HELP LIST. Confirm changes with YES."
+            "FTH commands: ORDERS ACCEPT DECLINE PICKED LIST STOCK PRICE EXP "
+            "SUGGEST. Send HELP and one to learn it, e.g. HELP LIST. Confirm "
+            "with YES."
         ),
         "reply.help_other": (
             "FTH texts you updates on your Orders. Commands by text are for "
@@ -185,6 +188,58 @@ CATALOGUE = {
         "suggest.no_expenses": (
             "FTH Listing {listing}: no expenses yet. Log them with EXP {listing} "
             "<amount> <what for>, then send SUGGEST {listing}."
+        ),
+        # Orders (farmers/sms_commands.py, ticket 18).
+        "usage.accept": (
+            "FTH: Send ACCEPT <Order no.> <pickup date>, e.g. ACCEPT 12 12/24 or "
+            "ACCEPT 12 2026-12-24."
+        ),
+        "usage.decline": (
+            "FTH: Send DECLINE <Order no.> and a reason if you like, e.g. "
+            "DECLINE 12 sold out."
+        ),
+        "usage.picked": (
+            "FTH: Send PICKED <Order no.> when the Buyer collects it or you set "
+            "off with it, e.g. PICKED 12."
+        ),
+        "reply.arrived_in_app": (
+            "FTH: Mark an Order Arrived in the app; it needs a photo of the "
+            "produce at the Business."
+        ),
+        "reply.order_unknown": (
+            "FTH: You have no Order {order}. Send ORDERS for your open Orders."
+        ),
+        "reply.order_status": (
+            "FTH: Order {order} is {status}, so it can't be {change}. Send "
+            "ORDERS for your open Orders."
+        ),
+        "reply.mover_picks_up": (
+            "FTH: A Mover carries Order {order}; the Mover marks it Picked Up."
+        ),
+        "confirm.accept": (
+            "FTH: Accept Order {order}: {kg}kg {crop} at P{price}/kg, pickup "
+            "{date}? Reply YES {code} within 10 min to confirm."
+        ),
+        "confirm.decline": (
+            "FTH: Decline Order {order}: {kg}kg {crop} from {name}? Reply YES "
+            "{code} within 10 min to confirm."
+        ),
+        "confirm.collected": (
+            "FTH: Did the Buyer collect Order {order}: {kg}kg {crop}? Reply YES "
+            "{code} within 10 min and we ask them to pay P{amount}."
+        ),
+        "confirm.picked": (
+            "FTH: Set off with Order {order}: {kg}kg {crop}? Reply YES {code} "
+            "within 10 min to mark it Picked Up."
+        ),
+        "done.accept": "FTH Order {order} accepted: pickup {date}. The Buyer is told.",
+        "done.decline": "FTH Order {order} declined. The Buyer is told.",
+        "done.collected": (
+            "FTH Order {order} collected. The Buyer is asked to pay P{amount}."
+        ),
+        "done.picked": (
+            "FTH Order {order} is Picked Up. Mark it Arrived in the app, with a "
+            "photo, at the Business."
         ),
         "suggest.no_quantity": (
             "FTH Listing {listing}: set the expected harvest in the app first, "

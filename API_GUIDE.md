@@ -2407,6 +2407,10 @@ Farmers text commands to Farm to Home's number; the reply is texted back to the 
 |---|---|---|
 | `HELP` / `HELP <command>` | The command list, or how to use one | no |
 | `ORDERS` | Proposed and accepted Orders, newest first: `<order> <crop> <kg>kg P<price> new` or `… pickup MM/DD`; if they don't fit one Text, as many as fit and the count | no |
+| `ACCEPT <order> <pickup date>` | Accepts a proposed Order, as `POST v3/orders/<id>/accept/`. The date is `12/24` (month/day, the year nearest today, Philippine time) or `2026-12-24`; a past date is refused at once | yes |
+| `DECLINE <order> [reason]` | Declines a proposed Order, as `POST v3/orders/<id>/decline/` | yes |
+| `PICKED <order>` | The Buyer collected a Buyer Pickup (asks them to pay), or the Farmer set off with an Order they deliver, as `POST v3/orders/<id>/picked-up/`. A Mover's Order is the Mover's to mark | yes |
+| `ARRIVED` | Not by text: Arrived needs a photo, so the reply points to the app | — |
 | `LIST <crop> <kg> <price> [F<farm>]` | A new active Listing: the crop by its name or a Staff-kept other name (Crop names page), kg harvested for sale, price per kg. With several Farms the reply lists them as `F<id> <name>`; send LIST again ending with one. Validated as `POST listings/` | yes |
 | `STOCK <listing> <kg>` | Sets the Listing's stock for sale, as `PATCH listings/<id>/` `available_stock_kg` (accepted Preorders take their share first) | yes |
 | `PRICE <listing> <price>` | Sets the price per kg, as `PATCH listings/<id>/` `price_per_kg` | yes |
@@ -2414,7 +2418,7 @@ Farmers text commands to Farm to Home's number; the reply is texted back to the 
 | `SUGGEST <listing>` | The suggested price per kg from the Listing's expenses and expected harvest, as `GET listings/<id>/pricing/`; an estimate | no |
 | `YES <code>` | Carries out the command the code was texted for | — |
 
-Numbers may be written `45`, `45.50`, `1,200`, `P45` or `100kg`; a Listing number may start with `#`. A refused command (unknown crop, someone else's Listing, a value the API would refuse) says why and changes nothing; the API's checks run again when `YES` arrives.
+Numbers may be written `45`, `45.50`, `1,200`, `P45` or `100kg`; a Listing or Order number may start with `#`. Another Farmer's Order or Listing is answered like one that doesn't exist. A refused command (unknown crop, someone else's Listing, a value the API would refuse) says why and changes nothing; the API's checks run again when `YES` arrives.
 
 #### POST /api/sms/inbound/
 The SMS provider calls this with each text received (capstone ticket 16).

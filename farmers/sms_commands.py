@@ -19,7 +19,8 @@ from rest_framework.exceptions import ValidationError
 from shared.sms_catalogue import render
 from shared.sms_confirmations import ask
 from shared.sms_inbound import CommandRefused, Reply
-from shared.sms_notifications import money, weight
+from shared.sms_notifications import money, order_values, weight
+from shared.sms_parser import pickup_date
 
 from .marketplace import (
     CropListingInput,
@@ -32,7 +33,12 @@ from .marketplace import (
     update_listing,
 )
 from .models import CropAlias, CropType, Farm
-from .orders_v3 import farmer_terms
+from .orders_v3 import (
+    AcceptOrderSerializer,
+    DeclineOrderSerializer,
+    farmer_picked_up,
+    farmer_terms,
+)
 
 ORDER_STATUSES = ("proposed", "accepted")
 
@@ -345,8 +351,150 @@ def suggest_command(sender, args):
     )
 
 
+# Ticket 18: Orders, through businesses/order_flow.py as in the Farmer API.
+
+
+def farmer_order(sender, order_id):
+    """One of the sender's Orders; any other number is "no Order" alike."""
+    terms = farmer_terms(sender.user).filter(order_id=order_id).first()
+    if terms is None:
+        raise CommandRefused("reply.order_unknown", order=order_id)
+    return terms
+
+
+def require_status(terms, status, change):
+    """A courtesy check before asking for a code; order_flow checks again."""
+    if terms.status != status:
+        raise CommandRefused(
+            "reply.order_status",
+            order=terms.order_id,
+            status=terms.get_status_display(),
+            change=change,
+        )
+
+
+def flow(order_id, change):
+    """Run an order_flow change, turning its refusals into replies."""
+    from businesses.order_core import OrderFlowError
+
+    try:
+        return change()
+    except Http404:
+        raise CommandRefused("reply.order_unknown", order=order_id) from None
+    except OrderFlowError as error:
+        if error.status_code == 404:
+            raise CommandRefused("reply.order_unknown", order=order_id) from None
+        raise CommandRefused("reply.not_done", detail=error.message) from None
+
+
+def accepted_date(args):
+    from businesses.order_flow import check_pickup_date
+
+    day = pickup_date(args["date"], timezone.localdate())
+    if day is None:
+        raise CommandRefused("usage.accept")
+    day = valid(AcceptOrderSerializer(data={"pickup_date": day.isoformat()}))
+    day = day["pickup_date"]
+    flow(args["order"], lambda: check_pickup_date(day))
+    return day
+
+
+def accept_command(sender, args):
+    """ACCEPT <order> <pickup date>: accept a proposed Order."""
+    from businesses.models import OrderTerms
+
+    terms = farmer_order(sender, args["order"])
+    require_status(terms, OrderTerms.Status.PROPOSED, "accepted")
+    day = accepted_date(args)
+    values = order_values(terms.order_id)
+    return confirm_with_code(
+        sender,
+        "accept",
+        {"order": terms.order_id, "date": day.isoformat()},
+        "confirm.accept",
+        order=terms.order_id,
+        kg=values["kg"],
+        crop=values["crop"],
+        price=values["price"],
+        date=f"{day:%m/%d/%Y}",
+    )
+
+
+def do_accept(sender, params):
+    from datetime import date
+
+    from businesses.order_flow import accept
+
+    day = date.fromisoformat(params["date"])
+    flow(params["order"], lambda: accept(sender.user, params["order"], day))
+    return Reply("done.accept", {"order": params["order"], "date": f"{day:%m/%d}"})
+
+
+def decline_command(sender, args):
+    """DECLINE <order> [reason]: decline a proposed Order."""
+    from businesses.models import OrderTerms
+
+    terms = farmer_order(sender, args["order"])
+    require_status(terms, OrderTerms.Status.PROPOSED, "declined")
+    reason = valid(DeclineOrderSerializer(data={"reason": args["reason"]}))["reason"]
+    values = order_values(terms.order_id)
+    return confirm_with_code(
+        sender,
+        "decline",
+        {"order": terms.order_id, "reason": reason},
+        "confirm.decline",
+        order=terms.order_id,
+        kg=values["kg"],
+        crop=values["crop"],
+        name=values["buyer"],
+    )
+
+
+def do_decline(sender, params):
+    from businesses.order_flow import decline
+
+    order_id = params["order"]
+    flow(order_id, lambda: decline(sender.user, order_id, params["reason"]))
+    return Reply("done.decline", {"order": order_id})
+
+
+def picked_command(sender, args):
+    """PICKED <order>: the Buyer collected a Buyer Pickup, or the Farmer set
+    off with an Order they deliver. A Mover's Order is the Mover's to mark."""
+    from businesses.models import OrderTerms
+
+    terms = farmer_order(sender, args["order"])
+    if terms.fulfilment == OrderTerms.Fulfilment.MOVER:
+        raise CommandRefused("reply.mover_picks_up", order=terms.order_id)
+    require_status(terms, OrderTerms.Status.ACCEPTED, "picked up")
+    values = order_values(terms.order_id)
+    collected = not terms.fulfilment_rules.delivered  # a Buyer Pickup
+    return confirm_with_code(
+        sender,
+        "picked",
+        {"order": terms.order_id},
+        "confirm.collected" if collected else "confirm.picked",
+        order=terms.order_id,
+        kg=values["kg"],
+        crop=values["crop"],
+        amount=values["amount"],
+    )
+
+
+def do_picked(sender, params):
+    order_id = params["order"]
+    terms = flow(order_id, lambda: farmer_picked_up(sender.user, order_id))
+    if not terms.fulfilment_rules.delivered:  # the Buyer collected it
+        amount = order_values(order_id)["amount"]
+        return Reply("done.collected", {"order": order_id, "amount": amount})
+    return Reply("done.picked", {"order": order_id})
+
+
 COMMANDS = {
     "ORDERS": orders,
+    "ACCEPT": accept_command,
+    "DECLINE": decline_command,
+    "PICKED": picked_command,
     "LIST": list_command,
     "STOCK": stock_command,
     "PRICE": price_command,
@@ -359,4 +507,7 @@ ACTIONS = {
     "stock": do_stock,
     "price": do_price,
     "exp": do_exp,
+    "accept": do_accept,
+    "decline": do_decline,
+    "picked": do_picked,
 }

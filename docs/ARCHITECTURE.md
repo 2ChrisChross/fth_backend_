@@ -1755,6 +1755,16 @@ flowchart LR
   `CROP_TYPES.crop_name` (any case), then by a **Crop Alias**
   (`CROP_ALIASES`, `farmers.0016`) that Staff keep on the Crop names page. A
   Farmer with several Farms is asked to end LIST with `F<farm id>`.
+  Ticket 18 adds `ACCEPT <order> <date>`, `DECLINE <order> [reason]` and
+  `PICKED <order>` (actions `accept`, `decline`, `picked`), carried out by
+  `order_flow.accept` / `decline` and `farmers/orders_v3.farmer_picked_up`
+  (shared with `picked-up/`). Before asking for a code the handler checks
+  the Order is the sender's and in the right status (a courtesy; order_flow
+  checks again at `YES` and its `OrderFlowError` message is the reply). The
+  date is `pickup_date(word, today)` in the parser: `MM/DD` takes the year
+  nearest today, so a day just gone stays in the past and is refused by
+  `order_flow.check_pickup_date`. `ARRIVED` is refused by the parser
+  (`reply.arrived_in_app`), and a Mover's Order by `PICKED`.
 - **Audit**: every inbound Text is in `AUDIT_LOGS`, target `SMS_MESSAGES`
   and the Text's id: `SMS_COMMAND` (user the sender; `{"command",
   "reply"}`), `SMS_FROM_UNKNOWN_NUMBER` (no user) or `SMS_THROTTLED`. No

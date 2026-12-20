@@ -2,10 +2,12 @@
 and extra spaces never matter, an optional service keyword may come first,
 and a wrong command answers with a catalogue message."""
 
+from datetime import date
+
 from django.test import SimpleTestCase, override_settings
 
 from shared.sms_catalogue import CATALOGUE
-from shared.sms_parser import Command, ParseError, parse
+from shared.sms_parser import Command, ParseError, parse, pickup_date
 
 
 def error_of(text, **kwargs):
@@ -132,3 +134,66 @@ class ListingCommandParserTests(SimpleTestCase):
     def test_every_usage_is_in_the_catalogue(self):
         for text in ("LIST", "STOCK", "PRICE", "EXP", "SUGGEST"):
             self.assertIn(error_of(text).message_id, CATALOGUE["en"])
+
+
+class OrderCommandParserTests(SimpleTestCase):
+    """Ticket 18: ACCEPT, DECLINE and PICKED."""
+
+    def test_accept_takes_an_order_and_a_date(self):
+        self.assertEqual(
+            parse("ACCEPT 12 12/24"),
+            Command("ACCEPT", {"order": 12, "date": "12/24"}),
+        )
+        self.assertEqual(
+            parse("fth accept #12 2026-12-24").args, {"order": 12, "date": "2026-12-24"}
+        )
+        for text in ("ACCEPT", "ACCEPT 12", "ACCEPT 12 tomorrow", "ACCEPT x 12/24"):
+            with self.subTest(text=text):
+                self.assertEqual(error_of(text).message_id, "usage.accept")
+
+    def test_decline_takes_an_order_and_any_reason(self):
+        self.assertEqual(
+            parse("DECLINE 12"), Command("DECLINE", {"order": 12, "reason": ""})
+        )
+        self.assertEqual(
+            parse("decline 12 sold  out today").args,
+            {"order": 12, "reason": "sold out today"},
+        )
+        self.assertEqual(error_of("DECLINE").message_id, "usage.decline")
+
+    def test_picked_takes_an_order(self):
+        self.assertEqual(parse("PICKED #7"), Command("PICKED", {"order": 7}))
+        for text in ("PICKED", "PICKED 7 8"):
+            with self.subTest(text=text):
+                self.assertEqual(error_of(text).message_id, "usage.picked")
+
+    def test_arrived_stays_in_the_app(self):
+        self.assertEqual(error_of("ARRIVED 7").message_id, "reply.arrived_in_app")
+
+
+class PickupDateTests(SimpleTestCase):
+    """Month/day dates take the year that puts them nearest today (Philippine
+    time); full dates are taken as written."""
+
+    TODAY = date(2026, 12, 20)
+
+    def test_a_month_and_day_this_year(self):
+        self.assertEqual(pickup_date("12/24", self.TODAY), date(2026, 12, 24))
+        self.assertEqual(pickup_date("12/20", self.TODAY), date(2026, 12, 20))
+
+    def test_early_next_year(self):
+        self.assertEqual(pickup_date("1/5", self.TODAY), date(2027, 1, 5))
+        self.assertEqual(pickup_date("01/05", self.TODAY), date(2027, 1, 5))
+
+    def test_a_day_just_gone_stays_in_the_past(self):
+        self.assertEqual(pickup_date("12/19", self.TODAY), date(2026, 12, 19))
+        self.assertEqual(pickup_date("12/30", date(2027, 1, 3)), date(2026, 12, 30))
+
+    def test_a_full_date(self):
+        self.assertEqual(pickup_date("2027-02-01", self.TODAY), date(2027, 2, 1))
+
+    def test_dates_that_do_not_exist(self):
+        for word in ("02/30", "13/01", "2026-02-29", "0/5", "2/29x"):
+            with self.subTest(word=word):
+                self.assertIsNone(pickup_date(word, self.TODAY))
+        self.assertEqual(pickup_date("2/29", date(2028, 1, 10)), date(2028, 2, 29))

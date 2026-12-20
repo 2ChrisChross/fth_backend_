@@ -27,6 +27,19 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-20 — SMS Orders (capstone ticket 18)
+**What:** Farmers can text `ACCEPT <order> <pickup date>` (`12/24` or
+`2026-12-24`, Philippine time; a month/day takes the year nearest today),
+`DECLINE <order> [reason]` and `PICKED <order>`, each confirmed with a
+Confirmation Code and carried out by `businesses/order_flow.py` as in the
+Farmer API. `ARRIVED` answers that Arrived needs the app (a photo). The
+picked-up rule is now one service, `farmers/orders_v3.farmer_picked_up`,
+used by `POST v3/orders/<id>/picked-up/` and `PICKED`; the past-date rule is
+`order_flow.check_pickup_date`, used by `accept()` and `ACCEPT`.
+**Why:** the paper's Objective 2: answering proposals by text.
+**Migrations:** none
+**API impact:** none. `picked-up/` answers as before.
+
 ### 2026-12-20 — SMS Listings, stock and expenses (capstone ticket 17)
 **What:** Farmers can text `LIST <crop> <kg> <price> [F<farm>]`,
 `STOCK <listing> <kg>`, `PRICE <listing> <price>`, `EXP <listing> <amount>
