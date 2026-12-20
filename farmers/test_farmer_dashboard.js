@@ -61,7 +61,7 @@ test("Home lists proposals to accept and Orders to hand over, each linking to th
     assert.deepEqual(links("home-handover"), ["#orders/12", "#orders/14", "#orders/16"]);
     assert.equal(page.find("home-proposals", /^Accept or decline$/).length, 1);
     assert.equal(page.find("home-handover", /^Buyer collects [^₱]+$/).length, 1);
-    assert.equal(page.find("home-handover", /^#12 · Pickup (today|tomorrow|[A-Z][a-z]{2}, [A-Z][a-z]{2} \d+(, \d{4})?)$/).length, 1, "a relative day is lower case mid-line");
+    assert.equal(page.find("home-handover", /^#12 · Pickup (today|tomorrow|yesterday|[A-Z][a-z]{2}, [A-Z][a-z]{2} \d+(, \d{4})?)$/).length, 1, "a relative day is lower case mid-line");
 });
 
 test("Home says so when nothing needs the Farmer", async () => {
