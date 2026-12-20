@@ -43,6 +43,20 @@ test("an error about a whole address is shown at its map pin", () => {
     assert.deepEqual(plain(errors), {business_gps_coordinates: "This pin is outside Region III."});
 });
 
+test("a Farmer's Region III address errors are shown at each map pin", () => {
+    const errors = register.fieldErrors(
+        {
+            personal_address: ["The postal code for Baler is 3200."],
+            farm_address: ["The pin does not match the selected province, city, and barangay."],
+        },
+        {phonenumber: "phone_number", farm_street: "farm_street_address"},
+    );
+    assert.deepEqual(plain(errors), {
+        personal_gps_coordinates: "The postal code for Baler is 3200.",
+        farm_gps_coordinates: "The pin does not match the selected province, city, and barangay.",
+    });
+});
+
 test("a Farmer's API names are mapped to the form's fields", () => {
     const errors = register.fieldErrors(
         {phonenumber: ["Enter a valid phone number."], farm_street: ["Too long."], password: ["This password is too common.", "This password is entirely numeric."]},

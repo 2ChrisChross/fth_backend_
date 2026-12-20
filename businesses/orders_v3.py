@@ -6,6 +6,7 @@ appear here and in the Farmer's v3 list.
 
 from decimal import Decimal
 
+from django.db import transaction
 from django.shortcuts import get_object_or_404
 from rest_framework import serializers
 from rest_framework.response import Response
@@ -52,11 +53,13 @@ class ProposeOrderSerializer(serializers.Serializer):
     )
 
 
+def flow_error_body(error):
+    """An OrderFlowError as POST v3/orders/ answers it, for one item."""
+    return {error.field: [error.message]} if error.field else {"detail": error.message}
+
+
 def flow_error_response(error):
-    body = {"detail": error.message}
-    if error.field:
-        body = {error.field: [error.message]}
-    return Response(body, status=error.status_code)
+    return Response(flow_error_body(error), status=error.status_code)
 
 
 def buyer_terms(user):
@@ -211,6 +214,94 @@ class OrdersV3View(BuyerView):
             return flow_error_response(error)
         terms = buyer_terms(request.user).get(pk=terms.pk)
         return Response(terms_data(terms), status=201 if created else 200)
+
+
+# A basket of Listings proposed together (capstone ticket 07).
+MAX_BATCH_ITEMS = 20
+
+
+class ProposeBatchSerializer(serializers.Serializer):
+    items = ProposeOrderSerializer(
+        many=True, allow_empty=False, max_length=MAX_BATCH_ITEMS
+    )
+
+    def validate_items(self, items):
+        keys = [item["idempotency_key"] for item in items]
+        if len(set(keys)) != len(keys):
+            raise serializers.ValidationError("Give each item its own idempotency_key.")
+        return items
+
+
+class OrdersV3BatchView(BuyerView):
+    """POST {items: [<the body of POST v3/orders/>, ...]}: one Order per item,
+    possibly from different Farms, in one transaction (capstone ticket 07).
+
+    Each item is proposed exactly as a single proposal (same checks, own
+    idempotency key, Overdue and Unpaid blocks); if any item fails, nothing is
+    kept and every item's error is reported in its place. Each Order then goes
+    its own way: each Farmer accepts or declines their own."""
+
+    def post(self, request):
+        serializer = ProposeBatchSerializer(data=request.data)
+        if not serializer.is_valid():
+            errors = dict(serializer.errors)
+            # DRF keys item errors by index; answer one entry per item, in
+            # place, as the items' own checks are answered below.
+            if isinstance(errors.get("items"), dict):
+                errors["items"] = [
+                    errors["items"].get(index, {})
+                    for index in range(len(request.data["items"]))
+                ]
+            return Response(errors, status=400)
+        items = serializer.validated_data["items"]
+        proposed, errors, created_any = [], [], False
+        with transaction.atomic():
+            for item in items:
+                try:
+                    terms, created = propose(
+                        request.user,
+                        item["listing_id"],
+                        item["quantity_kg"],
+                        item["agreed_price_per_kg"],
+                        item["idempotency_key"],
+                        item["delivery_choice"],
+                    )
+                except OrderFlowError as error:
+                    errors.append(error)
+                    continue
+                errors.append(None)
+                proposed.append(terms.pk)
+                created_any = created_any or created
+            failed = [error for error in errors if error is not None]
+            if failed:
+                # All or nothing: the Orders, their request keys and the
+                # Farmers' notifications (sent on commit) all go.
+                transaction.set_rollback(True)
+        if failed:
+            messages = {error.message for error in failed}
+            everyone = len(failed) == len(items) and len(messages) == 1
+            detail = (
+                failed[0].message
+                if everyone
+                else "No Order was proposed. Fix the items marked and send them again."
+            )
+            # The failed items' own status when they share one (409 for the
+            # blocks, 503 when road distance is unavailable), else 400.
+            statuses = {error.status_code for error in failed}
+            status = statuses.pop() if len(statuses) == 1 else 400
+            return Response(
+                {
+                    "detail": detail,
+                    "items": [flow_error_body(e) if e else {} for e in errors],
+                },
+                status=status,
+            )
+        found = buyer_terms(request.user).in_bulk(proposed)
+        orders = [terms_data(found[pk]) for pk in proposed]
+        return Response(
+            {"orders": orders, "total": money(sum(o["total"] for o in orders))},
+            status=201 if created_any else 200,
+        )
 
 
 class OrderV3DetailView(BuyerView):

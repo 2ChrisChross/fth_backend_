@@ -5,6 +5,7 @@ from shared.conversation_urls import conversation_patterns
 from shared.notification_api import notification_patterns
 from shared.payout_numbers import FarmerPayoutNumberView
 
+from .analytics import FarmerAnalyticsView
 from .authentication import FarmerJWTAuthentication
 from .marketplace import (
     CropsView,
@@ -139,6 +140,7 @@ urlpatterns = [
         name="listing_detail",
     ),
     path("orders/", FarmerOrdersView.as_view(), name="orders"),
+    path("analytics/", FarmerAnalyticsView.as_view(), name="analytics"),
     path("v3/orders/", FarmerOrdersV3View.as_view(), name="v3_orders"),
     path(
         "v3/orders/<int:order_id>/",

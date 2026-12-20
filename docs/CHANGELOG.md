@@ -27,6 +27,73 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-20 — Propose to several Farms at once (capstone ticket 07)
+**What:** `POST /api/businesses/v3/orders/batch/` takes 1 to 20 items, each
+the body of `POST v3/orders/` with its own idempotency key, and proposes one
+v3 Order per item in one transaction: all or nothing, with each item's error
+reported in its place (status: the failed items' common status, else 400).
+Every single-proposal rule applies, the Overdue and Unpaid blocks included;
+replaying the same items returns the same Orders. The Buyer web Propose
+dialog gets "Add to selection"; "Your selection" on the Marketplace quotes
+each item, shows the total and proposes them all, keeping the body for
+Retry when the outcome is unknown. The Order model does not change.
+**Why:** the paper's Bulk Buyer 2 (selection from one or more Farmers).
+**Migrations:** none
+**API impact:** new endpoint; Buyer apps may add a selection
+(MOBILE_API_CHANGELOG). `flow_error_body()` now builds single-proposal
+errors too (same shapes as before).
+**Config/ops:** none
+**Files:** businesses/orders_v3.py, businesses/api_urls.py,
+businesses/test_orders_batch.py, businesses/static/businesses/dashboard.js,
+businesses/templates/businesses/dashboard.html,
+businesses/static/businesses/buyer_look.css, businesses/test_buyer_basket.js,
+API_GUIDE.md, farmers/MOBILE_API_CHANGELOG.md, docs/ARCHITECTURE.md
+
+### 2026-12-20 — Farmer analytics (capstone ticket 04)
+**What:** `GET /api/farmers/analytics/?from=&to=` (default the last 90
+Philippine days, at most 366) gives the Farmer's active Listings and, over
+their v3 Orders proposed in the range (deleted ones left out): Orders by
+status, kg sold and revenue from Completed Orders (produce at the Agreed
+Price less the Farmer's Problem shortfall: the Payout amount), estimated
+revenue from Accepted, Picked Up and Arrived Orders, and the same for
+Preorders; in total, per Crop and per month. Rounded half-up per Order. The
+Farmer web Home gets "Your sales": totals, a revenue column per month, the
+months as a table, and a table per Crop.
+**Why:** the paper's Farmer 8 (basic analytics).
+**Migrations:** none
+**API impact:** new read-only endpoint; mobile app may add an Analytics
+screen (MOBILE_API_CHANGELOG).
+**Config/ops:** none
+**Files:** farmers/analytics.py, farmers/api_urls.py, farmers/test_analytics.py,
+farmers/static/farmers/analytics_web.js, farmers/test_farmer_analytics.js,
+farmers/templates/farmers/dashboard.html, farmers/static/farmers/farmer_look.css,
+farmers/test_registration_web.py, API_GUIDE.md, farmers/MOBILE_API_CHANGELOG.md,
+docs/ARCHITECTURE.md
+
+### 2026-12-20 — Farmer registration checks Region III addresses (capstone ticket 22)
+**What:** `POST /api/farmers/v2/register/` checks the residence and the Farm
+address with `check_address`, as `v2/farms/` and Buyer and Mover V2
+registration do: the province, city or municipality and barangay are in the
+Region III catalogue, the map pin is inside Region III and in that barangay,
+and the postal code fits the city. Errors are keyed `personal_address` and
+`farm_address` (both reported together) and are checked before the uploads
+are read. Both addresses are built by `residence_address()` /
+`farm_address()` in farmers/registration.py, which V1 also uses, so the
+checked address is the stored one. V1 `register/` stays unchecked.
+**Why:** the paper's Delimitation 1 (Region III and neighbouring areas only);
+Farmer V2 registration was the one way in that skipped the check.
+**Migrations:** none
+**API impact:** `v2/register/` can now answer 400 with `personal_address` /
+`farm_address`; both pins are needed. Mobile app: use the Region III pickers
+and pin for both addresses (MOBILE_API_CHANGELOG). The Farmer web
+registration already checked the addresses first and shows these errors at
+each address's pin.
+**Config/ops:** none
+**Files:** farmers/registration.py, farmers/registration_v2.py,
+farmers/test_registration_v2_region.py, farmers/test_registration_v2_rules.py,
+shared/test_registration.js, API_GUIDE.md, farmers/MOBILE_API_CHANGELOG.md,
+docs/ARCHITECTURE.md
+
 ### 2026-12-20 — Suggested Stop Order for v3 Trips (capstone ticket 13, ADR 0007)
 **What:** the server can suggest a Planned v3 Trip's stop order: every pickup
 first, ending at the Farm nearest the drop-offs, then the drop-offs in order

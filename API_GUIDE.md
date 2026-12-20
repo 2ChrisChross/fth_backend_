@@ -196,7 +196,7 @@ name** (for example `"Other"`) or its **ordering number** (for example `1`).
 
 ## Farmer API (`/api/farmers/`)
 
-Everything below is derived from `farmers/api_urls.py`, the views in `farmers/views.py`, `views_v2.py`, `profile_v2.py`, `photos_v2.py`, `marketplace.py`, `orders_v3.py`, `mock_buyers.py`, `shared/payout_numbers.py`, their serializers and `farmers/r2.py`.
+Everything below is derived from `farmers/api_urls.py`, the views in `farmers/views.py`, `views_v2.py`, `profile_v2.py`, `photos_v2.py`, `marketplace.py`, `orders_v3.py`, `analytics.py`, `mock_buyers.py`, `shared/payout_numbers.py`, their serializers and `farmers/r2.py`.
 
 **Farmer-specific notes** (the general [Conventions](#conventions) also apply)
 
@@ -414,10 +414,11 @@ Step 3 of V2 registration: creates the farmer from form fields plus five uploade
 | farm_size | decimal | yes | ≥ 0, max 14 digits, 2 decimals, in `farm_size_unit`; converted to hectares and must be 0.1–1000 ha |
 | farm_size_unit | string | no | `hectare` (default), `square_meter`, `square_yard`; saved as the farmer's `preferred_area_unit` |
 | role, documents, document_1..4, document_types | — | no | accepted but ignored in V2 |
+| personal_gps_coordinates, farm_gps_coordinates | string | yes in effect | `"lat,lng"` of the confirmed map pin; V1's fallback to the region does not apply |
 
-Address fields are not checked against the Region III catalogue in this endpoint (unlike `v2/farms/`).
+Both addresses are checked against the Region III catalogue (Delimitation 1; capstone ticket 22), as in `v2/farms/` and Buyer and Mover V2 registration: country Philippines, a province, city or municipality and barangay from the catalogue, a pin inside Region III that resolves to that same barangay, and the city's postal code (or any 4 digits where the city has none or several). The residence is `province`, `municipality`, `baranggay`, `house_number` + `street`, `postal_code`, `country`, `personal_gps_coordinates`; the Farm is the `farm_` fields. Both are checked before the uploads are read, and both errors are returned together. A neighbouring area the catalogue does not cover cannot register here; Staff-assisted registration (capstone ticket 19) will be the way in.
 - **Response:** `201`, same shape as V1 `register/` with `document_count: 5`.
-- **Errors:** `400` validation; `400` `{"uploads": ["<submit error>"]}` when a file is missing or does not match; `400` `{"username": ["This username is already taken."]}` on a race; `503` storage unavailable; `429`.
+- **Errors:** `400` validation; `400` `{"personal_address": ["<message>"], "farm_address": ["<message>"]}` (either or both) when an address fails the Region III check, with the same messages as `v2/farms/`: "Select a valid Region III province, city or municipality, and barangay.", "The pin is outside Region III.", "The pin does not match the selected province, city, and barangay.", "The postal code for Baler is 3200.", "Enter the 4-digit postal code.", or 'You have not clicked "Confirm pin" yet. …' when a pin is missing; `400` `{"uploads": ["<submit error>"]}` when a file is missing or does not match; `400` `{"username": ["This username is already taken."]}` on a race; `503` storage unavailable; `429`.
 
 #### POST /api/farmers/verify-code/
 Submits the mailed verification code; on success the account becomes verified.
@@ -890,6 +891,46 @@ A short-lived (5 minute) link to the arrival photo of any v3 Order on the Farmer
 - **Auth:** Farmer JWT (Bearer)
 - **Response:** `200` `{"url": "https://…"}`.
 - **Errors:** `401`; `404` (not your Order) or `404` `{"detail": "No arrival photo yet."}`; `503` `{"detail": "Photo storage is unavailable."}`.
+
+---
+
+### Analytics
+
+#### GET /api/farmers/analytics/
+The Farmer's basic analytics (capstone ticket 04; the paper's Farmer 8), from their own v3 Orders only. Deleted Orders and v1/v2 Orders are not counted.
+- **Auth:** Farmer JWT (Bearer)
+- **Query:** `from`, `to` (optional, `YYYY-MM-DD`, Philippine days, both included). `to` defaults to today; `from` to 89 days before `to` (so the default is the last 90 days). At most 366 days.
+- **Which Orders:** an Order counts on the day it was **proposed** (Philippine time), in the range and in that month, so every figure in one answer comes from the same Orders. Preorders are counted with the others and also on their own under `preorders`.
+- **Figures** (in `totals`, each `by_crop` row and each `by_month` row):
+
+| field | meaning |
+|---|---|
+| orders | Orders proposed in the period |
+| orders_by_status | a count for every Order Status (`proposed` … `unpaid`), 0 when none |
+| kg_sold | kilograms of Completed Orders |
+| revenue | Completed Orders: the produce at the Agreed Price, less the Farmer's share of a Problem Staff settled. This is what the Farmer's Payout is made of; Delivery Fees are not included, even when the Farmer delivered |
+| estimated_revenue | Accepted, Picked Up and Arrived Orders: the produce at the Agreed Price. An estimate: these Orders may still end otherwise |
+| preorders | `{orders, kg_sold, revenue, estimated_revenue}` for the Preorders among them |
+
+  Money and kilograms are JSON **numbers** rounded half-up to 0.01 (per Order, then summed).
+- **Response:** `200`
+```json
+{
+  "from": "2026-10-01", "to": "2026-11-30",
+  "active_listings": 2,
+  "totals": {"orders": 7, "kg_sold": 11.5, "revenue": 315.05, "estimated_revenue": 860.0,
+             "orders_by_status": {"proposed": 1, "accepted": 1, "picked_up": 1, "arrived": 1, "completed": 2,
+                                  "declined": 0, "withdrawn": 0, "lapsed": 0, "cancelled": 1, "unpaid": 0},
+             "preorders": {"orders": 1, "kg_sold": 0.0, "revenue": 0.0, "estimated_revenue": 600.0}},
+  "by_crop": [{"crop_id": 3, "crop_name": "Tomato", "farm_name": "Dela Cruz Farm", "active_listings": 1,
+               "orders": 5, "kg_sold": 11.5, "revenue": 315.05, "estimated_revenue": 200.0,
+               "orders_by_status": {"…": 0}, "preorders": {"…": 0}}],
+  "by_month": [{"month": "2026-10", "orders": 2, "kg_sold": 1.5, "revenue": 15.05, "estimated_revenue": 0.0,
+                "orders_by_status": {"…": 0}, "preorders": {"…": 0}}]
+}
+```
+  `active_listings` counts the Farmer's active Listings now (on Farms and Crops that are not deleted), not over the range. `by_crop` has one row per Crop that has an active Listing or an Order in the range, by crop name (`crop_name` is the crop type's name, or `"produce"`; `farm_name` may be `null`). `by_month` has every month the range touches, oldest first, including empty ones.
+- **Errors:** `400` `{"from": ["Date has wrong format. Use one of these formats instead: YYYY-MM-DD."]}` (or `to`); `400` `{"to": ["The end date must be on or after the start date."]}`; `400` `{"to": ["Choose a range of at most 366 days."]}`; `401`.
 
 ---
 
@@ -1574,6 +1615,19 @@ Propose an Order. It starts **Proposed**, holds no stock, and the Farmer gets an
 - **Idempotency:** keys are scoped per Buyer and stored with a SHA-256 fingerprint of `listing_id`, `quantity_kg`, `agreed_price_per_kg` and `delivery_choice`. The same key with the same payload returns **200** with the current state of the first Order, even if the Listing has since left the v3 feed; the same key with a different payload gives **409**. The key is stored only when an Order is created. The whole proposal is one transaction that locks the Buyer's row first, so two retries at the same moment cannot both create an Order.
 - **Response:** 201 v3 order object (new), or 200 (idempotent replay).
 - **Errors:** 400 field validation (`idempotency_key` must be a UUID, `delivery_choice` a valid choice). 400 `{"listing_id": ["Listing is not available."]}`. 400 `{"quantity_kg": ["The Listing does not have that much stock."]}`. 400 `{"quantity_kg": ["Preorders on this Crop are limited to 80% of the expected harvest; that much is not available."]}`. 400 `{"quantity_kg": ["Order total is too large."]}` (total ≥ 10,000,000,000). 400/503 Delivery Fee errors (table above, under `delivery_choice`). 409 `{"detail": "This request key was already used for a different order."}`. 409 `{"detail": "Your Payment for an earlier Order is overdue. Pay for it before proposing a new Order."}` while one of the Buyer's Orders is unpaid 24 hours after its Payment request (ticket 43; paying it lifts this; an idempotent replay is still answered). 409 `{"detail": "An earlier Order of yours was closed as Unpaid. Contact Farm to Home before proposing a new Order."}` once Staff closed such an Order as Unpaid, until Staff lift the block. 401.
+
+#### POST /api/businesses/v3/orders/batch/
+Propose several Orders together, possibly from different Farms (capstone ticket 07; the paper's Bulk Buyer 2). Each item is exactly the body of `POST v3/orders/` and becomes its own v3 Order; each Farmer then accepts or declines their own, and nothing else links the Orders.
+- **Auth:** Buyer JWT (Bearer)
+- **Request:** `{"items": [<item>, ...]}`, 1 to 20 items, each with its own `idempotency_key` (400 `{"items": ["Give each item its own idempotency_key."]}` otherwise).
+- **All or nothing:** the items are proposed in order in one transaction, with the same checks as a single proposal (stock or Preorder room, the Listing, the Delivery Fee, the Overdue and Unpaid blocks). If any item fails, no Order is kept, no idempotency key is used up and no Farmer is told; the answer reports every item's error in its place.
+- **Idempotency:** per item, as for `POST v3/orders/`. Sending the same items again returns the same Orders with **200**; an item's key reused with other terms is refused (409) for that item.
+- **Response:** **201** (200 when every item was a replay)
+```json
+{"orders": [<v3 order object>, <v3 order object>], "total": 2865.0}
+```
+  `orders` are in the order of `items`; `total` adds up each Order's `total` (produce plus Delivery Fee), which the Buyer pays Order by Order as each one reaches them.
+- **Errors:** 400 field validation, item by item: `{"items": [{}, {"quantity_kg": ["Ensure this value is greater than or equal to 0.01."]}]}`. When items fail their checks: `{"detail": "No Order was proposed. Fix the items marked and send them again.", "items": [{}, {"quantity_kg": ["The Listing does not have that much stock."]}]}`, where `{}` is an item that would have gone through and each failed item has the error `POST v3/orders/` gives (`{"field": ["message"]}` or `{"detail": "message"}`). When every item fails for the same reason (the Overdue or Unpaid block, say), `detail` is that message. The status is the failed items' own status when they share one (400, 409 for the blocks and reused keys, 503 when road distance is unavailable), else 400. 401.
 
 #### GET /api/businesses/v3/orders/{order_id}/
 One of the Buyer's v3 Orders, with its full status history.
@@ -2550,6 +2604,9 @@ or that may be worth changing. Fixed items are removed from this list.
 - **Unchecked by the code at registration:** a duplicate username on farmer
   V1 `register/` is not pre-checked (expect an error rather than a field
   message).
+- **Farmer V1 `register/` has no Region III check:** it is legacy, so its
+  addresses are stored as sent (and a missing pin is filled from the region
+  text). `v2/register/` checks both addresses; use it.
 - **Phone uniqueness** is checked at registration only; there is no database
   rule yet, and `audit_data_integrity` lists Accounts that already share a
   number.

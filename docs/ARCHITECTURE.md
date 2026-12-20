@@ -429,6 +429,7 @@ Root URLconf ([fth_backend/urls.py](../fth_backend/urls.py)), in order:
 | Listings | `listings/` (GET/POST), `listings/<id>/` (PATCH), `listings/<id>/calendar/` (dates and `crop_stage`), `listings/<id>/expenses/[<expense_id>/]`, `listings/<id>/pricing/` |
 | Orders | `orders/` (v1/v2, read-only), `v3/orders/`, `v3/orders/<id>/`, `v3/orders/<id>/accept/`, `v3/orders/<id>/decline/`, and for Orders the Farmer carries `v3/orders/<id>/picked-up/` (also marks a Buyer Pickup collected, which requests its Payment), `photo-slot/`, `arrived/`, `photo/` |
 | Payouts | `payout-number/` (GET/PUT), `payouts/` (GET: own Payouts and totals; `payments/my_payouts.py`) |
+| Analytics | `analytics/` (GET `?from=&to=`: active Listings, Orders by status, kg sold, revenue and estimated revenue, per Crop and per month; [farmers/analytics.py](../farmers/analytics.py), capstone ticket 04) |
 | Mock buyers (flag) | `mock-buyers/`, `mock-buyers/<id>/`, `mock-buyers/<id>/replies/<message_id>/` |
 | Staff (session auth) | `admin/code-requests/…` (list, detail, review, issue-code, mark-mailed), `admin/farmers/<id>/document-requests/`, `admin/document-requests/<id>/revoke/`, `admin/farmers/<id>/verify/` |
 | Messaging and notifications | `conversations/…`, `notifications/…` (see §12) |
@@ -442,7 +443,8 @@ Strike Review; `businesses/standing.py`), `strikes/<id>/review/` (POST:
 ask for a Strike Review),
 `listings/`, `delivery-companies/`, `orders/` (GET/POST V1), `v2/orders/`
 (idempotent POST), `orders/<id>/cancel/`, `v3/listings/`,
-`v3/listings/<id>/quote/`, `v3/orders/` (GET/POST), `v3/orders/<id>/`,
+`v3/listings/<id>/quote/`, `v3/orders/` (GET/POST), `v3/orders/batch/`
+(POST: several Orders at once, capstone ticket 07), `v3/orders/<id>/`,
 `v3/orders/<id>/withdraw/`, `v3/orders/<id>/pay/` (view in
 `payments/views.py`), `v3/orders/<id>/arrival-photo/`,
 `v3/orders/<id>/report-problem/`,
@@ -529,7 +531,7 @@ after a single-flight refresh.
 | Flow | Documents | Notes |
 |---|---|---|
 | Farmer V1 `POST /api/farmers/register/` | 4 http(s) URLs (`file_url`) | Used by the current mobile app. [farmers/registration.py](../farmers/registration.py) |
-| Farmer V2 `v2/register/upload-urls/` → R2 PUT → `v2/register/` | 5 R2 uploads: Utility Bills, Valid_ID, Owner_Address, Farm_Ownership, Profile_Photo | Farm size unit conversion (0.1–1000 ha). Region III address and map pin validated server-side. [farmers/registration_v2.py](../farmers/registration_v2.py) |
+| Farmer V2 `v2/register/upload-urls/` → R2 PUT → `v2/register/` | 5 R2 uploads: Utility Bills, Valid_ID, Owner_Address, Farm_Ownership, Profile_Photo | Farm size unit conversion (0.1–1000 ha). The residence and Farm addresses go through `check_address` (Region III catalogue, map pin, postal code; capstone ticket 22), keyed `personal_address` / `farm_address`, built by `residence_address()` / `farm_address()` in [farmers/registration.py](../farmers/registration.py) so what is checked is what is stored. V1 stays unchecked (legacy). [farmers/registration_v2.py](../farmers/registration_v2.py) |
 | Buyer V1 `POST /api/businesses/register/` | 4 URLs | [businesses/views.py](../businesses/views.py) |
 | Buyer V2 `v2/register/upload-urls/` → R2 → `v2/register/` | 4 R2 uploads: birth_certificate, business_utility_bill, business_permit, national_id | `v2/reapply/` replaces documents after a rejection. [businesses/registration_v2.py](../businesses/registration_v2.py) |
 | Mover V1 `POST /api/movers/register/` | 7 URLs | Also creates the Mover and the first vehicle. [movers/views.py](../movers/views.py) |
@@ -683,6 +685,17 @@ Every query is scoped to the caller's farms.
   accepts or declines, and marks Picked Up / Arrived when they carry it
   themselves or the Buyer collects it
   ([farmers/orders_v3.py](../farmers/orders_v3.py)).
+- **Analytics** ([farmers/analytics.py](../farmers/analytics.py), capstone
+  ticket 04): `GET analytics/?from=&to=` sums the Farmer's v3 Orders over a
+  range of Philippine days (default the last 90, at most 366). An Order
+  counts on the day it was proposed, so all figures in one answer come from
+  the same Orders. Per group (all, each Crop, each month): Orders by status;
+  kg sold and revenue from Completed Orders (produce at the Agreed Price less
+  the Farmer's Problem shortfall: the Payout amount, no Delivery Fees);
+  estimated revenue from Accepted, Picked Up and Arrived Orders; and the same
+  for the Preorders among them. It is computed in Python over the range's
+  Orders (a Farmer has few), rounding half-up per Order with `money()`.
+  Active Listings are counted now, not over the range.
 - **Payout number:** one GCash number per Farmer (and per Mover Manager) in
   `PAYOUT_ACCOUNTS` ([shared/payout_numbers.py](../shared/payout_numbers.py)).
   The first one takes effect at once and releases Payouts held for want of a
@@ -867,6 +880,15 @@ the dashboard's settle form ask these rather than compare with Buyer Pickup.
   `businesses_orderrequest`, shared with v2) makes retries safe: the same key
   and payload fingerprint returns the first Order, even after the Listing
   closed; a different payload gives 409.
+- **Propose several at once** (`OrdersV3BatchView`, capstone ticket 07):
+  `POST v3/orders/batch/` runs `propose` for each item (1 to 20, each with
+  its own idempotency key) inside one outer transaction. Each `propose` is
+  its own savepoint, so every item is checked and its error kept in place;
+  if any failed, `transaction.set_rollback(True)` drops every Order, key and
+  `on_commit` notification. The answer's status is the failed items' common
+  status (409 for the Overdue and Unpaid blocks, 503 for no road distance),
+  else 400. The Orders are independent once made; the Order model is
+  unchanged.
 - **Accept:** Pickup Date not in the past; Proposed only; holds the stock
   (409 if it is gone), or for a Preorder checks the 80% cap and the harvesting
   window under a lock on the Crop; re-prices the Delivery Fee from the current
@@ -2014,7 +2036,7 @@ These are browser test clients built on the same JSON API the mobile app uses.
 | Portal | Pages | Notes |
 |---|---|---|
 | Farmer (`/users/frontend_access/farmers/`) | `""` (V2 registration, four steps; see "Sign-in and registration" below), `login/` (sign in; an unverified Farmer is taken to the Verification Code form under "Trouble signing in?"), `dashboard/` (on the shared frame, see "The Farmer portal" below: **Home** with proposals to accept, Orders to hand over and the Farmer's Payouts; **Farms** (see "The Farms page" below): Crop cards with the Crop's stock and a **For sale** part whose Listings show price per kg, Listed/Hidden and who delivers, each edited in place (`PATCH listings/<id>/`, sending only changed fields so unchanged stock is never entered again; checked first by `listing_sale.js`), with rarely used actions under "More"; **Orders** (v3) in look D, with Accept (Pickup Date; a Preorder's is limited to the harvest window; the Farmer is told the Buyer pays once they have the produce, wording in `order_wording.js`), Decline (reason), Picked up, Arrived (take photo), Buyer collected, arrival photo and messaging; `#orders/<order_id>` opens that Order; messages; profile with the phone number and the Payout number panel), `address-check/` (POST), `map/…` (public tiles, glyphs, assets, lookup) | [farmers/static/farmers/](../farmers/static/farmers/); Home and Orders are in `orders_web.js`, the menu in [farmers/frame.py](../farmers/frame.py). Tokens are stored under `fth_access` and `fth_refresh`. |
-| Buyer (`/users/frontend_access/businesses/`) | `""` (V2 registration, four steps), `login/` (sign in; verify, request code and reapply under "Trouble signing in?"), `dashboard/` (**Home**, the default view: "To pay" and "Waiting on you", each row linking to `#orders/<order_id>`, plus any Unpaid block; **Marketplace** from `v3/listings/`: cards with crop, price per kg, Farm and its town (`farm_area`), a photo or placeholder and one Preorder badge, with search and filters by crop, Farm and in stock vs Preorder worked out in the browser, and a Propose dialog: quantity, Agreed Price, delivery or Buyer Pickup, and a live quote drawn as a receipt (Produce, Delivery Fee, Total, the map credit small); **Orders** (v3) in look D (see "Orders in look D" below), with Pay with GCash, Withdraw, Arrival photo, Report a problem, the unchosen-Delivery choice and messaging, plus earlier v1/v2 reservations; `#orders/<order_id>` opens the Orders view with that Order open; Message Farmer and Message Mover start a conversation naming the Order; messages; notifications (a bell in the phone top bar; a `strike.reviewed` one opens Profile); profile with details, Strikes and any Unpaid block from `strikes/`: each Strike with its Order, Staff's note, "What to do now" and its Strike Review ("Review asked on …", "Removed after review", "Kept: <reply>", or "This was a mistake? Ask for a review" with a reason, ticket 20)) | [businesses/static/businesses/](../businesses/static/businesses/). The page sits in the shared frame (menu in [businesses/frame.py](../businesses/frame.py): Home, Marketplace, Orders, Messages, with Notifications and Profile under More on a phone; see "The shared look" below) and its own styles are in `buyer_look.css`; Withdraw and Cancel reservation ask in the shared confirm dialog. Tokens are stored under `fth_buyer_access` and `fth_buyer_refresh`. A proposal's idempotency key (`ordersV3.idempotencyKey()`: `crypto.randomUUID` where the browser offers it, otherwise a v4 UUID from `crypto.getRandomValues`, since plain `http://` pages on another address have no `randomUUID`) is kept in `sessionStorage` until the outcome is known (Retry pending proposal). The web portal no longer places v1/v2 reservations; those endpoints stay for the mobile apps. The gateway returns Buyers here with `?payment=…&order=…`, which shows a message and opens that Order (`#orders/<order_id>`). |
+| Buyer (`/users/frontend_access/businesses/`) | `""` (V2 registration, four steps), `login/` (sign in; verify, request code and reapply under "Trouble signing in?"), `dashboard/` (**Home**, the default view: "To pay" and "Waiting on you", each row linking to `#orders/<order_id>`, plus any Unpaid block; **Marketplace** from `v3/listings/`: cards with crop, price per kg, Farm and its town (`farm_area`), a photo or placeholder and one Preorder badge, with search and filters by crop, Farm and in stock vs Preorder worked out in the browser, and a Propose dialog: quantity, Agreed Price, delivery or Buyer Pickup, and a live quote drawn as a receipt (Produce, Delivery Fee, Total, the map credit small), whose "Add to selection" puts the item in **Your selection** (capstone ticket 07: a card above the Listings with each item's own quote, Remove, the total, and Propose all through `v3/orders/batch/`; per-item errors show on their rows; kept in the page only); **Orders** (v3) in look D (see "Orders in look D" below), with Pay with GCash, Withdraw, Arrival photo, Report a problem, the unchosen-Delivery choice and messaging, plus earlier v1/v2 reservations; `#orders/<order_id>` opens the Orders view with that Order open; Message Farmer and Message Mover start a conversation naming the Order; messages; notifications (a bell in the phone top bar; a `strike.reviewed` one opens Profile); profile with details, Strikes and any Unpaid block from `strikes/`: each Strike with its Order, Staff's note, "What to do now" and its Strike Review ("Review asked on …", "Removed after review", "Kept: <reply>", or "This was a mistake? Ask for a review" with a reason, ticket 20)) | [businesses/static/businesses/](../businesses/static/businesses/). The page sits in the shared frame (menu in [businesses/frame.py](../businesses/frame.py): Home, Marketplace, Orders, Messages, with Notifications and Profile under More on a phone; see "The shared look" below) and its own styles are in `buyer_look.css`; Withdraw and Cancel reservation ask in the shared confirm dialog. Tokens are stored under `fth_buyer_access` and `fth_buyer_refresh`. A proposal's idempotency key (`ordersV3.idempotencyKey()`: `crypto.randomUUID` where the browser offers it, otherwise a v4 UUID from `crypto.getRandomValues`, since plain `http://` pages on another address have no `randomUUID`) is kept in `sessionStorage` until the outcome is known (Retry pending proposal); for a selection the whole `{items: […]}` body with its keys is kept, and Retry resends it to `v3/orders/batch/`. The web portal no longer places v1/v2 reservations; those endpoints stay for the mobile apps. The gateway returns Buyers here with `?payment=…&order=…`, which shows a message and opens that Order (`#orders/<order_id>`). |
 | Mover (`/users/frontend_access/movers/`; the old `…/logistics/…` paths redirect here with 301) | `""` (V2 registration, four steps, with the Mover, first Vehicle and 7 documents), `login/` (sign in; verify, request code and reapply under "Trouble signing in?"), `dashboard/` (**Home**, the default view: today's pickups, what is on the road, the next pickups and the number of Open Deliveries, each linking to its Delivery; **Open** (Open Deliveries) and **Mine** (the Mover's own Deliveries) in look D, see "The Mover's pages" below; **Older Deliveries** (v1/v2) with trip planning, shown only when the Mover has some; **Trips** as run sheets (start/complete for v1 Trips only); **Vehicles** and **Drivers** with add forms, Remove and busy marks (phone numbers tap-to-call); messages; notifications; profile with Payouts (a failed one explained), the Payout number panel and Strikes; see "Trips, Vehicles, Drivers and Profile" below) | [movers/static/movers/](../movers/static/movers/), pages in [movers/web_views.py](../movers/web_views.py) (they embed the body-type list). The page sits in the shared frame (menu in [movers/frame.py](../movers/frame.py)) and its own styles are in `mover_look.css`; every question is asked in the shared confirm dialog. Open Deliveries, Mine and v3 Trips show the road distance with "© OpenStreetMap contributors" (`roadDistance()` from the shared `orders_v3.js`, which the dashboard loads). Reuses the buyer `portal.js` and `login.js`, configured by `data-api` (`/api/movers`)/`data-storage`/`data-home` on `<body>`. Tokens are stored under `fth_movers_access` and `fth_movers_refresh` (was `fth_logistics_*`, so signed-in users had to sign in again once). |
 
 Portal pages do no server-side authentication. The protected data comes from
@@ -2536,6 +2558,7 @@ has a `data-orders-count` badge.
 |---|---|
 | `dashboard_web.js` | Shows the panel the hash names (`#orders/12` is Orders) and calls `fthLook.select`; clears the page's message on a change of view; Profile forms; starts the Farms page (`farms_web.js`, see "The Farms page" below) |
 | `farmer_page.js` | What the Farmer's scripts share (code review S7): `farmerPage.say` (the message banner), `failure(result)`, `setResult(form, …)` and `busy(form, work)` |
+| `analytics_web.js` | Home's "Your sales": `analytics/` drawn as totals, monthly revenue columns and a table per Crop (capstone ticket 04) |
 | `orders_web.js` | Home and Orders. Loads `v3/orders/` and `payouts/`, puts each Order's own Payouts on `order.payouts`, and draws the Orders list (`fthOrdersList`, role `farmer`), the Home lists (from the view-model's stage and bucket) and the Orders badge. Arrived shows its upload's progress and holds the Order's other buttons, as the Mover's (code review P5) |
 | `profile_view.js` | `farmerProfile.rows(profile)` and `phone(profile)`: what Profile shows, "Not on file" for a missing value |
 | `order_wording.js` | What the Farmer is told on accepting (the Buyer pays on receipt); harvest dates through `fthFormat.date` |
@@ -2557,8 +2580,19 @@ has a `data-orders-count` badge.
 - **Profile** shows the phone number formatted in its own card; "Change"
   opens the form.
 
+- **Your sales** (Home, capstone ticket 04; `analytics_web.js`) loads
+  `analytics/` when Home shows, for the From/To dates (empty: the last 90
+  days). It shows the totals as tiles (revenue, kg sold, estimated, active
+  Listings), a line with the Orders by status and any Preorders, one column
+  per month for revenue (one series in the accent, at most 24 px wide, 4 px
+  rounded top, only the tallest labelled; every column has its amount as
+  its accessible name and title), the months as a table under "Each month
+  as a table", and a table per Crop. The hint says Orders count on the day
+  they were proposed and that estimated amounts may change.
+
 Tests: `farmers/test_farmer_dashboard.js` (Home, Orders, deep link and
-dialogs, in `shared/fake_page.js`), `test_farmer_order_view.js`,
+dialogs, in `shared/fake_page.js`), `test_farmer_analytics.js` (Your sales),
+`test_farmer_order_view.js`,
 `test_profile_view.js` and `test_farmer_frame.py` (the rendered frame).
 
 ### The Farms page (UI refresh ticket 10)
@@ -3191,3 +3225,21 @@ changelog) when it is fixed.
     can't edit their company address and no Staff screen edits it yet, so
     such a Mover gets a 400 for those two filters until the pin is added by
     hand.
+20. **Region III only, and Farmer V1 registration unchecked.** Every V2
+    registration and `v2/farms/` refuse addresses outside the Region III
+    catalogue (Delimitation 1; capstone ticket 22), so a Farmer in a
+    neighbouring area the catalogue does not cover cannot register alone.
+    Staff-assisted registration (capstone ticket 19) is to be their way in;
+    the catalogue can grow later. Farmer V1 `register/` (legacy) still stores
+    addresses unchecked.
+21. **Farmer analytics count by proposal day** (capstone ticket 04). A
+    month's revenue is from the Orders proposed that month, even if they
+    completed later, so a long Preorder shows its revenue in the month it
+    was proposed. Counting sales by completion day instead would need a
+    second date per figure; revisit if Farmers find it confusing. Analytics
+    are summed in Python per request, fine for one Farmer's Orders; a Farmer
+    with many thousands would need it in SQL.
+22. **The Buyer's selection is not saved** (capstone ticket 07). It lives
+    in the open page; reloading or signing out empties it (a proposal whose
+    outcome was unknown is still kept for Retry). Proposing it is all or
+    nothing, so one sold-out item stops the rest until it is removed.

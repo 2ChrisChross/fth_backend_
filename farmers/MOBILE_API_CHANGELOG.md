@@ -7,6 +7,51 @@ Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`
 unless an entry names another. Mover apps use `/api/movers/` (see
 "The Mover API is `/api/movers/`" below).
 
+## Buyers propose to several Farms at once (2026-12-20, capstone ticket 07)
+
+**Buyer apps** (`/api/businesses/`): new `POST v3/orders/batch/` with
+`{"items": [...]}`, 1 to 20 items, each exactly the body of `POST v3/orders/`
+with its own `idempotency_key`. It answers `201 {"orders": [...], "total"}`
+(200 when all were replays), one v3 Order per item in the items' order. All
+or nothing: if any item fails, no Order is made and the answer is
+`{"detail", "items": [{}, {"quantity_kg": [...]}, ...]}`, one entry per item
+(`{}` for an item that was fine). Keep the whole body, keys included, until
+you know the outcome, and resend it unchanged to retry. Nothing changes for
+Farmers: each Order arrives as its own proposal.
+
+**App change:** optional; a selection (cart) screen for Buyers.
+
+## Farmer analytics (2026-12-20, capstone ticket 04)
+
+New, read-only: `GET analytics/?from=YYYY-MM-DD&to=YYYY-MM-DD` (both
+optional; default the last 90 Philippine days, at most 366). It returns
+`active_listings` and, in `totals`, in each `by_crop` row and in each
+`by_month` row: `orders`, `orders_by_status` (every Order Status),
+`kg_sold` and `revenue` (Completed Orders; revenue is the produce at the
+Agreed Price less any Problem shortfall, without Delivery Fees),
+`estimated_revenue` (Accepted, Picked Up and Arrived Orders) and `preorders`
+(the same for Preorders). Money and kg are JSON numbers. An Order counts on
+the day it was proposed. `400` names `from` or `to` when the range is bad.
+
+**App change:** optional; an Analytics screen for the Farmer. Label
+`estimated_revenue` as an estimate.
+
+## Farmer registration checks Region III addresses (2026-12-20, capstone ticket 22)
+
+`POST v2/register/` now checks the residence and the Farm address against the
+Region III catalogue, as `v2/farms/` and Buyer and Mover V2 registration
+already do. An address that is not in the catalogue, whose map pin is outside
+Region III or in another barangay, or whose postal code does not fit the city
+gets `400` with `{"personal_address": ["<message>"]}` and/or
+`{"farm_address": ["<message>"]}`, with the same messages as `v2/farms/`.
+`personal_gps_coordinates` and `farm_gps_coordinates` are now needed: without
+a pin the answer is 'You have not clicked "Confirm pin" yet. …'. V1
+`register/` is unchanged.
+
+**App change:** required; use the Region III pickers and map pin for both
+addresses (as for adding a Farm) and show each error beside that address's
+pin.
+
 ## Suggested Stop Order (2026-12-20, capstone ticket 13)
 
 Under `/api/movers/`, additive:

@@ -26,6 +26,14 @@
 <label class="fth-field buyer-filter"><span class="fth-sr-only">In stock or Preorder</span><select id="market-kind"><option value="">Any stock</option><option value="stock">In stock</option><option value="preorder">Preorder</option></select></label>
 </div>
 <p id="market-count" class="buyer-market-count" role="status"></p>
+<article id="basket" class="fth-card buyer-basket" aria-labelledby="basket-title" hidden>
+<div class="fth-card-head"><h2 id="basket-title">{% icon "package" %}<span>Your selection</span></h2><span id="basket-count" class="fth-badge"></span></div>
+<p class="fth-lead">Each item becomes its own Order, proposed together: all of them or none. Each Farmer then accepts or declines theirs.</p>
+<ul id="basket-items" class="buyer-basket-items" aria-label="Your selection"></ul>
+<p id="basket-total" class="buyer-basket-total" role="status"></p>
+<p id="basket-result" class="buyer-form-error" role="alert"></p>
+<div class="fth-actions"><button id="basket-propose" type="button" class="fth-btn is-primary">{% icon "send" %}<span>Propose all</span></button><button id="basket-clear" type="button" class="fth-btn">Empty the selection</button></div>
+</article>
 <div id="listings" class="buyer-market-grid"></div>
 </section>
 
@@ -73,7 +81,7 @@
 </fieldset>
 <div id="order-quote" class="buyer-receipt" role="status" aria-live="polite"><p class="buyer-receipt-note">Enter a quantity to see the price.</p></div>
 <p class="buyer-form-error" data-result role="status"></p>
-<div class="fth-dialog-actions"><button type="button" class="fth-btn" id="close-order">Cancel</button><button class="fth-btn is-primary">Propose order</button></div>
+<div class="fth-dialog-actions"><button type="button" class="fth-btn" id="close-order">Cancel</button><button type="button" class="fth-btn" id="add-to-basket">Add to selection</button><button class="fth-btn is-primary">Propose order</button></div>
 </form></dialog>
 <dialog id="report-dialog" class="fth-dialog buyer-dialog" aria-labelledby="report-title"><form id="report-form" class="buyer-form">
 <h2 class="fth-dialog-title" id="report-title">{% icon "flag" %}<span>Report a problem</span></h2>
