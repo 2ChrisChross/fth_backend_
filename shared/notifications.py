@@ -88,6 +88,9 @@ class Kind:
     CROP_TYPE_APPROVED = "crop_type.approved"
     CROP_TYPE_REJECTED = "crop_type.rejected"
     CROP_TYPE_MATCHED = "crop_type.matched"
+    # An Account Verified with a map pin still to add (capstone ticket 48,
+    # shared/map_pins.py). Once per Account.
+    MAP_PIN_MISSING = "map_pin.missing"
 
 
 def notify(user, kind, title, body="", data=None, email=False):

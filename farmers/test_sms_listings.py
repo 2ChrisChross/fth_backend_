@@ -132,7 +132,9 @@ class ListCommandTests(SmsListingTestBase):
         upper = Farm.objects.create(
             user=self.farmer,
             farm_name="Upper Farm",
-            address=Address.objects.create(street_address="Upper road"),
+            address=Address.objects.create(
+                street_address="Upper road", gps_coordinates="15.1450, 120.5887"
+            ),
         )
         text = self.reply(FARMER_PHONE, "LIST v3 tomato 10 30")
         self.assertIn("Which Farm?", text)

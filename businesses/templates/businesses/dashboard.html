@@ -6,6 +6,7 @@
 {% block sidebar_foot %}<button type="button" class="fth-btn is-block" id="signout">{% icon "log-out" %}<span>Sign out</span></button>{% endblock %}
 {% block content %}
 <div id="banner" class="buyer-banner" role="alert" hidden></div>
+{% include "shared/map_pin.html" with pin_api="/api/businesses" %}
 
 <section data-panel="home" hidden>
 <header class="fth-page-head"><h1>Home</h1><p class="fth-lead">What needs you now.</p></header>
@@ -64,7 +65,7 @@
 
 <section data-panel="messages" hidden><header class="fth-page-head"><h1>Messages</h1><p class="fth-lead">Talk with Farmers and Movers about your Orders.</p></header>{% include "shared/messages.html" with message_api="/api/businesses" %}</section>
 
-<section data-panel="notifications" hidden><header class="fth-page-head"><h1>Notifications</h1><p class="fth-lead">Updates on your Orders and Account.</p></header>{% include "shared/notifications.html" with notification_api="/api/businesses" routes='{"order.rate_requested":"profile","rating":"profile","order":"orders/{order_id}","trip":"orders","delivery":"orders/{order_id}","message":"messages","strike":"profile"}' %}</section>
+<section data-panel="notifications" hidden><header class="fth-page-head"><h1>Notifications</h1><p class="fth-lead">Updates on your Orders and Account.</p></header>{% include "shared/notifications.html" with notification_api="/api/businesses" routes='{"order.rate_requested":"profile","rating":"profile","order":"orders/{order_id}","trip":"orders","delivery":"orders/{order_id}","message":"messages","strike":"profile","map_pin":"home"}' %}</section>
 
 <section data-panel="profile" hidden>
 <header class="fth-page-head"><h1>Profile</h1><p class="fth-lead">Your Account and your standing.</p></header>
@@ -124,4 +125,4 @@
 <div class="fth-dialog-actions"><button type="button" class="fth-btn" data-close>Not now</button><button class="fth-btn is-primary">Confirm choice</button></div>
 </form></dialog>
 {% endblock %}
-{% block scripts %}<script src="{% static 'businesses/portal.js' %}"></script><script src="{% static 'shared/orders_v3.js' %}"></script><script src="{% static 'shared/orders_list.js' %}"></script><script src="{% static 'shared/messages.js' %}" defer></script><script src="{% static 'shared/notifications.js' %}" defer></script><script src="{% static 'shared/sms_setting.js' %}" defer></script><script src="{% static 'shared/ratings.js' %}" defer></script><script src="{% static 'shared/ratings_due.js' %}" defer></script><script src="{% static 'businesses/dashboard.js' %}" defer></script>{% endblock %}
+{% block scripts %}<script src="{% static 'businesses/portal.js' %}"></script><script src="{% static 'shared/orders_v3.js' %}"></script><script src="{% static 'shared/orders_list.js' %}"></script><script src="{% static 'shared/messages.js' %}" defer></script><script src="{% static 'shared/notifications.js' %}" defer></script><script src="{% static 'shared/sms_setting.js' %}" defer></script><script src="{% static 'shared/map_pin.js' %}" defer></script><script src="{% static 'shared/ratings.js' %}" defer></script><script src="{% static 'shared/ratings_due.js' %}" defer></script><script src="{% static 'businesses/dashboard.js' %}" defer></script>{% endblock %}

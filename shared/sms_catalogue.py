@@ -108,6 +108,11 @@ CATALOGUE = {
             "FTH: Your crop type {crop} is now {name}. Your Crops use it: reply "
             "LIST {name} <kg> <price> to list."
         ),
+        # Capstone ticket 48: a Farm registered without a map pin.
+        "map_pin.missing": (
+            "FTH: {farm} has no map pin yet, so it can't be listed. Add the pin "
+            "in the app, or call Farm to Home and Staff will add it."
+        ),
         # Replies to SMS Commands (shared/sms_inbound.py, ticket 16).
         "reply.help": (
             "FTH commands: ORDERS ACCEPT DECLINE PICKED SHARE NOSHARE LIST STOCK "
@@ -184,6 +189,11 @@ CATALOGUE = {
             "LIST tomato 100 45."
         ),
         "reply.no_farm": "FTH: Add your Farm in the app first, then send LIST again.",
+        # Capstone ticket 48: a Farm without a map pin can't be listed yet.
+        "reply.farm_no_pin": (
+            "FTH: {farm} has no map pin yet, so it can't be listed. Add the pin "
+            "in the app, or call Farm to Home and Staff will add it."
+        ),
         "reply.which_farm": (
             "FTH: Which Farm? Send LIST again ending with one of: {farms}"
         ),

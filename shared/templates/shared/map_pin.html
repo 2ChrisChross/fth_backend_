@@ -1,0 +1,17 @@
+{% load static look %}{# The "Add your map pin" banner (capstone ticket 48; script shared/map_pin.js). Include with pin_api="/api/farmers", "/api/businesses" or "/api/movers". Hidden until a Farm, Business or company address waits for its pin. #}
+<link rel="stylesheet" href="{% static 'shared/map_pin.css' %}">
+<article class="fth fth-card fth-map-pin" data-map-pin data-api="{{ pin_api }}" aria-labelledby="map-pin-title" hidden>
+    <div class="fth-card-head"><h2 id="map-pin-title">{% icon "map-pin" %}Add your map pin</h2></div>
+    <p data-map-pin-text></p>
+    <button type="button" class="fth-btn is-primary" data-map-pin-open aria-expanded="false" aria-controls="map-pin-form">{% icon "map-pin" %}Add map pin</button>
+    <form class="fth-map-pin-form" id="map-pin-form" data-map-pin-form hidden novalidate>
+        <label class="fth-field">Address<select name="address_id" data-map-pin-address></select></label>
+        <label class="fth-field">Map pin (latitude, longitude)
+            <input name="gps_coordinates" required maxlength="60" inputmode="decimal" placeholder="15.75999, 121.56087" aria-describedby="map-pin-hint">
+            <span class="fth-hint" id="map-pin-hint">Stand at the place and tap “Use my location”, or copy the coordinates from a map app. The pin must be in the address's barangay.</span>
+            <span class="fth-error" data-error role="alert"></span>
+        </label>
+        <div class="fth-actions"><button type="button" class="fth-btn" data-locate>Use my location</button><button class="fth-btn is-primary" type="submit">Save pin</button><button type="button" class="fth-btn is-quiet" data-cancel>Cancel</button></div>
+    </form>
+    <p class="fth-map-pin-result" data-result role="status"></p>
+</article>

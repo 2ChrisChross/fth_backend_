@@ -40,7 +40,11 @@ def farmer_client(username):
         is_verified=1,
     )
     address = Address.objects.create(
-        street_address="Sitio Malinis", country="Philippines", address_type="farm"
+        street_address="Sitio Malinis",
+        country="Philippines",
+        address_type="farm",
+        # Listing needs the Farm's map pin (capstone ticket 48).
+        gps_coordinates="15.7599900, 121.5608700",
     )
     farm = Farm.objects.create(
         user=farmer, address=address, farm_size_hectares=Decimal("2")

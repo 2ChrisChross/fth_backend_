@@ -11,7 +11,7 @@
 <dl class="staff-facts">
     <div><dt>Contact phone</dt><dd>{% if mover.contact_phone %}<a href="tel:{{ mover.contact_phone }}">{{ mover.contact_phone|phone }}</a>{% else %}Not set{% endif %}</dd></div>
     <div><dt>Contact email</dt><dd>{{ mover.contact_email|default:"Not set" }}</dd></div>
-    <div><dt>Address</dt><dd>{% include "dashboard/_account_address.html" with address=mover.address only %}</dd></div>
+    <div><dt>Address</dt><dd>{% include "dashboard/_account_address.html" with address=mover.address only %}{% include "dashboard/_map_pin.html" with address=mover.address next=request.get_full_path %}</dd></div>
     <div><dt>Created</dt><dd>{% if mover.date_time_created %}{{ mover.date_time_created|day }}{% else %}Not recorded{% endif %}</dd></div>
     <div><dt>Payout number</dt><dd>{{ payout_number|phone|default:"None yet" }}</dd></div>
     <div><dt>Strikes</dt><dd>{{ strike_count }}</dd></div>

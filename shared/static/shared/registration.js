@@ -378,6 +378,8 @@
             section.querySelectorAll(".region3-picker").forEach((picker) => {
                 const name = `${picker.dataset.prefix}gps_coordinates`;
                 if (form.elements[name].value) return;
+                // Registering without a pin, said so (capstone ticket 48).
+                if (window.fthPinSkip && fthPinSkip.skipped(form, picker.dataset.prefix)) return;
                 setError(name, WORDS.pin);
                 problems.push({id: idOf(picker.querySelector("[data-confirm-pin]"), `${picker.dataset.prefix}confirm_pin`), message: WORDS.pin});
             });

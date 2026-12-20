@@ -14,13 +14,56 @@
 
 **Blocked by:** 46 (house number and street optional) touches the same registration forms; build on top of it.
 
-**Status:** ready-for-agent (after 46 merges)
+**Status:** resolved (branch cap-48-no-map-pin)
 
-- [ ] Registration accepts no pin on every path; Region III place still required
-- [ ] Portal: skip after ~10 s or on error, plus "Can't use the map?"
-- [ ] Add a pin later: Account holder (portal + API) and Staff (audited)
-- [ ] Holds: Farm listing, Business delivery quote (Buyer Pickup allowed), Mover distance; clear messages
-- [ ] Reminders: notification, portal banner, Staff "No map pin" marker
-- [ ] Tests at the agreed seams; docs (API_GUIDE, MOBILE_API_CHANGELOG, ADMIN_GUIDE, ARCHITECTURE, CHANGELOG, GLOSSARY if needed)
+- [x] Registration accepts no pin on every path; Region III place still required
+- [x] Portal: skip after ~10 s or on error, plus "Can't use the map?"
+- [x] Add a pin later: Account holder (portal + API) and Staff (audited)
+- [x] Holds: Farm listing, Business delivery quote (Buyer Pickup allowed), Mover distance; clear messages
+- [x] Reminders: notification, portal banner, Staff "No map pin" marker
+- [x] Tests at the agreed seams; docs (API_GUIDE, MOBILE_API_CHANGELOG, ADMIN_GUIDE, ARCHITECTURE, CHANGELOG, GLOSSARY if needed)
 
 ## Comments
+
+**2026-12-20, agent:** built on branch `cap-48-no-map-pin`. Decisions:
+- **One way to say "no pin":** an explicit boolean next to the pin field.
+  Address objects (Buyer, Mover, web `address-check/`) take `"no_pin": true`
+  inside the address; the Farmer's flat fields take `personal_no_pin` /
+  `farm_no_pin`. A missing pin without the flag is refused as before, and a
+  pin with it is refused ("Send a map pin or no_pin, not both."), so an app
+  can't skip by accident. The skipped pin is stored as `""`. No migration.
+- **"No pin"** is anything `shared.routing.parse_gps` can't read, so older
+  rows holding region text ("Region III", from V1 and Register a Farmer) are
+  treated the same, and their Farms can't be listed until pinned. Staff
+  "Register a Farmer" has no map, so it has no skip to add; Staff add the
+  pin afterwards on the Farmer page.
+- **Adding later:** `GET/POST {role}/map-pins/` for the holder (adds only to
+  an address with no pin; the pin must fall in the address's own barangay,
+  town and province), and `/dashboard/map-pins/<address_id>/` for Staff with
+  `manage_dashboard_records` or `register_farmers`, reason required, audited
+  `MAP_PIN_ADDED`. Adding a Farm later (`v2/farms/`) still needs a pin.
+- **Holds:** listing (active Listing created or turned on; a hidden one may
+  be created; SMS `LIST` refused before any code), Delivery Fee (`route_for`
+  checks Farm then Business; Buyer Pickup untouched), Mover distance filters
+  (Open Deliveries still list). Routing already refuses an address without a
+  pin; the Suggested Stop Order, Ready Loads and road matrix only see
+  Deliveries, which always have both pins; Consolidation Groups and Shared
+  pickup use town and province. Nothing guesses a point.
+- **Reminder:** one `map_pin.missing` per Account, from
+  `mark_contacts_verified` (every verification path). Texted only to
+  SMS-only Farmers and only when a Farm needs the pin.
+- **Portal:** "Can't use the map?" is always under the pin; the panel opens
+  by itself after 10 s without a map or on a map error. The picker now fills
+  its lists even when the map can't be drawn, so the place can still be
+  chosen.
+- **Existing tests changed** (they listed a Farm with no pin, or proposed a
+  Delivery for a Buyer with no Business, which the old fake router let
+  through): the Farm fixtures in `farmers/test_crop_types.py`
+  (`farmer_client`), `farmers/test_marketplace.py` and
+  `farmers/test_sms_listings.py` now have pins; `businesses/test_buyer_record.py`
+  and `payments/test_payment_window.py` give the second Buyer a pinned
+  Business (`give_business` in `businesses/test_orders_v3.py`);
+  `shared/test_sms_only_texts.py` `FARMER_KINDS` gains `map_pin.missing`.
+- **Found, not changed:** the demo seed's Farm "Dela Cruz Farm" is stored in
+  Sapangbato but its pin resolves to Sta. Teresita, so a pin added at that
+  point would be refused as in another barangay.

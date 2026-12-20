@@ -10,6 +10,7 @@ from shared.account_api import (
     RefreshView,
 )
 from shared.conversation_urls import conversation_patterns
+from shared.map_pin_api import map_pin_patterns
 from shared.notification_api import notification_patterns
 from shared.push_api import push_patterns
 from shared.sms_settings_api import sms_setting_patterns
@@ -129,5 +130,6 @@ urlpatterns = [
 urlpatterns += conversation_patterns(BuyerAuthentication)
 urlpatterns += notification_patterns(BuyerAuthentication, buyer_orders_by_id)
 urlpatterns += sms_setting_patterns(BuyerAuthentication)
+urlpatterns += map_pin_patterns(BuyerAuthentication)
 urlpatterns += push_patterns(BuyerAuthentication)
 urlpatterns += rating_patterns(BuyerAuthentication)

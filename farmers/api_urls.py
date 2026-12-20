@@ -3,6 +3,7 @@ from django.urls import path
 from businesses.ratings_api import rating_patterns
 from payments.my_payouts import FarmerPayoutsView
 from shared.conversation_urls import conversation_patterns
+from shared.map_pin_api import map_pin_patterns
 from shared.notification_api import notification_patterns
 from shared.payout_numbers import FarmerPayoutNumberView
 from shared.push_api import push_patterns
@@ -286,5 +287,6 @@ urlpatterns = [
 urlpatterns += conversation_patterns(FarmerJWTAuthentication)
 urlpatterns += notification_patterns(FarmerJWTAuthentication, farmer_orders_by_id)
 urlpatterns += sms_setting_patterns(FarmerJWTAuthentication)
+urlpatterns += map_pin_patterns(FarmerJWTAuthentication)
 urlpatterns += push_patterns(FarmerJWTAuthentication)
 urlpatterns += rating_patterns(FarmerJWTAuthentication)

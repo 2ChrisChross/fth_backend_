@@ -5,6 +5,7 @@ from django.db import transaction
 
 from farmers.models import Farm, FarmerCodeRequest
 from shared.audit import log_staff_audit_change
+from shared.map_pins import NO_PIN
 from shared.models import ElectronicDocument, PhoneNumber, User
 from shared.phones import normalize_phone
 from shared.registration import create_address, resolve_enum_order_id, street_line
@@ -22,6 +23,7 @@ def residence_address(data):
         "postal_code": (data.get("postal_code") or "").strip(),
         "country": (data.get("country") or "Philippines").strip(),
         "gps_coordinates": (data.get("personal_gps_coordinates") or "").strip(),
+        NO_PIN: bool(data.get("personal_no_pin")),
     }
 
 
@@ -37,6 +39,7 @@ def farm_address(data):
         "postal_code": (data.get("farm_postal_code") or "").strip(),
         "country": (data.get("farm_country") or "Philippines").strip(),
         "gps_coordinates": (data.get("farm_gps_coordinates") or "").strip(),
+        NO_PIN: bool(data.get("farm_no_pin")),
     }
 
 
@@ -67,8 +70,9 @@ def create_farmer_registration(data, request, staff_user=None, audit_values=None
     )
 
     residence = residence_address(data)
-    # V1 sent the region in place of a map pin; V2 always has a checked pin.
-    if not residence["gps_coordinates"]:
+    # V1 sent the region in place of a map pin; V2 always has a checked pin,
+    # or said it has none (capstone ticket 48), which is stored as "".
+    if not residence["gps_coordinates"] and not residence[NO_PIN]:
         residence["gps_coordinates"] = (
             data.get("farm_region") or data.get("region") or ""
         )
@@ -95,7 +99,7 @@ def create_farmer_registration(data, request, staff_user=None, audit_values=None
     )
 
     farm_fields = farm_address(data)
-    if not farm_fields["gps_coordinates"]:
+    if not farm_fields["gps_coordinates"] and not farm_fields[NO_PIN]:
         farm_fields["gps_coordinates"] = data["farm_region"]
     farm_address_row = create_address(farm_fields, "farm")
     farm = Farm.objects.create(

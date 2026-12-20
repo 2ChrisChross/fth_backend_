@@ -6,6 +6,7 @@ that fits the Order. A Buyer Pickup has no Delivery Fee.
 
 from decimal import ROUND_HALF_UP, Decimal
 
+from shared.map_pins import has_pin
 from shared.routing import (
     ATTRIBUTION,
     RoadRoute,
@@ -17,6 +18,16 @@ from shared.routing import (
 from .models import RateCardBand
 
 CENT = Decimal("0.01")
+# Capstone ticket 48: an address without a map pin gets no Delivery Fee, and
+# no point or straight line is ever guessed for it. Buyer Pickup needs none.
+FARM_NO_PIN = (
+    "This Farm has no map pin yet, so no Delivery Fee can be worked out. Choose "
+    "Buyer Pickup, or ask the Farmer to add the pin."
+)
+BUSINESS_NO_PIN = (
+    "Your Business address has no map pin yet, so no Delivery Fee can be worked "
+    'out. Add it with "Add map pin" in the app, or choose Buyer Pickup.'
+)
 
 
 class DeliveryFeeError(Exception):
@@ -94,8 +105,13 @@ def business_gps(buyer):
 def route_for(listing, buyer):
     """The road route (distance and travel time) from the Farm to the
     Business, or DeliveryFeeError."""
+    pickup, business = pickup_address(listing), business_address(buyer)
+    if not has_pin(pickup):
+        raise DeliveryFeeError(FARM_NO_PIN)
+    if not has_pin(business):
+        raise DeliveryFeeError(BUSINESS_NO_PIN)
     try:
-        return road_route(pickup_gps(listing), business_gps(buyer))
+        return road_route(pickup.gps_coordinates, business.gps_coordinates)
     except RoutingError as exc:
         raise DeliveryFeeError(
             f"Delivery Fee cannot be worked out: {exc}",

@@ -492,7 +492,9 @@ picked up, completed, Payout sent), no password is shown to anyone,
 and the Farmer cannot sign in to the app until they set a password through
 account recovery. Unlike the app, this page accepts an address outside the
 Region III list, for a Farmer from a neighbouring area: check that the area
-is one Farm to Home serves before you register them. Its Code Request appears under Verification Requests;
+is one Farm to Home serves before you register them. This page has no map,
+so the Farm has **no map pin** and can't be listed until you add one (see
+Map pins below). Its Code Request appears under Verification Requests;
 review it, issue and mail the code as for any Farmer. Tell the Farmer to text
 `VERIFY` and the code from the registered number (for example `VERIFY
 ABCD-2345`); the reply says whether it worked. A wrong code, or one not yet
@@ -502,6 +504,35 @@ The audit log's `CREATE` entry for the Account (target table `USERS`) names
 you, with `registered_by: Staff` and `sms_only: true`. Texted VERIFY attempts
 are logged as `SMS_VERIFY`. Access needs `farmers.register_farmers`
 (superusers have it; grant it to other Staff in Django admin).
+
+## Map pins
+
+A person whose map would not load may register without a **map pin**
+(capstone ticket 48). Until the pin is added, only what needs a distance
+waits: their Farm can't be listed, their Business gets no Delivery Fee (Buyer
+Pickup still works), and their company address can't be used for Open
+Delivery distance filters. You may still approve the Account. Farms
+registered on **Register a Farmer** (no map there) and some older addresses
+have no pin either.
+
+- **Where you see it:** a **No map pin** marker next to the Account in
+  **Verification Requests**, and next to the address on the Account page
+  (Farmer: each Farm; Buyer: the Business address; Mover: the company
+  address) and the Code Request page.
+- **Adding it** (for example after a phone call): open **Add map pin** under
+  the marker, enter the latitude and longitude ("15.75999, 121.56087", from a
+  map app) and a **reason**, and choose **Add pin**. The pin must lie in the
+  address's own barangay, town and province; if it does not, the message
+  says where it is, so correct the address first. An address that already
+  has a pin can't be changed here.
+- **Audit:** `MAP_PIN_ADDED` on `ADDRESSES`, naming you, the old and new
+  `gps_coordinates` and the reason.
+- **Access:** `farmers.manage_dashboard_records` or
+  `farmers.register_farmers`.
+
+The person can also add it themselves from the "Add your map pin" banner in
+their portal. They get one "Add your map pin" notification when the Account
+is Verified (an SMS-only Farmer gets it as a text, when a Farm needs it).
 
 ## SMS tester (test servers only)
 

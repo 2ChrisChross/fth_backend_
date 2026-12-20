@@ -77,7 +77,7 @@ def create_address(data, address_type):
         province=data.get("province", "").strip(),
         postal_code=data.get("postal_code", "").strip(),
         country=data.get("country", "Philippines").strip() or "Philippines",
-        gps_coordinates=data.get("gps_coordinates", "").strip(),
+        gps_coordinates=(data.get("gps_coordinates") or "").strip(),
         address_type=address_type,
     )
 

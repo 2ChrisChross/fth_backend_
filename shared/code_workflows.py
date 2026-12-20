@@ -21,9 +21,14 @@ ROLE_BY_KIND = {
 
 
 def mark_contacts_verified(user):
-    """Being Verified covers the whole Account: every phone and email it holds."""
+    """Being Verified covers the whole Account: every phone and email it holds.
+    Every verification path calls this, so it also reminds the Account of a
+    map pin still to add (capstone ticket 48)."""
+    from .map_pins import remind_missing_pins
+
     PhoneNumber.objects.filter(user=user).update(is_verified=1)
     EmailAddress.objects.filter(user=user).update(is_verified=1)
+    remind_missing_pins(user)
 
 
 class AccountWorkflowValidationError(Exception):

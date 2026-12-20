@@ -24,6 +24,16 @@ RUN_DATABASE_TESTS = os.environ.get("FTH_DATABASE_TESTS") == "1"
 PASSWORD = "TestPassword!482"
 
 
+def give_business(user, name="Second Buyer", gps="14.6042, 120.9822"):
+    """A Business with a map pin, which a Delivery Fee needs (capstone
+    ticket 48), for a Buyer account a test proposes Deliveries with."""
+    return BulkBuyer.objects.create(
+        user=user,
+        business_name=name,
+        address=Address.objects.create(street_address="Market", gps_coordinates=gps),
+    )
+
+
 class OrderFlowTestBase(TestCase):
     """A verified Farmer with one active Listing (100 kg at ₱40/kg) and a
     verified Buyer. Shared by the v3 Order tests."""

@@ -160,6 +160,81 @@ already holds, in any of these spellings:
 The field is `phonenumber` for farmer registration and `phone_number` for the
 others. Numbers held only by deleted Accounts can be reused.
 
+### Map pins: registering without one, adding it later (capstone ticket 48)
+
+An address's map pin is its `gps_coordinates`, `"lat,lng"`. Where a
+registration asks for a pin, the app may leave it out **only by saying so**,
+for someone whose map won't load or who can't use it:
+
+| Where | The pin field | Say "no pin" with |
+|---|---|---|
+| Farmer `register/` and `v2/register/` (flat fields) | `personal_gps_coordinates`, `farm_gps_coordinates` | `personal_no_pin: true`, `farm_no_pin: true` |
+| Buyer and Mover `register/` and `v2/register/`, the Farmer web `address-check/` (address objects) | `gps_coordinates` inside the address | `no_pin: true` inside the same address |
+
+- With `no_pin: true` the pin field must be left out, `null` or blank; both
+  together are `400` "Send a map pin or no_pin, not both." (for an address
+  object, under its `non_field_errors`; for the Farmer, under
+  `personal_address` / `farm_address`).
+- The province, town or city and barangay (and the postal code) are still
+  checked against Region III exactly as with a pin. Only the pin is skipped.
+- Without `no_pin`, a missing pin is refused as before ('You have not
+  clicked "Confirm pin" yet. …'). `no_pin` is `false` when left out.
+- The address is stored with `gps_coordinates: ""`. Adding a Farm later
+  (`v2/farms/`) still needs a pin.
+
+**What waits for a pin.** Only what needs a distance; everything else works:
+
+| Without a pin | Refused with |
+|---|---|
+| A Farm can't be listed: `POST listings/` with `is_active: true`, `PATCH listings/{id}/` turning `is_active` on, and SMS `LIST` (refused before any Confirmation Code). A hidden Listing may be created. | `400 {"farm_id" / "crop_id" / "is_active": ["Add a map pin to this Farm before listing it."]}`; by text `FTH: <Farm> has no map pin yet, so it can't be listed. Add the pin in the app, or call Farm to Home and Staff will add it.` |
+| A Business gets no Delivery quote: `v3/listings/{id}/quote/`, `v3/orders/` and `v3/orders/batch/` with `delivery_choice: "delivery"`. **Buyer Pickup works.** | `400 {"detail": "Your Business address has no map pin yet, so no Delivery Fee can be worked out. Add it with \"Add map pin\" in the app, or choose Buyer Pickup."}` (a proposal: under `delivery_choice`) |
+| The same for a Listing whose Farm has no pin | `400 {"detail": "This Farm has no map pin yet, so no Delivery Fee can be worked out. Choose Buyer Pickup, or ask the Farmer to add the pin."}` |
+| A Mover can't filter Open Deliveries by the straight-line distance from its company address (`max_km_to_pickup`, `max_km_from_dropoff`). Open Deliveries are still listed, and every other filter and sort works. | `400 {"<filter>": ["Your company address has no map pin yet, so the distance from it can't be worked out. Add it with \"Add map pin\" in the app; Open Deliveries still show without this filter."]}` |
+
+Nothing guesses a point or a straight line for an address without a pin.
+Every Delivery an Order makes already has both pins (its fee needed them), so
+routing, the Suggested Stop Order and Ready Loads are not affected;
+Consolidation Groups and Shared pickup use the town and province.
+
+**Adding it later** (the "Add map pin" screen): see `map-pins/` below. Staff
+may also add it from the dashboard (audited, with a reason).
+
+**Reminder.** When an Account becomes Verified while one of its Farms, its
+Business or its company address still has no pin, it gets one
+`map_pin.missing` notification (see Notifications), never more than one.
+
+#### GET {role}/map-pins/
+`/api/farmers/map-pins/`, `/api/businesses/map-pins/`, `/api/movers/map-pins/`.
+- **Auth:** the role's JWT (Bearer)
+- **Response:** `200`
+  ```json
+  {"addresses": [{"kind": "home", "address_id": 11, "label": "Your home address", "farm_id": null,
+                  "place": "Barangay I, Baler, Aurora", "has_pin": false, "needed": false},
+                 {"kind": "farm", "address_id": 12, "label": "Hilltop", "farm_id": 3,
+                  "place": "Barangay I, Baler, Aurora", "has_pin": false, "needed": true}],
+   "needed": [{"kind": "farm", "address_id": 12, "label": "Hilltop", "farm_id": 3,
+               "needed_for": "listing this Farm"}]}
+  ```
+  `kind` is `home`, `farm`, `business` or `company`. `needed` lists the
+  addresses a distance waits for (each Farm, the Business, the company);
+  show the "Add your map pin" banner while it is not empty. A home address
+  is never needed, but may be pinned.
+
+#### POST {role}/map-pins/
+- **Auth:** the role's JWT (Bearer)
+- **Request:** `{"address_id": 12, "gps_coordinates": "15.75999, 121.56087"}`
+  for one of the Account's addresses that has **no** pin.
+- **Response:** `200`, the same body as GET. The pin is stored as
+  `"15.7599900, 121.5608700"`, and the holds above lift at once.
+- **Errors:** `404` an address that is not the Account's; `400
+  {"gps_coordinates": ["<message>"]}`: "This address already has a map pin."
+  (changing a pin is not done here; a Farm's address is edited with `PATCH
+  farms/{id}/`), "Give the pin as latitude, longitude, like 15.75999,
+  121.56087.", "The pin is outside Region III.", "The pin's barangay cannot
+  be determined reliably. Choose another pin.", or "The pin is in
+  <barangay>, <town>, <province>, but this address is in <…>. Put the pin
+  at the address, or ask Farm to Home to correct the address."
+
 ### Verification Codes
 
 Codes are 8 characters from `A–Z` (without I and O) and `2–9`. Every
@@ -366,7 +441,8 @@ V1 registration with four document URLs (no file upload). Creates an unverified 
 | middle_name (aliases `midle_name`, `middlename`) | string | no | |
 | language / preferred_language, payment_method / preferred_payment_method, onboarding_status | string | no | numeric string used as an enum ID; otherwise matched by name (case-insensitive); unknown → `null`. `onboarding_status` defaults to `Profile_Created` |
 | country, farm_country | string | no | default `Philippines` |
-| personal_gps_coordinates, farm_gps_coordinates | string | no | max 255. When absent, GPS is filled from `farm_region` / `region` (legacy behaviour) |
+| personal_gps_coordinates, farm_gps_coordinates | string | no | max 255. When absent, GPS is filled from `farm_region` / `region` (legacy behaviour), unless `personal_no_pin` / `farm_no_pin` says there is none (then `""`, capstone ticket 48) |
+| personal_no_pin, farm_no_pin | boolean | no | `true`: registered without a map pin (see "Map pins") |
 | municipality_city, barangay | string | no | aliases; never used in practice because `municipality`/`baranggay` are required |
 
 - **Response:** `201`
@@ -419,7 +495,8 @@ Step 3 of V2 registration: creates the farmer from form fields plus five uploade
 | farm_size | decimal | yes | ≥ 0, max 14 digits, 2 decimals, in `farm_size_unit`; converted to hectares and must be 0.1–1000 ha |
 | farm_size_unit | string | no | `hectare` (default), `square_meter`, `square_yard`; saved as the farmer's `preferred_area_unit` |
 | role, documents, document_1..4, document_types | — | no | accepted but ignored in V2 |
-| personal_gps_coordinates, farm_gps_coordinates | string | yes in effect | `"lat,lng"` of the confirmed map pin; V1's fallback to the region does not apply |
+| personal_gps_coordinates, farm_gps_coordinates | string | yes, unless skipped | `"lat,lng"` of the confirmed map pin; V1's fallback to the region does not apply |
+| personal_no_pin, farm_no_pin | boolean | no | `true` registers that address without a map pin (capstone ticket 48, see "Map pins"); the province, town and barangay are still checked |
 
 Both addresses are checked against the Region III catalogue (Delimitation 1; capstone ticket 22), as in `v2/farms/` and Buyer and Mover V2 registration: country Philippines, a province, city or municipality and barangay from the catalogue, a pin inside Region III that resolves to that same barangay, and the city's postal code (or any 4 digits where the city has none or several). The residence is `province`, `municipality`, `baranggay`, `house_number` + `street`, `postal_code`, `country`, `personal_gps_coordinates`; the Farm is the `farm_` fields. The house number and street are optional (capstone ticket 46): the stored `street_address` is the two joined with a space, just one of them, or `""` when both are left out (never `null`); the barangay, town, province, postal code and confirmed pin are still required. Both are checked before the uploads are read, and both errors are returned together. A neighbouring area the catalogue does not cover cannot register here; Staff-assisted registration (capstone ticket 19) will be the way in.
 - **Response:** `201`, same shape as V1 `register/` with `document_count: 5`.
@@ -1323,7 +1400,8 @@ Common nested **address object** (`AddressInputSerializer`):
 | province | string | yes | max 255 |
 | postal_code | string | yes | max 20 |
 | country | string | no | max 255, default `"Philippines"` |
-| gps_coordinates | string | no (V1) / **yes (V2)** | max 255 |
+| gps_coordinates | string | no (V1) / **yes (V2)**, unless `no_pin` | max 255 |
+| no_pin | boolean | no | `true`: no map pin, said explicitly (capstone ticket 48, see "Map pins"); the pin must then be left out or blank |
 
 #### POST /api/businesses/register/
 Legacy (V1) registration. Documents are sent as URLs that the client already hosts.
@@ -1381,7 +1459,7 @@ Step 2 of V2: create the account from the form plus the 4 upload tokens.
 | password | string | yes | max 128, not trimmed, must pass Django's password validators |
 | password_confirm | string | yes | must equal `password` |
 | role | string | yes in practice | `"Bulk_Buyer"` |
-| personal_address / business_address | address | yes | also checked against the Region III catalogue: `gps_coordinates` required (the pin), country Philippines, valid province/city/barangay, postal code must match the city (or be 4 digits when unknown) |
+| personal_address / business_address | address | yes | also checked against the Region III catalogue: `gps_coordinates` required (the pin) unless the address says `no_pin: true` (capstone ticket 48), country Philippines, valid province/city/barangay, postal code must match the city (or be 4 digits when unknown) |
 
 - **Response:** 201 `{"user_id": 42}`
 - **Errors:** 400 field errors, including `{"password_confirm": ["The passwords do not match."]}`, an address message under `personal_address` / `business_address`, `{"uploads": ["Upload token is invalid or expired."]}` or `["Upload one file for each required document."]`, and verification failures such as `{"uploads": ["A document was not uploaded. Upload it again."]}`, `"Uploaded file size does not match."`, `"Uploaded file type does not match."`, `"An uploaded file does not match its file type."`, `"The uploaded file changed. Upload it again."`. 409 `{"username": ["This username is already in use."]}` or `{"detail": "Registration conflicts with an existing record."}` (this includes reusing an upload token that was already claimed). 503 `{"detail": "Buyer role is not configured."}` or `{"detail": "Document storage is unavailable."}`. 429.
@@ -1853,9 +1931,10 @@ Routes: `movers/api_urls.py`. Views: `movers/views.py` (V1 register, verify-code
 | province | string | yes | max 255 |
 | postal_code | string | yes | max 20 |
 | country | string | no | max 255, defaults to `"Philippines"` |
-| gps_coordinates | string | no (V1) / **yes (V2)** | max 255; `"lat,lng"` |
+| gps_coordinates | string | no (V1) / **yes (V2)**, unless `no_pin` | max 255; `"lat,lng"` |
+| no_pin | boolean | no | `true`: no map pin, said explicitly (capstone ticket 48, see "Map pins") |
 
-V2 additionally runs `check_address` (`farmers/web_views.py`) on each address. It requires non-blank `gps_coordinates`. The province, city and barangay must exist in the Region III catalogue and match the pin's point-in-polygon lookup. The country must be Philippines. The postal code must equal the catalogue code for the city, or be 4 digits if the catalogue has none. On failure the response is `400 {"personal_address": ["<message>"]}` (or `company_address`).
+V2 additionally runs `check_address` (`farmers/web_views.py`) on each address. It requires non-blank `gps_coordinates`, unless the address says `no_pin: true`. The province, city and barangay must exist in the Region III catalogue and match the pin's point-in-polygon lookup. The country must be Philippines. The postal code must equal the catalogue code for the city, or be 4 digits if the catalogue has none. On failure the response is `400 {"personal_address": ["<message>"]}` (or `company_address`).
 
 **Address output** (deliveries): `{street_address, barangay, municipality_city, province, postal_code, country, gps_coordinates}` or `null`. `street_address` is `""` when the house number and street were left out (capstone ticket 46; `null` on some older addresses), so join only the parts that are set.
 
@@ -2710,6 +2789,7 @@ Mark every unread notification as read.
 | `crop_type.approved` | the Farmer who proposed it | `{"crop_type_id": int}` | Staff approve a Proposed Crop Type (capstone ticket 43). Title `<crop type> is approved` (the name Staff approved) | no |
 | `crop_type.rejected` | same | `{"crop_type_id": int}` | Staff reject it. Title `<crop type> was not approved`, body `Reason: <reason> Your Crops keep it, but it can't be listed: change their crop type to list them.` | no |
 | `crop_type.matched` | same | `{"crop_type_id": int, "matched_to": int}` | Staff match it to an existing crop type. Title `<proposed> is now <crop type>`; the Farmer's Crops now use `matched_to` | no |
+| `map_pin.missing` | Farmer, Buyer or Mover Manager | `{"needed": [{"kind", "address_id", "label", "farm_id", "needed_for"}, ...]}` (as `map-pins/` `needed`) | the Account became Verified while a Farm, its Business or its company address still has no map pin (capstone ticket 48). Once per Account. Title `Add your map pin`; the body says what waits and how to add it. Open the "Add map pin" screen | no |
 | `message.received` | the other conversation participant | `{"conversation_id": int}` | a message is sent. **At most one unread notification per conversation:** no new one is created while an unread one for that conversation exists. Title: `New message from <name>` | no |
 
 The buyer does not get a notification for v1/v2 orders they place or cancel themselves. A buyer can get the `account.*` kinds, the v3 `order.*` kinds except `order.proposed`, `order.withdrawn` and `order.problem`, the `delivery.chosen` / `released` / `unchosen` kinds, `trip.*` and `message.received`. Account notifications sent before verification are in the inbox once the user can log in. Email goes to the user's non-deleted email addresses, or, for Mover Managers with none, to the Mover's contact email.
@@ -2931,6 +3011,7 @@ Farm to Home texts Order updates to Accounts that turn SMS on (capstone ticket 1
 | `rating.due` (capstone tickets 40 and 41; SMS-only Farmers: once a day while due) | yes | | | yes |
 | `payout.sent` | yes | | yes | yes |
 | `crop_type.approved`, `crop_type.rejected`, `crop_type.matched` (capstone ticket 43) | yes | | | |
+| `map_pin.missing` (capstone ticket 48; texted only when a Farm needs the pin) | yes | | | |
 
 Example texts: `FTH Order 101: Reyes Grocery proposes 10kg Tomato at P35.00/kg. Reply ACCEPT 101 MM/DD (pickup date) or DECLINE 101` and `FTH: Payout of P350.00 for Order 101 was sent to your GCash.`
 
@@ -3091,7 +3172,7 @@ Permission codenames are in the `farmers.` app label (e.g. `farmers.manage_dashb
 
 #### POST /users/frontend_access/farmers/address-check/
 Validates the farmer web form's two addresses with the same `check_address` rules that Mover V2 registration uses.
-- **Request:** JSON object `{"personal_address": {...}, "farm_address": {...}}`. Both are required. Each takes the address fields (`street_address, barangay, municipality_city, province, postal_code, country, gps_coordinates`); unknown keys are dropped and strings trimmed. All fields but `street_address` must be non-blank, including `country`, which must be Philippines; `street_address` may be missing or blank (capstone ticket 46). `gps_coordinates` is `"lat,lng"`.
+- **Request:** JSON object `{"personal_address": {...}, "farm_address": {...}}`. Both are required. Each takes the address fields (`street_address, barangay, municipality_city, province, postal_code, country, gps_coordinates`) and `no_pin` (capstone ticket 48: `true` checks the address without a pin); unknown keys are dropped and strings trimmed. All fields but `street_address` must be non-blank, including `country`, which must be Philippines; `street_address` may be missing or blank (capstone ticket 46). `gps_coordinates` is `"lat,lng"`.
 - **Response:** `200 {"valid": true, "personal_address": {...normalised}, "farm_address": {...normalised}}`
 - **Errors:** `400 {"detail": "Provide a JSON object."}` for a non-JSON or non-object body. `400 {"personal_address": ["<message>"], "farm_address": ["<message>"]}` with one message per failing address. Possible messages: the "Confirm pin" prompt; `Provide <field> for the complete address.`; `Country must be Philippines.`; `Select a valid Region III province, city or municipality, and barangay.`; `Confirm a valid latitude and longitude on the map.`; `The pin is outside Region III.`; `The pin's barangay cannot be determined reliably. Choose another pin.`; `The pin does not match the selected province, city, and barangay.`; `The postal code for <city> is <code>.`; `Enter the 4-digit postal code.` `405` for a method other than POST.
 
@@ -3153,7 +3234,7 @@ or that may be worth changing. Fixed items are removed from this list.
   number.
 - **Buyer map pin:** the Buyer API treats a Business address's
   `gps_coordinates` as optional, but a Delivery quote needs it. A Buyer
-  without a pin gets 400 on Delivery quotes and proposals; Buyer Pickup still
-  works.
+  without a pin gets 400 on Delivery quotes and proposals, with how to add
+  it (`map-pins/`, capstone ticket 48); Buyer Pickup still works.
 - **Deprecated keys:** Mover responses still send `business_name` next to
   `mover_name`, and `/api/logistics/` still works; both will be removed.

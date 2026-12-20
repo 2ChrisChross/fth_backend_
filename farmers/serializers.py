@@ -9,6 +9,7 @@ from rest_framework_simplejwt.exceptions import InvalidToken, TokenError
 from rest_framework_simplejwt.serializers import TokenRefreshSerializer
 from rest_framework_simplejwt.settings import api_settings
 
+from shared.map_pins import BOTH, blank
 from shared.models import User
 from shared.registration import PHONE_IN_USE_MESSAGE, phone_number_in_use
 from shared.verification_codes import CODE_INPUT_MAX_LENGTH, normalize_code
@@ -191,8 +192,16 @@ class FarmerRegistrationSerializer(serializers.Serializer):
     barangay = serializers.CharField(required=False, allow_blank=True)
     country = serializers.CharField(required=False, allow_blank=True)
     farm_country = serializers.CharField(required=False, allow_blank=True)
-    personal_gps_coordinates = serializers.CharField(max_length=255, required=False)
-    farm_gps_coordinates = serializers.CharField(max_length=255, required=False)
+    personal_gps_coordinates = serializers.CharField(
+        max_length=255, required=False, allow_blank=True, allow_null=True
+    )
+    farm_gps_coordinates = serializers.CharField(
+        max_length=255, required=False, allow_blank=True, allow_null=True
+    )
+    # No map pin, said explicitly (capstone ticket 48): the pin field left
+    # out or blank. Province, town and barangay are still required.
+    personal_no_pin = serializers.BooleanField(required=False, default=False)
+    farm_no_pin = serializers.BooleanField(required=False, default=False)
     documents = serializers.JSONField(required=False, allow_null=True)
     document_types = serializers.JSONField(required=False, allow_null=True)
     document_type = serializers.JSONField(required=False, allow_null=True)
@@ -218,6 +227,14 @@ class FarmerRegistrationSerializer(serializers.Serializer):
     def validate(self, attrs):
         if attrs.get("role") != "Farmer":
             raise serializers.ValidationError({"role": ["Must be Farmer."]})
+        both = {
+            f"{prefix}_address": [BOTH]
+            for prefix in ("personal", "farm")
+            if attrs.get(f"{prefix}_no_pin")
+            and not blank(attrs.get(f"{prefix}_gps_coordinates"))
+        }
+        if both:
+            raise serializers.ValidationError(both)
 
         document_urls = attrs.get("documents")
         if document_urls is None:

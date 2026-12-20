@@ -66,7 +66,11 @@ class FarmerMarketplaceTests(TestCase):
             is_verified=1,
         )
         cls.address = Address.objects.create(
-            street_address="Old address", country="Philippines", address_type="farm"
+            street_address="Old address",
+            country="Philippines",
+            address_type="farm",
+            # Listing needs the Farm's map pin (capstone ticket 48).
+            gps_coordinates="15.7599900, 121.5608700",
         )
         cls.farm = Farm.objects.create(
             user=cls.farmer, address=cls.address, farm_size_hectares=Decimal("3")

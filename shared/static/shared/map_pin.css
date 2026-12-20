@@ -1,0 +1,13 @@
+/* The "Add your map pin" banner (capstone ticket 48), on the shared look's
+   tokens: what waits for the pin, and the form only when asked for. */
+.fth-map-pin { display: grid; gap: var(--fth-space-3); margin: 0 0 var(--fth-space-4); border-left: 4px solid var(--fth-amber, #b7791f); color: var(--fth-ink); font-family: var(--fth-font); font-size: var(--fth-text); line-height: 1.5; }
+.fth-map-pin[hidden] { display: none; }
+.fth-map-pin .fth-card-head h2 { display: flex; align-items: center; gap: var(--fth-space-2); margin: 0; color: var(--fth-ink); }
+.fth-map-pin p { margin: 0; }
+.fth-map-pin > .fth-btn { justify-self: start; }
+.fth-map-pin-form { display: grid; gap: var(--fth-space-3); max-width: 460px; }
+.fth-map-pin-form[hidden], .fth-map-pin .fth-field[hidden] { display: none; }
+.fth-map-pin .fth-error { color: var(--fth-red); font-size: var(--fth-text-small); }
+.fth-map-pin .fth-error:empty { display: none; }
+.fth-map-pin-result { color: var(--fth-green); font-size: var(--fth-text-small); }
+.fth-map-pin-result:empty { display: none; }

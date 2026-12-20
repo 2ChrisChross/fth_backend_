@@ -17,6 +17,7 @@ from django.http import Http404
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
+from shared.map_pins import has_pin
 from shared.sms_catalogue import render
 from shared.sms_confirmations import ask
 from shared.sms_inbound import CommandRefused, Reply, sender_for
@@ -151,7 +152,9 @@ def list_command(sender, args):
         raise CommandRefused("reply.crop_unknown", crop=args["crop"])
     unsupported(crop_type)
     farms = list(
-        Farm.objects.filter(user=sender.user, deleted_at__isnull=True).order_by("pk")
+        Farm.objects.filter(user=sender.user, deleted_at__isnull=True)
+        .select_related("address")
+        .order_by("pk")
     )
     if not farms:
         raise CommandRefused("reply.no_farm")
@@ -165,6 +168,9 @@ def list_command(sender, args):
         return Reply("reply.which_farm", {"farms": farms_text(farms)})
     else:
         farm = farms[0]
+    # A Farm without a map pin can't be listed yet (capstone ticket 48).
+    if not has_pin(farm.address):
+        raise CommandRefused("reply.farm_no_pin", farm=farm_label(farm))
     params = {
         "farm_id": farm.pk,
         "crop_type_id": crop_type.pk,

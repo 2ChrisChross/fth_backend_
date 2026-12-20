@@ -31,7 +31,7 @@
             {% if item.queue_kind == 'farmers' and can_view_farmer_detail %}<a class="staff-name" href="{% url 'dashboard_code_request_detail' item.request_id %}">{{ item.user.first_name }} {{ item.user.last_name }}</a>
             {% elif item.queue_kind != 'farmers' and can_view_account_detail %}<a class="staff-name" href="{% url 'dashboard_account_code_request_detail' item.queue_kind item.request_id %}">{{ item.user.first_name }} {{ item.user.last_name }}</a>
             {% else %}<span class="staff-name">{{ item.user.first_name }} {{ item.user.last_name }}</span>{% endif %}
-            <span class="staff-sub">{{ item.kind_label }}{% if item.queue_kind == 'farmers' and item.purpose == 'recovery' %} · Account recovery{% endif %}</span>
+            <span class="staff-sub">{{ item.kind_label }}{% if item.queue_kind == 'farmers' and item.purpose == 'recovery' %} · Account recovery{% endif %}</span>{% if item.user|needs_map_pin %} <span class="fth-badge tone-wait staff-no-pin">No map pin</span>{% endif %}
         </td>
         <td>{{ item.requested_at|when }}</td>
         <td>{{ item.phone_number|phone|default:"Not set" }}</td>

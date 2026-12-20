@@ -28,9 +28,12 @@ from .vehicle_fit import largest_cap, mover_vehicles
 
 EARTH_RADIUS_KM = 6371.0
 MAX_LEAD_DAYS = 366
+# A Mover without a map pin still sees every Open Delivery, only not by the
+# distance from its address (capstone ticket 48).
 NO_BASE = (
-    "Your company address has no map pin, so the distance from it can't be "
-    "worked out. Ask Farm to Home to add the pin."
+    "Your company address has no map pin yet, so the distance from it can't be "
+    'worked out. Add it with "Add map pin" in the app; Open Deliveries still '
+    "show without this filter."
 )
 NO_VEHICLES = (
     "You have no Vehicles with a weight cap yet, so no Delivery can be shown "
