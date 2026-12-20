@@ -166,3 +166,59 @@ test("messaging from an Order names that Order and starts the draft with it", as
     assert.match(root.querySelector("[data-thread-detail]").textContent, /Buyer · Order #12/);
     assert.equal(root.querySelector("[data-message-form]").elements.body.value, "Order #12 (Tomato): ");
 });
+
+// Unsending a message (capstone ticket 36).
+const unsentMessage = {message_id: 6, sender_id: 7, body: "", created_at: ago(1), images: [], unsent: true, unsent_at: ago(0.9), unsend_until: null};
+
+test("an unsent message shows as Message unsent, in the conversation and in the list", async () => {
+    const {page, root, rows} = await openedConversation({
+        conversations: [conversation(1, BUYER, {body: "", created_at: ago(1), from_me: true, image_count: 0, unsent: true})],
+        messages: [unsentMessage],
+    });
+    assert.match(page.text(rows()[0]), /You: Message unsent/);
+    assert.match(page.text(root.querySelector("[data-history]")), /Ben Santos · .*Message unsent/);
+});
+
+test("Unsend is offered on my own messages until the limit, asks first, then the message shows as unsent", async () => {
+    const soon = new Date(Date.now() + 10 * 60000).toISOString();
+    const mine = {message_id: 5, sender_id: 3, body: "Wrong price", created_at: ago(0.1), images: [], unsent: false, unsent_at: null, unsend_until: soon};
+    const theirs = {message_id: 4, sender_id: 7, body: "Hello", created_at: ago(0.2), images: [], unsent: false, unsent_at: null, unsend_until: soon};
+    const old = {message_id: 3, sender_id: 3, body: "Too old", created_at: ago(2), images: [], unsent: false, unsent_at: null, unsend_until: ago(1.75)};
+    let messages = [old, theirs, mine];
+    const asked = [];
+    const {page, root} = await openedConversation({
+        look: {confirm: async (options) => { asked.push(options); return true; }},
+        api: async (url, options) => {
+            if (/messages\/5\/$/.test(url) && options.method === "DELETE") {
+                messages = [old, theirs, {...mine, body: "", unsent: true, unsent_at: new Date().toISOString(), unsend_until: null}];
+                return {data: messages[2]};
+            }
+            if (/messages\/\?after=/.test(url)) return {data: messages};
+            return null;
+        },
+    });
+    const history = root.querySelector("[data-history]");
+    const offers = page.within(history, /^Unsend$/);
+    assert.equal(offers.length, 1, "only my own message still within the limit");
+
+    offers[0].click();
+    await page.settle();
+    assert.equal(asked.length, 1);
+    assert.match(asked[0].title, /Unsend this message\?/);
+    const [sent] = sentTo(page, /messages\/5\/$/);
+    assert.equal(sent.method, "DELETE");
+    assert.doesNotMatch(page.text(history), /Wrong price/);
+    assert.match(page.text(history), /You · .*Message unsent/);
+    assert.equal(page.within(history, /^Unsend$/).length, 0);
+});
+
+test("Unsend does nothing if the user keeps the message", async () => {
+    const soon = new Date(Date.now() + 10 * 60000).toISOString();
+    const {page, root} = await openedConversation({
+        look: {confirm: async () => false},
+        messages: [{message_id: 5, sender_id: 3, body: "Wrong price", created_at: ago(0.1), images: [], unsent: false, unsent_at: null, unsend_until: soon}],
+    });
+    page.within(root.querySelector("[data-history]"), /^Unsend$/)[0].click();
+    await page.settle();
+    assert.equal(sentTo(page, /messages\/5\/$/).length, 0);
+});

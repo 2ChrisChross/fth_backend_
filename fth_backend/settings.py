@@ -259,6 +259,9 @@ else:
 REFERENCE_PRICE_OLD_AFTER_DAYS = int(
     os.environ.get("REFERENCE_PRICE_OLD_AFTER_DAYS", "14")
 )
+# How long after sending a chat message its sender may still unsend it
+# (capstone ticket 36).
+MESSAGE_UNSEND_MINUTES = int(os.environ.get("MESSAGE_UNSEND_MINUTES", "15"))
 STAFF_ALERT_EMAILS = [
     address.strip()
     for address in os.environ.get("STAFF_ALERT_EMAILS", "").split(",")

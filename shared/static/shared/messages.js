@@ -2,6 +2,10 @@
 // portals. Needs window.portal (the page's portal.js), window.fthFormat and
 // window.fthLook (the shared look). The list polls every 30 seconds.
 //
+// A sender can unsend their own message for MESSAGE_UNSEND_MINUTES (the
+// server's unsend_until); both people then see "Message unsent" (capstone
+// ticket 36).
+//
 //   window.messaging.start(recipientId, about?)  open (or create) the
 //       conversation with a user; `about` = {order_id, crop_name} when started
 //       from an Order: the row and the thread name that Order, and the draft
@@ -43,9 +47,10 @@
     const roleFor = (person) => (person.is_mock ? "Test buyer" : ROLES[person.role] || "Unavailable");
     const initialsFor = (person) => nameFor(person).trim().split(/\s+/).slice(0, 2).map((part) => Array.from(part)[0] || "").join("").toUpperCase();
     const photos = (count) => (count === 1 ? "1 photo" : `${count} photos`);
+    const UNSENT = "Message unsent";
     function preview(last) {
         if (!last) return "No messages yet";
-        const body = (last.body || "").trim() || (last.image_count ? photos(last.image_count) : "");
+        const body = last.unsent ? UNSENT : (last.body || "").trim() || (last.image_count ? photos(last.image_count) : "");
         return `${last.from_me ? "You: " : ""}${body}`;
     }
     // Today's messages show their time; older ones their day.
@@ -177,9 +182,28 @@
         const article = node("div", mine ? "fth-msg-entry is-mine" : "fth-msg-entry");
         const bubble = node("div", "fth-msg-bubble");
         bubble.append(node("span", "fth-msg-meta", `${sender} · ${format.dateTime(message.created_at)}`));
-        if (message.body) bubble.append(node("p", "", message.body));
+        if (message.unsent) bubble.append(node("p", "fth-msg-unsent", UNSENT));
+        else if (message.body) bubble.append(node("p", "", message.body));
+        if (mine && !message.unsent && message.unsend_until && Date.parse(message.unsend_until) > Date.now()) {
+            const button = node("button", "fth-msg-unsend", "Unsend");
+            button.type = "button";
+            button.addEventListener("click", () => unsend(message).catch(showError));
+            bubble.append(button);
+        }
         article.append(bubble);
-        return {article, bubble, images: message.images || []};
+        return {article, bubble, images: message.unsent ? [] : message.images || []};
+    }
+
+    async function unsend(message) {
+        if (!active) return;
+        const yes = await look.confirm({
+            title: "Unsend this message?",
+            message: "Both of you will see \"Message unsent\" instead. Staff can still read it if the conversation is reported.",
+            confirmLabel: "Unsend", cancelLabel: "Keep", tone: "danger",
+        });
+        if (!yes || !active) return;
+        await api(`${base}${active.conversation_id}/messages/${message.message_id}/`, {method: "DELETE"});
+        await open(active);
     }
 
     async function loadMessages() {

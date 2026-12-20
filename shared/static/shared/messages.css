@@ -46,6 +46,11 @@
 .fth-msg-entry.is-mine .fth-msg-bubble { border-color: var(--fth-accent-line); border-radius: 16px 16px 4px 16px; background: var(--fth-accent-soft); }
 .fth-msg-meta { display: block; color: var(--fth-muted); font-size: var(--fth-text-small); }
 .fth-msg-bubble p { margin: 2px 0 0; white-space: pre-wrap; }
+/* Unsent (capstone ticket 36): no text, only the note; Unsend under one's own */
+.fth-msg-bubble .fth-msg-unsent { color: var(--fth-muted); font-style: italic; }
+.fth-msg-unsend { display: block; margin: var(--fth-space-2) 0 0 auto; padding: 4px 10px; border: 0; border-radius: var(--fth-radius); background: none; color: var(--fth-muted); font: inherit; font-size: var(--fth-text-small); cursor: pointer; }
+.fth-msg-unsend:hover { background: var(--fth-red-soft); color: var(--fth-red); }
+.fth-msg-unsend:focus-visible { outline: 3px solid var(--fth-accent); outline-offset: 2px; }
 .fth-msg-photo { display: inline-block; margin: var(--fth-space-2) var(--fth-space-2) 0 0; }
 .fth-msg-photo img { display: block; max-width: 200px; max-height: 200px; border-radius: 8px; object-fit: contain; }
 .fth-msg-more { align-self: center; }

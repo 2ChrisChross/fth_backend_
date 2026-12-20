@@ -7,6 +7,32 @@ Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`
 unless an entry names another. Mover apps use `/api/movers/` (see
 "The Mover API is `/api/movers/`" below).
 
+## Unsend a chat message (2026-12-20, capstone ticket 36)
+
+Under every role's prefix (`/api/farmers/`, `/api/businesses/`,
+`/api/movers/`), additive. **New** `DELETE conversations/{id}/messages/{message_id}/`
+unsends one of your own messages and answers `200` with the message object.
+Only the sender (`403` for the other person), only until the message's
+`unsend_until` (`409` after; 15 minutes after sending by default, setting
+`MESSAGE_UNSEND_MINUTES`); `404` outside the conversation. Unsending one
+already unsent answers `200` again, so a retry is safe. It works while
+blocked and sends no notification.
+
+Message objects add `unsent` (bool), `unsent_at` and `unsend_until`
+(`null` once unsent). An unsent message keeps its id and place but has
+`body: ""` and `images: []` for both people, and its `images/{image_id}/`
+route answers `404`. The conversation list's `last_message` adds `unsent`
+(then `body` is `""` and `image_count` is 0). Staff still see what it said
+on the message report page.
+
+**App change:** recommended. Show an unsent message as "Message unsent"
+(and the list preview as "Message unsent" or "You: Message unsent"), never
+an empty bubble. Offer **Unsend** (long-press or a menu) only on your own
+messages while now is before `unsend_until`; ask first, then replace the
+bubble with the answer. On `409` say it can no longer be unsent. Messages
+come by an `after=` cursor, so reload a conversation from `after=0` when
+you open it to see messages the other person unsent since.
+
 ## Farmer analytics count sales on the day they complete (2026-12-20, capstone ticket 26)
 
 In `GET analytics/`, `kg_sold` and `revenue` (in `totals`, `by_crop`,

@@ -14,6 +14,7 @@
     {% for message in conversation_messages %}
     <li{% if message.sender_id == report.reporter_id %} class="is-reporter"{% endif %}>
         <div class="staff-chat-head"><span>{% if message.sender %}{{ message.sender.first_name }} {{ message.sender.last_name }}{% else %}A deleted Account{% endif %}</span><time datetime="{{ message.created_at|date:'c' }}">{{ message.created_at|when }}</time></div>
+        {% if message.unsent_at %}<p class="staff-chat-unsent"><em>Unsent by the sender {{ message.unsent_at|when }}. Both people see "Message unsent"; only Staff see what it said.</em></p>{% endif %}
         {% if message.body %}<p>{{ message.body|linebreaksbr }}</p>{% endif %}
         {% for image in message.images.all %}<a class="fth-btn is-quiet" href="{% url 'dashboard_message_report_image' report.pk image.pk %}" target="_blank" rel="noopener">{% icon "image" %}View image</a>{% endfor %}
     </li>
