@@ -21,9 +21,10 @@ entry here in the same commit, along with `docs/ARCHITECTURE.md` and
 5. [Payments webhook (`/api/payments/`)](#payments-webhook-apipayments)
 6. [Conversations (all roles)](#conversations-all-roles)
 7. [Notifications (all roles)](#notifications-all-roles)
-8. [SMS (all roles)](#sms-all-roles)
-9. [Web pages, dashboard and health check](#web-pages-dashboard-and-health-check)
-10. [Known quirks](#known-quirks)
+8. [Ratings (all roles)](#ratings-all-roles)
+9. [SMS (all roles)](#sms-all-roles)
+10. [Web pages, dashboard and health check](#web-pages-dashboard-and-health-check)
+11. [Known quirks](#known-quirks)
 
 ---
 
@@ -1591,9 +1592,9 @@ returned by every v3 order endpoint for both the Buyer and the Farmer:
 - `freshness` is a [Freshness object](#listings-calendars-expenses-and-pricing) or `null` (capstone ticket 01): once stock is held for the Order (accepted, or for a Preorder once the harvest that fills it is entered), the harvest that stock came from, which a later harvest of the same Crop does not change; before that, the Crop's current harvest. Show it as an estimate, not proof of quality.
 - `switched_to_pickup_at` is when the Buyer switched an unchosen Delivery to Buyer Pickup (`unchosen-choice/`), else `null`. If that was after the Pickup Date, the Buyer has the day of the switch and the 3 days after it to collect, instead of the 3 days after the Pickup Date.
 - There is no `confirm_by` (removed in ticket 41): paying is the confirmation. `problem_kind` (`short`, `damaged` or `wrong`), `problem_reported_at` and `problem_note` are set by `report-problem/`. Once Staff settle it, `problem_settled_at` is set, `total` is what the Buyer now owes, and `farmer_shortfall` / `delivery_fee_shortfall` say how much less the Farmer's Payout and the Delivery Fee Payout are (they add up to the full amount less `total`); all three are `null` until then (ticket 44). The arrival photo's storage key is never returned; use the photo endpoints.
-- `mover` is `{"name": "<Mover name>", "user_id": <Mover Manager's user id>}` while a Mover holds the Order's Delivery (`fulfilment: "mover"`, chosen and not released), so the Buyer and Farmer can message them; otherwise `null`.
+- `mover` is `{"name": "<Mover name>", "user_id": <Mover Manager's user id>, "rating": <the Mover's [rating summary](#ratings-all-roles), information only, or null below 3>}` while a Mover holds the Order's Delivery (`fulfilment: "mover"`, chosen and not released), so the Buyer and Farmer can message them; otherwise `null`.
 - `history` lists every status change, oldest first. `by` is `buyer`, `farmer`, `mover`, `staff` or `system`. `note` holds, for example, the decline reason, `"Paid: Payment fth-order-…"` (completed by the Buyer's Payment), `"Collected by the Buyer"`, `"Not collected within 3 days after the Pickup Date"` (lapse, ticket 45) or a cancellation reason. Orders from before ticket 41 may also show a `paid` step (note `"Payment fth-order-…"`, the old pay-first flow) and notes such as `"Not paid within 24 hours"` (lapse), `"Confirmed by the Buyer"` and `"No problem reported within 24 hours"`.
-- **Farmer views only** (every `/api/farmers/v3/orders/…` response) add `buyer_record`, the Buyer's record (ticket 48): `{"strikes": 2, "completed_orders": 3}`, the Buyer's Buyer Strikes (any reason) and their v3 Orders in `completed` status (deleted Orders not counted). The Buyer pays on receipt, so the Farmer sees it before accepting. Nothing else about the Buyer is added; `buyer_id` is still there for messaging.
+- **Farmer views only** (every `/api/farmers/v3/orders/…` response) add `buyer_record`, the Buyer's record (ticket 48): `{"strikes": 2, "completed_orders": 3}`, the Buyer's Buyer Strikes (any reason) and their v3 Orders in `completed` status (deleted Orders not counted). The Buyer pays on receipt, so the Farmer sees it before accepting. Nothing else about the Buyer is added; `buyer_id` is still there for messaging. They also add `buyer_rating`: the Buyer's [rating summary](#ratings-all-roles), or `null` below 3 revealed Ratings (capstone ticket 37).
 - **Buyer views only** (`GET v3/orders/`, `GET v3/orders/{id}/`, `report-problem/`, `unchosen-choice/`) add `payment`: the Order's current Payment (pending or succeeded), or `null`:
 ```json
 {"payment_id": 9, "status": "pending", "amount": 4915.0, "currency": "PHP", "method": "gcash",
@@ -1639,6 +1640,7 @@ Listings a Buyer can order from in v3, ordered by `listing_id` unless filtered o
 | `farm_area` | where the produce is collected, without the street: `{"barangay", "municipality_city", "province"}` of the Listing calendar's pickup address, else the Farm's address; `null` when neither has one (added 2026-12-18, UI refresh ticket 08) |
 | `freshness` | the Crop's current harvest as a [Freshness object](#listings-calendars-expenses-and-pricing), or `null`; a Crop past its best-before day is left out of the feed (capstone ticket 01) |
 | `regional_season` | Preorder Listings only: the season of the crop type's Regional Crop Calendar whose harvest or availability months include the month the Listing's harvest starts, in the shape of a `seasons` item of [`crop-types/{id}/calendar/`](#get-apifarmerscrop-typescrop_type_idcalendar); show its `availability` and say it is a typical season, not a guarantee of the harvest. `null` for other Listings or when no season matches (capstone ticket 08) |
+| `farmer_rating` | The Farmer's [rating summary](#ratings-all-roles) (average, count and latest approved comments), or `null` below 3 revealed Ratings (capstone ticket 37) |
 
 - **Errors:** `400` naming each refused filter, never an empty list for a value that names nothing: for example `{"category": ["\"meat\" is not a valid choice."]}`, `{"crop_type_id": ["No crop type has this id."]}`, `{"province": ["Not a Region III province."]}`, `{"municipality_city": ["Not a Region III city or municipality."]}` (or `"Not a city or municipality of Tarlac."` with `province=Tarlac`), `{"harvest_to": ["Must not be before harvest_from."]}`, or with `kind=available`, `{"harvest_from": ["Listings with stock have no harvest ahead: harvest dates are for Preorders."]}`. `400` bad pagination. 401.
 
@@ -2183,11 +2185,12 @@ once a Mover chooses the Delivery:
  "delivery_fee": 715.0,
  "route_attribution": "© OpenStreetMap contributors",
  "freshness": {"harvested_at": "...", "best_before": "2026-12-27", "days_left": 7, "level": "fresh"},
- "buyer_record": {"strikes": 0, "completed_orders": 3}}
+ "buyer_record": {"strikes": 0, "completed_orders": 3},
+ "buyer_rating": null, "farmer_rating": {"average": "4.5", "count": 4, "comments": []}}
 ```
 `travel_minutes` and `eta` (added 2026-12-20, capstone ticket 02) are as on the v3 Order: see **Travel time and ETA** under [Orders (v3)](#orders-v3). A chosen Delivery's `eta` gains a clock time once it is Picked Up and is `null` once it has Arrived.
 `freshness` is the Order's Freshness as on the Buyer's and Farmer's v3 Order (capstone ticket 01), or `null`; show it as an estimate, not proof of quality.
-`buyer_record` (ticket 48, `GET open-deliveries/` only) is the Buyer's record: their Buyer Strikes (any reason) and their v3 Orders in `completed` status (deleted Orders not counted). The Buyer pays on arrival, so the Mover sees it before choosing. No other Buyer detail is shown until the Delivery is chosen. `pickup_area` comes from the Listing calendar's pickup address, else the Farm's address; `dropoff_area` from the Buyer's first non-deleted Business with an address. Either may be `null`. `distance_km` is the road distance; whenever it is set, `route_attribution` is `"© OpenStreetMap contributors"` (as on the Buyer's and Farmer's Order) and must be shown with it. Both are `null` together.
+`buyer_rating` and `farmer_rating` (capstone ticket 37, `GET open-deliveries/` only) are the Buyer's and the Farmer's [rating summaries](#ratings-all-roles), or `null` below 3 revealed Ratings. `buyer_record` (ticket 48, `GET open-deliveries/` only) is the Buyer's record: their Buyer Strikes (any reason) and their v3 Orders in `completed` status (deleted Orders not counted). The Buyer pays on arrival, so the Mover sees it before choosing. No other Buyer detail is shown until the Delivery is chosen. `pickup_area` comes from the Listing calendar's pickup address, else the Farm's address; `dropoff_area` from the Buyer's first non-deleted Business with an address. Either may be `null`. `distance_km` is the road distance; whenever it is set, `route_attribution` is `"© OpenStreetMap contributors"` (as on the Buyer's and Farmer's Order) and must be shown with it. Both are `null` together.
 
 **Chosen Delivery object** (`chosen_delivery_data`): the Open Delivery fields plus
 ```json
@@ -2568,6 +2571,7 @@ Mark every unread notification as read.
 | `order.problem` | Farmer, and the Mover if one carried it | `{"order_id": int, "version": 3}` | the Buyer reports a problem | no |
 | `order.problem_settled` | Buyer, Farmer, and the Mover if one carried it | `{"order_id": int, "version": 3}` | Staff settle a reported problem: what the Buyer now pays and by when, or each recipient's Payout (ticket 44) | no |
 | `order.completed` | Buyer, Farmer, and the Mover if one carried it | `{"order_id": int, "version": 3}` | the Buyer's Payment clears (an Arrived Order or a Picked Up Buyer Pickup), or Staff settle a reported problem at nothing | no |
+| `order.rate_requested` | Buyer, Farmer, and the Mover if one carried it | `{"order_id": int, "version": 3, "rate_by": "YYYY-MM-DD"}` | the Order completes (however it completes). Title `How did Order #12 go?`, body `Rate it by Dec 27.`; `rate_by` is the last Manila day to rate (capstone ticket 37; see Ratings) | no |
 | `delivery.chosen` | Buyer and Farmer | `{"order_id": int, "version": 3}` | a Mover chooses the Open Delivery (title names the Mover) | no |
 | `delivery.released` | Buyer and Farmer | `{"order_id": int, "version": 3}` | the Mover releases the Delivery, or Staff record a no-show; it is open again | no |
 | `load.ready` | Mover Manager | `{"order_ids": [int, ...], "version": 3}` | a Consolidation Group became a Ready Load and every Delivery in it passes the Mover's saved Open Delivery filters (no saved filters: every Ready Load). Once per Mover per group (the same Orders); a group that gains or loses a Delivery is announced again. Sent when a Farmer accepts an Order a Mover carries, a Delivery is given back, or Staff change a threshold (capstone ticket 11) | no |
@@ -2581,6 +2585,99 @@ Mark every unread notification as read.
 | `message.received` | the other conversation participant | `{"conversation_id": int}` | a message is sent. **At most one unread notification per conversation:** no new one is created while an unread one for that conversation exists. Title: `New message from <name>` | no |
 
 The buyer does not get a notification for v1/v2 orders they place or cancel themselves. A buyer can get the `account.*` kinds, the v3 `order.*` kinds except `order.proposed`, `order.withdrawn` and `order.problem`, the `delivery.chosen` / `released` / `unchosen` kinds, `trip.*` and `message.received`. Account notifications sent before verification are in the inbox once the user can log in. Email goes to the user's non-deleted email addresses, or, for Mover Managers with none, to the Mover's contact email.
+
+---
+
+## Ratings (all roles)
+
+Capstone ticket 37 (see GLOSSARY.md: Rating). After a v3 Order reaches **Completed**, each party rates the others within 7 days. The rules live on the server (`businesses/ratings.py`); the app only shows them.
+
+**Mobile developers, read this first:**
+- **Never show the App Store or Play review prompt** (`SKStoreReviewController`, Play In-App Review) during the rating flow or right after someone rates or skips. A Rating here is of another person on an Order, not of the app; mixing the two confuses people and breaks the store rules on asking for reviews.
+- A Rating is hidden from the person rated until both have answered each other, or the 7 days end. Say so next to the Save button ("Hidden until they rate you, or until Dec 27 ends").
+- Comments are checked by Staff before anyone but their writer sees them (ticket 39). Show the writer "Waiting for Staff" until then.
+- Ratings Due (ticket 40) will add a rating screen when the app opens, "Skip this Order" and "Skip all", and a `403 ratings_pending` answer on actions that start new business. It is not built yet; build the screens below so that it can use them.
+
+**Who rates whom:**
+- Buyer → Farmer, and → Mover when a Mover carried the Order.
+- Farmer → Buyer, and → Mover.
+- Mover → Buyer and → Farmer.
+- No Mover on the Order (a Buyer Pickup, or the Farmer delivered) means no Mover Ratings.
+
+**The window:** in Manila days. An Order completed on Dec 20 can be rated until the end of Dec 27 (`rate_by`); from 00:00 Manila time on Dec 28 nobody can rate it and every Rating on it is revealed.
+
+**An answer:** 1 to 5 stars with an optional comment of up to 500 characters, or "No opinion" (no stars, no comment). "No opinion" is an answer: it reveals the other person's Rating, and it never counts in an average.
+
+**Changing:** a Rating can be changed until it is revealed, then it is fixed (`409`). A changed comment waits for Staff again.
+
+**Never more than an opinion:** a Rating never makes a Strike, never blocks the person rated, and never changes an Order, a Pickup Date or a Payout.
+
+**Averages:** the average of revealed Ratings with stars, to one decimal, shown once a person has at least 3. Below 3, others see `null`. A **rating summary**, wherever another person's average appears:
+```json
+{"average": "4.3", "count": 7,
+ "comments": [{"comment": "Always on time", "from": "a Buyer", "stars": 5, "at": "2026-12-22T04:00:00Z"}]}
+```
+- `comments`: the latest 5 approved comments (none until ticket 39 lets Staff approve them).
+- `from`: the writer's role ("a Buyer", "a Farmer", "a Mover"), never their name, or "a former user" once their Account is deleted. A deleted Account's stars stay in the averages.
+
+Where summaries appear:
+| field | where | who sees it |
+|---|---|---|
+| `farmer_rating` | each Listing of `GET /api/businesses/v3/listings/` | Buyers |
+| `buyer_rating` | each Order of `GET /api/farmers/v3/orders/` and its detail | Farmers |
+| `buyer_rating`, `farmer_rating` | each item of `GET /api/movers/open-deliveries/` | Movers |
+| `mover.rating` | `mover` of a Buyer's or Farmer's v3 Order a Mover chose | Buyer and Farmer, information only |
+
+**What it was about (`about`):** each Rating keeps a copy of its Order's details from when it was given, so the person rated can see where things went wrong. Only the person rated (in `received/`) and Staff see it; the writer and everyone else never do.
+- On a Mover: `{"mover": "Haul Co", "trip_id": 31, "driver": "Dan Cruz", "vehicle": {"name": "Isuzu Elf", "plate": "TRK 321"}}` (`driver` and `vehicle` are `null` when not recorded).
+- On a Farmer: `{"farm": "Dela Cruz Farm", "crop": "Tomato", "freshness_at_pickup": {"level": "fresh", "best_before": "2026-12-25"}, "pickup_date": "2026-12-18"}`.
+- On a Buyer: `{"dropoff": "Reyes Grocery, San Fernando", "pickup_date": "2026-12-18", "paid_on_time": true}` (`dropoff` is `null` for a Buyer Pickup).
+
+**My Rating object** (what the writer sees of their own answer; no `about`):
+```json
+{"rating_id": 5, "order_id": 12, "rated": "farmer", "stars": 4, "no_opinion": false,
+ "comment": "Good tomatoes", "comment_state": "pending",
+ "given_at": "2026-12-20T05:00:00Z", "changed_at": null,
+ "revealed": false, "revealed_at": null, "can_change": true}
+```
+`comment_state`: `null` (no comment), `pending` (waiting for Staff), `approved`, or `rejected` (ticket 39).
+
+**Order to rate object:**
+```json
+{"order_id": 12, "crop_name": "Tomato", "quantity_kg": "10.00",
+ "completed_at": "2026-12-20T01:00:00Z", "rate_by": "2026-12-27", "open": true,
+ "people": [{"rated": "farmer", "name": "Ana Dela Cruz of Dela Cruz Farm", "rating": null, "can_answer": true},
+            {"rated": "mover", "name": "Haul Co", "rating": {<my Rating>}, "can_answer": true}]}
+```
+`name` is the Party name. `can_answer` is false once that Rating is revealed or the window has closed.
+
+The endpoints are mounted under each role: `/api/farmers/ratings/…`, `/api/businesses/ratings/…`, `/api/movers/ratings/…`. **Auth:** the role's JWT (Bearer).
+
+#### GET {role}/ratings/to-give/
+The Orders on which the person can still give or change a Rating, newest completed first: Orders to rate. An Order leaves the list once every Rating the person gave on it is revealed, or its window closes.
+
+#### GET {role}/ratings/orders/{order_id}/
+One Order to rate, for an Order the person is on, even once its window closed (`open: false`). 404 for an Order they are not on.
+
+#### PUT {role}/ratings/orders/{order_id}/{rated}/
+Give or change one Rating. `rated` is `buyer`, `farmer` or `mover`.
+- **Request:** `{"stars": 4, "comment": "Good tomatoes"}` (comment optional), or `{"no_opinion": true}`.
+- **Response:** 201 My Rating object when given, 200 when changed. `revealed: true` when the other person had already answered: both Ratings are now shown.
+- **Errors:** 400 for no answer, stars outside 1 to 5, stars with `no_opinion`, a comment with `no_opinion`, or a comment over 500 characters (`{"stars": [...]}` or `{"comment": [...]}`). 404 when the person is not on the Order or there is no one to rate as `rated` (no Mover, or themselves). 409 before the Order is Completed, once the 7 days ended, or once the Rating is revealed.
+
+#### GET {role}/ratings/received/
+The person's revealed Ratings, newest first; supports `?limit`/`offset`. Each:
+```json
+{"rating_id": 5, "order_id": 12, "from": "a Buyer", "from_role": "buyer",
+ "stars": 2, "no_opinion": false, "comment": null,
+ "revealed_at": "2026-12-21T03:00:00Z", "about": {...}}
+```
+`comment` is shown only once Staff approved it (`null` until then).
+
+#### GET {role}/ratings/summary/
+The person's own Profile summary: `{"average": "4.3" | null, "count": 2, "shown_from": 3, "comments": [...]}`. `count` is shown even below 3; `average` from 3. `comments` are all approved comments, newest first.
+
+**Notification:** `order.rate_requested` when an Order completes, to each party (see Notification kinds). SMS-only Farmers get it as a text: `FTH Order 12: how did 10kg Tomato go? Please rate it by 12/27. Ratings help everyone on Farm to Home.` Rating by text comes with ticket 41.
 
 ---
 
@@ -2610,6 +2707,7 @@ Farm to Home texts Order updates to Accounts that turn SMS on (capstone ticket 1
 | `order.picked_up` | | yes | | yes |
 | `order.payment_requested` (Arrived, or a Buyer Pickup collected) | | yes | | yes |
 | `order.completed` | yes | yes | yes | |
+| `order.rate_requested` (capstone ticket 37) | yes | | | yes |
 | `payout.sent` | yes | | yes | yes |
 
 Example texts: `FTH Order 101: Reyes Grocery proposes 10kg Tomato at P35.00/kg. Reply ACCEPT 101 MM/DD (pickup date) or DECLINE 101` and `FTH: Payout of P350.00 for Order 101 was sent to your GCash.`

@@ -27,6 +27,42 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-20 — Ratings after delivery (capstone ticket 37)
+**What:** after a v3 Order is Completed, each party rates the others within
+7 Manila days (rate by the completion day plus 7): Buyer and Farmer rate
+each other, and each rates the Mover, and it them, when a Mover carried the
+Order. 1 to 5 stars with an optional comment (500 characters), or "No
+opinion". A Rating stays hidden until both people answered each other or
+the window closes, can be changed until then, and is fixed after. Comments
+wait for Staff approval (ticket 39) and until then are shown to their
+writer only. Averages of revealed Ratings with stars show from 3: on Buyer
+v3 Listings (`farmer_rating`), the Farmer's v3 Orders (`buyer_rating`), Open
+Deliveries (`buyer_rating`, `farmer_rating`) and a chosen Mover
+(`mover.rating`). Each Rating keeps what its Order was about (the Trip's
+Driver and Vehicle; the Farm, crop, Freshness at pickup and Pickup Date; the
+drop-off, Pickup Date and paying on time) for the person rated and Staff
+only. Completing an Order sends `order.rate_requested` to each party; it is
+a Farmer SMS kind, on by default. A Ratings panel on each portal's Profile;
+a Ratings list on the Staff Buyer, Farmer and Mover pages. A Rating never
+makes a Strike, blocks anyone or changes an Order or Payout.
+**Why:** frontend team request C3; owner grilling R1-R8, R12, R13, R16.
+**Migrations:** businesses.0032_ratings (depends on api.0027_sms_only_accounts,
+businesses.0031_order_open_to_shared_pickup)
+**API impact:** new `ratings/to-give/`, `ratings/orders/<id>/`,
+`PUT ratings/orders/<id>/<rated>/`, `ratings/received/`, `ratings/summary/`
+under `/api/farmers/`, `/api/businesses/` and `/api/movers/`; new fields
+above; new notification kind `order.rate_requested`; the Farmer's default
+SMS kinds add it. Mobile apps must add the rating screens and must never
+show the store review prompt near them (MOBILE_API_CHANGELOG).
+**Config/ops:** none.
+**Files:** businesses/ratings.py, businesses/ratings_api.py,
+businesses/models.py, businesses/completion.py, businesses/order_flow.py,
+businesses/orders_v3.py, farmers/orders_v3.py, movers/open_deliveries.py,
+shared/notifications.py, shared/sms_notifications.py, shared/sms_catalogue.py,
+shared/templates/shared/ratings.html, shared/static/shared/ratings.js,
+dashboard/templates/dashboard/_ratings.html, the three api_urls and portal
+dashboards, businesses/test_ratings.py, shared/test_ratings.js.
+
 ### 2026-12-20 — The Fake SMS page shows texted Confirmation Codes (capstone ticket 16)
 **What:** the development-only Fake SMS page shows each text the fake provider
 sent as it was sent, Confirmation Code included, from the provider's

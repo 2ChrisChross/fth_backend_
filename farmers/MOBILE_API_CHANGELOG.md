@@ -7,6 +7,50 @@ Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`
 unless an entry names another. Mover apps use `/api/movers/` (see
 "The Mover API is `/api/movers/`" below).
 
+## Ratings after delivery (2026-12-20, capstone ticket 37)
+
+All three apps. After a v3 Order is Completed, each party rates the others
+within 7 Manila days: Buyer and Farmer rate each other, and each rates the
+Mover (and the Mover rates each of them) when a Mover carried it. New
+endpoints under each role (`/api/farmers/`, `/api/businesses/`,
+`/api/movers/`), full payloads in API_GUIDE.md "Ratings (all roles)":
+
+- `GET ratings/to-give/`: Orders still to rate, newest first, each with
+  `rate_by` and `people` (`rated`, Party `name`, my `rating`, `can_answer`).
+- `GET ratings/orders/{order_id}/`: the same for one Order.
+- `PUT ratings/orders/{order_id}/{buyer|farmer|mover}/` with
+  `{"stars": 1-5, "comment": "..."}` or `{"no_opinion": true}`: 201 given,
+  200 changed; 409 once revealed, after the 7 days, or before Completed.
+- `GET ratings/received/` (revealed Ratings, with `about`: what the Order was
+  about) and `GET ratings/summary/` (own average from 3, count, comments).
+
+New fields: `farmer_rating` on `GET /api/businesses/v3/listings/`;
+`buyer_rating` on the Farmer's v3 Orders; `buyer_rating` and `farmer_rating`
+on `GET /api/movers/open-deliveries/`; `mover.rating` on Buyer and Farmer v3
+Orders a Mover chose. Each is `{"average", "count", "comments"}` or `null`
+below 3 revealed Ratings. New notification kind `order.rate_requested`
+(`data.rate_by`, the last day to rate); Farmers may have it texted (on by
+default).
+
+**App change:** required for Ratings.
+- Add a rating screen: list `to-give/`, offer 1 to 5 stars, "No opinion" and
+  an optional comment (500 characters), and PUT the answer. Open it from the
+  `order.rate_requested` notification and from a Completed Order.
+- Say that a Rating stays hidden until the other person rates too, or until
+  `rate_by` ends, and that it can be changed until then.
+- Show the writer "Waiting for Staff" on a comment (`comment_state:
+  "pending"`): Staff check every comment before anyone else sees it
+  (ticket 39).
+- On the Profile, show `summary/` and `received/`, with each Rating's
+  `about` (for Movers: the Driver and Vehicle of the Trip).
+- Show the averages above where they appear; hide them when `null`.
+- **Never show the App Store or Play review prompt during or right after
+  rating or skipping.**
+- Coming next, build for it: Ratings Due (ticket 40) adds a rating screen
+  when the app opens, "Skip this Order" and "Skip all" with an "Are you
+  sure?" step, and a `403` with `ratings_pending` and the Orders to rate on
+  actions that start new business (its shape comes with ticket 40). Rating Reviews and comment moderation come with ticket 39.
+
 ## Group pooling (2026-12-20, capstone ticket 12)
 
 The Farmer's v3 Orders add `open_to_shared_pickup` (boolean) and `pooling`:

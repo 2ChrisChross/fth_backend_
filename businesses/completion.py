@@ -8,7 +8,8 @@ Mover, or the Farmer. Paying is the Buyer's only confirmation: there is no
 separate confirm step and nothing completes by itself (ticket 41).
 
 A reported problem pauses the Payment until Staff settle it or cancel the
-Order (ticket 44, ``problems.py``).
+Order (ticket 44, ``problems.py``). However it completes, each party is
+asked to rate the others (capstone ticket 37, ``ratings.py``).
 """
 
 from django.db import transaction
@@ -28,6 +29,7 @@ from .order_core import (
     record,
 )
 from .party_names import OrderNames, cap, possessive
+from .ratings import ask_to_rate
 
 Status = OrderTerms.Status
 Role = OrderStatusChange.Role
@@ -84,6 +86,8 @@ def complete(terms, by, role, note="", paid=True):
         source = "" if user.pk == terms.farmer_id else f" from {names.farmer}"
         body = f"{cap(possessive(names.buyer))} order of {produce}{source} is complete."
         notify_order(user, Kind.ORDER_COMPLETED, title, body, terms)
+    # Each party rates the others within 7 days (capstone ticket 37).
+    ask_to_rate(terms)
     return terms
 
 

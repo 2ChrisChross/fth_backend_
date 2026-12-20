@@ -30,6 +30,7 @@ from businesses.party_names import (
     person_name,
     with_buyer_name,
 )
+from businesses.ratings import summaries
 from shared.notifications import Kind, notify
 from shared.pagination import paginated_response
 from shared.routing import ATTRIBUTION
@@ -215,11 +216,25 @@ class OpenDeliveriesView(MoverView):
         return paginated_response(
             request,
             with_buyer_record(terms),
-            lambda page: [
-                open_delivery_data(terms) | {"buyer_record": buyer_record_data(terms)}
-                for terms in page
-            ],
+            lambda page: open_deliveries_data(page),
         )
+
+
+def open_deliveries_data(page):
+    """Open Deliveries with the Buyer's record, and the Buyer's and the
+    Farmer's averages from 3 revealed Ratings (capstone ticket 37)."""
+    ratings = summaries(
+        [terms.order.buyer_id for terms in page] + [terms.farmer_id for terms in page]
+    )
+    return [
+        open_delivery_data(terms)
+        | {
+            "buyer_record": buyer_record_data(terms),
+            "buyer_rating": ratings.get(terms.order.buyer_id),
+            "farmer_rating": ratings.get(terms.farmer_id),
+        }
+        for terms in page
+    ]
 
 
 class OpenDeliveryFiltersView(MoverView):

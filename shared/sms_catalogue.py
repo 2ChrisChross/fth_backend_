@@ -68,6 +68,11 @@ CATALOGUE = {
             "GCash in the app, or report a problem there."
         ),
         "order.completed": "FTH Order {order}: {kg}kg {crop} is complete. Thank you.",
+        # Capstone ticket 37; ticket 41 adds how to rate by text.
+        "order.rate_requested": (
+            "FTH Order {order}: how did {kg}kg {crop} go? Please rate it by "
+            "{date}. Ratings help everyone on Farm to Home."
+        ),
         "delivery.chosen": "FTH Order {order}: {name} will carry {kg}kg {crop}.",
         "payout.sent": (
             "FTH: Payout of P{amount} for Order {order} was sent to your GCash."

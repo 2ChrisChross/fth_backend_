@@ -70,4 +70,5 @@
     {% for strike in strikes %}<li>{{ strike.get_reason_display }}{% if strike.order_id %} · {% if can_open_orders %}<a href="{% url 'dashboard_marketplace_order_detail' strike.order_id %}">Order #{{ strike.order_id }}</a>{% else %}Order #{{ strike.order_id }}{% endif %}{% endif %}{% if strike.note %} · {{ strike.note }}{% endif %}<span class="staff-sub">{{ strike.created_at|day }}</span></li>
     {% empty %}<li class="staff-none">No Strikes.</li>{% endfor %}
 </ul>
+{% if ratings %}{% include "dashboard/_ratings.html" %}{% endif %}
 {% endblock %}

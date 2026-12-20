@@ -154,8 +154,12 @@ A mark against a **Mover** or a **Buyer** for letting an **Order** down. A **Mov
 _Avoid_: Penalty, demerit
 
 **Rating**:
-One party's score of another party on a **Completed** **Order**, 1 to 5 stars with an optional comment, given within 7 days of completion: the **Buyer**, the **Farmer** and the **Mover** (when one carried it) each rate the others. An opinion only: it never makes a **Strike**, never blocks the person rated (only **Staff** and the system's own rules do that) and never changes an **Order**. It stays hidden until both people have rated each other or the 7 days end, and its comment is shown only once **Staff** approve it.
+One party's score of another party on a **Completed** **Order**, 1 to 5 stars with an optional comment, or **No opinion**, given within 7 days of completion (until the end of the seventh Manila day after it): the **Buyer**, the **Farmer** and the **Mover** (when one carried it) each rate the others. An opinion only: it never makes a **Strike**, never blocks the person rated (only **Staff** and the system's own rules do that) and never changes an **Order**. It stays hidden until both people have answered each other or the 7 days end, can be changed until then, and its comment is shown only once **Staff** approve it. Each Rating keeps what its **Order** was about (for a **Mover**, the **Trip**'s **Driver** and **Vehicle**), which only the person rated and **Staff** see. An average shows from 3 revealed Ratings with stars.
 _Avoid_: Review, feedback, score (on its own)
+
+**No opinion**:
+An answer to a **Rating** with no stars and no comment. It counts as answering, so it reveals the other person's Rating, but never counts in an average.
+_Avoid_: Skip (that is answering every Rating on an **Order** with No opinion, under **Ratings Due**), N/A
 
 **Ratings Due**:
 A person's state from day 3 after a **Completed** **Order** until they rate or skip it ("No opinion"), or its 7 days end: they are asked to rate first, and meanwhile can only finish work already under way. Skipping is final for that **Order**.

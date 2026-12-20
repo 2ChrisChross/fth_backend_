@@ -57,7 +57,10 @@ class SmsSettingApiTests(TestCase):
         self.assertEqual(data["language"], "en")
         self.assertEqual(data["languages"], ["en"])
         self.assertEqual(data["phone_number"], "+639172220000")
-        self.assertEqual(data["kinds"], ["order.proposed", "payout.sent"])
+        # Capstone ticket 37 added the ask to rate a Completed Order.
+        self.assertEqual(
+            data["kinds"], ["order.proposed", "order.rate_requested", "payout.sent"]
+        )
         offered = [item["kind"] for item in data["available_kinds"]]
         self.assertIn("order.proposed", offered)
         self.assertNotIn("order.accepted", offered)  # the Buyer's

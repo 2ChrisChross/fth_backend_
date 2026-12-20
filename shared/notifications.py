@@ -55,6 +55,8 @@ class Kind:
     ORDER_PROBLEM = "order.problem"
     ORDER_PROBLEM_SETTLED = "order.problem_settled"
     ORDER_COMPLETED = "order.completed"
+    # Rate the other parties of a Completed Order (capstone ticket 37).
+    ORDER_RATE_REQUESTED = "order.rate_requested"
     DELIVERY_ASSIGNED = "delivery.assigned"
     DELIVERY_CHOSEN = "delivery.chosen"
     DELIVERY_RELEASED = "delivery.released"

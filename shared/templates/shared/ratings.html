@@ -1,0 +1,17 @@
+{% load static %}{# Shared Ratings panel (capstone ticket 37). Include with ratings_api="/api/farmers", "/api/businesses" or "/api/movers". #}
+<link rel="stylesheet" href="{% static 'shared/ratings.css' %}">
+<article class="fth fth-card fth-ratings" data-ratings data-api="{{ ratings_api }}" data-role="{% if ratings_api == '/api/movers' %}mover{% elif ratings_api == '/api/farmers' %}farmer{% else %}buyer{% endif %}" id="ratings" aria-labelledby="ratings-title">
+    <div class="fth-card-head"><h2 id="ratings-title">Ratings</h2></div>
+    <section aria-labelledby="ratings-to-give-title">
+        <h3 id="ratings-to-give-title">To rate</h3>
+        <p class="fth-hint">Rate the people on each Completed Order within 7 days. Your Rating stays hidden until they rate you too, or the 7 days end; until then you can change it.</p>
+        <div class="fth-ratings-to-give" data-to-give>Loading…</div>
+    </section>
+    <section aria-labelledby="ratings-mine-title">
+        <h3 id="ratings-mine-title">Your Ratings</h3>
+        <p class="fth-ratings-summary" data-summary></p>
+        <ul class="fth-ratings-received" data-received></ul>
+    </section>
+    <details class="fth-how"><summary>How this works</summary><p>Ratings are opinions only: they never give a Strike, block anyone or change an Order or a Payout. Each answer is 1 to 5 stars or "No opinion", with an optional comment that Staff check before anyone else sees it. Your average shows once you have 3 revealed Ratings with stars. Only you and Staff see what each Rating was about.</p></details>
+    <p class="fth-ratings-result" data-result role="status"></p>
+</article>

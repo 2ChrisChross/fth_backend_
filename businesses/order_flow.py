@@ -59,6 +59,7 @@ from .order_core import (
 )
 from .order_signals import delivery_opened
 from .party_names import OrderNames, cap, first_name, person_name
+from .ratings import summary_of_user_id
 from .strikes import is_late, strike_buyer
 
 Status = OrderTerms.Status
@@ -803,7 +804,8 @@ def fix_delivery_fee(terms):
 
 def mover_data(terms):
     """The Mover carrying a Mover Delivery, so the Buyer and Farmer can message
-    its Manager; None until a Mover chooses it, and for other Orders."""
+    its Manager, with its average from 3 revealed Ratings; None until a
+    Mover chooses it, and for other Orders."""
     if terms.fulfilment != OrderTerms.Fulfilment.MOVER:
         return None
     delivery = (
@@ -814,7 +816,12 @@ def mover_data(terms):
     )
     if delivery is None:
         return None
-    return {"name": delivery.mover.mover_name, "user_id": delivery.mover.user_id}
+    return {
+        "name": delivery.mover.mover_name,
+        "user_id": delivery.mover.user_id,
+        # Information only, from 3 revealed Ratings (capstone ticket 37).
+        "rating": summary_of_user_id(delivery.mover.user_id),
+    }
 
 
 def farm_name(terms):

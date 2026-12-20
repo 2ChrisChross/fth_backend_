@@ -439,6 +439,7 @@ Root URLconf ([fth_backend/urls.py](../fth_backend/urls.py)), in order:
 | Mock buyers (flag) | `mock-buyers/`, `mock-buyers/<id>/`, `mock-buyers/<id>/replies/<message_id>/` |
 | Staff (session auth) | `admin/code-requests/…` (list, detail, review, issue-code, mark-mailed), `admin/farmers/<id>/document-requests/`, `admin/document-requests/<id>/revoke/`, `admin/farmers/<id>/verify/` |
 | Messaging and notifications | `conversations/…`, `notifications/…` (see §12) |
+| Ratings | `ratings/to-give/`, `ratings/orders/<id>/`, `ratings/orders/<id>/<buyer\|mover>/` (PUT), `ratings/received/`, `ratings/summary/` (§10 "Ratings"; the same under the Buyer and Mover APIs) |
 
 ### Buyer API (`/api/businesses/`)
 
@@ -454,7 +455,8 @@ ask for a Strike Review),
 `v3/orders/<id>/withdraw/`, `v3/orders/<id>/pay/` (view in
 `payments/views.py`), `v3/orders/<id>/arrival-photo/`,
 `v3/orders/<id>/report-problem/`,
-`v3/orders/<id>/unchosen-choice/`, `conversations/…` and `notifications/…`.
+`v3/orders/<id>/unchosen-choice/`, `conversations/…`, `notifications/…` and
+`ratings/…` (§10 "Ratings").
 Buyers have no Payout number.
 
 ### Mover API (`/api/movers/`, deprecated alias `/api/logistics/`)
@@ -471,7 +473,7 @@ filters and `sort`), `open-deliveries/filters/` (GET/PUT, saved defaults),
 `v3/deliveries/`, `v3/trips/` (POST),
 `v3/deliveries/<order_id>/picked-up/`, `…/photo-slot/`, `…/arrived/`,
 `…/photo/`, `…/release/`, `trips/` (GET/POST), `trips/<id>/` (PATCH status,
-v1 Trips only), `conversations/…` and `notifications/…`.
+v1 Trips only), `conversations/…`, `notifications/…` and `ratings/…`.
 
 ## 6. Identity, roles and authentication
 
@@ -1367,6 +1369,77 @@ Order's page (`payments.service.mark_sorted`, locked, audited
     `ORDER_CANCELLED_BY_STAFF` (the Staff member, who asked, `strike`,
     reason), every time, whoever calls `cancel()` (ticket 37).
 
+### Ratings (capstone ticket 37)
+
+See GLOSSARY.md: Rating. Code: [businesses/ratings.py](../businesses/ratings.py)
+(the rules), [businesses/ratings_api.py](../businesses/ratings_api.py)
+(`rating_patterns(authentication)`, mounted at the end of each role's API
+router like `notification_patterns`), table `RATINGS` (`businesses.0032`).
+
+**Why `businesses`:** a Rating belongs to one v3 Order and is read beside
+Orders: `complete()` asks for Ratings, `terms_data`'s `mover` carries the
+Mover's average, and the rules read `ORDER_TERMS`, the Delivery and its
+Trip. The `businesses` app already owns the Order flow, Buyer Strikes and
+Strike Reviews (the pattern Rating Reviews will follow in ticket 39), and
+the Farmer and Mover APIs already import from it. A Rating is about any of
+the three roles, so it does not belong to `farmers` or `movers`, and `shared`
+holds no Order rules.
+
+- **Who rates whom:** `parties(terms)` is the Buyer, the Farmer and, when a
+  Mover carried the Order (`fulfilment` mover with an active Delivery), the
+  Mover's Manager. Each rates every other party. A Buyer Pickup or a
+  Farmer-delivered Order has no Mover Ratings.
+- **One row per rater and person rated per Order**, made when the rater
+  answers (unique `order, rater_role, rated_role`). `stars` 1-5, or empty for
+  "No opinion", which has no comment (check constraints). `rater` is
+  `SET_NULL` (a former user's stars stay), `rated` and `order` `PROTECT`.
+- **The window, in Manila days:** `rate_by(completed_at)` is the Manila day
+  of completion plus 7; `window_closes_at` is 00:00 Manila the day after,
+  copied onto each row. `answer()` refuses after it (409).
+- **Hidden until both answer:** `answer()` locks the Order (`locked_terms`),
+  saves the answer, and if the opposite Rating exists sets `revealed_at` on
+  both. A Rating is revealed when `revealed_at` is set **or** its
+  `window_closes_at` has passed (`Rating.objects.revealed()`), so no job is
+  needed for day 7. Until revealed it can be changed; then 409.
+- **Comments:** `comment_state` is `pending` for every new or changed
+  comment, `approved` or `rejected` once ticket 39's Staff decide. Anyone
+  but the writer sees only approved comments (`shown_comment`). Until ticket
+  39 nothing approves them, so none are shown to others.
+- **What it was about:** `about` (JSON) is copied when the Rating is first
+  given: for a Mover the Trip's Driver and Vehicle, for a Farmer the Farm,
+  crop, Freshness at pickup (`freshness()` as of `picked_up_at`) and Pickup
+  Date, for a Buyer the drop-off label (Business and town), Pickup Date and
+  whether they paid within the window (`payment_overdue_at` empty). Only
+  `received/` (the person rated) and the Staff account pages show it.
+- **Averages:** `summaries(user_ids)` works out averages and counts of
+  revealed Ratings with stars, and the latest 5 approved comments per person
+  (a `RowNumber` window), in two queries for a page. Below
+  `MIN_FOR_AVERAGE` (3) others get `null`; the person's own `summary/`
+  always has the count. Shown as `farmer_rating` on Buyer v3 Listings,
+  `buyer_rating` on the Farmer's v3 Orders, `buyer_rating` and
+  `farmer_rating` on Open Deliveries, `mover.rating` in `terms_data`.
+  Commenters are named by role ("a Buyer") or "a former user", never by
+  name, since others than the Order's parties read them.
+- **Asking:** `complete()` calls `ask_to_rate(terms)`: `order.rate_requested`
+  to each party, data `rate_by`. It is an SMS kind for Farmers, on by
+  default, so SMS-only Farmers are texted; Buyers and Movers are asked in
+  the app.
+- **Never more than an opinion:** nothing in `ratings.py` writes to Orders,
+  Strikes, Payouts or Accounts.
+- **Room for tickets 39-41:** `owed(user)` lists Orders with people not yet
+  answered (Ratings Due, ticket 40); `answer()` takes `no_opinion` for the
+  skips and for `RATE`/`SKIP` by text (ticket 41); `comment_state` and
+  `comment_changed_at` are for moderation (ticket 39), whose rejected
+  comments may be rewritten after reveal; that exception goes in `answer()`.
+- **Web portals:** the shared Ratings panel
+  ([shared/templates/shared/ratings.html](../shared/templates/shared/ratings.html),
+  `shared/ratings.js`, `ratings.css`) on each portal's Profile: Orders to
+  rate with stars, "No opinion" and a comment, then the person's own
+  Ratings with what each was about. `order.rate_requested` opens Profile.
+- **Staff:** the Buyer, Farmer and Mover account pages include
+  `dashboard/_ratings.html` (`staff_ratings(user)`): the summary and every
+  Rating received, hidden ones marked, with comment state and `about`.
+
 ### Lock order
 
 To avoid deadlocks, code that changes an Order locks rows in one order:
@@ -1774,6 +1847,7 @@ sequenceDiagram
 | `order.problem` | Farmer and the Mover who carried it | Buyer reports a problem | no |
 | `order.problem_settled` | Buyer, Farmer and whoever carried it | Staff settled a reported problem: what the Buyer pays, and each Payout (ticket 44) | no |
 | `order.completed` | Buyer, Farmer and the Mover who carried it | Order Completed | no |
+| `order.rate_requested` | Buyer, Farmer and the Mover who carried it | Order Completed: rate the others by `rate_by` (capstone ticket 37) | no |
 | `delivery.chosen` / `delivery.released` | Buyer and Farmer | A Mover chooses / releases an Open Delivery (or Staff record a no-show) | no |
 | `delivery.unchosen` | Buyer and Farmer | No Mover by the Pickup Date; and when the Buyer switches to Buyer Pickup | no |
 | `load.ready` | Mover Managers whose saved filters match | A Consolidation Group became a Ready Load (once per Mover per group; capstone ticket 11) | no |
@@ -1850,6 +1924,8 @@ shows a flag.
   the Payouts on Profile.
 - Tickets 09 and 11 switch the Farmer and Mover to `orders/{order_id}` once
   their Orders views can select one Order.
+- In every portal `order.rate_requested` opens Profile, where the Ratings
+  panel lists the Orders to rate (capstone ticket 37).
 - `payout_number.*` notifications open Profile; `payout.*` open Home (Farmer)
   or Profile (Mover).
 
@@ -1904,7 +1980,9 @@ flowchart LR
   `SmsChannel` texts a notification when the Account turned SMS on, chose
   that kind, and the Account and its phone are Verified
   (`PHONE_NUMBERS.is_verified = 1`). `SMS_KINDS` lists the kinds each role
-  may have texted and the defaults (Farmer: `order.proposed`, `payout.sent`;
+  may have texted and the defaults (Farmer: `order.proposed`,
+  `order.rate_requested` (capstone ticket 37; its date is the last day to
+  rate), `payout.sent`;
   Buyer: `order.accepted`, `order.picked_up`, `order.payment_requested`;
   Mover Manager: `payout.sent`). The text is the catalogue message named
   after the kind, filled from the Order as it is now (number, kg, crop,
@@ -3289,7 +3367,7 @@ Strike Review; `removed_at` set) and `STRIKE_REVIEWS.decided_by`.
 |---|---|
 | shared (`api`) | USERS, ADDRESSES, PHONE_NUMBERS, EMAIL_ADDRESSES, ENUMERATED_VALUES, ELECTRONIC_DOCUMENTS, AUDIT_LOGS, ORDERS, ORDER_ITEMS, ORDER_STATUS_HISTORY, ACCOUNT_CODE_REQUESTS, NOTIFICATIONS, FARMER_MESSAGES (legacy), CONVERSATIONS, CONVERSATION_MESSAGES, MESSAGE_IMAGES, MESSAGE_BLOCKS, MESSAGE_REPORTS, PROVINCES, MUNICIPALITIES, BARANGAYS, PAYOUT_ACCOUNTS, PAYOUT_NUMBER_CHANGES, SMS_MESSAGES, SMS_SETTINGS, SMS_CONFIRMATIONS, api_mockbuyer, api_mockbuyerreply |
 | farmers | FARMS, CROP_TYPES, CROP_ALIASES, REFERENCE_PRICES, REGIONAL_CROP_SEASONS, CROPS, CROP_CALENDARS, CROP_STAGE_PHOTOS, CROP_OPERATING_EXPENSES, MARKETPLACE_LISTINGS, LISTING_OPERATING_EXPENSES, FARMER_CODE_REQUESTS, FARMER_DOCUMENT_REQUESTS, FARMER_REVOKED_REFRESH_TOKENS, FARMER_ADMIN_AUDIT_EVENTS |
-| businesses | BULK_BUYERS, businesses_orderreservation, businesses_orderrequest, businesses_buyerdocumentupload, ORDER_TERMS, ORDER_STATUS_CHANGES, RATE_CARD_BANDS, BUYER_STRIKES, STRIKE_REVIEWS |
+| businesses | BULK_BUYERS, businesses_orderreservation, businesses_orderrequest, businesses_buyerdocumentupload, ORDER_TERMS, ORDER_STATUS_CHANGES, RATE_CARD_BANDS, BUYER_STRIKES, STRIKE_REVIEWS, RATINGS |
 | movers (app label `logistics`) | MOVERS (was LOGISTICS_COMPANIES), VEHICLES, DRIVERS, DELIVERY_TRIPS, TRIP_MANIFESTS, VEHICLE_STATUS_HISTORY, DELIVERIES, STRIKES, logistics_deliveryassignment, logistics_moverdocumentupload |
 | payments | PAYMENTS, PAYMENT_GATEWAY_EVENTS, PAYOUTS |
 
@@ -3390,7 +3468,7 @@ Latest migration per app:
 |---|---|
 | shared/api | `0027_sms_only_accounts` |
 | farmers | `0023_grant_staff_monitoring_permission` |
-| businesses | `0031_order_open_to_shared_pickup` |
+| businesses | `0032_ratings` |
 | logistics (package `movers/`) | `0017_weight_thresholds_and_ready_loads` |
 | payments | `0005_remove_refunds_and_owed` |
 
@@ -3669,3 +3747,12 @@ changelog) when it is fixed.
     14): the Consolidation page computes every current group as Movers'
     GET does, and computes Preorder room per Preorder Listing on the
     Listings page (one query each, 50 a page at most). Fine at pilot scale.
+28. **Ratings are only half built until tickets 39-41** (capstone ticket
+    37). No Staff can approve a comment yet, so every comment is shown to
+    its writer only; there are no Rating Reviews, no Ratings Due (nothing
+    refuses new business while Ratings are owed) and no rating by text: the
+    SMS-only Farmer's text asks for a Rating they can't give yet. Averages
+    are worked out per request (two queries a page; one per Order detail
+    for the Mover), and Consolidation Groups don't carry averages. A
+    Mover's Ratings are kept on its Manager's Account, so a Mover whose
+    Manager changes keeps its Ratings only if the Account stays the same.
