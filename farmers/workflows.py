@@ -6,6 +6,7 @@ from django.utils import timezone
 from django.utils.crypto import get_random_string
 
 from shared.audit import _log_audit_change, log_staff_audit_change
+from shared.code_vault import encrypt_code
 from shared.code_workflows import mark_contacts_verified
 from shared.enums import enum_rows
 from shared.models import ElectronicDocument, User
@@ -346,11 +347,13 @@ def issue_farmer_code(request_id, staff_user, request=None, reissue=False):
         issued_at = timezone.now()
         expires_at = issued_at + CODE_LIFETIME
         farmer.verification_code = make_password(code)
+        farmer.verification_code_copy = encrypt_code(code, farmer.pk)
         farmer.verification_code_purpose = code_request.purpose
         farmer.verification_code_expires_at = expires_at
         farmer.save(
             update_fields=[
                 "verification_code",
+                "verification_code_copy",
                 "verification_code_purpose",
                 "verification_code_expires_at",
             ]

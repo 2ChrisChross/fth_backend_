@@ -1,0 +1,10 @@
+{% load look %}{% comment %}
+An issued code's controls for Staff who issue codes (capstone ticket 45,
+ADR 0011): the code hidden behind Show code, and its letter. Both are POSTs
+and each is audited. With: kind, request_id, state (code_state in
+dashboard/code_views.py).
+{% endcomment %}{% if state == "shown" %}<div class="staff-issued-code">
+    <span class="staff-code-hidden" aria-label="Code hidden">••••-••••</span>
+    <form method="post" action="{% url 'dashboard_code_reveal' kind request_id %}">{% csrf_token %}<button type="submit" class="fth-btn">{% icon "eye" %}Show code</button></form>
+    <form method="post" action="{% url 'dashboard_code_letter' kind request_id %}">{% csrf_token %}<button type="submit" class="fth-btn">{% icon "file-text" %}Download letter (PDF)</button></form>
+</div>{% elif state == "not_kept" %}<span class="staff-sub">{% if kind == "farmers" %}Issued before codes could be shown again; reissue to see it.{% else %}Issued before codes could be shown again. The Account holder can ask for a new code.{% endif %}</span>{% elif state == "no_key" %}<span class="staff-sub">Codes are shown only once: CODE_ENCRYPTION_KEY is not set.</span>{% endif %}

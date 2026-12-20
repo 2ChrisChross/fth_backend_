@@ -20,6 +20,8 @@ ACTIONS = {
     "UPDATE_STATUS": "Vehicle condition changed",
     "CODE_ISSUED": "Verification Code issued",
     "CODE_MAILED": "Verification Code mailed",
+    "CODE_REVEALED": "Verification Code shown again",
+    "CODE_LETTER_DOWNLOADED": "Code letter downloaded",
     "MOVER_NO_SHOW_STRIKE": "No-show Strike recorded",
     "BUYER_UNPAID_BLOCK_LIFTED_BY_STAFF": "Unpaid block lifted by Staff",
     "ORDER_CLOSED_UNPAID_BY_STAFF": "Order closed as Unpaid by Staff",

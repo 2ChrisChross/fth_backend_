@@ -15,7 +15,8 @@
 {% for issued_code in issued_codes %}
 <div class="staff-message is-warning staff-code" role="alert">
     {% icon "key-round" %}
-    <span class="staff-message-text"><strong>Mail this Verification Code for the {% if issued_code.kind == 'farmers' %}Farmer{% elif issued_code.kind == 'businesses' %}Buyer{% else %}Mover Manager{% endif %} (request #{{ issued_code.request_id }}):</strong> <code class="staff-code-value">{{ issued_code.code }}</code> It is shown only once.</span>
+    <span class="staff-message-text"><strong>Mail this Verification Code for the {% if issued_code.kind == 'farmers' %}Farmer{% elif issued_code.kind == 'businesses' %}Buyer{% else %}Mover Manager{% endif %} (request #{{ issued_code.request_id }}):</strong> <code class="staff-code-value">{{ issued_code.code }}</code> {% if codes_kept %}Download its letter now, or later with Show code while the code works.{% else %}It is shown only once: CODE_ENCRYPTION_KEY is not set, so it is not kept.{% endif %}</span>
+    {% include "dashboard/_issued_letter.html" with letter=issued_code.letter %}
 </div>
 {% endfor %}
 {% if error %}<div class="staff-message is-error" role="alert">{% icon "circle-alert" %}<span class="staff-message-text">{{ error }}</span></div>{% endif %}
@@ -47,6 +48,8 @@
                 {% if item.status == 'approved' %}<button name="action" value="issue" type="submit">Issue code</button>
                 {% else %}<button name="action" value="mark_mailed" type="submit">Mark mailed</button>{% endif %}
             </form>
+            {% if item.code_state %}{% include "dashboard/_issued_code_controls.html" with kind=item.queue_kind request_id=item.request_id state=item.code_state %}{% endif %}
+            {% elif item.code_state %}{% include "dashboard/_issued_code_controls.html" with kind=item.queue_kind request_id=item.request_id state=item.code_state %}
             {% else %}<span class="staff-sub">Nothing to do</span>{% endif %}
         </td>
     </tr>

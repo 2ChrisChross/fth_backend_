@@ -6,6 +6,7 @@ from django.utils import timezone
 from django.utils.crypto import constant_time_compare, get_random_string
 
 from shared.audit import log_staff_audit_change
+from shared.code_vault import encrypt_code
 from shared.models import AccountCodeRequest, EmailAddress, PhoneNumber, User
 from shared.notifications import notify_review, notify_verified
 from shared.phones import phone_lookup_values
@@ -121,11 +122,13 @@ def issue_account_code(request_id, staff_user, request=None):
         issued_at = timezone.now()
         expires_at = issued_at + CODE_LIFETIME
         user.verification_code = make_password(code)
+        user.verification_code_copy = encrypt_code(code, user.pk)
         user.verification_code_purpose = "verification"
         user.verification_code_expires_at = expires_at
         user.save(
             update_fields=[
                 "verification_code",
+                "verification_code_copy",
                 "verification_code_purpose",
                 "verification_code_expires_at",
             ]

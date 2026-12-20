@@ -71,6 +71,20 @@ ENABLE_MOCK_BUYERS = env_flag("ENABLE_MOCK_BUYERS")
 # portals' sign-in pages. Either may be empty.
 CONTACT_PHONE = os.environ.get("CONTACT_PHONE", "").strip()
 CONTACT_EMAIL = os.environ.get("CONTACT_EMAIL", "").strip()
+# The contact lines printed at the foot of a code letter (capstone ticket 45).
+# Phone and email default to CONTACT_PHONE and CONTACT_EMAIL; one left empty
+# is not printed.
+CODE_LETTER_CONTACT_PHONE = (
+    os.environ.get("CODE_LETTER_CONTACT_PHONE", "").strip() or CONTACT_PHONE
+)
+CODE_LETTER_CONTACT_EMAIL = (
+    os.environ.get("CODE_LETTER_CONTACT_EMAIL", "").strip() or CONTACT_EMAIL
+)
+CODE_LETTER_CONTACT_ADDRESS = os.environ.get("CODE_LETTER_CONTACT_ADDRESS", "").strip()
+# A Fernet key (ticket 45, ADR 0011) that encrypts the copy of each issued
+# Verification Code, so Staff who issue codes can see it again while it
+# works. Empty: no copy is kept and a code is shown once. A secret.
+CODE_ENCRYPTION_KEY = os.environ.get("CODE_ENCRYPTION_KEY", "").strip()
 
 ALLOWED_HOSTS = (os.environ.get("ALLOWED_HOSTS") or "localhost 127.0.0.1").split()
 

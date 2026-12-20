@@ -99,6 +99,10 @@ class User(models.Model):
     verification_code = models.CharField(max_length=128, null=True, blank=True)
     verification_code_purpose = models.CharField(max_length=20, null=True, blank=True)
     verification_code_expires_at = models.DateTimeField(null=True, blank=True)
+    # The current Verification Code, encrypted (shared/code_vault.py, capstone
+    # ticket 45, ADR 0011), so Staff who issue codes can see it again while it
+    # works. Empty when no CODE_ENCRYPTION_KEY is set, and wiped with the code.
+    verification_code_copy = models.TextField(null=True, blank=True)
 
     class Meta:
         managed = True
@@ -118,6 +122,17 @@ class User(models.Model):
     @property
     def is_anonymous(self):
         return False
+
+    def save(self, *args, **kwargs):
+        # The copy of a code never outlives the code: every place that clears
+        # the code (redeemed, verified by hand, replaced by a new request)
+        # wipes the copy with it (ticket 45).
+        if not self.verification_code:
+            self.verification_code_copy = None
+            update_fields = kwargs.get("update_fields")
+            if update_fields is not None and "verification_code" in update_fields:
+                kwargs["update_fields"] = {*update_fields, "verification_code_copy"}
+        super().save(*args, **kwargs)
 
 
 class AccountCodeRequest(models.Model):
