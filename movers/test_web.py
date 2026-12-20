@@ -73,6 +73,32 @@ class MoverWebPortalTests(SimpleTestCase):
         for script in ("shared/orders_v3.js", "shared/orders_list.js"):
             self.assertLess(html.index(script), html.index("movers/dashboard.js"))
 
+    def test_open_deliveries_show_sort_and_pickup_within_and_the_rest_behind_filters(
+        self, rows
+    ):
+        # Capstone ticket 09: every filter the API takes, by its query name.
+        html = self.client.get(reverse("mover_web_dashboard")).content.decode()
+        form = re.search(r'<form id="open-filters".*?</form>', html, re.S).group(0)
+        shown, hidden = form.split('<details class="mover-filters-more">')
+        for name in ("sort", "max_km_to_pickup"):
+            self.assertIn(f'name="{name}"', shown)
+        for name in (
+            "max_km",
+            "max_km_from_dropoff",
+            "pickup_from",
+            "pickup_to",
+            "min_kg",
+            "max_kg",
+            "min_lead_days",
+            "max_lead_days",
+        ):
+            self.assertIn(f'name="{name}"', hidden)
+        for value in ("-pickup_date", "-fee", "-fee_per_km", "distance", "weight"):
+            self.assertIn(f'<option value="{value}">', form)
+        self.assertEqual(form.count("Straight line from your company address"), 2)
+        for element in ("save", "clear", "count"):
+            self.assertIn(f'id="open-filters-{element}"', form)
+
     def test_notifications_about_an_order_open_it_under_mine(self, rows):
         # Every Order notification, "order.completed" too, opens
         # #orders/<order_id> (code review P12); Mine says where a completed

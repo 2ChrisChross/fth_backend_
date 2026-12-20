@@ -26,6 +26,17 @@ body:not([data-legacy="shown"]) [data-menu-key="deliveries"] { display: none; }
 .mover-today-open:hover { background: var(--fth-accent-soft); }
 @media (min-width: 900px) { .mover-today { grid-template-columns: 1fr 1fr; } .mover-today > #home-open { grid-column: 1 / -1; } }
 
+/* ---- Open Delivery filters (capstone ticket 09), like the Staff list toolbar ---- */
+.mover-filters { display: grid; gap: var(--fth-space-3); margin: 0 0 var(--fth-space-4); padding: var(--fth-space-3) var(--fth-space-4); border: 1px solid var(--fth-line); border-radius: var(--fth-radius-large); background: var(--fth-surface); }
+.mover-filters-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--fth-space-3); }
+.mover-filters-row .fth-field { flex: 1 1 14rem; margin: 0; }
+.mover-filters-more { border: 1px solid var(--fth-line); border-radius: var(--fth-radius); }
+.mover-filters-more > summary { display: flex; align-items: center; gap: var(--fth-space-2); min-height: var(--fth-tap); padding: 0 var(--fth-space-4); font-weight: 600; cursor: pointer; }
+.mover-filter-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--fth-space-3); padding: 0 var(--fth-space-4); }
+.mover-filter-fields .fth-field { margin: 0; }
+.mover-filters-note { margin: 0; padding: var(--fth-space-3) var(--fth-space-4) var(--fth-space-4); }
+.mover-filters .fth-actions { margin: 0; }
+
 /* ---- Where a Delivery goes, in the open Delivery ---- */
 .mover-where { margin: var(--fth-space-4) 0; }
 .mover-where h3 { margin: 0 0 var(--fth-space-2); font-size: 18px; }

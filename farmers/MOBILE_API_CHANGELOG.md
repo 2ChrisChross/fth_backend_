@@ -7,6 +7,29 @@ Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`
 unless an entry names another. Mover apps use `/api/movers/` (see
 "The Mover API is `/api/movers/`" below).
 
+## Open Delivery filters and saved defaults (2026-12-20, capstone ticket 09)
+
+Two additive changes under `/api/movers/`:
+
+- `GET open-deliveries/` takes optional filters: `max_km` (road distance),
+  `max_km_to_pickup` and `max_km_from_dropoff` (straight-line km from the
+  Mover's registered company address), `pickup_from`/`pickup_to` (Pickup
+  Date), `min_kg`/`max_kg`, `min_lead_days`/`max_lead_days` (days from today
+  to the Pickup Date), and `sort` (`pickup_date`, `fee`, `fee_per_km`,
+  `weight`, `distance`; a leading `-` for highest or latest first). With
+  none, the list is as before. A refused filter is a `400` naming it; a
+  Mover whose address has no map pin gets a `400` explaining why for the
+  two straight-line filters.
+- `GET`/`PUT open-deliveries/filters/` (new) reads and replaces the
+  Mover's saved default filters (`{}` clears them). The list never applies
+  them by itself.
+
+**App change:** optional. To offer filters, read `open-deliveries/filters/`
+when Open Deliveries opens, send those values as query parameters, and
+label `max_km_to_pickup` and `max_km_from_dropoff` as "straight line" (the
+road is longer; fees always use the road distance). Show a `400`'s message
+next to the filter it names.
+
 ## Buyer standing and Farm area (2026-12-18, UI refresh ticket 08)
 
 Two additive, read-only changes under `/api/businesses/`:

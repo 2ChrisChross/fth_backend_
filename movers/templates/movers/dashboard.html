@@ -19,6 +19,28 @@
 <section data-panel="open" class="fth-orders-page" hidden>
 <header class="fth-page-head"><h1>Open Deliveries</h1><p class="fth-lead">Accepted Orders that need a Mover. The first Mover to choose one gets it.</p></header>
 <details class="fth-how"><summary>How this works</summary><p>You see the town and province until you choose a Delivery; the full addresses show once it is yours. The Buyer pays once it arrives, and your Delivery Fee is paid out after their Payment. Giving a Delivery back less than 24 hours before its Pickup Date records a Strike.</p></details>
+{# Capstone ticket 09: Sort and Pickup within always shown, the rest behind "Filters", as on the Staff lists. #}
+<form id="open-filters" class="mover-filters" role="search" novalidate>
+<div class="mover-filters-row">
+<label class="fth-field">Sort<select name="sort"><option value="">Soonest Pickup Date</option><option value="-pickup_date">Latest Pickup Date</option><option value="-fee">Highest Delivery Fee</option><option value="-fee_per_km">Highest fee per km</option><option value="distance">Shortest road distance</option><option value="-weight">Heaviest first</option><option value="weight">Lightest first</option></select></label>
+<label class="fth-field">Pickup within (km) <span class="fth-hint">Straight line from your company address</span><input name="max_km_to_pickup" type="number" inputmode="decimal" min="0" step="any" autocomplete="off"></label>
+</div>
+<details class="mover-filters-more"><summary>{% icon "list-filter" %}<span>Filters</span> <span class="fth-count" id="open-filters-count" hidden></span></summary>
+<div class="mover-filter-fields">
+<label class="fth-field">Road distance up to (km)<input name="max_km" type="number" inputmode="decimal" min="0" step="any" autocomplete="off"></label>
+<label class="fth-field">Drop-off within (km) <span class="fth-hint">Straight line from your company address</span><input name="max_km_from_dropoff" type="number" inputmode="decimal" min="0" step="any" autocomplete="off"></label>
+<label class="fth-field">Pickup Date from<input name="pickup_from" type="date"></label>
+<label class="fth-field">Pickup Date to<input name="pickup_to" type="date"></label>
+<label class="fth-field">At least (kg)<input name="min_kg" type="number" inputmode="decimal" min="0" step="any" autocomplete="off"></label>
+<label class="fth-field">At most (kg)<input name="max_kg" type="number" inputmode="decimal" min="0" step="any" autocomplete="off"></label>
+<label class="fth-field">At least (days ahead)<input name="min_lead_days" type="number" inputmode="numeric" min="0" step="1" autocomplete="off"></label>
+<label class="fth-field">At most (days ahead)<input name="max_lead_days" type="number" inputmode="numeric" min="0" step="1" autocomplete="off"></label>
+</div>
+<p class="fth-hint mover-filters-note">Straight-line km are as the crow flies from your company address, so the road is longer. Road distance is the one the Delivery Fee was worked out from.</p>
+</details>
+<p class="mover-form-result" id="open-filters-result" role="status"></p>
+<div class="fth-actions"><button class="fth-btn is-primary">Apply</button><button type="button" class="fth-btn" id="open-filters-save">Save as my defaults</button><button type="button" class="fth-btn is-quiet" id="open-filters-clear">Clear all</button></div>
+</form>
 <div id="open-list" class="fth-orders-mount"></div>
 </section>
 <section data-panel="orders" class="fth-orders-page" hidden>

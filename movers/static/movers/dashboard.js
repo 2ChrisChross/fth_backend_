@@ -193,10 +193,56 @@
         extra: (item) => areas(item),
         empty: "No Open Deliveries right now. New ones appear when a Farmer accepts an Order.",
     });
+    // Filters (capstone ticket 09): Sort and Pickup within are always shown,
+    // the rest behind "Filters". The first visit starts from the Mover's
+    // saved defaults. The names are the API's query parameters.
+    const FILTER_LABELS = {
+        sort: "Sort", max_km_to_pickup: "Pickup within (km)", max_km: "Road distance up to (km)",
+        max_km_from_dropoff: "Drop-off within (km)", pickup_from: "Pickup Date from", pickup_to: "Pickup Date to",
+        min_kg: "At least (kg)", max_kg: "At most (kg)", min_lead_days: "At least (days ahead)", max_lead_days: "At most (days ahead)",
+    };
+    const HIDDEN_FILTERS = Object.keys(FILTER_LABELS).slice(2);
+    const filterForm = document.getElementById("open-filters");
+    const filterResult = document.getElementById("open-filters-result");
+    const filterCount = document.getElementById("open-filters-count");
+    let filtersReady = false;
+    // The filters that are set, trimmed, in the order of FILTER_LABELS.
+    const filterValues = () => Object.fromEntries(Object.keys(FILTER_LABELS)
+        .map((name) => [name, String(filterForm.elements[name].value || "").trim()]).filter(([, value]) => value));
+    function fillFilters(saved) {
+        const known = saved && typeof saved === "object" && !Array.isArray(saved) ? saved : {};
+        Object.keys(FILTER_LABELS).forEach((name) => { const value = Object.hasOwn(known, name) ? known[name] : null; filterForm.elements[name].value = value === null || value === undefined ? "" : String(value); });
+    }
+    // Each refused filter by its label, as the API names them.
+    const refusal = (data) => (data && typeof data === "object" && !data.detail
+        ? Object.entries(data).map(([name, words]) => `${FILTER_LABELS[name] || name}: ${[].concat(words).join(" ")}`).join(" ")
+        : portal.flatten(data));
     async function loadOpen() {
-        const items = await api(`${API}/open-deliveries/`);
+        if (!filtersReady) {
+            fillFilters(await api(`${API}/open-deliveries/filters/`).catch(() => null));
+            filtersReady = true;
+        }
+        const values = filterValues();
+        const hidden = HIDDEN_FILTERS.filter((name) => name in values).length;
+        filterCount.textContent = String(hidden); filterCount.hidden = !hidden;
+        const query = new URLSearchParams(values).toString();
+        const response = await portal.api(`${API}/open-deliveries/${query ? `?${query}` : ""}`);
+        if (!response.ok) { say(filterResult, refusal(response.data) || `Request failed (${response.status}).`); return; }
+        const items = response.data;
+        const narrowed = Object.keys(values).some((name) => name !== "sort");
+        say(filterResult, narrowed && !items.length ? "No Open Deliveries match these filters. Clear all to see every one." : "", true);
         openList.render(items.map((item) => ({...item, open: true})));
     }
+    filterForm.addEventListener("submit", (event) => { event.preventDefault(); loadOpen().catch(showError); });
+    // A changed choice (a list or a date) applies at once; typed numbers on Apply.
+    filterForm.addEventListener("change", (event) => { const field = event && event.target; if (field && (field.tagName === "SELECT" || field.type === "date")) loadOpen().catch(showError); });
+    document.getElementById("open-filters-clear").addEventListener("click", () => { fillFilters(null); loadOpen().catch(showError); });
+    async function saveFilters() {
+        const response = await portal.api(`${API}/open-deliveries/filters/`, {method: "PUT", body: JSON.stringify(filterValues())});
+        if (!response.ok) { say(filterResult, refusal(response.data) || `Request failed (${response.status}).`); return; }
+        say(filterResult, "Saved. Open Deliveries start from these filters from now on.", true);
+    }
+    document.getElementById("open-filters-save").addEventListener("click", () => { saveFilters().catch(showError); });
     async function choose(item) {
         const yes = await look.confirm({
             title: `Choose Order #${item.order_id} (${crop(item)})?`,

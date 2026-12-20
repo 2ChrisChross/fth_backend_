@@ -117,6 +117,10 @@ _Avoid_: Job, job posting, booking
 What a **Buyer** pays to have one **Order** carried, set by Farm to Home from the **Rate Card** using the road distance from the **Farm** to the **Business** and the weight of the **Order**. It is fixed when the **Farmer** accepts the **Order**.
 _Avoid_: Shipping fee, freight, mover fee
 
+**Straight-line distance**:
+The distance between two map pins as the crow flies, which is always shorter than the road. A **Mover** may filter **Open Deliveries** by the straight-line distance from its own address to the pickup and drop-off, because no route is fetched for a filter. It is labelled "straight line" wherever it is shown, and it never sets a **Delivery Fee**, which uses the road distance.
+_Avoid_: Air distance, crow-fly distance, "distance" on its own when the road is not meant
+
 **Rate Card**:
 Farm to Home's table of weight bands, each with a base fee and a per-km rate, from which every **Delivery Fee** is worked out. **Staff** maintain it; **Movers** never set their own rates.
 _Avoid_: Price list, tariff

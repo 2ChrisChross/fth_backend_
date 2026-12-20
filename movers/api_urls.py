@@ -18,6 +18,7 @@ from .open_deliveries import (
     ChooseDeliveryView,
     ChosenDeliveriesView,
     OpenDeliveriesView,
+    OpenDeliveryFiltersView,
     mover_orders_by_id,
 )
 from .operations import (
@@ -88,6 +89,11 @@ urlpatterns = [
     path("drivers/<int:driver_id>/", DriverDetailView.as_view(), name="driver_detail"),
     path("deliveries/", DeliveriesView.as_view(), name="deliveries"),
     path("open-deliveries/", OpenDeliveriesView.as_view(), name="open_deliveries"),
+    path(
+        "open-deliveries/filters/",
+        OpenDeliveryFiltersView.as_view(),
+        name="open_delivery_filters",
+    ),
     path(
         "open-deliveries/<int:order_id>/choose/",
         ChooseDeliveryView.as_view(),
