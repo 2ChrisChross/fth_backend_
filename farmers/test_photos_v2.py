@@ -118,6 +118,25 @@ class FarmCreateInputTests(SimpleTestCase):
         joined = self.validate(house_number="12").validated_data["address"]
         self.assertEqual(joined["street_address"], "12 Rizal St")
 
+    def test_the_street_may_be_left_out(self):
+        # Capstone ticket 46: missing, blank or only spaces.
+        missing = {k: v for k, v in ADDRESS.items() if k != "street"}
+        for data, house, expected in (
+            (missing, None, ""),
+            ({**ADDRESS, "street": ""}, "", ""),
+            ({**ADDRESS, "street": "   "}, " ", ""),
+            ({**ADDRESS, "street": ""}, "12", "12"),
+        ):
+            with self.subTest(street=data.get("street"), house=house):
+                fields = {**data, "farm_size": "2"}
+                if house is not None:
+                    fields["house_number"] = house
+                with mock.patch.object(photos_v2, "check_address", return_value=None):
+                    serializer = photos_v2.FarmCreateV2Input(data=fields)
+                    self.assertTrue(serializer.is_valid(), serializer.errors)
+                address = serializer.validated_data["address"]
+                self.assertEqual(address["street_address"], expected)
+
     def test_size_is_converted_and_limited(self):
         converted = self.validate(farm_size="10000", farm_size_unit="square_meter")
         self.assertEqual(str(converted.validated_data["hectares"]), "1.00")

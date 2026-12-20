@@ -13,6 +13,9 @@ ADDRESS_FIELDS = (
     "country",
     "gps_coordinates",
 )
+# The house number and street may be left out (capstone ticket 46): the map
+# pin places the address, and road distances use the pin.
+OPTIONAL_ADDRESS_FIELDS = ("street_address",)
 
 
 @lru_cache(maxsize=1)
@@ -161,7 +164,11 @@ def validate_address(address):
     if not isinstance(address, dict):
         return "Provide a complete address."
     for field in ADDRESS_FIELDS:
-        if not isinstance(address.get(field), str) or not address[field].strip():
+        value = address.get(field)
+        if field in OPTIONAL_ADDRESS_FIELDS:
+            if value is not None and not isinstance(value, str):
+                return f"Provide {field.replace('_', ' ')} as text."
+        elif not isinstance(value, str) or not value.strip():
             return f"Provide {field.replace('_', ' ')} for the complete address."
     if address["country"].strip().casefold() != "philippines":
         return "Country must be Philippines."

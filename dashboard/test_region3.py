@@ -68,6 +68,27 @@ class Region3ValidationTests(SimpleTestCase):
                     )
                 )
 
+    def test_the_street_is_optional(self):
+        # Capstone ticket 46: the map pin places the address, not the street.
+        without_street = {
+            key: value for key, value in BALER.items() if key != "street_address"
+        }
+        for address in (
+            without_street,
+            {**BALER, "street_address": ""},
+            {**BALER, "street_address": "   "},
+            {**BALER, "street_address": None},
+        ):
+            with self.subTest(street=address.get("street_address", "missing")):
+                self.assertIsNone(validate_address(address))
+
+    def test_barangay_town_province_and_pin_are_still_required(self):
+        for field in ("barangay", "municipality_city", "province", "gps_coordinates"):
+            for value in (None, "", "  "):
+                with self.subTest(field=field, value=value):
+                    address = {**BALER, "street_address": "", field: value}
+                    self.assertIsNotNone(validate_address(address))
+
     def test_rejects_mismatched_names_and_bad_or_outside_pins(self):
         for changes in (
             {"province": "Bulacan"},

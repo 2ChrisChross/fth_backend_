@@ -397,7 +397,10 @@ Home by text.
 
 1. Fill in the Farmer's name and **mobile number** (texts go to it), the home
    address, the Farm's size and address. Leave the username empty to have one
-   made from the number (`farmer_` and its last seven digits).
+   made from the number (`farmer_` and its last seven digits). The house
+   number and street of both addresses are optional: leave them empty when
+   the Farmer has none; the barangay, town, province and postal code are
+   needed.
 2. Add a scan or photo of each of the five documents: JPG, PNG or PDF, 10 MB
    at most; the profile photo must be a JPG or PNG.
 3. Choose **Register Farmer**. A wrong field or file is named at the top and

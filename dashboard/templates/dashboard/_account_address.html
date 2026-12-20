@@ -1,5 +1,5 @@
 {% if address %}
-    {{ address.street_address|default:"-" }}<br>
+    {% if address.street_address %}{{ address.street_address }}<br>{% endif %}
     {{ address.barangay|default:"-" }}, {{ address.municipality_city|default:"-" }}<br>
     {{ address.province|default:"-" }} {{ address.postal_code|default:"" }}<br>
     {{ address.country|default:"-" }}

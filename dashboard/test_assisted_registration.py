@@ -5,6 +5,7 @@ work as for any Farmer."""
 
 import json
 import os
+import re
 from unittest import mock, skipUnless
 
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -115,6 +116,47 @@ class AssistedRegistrationTests(TestCase):
         self.assertEqual(self.storage.put_object.call_count, len(DOCUMENT_TYPES))
         for document in stored:
             self.assertTrue(document.storage_key.startswith(f"farmers/{user.pk}/"))
+
+    def test_the_house_numbers_and_streets_are_optional(self):
+        # Capstone ticket 46: the form marks them optional, not required.
+        page = self.client.get(URL).content.decode()
+        for name in ("house_number", "street", "farm_house_number", "farm_street"):
+            with self.subTest(name=name):
+                field = re.search(
+                    rf'<label[^>]*>([^<]*)<input name="{name}"[^>]*>', page
+                )
+                self.assertIn("(optional)", field.group(1))
+                self.assertNotIn(" required", field.group(0))
+        for name in ("baranggay", "municipality", "province", "farm_barangay"):
+            with self.subTest(name=name):
+                self.assertRegex(page, rf'<input name="{name}"[^>]* required')
+
+    def test_staff_register_a_farmer_with_no_house_number_or_street(self):
+        blanks = {"house_number": "", "street": " ", "farm_street": ""}
+        response = self.register(**blanks)
+        user = User.objects.get(phone_numbers__mobile_number="+639173330020")
+        self.assertRedirects(
+            response, f"/dashboard/farmers/{user.pk}/", fetch_redirect_response=False
+        )
+        self.assertEqual(user.personal_address.street_address, "")
+        self.assertEqual(Farm.objects.get(user=user).address.street_address, "")
+        # The Farmer's page shows both addresses without a stray comma.
+        for view, label in (("information", "Home address"), ("farms", "Address")):
+            with self.subTest(view=view):
+                page = self.client.get(f"/dashboard/farmers/{user.pk}/?view={view}")
+                line = re.search(
+                    rf"<dt>{label}</dt><dd>(.*?)(?:<span|</dd>)",
+                    page.content.decode(),
+                ).group(1)
+                self.assertEqual(
+                    " ".join(line.split()), "Barangay I, Baler, Aurora 3200"
+                )
+
+    def test_a_missing_barangay_is_still_refused(self):
+        page = self.register(baranggay="", farm_barangay="")
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, 'role="alert"')
+        self.assertFalse(User.objects.filter(first_name="Rosa").exists())
 
     def test_staff_register_a_farmer_from_a_neighbouring_area(self):
         """Ticket 22: a Farmer outside the Region III catalogue cannot register

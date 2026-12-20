@@ -554,7 +554,7 @@ after a single-flight refresh.
 | Flow | Documents | Notes |
 |---|---|---|
 | Farmer V1 `POST /api/farmers/register/` | 4 http(s) URLs (`file_url`) | Used by the current mobile app. [farmers/registration.py](../farmers/registration.py) |
-| Farmer V2 `v2/register/upload-urls/` → R2 PUT → `v2/register/` | 5 R2 uploads: Utility Bills, Valid_ID, Owner_Address, Farm_Ownership, Profile_Photo | Farm size unit conversion (0.1–1000 ha). The residence and Farm addresses go through `check_address` (Region III catalogue, map pin, postal code; capstone ticket 22), keyed `personal_address` / `farm_address`, built by `residence_address()` / `farm_address()` in [farmers/registration.py](../farmers/registration.py) so what is checked is what is stored. V1 stays unchecked (legacy). [farmers/registration_v2.py](../farmers/registration_v2.py) |
+| Farmer V2 `v2/register/upload-urls/` → R2 PUT → `v2/register/` | 5 R2 uploads: Utility Bills, Valid_ID, Owner_Address, Farm_Ownership, Profile_Photo | Farm size unit conversion (0.1–1000 ha). The residence and Farm addresses go through `check_address` (Region III catalogue, map pin, postal code; capstone ticket 22), keyed `personal_address` / `farm_address`, built by `residence_address()` / `farm_address()` in [farmers/registration.py](../farmers/registration.py) so what is checked is what is stored. The house numbers and streets are optional (capstone ticket 46). V1 stays unchecked (legacy). [farmers/registration_v2.py](../farmers/registration_v2.py) |
 | Buyer V1 `POST /api/businesses/register/` | 4 URLs | [businesses/views.py](../businesses/views.py) |
 | Buyer V2 `v2/register/upload-urls/` → R2 → `v2/register/` | 4 R2 uploads: birth_certificate, business_utility_bill, business_permit, national_id | `v2/reapply/` replaces documents after a rejection. [businesses/registration_v2.py](../businesses/registration_v2.py) |
 | Mover V1 `POST /api/movers/register/` | 7 URLs | Also creates the Mover and the first vehicle. [movers/views.py](../movers/views.py) |
@@ -679,7 +679,8 @@ Every query is scoped to the caller's farms.
   `repair_calendar_pickup_addresses [--dry-run|--apply]` moves calendars left
   on an old address by the edit before this fix (§20). V2 farm
   creation validates the address against the Region III catalogue and a
-  confirmed map pin. A farm can have one photo.
+  confirmed map pin; the house number and street are optional there and in
+  `farms/` (capstone ticket 46). A farm can have one photo.
 - **Crop Type** (`CROP_TYPES`, capstone ticket 05): a kind of produce,
   kept by Staff on the Crop types page (§13). Its `category` is `fruit`,
   `vegetable`, `grain` or `legume` (paper Delimitation 3; database check
@@ -3645,7 +3646,7 @@ Vehicle), 4 Documents. A template fills them like this:
 <section class="fth-reg-step" data-step="1" data-step-title="Account" …>
   {% include "shared/registration/_account.html" with strict=True %}</section>
 <section class="fth-reg-step" data-step="2" data-step-title="Where you live" … hidden>
-  {% include "shared/registration/_address.html" with prefix="personal_" place="your home" house="required" %}</section>
+  {% include "shared/registration/_address.html" with prefix="personal_" place="your home" house="optional" %}</section>
 …
 {% include "shared/registration/_nav.html" %}
 </form>{% endwith %}{% endblock %}
@@ -3654,6 +3655,11 @@ Vehicle), 4 Documents. A template fills them like this:
 and its script ends with
 `fthRegister.start(form, {aliases: {phonenumber: "phone_number"}, submit})`.
 
+- **The address** (`_address.html`): `house` set gives a separate "House
+  or lot number" field before "Street" (the Farmer's two addresses);
+  without it one "House number and street" line (Buyer, Mover). Both are
+  labelled "(optional)" and have no `required` (capstone ticket 46); the
+  province, town, barangay, postal code and pin stay required.
 - **Next** checks only the current step: every field, each map pin of the
   step (the hidden `<prefix>gps_coordinates` must be set by "Confirm pin")
   and each document's type and size (10 MB). Errors appear under their
@@ -3713,7 +3719,13 @@ settings.
   the frozen PSGC 2026-Q2 snapshot (migration `api.0013`), plus JSON
   boundary, locality and postal files in `dashboard/static/dashboard/`.
   `region3.validate_address` checks the names and a point-in-polygon match for
-  the map pin.
+  the map pin. Every address field must be set except `street_address`
+  (`OPTIONAL_ADDRESS_FIELDS`, capstone ticket 46): the house number and
+  street may be left out everywhere an address is entered, because the pin
+  places the address and road distances use it. A blank street is stored
+  as `""` (`shared.registration.street_line()` joins a house number and a
+  street); anything that shows an address joins only the parts that are set
+  (`fthFormat.place()`, the Staff `{{ address|place }}` filter).
 - **Map serving** ([dashboard/map_data.py](../dashboard/map_data.py)): MapLibre
   assets from `node_modules`, glyphs from a zip, vector tiles from
   `local_map_data/philippines.mbtiles`. The farmer portal's copy is public. Its

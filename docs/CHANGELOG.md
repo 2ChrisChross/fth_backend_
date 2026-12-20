@@ -27,6 +27,44 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-20 — The house number and street are optional (capstone ticket 46)
+**What:** every registration path accepts an address with no house number
+or street (left out, blank or spaces): Farmer V1 and V2, Buyer and Mover V1
+and V2, Staff's Register a Farmer and the local simulator; so does a Farm
+added (`farms/`, `v2/farms/`) or edited (`PATCH farms/{id}/`). The
+barangay, town, province, postal code and (where required before) the
+confirmed map pin are still required. `dashboard.region3.validate_address`
+no longer needs `street_address` (`OPTIONAL_ADDRESS_FIELDS`). The stored
+`street_address` comes from the new `shared.registration.street_line()`:
+the house number and street joined with a space, the one that was sent, or
+`""` (never `null`) when neither was. The web registration forms, the add
+a Farm form and the Register a Farmer page drop `required` and label both
+fields "(optional)". Shown addresses join only the parts that are set:
+`fthFormat.place()` now also skips parts that are only spaces, a new Staff
+filter `{{ address|place }}` (`staff_look`, same samples as format.js in
+`shared/format_samples.json`) writes the Farmer page's home and Farm
+addresses without a leading comma, and the Account address block leaves out
+the street line instead of showing "-".
+**Why:** the owner: "The house number and street should not be required
+fields in registration." Many rural addresses have neither; the map pin
+places the address and sets road distances.
+**Migrations:** none (`ADDRESSES.street_address` is already nullable;
+blanks are stored as `""`).
+**API impact:** the fields above become optional; nothing removed. Mobile
+action: farmers/MOBILE_API_CHANGELOG.md (stop requiring them; join address
+parts that are set).
+**Config/ops:** none.
+**Files:** dashboard/region3.py, shared/registration.py,
+shared/serializers.py, farmers/registration.py, farmers/registration_v2.py,
+farmers/serializers.py, farmers/photos_v2.py, farmers/marketplace.py,
+dashboard/assisted_registration.py, dashboard/templatetags/staff_look.py,
+shared/templates/shared/registration/_address.html,
+farmers/templates/farmers/registration_preview.html,
+dashboard/templates/dashboard/farmer_detail.html,
+dashboard/templates/dashboard/_account_address.html,
+dashboard/templates/dashboard/simulator.html, shared/static/shared/format.js,
+shared/format_samples.json, and tests.
+
 ### 2026-12-20 — Farmers propose new Crop Types, Staff decide (capstone ticket 43)
 **What:** a Farmer proposes a crop type (a name and an active Produce
 Category); it is a **Proposed Crop Type** until Staff approve it, reject it

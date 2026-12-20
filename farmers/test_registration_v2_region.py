@@ -84,6 +84,31 @@ class FarmerRegistrationRegionIIITests(TestCase):
             user.personal_address.gps_coordinates, BALER["gps_coordinates"]
         )
 
+    def test_no_house_number_or_street_registers_with_a_blank_street(self, *mocks):
+        # Capstone ticket 46: the fields left out, or sent blank.
+        for number, blanks in enumerate(
+            (
+                None,
+                {"house_number": "", "street": "", "farm_street": ""},
+                {"house_number": " ", "street": "  ", "farm_house_number": " "},
+            )
+        ):
+            with self.subTest(blanks=blanks):
+                data = payload(
+                    username=f"no_street_{number}", phonenumber=f"0917123000{number}"
+                )
+                for field in ("house_number", "street", "farm_street"):
+                    del data[field]
+                data.update(blanks or {})
+                response = self.register(data)
+
+                self.assertEqual(response.status_code, 201, response.data)
+                user = User.objects.get(pk=response.data["user_id"])
+                farm = user.farms.get()
+                self.assertEqual(user.personal_address.street_address, "")
+                self.assertEqual(farm.address.street_address, "")
+                self.assertEqual(user.personal_address.barangay, "Barangay I")
+
     def test_residence_outside_the_catalogue_is_refused(self, *mocks):
         outside = {
             "province": "Laguna",

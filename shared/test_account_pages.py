@@ -41,6 +41,26 @@ class RegistrationPageTests(SimpleTestCase):
         self.assertEqual(response.status_code, 200)
         return response.content.decode()
 
+    def test_house_numbers_and_streets_are_optional(self, rows):
+        # Capstone ticket 46: no "required", and the label says "(optional)".
+        # The barangay, town, province and postal code stay required.
+        for portal in PORTALS:
+            with self.subTest(portal=portal):
+                html = self.page(portal)
+                street = re.findall(
+                    r'<label class="fth-field[^"]*">((?:(?!</label>).)*?)'
+                    r'<input name="(\w+_(?:house_number|street_address))"([^>]*)>',
+                    html,
+                    re.S,
+                )
+                self.assertTrue(street)
+                for label, name, attributes in street:
+                    self.assertIn("(optional)", text(label), name)
+                    self.assertNotIn("required", attributes, name)
+                for name in ("barangay", "municipality_city", "province"):
+                    self.assertRegex(html, rf'<select name="personal_{name}" required')
+                self.assertRegex(html, r'<input name="personal_postal_code" required')
+
     def test_each_registration_wears_its_portals_colour(self, rows):
         for portal in PORTALS:
             with self.subTest(portal=portal):

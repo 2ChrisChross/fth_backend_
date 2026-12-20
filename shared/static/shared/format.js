@@ -89,11 +89,12 @@
     }
 
     // Where an address or area is, from the parts that are set: "12 Rizal
-    // St, San Jose, Arayat, Pampanga". Short: the town and province
-    // ("Arayat, Pampanga"), or the barangay when neither is set.
+    // St, San Jose, Arayat, Pampanga", or "San Jose, Arayat, Pampanga" with
+    // no house number or street (capstone ticket 46). Short: the town and
+    // province ("Arayat, Pampanga"), or the barangay when neither is set.
     function place(value, {short = false} = {}) {
         if (!value) return "";
-        const join = (keys) => keys.map((key) => value[key]).filter(Boolean).join(", ");
+        const join = (keys) => keys.map((key) => String(value[key] ?? "").trim()).filter(Boolean).join(", ");
         if (short) return join(["municipality_city", "province"]) || value.barangay || "";
         return join(["street_address", "barangay", "municipality_city", "province"]);
     }

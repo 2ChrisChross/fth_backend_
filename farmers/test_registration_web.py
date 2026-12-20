@@ -59,6 +59,31 @@ class FarmerRegistrationWebTests(SimpleTestCase):
         self.assertEqual(response.status_code, 200, response.content)
         self.assertEqual(response.json()["personal_address"], baler)
 
+    def test_address_check_needs_no_street(self):
+        # Capstone ticket 46: what the registration page sends when the
+        # house number and street are left empty.
+        from dashboard.region3 import postal_code_for
+
+        baler = {**BALER, "postal_code": postal_code_for("Aurora", "Baler")}
+        blank = {**baler, "street_address": ""}
+        response = self.post_check({"personal_address": blank, "farm_address": blank})
+
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()["personal_address"]["street_address"], "")
+
+    def test_add_farm_form_marks_the_house_number_and_street_optional(self):
+        # Capstone ticket 46, as in registration.
+        html = self.client.get(reverse("farmer_web_dashboard")).content.decode()
+        for name in ("farm_house_number", "farm_street_address"):
+            with self.subTest(name=name):
+                field = re.search(
+                    rf'<label class="fth-field"><span>([^<]*)<span[^>]*>\(optional\)'
+                    rf'</span></span><input name="{name}"([^>]*)>',
+                    html,
+                )
+                self.assertIsNotNone(field)
+                self.assertNotIn("required", field.group(2))
+
     def test_address_check_rejects_mismatched_barangay(self):
         from dashboard.region3 import postal_code_for
 

@@ -11,7 +11,7 @@ from pathlib import Path
 from django.test import SimpleTestCase
 
 from dashboard.templatetags.staff_dates import day, when
-from dashboard.templatetags.staff_look import kg, peso, phone
+from dashboard.templatetags.staff_look import kg, peso, phone, place
 
 SAMPLES = json.loads(
     (
@@ -39,3 +39,7 @@ class FormatParityTests(SimpleTestCase):
     def test_dates_and_moments_read_as_the_format_helper_writes_them(self):
         self.check("date", lambda value: day(value, TODAY), date.fromisoformat)
         self.check("dateTime", lambda value: when(value, TODAY), instant)
+
+    def test_an_address_reads_as_the_format_helper_writes_it(self):
+        # Capstone ticket 46: no stray comma without a house number or street.
+        self.check("place", place)

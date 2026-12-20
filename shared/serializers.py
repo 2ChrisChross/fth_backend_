@@ -2,7 +2,10 @@ from rest_framework import serializers
 
 
 class AddressInputSerializer(serializers.Serializer):
-    street_address = serializers.CharField(max_length=255)
+    # The house number and street may be left out (capstone ticket 46).
+    street_address = serializers.CharField(
+        max_length=255, required=False, allow_blank=True, default=""
+    )
     barangay = serializers.CharField(max_length=255)
     municipality_city = serializers.CharField(max_length=255)
     province = serializers.CharField(max_length=255)

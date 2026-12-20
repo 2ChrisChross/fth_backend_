@@ -32,6 +32,7 @@ DOCUMENT_TYPES = (
     r2.PROFILE_PHOTO,
 )
 # The house number and street are joined into one 255-character address column.
+# Both may be left out (capstone ticket 46).
 HOUSE_NUMBER_MAX = 30
 STREET_MAX = 220
 
@@ -60,12 +61,18 @@ class FarmerRegistrationV2Serializer(FarmerRegistrationSerializer):
     password_confirm = serializers.CharField(
         write_only=True, required=False, trim_whitespace=False
     )
-    house_number = serializers.CharField(max_length=HOUSE_NUMBER_MAX)
-    street = serializers.CharField(max_length=STREET_MAX)
-    farm_house_number = serializers.CharField(
-        max_length=HOUSE_NUMBER_MAX, required=False, allow_blank=True
+    house_number = serializers.CharField(
+        max_length=HOUSE_NUMBER_MAX, required=False, allow_blank=True, default=""
     )
-    farm_street = serializers.CharField(max_length=STREET_MAX)
+    street = serializers.CharField(
+        max_length=STREET_MAX, required=False, allow_blank=True, default=""
+    )
+    farm_house_number = serializers.CharField(
+        max_length=HOUSE_NUMBER_MAX, required=False, allow_blank=True, default=""
+    )
+    farm_street = serializers.CharField(
+        max_length=STREET_MAX, required=False, allow_blank=True, default=""
+    )
     farm_size = serializers.DecimalField(
         max_digits=14,
         decimal_places=2,
@@ -95,7 +102,6 @@ class FarmerRegistrationV2Serializer(FarmerRegistrationSerializer):
                 {"password_confirm": ["The passwords do not match."]}
             )
         self.check_farm_area(attrs)
-        attrs.setdefault("farm_house_number", "")
         self.check_region(attrs)
         self.read_uploads(attrs)
         attrs["document_urls"] = []

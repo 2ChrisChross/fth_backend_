@@ -114,9 +114,9 @@
             <fieldset><legend>Personal address</legend>
                 <div class="grid">
                     {% if section == "farmers" %}
-                        <label>House number <input name="personal_house_number" required></label>
+                        <label>House number (optional) <input name="personal_house_number"></label>
                     {% endif %}
-                    <label>Street address <input name="personal_street_address" required></label>
+                    <label>Street address (optional) <input name="personal_street_address"></label>
                     <label>Postal code <input name="personal_postal_code" required></label>
                     <label>Country <input name="personal_country" value="Philippines" readonly></label>
                 </div>
@@ -126,9 +126,9 @@
                 <div class="grid">
                     {% if section == "farmers" %}
                         <label>Farm size (hectares) <input name="farm_size" type="number" step="0.01" min="0" required></label>
-                        <label>House number <input name="organization_house_number" required></label>
+                        <label>House number (optional) <input name="organization_house_number"></label>
                     {% endif %}
-                    <label>Street address <input name="organization_street_address" required></label>
+                    <label>Street address (optional) <input name="organization_street_address"></label>
                     <label>Postal code <input name="organization_postal_code" required></label>
                     <label>Country <input name="organization_country" value="Philippines" readonly></label>
                 </div>

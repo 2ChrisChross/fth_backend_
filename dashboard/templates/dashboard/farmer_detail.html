@@ -20,7 +20,7 @@
     <div><dt>Username</dt><dd>{{ farmer.username|default:"Not set" }}</dd></div>
     <div><dt>Phone</dt><dd>{% if phone.mobile_number %}<a href="tel:{{ phone.mobile_number }}">{{ phone.mobile_number|phone }}</a>{% else %}Not set{% endif %}</dd></div>
     <div><dt>Date of birth</dt><dd>{{ farmer.date_of_birth|date:"M j, Y"|default:"Not set" }}</dd></div>
-    <div><dt>Home address</dt><dd>{% if personal_address %}{{ personal_address.street_address }}, {{ personal_address.barangay }}, {{ personal_address.municipality_city }}, {{ personal_address.province }} {{ personal_address.postal_code|default:"" }}{% else %}Not set{% endif %}</dd></div>
+    <div><dt>Home address</dt><dd>{% if personal_address %}{{ personal_address|place }} {{ personal_address.postal_code|default:"" }}{% else %}Not set{% endif %}</dd></div>
     <div><dt>Language</dt><dd>{{ farmer.preferred_language|default:"Not set" }}</dd></div>
     <div><dt>Paid by</dt><dd>{{ farmer.preferred_payment_method|default:"Not set" }}</dd></div>
     <div><dt>Farms</dt><dd>{{ farm_count }}</dd></div>
@@ -115,7 +115,7 @@
     </div>
     <dl class="staff-facts">
         <div><dt>Size</dt><dd>{% if farm.farm_size_hectares %}{{ farm.farm_size_hectares|floatformat:"-2g" }} ha{% else %}Not set{% endif %}</dd></div>
-        <div><dt>Address</dt><dd>{% if farm.address %}{{ farm.address.street_address }}, {{ farm.address.barangay }}, {{ farm.address.municipality_city }}, {{ farm.address.province }} {{ farm.address.postal_code|default:"" }}{% if farm.address.gps_coordinates %}<span class="staff-sub">{{ farm.address.gps_coordinates }}</span>{% endif %}{% else %}Not set{% endif %}</dd></div>
+        <div><dt>Address</dt><dd>{% if farm.address %}{{ farm.address|place }} {{ farm.address.postal_code|default:"" }}{% if farm.address.gps_coordinates %}<span class="staff-sub">{{ farm.address.gps_coordinates }}</span>{% endif %}{% else %}Not set{% endif %}</dd></div>
         <div><dt>Active Crops</dt><dd>{{ farm.active_crop_count }}</dd></div>
         {% if farm.photo_storage_key %}<div><dt>Photo</dt><dd><a href="{% url 'dashboard_farmer_photo' 'farm' farm.farm_id %}" target="_blank" rel="noopener">Open Farm photo</a></dd></div>{% endif %}
     </dl>

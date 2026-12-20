@@ -118,6 +118,7 @@ test("the Staff template filters give the same text for the same samples (shared
     for (const [value, text] of samples.phone) assert.equal(format.phone(value), text);
     for (const [value, text] of samples.date) assert.equal(format.date(value, now), text);
     for (const [value, text] of samples.dateTime) assert.equal(format.dateTime(value, now), text);
+    for (const [value, text] of samples.place) assert.equal(format.place(value), text);
 });
 
 test("a travel time reads in hours and minutes (capstone ticket 02)", () => {

@@ -39,8 +39,9 @@ HOME = (
     ("province", "Province", True),
     ("municipality", "Municipality or city", True),
     ("baranggay", "Barangay", True),
-    ("house_number", "House number", True),
-    ("street", "Street", True),
+    # The house number and street may be left out (capstone ticket 46).
+    ("house_number", "House number (optional)", False),
+    ("street", "Street (optional)", False),
     ("postal_code", "Postal code", True),
 )
 FARM = (
@@ -48,8 +49,8 @@ FARM = (
     ("farm_province", "Province", True),
     ("farm_municipality", "Municipality or city", True),
     ("farm_barangay", "Barangay", True),
-    ("farm_house_number", "House number", False),
-    ("farm_street", "Street", True),
+    ("farm_house_number", "House number (optional)", False),
+    ("farm_street", "Street (optional)", False),
     ("farm_postal_code", "Postal code", True),
 )
 UNIT_LABELS = {

@@ -1,7 +1,8 @@
 from datetime import date
 
 from django.contrib.auth import get_user_model
-from django.test import Client, TestCase
+from django.template.loader import render_to_string
+from django.test import Client, SimpleTestCase, TestCase
 from django.urls import reverse
 from django.utils import timezone
 
@@ -226,3 +227,42 @@ class AccountDetailIntegrationTests(TestCase):
         self.assertEqual(response.status_code, 403)
         code_request.refresh_from_db()
         self.assertEqual(code_request.status, AccountCodeRequest.Status.PENDING_REVIEW)
+
+
+class AccountAddressTests(SimpleTestCase):
+    """The address block on Account pages (dashboard/_account_address.html)."""
+
+    def lines(self, **fields):
+        html = render_to_string(
+            "dashboard/_account_address.html", {"address": Address(**fields)}
+        )
+        return [" ".join(line.split()) for line in html.split("<br>")]
+
+    def test_no_street_leaves_no_empty_line(self):
+        # Capstone ticket 46: the house number and street are optional.
+        for street in ("", None):
+            with self.subTest(street=street):
+                self.assertEqual(
+                    self.lines(
+                        street_address=street,
+                        barangay="San Jose",
+                        municipality_city="Arayat",
+                        province="Pampanga",
+                        postal_code="2012",
+                        country="Philippines",
+                    ),
+                    ["San Jose, Arayat", "Pampanga 2012", "Philippines"],
+                )
+
+    def test_a_street_is_its_own_line(self):
+        self.assertEqual(
+            self.lines(
+                street_address="12 Rizal St",
+                barangay="San Jose",
+                municipality_city="Arayat",
+                province="Pampanga",
+                postal_code="2012",
+                country="Philippines",
+            ),
+            ["12 Rizal St", "San Jose, Arayat", "Pampanga 2012", "Philippines"],
+        )

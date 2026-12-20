@@ -14,7 +14,10 @@
   write it, "Picked up" (ticket 18);
 - ``{% person people user %}``: the Account's name, linked to its Account
   page when there is one (dashboard/people.py). ``label=`` shows another
-  name, such as a Mover's, for the same link.
+  name, such as a Mover's, for the same link;
+- ``{{ address|place }}``: an address in one line from the parts that are
+  set, "12 Rizal St, San Jose, Arayat, Pampanga" or, with no house number
+  or street (capstone ticket 46), "San Jose, Arayat, Pampanga".
 
 They give the same text as the shared format helper's absolute forms.
 """
@@ -22,6 +25,7 @@ They give the same text as the shared format helper's absolute forms.
 import datetime
 import re
 from decimal import Decimal, InvalidOperation
+from functools import partial
 from zoneinfo import ZoneInfo
 
 from django import template
@@ -124,6 +128,18 @@ def person(people, user, label=""):
     if found and found.url:
         return format_html('<a href="{}">{}</a>', found.url, name)
     return format_html("{}", name)
+
+
+PLACE_PARTS = ("street_address", "barangay", "municipality_city", "province")
+
+
+@register.filter
+def place(address):
+    if not address:
+        return ""
+    read = address.get if isinstance(address, dict) else partial(getattr, address)
+    parts = (str(read(name, None) or "").strip() for name in PLACE_PARTS)
+    return ", ".join(part for part in parts if part)
 
 
 @register.filter

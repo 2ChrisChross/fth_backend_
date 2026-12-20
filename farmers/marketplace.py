@@ -50,10 +50,12 @@ class FarmAddressSerializer(serializers.ModelSerializer):
             "gps_coordinates",
         )
         extra_kwargs = {
+            # The house number and street may be left out (capstone ticket 46).
             "street_address": {
-                "required": True,
-                "allow_blank": False,
+                "required": False,
+                "allow_blank": True,
                 "allow_null": False,
+                "default": "",
             },
             "barangay": {"required": True, "allow_blank": False, "allow_null": False},
             "municipality_city": {
