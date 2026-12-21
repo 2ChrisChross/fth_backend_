@@ -2,15 +2,18 @@
 
 ``SmsChannel`` is a notification channel (``NOTIFICATION_CHANNELS``): after
 the event commits, it texts the Account's verified phone when the Account
-turned SMS on and chose that notification kind. The text is the catalogue
-message named after the kind (``shared/sms_catalogue.py``) in the Account's
-SMS language, filled from the Order as it is now. Kinds without a catalogue
-message are never texted. Like every channel, a failure is logged by
-``shared.notifications.deliver`` and never breaks the request.
+turned SMS on and chose that notification kind. An Order notice hands its
+Text over with the notification: a catalogue message (``shared/
+sms_catalogue.py``) and values worked out at the moment of the event
+(``businesses/order_notices.py``, architecture ticket 06), so nothing here
+reads the Order. A Payout, a decided crop type and a missing map pin are
+texted as the catalogue message named after the kind. Notifications with no
+Text are never texted. The message comes in the Account's SMS language. Like
+every channel, a failure is logged by ``shared.notifications.deliver`` and
+never breaks the request.
 """
 
 from dataclasses import dataclass
-from datetime import date
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
@@ -38,18 +41,41 @@ class SmsKind:
 
 # What each role may have texted, and what is on by default. An SMS-only
 # Account (capstone ticket 27) has every kind of its role on by default.
+# Which Order events are texted under each kind, to whom and in which words
+# is the Order notices' table (businesses/order_notices.py).
 SMS_KINDS = {
     Kind.ORDER_PROPOSED: SmsKind("A Buyer proposes an Order", (FARMER,), (FARMER,)),
     Kind.ORDER_ACCEPTED: SmsKind("The Farmer accepts your Order", (BUYER,), (BUYER,)),
     Kind.ORDER_DECLINED: SmsKind("The Farmer declines your Order", (BUYER,)),
+    # Architecture ticket 06: off for app users; SMS-only Farmers have it.
+    Kind.PREORDER_SHORT: SmsKind(
+        "A harvest is short of its Preorders", (FARMER, BUYER)
+    ),
     Kind.ORDER_WITHDRAWN: SmsKind("The Buyer withdraws an Order", (FARMER, MOVER)),
     Kind.ORDER_CANCELLED: SmsKind("An Order is cancelled", (FARMER, BUYER, MOVER)),
+    # Architecture ticket 06: off for app users; SMS-only Farmers have it.
+    Kind.ORDER_LAPSED: SmsKind(
+        "A Buyer Pickup was not collected and lapsed", (FARMER, BUYER)
+    ),
     Kind.DELIVERY_CHOSEN: SmsKind("A Mover chooses the Delivery", (FARMER, BUYER)),
+    # Architecture ticket 06: off for app users; SMS-only Farmers have it.
+    Kind.DELIVERY_RELEASED: SmsKind("A Mover gives the Delivery back", (FARMER, BUYER)),
+    # Architecture ticket 06: on by default for Buyers, who have 2 days to
+    # answer; off for Farmers with the app.
+    Kind.DELIVERY_UNCHOSEN: SmsKind(
+        "No Mover chose the Delivery", (FARMER, BUYER), (BUYER,)
+    ),
     # Farmers hear of it when a Mover picked it up (ticket 27).
     Kind.ORDER_PICKED_UP: SmsKind("Your Order is picked up", (FARMER, BUYER), (BUYER,)),
     Kind.ORDER_PAYMENT_REQUESTED: SmsKind(
         "Your Order arrived or was collected: pay for it", (BUYER,), (BUYER,)
     ),
+    # Architecture ticket 06: off for app users; SMS-only Farmers have them.
+    Kind.ORDER_PROBLEM: SmsKind("The Buyer reports a Problem", (FARMER, MOVER)),
+    Kind.ORDER_PROBLEM_SETTLED: SmsKind(
+        "Staff settle a reported Problem", (FARMER, BUYER, MOVER)
+    ),
+    Kind.ORDER_UNPAID: SmsKind("An Order is closed as Unpaid", (FARMER, BUYER, MOVER)),
     Kind.ORDER_COMPLETED: SmsKind("An Order is complete", (FARMER, BUYER, MOVER)),
     # Off for Farmers with the app; SMS-only Farmers have it (ticket 28).
     Kind.ORDER_SHARED_PICKUP_SUGGESTED: SmsKind(
@@ -145,34 +171,6 @@ def money(value):
     return f"{Decimal(value):,.2f}"
 
 
-def order_values(order_id):
-    from businesses.models import OrderTerms
-    from businesses.order_core import crop_label, payment_total
-    from businesses.party_names import OrderNames
-
-    terms = (
-        OrderTerms.objects.select_related(
-            "crop__crop_type", "crop__farm", "listing", "order__buyer", "farmer"
-        )
-        .filter(order_id=order_id)
-        .first()
-    )
-    if terms is None:
-        return None
-    names = OrderNames(terms)
-    return {
-        "order": terms.order_id,
-        "kg": weight(terms.quantity_kg),
-        "crop": crop_label(terms),
-        "price": money(terms.agreed_price_per_kg),
-        "amount": money(payment_total(terms)),
-        "date": f"{terms.pickup_date:%m/%d}" if terms.pickup_date else "",
-        "reason": terms.decline_reason or "",
-        "buyer": names.buyer,
-        "mover": names.mover,
-    }
-
-
 def crop_type_values(notification):
     """A decided Proposed Crop Type's values (ticket 43), or None."""
     from farmers.models import CropType
@@ -195,7 +193,9 @@ def crop_type_values(notification):
 
 
 def message_values(notification):
-    """The values for the notification's catalogue message, or None."""
+    """The values of the catalogue message named after a notification kind
+    that is not an Order notice (a Payout, a crop type, a map pin), or
+    None. Order notices hand their Text over (``notify(text=...)``)."""
     data = notification.data or {}
     if notification.kind in CROP_TYPE_KINDS:
         return crop_type_values(notification)
@@ -213,23 +213,7 @@ def message_values(notification):
         if payout is None:
             return None
         return {"order": payout.order_id, "amount": money(payout.amount)}
-    if "order_id" not in data:
-        return None
-    values = order_values(data["order_id"])
-    if values is None:
-        return None
-    if notification.kind == Kind.ORDER_PROPOSED:
-        values["name"] = values["buyer"]
-    elif notification.kind == Kind.DELIVERY_CHOSEN:
-        values["name"] = values["mover"]
-    elif notification.kind in (Kind.ORDER_RATE_REQUESTED, Kind.RATING_DUE):
-        # The last day to rate, month first (capstone tickets 37 and 40).
-        try:
-            last_day = date.fromisoformat(data.get("rate_by") or "")
-        except ValueError:
-            return None
-        values["date"] = f"{last_day:%m/%d}"
-    return values
+    return None
 
 
 def manila_today():
@@ -262,11 +246,15 @@ class SmsChannel:
         phone = verified_phone(user)
         if phone is None:
             return
-        values = message_values(notification)
+        text = getattr(notification, "text", None)
+        if text is not None:
+            message_id, values = text
+        else:
+            message_id, values = notification.kind, message_values(notification)
         if values is None:
             return
         if notification.kind == Kind.RATING_DUE and not claim_rating_text(
             user, manila_today()
         ):
             return
-        send_message(phone, notification.kind, setting.language, user=user, **values)
+        send_message(phone, message_id, setting.language, user=user, **values)

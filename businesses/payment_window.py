@@ -22,7 +22,7 @@ from django.utils import timezone
 
 from payments.models import Payment
 from shared.audit import log_staff_audit_change
-from shared.notifications import Kind, email_staff
+from shared.notifications import email_staff
 
 from .models import BuyerStrike, OrderTerms
 from .order_audit import CausedBy
@@ -30,10 +30,10 @@ from .order_core import (
     OrderFlowError,
     crop_label,
     locked_terms,
-    notify_order,
     payment_total,
 )
 from .order_flow import TERMS_RELATED, awaiting_payment
+from .order_notices import OrderEvent, tell
 from .order_policy import (
     PAYMENT_IN_PROGRESS,
     PAYMENT_WINDOW,
@@ -41,7 +41,6 @@ from .order_policy import (
     Viewer,
     require,
 )
-from .strike_review import strike_notice
 from .strikes import strike_buyer
 
 Status = OrderTerms.Status
@@ -104,15 +103,11 @@ def remind_due_payments(now=None):
     def remind(terms):
         terms.payment_reminded_at = now
         terms.save(update_fields=["payment_reminded_at"])
-        pay_by = timezone.localtime(terms.payment_requested_at + PAYMENT_WINDOW)
-        notify_order(
-            terms.order.buyer,
-            Kind.ORDER_PAYMENT_REMINDER,
-            f"Pay for Order #{terms.order_id} by {pay_by:%Y-%m-%d %H:%M}",
-            f"You have not paid ₱{payment_total(terms)} for your "
-            f"{terms.quantity_kg} kg of {crop_label(terms)} yet. Pay with GCash "
-            f"from your Orders by {pay_by:%Y-%m-%d %H:%M}.",
+        tell(
+            OrderEvent.PAYMENT_REMINDER,
             terms,
+            buyer=terms.order.buyer,
+            pay_by=terms.payment_requested_at + PAYMENT_WINDOW,
         )
 
     return len(_each(filters, remind))
@@ -132,16 +127,8 @@ def flag_overdue_payments(now=None):
         terms.payment_overdue_at = now
         terms.save(update_fields=["payment_overdue_at"])
         strike_buyer(terms, BuyerStrike.Reason.LATE_PAYMENT, now=now)
-        notify_order(
-            terms.order.buyer,
-            Kind.ORDER_PAYMENT_OVERDUE,
-            f"Payment for Order #{terms.order_id} is overdue",
-            f"You did not pay ₱{payment_total(terms)} within 24 hours, so a "
-            "Strike was recorded against your Account. Pay with GCash from your "
-            "Orders; until you do, you can't propose new Orders."
-            + strike_notice(BuyerStrike.Reason.LATE_PAYMENT),
-            terms,
-        )
+        # They can't propose new Orders until they pay.
+        tell(OrderEvent.PAYMENT_OVERDUE, terms, buyer=terms.order.buyer)
 
     overdue = _each(filters, flag)
     if overdue:

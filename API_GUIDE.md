@@ -2862,6 +2862,8 @@ Mark every unread notification as read.
 
 ### Notification kinds
 
+The v3 Order kinds' titles and bodies come from one table of Order notices and the message catalogue (architecture ticket 06); they read word for word as before, and a push shows the same title and body. Show `title` and `body` as given; don't parse them.
+
 | kind | recipient | `data` | when it fires | email |
 |---|---|---|---|---|
 | `account.approved` | applicant (any role) | `{"purpose": "verification"}`; farmers can also get `"recovery"` | staff approve a verification request (`shared/code_workflows.review_account_code_request` for Buyers and Mover Managers) or a farmer code request (`farmers/workflows.py`). Body: a code will be mailed | yes |
@@ -2880,7 +2882,7 @@ Mark every unread notification as read.
 | `order.payment_reminder` | Buyer | `{"order_id": int, "version": 3}` | 4 hours before the 24 hours to pay run out, once per Order (ticket 43) | no |
 | `order.payment_overdue` | Buyer | `{"order_id": int, "version": 3}` | the 24 hours to pay ran out: a Strike was recorded and the Buyer can't propose new Orders until they pay (ticket 43) | no |
 | `order.unpaid` | Buyer, Farmer and whoever carried it | `{"order_id": int, "version": 3}` | Staff closed an overdue Order as Unpaid; it can't be paid and no Payout is made (ticket 43); the Buyer's body says they can't propose until Farm to Home lifts the block | no |
-| `preorder.short` | Farmer | `{"crop_id": int, "order_ids": [int, ...]}` (the short Preorders) | the stock entered for a Crop does not cover its accepted Preorders; stock is set to 0 and Staff are emailed. Body lists each short Order and by how many kg | no |
+| `preorder.short` | Farmer, and the Buyer of each short Preorder (Buyers since architecture ticket 06) | Farmer: `{"crop_id": int, "order_ids": [int, ...]}` (the short Preorders); Buyer: `{"order_id": int, "version": 3}` | the stock entered for a Crop does not cover its accepted Preorders; stock is set to 0 and Staff are emailed. The Farmer's body lists each short Order and by how many kg; the Buyer's (title `Order #12: the harvest is short of your Preorder`) says how many kg of theirs the harvest covers and that Staff will contact them | no |
 | `order.picked_up` | Buyer; and the Farmer when a Mover marks it (capstone ticket 27) | `{"order_id": int, "version": 3}` | the Mover marks it Picked Up, or the Farmer marks a Farmer-delivered Order Picked Up. The Farmer's title names the Mover. A Farmer marking a **Buyer Pickup** collected sends `order.payment_requested` instead | no |
 | `order.problem` | Farmer, and the Mover if one carried it | `{"order_id": int, "version": 3}` | the Buyer reports a problem | no |
 | `order.problem_settled` | Buyer, Farmer, and the Mover if one carried it and the Order has a Delivery Fee | `{"order_id": int, "version": 3}` | Staff settle a reported problem: what the Buyer now pays and by when, or each recipient's Payout (ticket 44) | no |
@@ -2908,7 +2910,7 @@ Mark every unread notification as read.
 | `strike.recorded` | the Mover Manager | `{"strike_id": int, "order_id": int}` | Staff recorded the Mover's no-show (architecture ticket 07). Title `No-show Strike on Order #12`; the body says the Delivery is open for other Movers again, what to do now, and that a review may be asked on Profile within 30 days. Open the Strikes on Profile | no |
 | `message.received` | the other conversation participant | `{"conversation_id": int}` | a message is sent. **At most one unread notification per conversation:** no new one is created while an unread one for that conversation exists. Title: `New message from <name>` | no |
 
-The buyer does not get a notification for v1/v2 orders they place or cancel themselves. A buyer can get the `account.*` kinds, the v3 `order.*` kinds except `order.proposed`, `order.withdrawn`, `order.problem` and `order.shared_pickup_suggested`, the `delivery.chosen` / `released` / `unchosen` kinds, `strike.reviewed`, `rating.comment_not_shown`, `rating.reviewed`, `rating.due`, `map_pin.missing`, `trip.*` (v1 trips only) and `message.received`. Account notifications sent before verification are in the inbox once the user can log in. Email goes to the user's non-deleted email addresses, or, for Mover Managers with none, to the Mover's contact email.
+The buyer does not get a notification for v1/v2 orders they place or cancel themselves. A buyer can get the `account.*` kinds, the v3 `order.*` kinds except `order.proposed`, `order.withdrawn`, `order.problem` and `order.shared_pickup_suggested`, the `delivery.chosen` / `released` / `unchosen` kinds, `preorder.short` (since architecture ticket 06), `strike.reviewed`, `rating.comment_not_shown`, `rating.reviewed`, `rating.due`, `map_pin.missing`, `trip.*` (v1 trips only) and `message.received`. Account notifications sent before verification are in the inbox once the user can log in. Email goes to the user's non-deleted email addresses, or, for Mover Managers with none, to the Mover's contact email.
 
 ---
 
@@ -3117,10 +3119,17 @@ Farm to Home texts Order updates to Accounts that turn SMS on (capstone ticket 1
 | `order.accepted` | | yes | | yes |
 | `order.declined` | | yes | | |
 | `order.withdrawn` | yes | | yes | |
+| `preorder.short` (architecture ticket 06) | yes | yes | | |
 | `order.cancelled` | yes | yes | yes | |
+| `order.lapsed` (architecture ticket 06) | yes | yes | | |
 | `delivery.chosen` | yes | yes | | |
+| `delivery.released` (architecture ticket 06) | yes | yes | | |
+| `delivery.unchosen` (architecture ticket 06; the Farmer also when the Buyer switches to Buyer Pickup) | yes | yes | | Buyer |
 | `order.picked_up` (the Farmer: when a Mover picked it up) | yes | yes | | Buyer |
 | `order.payment_requested` (Arrived, or a Buyer Pickup collected) | | yes | | yes |
+| `order.problem` (architecture ticket 06) | yes | | yes | |
+| `order.problem_settled` (architecture ticket 06) | yes | yes | yes | |
+| `order.unpaid` (architecture ticket 06) | yes | yes | yes | |
 | `order.completed` | yes | yes | yes | |
 | `order.shared_pickup_suggested` (ticket 28) | yes | | | |
 | `order.rate_requested` (capstone ticket 37) | yes | | | yes |
@@ -3130,6 +3139,8 @@ Farm to Home texts Order updates to Accounts that turn SMS on (capstone ticket 1
 | `map_pin.missing` (capstone ticket 48; texted only when a Farm needs the pin) | yes | | | |
 
 Example texts: `FTH Order 101: Reyes Grocery proposes 10kg Tomato at P35.00/kg. Reply ACCEPT 101 MM/DD (pickup date) or DECLINE 101` and `FTH: Payout of P350.00 for Order 101 was sent to your GCash.`
+
+Since architecture ticket 06, `available_kinds` also offers the seven Order kinds above marked "architecture ticket 06" (Farmers: `preorder.short`, `order.lapsed`, `delivery.released`, `delivery.unchosen`, `order.problem`, `order.problem_settled`, `order.unpaid`; Buyers: all but `order.problem`; Mover Managers: `order.problem`, `order.problem_settled`, `order.unpaid`). They are off by default, except `delivery.unchosen` for Buyers (2 days to answer before the Order is cancelled); SMS-only Farmers have them all, like every Farmer kind. An Account that already chose its own `kinds` keeps its choice. A text's values are those of the moment of the event, never the Order as it is later. Example: `FTH Order 101: no Mover chose 10kg Tomato. In the app, cancel it or collect it yourself, with no Delivery Fee. No answer in 2 days: cancelled free.`
 
 #### GET {role}/sms-settings/
 `/api/farmers/sms-settings/`, `/api/businesses/sms-settings/`, `/api/movers/sms-settings/`.

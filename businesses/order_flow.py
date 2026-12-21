@@ -75,7 +75,7 @@ from payments.models import Payment
 from payments.payouts import schedule_delivery_fee_payout
 from shared.audit import log_staff_audit_change
 from shared.models import Order, OrderItem
-from shared.notifications import Kind, email_staff, notify
+from shared.notifications import email_staff
 
 from .completion import farmer_and_carrier, who_carried
 from .delivery_fees import (
@@ -95,7 +95,6 @@ from .order_core import (
     crop_label,
     locked_terms,
     money,
-    notify_order,
     payment_total,
     produce_total,
 )
@@ -106,6 +105,9 @@ from .order_core import (
 from .order_core import awaiting_payment as awaiting_payment
 from .order_core import in_awaiting_status as in_awaiting_status
 from .order_core import unpaid_blocks as unpaid_blocks
+from .order_notices import FARMER as ORDER_FARMER
+from .order_notices import MOVER as ORDER_MOVER
+from .order_notices import OrderEvent, tell
 from .order_policy import (
     BUYER,
     FARMER,
@@ -118,13 +120,13 @@ from .order_policy import (
     require,
 )
 from .order_signals import delivery_opened
-from .party_names import OrderNames, cap, first_name, person_name, possessive
+from .party_names import first_name, person_name
 from .ratings import ask_to_rate, summary_of_user_id
-from .strikes import is_late, strike_buyer, strike_notice
+from .strikes import is_late, strike_buyer
 
 Status = OrderTerms.Status
 Role = OrderStatusChange.Role
-# What an entry in the Order's history records (``Kind`` is the notices').
+# What an entry in the Order's history records.
 Entry = OrderStatusChange.Kind
 Fulfilment = OrderTerms.Fulfilment
 MAX_TOTAL = Decimal("10000000000")
@@ -415,26 +417,18 @@ def enter_stock(crop_id, stock_kg):
 
 
 def alert_preorder_shortfall(short):
-    """Tell the Farmer, and email Staff, which Preorders the harvest can't cover."""
+    """Tell the Farmer, each Buyer short, and email Staff, which Preorders
+    the harvest can't cover."""
     lines = [
         f"- Order #{terms.order_id}: {terms.quantity_kg - terms.preorder_taken_kg} "
         f"kg short of {terms.quantity_kg} kg"
         for terms in short
     ]
     first = short[0]
+    tell(OrderEvent.PREORDER_SHORT, first, farmer=first.farmer, short=short)
+    for terms in short:
+        tell(OrderEvent.PREORDER_SHORT, terms, buyer=terms.order.buyer)
     title = f"Harvest of {crop_label(first)} is short of its Preorders"
-    body = (
-        "The stock you entered does not cover your accepted Preorders:\n"
-        + "\n".join(lines)
-        + "\nFarm to Home Staff will contact you to settle the shortfall."
-    )
-    notify(
-        first.farmer,
-        Kind.PREORDER_SHORT,
-        title,
-        body,
-        {"crop_id": first.crop_id, "order_ids": [t.order_id for t in short]},
-    )
     staff_body = (
         f"Crop #{first.crop_id} ({crop_label(first)}) was harvested short of its "
         "accepted Preorders. Its stock is now zero.\n\n"
@@ -593,14 +587,7 @@ def propose(
         buyer=buyer, key=idempotency_key, fingerprint=key_fingerprint, order=order
     )
     _record(terms, Status.PROPOSED, buyer, Role.BUYER, now)
-    notify_order(
-        farmer,
-        Kind.ORDER_PROPOSED,
-        f"{cap(OrderNames(terms).buyer)} proposed an order of {quantity_kg} kg of "
-        f"{crop_label(terms)}",
-        f"Order #{order.pk} at ₱{agreed_price_per_kg}/kg. Accept or decline it.",
-        terms,
-    )
+    tell(OrderEvent.PROPOSED, terms, farmer=farmer)
     return terms, True
 
 
@@ -655,23 +642,9 @@ def accept(farmer, order_id, pickup_date, now=None):
             "expires_at",
         ]
     )
-    # Paid on receipt (tickets 39-40): nothing is owed until it is collected
-    # or has arrived.
-    if terms.fulfilment_rules.delivered:
-        to_pay = f"You pay ₱{payment_total(terms)} once it has arrived."
-    else:
-        to_pay = (
-            f"Collect it at the Farm; you pay ₱{payment_total(terms)} once you "
-            "have collected it."
-        )
-    notify_order(
-        terms.order.buyer,
-        Kind.ORDER_ACCEPTED,
-        f"{cap(OrderNames(terms).farmer)} accepted your order of "
-        f"{terms.quantity_kg} kg of {crop_label(terms)}",
-        f"Order #{terms.order_id}: pickup on {pickup_date:%Y-%m-%d}. {to_pay}",
-        terms,
-    )
+    # Paid on receipt (tickets 39-40): the Buyer is told nothing is owed
+    # until it is collected or has arrived.
+    tell(OrderEvent.ACCEPTED, terms, buyer=terms.order.buyer)
     if terms.fulfilment == OrderTerms.Fulfilment.MOVER:
         # A new Open Delivery may complete a Ready Load (capstone ticket 11).
         delivery_opened.send(sender=OrderTerms, terms=terms)
@@ -686,17 +659,7 @@ def decline(farmer, order_id, reason="", now=None):
     terms.decline_reason = (reason or "").strip()[:255]
     _record(terms, Status.DECLINED, farmer, Role.FARMER, now, terms.decline_reason)
     terms.save(update_fields=["status", "decline_reason"])
-    body = f"Order #{terms.order_id}."
-    if terms.decline_reason:
-        body += f" Reason: {terms.decline_reason}"
-    notify_order(
-        terms.order.buyer,
-        Kind.ORDER_DECLINED,
-        f"{cap(OrderNames(terms).farmer)} declined your order of "
-        f"{terms.quantity_kg} kg of {crop_label(terms)}",
-        body,
-        terms,
-    )
+    tell(OrderEvent.DECLINED, terms, buyer=terms.order.buyer)
     return terms
 
 
@@ -753,20 +716,13 @@ def complete(terms, by, role, note="", paid=True, now=None):
     carried_by = who_carried(terms)
     if paid:
         schedule_delivery_fee_payout(terms, carried_by)
-    title = f"Order #{terms.order_id} completed"
-    names = OrderNames(terms)
-    produce = f"{terms.quantity_kg} kg of {crop_label(terms)}"
-    notify_order(
-        terms.order.buyer,
-        Kind.ORDER_COMPLETED,
-        title,
-        f"Your order of {produce} from {names.farmer} is complete.",
+    tell(
+        OrderEvent.COMPLETED,
         terms,
+        buyer=terms.order.buyer,
+        farmer=terms.farmer,
+        mover=_carrier_apart(terms, carried_by),
     )
-    for user in farmer_and_carrier(terms, carried_by):
-        source = "" if user.pk == terms.farmer_id else f" from {names.farmer}"
-        body = f"{cap(possessive(names.buyer))} order of {produce}{source} is complete."
-        notify_order(user, Kind.ORDER_COMPLETED, title, body, terms)
     # Each party rates the others within 7 days (capstone ticket 37).
     ask_to_rate(terms)
     return terms
@@ -785,22 +741,20 @@ def collect_buyer_pickup(farmer, order_id, now=None):
     _record(terms, Status.PICKED_UP, farmer, Role.FARMER, now, "Collected by the Buyer")
     terms.picked_up_at = terms.payment_requested_at = now
     terms.save(update_fields=["status", "picked_up_at", "payment_requested_at"])
-    notify_order(
-        terms.order.buyer,
-        Kind.ORDER_PAYMENT_REQUESTED,
-        f"Pay for Order #{terms.order_id}",
-        f"You collected {terms.quantity_kg} kg of {crop_label(terms)} from "
-        f"{OrderNames(terms).farmer}. "
-        f"Pay ₱{payment_total(terms)} with GCash from your Orders.",
-        terms,
-    )
+    tell(OrderEvent.COLLECTED, terms, buyer=terms.order.buyer)
     return terms
 
 
-def carrier_name(names, role):
-    """Whoever carries the Order, by name: the Farmer delivering it, or its
-    Mover."""
-    return names.farmer_person if role == Role.FARMER else names.mover
+def _carrier_apart(terms, carried_by=None):
+    """Whoever carried the Order if that is someone other than its Farmer
+    (a Mover's user), or None."""
+    others = farmer_and_carrier(terms, carried_by)[1:]
+    return others[0] if others else None
+
+
+def carrier(role):
+    """Who carries the Order, for its notices: the Farmer, or a Mover."""
+    return ORDER_FARMER if role == Role.FARMER else ORDER_MOVER
 
 
 @transaction.atomic
@@ -816,26 +770,15 @@ def mark_picked_up(order_id, by, role, viewer=None, now=None, **filters):
     terms.picked_up_at = now
     terms.save(update_fields=["status", "picked_up_at"])
     advance_trip_of(order_id, now)
-    names = OrderNames(terms)
-    notify_order(
-        terms.order.buyer,
-        Kind.ORDER_PICKED_UP,
-        f"{cap(carrier_name(names, role))} picked up your {terms.quantity_kg} kg "
-        f"of {crop_label(terms)}",
-        f"Order #{terms.order_id} has left {names.farm_name or 'the Farm'}.",
+    # The Farmer is told only when they did not carry it (capstone ticket
+    # 27: SMS-only Farmers are texted this by default).
+    tell(
+        OrderEvent.PICKED_UP,
         terms,
+        buyer=terms.order.buyer,
+        farmer=terms.farmer if role != Role.FARMER else None,
+        carrier=carrier(role),
     )
-    if role != Role.FARMER:
-        # The Farmer did not carry it, so tell them it left (capstone ticket
-        # 27: SMS-only Farmers are texted this by default).
-        notify_order(
-            terms.farmer,
-            Kind.ORDER_PICKED_UP,
-            f"{cap(carrier_name(names, role))} picked up Order #{terms.order_id}",
-            f"{terms.quantity_kg} kg of {crop_label(terms)} has left "
-            f"{names.farm_name or 'the Farm'}.",
-            terms,
-        )
     return terms
 
 
@@ -865,15 +808,7 @@ def mark_arrived(order_id, by, role, photo_key, viewer=None, now=None, **filters
         ]
     )
     advance_trip_of(order_id, now)
-    notify_order(
-        terms.order.buyer,
-        Kind.ORDER_PAYMENT_REQUESTED,
-        f"{cap(carrier_name(OrderNames(terms), role))} delivered your "
-        f"{terms.quantity_kg} kg of {crop_label(terms)}: pay for it",
-        f"Order #{terms.order_id} arrived. Pay ₱{payment_total(terms)} with GCash "
-        "from your Orders, or report a problem.",
-        terms,
-    )
+    tell(OrderEvent.ARRIVED, terms, buyer=terms.order.buyer, carrier=carrier(role))
     return terms
 
 
@@ -954,20 +889,7 @@ def withdraw(buyer, order_id, request=None, now=None):
 
 
 def _tell_withdrawn(terms, ended):
-    title = (
-        f"{cap(OrderNames(terms).buyer)} withdrew their order of "
-        f"{terms.quantity_kg} kg of {crop_label(terms)}"
-    )
-    body = f"Order #{terms.order_id}."
-    notify_order(terms.farmer, Kind.ORDER_WITHDRAWN, title, body, terms)
-    if ended.mover_user is not None:
-        notify_order(
-            ended.mover_user,
-            Kind.ORDER_WITHDRAWN,
-            title,
-            body + " You no longer carry it.",
-            terms,
-        )
+    tell(OrderEvent.WITHDRAWN, terms, farmer=terms.farmer, mover=ended.mover_user)
 
 
 def flag_cleared_payments(order_id):
@@ -1026,24 +948,16 @@ def cancel(
 
 
 def _tell_cancelled(terms, ended):
-    title = f"Order #{terms.order_id} cancelled"
-    names = OrderNames(terms)
-    produce = f"{terms.quantity_kg} kg of {crop_label(terms)}"
-    body = f"{cap(possessive(names.buyer))} order of {produce} was cancelled."
-    buyer_body = (
-        f"Your order of {produce} from {names.farmer} was cancelled. Nothing was "
-        "paid, so nothing is owed."
+    # A Mover who had picked it up is told no Delivery Fee is paid.
+    tell(
+        OrderEvent.CANCELLED,
+        terms,
+        buyer=terms.order.buyer,
+        farmer=terms.farmer,
+        mover=ended.mover_user,
+        strike=ended.strike,
+        was_picked_up=ended.before not in BEFORE_PICKUP,
     )
-    if ended.strike is not None:
-        buyer_body += " Staff recorded a Strike against you for this cancellation."
-        buyer_body += strike_notice(ended.strike.reason)
-    notify_order(terms.order.buyer, Kind.ORDER_CANCELLED, title, buyer_body, terms)
-    notify_order(terms.farmer, Kind.ORDER_CANCELLED, title, body, terms)
-    if ended.mover_user is not None:
-        mover_body = body + " You no longer carry it."
-        if ended.before not in BEFORE_PICKUP:
-            mover_body = body + " You no longer carry it, and no Delivery Fee is paid."
-        notify_order(ended.mover_user, Kind.ORDER_CANCELLED, title, mover_body, terms)
 
 
 @transaction.atomic
@@ -1073,25 +987,14 @@ def close_unpaid(order_id, staff_user, note="", request=None, now=None):
 
 
 def _tell_unpaid(terms, ended):
-    title = f"Order #{terms.order_id} closed as Unpaid"
-    produce = f"{terms.quantity_kg} kg of {crop_label(terms)}"
-    body = (
-        f"{cap(OrderNames(terms).buyer)} never paid for the {produce}, so Farm to "
-        "Home closed the Order as Unpaid."
-    )
-    notify_order(
-        terms.order.buyer,
-        Kind.ORDER_UNPAID,
-        title,
-        f"You never paid for the {produce}, so Farm to Home closed the Order as "
-        "Unpaid. It can no longer be paid, and you can't propose new Orders until "
-        "Farm to Home lifts the block.",
+    # Its carrier stays on record, so is told too.
+    tell(
+        OrderEvent.CLOSED_UNPAID,
         terms,
+        buyer=terms.order.buyer,
+        farmer=terms.farmer,
+        mover=_carrier_apart(terms),
     )
-    for user in farmer_and_carrier(terms):
-        notify_order(
-            user, Kind.ORDER_UNPAID, title, body + " No Payout is made.", terms
-        )
 
 
 def lapse_uncollected(terms, now):
@@ -1113,31 +1016,7 @@ def lapse_uncollected(terms, now):
 
 
 def _tell_lapsed(terms, ended):
-    switched = terms.switched_to_pickup_at is not None
-    since = "switching to Buyer Pickup" if switched else "the Pickup Date"
-    title = f"Order #{terms.order_id} lapsed"
-    what = f"{terms.quantity_kg} kg of {crop_label(terms)}"
-    names = OrderNames(terms)
-    farm = names.farm_name or "the Farm"
-    notify_order(
-        terms.order.buyer,
-        Kind.ORDER_LAPSED,
-        title,
-        f"You didn't collect the {what} at {farm} within 3 days after {since}, "
-        "so the "
-        "Order has lapsed and you have a Strike. Nothing was paid, so nothing "
-        "is owed." + strike_notice(BuyerStrike.Reason.UNCOLLECTED_PICKUP),
-        terms,
-    )
-    notify_order(
-        terms.farmer,
-        Kind.ORDER_LAPSED,
-        title,
-        f"{cap(names.buyer)} didn't collect the {what} within 3 days after "
-        f"{since}. The "
-        "Order has lapsed and the stock is back on your Crop.",
-        terms,
-    )
+    tell(OrderEvent.LAPSED, terms, buyer=terms.order.buyer, farmer=terms.farmer)
 
 
 def cancel_unanswered_offer(terms, now):
@@ -1158,25 +1037,11 @@ def cancel_unanswered_offer(terms, now):
 
 
 def _tell_unanswered(terms, ended):
-    title = f"Order #{terms.order_id} cancelled"
-    what = f"{terms.quantity_kg} kg of {crop_label(terms)}"
-    notify_order(
-        terms.order.buyer,
-        Kind.ORDER_CANCELLED,
-        title,
-        f"No Mover chose the delivery of the {what}, and you didn't choose "
-        "within 2 days to cancel or collect it, so it was cancelled. It is "
-        "free: nothing was paid, nothing is owed, and you have no Strike.",
+    tell(
+        OrderEvent.CANCELLED_UNANSWERED,
         terms,
-    )
-    notify_order(
-        terms.farmer,
-        Kind.ORDER_CANCELLED,
-        title,
-        f"No Mover chose the delivery of the {what} and {OrderNames(terms).buyer} "
-        "didn't answer, so the Order was cancelled. The stock is back on your "
-        "Crop.",
-        terms,
+        buyer=terms.order.buyer,
+        farmer=terms.farmer,
     )
 
 
@@ -1211,22 +1076,12 @@ def choose_after_unchosen(buyer, order_id, choice, request=None, now=None):
 
 
 def _tell_unchosen_cancelled(terms, ended):
-    title = f"Order #{terms.order_id} cancelled"
-    names = OrderNames(terms)
-    produce = f"{terms.quantity_kg} kg of {crop_label(terms)}"
-    body = (
-        f"{cap(possessive(names.buyer))} order of {produce} was cancelled because "
-        "no Mover chose its delivery."
-    )
-    notify_order(
-        terms.order.buyer,
-        Kind.ORDER_CANCELLED,
-        title,
-        f"Your order of {produce} from {names.farmer} was cancelled because no "
-        "Mover chose its delivery. Nothing was paid, so nothing is owed.",
+    tell(
+        OrderEvent.CANCELLED_UNCHOSEN,
         terms,
+        buyer=terms.order.buyer,
+        farmer=terms.farmer,
     )
-    notify_order(terms.farmer, Kind.ORDER_CANCELLED, title, body, terms)
 
 
 def _switch_to_buyer_pickup(terms, buyer, request, now):
@@ -1274,22 +1129,12 @@ def _switch_to_buyer_pickup(terms, buyer, request, now):
         now=now,
     )
     Order.objects.filter(pk=terms.order_id).update(total_payment=payment_total(terms))
-    title = f"Order #{terms.order_id} is now a Buyer Pickup"
-    notify_order(
-        terms.farmer,
-        Kind.DELIVERY_UNCHOSEN,
-        title,
-        f"{cap(OrderNames(terms).buyer)} will collect the {terms.quantity_kg} kg of "
-        f"{crop_label(terms)} from the Farm. Mark it Picked Up when they do.",
+    tell(
+        OrderEvent.SWITCHED_TO_PICKUP,
         terms,
-    )
-    notify_order(
-        buyer,
-        Kind.DELIVERY_UNCHOSEN,
-        title,
-        f"Collect it from the Farm within 3 days after today. You no longer "
-        f"pay the ₱{fee} Delivery Fee.",
-        terms,
+        buyer=buyer,
+        farmer=terms.farmer,
+        old_fee=fee,
     )
 
 

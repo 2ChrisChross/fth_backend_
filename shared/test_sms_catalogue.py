@@ -43,6 +43,12 @@ LONG_VALUES = {
     # An Order's next SMS Commands in ORDERS (architecture ticket 10).
     "steps": "ACCEPT 12345678 MM/DD or DECLINE 12345678",
     "step": "DECLINE 12345678",
+    # Order notices (architecture ticket 06): amounts and weights.
+    "full": "9999999999.99",
+    "fee": "99999.99",
+    "farmer_payout": "9999999999.99",
+    "fee_payout": "99999.99",
+    "taken": "9999999.99",
 }
 
 

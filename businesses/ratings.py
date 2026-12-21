@@ -38,10 +38,10 @@ from django.utils import timezone
 
 from farmers.freshness import freshness
 from movers.models import Delivery
-from shared.notifications import Kind, notify
 
 from .models import OrderTerms, Rating
 from .order_core import OrderFlowError, crop_label, locked_terms
+from .order_notices import OrderEvent, tell
 from .party_names import OrderNames, business_name
 from .rating_moderation import (
     received_extra,
@@ -146,19 +146,13 @@ def revealed_at(rating):
 def ask_to_rate(terms):
     """Ask each party of a just-Completed Order to rate it
     (``order.rate_requested``). Call in the completing transaction."""
-    last_day = rate_by(terms.completed_at)
-    for user in parties(terms).values():
-        notify(
-            user,
-            Kind.ORDER_RATE_REQUESTED,
-            f"How did Order #{terms.order_id} go?",
-            f"Rate it by {short_day(last_day)}.",
-            {
-                "order_id": terms.order_id,
-                "version": 3,
-                "rate_by": last_day.isoformat(),
-            },
-        )
+    everyone = {str(party): user for party, user in parties(terms).items()}
+    tell(
+        OrderEvent.RATE_REQUESTED,
+        terms,
+        rate_by=rate_by(terms.completed_at),
+        **everyone,
+    )
 
 
 # What a Rating was about ----------------------------------------------------

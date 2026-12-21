@@ -17,10 +17,17 @@ FARMER_PHONE = "+639171110071"
 CHANNELS = ["shared.sms_notifications.SmsChannel"]
 FARMER_KINDS = [
     "order.proposed",
+    "preorder.short",  # architecture ticket 06
     "order.withdrawn",
     "order.cancelled",
+    "order.lapsed",  # architecture ticket 06
     "delivery.chosen",
+    "delivery.released",  # architecture ticket 06
+    "delivery.unchosen",  # architecture ticket 06
     "order.picked_up",
+    "order.problem",  # architecture ticket 06
+    "order.problem_settled",  # architecture ticket 06
+    "order.unpaid",  # architecture ticket 06
     "order.completed",
     "order.shared_pickup_suggested",  # ticket 28
     "order.rate_requested",  # ticket 37

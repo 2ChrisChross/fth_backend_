@@ -396,7 +396,7 @@ Module conventions inside apps:
 | `urls.py` | In farmers, businesses and movers, an empty placeholder (`app_name` only) that nothing includes. In dashboard, the real staff routes. |
 | `*_v2.py` | Newer mobile/web flows with R2 uploads. V1 stays for the existing mobile app. |
 | `workflows.py`, `code_workflows.py`, `code_requests.py` | State transitions with audit logging |
-| `order_flow.py` | The **Order lifecycle** (§10, architecture ticket 03): every v3 Order Status change, the only writer of an Order's history, and the one ending checklist; `cancellation.py`, `problems.py`, `lapses.py`, `payment_window.py` and `movers/releases.py` build on it and only say who, which Order and what. It builds on `order_core.py` (the shared error, totals, `locked_terms`, `notify_order`) and `completion.py` (who carried an Order); imports point one way, all at module top (ticket 51) |
+| `order_flow.py` | The **Order lifecycle** (§10, architecture ticket 03): every v3 Order Status change, the only writer of an Order's history, and the one ending checklist; `cancellation.py`, `problems.py`, `lapses.py`, `payment_window.py` and `movers/releases.py` build on it and only say who, which Order and what. It builds on `order_core.py` (the shared error, totals, `locked_terms`), `order_notices.py` (who is told what of each Order event, architecture ticket 06) and `completion.py` (who carried an Order); imports point one way, all at module top (ticket 51) |
 | `marketplace.py`, `commerce.py`, `operations.py`, `orders_v3.py`, `open_deliveries.py`, `trips_v3.py` | Domain views for Farmers, Buyers, Movers and v3 Orders |
 
 ## 5. Routing map
@@ -1350,9 +1350,11 @@ now read from the same actions and stay for the mobile app (Q6). HTTP tests:
 
 **Imports point one way** (ticket 51): `order_core.py` (`OrderFlowError`,
 `money`, `produce_total`, `full_total`, `payment_total`, `crop_label`,
-`notify_order`, `locked_terms`, and the queries `in_awaiting_status`,
+`locked_terms`, and the queries `in_awaiting_status`,
 `awaiting_payment`, `unpaid_blocks`, still importable from `order_flow.py`)
-imports no flow module; `new_commitments.py` (on `order_core.py` and
+imports no flow module; `order_notices.py` (architecture ticket 06, on
+`order_core.py` and `strikes.py`; the Ratings raise Order events too, and
+the gate asks them, so it sits below the gate); `new_commitments.py` (on `order_core.py` and
 `ratings_due.py`), `order_policy.py` (on `order_core.py`,
 `new_commitments.py` and `strikes.py`), the Trip module `movers/trips.py`
 (planning, and `advance_trip`, `advance_trip_of`, `leave_trip`,
@@ -2561,7 +2563,7 @@ sequenceDiagram
 | `order.declined` | Buyer | Farmer declines, with the reason | no |
 | `order.withdrawn` | Farmer, and any Mover who chose it | Buyer withdraws | no |
 | `order.lapsed` | Buyer and Farmer | A Buyer Pickup was not collected within 3 days after its Pickup Date, or after the Buyer switched to it (ticket 45) | no |
-| `preorder.short` | Farmer (Staff are emailed) | Stock entered for a Crop does not cover its accepted Preorders | no |
+| `preorder.short` | Farmer (Staff are emailed), and each short Preorder's Buyer (architecture ticket 06) | Stock entered for a Crop does not cover its accepted Preorders | no |
 | `order.payment_requested` | Buyer | A delivered Order Arrived, or a Buyer Pickup was collected: pay now (tickets 39-40) | no |
 | `order.payment_reminder` | Buyer | 4 hours before the 24 hours to pay run out (ticket 43) | no |
 | `order.payment_overdue` | Buyer (Staff are emailed) | The 24 hours to pay ran out: a Strike, and no new Orders until they pay (ticket 43) | no |
@@ -2615,7 +2617,7 @@ click-through to the related view (`data-routes`; a full kind such as
 of `data`, as in `orders/{order_id}`; a notification without that field opens
 the part before the `/` (ticket 07). The v3 `order.*`,
 `delivery.chosen/released/unchosen` kinds carry
-`{"order_id": n, "version": 3}` in `data` (`order_core.notify_order`).
+`{"order_id": n, "version": 3}` in `data` (`order_notices.tell`).
 
 Under an Order notification's text the page shows what the Order is about
 now (ticket 19), from `item.order` through `ordersV3.noteDetails(order,
@@ -2659,6 +2661,52 @@ Mover portals.
   (capstone ticket 37). The rating screen opens by itself on the next load.
 - `payout_number.*` notifications open Profile; `payout.*` open Home (Farmer)
   or Profile (Mover).
+
+### Order notices (architecture ticket 06)
+
+Code: [businesses/order_notices.py](../businesses/order_notices.py). One
+table, `EVENTS`, says for each Order event (`OrderEvent`: proposed,
+accepted, declined, collected, picked up, arrived, completed, withdrawn,
+the three cancels, closed Unpaid, lapsed, switched to Buyer Pickup,
+Preorder short, payment reminder and overdue, Problem reported and settled
+(at an amount or at nothing), Delivery chosen and given back, no Mover
+chose it, a Mover's no-show Strike, shared pickup suggested, rate requested,
+Rating due) who is told (`buyer`, `farmer`, `mover`: whoever carries it for
+a Mover), under which kind, and which Text each party is sent (`Notice.text`,
+an SMS catalogue id, or none; `Notice.name` is the value its `{name}` stands
+for). Whether a Text is on by default is `SMS_KINDS` (§12 "SMS").
+
+- **Callers only name the event** and hand over who is told and the facts
+  of the moment, inside the event's transaction:
+  `tell(OrderEvent.CLOSED_UNPAID, terms, buyer=…, farmer=…, mover=…)`, with
+  e.g. `strike=`, `was_picked_up=`, `old_fee=`, `released_mover=`,
+  `mover_company=`, `pool=`, `rate_by=`, `short=`, `farmer_carried=`,
+  `pay_by=`. The
+  Order lifecycle's endings call it from their `Ending.tell`; the payment
+  window, Problems, releases, choosing a Delivery, the shared pickup nudge
+  and the Ratings call it too. None of those modules calls `notify()`
+  (`businesses/test_order_notices.py` checks), and `order_core.notify_order`
+  is gone.
+- **Wording** is the message catalogue's: in-app titles and bodies are
+  `IN_APP["en"]["notice.<event>.<party>.title"/".body"]` in
+  [shared/sms_catalogue.py](../shared/sms_catalogue.py), with shared pieces
+  `notice.part.*` (the to-pay sentence, a reason, the Strike sentence, …),
+  rendered by `render_in_app()` (never cut, keeps "₱"; English only for
+  now). The Strike module's own sentences (`strikes.strike_notice`) end a
+  Strike notice as before. Each value is worked out once from the Order at
+  the moment of the event, and only if some wording names it (`APP_VALUES`,
+  `SMS_VALUES`, plus each event's `extras`); the Text's values travel with
+  the notification (`notify(text=…)`), so nothing re-reads the Order after
+  commit (Q36). Push shows the in-app title and body (ADR 0010).
+- **Tests:** `businesses/test_order_notices.py`: every party an event names
+  has its in-app wording; every Text fits one 160-character Text with the
+  longest values and ends as written; the kinds texted to each role are
+  what `SMS_KINDS` offers it; every `OrderEvent` the Order code names is in
+  the table and the other way round; and end to end, an event reaches the
+  inbox, the fake SMS port and the fake push port with the values of the
+  moment.
+- **`order_values(order_id)`** (moved here from `shared/sms_notifications`)
+  gives an Order's Text values as it is now, for SMS Command replies.
 
 ### SMS (ADR 0008)
 
@@ -2712,31 +2760,58 @@ flowchart LR
   `SmsChannel` texts a notification when the Account turned SMS on, chose
   that kind, and the Account and its phone are Verified
   (`PHONE_NUMBERS.is_verified = 1`). `SMS_KINDS` lists the kinds each role
-  may have texted and, per role, the defaults (`SmsKind.defaults`; Farmer:
-  `order.proposed`, `payout.sent`; Buyer: `order.accepted`,
+  may have texted, with an English label, and per role the defaults
+  (`SmsKind.defaults`; Farmer: `order.proposed`, `order.rate_requested`
+  (capstone ticket 37), `rating.due` (ticket 40), `payout.sent`; Buyer:
+  `order.accepted`, `delivery.unchosen` (architecture ticket 06),
   `order.picked_up`, `order.payment_requested`; Mover Manager:
   `payout.sent`). An SMS-only Account's defaults are every kind of its role
   (`default_kinds(user, sms_only)`, capstone ticket 27): a Farmer with no
-  app hears of each Order it is in by text (proposed, withdrawn, cancelled,
-  chosen, picked up by a Mover, completed, Payout sent). Its `kinds` stay
-  editable like anyone's. The text is the catalogue message named
-  may have texted and the defaults (Farmer: `order.proposed`,
-  `order.rate_requested` (capstone ticket 37; its date is the last day to
-  rate), `payout.sent`;
-  Buyer: `order.accepted`, `order.picked_up`, `order.payment_requested`;
-  Mover Manager: `payout.sent`). The text is the catalogue message named
-  after the kind, filled from the Order as it is now (number, kg, crop,
-  Agreed Price, Pickup Date as MM/DD, total); `payout.sent` reads the Payout
-  named by the notification's new `payout_id`. The three `crop_type.*`
-  kinds (ticket 43; Farmer only, off by default, so on only for SMS-only
-  Farmers or a Farmer who turns them on) read the proposal
+  app hears of each Order it is in by text. Defaults are not stored
+  (`kinds` null means the role's defaults), so a new kind reaches every
+  Account that never chose its own; its `kinds` stay editable like anyone's.
+  **An Order notice hands its Text over** (architecture ticket 06):
+  `notify(..., text=(message_id, values))` keeps the Text on the
+  notification for the channels, worked out at the moment of the event by
+  the Order notices' table ([businesses/order_notices.py](../businesses/order_notices.py),
+  §12 "Order notices"), so the channel never reads the Order after commit
+  and `shared` imports nothing from `businesses` for it. A notification
+  with no Text (an event that texts nobody of that party) is not texted.
+  `payout.sent` reads the Payout named by the notification's `payout_id`;
+  the three `crop_type.*` kinds (ticket 43) read the proposal
   (`crop_type_values()`: `crop` the proposed name, `name` the approved or
-  matched one, `reason` without its last full stop). `map_pin.missing`
-  (ticket 48; Farmer only, off by default) is texted only when a Farm needs
-  the pin (`farm`: the Farm names). There is no separate
-  "arrived" kind: an Arrived Order texts the Buyer `order.payment_requested`.
-  Like every channel it runs after commit and a failure is logged by
-  `deliver()`, never raised.
+  matched one, `reason` without its last full stop); `map_pin.missing`
+  (ticket 48) is texted only when a Farm needs the pin (`farm`: the Farm
+  names). Those are texted as the catalogue message named after the kind.
+  There is no separate "arrived" kind: an Arrived Order texts the Buyer
+  `order.payment_requested`. Like every channel it runs after commit and a
+  failure is logged by `deliver()`, never raised.
+- **Texts of Order events** (the catalogue ids each party gets; ticket 06
+  added the last seven kinds):
+
+  | Event | Kind | Texted to: catalogue id |
+  |---|---|---|
+  | Proposed | `order.proposed` | Farmer: `order.proposed` |
+  | Accepted / Declined | `order.accepted` / `order.declined` | Buyer: same id |
+  | Collected, Arrived (pay now) | `order.payment_requested` | Buyer: same id |
+  | Picked Up | `order.picked_up` | Buyer; Farmer when a Mover picked it up: same id |
+  | Completed | `order.completed` | everyone: same id |
+  | Withdrawn | `order.withdrawn` | Farmer, Mover: same id |
+  | Cancelled (by Staff, by the Buyer after no Mover chose it, unanswered) | `order.cancelled` | everyone told: same id |
+  | Delivery chosen | `delivery.chosen` | Buyer, Farmer: same id |
+  | Shared pickup suggested | `order.shared_pickup_suggested` | Farmer: same id |
+  | Rate requested / Rating due | `order.rate_requested` / `rating.due` | Farmer: same id |
+  | Lapsed | `order.lapsed` | Buyer: `order.lapsed`; Farmer: `order.lapsed_farmer` |
+  | Problem reported | `order.problem` | Farmer, Mover: `order.problem` |
+  | Problem settled | `order.problem_settled` | Buyer: `order.problem_settled` (at nothing: `order.problem_settled_free`); Farmer: `order.problem_settled_farmer`; Mover: `order.problem_settled_mover` (at nothing, both: `order.problem_settled_no_payout`) |
+  | Closed as Unpaid | `order.unpaid` | Buyer: `order.unpaid`; Farmer, Mover: `order.unpaid_no_payout` |
+  | Delivery given back | `delivery.released` | Buyer, Farmer: `delivery.released` |
+  | No Mover chose the Delivery | `delivery.unchosen` | Buyer: `delivery.unchosen`; Farmer: `delivery.unchosen_farmer` |
+  | Switched to Buyer Pickup | `delivery.unchosen` | Farmer: `delivery.unchosen_pickup` (the Buyer chose it in the app: not texted) |
+  | Preorder short | `preorder.short` | Farmer: `preorder.short` (the Order numbers); Buyer: `preorder.short_buyer` |
+
+  Payment reminders and overdue notices, and the Mover's no-show Strike,
+  are in-app (and push) only.
 - **Inbound texts** ([shared/sms_inbound.py](../shared/sms_inbound.py),
   capstone ticket 16): `POST /api/sms/inbound/` takes the provider's body
   (`provider.parse_inbound(data)`; the fake provider reads `{"message_id",
@@ -4708,7 +4783,9 @@ and its tickets 01–11. Items stay here until those are built. Ticket 01 (one
 place per Order rule: `businesses/order_policy.py`, §10) and ticket 02 (one
 check for New Commitments: `businesses/new_commitments.py`, §10) are built,
 and so is ticket 03 (one place moves an Order from step to step: the Order
-lifecycle, `businesses/order_flow.py`, §10), which also closed item 15.
+lifecycle, `businesses/order_flow.py`, §10), which also closed item 15, and
+ticket 06 (one list of who gets told what: `businesses/order_notices.py`,
+§12 "Order notices"), which closed the missing SMS kinds of item 7.
 
 1. **Security:**
    - `check --deploy` reports mail.E001 until `EMAIL_HOST` is set on Render.
@@ -4749,11 +4826,11 @@ lifecycle, `businesses/order_flow.py`, §10), which also closed item 15.
    Confirmation Code's change is checked again only at `YES`. An SMS-only
    Farmer can set an app password only through account recovery, and
    has no way to change SMS kinds by text (STOP/START is deferred).
-   Some Farmer notifications have no SMS kind yet, so even SMS-only Farmers
-   are not texted them: `order.lapsed`, `order.problem`,
-   `order.problem_settled`, `order.unpaid`, `delivery.released`,
-   `delivery.unchosen` and `preorder.short` (capstone ticket 27 covered the
-   kinds the owner listed).
+   Payment reminders and overdue notices have no SMS kind (Buyers), nor
+   does the Mover's no-show Strike; the seven Order kinds that had none are
+   texted since architecture ticket 06. An Account that saved its own SMS
+   `kinds` before ticket 06 doesn't get the new kinds until it ticks them
+   (only Buyers who never chose get `delivery.unchosen` by default).
    The Shared pickup nudge (`order.shared_pickup_suggested`, capstone ticket
    28) is sent when an Order is accepted, so an Order that gains nearby
    Farms only when a Delivery is given back or a Pickup Date changes is not

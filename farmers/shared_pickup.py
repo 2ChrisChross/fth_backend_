@@ -20,18 +20,14 @@ import logging
 from django.db import transaction
 
 from businesses.models import OrderTerms
+from businesses.order_notices import OrderEvent, tell
 from movers.consolidation_groups import pooling_for, pooling_partner_terms
 from movers.open_deliveries import open_deliveries
 from shared.models import Notification
-from shared.notifications import Kind, notify
+from shared.notifications import Kind
 
 logger = logging.getLogger(__name__)
 
-# The owner's words (grilling Q11): never promise a faster pickup.
-SHOWN_FIRST = (
-    "Orders open to shared pickup are shown to Movers first, so yours may be "
-    "picked up sooner."
-)
 NOT_SHAREABLE = (
     "Only an accepted Order a Mover carries can be shared, before it is picked up."
 )
@@ -66,27 +62,6 @@ def already_suggested(terms):
     ).exists()
 
 
-def place(area):
-    parts = (area or {}).get("municipality_city"), (area or {}).get("province")
-    return ", ".join(part for part in parts if part) or "the same town"
-
-
-def suggestion_text(pool):
-    farms = pool["nearby_farms"]
-    who = "1 nearby Farm is" if farms == 1 else f"{farms} nearby Farms are"
-    start, end = pool["window_start"], pool["window_end"]
-    when = (
-        f"on {start:%b} {start.day}"
-        if start == end
-        else f"between {start:%b} {start.day} and {end:%b} {end.day}"
-    )
-    kg = format(pool["total_kg"].normalize(), "f")
-    return (
-        f"{who} shipping {kg} kg to {place(pool['dropoff_area'])} {when}. "
-        f"{SHOWN_FIRST} Say yes under Shared pickup on the Order."
-    )
-
-
 def suggest_once(order_id):
     """Nudge the Farmer of the Open Delivery ``order_id`` if it qualifies.
     Returns True when a notification was sent."""
@@ -105,13 +80,7 @@ def suggest_once(order_id):
         pool = pooling_for(terms)
         if pool is None:
             return False
-        notify(
-            terms.farmer,
-            Kind.ORDER_SHARED_PICKUP_SUGGESTED,
-            f"Order #{terms.order_id}: nearby Farms ship the same way",
-            suggestion_text(pool),
-            {"order_id": terms.order_id, "version": 3},
-        )
+        tell(OrderEvent.SHARED_PICKUP_SUGGESTED, terms, farmer=terms.farmer, pool=pool)
         return True
 
 

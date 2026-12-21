@@ -27,6 +27,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from businesses.new_commitments import RATINGS_DUE, refusal
+from businesses.order_notices import order_values
 from businesses.ratings_due import due, due_on, reminder_day
 from shared.models import SmsSetting
 from shared.notifications import Kind
@@ -36,7 +37,6 @@ from shared.sms_inbound import CommandRefused, Reply
 from shared.sms_notifications import (
     chosen_kinds,
     claim_rating_text,
-    order_values,
     verified_phone,
 )
 
