@@ -55,13 +55,15 @@
       "at": "2026-12-14T08:00:00Z",
       "by": "buyer",
       "note": null,
-      "status": "proposed"
+      "status": "proposed",
+      "type": "status"
      },
      {
       "at": "2026-12-14T10:00:00Z",
       "by": "farmer",
       "note": null,
-      "status": "accepted"
+      "status": "accepted",
+      "type": "status"
      }
     ],
     "is_preorder": false,
@@ -136,13 +138,15 @@
       "at": "2026-12-14T08:00:00Z",
       "by": "buyer",
       "note": null,
-      "status": "proposed"
+      "status": "proposed",
+      "type": "status"
      },
      {
       "at": "2026-12-14T10:00:00Z",
       "by": "farmer",
       "note": null,
-      "status": "accepted"
+      "status": "accepted",
+      "type": "status"
      }
     ],
     "is_preorder": false,
@@ -466,25 +470,29 @@
       "at": "2026-12-14T08:00:00Z",
       "by": "buyer",
       "note": null,
-      "status": "proposed"
+      "status": "proposed",
+      "type": "status"
      },
      {
       "at": "2026-12-14T10:00:00Z",
       "by": "farmer",
       "note": null,
-      "status": "accepted"
+      "status": "accepted",
+      "type": "status"
      },
      {
       "at": "2026-12-16T07:00:00Z",
       "by": "mover",
       "note": null,
-      "status": "picked_up"
+      "status": "picked_up",
+      "type": "status"
      },
      {
       "at": "2026-12-16T08:00:00Z",
       "by": "mover",
       "note": null,
-      "status": "arrived"
+      "status": "arrived",
+      "type": "status"
      }
     ],
     "is_preorder": false,
@@ -566,25 +574,29 @@
       "at": "2026-12-14T08:00:00Z",
       "by": "buyer",
       "note": null,
-      "status": "proposed"
+      "status": "proposed",
+      "type": "status"
      },
      {
       "at": "2026-12-14T10:00:00Z",
       "by": "farmer",
       "note": null,
-      "status": "accepted"
+      "status": "accepted",
+      "type": "status"
      },
      {
       "at": "2026-12-16T07:00:00Z",
       "by": "mover",
       "note": null,
-      "status": "picked_up"
+      "status": "picked_up",
+      "type": "status"
      },
      {
       "at": "2026-12-16T08:00:00Z",
       "by": "mover",
       "note": null,
-      "status": "arrived"
+      "status": "arrived",
+      "type": "status"
      }
     ],
     "is_preorder": false,
@@ -731,13 +743,15 @@
       "at": "2026-12-14T08:00:00Z",
       "by": "buyer",
       "note": null,
-      "status": "proposed"
+      "status": "proposed",
+      "type": "status"
      },
      {
       "at": "2026-12-14T10:00:00Z",
       "by": "farmer",
       "note": null,
-      "status": "accepted"
+      "status": "accepted",
+      "type": "status"
      }
     ],
     "is_preorder": false,
@@ -816,13 +830,15 @@
       "at": "2026-12-14T08:00:00Z",
       "by": "buyer",
       "note": null,
-      "status": "proposed"
+      "status": "proposed",
+      "type": "status"
      },
      {
       "at": "2026-12-14T10:00:00Z",
       "by": "farmer",
       "note": null,
-      "status": "accepted"
+      "status": "accepted",
+      "type": "status"
      }
     ],
     "is_preorder": false,
@@ -976,31 +992,36 @@
       "at": "2026-12-14T08:00:00Z",
       "by": "buyer",
       "note": null,
-      "status": "proposed"
+      "status": "proposed",
+      "type": "status"
      },
      {
       "at": "2026-12-14T10:00:00Z",
       "by": "farmer",
       "note": null,
-      "status": "accepted"
+      "status": "accepted",
+      "type": "status"
      },
      {
       "at": "2026-12-16T07:00:00Z",
       "by": "mover",
       "note": null,
-      "status": "picked_up"
+      "status": "picked_up",
+      "type": "status"
      },
      {
       "at": "2026-12-16T08:00:00Z",
       "by": "mover",
       "note": null,
-      "status": "arrived"
+      "status": "arrived",
+      "type": "status"
      },
      {
       "at": "2026-12-16T09:45:00Z",
       "by": "system",
       "note": "Paid: Payment fth-order-reference",
-      "status": "completed"
+      "status": "completed",
+      "type": "status"
      }
     ],
     "is_preorder": false,
@@ -1090,31 +1111,36 @@
       "at": "2026-12-14T08:00:00Z",
       "by": "buyer",
       "note": null,
-      "status": "proposed"
+      "status": "proposed",
+      "type": "status"
      },
      {
       "at": "2026-12-14T10:00:00Z",
       "by": "farmer",
       "note": null,
-      "status": "accepted"
+      "status": "accepted",
+      "type": "status"
      },
      {
       "at": "2026-12-16T07:00:00Z",
       "by": "mover",
       "note": null,
-      "status": "picked_up"
+      "status": "picked_up",
+      "type": "status"
      },
      {
       "at": "2026-12-16T08:00:00Z",
       "by": "mover",
       "note": null,
-      "status": "arrived"
+      "status": "arrived",
+      "type": "status"
      },
      {
       "at": "2026-12-16T09:45:00Z",
       "by": "system",
       "note": "Paid: Payment fth-order-reference",
-      "status": "completed"
+      "status": "completed",
+      "type": "status"
      }
     ],
     "is_preorder": false,
@@ -1261,13 +1287,15 @@
       "at": "2026-12-14T08:00:00Z",
       "by": "buyer",
       "note": null,
-      "status": "proposed"
+      "status": "proposed",
+      "type": "status"
      },
      {
       "at": "2026-12-14T10:00:00Z",
       "by": "farmer",
       "note": null,
-      "status": "accepted"
+      "status": "accepted",
+      "type": "status"
      }
     ],
     "is_preorder": false,
@@ -1350,13 +1378,15 @@
       "at": "2026-12-14T08:00:00Z",
       "by": "buyer",
       "note": null,
-      "status": "proposed"
+      "status": "proposed",
+      "type": "status"
      },
      {
       "at": "2026-12-14T10:00:00Z",
       "by": "farmer",
       "note": null,
-      "status": "accepted"
+      "status": "accepted",
+      "type": "status"
      }
     ],
     "is_preorder": false,
@@ -1426,19 +1456,22 @@
       "at": "2026-12-14T08:00:00Z",
       "by": "buyer",
       "note": null,
-      "status": "proposed"
+      "status": "proposed",
+      "type": "status"
      },
      {
       "at": "2026-12-14T10:00:00Z",
       "by": "farmer",
       "note": null,
-      "status": "accepted"
+      "status": "accepted",
+      "type": "status"
      },
      {
       "at": "2026-12-16T07:00:00Z",
       "by": "farmer",
       "note": null,
-      "status": "picked_up"
+      "status": "picked_up",
+      "type": "status"
      }
     ],
     "is_preorder": false,
@@ -1521,19 +1554,22 @@
       "at": "2026-12-14T08:00:00Z",
       "by": "buyer",
       "note": null,
-      "status": "proposed"
+      "status": "proposed",
+      "type": "status"
      },
      {
       "at": "2026-12-14T10:00:00Z",
       "by": "farmer",
       "note": null,
-      "status": "accepted"
+      "status": "accepted",
+      "type": "status"
      },
      {
       "at": "2026-12-16T07:00:00Z",
       "by": "farmer",
       "note": null,
-      "status": "picked_up"
+      "status": "picked_up",
+      "type": "status"
      }
     ],
     "is_preorder": false,
@@ -1617,13 +1653,15 @@
       "at": "2026-12-14T08:00:00Z",
       "by": "buyer",
       "note": null,
-      "status": "proposed"
+      "status": "proposed",
+      "type": "status"
      },
      {
       "at": "2026-12-14T10:00:00Z",
       "by": "farmer",
       "note": null,
-      "status": "accepted"
+      "status": "accepted",
+      "type": "status"
      }
     ],
     "is_preorder": false,
@@ -1702,13 +1740,15 @@
       "at": "2026-12-14T08:00:00Z",
       "by": "buyer",
       "note": null,
-      "status": "proposed"
+      "status": "proposed",
+      "type": "status"
      },
      {
       "at": "2026-12-14T10:00:00Z",
       "by": "farmer",
       "note": null,
-      "status": "accepted"
+      "status": "accepted",
+      "type": "status"
      }
     ],
     "is_preorder": false,
@@ -1879,25 +1919,29 @@
       "at": "2026-12-14T08:00:00Z",
       "by": "buyer",
       "note": null,
-      "status": "proposed"
+      "status": "proposed",
+      "type": "status"
      },
      {
       "at": "2026-12-14T10:00:00Z",
       "by": "farmer",
       "note": null,
-      "status": "accepted"
+      "status": "accepted",
+      "type": "status"
      },
      {
       "at": "2026-12-15T06:00:00Z",
       "by": "mover",
       "note": null,
-      "status": "picked_up"
+      "status": "picked_up",
+      "type": "status"
      },
      {
       "at": "2026-12-15T07:00:00Z",
       "by": "mover",
       "note": null,
-      "status": "arrived"
+      "status": "arrived",
+      "type": "status"
      }
     ],
     "is_preorder": false,
@@ -1979,25 +2023,29 @@
       "at": "2026-12-14T08:00:00Z",
       "by": "buyer",
       "note": null,
-      "status": "proposed"
+      "status": "proposed",
+      "type": "status"
      },
      {
       "at": "2026-12-14T10:00:00Z",
       "by": "farmer",
       "note": null,
-      "status": "accepted"
+      "status": "accepted",
+      "type": "status"
      },
      {
       "at": "2026-12-15T06:00:00Z",
       "by": "mover",
       "note": null,
-      "status": "picked_up"
+      "status": "picked_up",
+      "type": "status"
      },
      {
       "at": "2026-12-15T07:00:00Z",
       "by": "mover",
       "note": null,
-      "status": "arrived"
+      "status": "arrived",
+      "type": "status"
      }
     ],
     "is_preorder": false,
@@ -2156,25 +2204,29 @@
       "at": "2026-12-14T08:00:00Z",
       "by": "buyer",
       "note": null,
-      "status": "proposed"
+      "status": "proposed",
+      "type": "status"
      },
      {
       "at": "2026-12-14T10:00:00Z",
       "by": "farmer",
       "note": null,
-      "status": "accepted"
+      "status": "accepted",
+      "type": "status"
      },
      {
       "at": "2026-12-16T07:00:00Z",
       "by": "mover",
       "note": null,
-      "status": "picked_up"
+      "status": "picked_up",
+      "type": "status"
      },
      {
       "at": "2026-12-16T08:00:00Z",
       "by": "mover",
       "note": null,
-      "status": "arrived"
+      "status": "arrived",
+      "type": "status"
      }
     ],
     "is_preorder": false,
@@ -2264,25 +2316,29 @@
       "at": "2026-12-14T08:00:00Z",
       "by": "buyer",
       "note": null,
-      "status": "proposed"
+      "status": "proposed",
+      "type": "status"
      },
      {
       "at": "2026-12-14T10:00:00Z",
       "by": "farmer",
       "note": null,
-      "status": "accepted"
+      "status": "accepted",
+      "type": "status"
      },
      {
       "at": "2026-12-16T07:00:00Z",
       "by": "mover",
       "note": null,
-      "status": "picked_up"
+      "status": "picked_up",
+      "type": "status"
      },
      {
       "at": "2026-12-16T08:00:00Z",
       "by": "mover",
       "note": null,
-      "status": "arrived"
+      "status": "arrived",
+      "type": "status"
      }
     ],
     "is_preorder": false,
@@ -2415,19 +2471,22 @@
       "at": "2026-12-14T08:00:00Z",
       "by": "buyer",
       "note": null,
-      "status": "proposed"
+      "status": "proposed",
+      "type": "status"
      },
      {
       "at": "2026-12-14T10:00:00Z",
       "by": "farmer",
       "note": null,
-      "status": "accepted"
+      "status": "accepted",
+      "type": "status"
      },
      {
       "at": "2026-12-16T07:00:00Z",
       "by": "mover",
       "note": null,
-      "status": "picked_up"
+      "status": "picked_up",
+      "type": "status"
      }
     ],
     "is_preorder": false,
@@ -2506,19 +2565,22 @@
       "at": "2026-12-14T08:00:00Z",
       "by": "buyer",
       "note": null,
-      "status": "proposed"
+      "status": "proposed",
+      "type": "status"
      },
      {
       "at": "2026-12-14T10:00:00Z",
       "by": "farmer",
       "note": null,
-      "status": "accepted"
+      "status": "accepted",
+      "type": "status"
      },
      {
       "at": "2026-12-16T07:00:00Z",
       "by": "mover",
       "note": null,
-      "status": "picked_up"
+      "status": "picked_up",
+      "type": "status"
      }
     ],
     "is_preorder": false,
@@ -2678,13 +2740,15 @@
       "at": "2026-12-14T08:00:00Z",
       "by": "buyer",
       "note": null,
-      "status": "proposed"
+      "status": "proposed",
+      "type": "status"
      },
      {
       "at": "2026-12-14T10:00:00Z",
       "by": "farmer",
       "note": null,
-      "status": "accepted"
+      "status": "accepted",
+      "type": "status"
      }
     ],
     "is_preorder": false,
@@ -2768,13 +2832,15 @@
       "at": "2026-12-14T08:00:00Z",
       "by": "buyer",
       "note": null,
-      "status": "proposed"
+      "status": "proposed",
+      "type": "status"
      },
      {
       "at": "2026-12-14T10:00:00Z",
       "by": "farmer",
       "note": null,
-      "status": "accepted"
+      "status": "accepted",
+      "type": "status"
      }
     ],
     "is_preorder": false,
@@ -2860,19 +2926,22 @@
       "at": "2026-12-14T08:00:00Z",
       "by": "buyer",
       "note": null,
-      "status": "proposed"
+      "status": "proposed",
+      "type": "status"
      },
      {
       "at": "2026-12-14T10:00:00Z",
       "by": "farmer",
       "note": null,
-      "status": "accepted"
+      "status": "accepted",
+      "type": "status"
      },
      {
       "at": "2026-12-16T07:00:00Z",
       "by": "farmer",
       "note": "Collected by the Buyer",
-      "status": "picked_up"
+      "status": "picked_up",
+      "type": "status"
      }
     ],
     "is_preorder": false,
@@ -2942,19 +3011,22 @@
       "at": "2026-12-14T08:00:00Z",
       "by": "buyer",
       "note": null,
-      "status": "proposed"
+      "status": "proposed",
+      "type": "status"
      },
      {
       "at": "2026-12-14T10:00:00Z",
       "by": "farmer",
       "note": null,
-      "status": "accepted"
+      "status": "accepted",
+      "type": "status"
      },
      {
       "at": "2026-12-16T07:00:00Z",
       "by": "farmer",
       "note": "Collected by the Buyer",
-      "status": "picked_up"
+      "status": "picked_up",
+      "type": "status"
      }
     ],
     "is_preorder": false,
@@ -3046,13 +3118,22 @@
       "at": "2026-12-14T08:00:00Z",
       "by": "buyer",
       "note": null,
-      "status": "proposed"
+      "status": "proposed",
+      "type": "status"
      },
      {
       "at": "2026-12-14T10:00:00Z",
       "by": "farmer",
       "note": null,
-      "status": "accepted"
+      "status": "accepted",
+      "type": "status"
+     },
+     {
+      "at": "2026-12-16T00:00:00Z",
+      "by": "buyer",
+      "note": "No Mover chose the Delivery",
+      "status": "accepted",
+      "type": "switched_to_buyer_pickup"
      }
     ],
     "is_preorder": false,
@@ -3136,13 +3217,22 @@
       "at": "2026-12-14T08:00:00Z",
       "by": "buyer",
       "note": null,
-      "status": "proposed"
+      "status": "proposed",
+      "type": "status"
      },
      {
       "at": "2026-12-14T10:00:00Z",
       "by": "farmer",
       "note": null,
-      "status": "accepted"
+      "status": "accepted",
+      "type": "status"
+     },
+     {
+      "at": "2026-12-16T00:00:00Z",
+      "by": "buyer",
+      "note": "No Mover chose the Delivery",
+      "status": "accepted",
+      "type": "switched_to_buyer_pickup"
      }
     ],
     "is_preorder": false,
@@ -3215,25 +3305,29 @@
       "at": "2026-12-14T08:00:00Z",
       "by": "buyer",
       "note": null,
-      "status": "proposed"
+      "status": "proposed",
+      "type": "status"
      },
      {
       "at": "2026-12-14T10:00:00Z",
       "by": "farmer",
       "note": null,
-      "status": "accepted"
+      "status": "accepted",
+      "type": "status"
      },
      {
       "at": "2026-12-16T07:00:00Z",
       "by": "mover",
       "note": null,
-      "status": "picked_up"
+      "status": "picked_up",
+      "type": "status"
      },
      {
       "at": "2026-12-16T08:00:00Z",
       "by": "mover",
       "note": null,
-      "status": "arrived"
+      "status": "arrived",
+      "type": "status"
      }
     ],
     "is_preorder": false,
@@ -3315,25 +3409,29 @@
       "at": "2026-12-14T08:00:00Z",
       "by": "buyer",
       "note": null,
-      "status": "proposed"
+      "status": "proposed",
+      "type": "status"
      },
      {
       "at": "2026-12-14T10:00:00Z",
       "by": "farmer",
       "note": null,
-      "status": "accepted"
+      "status": "accepted",
+      "type": "status"
      },
      {
       "at": "2026-12-16T07:00:00Z",
       "by": "mover",
       "note": null,
-      "status": "picked_up"
+      "status": "picked_up",
+      "type": "status"
      },
      {
       "at": "2026-12-16T08:00:00Z",
       "by": "mover",
       "note": null,
-      "status": "arrived"
+      "status": "arrived",
+      "type": "status"
      }
     ],
     "is_preorder": false,
@@ -3469,7 +3567,8 @@
       "at": "2026-12-14T08:00:00Z",
       "by": "buyer",
       "note": null,
-      "status": "proposed"
+      "status": "proposed",
+      "type": "status"
      }
     ],
     "is_preorder": false,
@@ -3554,7 +3653,8 @@
       "at": "2026-12-14T08:00:00Z",
       "by": "buyer",
       "note": null,
-      "status": "proposed"
+      "status": "proposed",
+      "type": "status"
      }
     ],
     "is_preorder": false,
@@ -3640,25 +3740,29 @@
       "at": "2026-12-14T08:00:00Z",
       "by": "buyer",
       "note": null,
-      "status": "proposed"
+      "status": "proposed",
+      "type": "status"
      },
      {
       "at": "2026-12-14T10:00:00Z",
       "by": "farmer",
       "note": null,
-      "status": "accepted"
+      "status": "accepted",
+      "type": "status"
      },
      {
       "at": "2026-12-16T07:00:00Z",
       "by": "mover",
       "note": null,
-      "status": "picked_up"
+      "status": "picked_up",
+      "type": "status"
      },
      {
       "at": "2026-12-16T08:00:00Z",
       "by": "mover",
       "note": null,
-      "status": "arrived"
+      "status": "arrived",
+      "type": "status"
      }
     ],
     "is_preorder": false,
@@ -3740,25 +3844,29 @@
       "at": "2026-12-14T08:00:00Z",
       "by": "buyer",
       "note": null,
-      "status": "proposed"
+      "status": "proposed",
+      "type": "status"
      },
      {
       "at": "2026-12-14T10:00:00Z",
       "by": "farmer",
       "note": null,
-      "status": "accepted"
+      "status": "accepted",
+      "type": "status"
      },
      {
       "at": "2026-12-16T07:00:00Z",
       "by": "mover",
       "note": null,
-      "status": "picked_up"
+      "status": "picked_up",
+      "type": "status"
      },
      {
       "at": "2026-12-16T08:00:00Z",
       "by": "mover",
       "note": null,
-      "status": "arrived"
+      "status": "arrived",
+      "type": "status"
      }
     ],
     "is_preorder": false,
@@ -3918,13 +4026,15 @@
       "at": "2026-12-14T08:00:00Z",
       "by": "buyer",
       "note": null,
-      "status": "proposed"
+      "status": "proposed",
+      "type": "status"
      },
      {
       "at": "2026-12-14T10:00:00Z",
       "by": "farmer",
       "note": null,
-      "status": "accepted"
+      "status": "accepted",
+      "type": "status"
      }
     ],
     "is_preorder": false,
@@ -3999,13 +4109,15 @@
       "at": "2026-12-14T08:00:00Z",
       "by": "buyer",
       "note": null,
-      "status": "proposed"
+      "status": "proposed",
+      "type": "status"
      },
      {
       "at": "2026-12-14T10:00:00Z",
       "by": "farmer",
       "note": null,
-      "status": "accepted"
+      "status": "accepted",
+      "type": "status"
      }
     ],
     "is_preorder": false,
@@ -4078,31 +4190,36 @@
       "at": "2026-12-14T06:00:00Z",
       "by": "mover",
       "note": null,
-      "status": "picked_up"
+      "status": "picked_up",
+      "type": "status"
      },
      {
       "at": "2026-12-14T07:00:00Z",
       "by": "mover",
       "note": null,
-      "status": "arrived"
+      "status": "arrived",
+      "type": "status"
      },
      {
       "at": "2026-12-14T08:00:00Z",
       "by": "buyer",
       "note": null,
-      "status": "proposed"
+      "status": "proposed",
+      "type": "status"
      },
      {
       "at": "2026-12-14T10:00:00Z",
       "by": "farmer",
       "note": null,
-      "status": "accepted"
+      "status": "accepted",
+      "type": "status"
      },
      {
       "at": "2026-12-16T09:00:00Z",
       "by": "staff",
       "note": "Never paid",
-      "status": "unpaid"
+      "status": "unpaid",
+      "type": "status"
      }
     ],
     "is_preorder": false,
@@ -4184,31 +4301,36 @@
       "at": "2026-12-14T06:00:00Z",
       "by": "mover",
       "note": null,
-      "status": "picked_up"
+      "status": "picked_up",
+      "type": "status"
      },
      {
       "at": "2026-12-14T07:00:00Z",
       "by": "mover",
       "note": null,
-      "status": "arrived"
+      "status": "arrived",
+      "type": "status"
      },
      {
       "at": "2026-12-14T08:00:00Z",
       "by": "buyer",
       "note": null,
-      "status": "proposed"
+      "status": "proposed",
+      "type": "status"
      },
      {
       "at": "2026-12-14T10:00:00Z",
       "by": "farmer",
       "note": null,
-      "status": "accepted"
+      "status": "accepted",
+      "type": "status"
      },
      {
       "at": "2026-12-16T09:00:00Z",
       "by": "staff",
       "note": "Never paid",
-      "status": "unpaid"
+      "status": "unpaid",
+      "type": "status"
      }
     ],
     "is_preorder": false,
@@ -4336,13 +4458,15 @@
       "at": "2026-12-14T08:00:00Z",
       "by": "buyer",
       "note": null,
-      "status": "proposed"
+      "status": "proposed",
+      "type": "status"
      },
      {
       "at": "2026-12-16T09:00:00Z",
       "by": "buyer",
       "note": null,
-      "status": "withdrawn"
+      "status": "withdrawn",
+      "type": "status"
      }
     ],
     "is_preorder": false,
@@ -4412,13 +4536,15 @@
       "at": "2026-12-14T08:00:00Z",
       "by": "buyer",
       "note": null,
-      "status": "proposed"
+      "status": "proposed",
+      "type": "status"
      },
      {
       "at": "2026-12-16T09:00:00Z",
       "by": "buyer",
       "note": null,
-      "status": "withdrawn"
+      "status": "withdrawn",
+      "type": "status"
      }
     ],
     "is_preorder": false,

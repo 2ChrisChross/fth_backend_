@@ -9,7 +9,10 @@ it. A reported problem pauses the window.
 
 The scheduled command runs the sweeps; each Order is locked with SKIP LOCKED
 in its own transaction and re-checked, and a timestamp records that it was
-handled, so running twice reminds, strikes and alerts once.
+handled, so running twice reminds, strikes and alerts once. Each sweep works
+to the ``now`` it is given. Closing an overdue Order as Unpaid is an ending
+of the Order lifecycle (``order_flow.close_unpaid``, architecture ticket 03);
+lifting the block it puts on the Buyer stays here.
 """
 
 from datetime import timedelta
@@ -21,16 +24,14 @@ from payments.models import Payment
 from shared.audit import log_staff_audit_change
 from shared.notifications import Kind, email_staff
 
-from .completion import farmer_and_carrier
-from .models import BuyerStrike, OrderStatusChange, OrderTerms
-from .order_audit import CausedBy, audit_order_ended
+from .models import BuyerStrike, OrderTerms
+from .order_audit import CausedBy
 from .order_core import (
     OrderFlowError,
     crop_label,
     locked_terms,
     notify_order,
     payment_total,
-    record,
 )
 from .order_flow import TERMS_RELATED, awaiting_payment
 from .order_policy import (
@@ -38,15 +39,12 @@ from .order_policy import (
     PAYMENT_WINDOW,
     STAFF,
     Viewer,
-    facts_for,
     require,
 )
-from .party_names import OrderNames, cap
 from .strike_review import strike_notice
 from .strikes import strike_buyer
 
 Status = OrderTerms.Status
-Role = OrderStatusChange.Role
 # The Buyer is reminded this long before their 24 hours run out.
 REMINDER_BEFORE = timedelta(hours=4)
 # A Payment the Buyer started within PAYMENT_IN_PROGRESS (1 hour,
@@ -133,7 +131,7 @@ def flag_overdue_payments(now=None):
     def flag(terms):
         terms.payment_overdue_at = now
         terms.save(update_fields=["payment_overdue_at"])
-        strike_buyer(terms, BuyerStrike.Reason.LATE_PAYMENT)
+        strike_buyer(terms, BuyerStrike.Reason.LATE_PAYMENT, now=now)
         notify_order(
             terms.order.buyer,
             Kind.ORDER_PAYMENT_OVERDUE,
@@ -181,51 +179,7 @@ def overdue_orders():
 
 
 @transaction.atomic
-def close_unpaid(order_id, staff_user, note="", request=None):
-    """Staff give up on an overdue Order: it ends Unpaid, can't be paid any
-    more, and nobody is paid (ADR 0005). The Buyer already has their Strike,
-    and stays unable to propose new Orders until Staff lift the block
-    (``lift_unpaid_block``). Refused while a Payment the Buyer started
-    recently may still clear."""
-    terms = locked_terms(order_id)
-    require(terms, Viewer(STAFF), "close_unpaid", timezone.now(), facts_for(terms))
-    before = terms.status
-    note = (note or "").strip()[:255]
-    record(terms, Status.UNPAID, None, Role.STAFF, note or "Closed as Unpaid")
-    terms.save(update_fields=["status"])
-    audit_order_ended(
-        terms,
-        "ORDER_CLOSED_UNPAID_BY_STAFF",
-        before,
-        CausedBy.STAFF,
-        staff_user=staff_user,
-        request=request,
-        note=note,
-    )
-    title = f"Order #{order_id} closed as Unpaid"
-    produce = f"{terms.quantity_kg} kg of {crop_label(terms)}"
-    body = (
-        f"{cap(OrderNames(terms).buyer)} never paid for the {produce}, so Farm to "
-        "Home closed the Order as Unpaid."
-    )
-    notify_order(
-        terms.order.buyer,
-        Kind.ORDER_UNPAID,
-        title,
-        f"You never paid for the {produce}, so Farm to Home closed the Order as "
-        "Unpaid. It can no longer be paid, and you can't propose new Orders until "
-        "Farm to Home lifts the block.",
-        terms,
-    )
-    for user in farmer_and_carrier(terms):
-        notify_order(
-            user, Kind.ORDER_UNPAID, title, body + " No Payout is made.", terms
-        )
-    return terms
-
-
-@transaction.atomic
-def lift_unpaid_block(order_id, staff_user, note, request=None, viewer=None):
+def lift_unpaid_block(order_id, staff_user, note, request=None, viewer=None, now=None):
     """Staff let the Buyer of an Order closed as Unpaid propose new Orders
     again (decision of 2026-12-17). A note is required and the change is
     audited. The Order stays Unpaid. ``viewer`` says whether this Staff
@@ -234,7 +188,7 @@ def lift_unpaid_block(order_id, staff_user, note, request=None, viewer=None):
     note = (note or "").strip()[:255]
     if not note:
         raise OrderFlowError("Give a reason for lifting the block.", 400)
-    now = timezone.now()
+    now = now or timezone.now()
     terms = locked_terms(order_id)
     require(terms, viewer or Viewer(STAFF, can_lift_block=True), "lift_block", now)
     terms.unpaid_block_lifted_at = now
@@ -252,5 +206,6 @@ def lift_unpaid_block(order_id, staff_user, note, request=None, viewer=None):
             "note": note,
         },
         request=request,
+        now=now,
     )
     return terms

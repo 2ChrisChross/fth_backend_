@@ -22,11 +22,19 @@ LAYERS = (
     "businesses.new_commitments",
     # The Order policy (architecture ticket 01): every transition asks it.
     "businesses.order_policy",
+    # How a Trip follows its Deliveries: the Order lifecycle advances it.
+    "movers.trip_progress",
     "movers.deliveries",
     "payments.payouts",
     "businesses.completion",
+    # The Order lifecycle (architecture ticket 03): every Order Status change.
     "businesses.order_flow",
     "businesses.cancellation",
+    # Above the lifecycle: the operations and sweeps that only say who, which
+    # Order and what.
+    "businesses.problems",
+    "businesses.payment_window",
+    "businesses.lapses",
     "movers.releases",
 )
 ROOT = Path(__file__).resolve().parent.parent

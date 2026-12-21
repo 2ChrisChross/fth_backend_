@@ -16,6 +16,11 @@
 - A Buyer who hasn't answered 2 days after the offer has the Order
   cancelled for them: free, no Strike, stock returned, audited as the
   system's doing (decision of 2026-12-17).
+
+The Buyer's answer (``order_flow.choose_after_unchosen``) and the
+cancelling of an unanswered offer (``order_flow.cancel_unanswered_offer``)
+are the Order lifecycle's (architecture ticket 03); the sweeps here find the
+Orders due at the ``now`` they are given and hand each over.
 """
 
 from datetime import timedelta
@@ -26,30 +31,24 @@ from django.db.models.functions import Coalesce, Greatest
 from django.utils import timezone
 
 from businesses.models import OrderStatusChange, OrderTerms
-from businesses.order_audit import CausedBy, audit_order_ended
 from businesses.order_core import (
     OrderFlowError,
     crop_label,
     locked_terms,
     notify_order,
-    payment_total,
-    record,
 )
-from businesses.order_flow import CANCEL, release_stock
+from businesses.order_flow import cancel_unanswered_offer
 from businesses.order_policy import (
     ANSWER_WITHIN,
-    BUYER,
     MOVER,
     STAFF,
     Facts,
     Viewer,
-    facts_for,
     require,
 )
-from businesses.party_names import OrderNames, cap, possessive
+from businesses.party_names import OrderNames, cap
 from businesses.strikes import is_late, strike_mover, strike_notice
 from shared.audit import log_staff_audit_change
-from shared.models import Order
 from shared.notifications import Kind, email_staff, notify
 
 from .deliveries import active_delivery
@@ -61,15 +60,19 @@ from .trip_progress import mark_released
 Status = OrderTerms.Status
 # Staff hear about an Open Delivery nobody has chosen for this long.
 UNCHOSEN_ALERT = timedelta(hours=48)
-UNANSWERED = "The Buyer didn't answer within 2 days after no Mover chose it"
 
 
-def _release(terms, delivery, reason=None, note="", staff_user=None):
-    mark_released(delivery)
+def _release(terms, delivery, now, reason=None, note="", staff_user=None):
+    mark_released(delivery, now)
     strike = None
     if reason:
         strike = strike_mover(
-            delivery.mover, terms.order_id, reason, note, staff_user=staff_user
+            delivery.mover,
+            terms.order_id,
+            reason,
+            note,
+            staff_user=staff_user,
+            now=now,
         )
     name = delivery.mover.mover_name
     title = f"Order #{terms.order_id} needs a new Mover"
@@ -89,9 +92,9 @@ def is_chosen(order_id):
 
 
 @transaction.atomic
-def release(mover, order_id):
+def release(mover, order_id, now=None):
     """The Mover gives a chosen Delivery back. Returns the Strike, or None."""
-    now = timezone.now()
+    now = now or timezone.now()
     terms = locked_terms(order_id)
     delivery = active_delivery(order_id, mover=mover)
     facts = Facts(
@@ -101,17 +104,18 @@ def release(mover, order_id):
     # Before pickup only; late gives a Strike (``order_policy.mover_give_back``).
     require(terms, Viewer(MOVER, mover_id=mover.pk), "give_back", now, facts)
     reason = Strike.Reason.LATE_RELEASE if is_late(terms, now) else None
-    return _release(terms, delivery, reason)
+    return _release(terms, delivery, now, reason)
 
 
 @transaction.atomic
-def record_no_show(order_id, staff_user, note="", request=None):
+def record_no_show(order_id, staff_user, note="", request=None, now=None):
     """Staff: the Mover didn't come to the Farm. Strike, and reopen it."""
+    now = now or timezone.now()
     terms = locked_terms(order_id)
     delivery = active_delivery(order_id)
     facts = Facts(delivery_mover_id=delivery.mover_id if delivery else None)
-    require(terms, Viewer(STAFF), "record_no_show", timezone.now(), facts)
-    strike = _release(terms, delivery, Strike.Reason.NO_SHOW, note, staff_user)
+    require(terms, Viewer(STAFF), "record_no_show", now, facts)
+    strike = _release(terms, delivery, now, Strike.Reason.NO_SHOW, note, staff_user)
     # The Mover is told, with what to do now and the Strike Review offer
     # (architecture ticket 07), as a Buyer is of a Strike Staff give.
     notify(
@@ -130,6 +134,7 @@ def record_no_show(order_id, staff_user, note="", request=None):
         target_id=strike.pk,
         new_values={"order_id": order_id, "mover_id": delivery.mover_id, "note": note},
         request=request,
+        now=now,
     )
     return strike
 
@@ -139,7 +144,9 @@ def with_open_since(queryset):
     when a Mover last released it."""
     accepted_at = (
         OrderStatusChange.objects.filter(
-            order_id=OuterRef("order_id"), status=Status.ACCEPTED
+            order_id=OuterRef("order_id"),
+            kind=OrderStatusChange.Kind.STATUS,
+            status=Status.ACCEPTED,
         )
         .values("order_id")
         .annotate(at=Max("changed_at"))
@@ -255,8 +262,10 @@ def unanswered(now=None):
 
 def cancel_unanswered(now=None):
     """Cancel each unchosen Delivery whose Buyer didn't answer the offer
-    within 2 days: free, no Strike, stock returned. Each Order is locked and
-    re-checked, so it is cancelled once. Returns how many were cancelled."""
+    within 2 days, at ``now``: free, no Strike, stock returned (the Order
+    lifecycle's ending, ``order_flow.cancel_unanswered_offer``). Each Order
+    is locked and re-checked, so it is cancelled once. Returns how many were
+    cancelled."""
     now = now or timezone.now()
     cancelled = 0
     for order_id in list(unanswered(now).values_list("order_id", flat=True)):
@@ -272,144 +281,6 @@ def cancel_unanswered(now=None):
                 continue  # Answered, withdrawn or cancelled since.
             if is_chosen(order_id):
                 continue
-            _cancel_unanswered(terms)
+            cancel_unanswered_offer(terms, now)
             cancelled += 1
     return cancelled
-
-
-def _cancel_unanswered(terms):
-    before = terms.status
-    release_stock(terms)
-    record(terms, Status.CANCELLED, None, OrderStatusChange.Role.SYSTEM, UNANSWERED)
-    terms.save(update_fields=["status", "stock_held"])
-    audit_order_ended(
-        terms,
-        "ORDER_CANCELLED_UNANSWERED",
-        before,
-        CausedBy.SYSTEM,
-        reason=UNANSWERED,
-        strike=False,
-    )
-    title = f"Order #{terms.order_id} cancelled"
-    what = f"{terms.quantity_kg} kg of {crop_label(terms)}"
-    notify_order(
-        terms.order.buyer,
-        Kind.ORDER_CANCELLED,
-        title,
-        f"No Mover chose the delivery of the {what}, and you didn't choose "
-        "within 2 days to cancel or collect it, so it was cancelled. It is "
-        "free: nothing was paid, nothing is owed, and you have no Strike.",
-        terms,
-    )
-    notify_order(
-        terms.farmer,
-        Kind.ORDER_CANCELLED,
-        title,
-        f"No Mover chose the delivery of the {what} and {OrderNames(terms).buyer} "
-        "didn't answer, so the Order was cancelled. The stock is back on your "
-        "Crop.",
-        terms,
-    )
-
-
-@transaction.atomic
-def choose_after_unchosen(buyer, order_id, choice, request=None):
-    """The Buyer's answer to the Pickup Date offer (ticket 45). Nothing has
-    been paid (ADR 0005), so neither choice moves any money, and cancelling
-    gives no Strike: it isn't the Buyer's fault that no Mover came. Either
-    choice is audited as the Buyer's doing (ticket 37)."""
-    terms = locked_terms(order_id, order__buyer=buyer)
-    require(terms, Viewer(BUYER), "unchosen_choice", timezone.now(), facts_for(terms))
-    if choice == CANCEL:
-        _cancel_unchosen(terms, buyer, request)
-    else:
-        _switch_to_buyer_pickup(terms, buyer, request)
-
-
-def _cancel_unchosen(terms, buyer, request=None):
-    before = terms.status
-    release_stock(terms)
-    record(
-        terms,
-        Status.CANCELLED,
-        buyer,
-        OrderStatusChange.Role.BUYER,
-        "No Mover chose the Delivery; the Buyer cancelled it",
-    )
-    terms.save(update_fields=["status", "stock_held"])
-    audit_order_ended(
-        terms,
-        "ORDER_CANCELLED_BY_BUYER",
-        before,
-        CausedBy.BUYER,
-        request=request,
-        reason="No Mover chose the Delivery",
-    )
-    title = f"Order #{terms.order_id} cancelled"
-    names = OrderNames(terms)
-    produce = f"{terms.quantity_kg} kg of {crop_label(terms)}"
-    body = (
-        f"{cap(possessive(names.buyer))} order of {produce} was cancelled because "
-        "no Mover chose its delivery."
-    )
-    notify_order(
-        buyer,
-        Kind.ORDER_CANCELLED,
-        title,
-        f"Your order of {produce} from {names.farmer} was cancelled because no "
-        "Mover chose its delivery. Nothing was paid, so nothing is owed.",
-        terms,
-    )
-    notify_order(terms.farmer, Kind.ORDER_CANCELLED, title, body, terms)
-
-
-def _switch_to_buyer_pickup(terms, buyer, request=None):
-    fee, fulfilment = terms.delivery_fee, terms.fulfilment
-    terms.fulfilment = OrderTerms.Fulfilment.BUYER_PICKUP
-    terms.delivery_fee = 0
-    terms.distance_km = None
-    terms.travel_minutes = None
-    # The 3 days to collect count from now, not from the Pickup Date.
-    terms.switched_to_pickup_at = timezone.now()
-    terms.save(
-        update_fields=[
-            "fulfilment",
-            "delivery_fee",
-            "distance_km",
-            "travel_minutes",
-            "switched_to_pickup_at",
-        ]
-    )
-    log_staff_audit_change(
-        staff_user=None,
-        user=buyer,
-        action_type="ORDER_SWITCHED_TO_BUYER_PICKUP",
-        target_table="ORDER_TERMS",
-        target_id=terms.order_id,
-        old_values={"fulfilment": fulfilment, "delivery_fee": str(fee)},
-        new_values={
-            "fulfilment": terms.fulfilment,
-            "delivery_fee": "0.00",
-            "caused_by": CausedBy.BUYER,
-            "reason": "No Mover chose the Delivery",
-        },
-        request=request,
-    )
-    Order.objects.filter(pk=terms.order_id).update(total_payment=payment_total(terms))
-    title = f"Order #{terms.order_id} is now a Buyer Pickup"
-    notify_order(
-        terms.farmer,
-        Kind.DELIVERY_UNCHOSEN,
-        title,
-        f"{cap(OrderNames(terms).buyer)} will collect the {terms.quantity_kg} kg of "
-        f"{crop_label(terms)} from the Farm. Mark it Picked Up when they do.",
-        terms,
-    )
-    notify_order(
-        buyer,
-        Kind.DELIVERY_UNCHOSEN,
-        title,
-        f"Collect it from the Farm within 3 days after today. You no longer "
-        f"pay the ₱{fee} Delivery Fee.",
-        terms,
-    )

@@ -13,7 +13,9 @@ out). One ``STRIKE_REVIEWS`` table (``StrikeReview``) points at either.
   lock: withdrawing late (``order_flow.withdraw``), not paying within 24
   hours (ticket 43, ``payment_window``), not collecting a Buyer Pickup
   (ticket 45, ``lapses``) and Staff's choice on cancelling (ticket 46,
-  ``cancellation``). Refusing the produce at arrival without reporting a
+  ``cancellation``), each an ending of the Order lifecycle
+  (``order_flow``, architecture ticket 03), which passes its ``now``.
+  Refusing the produce at arrival without reporting a
   Problem is not paying, which gives the late-payment one. A Mover gets one
   from ``strike_mover``, only when its Delivery is released
   (``movers.releases``): late, or Staff's no-show.
@@ -123,9 +125,10 @@ def party_of(strike):
 # ---- Give ----
 
 
-def strike_buyer(terms, reason, note="", staff_user=None):
-    """Record a Strike against the Order's Buyer. A second Strike for the same
-    Order and Reason is not recorded; the first is returned."""
+def strike_buyer(terms, reason, note="", staff_user=None, now=None):
+    """Record a Strike against the Order's Buyer, given at ``now`` (the
+    action's time). A second Strike for the same Order and Reason is not
+    recorded; the first is returned."""
     strike, _ = BuyerStrike.objects.get_or_create(
         order_id=terms.order_id,
         reason=reason,
@@ -133,22 +136,25 @@ def strike_buyer(terms, reason, note="", staff_user=None):
             "buyer": terms.order.buyer,
             "note": (note or "")[:255],
             "recorded_by": staff_user,
+            "created_at": now or timezone.now(),
         },
     )
     return strike
 
 
-def strike_mover(mover, order_id, reason, note="", staff_user=None):
+def strike_mover(mover, order_id, reason, note="", staff_user=None, now=None):
     """Record a Strike against a Mover, for the Delivery of ``order_id`` it
-    was releasing. It comes only with releasing the Mover's own Delivery, so a
-    repeat release or no-show is already refused (decision Q39); a second
-    Strike on one Order needs a new failure after choosing it again."""
+    was releasing, given at ``now``. It comes only with releasing the Mover's
+    own Delivery, so a repeat release or no-show is already refused (decision
+    Q39); a second Strike on one Order needs a new failure after choosing it
+    again."""
     return MoverStrike.objects.create(
         mover=mover,
         order_id=order_id,
         reason=reason,
         note=(note or "")[:255],
         recorded_by=staff_user,
+        created_at=now or timezone.now(),
     )
 
 

@@ -13,12 +13,12 @@ from businesses.arrival_photos import (
     photo_url_response,
 )
 from businesses.buyer_record import buyer_record_data, with_buyer_record
-from businesses.completion import collect_buyer_pickup
 from businesses.models import OrderStatusChange, OrderTerms
 from businesses.order_core import OrderFlowError
 from businesses.order_flow import (
     TERMS_RELATED,
     accept,
+    collect_buyer_pickup,
     decline,
     mark_arrived,
     mark_picked_up,

@@ -1,7 +1,7 @@
 """An Order's active Delivery: finding it, locked, and releasing it.
 
-Withdrawing (``businesses.order_flow``), cancelling (``businesses.
-cancellation``) and Releases (``movers.releases``) all free a Mover's
+The Order lifecycle's endings (``businesses.order_flow``: withdrawing,
+cancelling) and Releases (``movers.releases``) all free a Mover's
 Delivery. This module imports none of them, so each imports it at the top
 (ticket 51).
 """
@@ -21,10 +21,11 @@ def active_delivery(order_id, **filters):
     )
 
 
-def release_delivery(terms):
-    """Free the Mover's Delivery; returns the Mover's user, or None."""
+def release_delivery(terms, now=None):
+    """Free the Mover's Delivery at ``now``; returns the Mover's user, or
+    None."""
     delivery = active_delivery(terms.order_id)
     if delivery is None:
         return None
-    mark_released(delivery)
+    mark_released(delivery, now)
     return delivery.mover.user

@@ -9,19 +9,19 @@ for Staff, which Staff member."""
 import json
 import os
 import re
-from datetime import timedelta
-from io import StringIO
+from datetime import datetime, time, timedelta
 from types import SimpleNamespace
 from unittest import skipUnless
+from zoneinfo import ZoneInfo
 
-from django.core.management import call_command
 from django.db import connection
 from django.test import SimpleTestCase
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
-from businesses.models import OrderTerms
+from businesses.lapses import lapse_uncollected_pickups
 from businesses.order_audit import CausedBy, audit_order_ended
+from businesses.payment_window import flag_overdue_payments
 from movers.releases import offer_unchosen_choice
 from payments.models import Payment
 from shared.models import AuditLog
@@ -29,6 +29,7 @@ from shared.models import AuditLog
 from .test_cancellation import MoneyTestBase
 
 RUN_DATABASE_TESTS = os.environ.get("FTH_DATABASE_TESTS") == "1"
+MANILA = ZoneInfo("Asia/Manila")
 # docs/ARCHITECTURE.md "Lock order": the Order's terms, then its Payments,
 # then its Delivery, then the Delivery's Trip.
 LOCK_ORDER = ["ORDER_TERMS", "PAYMENTS", "DELIVERIES", "DELIVERY_TRIPS"]
@@ -125,11 +126,12 @@ class OrderEndingsAuditedTests(MoneyTestBase):
 
     def test_a_buyer_pickup_lapsing_is_audited_as_the_system(self):
         order_id = self.accepted_order(delivery_choice="buyer_pickup")
-        OrderTerms.objects.filter(order_id=order_id).update(
-            pickup_date=timezone.localdate() - timedelta(days=4)
-        )
+        # The sweep runs on the 4th day after the Pickup Date (the lifecycle
+        # takes the time, so nothing is moved back; architecture ticket 03).
+        pickup_date = self.terms(order_id).pickup_date
+        later = datetime.combine(pickup_date + timedelta(days=4), time(9), MANILA)
         with self.captureOnCommitCallbacks(execute=True):
-            call_command("process_order_deadlines", stdout=StringIO())
+            self.assertEqual(lapse_uncollected_pickups(now=later), 1)
         self.assertEqual(self.terms(order_id).status, "lapsed")
 
         entry, before, after = self.ending(order_id)
@@ -173,11 +175,11 @@ class OrderEndingsAuditedTests(MoneyTestBase):
         self.plan([order_id])
         self.mover_step(order_id, "picked-up")
         self.arrive(order_id)
-        OrderTerms.objects.filter(order_id=order_id).update(
-            payment_requested_at=timezone.now() - timedelta(hours=25)
-        )
+        # The window runs out 25 hours on (the sweep takes the time).
         with self.captureOnCommitCallbacks(execute=True):
-            call_command("process_order_deadlines", stdout=StringIO())
+            self.assertEqual(
+                flag_overdue_payments(now=timezone.now() + timedelta(hours=25)), 1
+            )
         self.staff_post(
             action="close_unpaid", order_id=order_id, note="Buyer never answered"
         )

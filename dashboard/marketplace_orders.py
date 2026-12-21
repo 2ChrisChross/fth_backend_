@@ -26,7 +26,7 @@ from django.shortcuts import redirect, render
 from django.views.decorators.cache import never_cache
 
 from businesses import strikes as strike_module
-from businesses.cancellation import Requester, cancel
+from businesses.cancellation import Requester
 from businesses.completion import who_carried
 from businesses.models import BulkBuyer, OrderTerms
 from businesses.order_core import (
@@ -36,9 +36,9 @@ from businesses.order_core import (
     payment_total,
     produce_total,
 )
-from businesses.order_flow import in_awaiting_status
+from businesses.order_flow import cancel, close_unpaid, in_awaiting_status
 from businesses.order_policy import staff_viewer
-from businesses.payment_window import close_unpaid, lift_unpaid_block, overdue_orders
+from businesses.payment_window import lift_unpaid_block, overdue_orders
 from businesses.problems import settle_problem
 from farmers import r2
 from movers.models import Mover

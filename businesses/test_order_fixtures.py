@@ -27,9 +27,9 @@ from rest_framework.renderers import JSONRenderer
 from businesses.buyer_record import with_buyer_record
 from businesses.models import OrderStatusChange, OrderTerms
 from businesses.new_commitments import RATINGS_DUE, RATINGS_DUE_TEXT
+from businesses.order_flow import close_unpaid
 from businesses.order_policy import MOVER, Reason, Viewer, mover_viewer
 from businesses.orders_v3 import buyer_order_data, buyer_terms
-from businesses.payment_window import close_unpaid
 from businesses.problems import settle_problem
 from businesses.test_cancellation import MoneyTestBase
 from farmers.models import MarketplaceListing
@@ -318,6 +318,8 @@ class OrderFixturesTests(MoneyTestBase):
         OrderTerms.objects.filter(order_id=order_id).update(**values)
         for change in OrderStatusChange.objects.filter(order_id=order_id):
             field = STEP_TIME.get(change.status)
+            if change.kind == OrderStatusChange.Kind.SWITCHED_TO_BUYER_PICKUP:
+                field = "switched_to_pickup_at"
             change.changed_at = values.get(field) or at(-1)
             if change.note and change.note.startswith("Paid: Payment "):
                 # The gateway reference is random: give it a fixed one.

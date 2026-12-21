@@ -13,9 +13,9 @@ from django.db import connection, transaction
 from django.test import TransactionTestCase, override_settings
 from django.utils import timezone
 
-from businesses.cancellation import Requester, cancel
+from businesses.cancellation import Requester
 from businesses.models import OrderTerms
-from businesses.order_flow import enter_stock
+from businesses.order_flow import cancel, enter_stock
 from businesses.test_orders_v3 import RUN_DATABASE_TESTS, OrderFlowTestBase
 from farmers.models import Crop, CropCalendar, CropType, Farm, MarketplaceListing
 from shared.models import Address, Notification, Order, User
