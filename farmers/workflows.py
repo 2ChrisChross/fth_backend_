@@ -1,63 +1,20 @@
-from datetime import timedelta
-
-from django.contrib.auth.hashers import make_password
 from django.db import transaction
 from django.utils import timezone
-from django.utils.crypto import get_random_string
 
+from shared import code_requests
 from shared.audit import _log_audit_change, log_staff_audit_change
-from shared.code_vault import encrypt_code
-from shared.code_workflows import mark_contacts_verified
+from shared.code_requests import CodeRequestConflict, CodeRequestValidationError
 from shared.enums import enum_rows
 from shared.models import ElectronicDocument, User
-from shared.notifications import Kind, notify, notify_review, notify_verified
+from shared.notifications import Kind, notify
 from shared.registration import resolve_enum_order_id
-from shared.verification_codes import CODE_ALPHABET, CODE_LENGTH
 
-from .models import FarmerAdminAuditEvent, FarmerCodeRequest, FarmerDocumentRequest
+from .models import FarmerDocumentRequest
 
-CODE_LIFETIME = timedelta(days=14)
-OPEN_CODE_REQUEST_STATUSES = (
-    FarmerCodeRequest.Status.PENDING_REVIEW,
-    FarmerCodeRequest.Status.APPROVED,
-    FarmerCodeRequest.Status.CODE_ISSUED,
-    FarmerCodeRequest.Status.MAILED,
-)
-
-
-def _code_request_snapshot(code_request):
-    return {
-        "status": code_request.status,
-        "purpose": code_request.purpose,
-        "review_reason": code_request.review_reason,
-        "code_expires_at": code_request.code_expires_at,
-    }
-
-
-def _log_code_request_action(
-    staff_user, code_request, action, old, reason="", request=None
-):
-    new_values = _code_request_snapshot(code_request)
-    if reason:
-        new_values["reason"] = reason
-    log_staff_audit_change(
-        staff_user=staff_user,
-        user=code_request.user,
-        action_type=action,
-        target_table="FARMER_CODE_REQUESTS",
-        target_id=code_request.request_id,
-        old_values=old,
-        new_values=new_values,
-        request=request,
-    )
-
-
-class FarmerWorkflowConflict(Exception):
-    pass
-
-
-class FarmerWorkflowValidationError(Exception):
-    pass
+# The Farmer workflows' errors are the Code Request workflow's (one family,
+# so a page catches the same errors whichever step it runs).
+FarmerWorkflowConflict = CodeRequestConflict
+FarmerWorkflowValidationError = CodeRequestValidationError
 
 
 def pending_document_requests(user):
@@ -236,260 +193,31 @@ def submit_farmer_document(request_id, farmer, file_url, request=None, upload=No
     return doc_request
 
 
+# A Farmer's Code Request steps run in the one Code Request workflow
+# (shared/code_requests.py, architecture ticket 11); these keep their names.
+
+
 def review_farmer_code_request(
     request_id, staff_user, decision, reason="", request=None
 ):
-    if decision not in ("approve", "reject"):
-        raise FarmerWorkflowValidationError("Choose approve or reject.")
-    if decision == "reject" and not reason:
-        raise FarmerWorkflowValidationError(
-            "A reason is required when rejecting a request."
-        )
-
-    with transaction.atomic():
-        code_request = (
-            FarmerCodeRequest.objects.select_for_update()
-            .select_related("user")
-            .get(request_id=request_id)
-        )
-        if code_request.status != FarmerCodeRequest.Status.PENDING_REVIEW:
-            raise FarmerWorkflowConflict("Only pending requests can be reviewed.")
-        old_values = _code_request_snapshot(code_request)
-        code_request.status = (
-            FarmerCodeRequest.Status.APPROVED
-            if decision == "approve"
-            else FarmerCodeRequest.Status.REJECTED
-        )
-        code_request.reviewed_at = timezone.now()
-        code_request.reviewed_by = staff_user
-        code_request.review_reason = reason
-        code_request.save(
-            update_fields=[
-                "status",
-                "reviewed_at",
-                "reviewed_by",
-                "review_reason",
-            ]
-        )
-        FarmerAdminAuditEvent.objects.create(
-            user=code_request.user,
-            code_request=code_request,
-            staff_user=staff_user,
-            action=(
-                FarmerAdminAuditEvent.Action.APPROVED
-                if decision == "approve"
-                else FarmerAdminAuditEvent.Action.REJECTED
-            ),
-            reason=reason,
-        )
-        _log_code_request_action(
-            staff_user,
-            code_request,
-            "CODE_REQUEST_APPROVED"
-            if decision == "approve"
-            else "CODE_REQUEST_REJECTED",
-            old_values,
-            reason,
-            request,
-        )
-        notify_review(
-            code_request.user,
-            decision == "approve",
-            reason,
-            purpose=code_request.purpose,
-        )
-    return code_request
-
-
-REISSUABLE_STATUSES = (
-    FarmerCodeRequest.Status.CODE_ISSUED,
-    FarmerCodeRequest.Status.MAILED,
-    FarmerCodeRequest.Status.EXPIRED,
-)
+    return code_requests.review(
+        code_requests.FARMERS, request_id, staff_user, decision, reason, request
+    )
 
 
 def issue_farmer_code(request_id, staff_user, request=None, reissue=False):
-    with transaction.atomic():
-        code_request = (
-            FarmerCodeRequest.objects.select_for_update()
-            .select_related("user")
-            .get(request_id=request_id)
-        )
-        if reissue:
-            if code_request.status not in REISSUABLE_STATUSES:
-                raise FarmerWorkflowConflict(
-                    "A new code can only be generated after one was issued."
-                )
-        elif code_request.status != FarmerCodeRequest.Status.APPROVED:
-            raise FarmerWorkflowConflict("Only approved requests can receive a code.")
-        farmer = code_request.user
-        if code_request.purpose == FarmerCodeRequest.Purpose.VERIFICATION:
-            ensure_no_pending_document_requests(farmer)
-        farmer_role_id = resolve_enum_order_id("role", "Farmer")
-        if (
-            farmer_role_id is None
-            or farmer.role != farmer_role_id
-            or (
-                code_request.purpose == FarmerCodeRequest.Purpose.VERIFICATION
-                and farmer.is_verified == 1
-            )
-            or (
-                code_request.purpose == FarmerCodeRequest.Purpose.RECOVERY
-                and farmer.is_verified != 1
-            )
-        ):
-            raise FarmerWorkflowConflict(
-                "The farmer account is not eligible for this code."
-            )
-
-        old_values = _code_request_snapshot(code_request)
-        code = get_random_string(CODE_LENGTH, allowed_chars=CODE_ALPHABET)
-        issued_at = timezone.now()
-        expires_at = issued_at + CODE_LIFETIME
-        farmer.verification_code = make_password(code)
-        farmer.verification_code_copy = encrypt_code(code, farmer.pk)
-        farmer.verification_code_purpose = code_request.purpose
-        farmer.verification_code_expires_at = expires_at
-        farmer.save(
-            update_fields=[
-                "verification_code",
-                "verification_code_copy",
-                "verification_code_purpose",
-                "verification_code_expires_at",
-            ]
-        )
-        code_request.status = FarmerCodeRequest.Status.CODE_ISSUED
-        code_request.code_issued_at = issued_at
-        code_request.code_expires_at = expires_at
-        code_request.issued_by = staff_user
-        code_request.mailed_at = None
-        code_request.mailed_by = None
-        code_request.save(
-            update_fields=[
-                "status",
-                "code_issued_at",
-                "code_expires_at",
-                "issued_by",
-                "mailed_at",
-                "mailed_by",
-            ]
-        )
-        action = "CODE_REISSUED" if reissue else "CODE_ISSUED"
-        FarmerAdminAuditEvent.objects.create(
-            user=farmer,
-            code_request=code_request,
-            staff_user=staff_user,
-            action=(
-                FarmerAdminAuditEvent.Action.CODE_REISSUED
-                if reissue
-                else FarmerAdminAuditEvent.Action.CODE_ISSUED
-            ),
-        )
-        _log_code_request_action(
-            staff_user, code_request, action, old_values, request=request
-        )
-    return code_request, code, expires_at
+    return code_requests.issue(
+        code_requests.FARMERS, request_id, staff_user, request, reissue=reissue
+    )
 
 
 def mark_farmer_code_mailed(request_id, staff_user, request=None):
-    code_expired = False
-    with transaction.atomic():
-        code_request = (
-            FarmerCodeRequest.objects.select_for_update()
-            .select_related("user")
-            .get(request_id=request_id)
-        )
-        if code_request.status != FarmerCodeRequest.Status.CODE_ISSUED:
-            raise FarmerWorkflowConflict("Only issued codes can be marked as mailed.")
-        old_values = _code_request_snapshot(code_request)
-        if (
-            not code_request.code_expires_at
-            or code_request.code_expires_at <= timezone.now()
-        ):
-            code_request.status = FarmerCodeRequest.Status.EXPIRED
-            code_request.save(update_fields=["status"])
-            _log_code_request_action(
-                staff_user, code_request, "CODE_EXPIRED", old_values, request=request
-            )
-            code_expired = True
-        else:
-            code_request.status = FarmerCodeRequest.Status.MAILED
-            code_request.mailed_at = timezone.now()
-            code_request.mailed_by = staff_user
-            code_request.save(update_fields=["status", "mailed_at", "mailed_by"])
-            FarmerAdminAuditEvent.objects.create(
-                user=code_request.user,
-                code_request=code_request,
-                staff_user=staff_user,
-                action=FarmerAdminAuditEvent.Action.CODE_MAILED,
-            )
-            _log_code_request_action(
-                staff_user, code_request, "CODE_MAILED", old_values, request=request
-            )
-    if code_expired:
-        raise FarmerWorkflowConflict("The code has expired; issue a new code request.")
-    return code_request
+    return code_requests.mark_mailed(
+        code_requests.FARMERS, request_id, staff_user, request
+    )
 
 
 def manually_verify_farmer(user_id, staff_user, reason, request=None):
-    reason = reason.strip()
-    if not reason:
-        raise FarmerWorkflowValidationError(
-            "A reason is required for manual verification."
-        )
-
-    with transaction.atomic():
-        farmer = User.objects.select_for_update().get(
-            user_id=user_id,
-            deleted_at__isnull=True,
-        )
-        farmer_role_id = resolve_enum_order_id("role", "Farmer")
-        if farmer_role_id is None or farmer.role != farmer_role_id:
-            raise FarmerWorkflowConflict(
-                "Only farmer accounts can be manually verified."
-            )
-        if farmer.is_verified == 1:
-            raise FarmerWorkflowConflict("The farmer is already verified.")
-        ensure_no_pending_document_requests(farmer)
-        old_values = {"is_verified": farmer.is_verified}
-        farmer.is_verified = 1
-        farmer.verification_code = None
-        farmer.verification_code_purpose = None
-        farmer.verification_code_expires_at = None
-        farmer.save(
-            update_fields=[
-                "is_verified",
-                "verification_code",
-                "verification_code_purpose",
-                "verification_code_expires_at",
-            ]
-        )
-        mark_contacts_verified(farmer)
-        FarmerCodeRequest.objects.filter(
-            user=farmer,
-            purpose=FarmerCodeRequest.Purpose.VERIFICATION,
-            status__in=OPEN_CODE_REQUEST_STATUSES,
-        ).update(
-            status=FarmerCodeRequest.Status.COMPLETED,
-            reviewed_at=timezone.now(),
-            reviewed_by=staff_user,
-            review_reason=reason,
-        )
-        FarmerAdminAuditEvent.objects.create(
-            user=farmer,
-            staff_user=staff_user,
-            action=FarmerAdminAuditEvent.Action.MANUALLY_VERIFIED,
-            reason=reason,
-        )
-        log_staff_audit_change(
-            staff_user=staff_user,
-            user=farmer,
-            action_type="FARMER_MANUALLY_VERIFIED",
-            target_table="USERS",
-            target_id=farmer.user_id,
-            old_values=old_values,
-            new_values={"is_verified": 1, "reason": reason},
-            request=request,
-        )
-        notify_verified(farmer)
-    return farmer
+    return code_requests.verify_by_hand(
+        code_requests.FARMERS, staff_user, reason, user_id=user_id, request=request
+    )

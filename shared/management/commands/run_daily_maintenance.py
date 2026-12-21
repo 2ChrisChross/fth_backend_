@@ -17,8 +17,8 @@ from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
-from dashboard.issued_codes import expired_code_copies
 from farmers.models import FarmerRevokedRefreshToken
+from shared.code_requests import expired_code_copies
 
 logger = logging.getLogger(__name__)
 
@@ -56,7 +56,7 @@ class Command(BaseCommand):
             deleted, _ = expired.delete()
             self.stdout.write(f"Deleted {deleted} expired revoked tokens.")
 
-        # Expired codes are never shown again (dashboard/issued_codes.py);
+        # Expired codes are never shown again (shared/code_requests.py);
         # this removes their copies at rest.
         if options["dry_run"]:
             self.stdout.write(

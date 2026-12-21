@@ -1,5 +1,5 @@
 from django.core.paginator import Paginator
-from django.db.models import CharField, F, Prefetch, Q, Value
+from django.db.models import CharField, Prefetch, Q, Value
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils.dateparse import parse_datetime
@@ -7,8 +7,8 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 
 from farmers.models import FarmerCodeRequest
-from shared import code_vault
-from shared.models import AccountCodeRequest, PhoneNumber
+from shared import code_requests, code_vault
+from shared.models import PhoneNumber
 
 from . import code_views
 from .account_views import _table_ready
@@ -21,7 +21,7 @@ from .permissions import (
 )
 from .services import DASHBOARD_PAGE_SIZE, database_ready_for_dashboard
 
-REQUEST_TYPES = {"all", "farmers", "businesses", "movers"}
+REQUEST_TYPES = {"all", *code_requests.KINDS}
 # The status chips, in the order a request moves through them. The queue
 # opens on the requests waiting for review, as the menu badge counts them.
 STATUS_CHIPS = (
@@ -34,22 +34,19 @@ STATUS_CHIPS = (
     ("expired", "Expired"),
     ("all", "All"),
 )
-KIND_LABELS = {"farmers": "Farmer", "businesses": "Buyer", "movers": "Mover Manager"}
+# Statuses are the same in both Code Request tables (shared/code_requests.py).
+STATUSES = FarmerCodeRequest.Status
 
 
 def _just_issued_letter(issued):
     """The letter offered beside a code just issued (capstone ticket 45)."""
-    kind = issued.get("kind")
-    request_id = issued.get("request_id")
-    if kind == "farmers":
-        requests = FarmerCodeRequest.objects.all()
-    elif kind in ("businesses", "movers"):
-        requests = AccountCodeRequest.objects.filter(kind=kind)
-    else:
+    kind = code_requests.kind_named(issued.get("kind"))
+    if kind is None:
         return None
     code_request = (
-        requests.select_related("user", "user__personal_address")
-        .filter(request_id=request_id)
+        kind.requests()
+        .select_related("user", "user__personal_address")
+        .filter(request_id=issued.get("request_id"))
         .first()
     )
     if code_request is None or not issued.get("code"):
@@ -118,7 +115,7 @@ def verification_requests(request):
         "selected_type": selected_type,
         "selected_status": selected_status,
         "farmer_id": farmer_id,
-        "statuses": FarmerCodeRequest.Status.choices,
+        "statuses": STATUSES.choices,
         "can_review": can_review,
         "can_issue": can_issue,
         "can_view_farmer_detail": can_view_applications,
@@ -144,10 +141,7 @@ def verification_requests(request):
         return render(
             request, "dashboard/verification_requests.html", context, status=400
         )
-    if (
-        selected_status != "all"
-        and selected_status not in FarmerCodeRequest.Status.values
-    ):
+    if selected_status != "all" and selected_status not in STATUSES.values:
         context["error"] = "Select a valid status filter."
         return render(
             request, "dashboard/verification_requests.html", context, status=400
@@ -163,52 +157,38 @@ def verification_requests(request):
             request, "dashboard/verification_requests.html", context, status=400
         )
 
-    farmers = FarmerCodeRequest.objects.all()
-    accounts = AccountCodeRequest.objects.all()
     filters = filter_form.cleaned_data
-    farmers = apply_date_filter(farmers, "requested_at", filters)
-    accounts = apply_date_filter(accounts, "requested_at", filters)
-    if filters["purpose"]:
-        farmers = farmers.filter(purpose=filters["purpose"])
-        if filters["purpose"] == FarmerCodeRequest.Purpose.RECOVERY:
-            accounts = accounts.none()
-    if selected_status != "all":
-        farmers = farmers.filter(status=selected_status)
-        accounts = accounts.filter(status=selected_status)
-    if farmer_id:
-        farmers = farmers.filter(user_id=int(farmer_id))
-    if query:
-        match = (
-            Q(user__first_name__icontains=query)
-            | Q(user__last_name__icontains=query)
-            | Q(user__username__icontains=query)
-            | Q(user__phone_numbers__mobile_number__icontains=query)
-        )
-        farmers = farmers.filter(
-            request_id__in=FarmerCodeRequest.objects.filter(match).values("pk")
-        )
-        accounts = accounts.filter(
-            request_id__in=AccountCodeRequest.objects.filter(match).values("pk")
-        )
-    if selected_type in ("businesses", "movers"):
-        accounts = accounts.filter(kind=selected_type)
-
-    farmer_rows = (
-        farmers.order_by()
-        .annotate(queue_kind=Value("farmers", output_field=CharField()))
-        .values("request_id", "requested_at", "queue_kind")
+    match = (
+        Q(user__first_name__icontains=query)
+        | Q(user__last_name__icontains=query)
+        | Q(user__username__icontains=query)
+        | Q(user__phone_numbers__mobile_number__icontains=query)
     )
-    account_rows = (
-        accounts.order_by()
-        .annotate(queue_kind=F("kind"))
-        .values("request_id", "requested_at", "queue_kind")
+    shown = (
+        list(code_requests.KINDS.values())
+        if selected_type == "all"
+        else [code_requests.kind_named(selected_type)]
     )
-    if selected_type == "farmers":
-        rows = farmer_rows
-    elif selected_type == "all":
-        rows = farmer_rows.union(account_rows)
-    else:
-        rows = account_rows
+    row_sets = []
+    for kind in shown:
+        requests = apply_date_filter(kind.requests(), "requested_at", filters)
+        if filters["purpose"]:
+            requests = kind.with_purpose(requests, filters["purpose"])
+        if selected_status != "all":
+            requests = requests.filter(status=selected_status)
+        if farmer_id:
+            # Kept only when the queue shows Farmers.
+            requests = requests.filter(user_id=int(farmer_id))
+        if query:
+            requests = requests.filter(
+                request_id__in=kind.requests().filter(match).values("pk")
+            )
+        row_sets.append(
+            requests.order_by()
+            .annotate(queue_kind=Value(kind.name, output_field=CharField()))
+            .values("request_id", "requested_at", "queue_kind")
+        )
+    rows = row_sets[0].union(*row_sets[1:]) if len(row_sets) > 1 else row_sets[0]
     page_obj = Paginator(
         rows.order_by("requested_at", "queue_kind", "request_id"), DASHBOARD_PAGE_SIZE
     ).get_page(request.GET.get("page"))
@@ -216,32 +196,25 @@ def verification_requests(request):
     phones = Prefetch(
         "user__phone_numbers", queryset=PhoneNumber.objects.order_by("phone_id")
     )
-    farmer_ids = [
-        row["request_id"] for row in page_rows if row["queue_kind"] == "farmers"
-    ]
-    account_ids = [
-        row["request_id"] for row in page_rows if row["queue_kind"] != "farmers"
-    ]
-    farmer_items = (
-        FarmerCodeRequest.objects.select_related("user")
+    ids_by_kind = {}
+    for row in page_rows:
+        ids_by_kind.setdefault(row["queue_kind"], []).append(row["request_id"])
+    loaded = {
+        name: code_requests.kind_named(name)
+        .requests()
+        .select_related("user")
         .prefetch_related(phones)
-        .in_bulk(farmer_ids)
-    )
-    account_items = (
-        AccountCodeRequest.objects.select_related("user")
-        .prefetch_related(phones)
-        .in_bulk(account_ids)
-    )
+        .in_bulk(ids)
+        for name, ids in ids_by_kind.items()
+    }
     items = []
     for row in page_rows:
         kind = row["queue_kind"]
-        item = (farmer_items if kind == "farmers" else account_items).get(
-            row["request_id"]
-        )
+        item = loaded[kind].get(row["request_id"])
         if item is None:
             continue
         item.queue_kind = kind
-        item.kind_label = KIND_LABELS[kind]
+        item.kind_label = code_requests.kind_named(kind).label
         phone = next(iter(item.user.phone_numbers.all()), None)
         item.phone_number = phone.mobile_number if phone else None
         item.code_state = code_views.code_state(item, can_issue)

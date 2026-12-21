@@ -14,7 +14,7 @@ from django.utils import timezone
 
 from farmers.models import FarmerCodeRequest
 from farmers.workflows import pending_document_requests
-from shared.code_workflows import mark_contacts_verified
+from shared.code_requests import mark_contacts_verified
 from shared.models import User
 from shared.notifications import notify_verified
 from shared.phones import phone_lookup_values

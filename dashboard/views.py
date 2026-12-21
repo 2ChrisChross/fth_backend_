@@ -17,7 +17,6 @@ from businesses.models import BulkBuyer
 from farmers import r2
 from farmers.models import Crop, CropStagePhoto, Farm, FarmerCodeRequest
 from farmers.workflows import (
-    REISSUABLE_STATUSES,
     FarmerWorkflowConflict,
     FarmerWorkflowValidationError,
     issue_farmer_code,
@@ -26,7 +25,7 @@ from farmers.workflows import (
     review_farmer_code_request,
 )
 from movers.models import Mover, Vehicle
-from shared import code_vault
+from shared import code_requests, code_vault
 from shared.audit import log_staff_audit_change
 from shared.models import AccountCodeRequest, AuditLog, ElectronicDocument
 from shared.registration import resolve_enum_order_id
@@ -237,7 +236,7 @@ def farmer_code_request_detail(request, request_id):
             "can_reissue_code": has_dashboard_permission(
                 request.user, "farmers.issue_farmer_codes"
             )
-            and code_request.status in REISSUABLE_STATUSES,
+            and code_request.status in code_requests.REISSUABLE_STATUSES,
             "can_manually_verify": has_dashboard_permission(
                 request.user, "farmers.manually_verify_farmer"
             ),

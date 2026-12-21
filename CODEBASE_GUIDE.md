@@ -28,7 +28,7 @@ not the mobile application.
 | Location | Responsibility |
 | --- | --- |
 | [manage.py](manage.py), [fth_backend/](fth_backend/) | Django entry points, settings, WSGI/ASGI and root URL configuration. |
-| [shared/](shared/) | Shared users, addresses, contact details, orders, documents, audit records, enum resolution, account authentication and account-verification workflows (`code_workflows.py`, `verification_codes.py`), road distance (`routing.py`), Payout numbers (`payout_numbers.py`) and the deprecated-API middleware (`middleware.py`). Its Django app label is `api`, retained for migration compatibility. |
+| [shared/](shared/) | Shared users, addresses, contact details, orders, documents, audit records, enum resolution, account authentication and the one Code Request workflow (`code_requests.py`), account-verification workflows (`code_workflows.py`, `verification_codes.py`), road distance (`routing.py`), Payout numbers (`payout_numbers.py`) and the deprecated-API middleware (`middleware.py`). Its Django app label is `api`, retained for migration compatibility. |
 | [farmers/](farmers/) | Farmer registration, JWT authentication, farms, crops, listings, Crop Stages (`crop_stages.py`), orders including the Farmer side of v3 Orders (`orders_v3.py`: accept, decline, and carrying Farmer-delivered Orders and Buyer Pickups), messages, verification and document-request workflows. |
 | [businesses/](businesses/) | Bulk-buyer registration, marketplace listing queries, v1/v2 order reservations and cancellation, the v3 Order flow (`order_flow.py`, `orders_v3.py`), completion (`completion.py`), cancellation (`cancellation.py`), arrival photos (`arrival_photos.py`) and Delivery Fees (`delivery_fees.py`, Rate Card model). |
 | [movers/](movers/) | Mover registration, Movers, vehicles, Drivers, delivery assignments, manifests and trip transitions (`operations.py`), Open Deliveries (`open_deliveries.py`), v3 Trips (`trips_v3.py`, `trip_progress.py`), and releases, Strikes and unchosen Deliveries (`releases.py`). Renamed from `logistics/`; its Django app label is still `logistics`, retained for migration compatibility. |
@@ -88,9 +88,12 @@ Staff review requests, issue a one-time code, and record mailing. Codes are
 hashed, expire 14 days after issue, and are consumed on use. Typed codes are
 normalised (case, spaces, dashes) by
 [shared/verification_codes.py](shared/verification_codes.py). Verifying an
-Account marks all its phones and emails verified. Farmer review and
-document requests are implemented in [farmers/workflows.py](farmers/workflows.py);
-Buyer/Mover verification is in
+Account marks all its phones and emails verified. Staff's steps (review,
+issue, mark mailed, verify by hand) run in one module for every role,
+[shared/code_requests.py](shared/code_requests.py), over both Code Request
+tables. Farmer document requests and the Farmer entry points are in
+[farmers/workflows.py](farmers/workflows.py); Buyer/Mover entry points, code
+redemption and new-code requests are in
 [shared/code_workflows.py](shared/code_workflows.py). The unified dashboard
 queue is in [dashboard/verification_views.py](dashboard/verification_views.py).
 Recovery codes grant farmer API access; see the farmer API reference before

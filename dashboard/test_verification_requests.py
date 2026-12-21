@@ -137,6 +137,23 @@ class CombinedVerificationQueueTests(TestCase):
         self.assertNotContains(response, "FARMCODE")
         self.assertNotContains(response, "BUYERCODE")
 
+    def test_purpose_and_search_filter_every_kind(self):
+        # Architecture ticket 11: the queue reads each kind the same way.
+        response = self.client.get(self.url, {"purpose": "recovery"})
+        self.assertContains(response, "Farmer Applicant")
+        self.assertNotContains(response, "Buyer Applicant")
+        self.assertNotContains(response, "Mover Applicant")
+        response = self.client.get(self.url, {"purpose": "verification"})
+        self.assertNotContains(response, "Farmer Applicant")
+        self.assertContains(response, "Buyer Applicant")
+        self.assertContains(response, "Mover Applicant")
+        response = self.client.get(self.url, {"q": "Mover"})
+        self.assertContains(response, "Mover Applicant")
+        self.assertNotContains(response, "Farmer Applicant")
+        self.assertNotContains(response, "Buyer Applicant")
+        response = self.client.get(self.url, {"type": "movers", "q": "Buyer"})
+        self.assertNotContains(response, "Buyer Applicant")
+
     def test_invalid_filters_are_reported(self):
         self.assertEqual(
             self.client.get(self.url, {"type": "unknown"}).status_code, 400

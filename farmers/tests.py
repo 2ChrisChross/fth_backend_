@@ -7,6 +7,7 @@ from rest_framework.exceptions import AuthenticationFailed
 from rest_framework.test import APIRequestFactory, force_authenticate
 from rest_framework_simplejwt.exceptions import InvalidToken, TokenError
 
+from shared import code_requests
 from shared.models import User
 
 from . import authentication, views, workflows
@@ -470,6 +471,9 @@ class FarmerCredentialTests(SimpleTestCase):
 
 
 class FarmerCodeRequestAuditLogTests(SimpleTestCase):
+    """A Farmer's Code Request steps run in shared/code_requests.py
+    (architecture ticket 11), so its database calls are stubbed there."""
+
     def setUp(self):
         self.staff = MagicMock()
         self.code_request = MagicMock()
@@ -478,18 +482,16 @@ class FarmerCodeRequestAuditLogTests(SimpleTestCase):
         self.code_request.purpose = FarmerCodeRequest.Purpose.VERIFICATION
         self.code_request.review_reason = ""
         self.code_request.code_expires_at = None
-        queryset = MagicMock()
-        queryset.select_related.return_value.get.return_value = self.code_request
         patches = [
             patch.object(
-                workflows.FarmerCodeRequest.objects,
-                "select_for_update",
-                return_value=queryset,
+                code_requests,
+                "_locked",
+                return_value=(self.code_request, self.code_request.user),
             ),
-            patch.object(workflows.transaction, "atomic"),
-            patch.object(workflows.FarmerAdminAuditEvent.objects, "create"),
-            patch.object(workflows, "log_staff_audit_change"),
-            patch.object(workflows, "notify_review"),
+            patch.object(code_requests.transaction, "atomic"),
+            patch.object(code_requests.FarmerAdminAuditEvent.objects, "create"),
+            patch.object(code_requests, "log_staff_audit_change"),
+            patch.object(code_requests, "notify_review"),
         ]
         self.audit = patches[3].start()
         for item in patches[:3] + patches[4:]:
@@ -532,8 +534,8 @@ class FarmerCodeRequestAuditLogTests(SimpleTestCase):
 
     def test_mailing_is_written_to_the_audit_log(self):
         self.code_request.status = FarmerCodeRequest.Status.CODE_ISSUED
-        self.code_request.code_expires_at = workflows.timezone.now() + (
-            workflows.timedelta(days=1)
+        self.code_request.code_expires_at = code_requests.timezone.now() + (
+            code_requests.timedelta(days=1)
         )
 
         workflows.mark_farmer_code_mailed(7, self.staff)
@@ -542,8 +544,8 @@ class FarmerCodeRequestAuditLogTests(SimpleTestCase):
 
     def test_expired_code_is_logged_as_expired(self):
         self.code_request.status = FarmerCodeRequest.Status.CODE_ISSUED
-        self.code_request.code_expires_at = workflows.timezone.now() - (
-            workflows.timedelta(days=1)
+        self.code_request.code_expires_at = code_requests.timezone.now() - (
+            code_requests.timedelta(days=1)
         )
 
         with self.assertRaises(workflows.FarmerWorkflowConflict):
@@ -552,7 +554,7 @@ class FarmerCodeRequestAuditLogTests(SimpleTestCase):
         self.assertEqual(self._logged()["action_type"], "CODE_EXPIRED")
 
     @patch.object(workflows, "ensure_no_pending_document_requests")
-    @patch.object(workflows, "resolve_enum_order_id", return_value=1)
+    @patch.object(code_requests, "resolve_enum_order_id", return_value=1)
     def test_issued_code_is_logged_without_the_code_itself(self, _role, _pending):
         self.code_request.status = FarmerCodeRequest.Status.APPROVED
         self.code_request.user.role = 1

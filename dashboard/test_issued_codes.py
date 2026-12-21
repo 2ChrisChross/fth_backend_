@@ -11,7 +11,6 @@ from django.core.management import call_command
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 
-from dashboard import issued_codes
 from farmers.models import FarmerCodeRequest
 from farmers.verification import VALID, verify_farmer_code
 from farmers.workflows import (
@@ -20,6 +19,7 @@ from farmers.workflows import (
     mark_farmer_code_mailed,
     review_farmer_code_request,
 )
+from shared import code_requests
 from shared.code_workflows import (
     issue_account_code,
     mark_account_code_mailed,
@@ -80,11 +80,11 @@ class IssuedCodeCopyTests(TestCase):
         copy = stored_copy(self.farmer)
         self.assertTrue(copy)
         self.assertNotIn(code, copy)
-        self.assertEqual(issued_codes.code_for(self.farmer_request), code)
-        self.assertTrue(issued_codes.can_show_again(self.farmer_request))
+        self.assertEqual(code_requests.code_for(self.farmer_request), code)
+        self.assertTrue(code_requests.can_show_again(self.farmer_request))
         mark_farmer_code_mailed(self.farmer_request.pk, self.staff)
         self.farmer_request.refresh_from_db()
-        self.assertEqual(issued_codes.code_for(self.farmer_request), code)
+        self.assertEqual(code_requests.code_for(self.farmer_request), code)
 
     def test_a_redeemed_code_is_wiped(self):
         code = self.issue_farmer()
@@ -93,14 +93,14 @@ class IssuedCodeCopyTests(TestCase):
         self.assertEqual(outcome, VALID)
         self.assertIsNone(stored_copy(self.farmer))
         self.farmer_request.refresh_from_db()
-        self.assertIsNone(issued_codes.code_for(self.farmer_request))
-        self.assertFalse(issued_codes.can_show_again(self.farmer_request))
+        self.assertIsNone(code_requests.code_for(self.farmer_request))
+        self.assertFalse(code_requests.can_show_again(self.farmer_request))
 
     def test_a_reissued_code_replaces_the_old_one(self):
         old = self.issue_farmer()
         new = self.issue_farmer(reissue=True)
         self.assertNotEqual(old, new)
-        self.assertEqual(issued_codes.code_for(self.farmer_request), new)
+        self.assertEqual(code_requests.code_for(self.farmer_request), new)
 
     def test_an_expired_code_is_never_shown_and_its_copy_is_wiped(self):
         self.issue_farmer()
@@ -110,8 +110,8 @@ class IssuedCodeCopyTests(TestCase):
             code_expires_at=past
         )
         self.farmer_request.refresh_from_db()
-        self.assertFalse(issued_codes.can_show_again(self.farmer_request))
-        self.assertIsNone(issued_codes.code_for(self.farmer_request))
+        self.assertFalse(code_requests.can_show_again(self.farmer_request))
+        self.assertIsNone(code_requests.code_for(self.farmer_request))
         self.assertIsNone(stored_copy(self.farmer))
 
     def test_the_daily_sweep_wipes_expired_copies(self):
@@ -130,7 +130,7 @@ class IssuedCodeCopyTests(TestCase):
     def test_a_copy_that_no_longer_matches_the_code_is_not_shown(self):
         self.issue_farmer()
         User.objects.filter(pk=self.farmer.pk).update(verification_code="changed")
-        self.assertIsNone(issued_codes.code_for(self.farmer_request))
+        self.assertIsNone(code_requests.code_for(self.farmer_request))
 
     def test_an_older_request_of_the_same_account_shows_nothing(self):
         self.issue_farmer()
@@ -141,15 +141,15 @@ class IssuedCodeCopyTests(TestCase):
             code_issued_at=timezone.now() - timedelta(days=20),
             code_expires_at=timezone.now() + timedelta(days=1),
         )
-        self.assertFalse(issued_codes.can_show_again(older))
-        self.assertIsNone(issued_codes.code_for(older))
+        self.assertFalse(code_requests.can_show_again(older))
+        self.assertIsNone(code_requests.code_for(older))
 
     def test_without_a_key_nothing_is_kept(self):
         with override_settings(CODE_ENCRYPTION_KEY=""):
             self.issue_farmer()
             self.assertIsNone(stored_copy(self.farmer))
-            self.assertFalse(issued_codes.can_show_again(self.farmer_request))
-            self.assertIsNone(issued_codes.code_for(self.farmer_request))
+            self.assertFalse(code_requests.can_show_again(self.farmer_request))
+            self.assertIsNone(code_requests.code_for(self.farmer_request))
 
     def test_an_account_code_is_kept_until_redeemed(self):
         buyer = User.objects.create(
@@ -165,12 +165,12 @@ class IssuedCodeCopyTests(TestCase):
         _, code, _ = issue_account_code(code_request.pk, self.staff)
         code_request.refresh_from_db()
         self.assertNotIn(code, stored_copy(buyer))
-        self.assertEqual(issued_codes.code_for(code_request), code)
+        self.assertEqual(code_requests.code_for(code_request), code)
         mark_account_code_mailed(code_request.pk, self.staff)
         self.assertTrue(verify_account_code(BUYER_PHONE, code, "businesses"))
         code_request.refresh_from_db()
         self.assertIsNone(stored_copy(buyer))
-        self.assertIsNone(issued_codes.code_for(code_request))
+        self.assertIsNone(code_requests.code_for(code_request))
 
 
 class EnvelopeAddressTests(SimpleTestCase):
@@ -188,7 +188,7 @@ class EnvelopeAddressTests(SimpleTestCase):
                     postal_code="3200",
                 )
                 self.assertEqual(
-                    issued_codes.address_lines(address),
+                    code_requests.address_lines(address),
                     ("San Jose, Baler", "Aurora 3200"),
                 )
 
@@ -202,7 +202,7 @@ class EnvelopeAddressTests(SimpleTestCase):
             country="Philippines",
         )
         self.assertEqual(
-            issued_codes.address_lines(address),
+            code_requests.address_lines(address),
             ("12 Mabini Street", "Baler", "3200"),
         )
-        self.assertEqual(issued_codes.address_lines(None), ())
+        self.assertEqual(code_requests.address_lines(None), ())
