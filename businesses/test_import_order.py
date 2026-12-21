@@ -17,6 +17,9 @@ from django.test import SimpleTestCase
 # Bottom to top: each may import those before it, never those after it.
 LAYERS = (
     "businesses.order_core",
+    # The New Commitment gate (architecture ticket 02): proposing asks it,
+    # and the Order policy shows its reason.
+    "businesses.new_commitments",
     # The Order policy (architecture ticket 01): every transition asks it.
     "businesses.order_policy",
     "movers.deliveries",

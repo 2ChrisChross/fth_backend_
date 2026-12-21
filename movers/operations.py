@@ -14,7 +14,7 @@ from rest_framework.views import APIView
 
 from businesses.eta import eta_data, order_eta
 from businesses.models import OrderReservation
-from businesses.ratings_gate import NoRatingsDue
+from businesses.new_commitments import PLAN_TRIP, gate
 from shared.account_api import MoverAuthentication
 from shared.enums import enum_rows
 from shared.notifications import notify_trip
@@ -519,8 +519,8 @@ class DeliveriesView(MoverView):
 
 
 class TripsView(MoverView):
-    # New business waits while Ratings are Due (ticket 40).
-    permission_classes = [*MoverView.permission_classes, NoRatingsDue]
+    """v1 Trips. Planning a Trip is a New Commitment: it asks the gate in its
+    transaction (architecture ticket 02)."""
 
     def get(self, request):
         company = company_for(request.user)
@@ -543,6 +543,7 @@ class TripsView(MoverView):
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
         with transaction.atomic():
+            gate(request.user, PLAN_TRIP)
             try:
                 driver, vehicle = lock_carrier(
                     company, data["driver_id"], data["vehicle_id"]

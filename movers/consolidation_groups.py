@@ -17,9 +17,9 @@ from rest_framework.response import Response
 from businesses.buyer_record import buyer_record_data, with_buyer_record
 from businesses.delivery_fees import business_address, pickup_address
 from businesses.models import OrderTerms
+from businesses.new_commitments import CHOOSE_GROUP, gate
 from businesses.order_core import OrderFlowError
 from businesses.order_policy import Facts, actions_data, mover_viewer
-from businesses.ratings_gate import NoRatingsDue
 
 from .consolidation import (
     WINDOW_DAYS,
@@ -292,7 +292,10 @@ def choose_group(mover, user, order_ids):
     """Give every Open Delivery in ``order_ids`` to this Mover, or none.
     Each is chosen by ``open_deliveries.choose``, with its rules and
     notifications. Raises GroupChoiceError naming those no longer open, or
-    OrderFlowError (400) when they don't make one group."""
+    OrderFlowError (400) when they don't make one group. Choosing a group is
+    a New Commitment: NewCommitmentRefused while the Mover's Manager may make
+    none (architecture ticket 02)."""
+    gate(user, CHOOSE_GROUP)
     ids = sorted(order_ids)
     # Locked in Order number order, so two Movers choosing overlapping
     # groups take turns rather than deadlock.
@@ -332,9 +335,6 @@ class ChooseGroupSerializer(serializers.Serializer):
 
 
 class ChooseGroupView(MoverView):
-    # New business waits while Ratings are Due (ticket 40).
-    permission_classes = [*MoverView.permission_classes, NoRatingsDue]
-
     def post(self, request):
         serializer = ChooseGroupSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)

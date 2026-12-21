@@ -10,10 +10,11 @@ While a person has Ratings Due:
 
 - the rating screen comes first when they open the app or sign in to a
   portal (``GET ratings/due/``);
-- actions that start new business answer 403 ``ratings_pending``
-  (``RatingsSettled``, applied to those views only). Work already under way,
-  paying, Payouts, Problems, reviews, messages, notifications, the Profile
-  and giving Ratings never pass through it.
+- they can make no New Commitment: each one's operation asks
+  ``new_commitments.gate`` (architecture ticket 02), and the API answers 403
+  ``ratings_pending``. Work already under way, paying, Payouts, Problems,
+  reviews, messages, notifications, the Profile and giving Ratings never ask
+  it.
 
 On day 3 each person who still owes a Rating on the Order is sent
 ``rating.due`` once (``remind_due``, run by ``process_order_deadlines``).

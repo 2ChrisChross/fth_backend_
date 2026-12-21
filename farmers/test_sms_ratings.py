@@ -17,6 +17,8 @@ from django.test import override_settings
 
 from businesses.models import OrderTerms, Rating
 from businesses.test_ratings_due import RatingsDueTestBase
+from farmers.models import CropType, MarketplaceListing
+from farmers.test_crop_types import without_seeded_crop_types
 from farmers.test_sms_orders import code_in
 from shared import fake_sms
 from shared.models import Notification, PhoneNumber, SmsConfirmation, SmsSetting
@@ -196,7 +198,7 @@ class RatingsDueByTextTests(SmsRatingsTestBase):
     """While Ratings Due, LIST, STOCK and PRICE get the rate prompt; every
     other command runs as usual."""
 
-    def test_new_business_gets_the_rate_prompt_and_nothing_else_changes(self):
+    def test_a_new_commitment_gets_the_rate_prompt_and_nothing_else_changes(self):
         done = self.completed_pickup()
         self.on_day(done, 3)
         listing = self.listing.pk
@@ -242,6 +244,31 @@ class RatingsDueByTextTests(SmsRatingsTestBase):
         self.assertIn(f"Please rate Order {done} first", text)
         self.listing.refresh_from_db()
         self.assertEqual(str(self.listing.listing_price_per_kg), "40.00")
+
+    def test_every_listing_code_asked_before_day_3_meets_the_prompt_at_yes(self):
+        # Architecture ticket 02: the Listing operations ask the New
+        # Commitment gate themselves; the SMS adapter renders its refusal.
+        # A crop type that can be listed, by its own name (tickets 05, 44).
+        CropType.objects.filter(pk=self.crop.crop_type_id).update(category="vegetable")
+        without_seeded_crop_types()
+        done = self.completed_pickup()
+        self.on_day(done, 2, hour=23, minute=55)
+        listing = self.listing.pk
+        codes = {
+            body: code_in(self.reply(FARMER_PHONE, body))
+            for body in ("LIST v3 tomato 100 45", f"STOCK {listing} 80")
+        }
+        listings_before = MarketplaceListing.objects.count()
+        stock_before = self.stock()
+        self.on_day(done, 3, hour=0, minute=1)
+
+        for body, code in codes.items():
+            with self.subTest(body=body):
+                text = self.reply(FARMER_PHONE, f"YES {code}")
+                self.assertIn(f"Please rate Order {done} first", text)
+                self.assertIn(f"RATE {done} 5 (1-5 stars) or SKIP {done}", text)
+        self.assertEqual(MarketplaceListing.objects.count(), listings_before)
+        self.assertEqual(self.stock(), stock_before)
 
     def test_several_orders_due_are_listed_with_skip_all(self):
         older, newer = self.completed_pickup(), self.completed_pickup()

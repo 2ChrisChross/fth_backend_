@@ -22,12 +22,12 @@ from businesses.arrival_photos import (
     photo_url_response,
 )
 from businesses.models import OrderStatusChange
+from businesses.new_commitments import PLAN_TRIP, gate
 from businesses.order_core import OrderFlowError
 from businesses.order_flow import mark_arrived, mark_picked_up
 from businesses.order_policy import MOVER as MOVER_VIEWER
 from businesses.order_policy import NOT_FOR_A_TRIP, Facts, Viewer, require
 from businesses.orders_v3 import flow_error_response
-from businesses.ratings_gate import NoRatingsDue
 from shared.throttles import ArrivalPhotoThrottle
 
 from .models import Delivery, DeliveryTrip, TripManifest
@@ -69,8 +69,8 @@ def suggested_trip_data(trip_id, suggestion):
 
 def may_add_to_trip(company, delivery):
     """The Order policy's ``add_to_trip`` for one of the Mover's locked
-    Deliveries: Accepted, and not on a Trip yet. Ratings Due is asked by the
-    view's NoRatingsDue for now (ticket 02 moves it into the operation)."""
+    Deliveries: Accepted, and not on a Trip yet. The New Commitment gate was
+    asked first, for the whole Trip."""
     facts = Facts(
         delivery_mover_id=delivery.mover_id, delivery_trip_id=delivery.trip_id
     )
@@ -89,10 +89,9 @@ def may_add_to_trip(company, delivery):
 
 class TripsV3View(MoverView):
     """POST /api/movers/v3/trips/: put chosen Deliveries on a Trip and, with
-    `optimize`, have the server suggest their stop order."""
-
-    # New business waits while Ratings are Due (ticket 40).
-    permission_classes = [*MoverView.permission_classes, NoRatingsDue]
+    `optimize`, have the server suggest their stop order. Planning a Trip is
+    a New Commitment: it asks the gate in its transaction (architecture
+    ticket 02)."""
 
     def post(self, request):
         company = company_for(request.user)
@@ -100,6 +99,7 @@ class TripsV3View(MoverView):
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
         with transaction.atomic():
+            gate(request.user, PLAN_TRIP)
             try:
                 driver, vehicle = lock_carrier(
                     company, data["driver_id"], data["vehicle_id"]

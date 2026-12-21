@@ -7,6 +7,37 @@ Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`
 unless an entry names another. Mover apps use `/api/movers/` (see
 "The Mover API is `/api/movers/`" below).
 
+## One check for New Commitments; Buyer blocks gain a `code` (2026-12-21)
+
+Buyer, Farmer and Mover apps (architecture ticket 02). Statuses and messages
+are unchanged; two refusals gain a field, and the order of checks moved a
+little.
+
+- **`code` on the Buyer's two blocks.** `POST v3/orders/` and
+  `v3/orders/batch/` now answer `409 {"detail": "Your Payment for an earlier
+  Order is overdue. …", "code": "payment_overdue"}` and `409 {"detail": "An
+  earlier Order of yours was closed as Unpaid. …", "code": "unpaid_block"}`.
+  In a batch, each item stopped by a block carries its `code`, and so does
+  the body when every item failed for that block. Read `code` rather than
+  matching the text; the same codes are the `reason.code` of an Available
+  Action.
+- **The older `POST orders/` and `v2/orders/` wait too.** Proposing is a New
+  Commitment however it is sent, so these now also give the two 409s above
+  (they already gave `403 ratings_pending`). In `v2/orders/`, tell the 409s
+  apart by `code`.
+- **Order of checks:** `403 ratings_pending` is now answered after the
+  request's field validation (a malformed body gets its `400` first), and
+  after an idempotent replay: resending a proposal already made returns its
+  Order (`200`) even while Ratings are Due, as the overdue and Unpaid blocks
+  always did. A Mover's `groups/choose/` and `trips/` bodies are validated
+  first in the same way.
+- **Taking a Listing down** (`PATCH listings/{id}/` with only `is_active`
+  false) passes while due whatever form of false it sends (`false`,
+  `"false"`, `0`, `"0"`, …), and unknown fields beside it are ignored as
+  everywhere else.
+- `403 ratings_pending`, its body and the SMS rate prompt are otherwise
+  exactly as before.
+
 ## Movers can ask for a Strike Review (2026-12-21, architecture ticket 07)
 
 Mover app (`/api/movers/`). Add-only: no field, route, status code or

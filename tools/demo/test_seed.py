@@ -89,3 +89,32 @@ class DemoWorldTests(TestCase):
 
         staff = get_user_model().objects.get(username="demo_staff")
         self.assertEqual(len(staff_frame(staff).items), len(STAFF_MENU))
+
+    def test_the_demo_world_never_trips_the_new_commitment_gate(self):
+        # Architecture ticket 02 (Q21): every demo account may make each of
+        # its New Commitments, so the flows never meet a refusal by accident.
+        from businesses.new_commitments import (
+            CHANGE_LISTING,
+            CHOOSE_DELIVERY,
+            CHOOSE_GROUP,
+            PLAN_TRIP,
+            POST_LISTING,
+            PROPOSE_ORDER,
+            refusal,
+        )
+        from shared.models import User
+        from tools.demo.seed import seed
+
+        seed()
+
+        commitments = {
+            "demo_buyer": (PROPOSE_ORDER,),
+            "demo_buyer2": (PROPOSE_ORDER,),
+            "demo_farmer": (POST_LISTING, CHANGE_LISTING),
+            "demo_mover": (CHOOSE_DELIVERY, CHOOSE_GROUP, PLAN_TRIP),
+        }
+        for username, theirs in commitments.items():
+            user = User.objects.get(username=username)
+            for commitment in theirs:
+                with self.subTest(username=username, commitment=commitment):
+                    self.assertIsNone(refusal(user, commitment))

@@ -24,6 +24,8 @@ from .arrival_photos import photo_url_response
 from .commerce import BuyerView, listing_data
 from .delivery_fees import ATTRIBUTION, DeliveryFeeError, area, pickup_address, quote
 from .models import OrderTerms
+from .new_commitment_api import refusal_body, refusal_status
+from .new_commitments import RATINGS_DUE, NewCommitmentRefused
 from .order_core import OrderFlowError, money
 from .order_flow import (
     DELIVERY,
@@ -42,7 +44,6 @@ from .order_policy import BUYER, Viewer, available_actions, facts_by_order, fact
 from .problems import report_problem
 from .ratings import summaries
 from .ratings import summary_of_user_id as rating_summary_of
-from .ratings_gate import NoRatingsDue
 
 BUYER_VIEWER = Viewer(BUYER)
 
@@ -63,8 +64,17 @@ class ProposeOrderSerializer(serializers.Serializer):
 
 
 def flow_error_body(error):
-    """An OrderFlowError as POST v3/orders/ answers it, for one item."""
+    """An OrderFlowError, or a New Commitment's refusal, as POST v3/orders/
+    answers it, for one item."""
+    if isinstance(error, NewCommitmentRefused):
+        return refusal_body(error)
     return {error.field: [error.message]} if error.field else {"detail": error.message}
+
+
+def flow_error_status(error):
+    if isinstance(error, NewCommitmentRefused):
+        return refusal_status(error)
+    return error.status_code
 
 
 def flow_error_response(error):
@@ -260,8 +270,8 @@ class ProduceCategoriesV3View(BuyerView):
 
 
 class OrdersV3View(BuyerView):
-    # New business waits while Ratings are Due (ticket 40).
-    permission_classes = [*BuyerView.permission_classes, NoRatingsDue]
+    """Proposing is a New Commitment: ``propose`` asks the gate, and its
+    refusal is answered by ``new_commitment_api`` (architecture ticket 02)."""
 
     def get(self, request):
         terms = buyer_terms(request.user)
@@ -314,12 +324,12 @@ class OrdersV3BatchView(BuyerView):
     possibly from different Farms, in one transaction (capstone ticket 07).
 
     Each item is proposed exactly as a single proposal (same checks, own
-    idempotency key, Overdue and Unpaid blocks); if any item fails, nothing is
-    kept and every item's error is reported in its place. Each Order then goes
-    its own way: each Farmer accepts or declines their own."""
-
-    # New business waits while Ratings are Due (ticket 40).
-    permission_classes = [*BuyerView.permission_classes, NoRatingsDue]
+    idempotency key, the New Commitment gate); if any item fails, nothing is
+    kept and every item's error is reported in its place. Ratings Due refuses
+    the whole batch as one proposal (403 ``ratings_pending``); an overdue
+    Payment or an Unpaid block is reported on each item it stops, with its
+    ``code``. Each Order then goes its own way: each Farmer accepts or
+    declines their own."""
 
     def post(self, request):
         serializer = ProposeBatchSerializer(data=request.data)
@@ -346,6 +356,11 @@ class OrdersV3BatchView(BuyerView):
                         item["idempotency_key"],
                         item["delivery_choice"],
                     )
+                except NewCommitmentRefused as refused:
+                    if refused.code == RATINGS_DUE:
+                        raise  # answered as for a single proposal
+                    errors.append(refused)
+                    continue
                 except OrderFlowError as error:
                     errors.append(error)
                     continue
@@ -367,15 +382,14 @@ class OrdersV3BatchView(BuyerView):
             )
             # The failed items' own status when they share one (409 for the
             # blocks, 503 when road distance is unavailable), else 400.
-            statuses = {error.status_code for error in failed}
+            statuses = {flow_error_status(error) for error in failed}
             status = statuses.pop() if len(statuses) == 1 else 400
-            return Response(
-                {
-                    "detail": detail,
-                    "items": [flow_error_body(e) if e else {} for e in errors],
-                },
-                status=status,
-            )
+            body = {"detail": detail}
+            codes = {getattr(error, "code", None) for error in failed}
+            if everyone and len(codes) == 1 and None not in codes:
+                body["code"] = codes.pop()  # the block that stopped them all
+            body["items"] = [flow_error_body(e) if e else {} for e in errors]
+            return Response(body, status=status)
         found = buyer_terms(request.user).in_bulk(proposed)
         orders = [terms_data(found[pk]) for pk in proposed]
         return Response(

@@ -9,7 +9,8 @@ removed the Paid step and the separate confirm). An Order may instead end
 Declined (Farmer), Withdrawn (Buyer, before pickup), Cancelled (Staff) or
 Unpaid (Staff, once the Buyer's 24 hours to pay ran out; ticket 43,
 ``payment_window.py``). An Unpaid Order keeps its Buyer from proposing until
-Staff lift the block. See GLOSSARY.md.
+Staff lift the block: proposing is a New Commitment, which asks
+``new_commitments.gate``. See GLOSSARY.md.
 
 Stock is held only from acceptance. A Preorder has no stock to hold until
 the Farmer enters the harvest; then it takes its quantity first (ticket 26).
@@ -45,6 +46,7 @@ from .delivery_fees import (
 )
 from .eta import order_eta
 from .models import BuyerStrike, OrderRequest, OrderStatusChange, OrderTerms
+from .new_commitments import PROPOSE_ORDER, gate
 from .order_audit import CausedBy, audit_order_ended
 from .order_core import (
     OrderFlowError,
@@ -56,6 +58,13 @@ from .order_core import (
     produce_total,
     record,
 )
+
+# Kept importable from here for the modules that read them (the Payment
+# window, Buyer standing, Staff pages); they live in ``order_core`` so that
+# the New Commitment gate can ask them (architecture ticket 02).
+from .order_core import awaiting_payment as awaiting_payment
+from .order_core import in_awaiting_status as in_awaiting_status
+from .order_core import unpaid_blocks as unpaid_blocks
 from .order_policy import (
     BUYER,
     FARMER,
@@ -394,16 +403,10 @@ def propose(
                 "This request key was already used for a different order."
             )
         return previous.order.terms, False
-    if has_overdue_payment(buyer):
-        raise OrderFlowError(
-            "Your Payment for an earlier Order is overdue. Pay for it before "
-            "proposing a new Order."
-        )
-    if has_unpaid_block(buyer):
-        raise OrderFlowError(
-            "An earlier Order of yours was closed as Unpaid. Contact Farm to "
-            "Home before proposing a new Order."
-        )
+    # A New Commitment: it waits while Ratings are Due, a Payment is overdue
+    # or an Unpaid block stands (architecture ticket 02). A retry of a
+    # proposal already made, answered above, commits to nothing new.
+    gate(buyer, PROPOSE_ORDER)
 
     listing = (
         orderable_listings()
@@ -725,54 +728,6 @@ def mark_arrived(order_id, by, role, photo_key, viewer=None, **filters):
         terms,
     )
     return terms
-
-
-def in_awaiting_status():
-    """``awaiting_status`` as a query: Picked Up Buyer Pickups and Arrived
-    delivered Orders, leaving out soft-deleted Orders."""
-    paying = Q()
-    for fulfilment in OrderTerms.Fulfilment:
-        paying |= Q(fulfilment=fulfilment, status=fulfilment.paid_at)
-    return Q(paying, order__deleted_at__isnull=True)
-
-
-def awaiting_payment():
-    """Orders whose Payment is requested and not yet made, with no problem
-    waiting for Staff (a reported problem pauses the window until Staff
-    settle it, ticket 44). Overdue ones included; soft-deleted ones not."""
-    return OrderTerms.objects.filter(
-        in_awaiting_status(),
-        Q(problem_reported_at__isnull=True) | Q(problem_settled_at__isnull=False),
-        payment_requested_at__isnull=False,
-    )
-
-
-def has_overdue_payment(buyer):
-    """True while the Buyer has an Order whose 24 hours to pay ran out and
-    which is still unpaid (ticket 43). Paying it, or Staff closing it, ends
-    this."""
-    return (
-        awaiting_payment()
-        .filter(order__buyer=buyer, payment_overdue_at__isnull=False)
-        .exists()
-    )
-
-
-def unpaid_blocks():
-    """Orders closed as Unpaid whose block on their Buyer Staff haven't
-    lifted (decision of 2026-12-17); soft-deleted ones not."""
-    return OrderTerms.objects.filter(
-        status=Status.UNPAID,
-        unpaid_block_lifted_at__isnull=True,
-        order__deleted_at__isnull=True,
-    )
-
-
-def has_unpaid_block(buyer):
-    """True while an Order of the Buyer's closed as Unpaid still keeps them
-    from proposing new Orders. Only Staff lift it
-    (``payment_window.lift_unpaid_block``)."""
-    return unpaid_blocks().filter(order__buyer=buyer).exists()
 
 
 def fix_delivery_fee(terms):

@@ -27,6 +27,55 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-21 — One check for New Commitments (architecture ticket 02)
+**What:** New `businesses/new_commitments.py`, the **New Commitment** gate
+(GLOSSARY). Each New Commitment's operation asks `gate(user, commitment)`
+inside its own transaction: `order_flow.propose` and the older
+`commerce.OrdersView` (`PROPOSE_ORDER`), `farmers.marketplace.create_listing`
+(`POST_LISTING`), `update_listing`, `ListingPricingView` and
+`ListingCalendarView` (`CHANGE_LISTING`), `movers.open_deliveries.choose`
+(`CHOOSE_DELIVERY`), `consolidation_groups.choose_group` (`CHOOSE_GROUP`), and
+both Trip planners (`PLAN_TRIP`). It refuses with one domain refusal,
+`NewCommitmentRefused(code, message, orders)`, for Ratings Due
+(`ratings_due`), and for a Buyer's proposal also an overdue Payment
+(`payment_overdue`) or an Unpaid block (`unpaid_block`), in that order.
+Taking a Listing down is a rule of `update_listing` (`takes_down_only`) and
+never asks. Adapters only translate: `businesses/new_commitment_api.py` is
+DRF's `EXCEPTION_HANDLER` (403 `ratings_pending` as before; 409 with the same
+message plus `code`), the batch reports a block on each item with its code,
+and `farmers/sms_ratings.command_refused` texts the rate prompt (the Listing
+commands also ask before sending a code, `refuse_if_waiting`). The Order
+policy's held `choose`/`add_to_trip` now show the gate's reason
+(`Viewer.waits`, set by `mover_viewer`). Removed: `businesses/ratings_gate.py`
+(`NoRatingsDue` on 11 views, `ratings_due_passes`), `sms_ratings.new_business`
+and `refuse_while_due`. `in_awaiting_status`, `awaiting_payment` and
+`unpaid_blocks` moved to `order_core` (still importable from `order_flow`);
+`has_overdue_payment`/`has_unpaid_block` to the gate. The gate joins the
+import layers. Smaller behaviour points: the older `orders/` and `v2/orders/`
+now also wait for an overdue Payment or Unpaid block; Ratings Due is now
+answered after field validation and after an idempotent replay (a replayed
+proposal returns its Order); a take-down passes in any form of false.
+**Why:** "May this Account make a New Commitment?" was split between a view
+permission on 11 views, a wrapper round 6 SMS handlers, two checks inside
+`propose` and a hook on one view, so a new endpoint or SMS command was
+ungated unless someone remembered (ARCHITECTURE §20 items 38–39).
+**Migrations:** none.
+**API impact:** add-only refusals: `code` (`payment_overdue`, `unpaid_block`)
+on the Buyer's two 409s, same status and message; `403 ratings_pending`
+unchanged. v1/v2 Order proposals gain those two 409s. SMS replies unchanged.
+Mobile apps: see farmers/MOBILE_API_CHANGELOG.md.
+**Config/ops:** `REST_FRAMEWORK["EXCEPTION_HANDLER"]` set in settings; no env
+vars.
+**Files:** businesses/new_commitments.py, new_commitment_api.py,
+test_new_commitments.py (new); businesses/ratings_gate.py (removed);
+businesses/order_core.py, order_flow.py, order_policy.py, orders_v3.py,
+commerce.py, ratings_due.py, test_ratings_due.py, test_order_policy.py,
+test_order_fixtures.py, test_import_order.py; farmers/marketplace.py,
+sms_commands.py, sms_ratings.py, test_sms_ratings.py; movers/open_deliveries.py,
+consolidation_groups.py, trips_v3.py, operations.py; fth_backend/settings.py;
+tools/demo/test_seed.py; API_GUIDE.md, farmers/MOBILE_API_CHANGELOG.md,
+docs/ARCHITECTURE.md, docs/adr/0008-two-way-sms-through-one-port.md.
+
 ### 2026-12-21 — One Strike module; Movers can ask for a Strike Review (architecture ticket 07)
 **What:** `businesses/strikes.py` is now the one Strike module (decisions
 Q38–Q40): it gives (`strike_buyer`, `strike_mover`), counts (`counting`,

@@ -22,7 +22,7 @@ from shared.pagination import paginated_response
 from shared.registration import resolve_enum_order_id
 
 from .models import OrderRequest, OrderReservation
-from .ratings_gate import NoRatingsDue
+from .new_commitments import PROPOSE_ORDER, gate
 
 
 class OrderInputSerializer(serializers.Serializer):
@@ -207,8 +207,9 @@ class DeliveryCompaniesView(BuyerView):
 
 
 class OrdersView(BuyerView):
-    # New business waits while Ratings are Due (ticket 40).
-    permission_classes = [*BuyerView.permission_classes, NoRatingsDue]
+    """The older Order flow (v1 ``orders/``, v2 ``v2/orders/``). Proposing
+    is a New Commitment: it asks the gate in its own transaction
+    (architecture ticket 02)."""
 
     protected_order = False
 
@@ -261,6 +262,8 @@ class OrdersView(BuyerView):
                     raise ValidationError(
                         {"delivery_date": ["Delivery date cannot be in the past."]}
                     )
+            # A retry answered above commits to nothing new.
+            gate(request.user, PROPOSE_ORDER)
             listing = (
                 available_listings()
                 .select_for_update(of=("self",))
