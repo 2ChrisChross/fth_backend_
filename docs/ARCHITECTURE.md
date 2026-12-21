@@ -159,7 +159,7 @@ presigned URL. Django then verifies the object and copies it to a permanent key
 | `ENABLE_MOCK_BUYERS` | settings | `true` enables the farmer mock-buyer feature |
 | `CONTACT_PHONE`, `CONTACT_EMAIL` | settings, [shared/account_pages.py](../shared/account_pages.py) | How people reach Farm to Home, shown as tap-to-call and mail links under "Trouble signing in?" on the Farmer, Buyer and Mover sign-in pages. Both default to empty; then the page only says to get in touch. **Set them in production.** |
 | `CODE_ENCRYPTION_KEY` | settings, [shared/code_vault.py](../shared/code_vault.py) | **Secret.** A Fernet key that encrypts the copy of each issued Verification Code, so Staff who issue codes can see it again and print its letter while it works (capstone ticket 45, ADR 0011). Make one with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`. Empty (default) or not a valid key: no copy is kept and a code is shown once, as before (a WARNING is logged for an invalid key). Changing it hides codes already issued; reissue them. Not needed on the cron jobs. |
-| `CODE_LETTER_CONTACT_PHONE`, `CODE_LETTER_CONTACT_EMAIL`, `CODE_LETTER_CONTACT_ADDRESS` | settings, [dashboard/issued_codes.py](../dashboard/issued_codes.py) | The help lines at the foot of a printed code letter (ticket 45). Phone and email default to `CONTACT_PHONE` and `CONTACT_EMAIL`; the address has no default. An empty one is left out of the letter; nothing is made up. |
+| `CODE_LETTER_CONTACT_PHONE`, `CODE_LETTER_CONTACT_EMAIL`, `CODE_LETTER_CONTACT_ADDRESS` | settings, [shared/code_requests.py](../shared/code_requests.py) (`letter_for`) | The help lines at the foot of a printed code letter (ticket 45). Phone and email default to `CONTACT_PHONE` and `CONTACT_EMAIL`; the address has no default. An empty one is left out of the letter; nothing is made up. |
 | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME`, `R2_ENDPOINT_URL` | [farmers/r2.py](../farmers/r2.py) | If any is missing, R2 features return 503 |
 | `EMAIL_HOST` | settings | Turns on SMTP for the `default` mailer. Without it email is printed to the console and `check --deploy` reports mail.E001. |
 | `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS`, `EMAIL_TIMEOUT` | settings | SMTP options; defaults 587, empty, empty, on, 10 s |
@@ -350,12 +350,12 @@ Required on Render:
 | Path | Responsibility |
 |---|---|
 | [fth_backend/](../fth_backend/) | Settings, root URLconf, WSGI/ASGI |
-| [shared/](../shared/) | **App label `api`** (kept for migration compatibility). Users, addresses, phones, emails, enum values, documents, audit logs, orders, Region III localities, Buyer and Mover account API, account code workflows (`code_workflows.py`, with code normalisation in `verification_codes.py`), the encrypted copy of issued codes (`code_vault.py`) and the printable code letter (`code_letter.py`, ReportLab, built from plain values with no database), conversations, notifications, road distance (`routing.py`), Payout numbers (`payout_numbers.py`), the deprecated-API middleware (`middleware.py`), the shared look of the web portals (`look.py`, `templatetags/look.py`, `static/shared/look.{css,js}`, `format.js`, `icons/`, `templates/shared/frame.html`; §14), mock-buyer models, Django admin registration, seed/purge/audit/map-asset commands. |
+| [shared/](../shared/) | **App label `api`** (kept for migration compatibility). Users, addresses, phones, emails, enum values, documents, audit logs, orders, Region III localities, Buyer and Mover account API, the one Code Request workflow for every role (`code_requests.py`, architecture ticket 11), Buyer and Mover Manager code redemption and new-code requests (`code_workflows.py`, with code normalisation in `verification_codes.py`), the encrypted copy of issued codes (`code_vault.py`) and the printable code letter (`code_letter.py`, ReportLab, built from plain values with no database), conversations, notifications, road distance (`routing.py`), Payout numbers (`payout_numbers.py`), the deprecated-API middleware (`middleware.py`), the shared look of the web portals (`look.py`, `templatetags/look.py`, `static/shared/look.{css,js}`, `format.js`, `icons/`, `templates/shared/frame.html`; §14), mock-buyer models, Django admin registration, seed/purge/audit/map-asset commands. |
 | [farmers/](../farmers/) | Farmer models (farms, crops, calendars, listings, expenses, stage photos, code and document requests, token revocation, admin audit events), JWT tokens and auth, V1/V2 registration, R2 helper, marketplace views, Crop Stages (`crop_stages.py`), the Farmer side of v3 Orders (`orders_v3.py`: accept, decline, and carrying Farmer-delivered Orders and Buyer Pickups), workflows, mock buyers, farmer web portal. **Also declares the original dashboard permission codenames.** |
 | [businesses/](../businesses/) | Businesses (`BULK_BUYERS`), v1/v2 order reservations, idempotent order requests, the v3 Order flow (`order_flow.py`, Buyer views in `orders_v3.py`), completion (`completion.py`), cancellation (`cancellation.py`), arrival photos (`arrival_photos.py`), Delivery Fees (`delivery_fees.py`) and the Rate Card model, the `process_order_deadlines` command, buyer V2 registration and uploads, buyer web portal |
 | [movers/](../movers/) | **App label `logistics`** (see below). Movers, vehicles, Drivers, trips, manifests, delivery assignments, operations API (`operations.py`), Open Deliveries (`open_deliveries.py`), Consolidation Groups (`consolidation.py`, the pure rule, and `consolidation_groups.py`), v3 Trips and Delivery progress (`trips_v3.py`, `trip_progress.py`), releases, Strikes and unchosen Deliveries (`releases.py`), Mover V2 registration, Mover web portal |
 | [payments/](../payments/) | Payments and Payouts (ADR 0002; no refunds, ADR 0005). `gateway.py` (what the rest of the code sees: `get_gateway()`, the live-mode guard), `xendit.py` (**the only module that knows Xendit**), `fake_gcash.py` + `fake_gcash_views.py` + `templates/payments/` (Fake GCash, development only), `service.py` (start a Payment, apply charge events, clear a flagged Payment), `payouts.py`, `views.py` (`pay/` and the webhook) |
-| [dashboard/](../dashboard/) | Staff UI, permissions, verification queue (Show code and Download letter: `code_views.py`, `issued_codes.py`), reports, message reports, filters, the Rate Card (`rate_card.py`), Payout Numbers (`payout_numbers.py`), Payouts (`payouts.py`), Strike Reviews (`strike_reviews.py`), Ratings (`rating_moderation.py`, capstone ticket 39) and Marketplace Orders (`marketplace_orders.py`) pages, Region III validation, map data serving, simulators |
+| [dashboard/](../dashboard/) | Staff UI, permissions, verification queue (`verification_views.py`; Show code and Download letter: `code_views.py`), reports, message reports, filters, the Rate Card (`rate_card.py`), Payout Numbers (`payout_numbers.py`), Payouts (`payouts.py`), Strike Reviews (`strike_reviews.py`), Ratings (`rating_moderation.py`, capstone ticket 39) and Marketplace Orders (`marketplace_orders.py`) pages, Region III validation, map data serving, simulators |
 | [database_migrations/](../database_migrations/) | Historical raw SQL schema and local seeds. **Not** general upgrade scripts. |
 | [tools/demo/](../tools/demo/) | **Development only, never deployed.** The local demo and browser check (`python -m tools.demo`): reset and seed a demo database, serve it with Fake GCash and local stand-ins for road distance and photo storage, Orders in every state, skip-ahead, page screenshots, the 26 scripted flows and the button audit. Own requirements in `tools/demo/requirements.txt` (Playwright, moto). See §19. |
 
@@ -395,7 +395,7 @@ Module conventions inside apps:
 | `web_urls.py` | Web portal pages, mounted under `/users/frontend_access/<app>/` |
 | `urls.py` | In farmers, businesses and movers, an empty placeholder (`app_name` only) that nothing includes. In dashboard, the real staff routes. |
 | `*_v2.py` | Newer mobile/web flows with R2 uploads. V1 stays for the existing mobile app. |
-| `workflows.py`, `code_workflows.py` | State transitions with audit logging |
+| `workflows.py`, `code_workflows.py`, `code_requests.py` | State transitions with audit logging |
 | `order_flow.py` | Every v3 Order Status change (§10); `cancellation.py`, `problems.py`, `lapses.py` and `payment_window.py` build on it. It builds on `order_core.py` (the shared error, totals, `locked_terms`, `record`, `notify_order`) and `completion.py`; imports point one way, all at module top (ticket 51) |
 | `marketplace.py`, `commerce.py`, `operations.py`, `orders_v3.py`, `open_deliveries.py`, `trips_v3.py` | Domain views for Farmers, Buyers, Movers and v3 Orders |
 
@@ -611,7 +611,7 @@ address is stored with `gps_coordinates = ""`.
   catalogue, to the address's own barangay, town and province
   (`pin_problem`). Staff adds are audited (`MAP_PIN_ADDED` on `ADDRESSES`).
 - `remind_missing_pins(user)` sends `map_pin.missing` once per Account. It is
-  called from `shared.code_workflows.mark_contacts_verified`, which every
+  called from `shared.code_requests.mark_contacts_verified`, which every
   verification path goes through.
 
 The holder adds a pin through `GET/POST {role}/map-pins/`
@@ -643,9 +643,41 @@ the province, town and barangay lists even when the map can't be drawn.
 
 ### Code request state machine
 
-Farmers use `FARMER_CODE_REQUESTS` ([farmers/workflows.py](../farmers/workflows.py)).
-Buyers and Mover Managers use `ACCOUNT_CODE_REQUESTS` (kind `businesses`/`movers`,
-[shared/code_workflows.py](../shared/code_workflows.py)).
+Farmers use `FARMER_CODE_REQUESTS`; Buyers and Mover Managers use
+`ACCOUNT_CODE_REQUESTS` (kind `businesses`/`movers`). Both tables stay, and
+one module runs Staff's steps over both (architecture ticket 11):
+[shared/code_requests.py](../shared/code_requests.py).
+
+- **Kinds:** `FARMERS`, `BUSINESSES` and `MOVERS` are the one interface over
+  the two tables (`kind_named("movers")`, `kind_of(code_request)`). A kind
+  knows its requests (`requests()`, `with_purpose()`), the role its Accounts
+  hold, its audit table and snapshot, its letter role, and its messages.
+  What differs stays in the kind: Farmers have a purpose (verification or
+  recovery), a second record of each step (`FARMER_ADMIN_AUDIT_EVENTS`),
+  document requests that must be answered first, and are verified by hand
+  from their Account (logged on `USERS`); Buyers and Mover Managers are
+  verified from a request (logged on `ACCOUNT_CODE_REQUESTS`) and a deleted
+  Account is refused.
+- **Steps:** `review`, `issue` (and reissue), `mark_mailed` and
+  `verify_by_hand`, each taking a kind. `CODE_LIFETIME` (14 days),
+  `OPEN_STATUSES`, `REISSUABLE_STATUSES` and `SHOWN_STATUSES` live there.
+  Every step locks the Account, then the request. Errors are
+  `CodeRequestValidationError` and `CodeRequestConflict` (also known as
+  `FarmerWorkflow…`/`AccountWorkflow…`).
+- **Entry points kept:** [farmers/workflows.py](../farmers/workflows.py)
+  (`review_farmer_code_request`, `issue_farmer_code`,
+  `mark_farmer_code_mailed`, `manually_verify_farmer`, plus Farmer document
+  requests) and [shared/code_workflows.py](../shared/code_workflows.py)
+  (`review_account_code_request`, `issue_account_code`,
+  `mark_account_code_mailed`, `manually_verify_account`, plus
+  `verify_account_code` and `request_new_account_code`) call it. Redeeming
+  stays per role: [farmers/verification.py](../farmers/verification.py) and
+  `verify_account_code`.
+- **Staff pages:** the Code Requests queue
+  ([dashboard/verification_views.py](../dashboard/verification_views.py))
+  builds one row set per kind and unions them; Show code and Download letter
+  ([dashboard/code_views.py](../dashboard/code_views.py)) load a request by
+  kind. Only the per-kind detail pages and their URLs stay separate.
 
 ```mermaid
 stateDiagram-v2
@@ -678,10 +710,10 @@ stateDiagram-v2
   (redeemed, recovery used, verified by hand, replaced by a new Code
   Request, phone changed); a reissue replaces it; an expired copy is wiped
   when someone tries to show it and by `run_daily_maintenance`.
-  [dashboard/issued_codes.py](../dashboard/issued_codes.py) shows a code
-  only while its request is issued or mailed, it is the Account's current
-  code (same purpose and expiry), unexpired, and the copy opens and matches
-  the hash. Without a key nothing is kept and a code is shown once.
+  `code_for` in [shared/code_requests.py](../shared/code_requests.py) shows
+  a code only while its request is issued or mailed, it is the Account's
+  current code (same purpose and expiry), unexpired, and the copy opens and
+  matches the hash. Without a key nothing is kept and a code is shown once.
 - **The code letter** ([shared/code_letter.py](../shared/code_letter.py)):
   one Letter ("short bond") page for a #10 window envelope, folded in
   three: wordmark with a drawn leaf, the Account holder's name and home

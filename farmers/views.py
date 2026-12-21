@@ -29,7 +29,6 @@ from farmers.registration import create_farmer_registration
 from farmers.tokens import FarmerRefreshToken, fresh_tokens
 from farmers.verification import DOCUMENTS_PENDING, VALID, verify_farmer_code
 from farmers.workflows import (
-    OPEN_CODE_REQUEST_STATUSES,
     FarmerWorkflowConflict,
     FarmerWorkflowValidationError,
     document_type_choices,
@@ -41,6 +40,7 @@ from farmers.workflows import (
     revoke_farmer_document_request,
     submit_farmer_document,
 )
+from shared import code_requests
 from shared.models import User
 from shared.phones import phone_lookup_values
 from shared.registration import resolve_enum_order_id
@@ -185,7 +185,7 @@ def request_farmer_code(request):
         open_requests = FarmerCodeRequest.objects.filter(
             user=user,
             purpose=purpose,
-            status__in=OPEN_CODE_REQUEST_STATUSES,
+            status__in=code_requests.OPEN_STATUSES,
         )
         if (
             user.verification_code_expires_at

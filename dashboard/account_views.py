@@ -13,7 +13,7 @@ from django.views.decorators.http import require_http_methods
 from businesses.models import BulkBuyer
 from farmers import r2
 from movers.models import Mover, Vehicle
-from shared import code_vault
+from shared import code_requests, code_vault
 from shared.audit import log_staff_audit_change
 from shared.code_workflows import (
     AccountWorkflowConflict,
@@ -37,7 +37,9 @@ from .permissions import (
     has_dashboard_permission,
 )
 
-KINDS = {"businesses": "Buyer", "movers": "Mover Manager"}
+KINDS = {
+    kind.name: kind.label for kind in (code_requests.BUSINESSES, code_requests.MOVERS)
+}
 AUDIT_ACTION_LABELS = {
     "CODE_REQUEST_APPROVED": "Request approved",
     "CODE_REQUEST_REJECTED": "Request rejected",

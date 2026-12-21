@@ -27,6 +27,35 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-21 — One Code Request workflow (architecture ticket 11)
+**What:** A pure restructuring, with no change for Account holders, Staff,
+the API or the database. Staff's Code Request steps (review, issue and
+reissue, mark mailed, verify by hand), the 14-day code lifetime, the
+encrypted code copy and showing it again, and the code letter now run in one
+module, `shared/code_requests.py`, for Farmers (`FARMER_CODE_REQUESTS`) and
+for Buyers and Mover Managers (`ACCOUNT_CODE_REQUESTS`). Both tables stay; a
+*kind* (`FARMERS`, `BUSINESSES`, `MOVERS`) is the one interface over them and
+holds what differs (Farmer purpose, Farmer admin events, pending document
+requests, audit tables and messages). `farmers/workflows.py` and
+`shared/code_workflows.py` keep their function names as one-line entry
+points; their error classes are now the module's
+(`CodeRequestConflict`, `CodeRequestValidationError`).
+`dashboard/issued_codes.py` moved into the module; the Code Requests queue
+(`dashboard/verification_views.py`) and Show code / Download letter
+(`dashboard/code_views.py`) no longer branch on the model. Every step locks
+the Account, then the request. ADR 0001 and ADR 0011 are unchanged.
+**Why:** The two workflows were near-copies, so ticket 45 had to change both.
+**Migrations:** none. **API impact:** none. **Config/ops:** none.
+**Files:** shared/code_requests.py (new), shared/test_code_requests.py (new),
+farmers/workflows.py, shared/code_workflows.py, farmers/verification.py,
+farmers/views.py, farmers/profile_v2.py, dashboard/verification_views.py,
+dashboard/code_views.py, dashboard/views.py, dashboard/account_views.py,
+dashboard/issued_codes.py (removed),
+shared/management/commands/run_daily_maintenance.py, farmers/tests.py (its
+mock-based audit tests stub the new module), dashboard/test_issued_codes.py
+(imports), dashboard/test_verification_requests.py (purpose and search
+test), docs/ARCHITECTURE.md, CODEBASE_GUIDE.md.
+
 ### 2026-12-21 — Architecture deepening planned (no code change)
 **What:** The owner walked through the seven candidates of the 2026-12-21
 architecture review (A–G) and decided each one; the decisions are in

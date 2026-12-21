@@ -13,13 +13,13 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import UserRateThrottle
 
+from shared import code_requests
 from shared.models import PhoneNumber
 from shared.phones import normalize_phone, phone_lookup_values
 
 from .authentication import FarmerJWTAuthentication
 from .models import FarmerCodeRequest
 from .tokens import fresh_tokens
-from .workflows import OPEN_CODE_REQUEST_STATUSES
 
 
 class SensitiveChangeThrottle(UserRateThrottle):
@@ -124,7 +124,7 @@ def change_phone_v2(request):
         if not FarmerCodeRequest.objects.filter(
             user=user,
             purpose=FarmerCodeRequest.Purpose.VERIFICATION,
-            status__in=OPEN_CODE_REQUEST_STATUSES,
+            status__in=code_requests.OPEN_STATUSES,
         ).exists():
             FarmerCodeRequest.objects.create(
                 user=user, purpose=FarmerCodeRequest.Purpose.VERIFICATION
