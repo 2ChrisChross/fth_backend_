@@ -1,4 +1,5 @@
-"""Farmers' SMS Commands (capstone tickets 16-19, 28 and 41, ADR 0008).
+"""Farmers' SMS Commands (capstone tickets 16-19, 28 and 41, architecture
+tickets 05, 08 and 10; ADR 0008).
 
 ``COMMANDS`` maps a command word to its handler, ``handler(sender, args) ->
 Reply``; the words and their arguments come from ``shared/sms_parser.py``.
@@ -377,6 +378,25 @@ def do_price(sender, params):
             "price": money(listing.listing_price_per_kg),
         },
     )
+
+
+def off_command(sender, args):
+    """OFF <listing>: take the Listing off sale (architecture ticket 08).
+    Taking down is never a New Commitment, so it never waits (Q20)."""
+    listing = owned_listing(sender, args["listing"])
+    values = {"listing": listing.pk, "crop": listing_crop(listing)}
+    if listing.is_active != 1:
+        return Reply("reply.off_already", values)
+    check_listing_change(sender, listing, listings.TAKE_DOWN)
+    return confirm_with_code(
+        sender, "off", {"listing": listing.pk}, "confirm.off", **values
+    )
+
+
+def do_off(sender, params):
+    with texted_refusals(sender, params["listing"]):
+        listing = listings.take_down(sender.user, params["listing"])
+    return Reply("done.off", {"listing": listing.pk, "crop": listing_crop(listing)})
 
 
 def expense_data(params):
@@ -800,6 +820,8 @@ COMMANDS = {
     "LIST": list_command,
     "STOCK": stock_command,
     "PRICE": price_command,
+    # Never waits (architecture ticket 08, Q20).
+    "OFF": off_command,
     "EXP": exp_command,
     "SUGGEST": suggest_command,
     "RATE": rate_command,
@@ -810,6 +832,7 @@ ACTIONS = {
     "list": do_list,
     "stock": do_stock,
     "price": do_price,
+    "off": do_off,
     "exp": do_exp,
     "accept": do_accept,
     "decline": do_decline,
