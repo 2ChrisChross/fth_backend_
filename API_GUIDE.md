@@ -876,6 +876,25 @@ A **harvest** starts when the Farmer enters stock for a Crop that has none (`POS
 
 The listing object also has `freshness` (above). `available_stock_kg` is the crop's stock; `price_per_kg` is the listing price. `farmer_delivers` is `true` when the Farmer carries Orders from this Listing themselves ("Farmer delivers"); otherwise a Mover carries delivered Orders. Only listings whose crop and farm are not deleted are visible; others give `404`.
 
+**Listing refusals** (architecture ticket 05). Posting, changing and taking down a Listing are checked by one Listing module, for the app and SMS alike, in this order: a negative amount, then [Ratings Due](#ratings-due-rate-or-skip-first) (`403 ratings_pending`; taking down never waits), then what isn't yours, then the crop type and the map pin. Each refusal has a code, listed here for reference: **the responses don't carry it** and are the same as before.
+
+| code | when | answer |
+|---|---|---|
+| `price_negative` | `price_per_kg` below 0 | `400 {"price_per_kg": ["Ensure this value is greater than or equal to 0."]}` |
+| `stock_negative` | `available_stock_kg` below 0 | `400 {"available_stock_kg": ["Ensure this value is greater than or equal to 0."]}` |
+| `farm_not_found` | `farm_id` not one of your active Farms | `404 {"detail": "No Farm matches the given query."}` |
+| `crop_type_not_found` | `crop_type_id` not a crop type you see | `404 {"detail": "No CropType matches the given query."}` |
+| `crop_not_found` | `crop_id` not one of your Crops | `404 {"detail": "No Crop matches the given query."}` |
+| `listing_not_found` | the Listing isn't yours (or its Crop or Farm is deleted) | `404 {"detail": "No MarketplaceListing matches the given query."}` |
+| `crop_has_no_type` | mode A, a Crop with no crop type | `400 {"crop_id": "This crop has no crop type and cannot be listed."}` (a string) |
+| `crop_type_waiting` | your Proposed Crop Type, not decided yet | `400 {"<field>": ["<crop type> can't be listed until Staff approve it."]}` |
+| `crop_type_rejected` | your Proposed Crop Type, rejected | `400 {"<field>": ["<crop type> can't be listed: Staff did not approve it. Change the Crop's crop type to list it."]}` |
+| `crop_type_not_supported` | the crop type has no Produce Category | `400 {"<field>": ["<crop type> can't be listed: Farm to Home sells fresh fruits, vegetables, grains and legumes only."]}` |
+| `category_retired` | Staff retired its Produce Category | `400 {"<field>": ["<crop type> can't be listed: <Produce Category> takes no new Listings."]}` |
+| `farm_no_pin` | a visible Listing on a Farm without a map pin: posting it with `is_active: true`, or turning `is_active` on | `400 {"farm_id" / "crop_id" / "is_active": ["Add a map pin to this Farm before listing it."]}` |
+
+`<field>` is `crop_type_id` in mode B and `crop_id` in mode A. A price or stock of `0` is accepted. One refusal is answered at a time: a body with a field error (a missing `title`, a bad number) gets that first, and a negative amount only once the body is otherwise well formed.
+
 #### GET /api/farmers/listings/
 Lists the farmer's listings (by `listing_id`).
 - **Auth:** Farmer JWT (Bearer)

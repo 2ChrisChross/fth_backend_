@@ -9,6 +9,7 @@ services as the Farmer API, so the rules are never written twice. A refusal
 raises ``CommandRefused`` with a catalogue message.
 """
 
+from contextlib import contextmanager
 from decimal import Decimal
 from types import SimpleNamespace
 
@@ -22,7 +23,6 @@ from businesses.new_commitments import (
     POST_LISTING,
     NewCommitmentRefused,
 )
-from shared.map_pins import has_pin
 from shared.sms_catalogue import render
 from shared.sms_confirmations import ask
 from shared.sms_inbound import CommandRefused, Reply, sender_for
@@ -30,17 +30,13 @@ from shared.sms_notifications import money, order_values, weight
 from shared.sms_parser import pickup_date
 from shared.throttles import CodeAccountThrottle
 
+from . import listings
 from .crop_type_proposals import named
+from .listings import owned_listings
 from .marketplace import (
-    CropListingInput,
-    CropListingUpdate,
     ListingOperatingExpenseSerializer,
     add_expense,
-    create_listing,
     listing_pricing_data,
-    owned_listings,
-    refuse_unsupported,
-    update_listing,
 )
 from .models import Farm
 from .orders_v3 import (
@@ -184,18 +180,45 @@ def farms_text(farms):
     return ", ".join(f"F{farm.pk} {farm_label(farm)}".strip() for farm in farms)
 
 
-def listing_input(params):
-    return valid(
-        CropListingInput(
-            data={
-                "farm_id": params["farm_id"],
-                "crop_type_id": params["crop_type_id"],
-                "title": params["crop"],
-                "available_stock_kg": params["kg"],
-                "price_per_kg": params["price"],
-                "is_active": True,
-            }
-        )
+# The SMS side of the Listing module (architecture ticket 05): the parser
+# reads the words, and every rule is ``farmers.listings``'s. A refusal is
+# texted as the catalogue reply it always was.
+
+
+def listing_refused(refused, listing_id=None):
+    """A ListingRefused as the CommandRefused that texts it."""
+    if refused.code == listings.FARM_NO_PIN:
+        return CommandRefused("reply.farm_no_pin", farm=farm_label(refused.farm))
+    if refused.code == listings.LISTING_NOT_FOUND:
+        return CommandRefused("reply.listing_unknown", listing=listing_id)
+    if refused.code in listings.NOT_FOUND:
+        # The Farm (or its crop type) went between LIST and YES.
+        return CommandRefused("reply.no_farm")
+    return CommandRefused("reply.not_done", detail=refused.message)
+
+
+@contextmanager
+def texted_refusals(sender, listing_id=None):
+    """Turn a Listing operation's refusals into replies."""
+    try:
+        yield
+    except NewCommitmentRefused as refused:
+        raise command_refused(refused, sender.language) from None
+    except listings.ListingRefused as refused:
+        raise listing_refused(refused, listing_id) from None
+
+
+def new_listing(params):
+    """LIST's confirmed ``params`` as a NewListing: always shown."""
+    return listings.NewListing(
+        crop=listings.NewCrop(
+            farm_id=params["farm_id"],
+            crop_type_id=params["crop_type_id"],
+            available_stock_kg=Decimal(params["kg"]),
+        ),
+        title=params["crop"],
+        price_per_kg=Decimal(params["price"]),
+        is_active=True,
     )
 
 
@@ -205,7 +228,10 @@ def list_command(sender, args):
     crop_type = crop_type_named(args["crop"], sender.user)
     if crop_type is None:
         raise CommandRefused("reply.crop_unknown", crop=args["crop"])
-    unsupported(crop_type)
+    # The crop type's rule before the Farm is asked for, so a crop Farm to
+    # Home doesn't sell is refused at once.
+    with texted_refusals(sender):
+        listings.refuse_unlistable(crop_type, "crop_type_id")
     farms = list(
         Farm.objects.filter(user=sender.user, deleted_at__isnull=True)
         .select_related("address")
@@ -223,9 +249,6 @@ def list_command(sender, args):
         return Reply("reply.which_farm", {"farms": farms_text(farms)})
     else:
         farm = farms[0]
-    # A Farm without a map pin can't be listed yet (capstone ticket 48).
-    if not has_pin(farm.address):
-        raise CommandRefused("reply.farm_no_pin", farm=farm_label(farm))
     params = {
         "farm_id": farm.pk,
         "crop_type_id": crop_type.pk,
@@ -233,7 +256,9 @@ def list_command(sender, args):
         "kg": args["kg"],
         "price": args["price"],
     }
-    listing_input(params)
+    # Every rule, the map pin's included, before any code is sent.
+    with texted_refusals(sender):
+        listings.check_post(sender.user, new_listing(params))
     return confirm_with_code(
         sender,
         "list",
@@ -246,31 +271,9 @@ def list_command(sender, args):
     )
 
 
-def unsupported(crop_type):
-    """Refuse, before any code is sent, a crop type Farm to Home does not
-    sell: one with no Produce Category, or in a retired one (tickets 05
-    and 25)."""
-    try:
-        refuse_unsupported(crop_type, "crop_type_id")
-    except ValidationError as error:
-        raise CommandRefused(
-            "reply.not_done", detail=first_error(error.detail)
-        ) from None
-
-
 def do_list(sender, params):
-    try:
-        listing = create_listing(sender.user, listing_input(params))
-    except NewCommitmentRefused as refused:
-        raise command_refused(refused, sender.language) from None
-    except Http404:
-        raise CommandRefused("reply.no_farm") from None
-    except ValidationError as error:
-        # E.g. Staff removed or retired the crop type's Produce Category
-        # after the code was sent.
-        raise CommandRefused(
-            "reply.not_done", detail=first_error(error.detail)
-        ) from None
+    with texted_refusals(sender):
+        listing = listings.post(sender.user, new_listing(params))
     return Reply(
         "done.list",
         {
@@ -299,12 +302,30 @@ def listing_crop(listing):
     return (crop_type.crop_name if crop_type else "") or listing.listing_title or ""
 
 
+def stock_change(params):
+    return listings.ListingChange(available_stock_kg=Decimal(params["kg"]))
+
+
+def price_change(params):
+    return listings.ListingChange(price_per_kg=Decimal(params["price"]))
+
+
+def check_listing_change(sender, listing, changes):
+    with texted_refusals(sender, listing.pk):
+        listings.check_change(sender.user, listing.pk, changes)
+
+
+def change_listing(sender, listing_id, changes):
+    with texted_refusals(sender, listing_id):
+        return listings.change(sender.user, listing_id, changes)
+
+
 def stock_command(sender, args):
     """STOCK <listing> <kg>: the harvested stock for sale."""
     refuse_if_waiting(sender, CHANGE_LISTING)
     listing = owned_listing(sender, args["listing"])
     params = {"listing": listing.pk, "kg": args["kg"]}
-    valid(CropListingUpdate(data={"available_stock_kg": args["kg"]}))
+    check_listing_change(sender, listing, stock_change(params))
     return confirm_with_code(
         sender,
         "stock",
@@ -316,20 +337,8 @@ def stock_command(sender, args):
     )
 
 
-def change_listing(sender, listing_id, data):
-    data = valid(CropListingUpdate(data=data))
-    try:
-        return update_listing(sender.user, listing_id, data)
-    except NewCommitmentRefused as refused:
-        raise command_refused(refused, sender.language) from None
-    except Http404:
-        raise CommandRefused("reply.listing_unknown", listing=listing_id) from None
-
-
 def do_stock(sender, params):
-    listing = change_listing(
-        sender, params["listing"], {"available_stock_kg": params["kg"]}
-    )
+    listing = change_listing(sender, params["listing"], stock_change(params))
     return Reply(
         "done.stock",
         {
@@ -344,11 +353,12 @@ def price_command(sender, args):
     """PRICE <listing> <price>: a new price per kg."""
     refuse_if_waiting(sender, CHANGE_LISTING)
     listing = owned_listing(sender, args["listing"])
-    valid(CropListingUpdate(data={"price_per_kg": args["price"]}))
+    params = {"listing": listing.pk, "price": args["price"]}
+    check_listing_change(sender, listing, price_change(params))
     return confirm_with_code(
         sender,
         "price",
-        {"listing": listing.pk, "price": args["price"]},
+        params,
         "confirm.price",
         listing=listing.pk,
         crop=listing_crop(listing),
@@ -357,9 +367,7 @@ def price_command(sender, args):
 
 
 def do_price(sender, params):
-    listing = change_listing(
-        sender, params["listing"], {"price_per_kg": params["price"]}
-    )
+    listing = change_listing(sender, params["listing"], price_change(params))
     return Reply(
         "done.price",
         {

@@ -37,6 +37,9 @@ LAYERS = (
     "businesses.payment_window",
     "businesses.lapses",
     "movers.releases",
+    # The Listing module (architecture ticket 05): adding stock calls the
+    # lifecycle, imported at the top.
+    "farmers.listings",
 )
 ROOT = Path(__file__).resolve().parent.parent
 

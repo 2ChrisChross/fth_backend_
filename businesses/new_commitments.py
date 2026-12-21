@@ -10,10 +10,10 @@ without it:
 
 - ``order_flow.propose`` (v3 ``orders/`` and ``orders/batch/``) and the older
   ``commerce.OrdersView`` (``orders/``, ``v2/orders/``): ``PROPOSE_ORDER``;
-- ``farmers.marketplace.create_listing``: ``POST_LISTING``;
-  ``update_listing``, ``ListingPricingView`` and ``ListingCalendarView``:
-  ``CHANGE_LISTING`` (taking a Listing down never asks: a rule of
-  ``update_listing``);
+- the Listing module (``farmers.listings``, architecture ticket 05):
+  ``post`` asks ``POST_LISTING``; ``change`` asks ``CHANGE_LISTING`` (taking
+  a Listing down never asks: a rule of ``change``), and so do
+  ``farmers.marketplace.ListingPricingView`` and ``ListingCalendarView``;
 - ``movers.open_deliveries.choose``: ``CHOOSE_DELIVERY``;
   ``movers.consolidation_groups.choose_group``: ``CHOOSE_GROUP``;
   the Trip module's ``movers.trips.plan_trip`` (``v3/trips/``) and

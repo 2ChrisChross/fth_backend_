@@ -13,7 +13,7 @@ checked against Region III. Leaving the pin out without ``no_pin`` is refused
 as before, and so is sending both.
 
 **What waits for a pin.** Only what needs a distance (the owner, 2026-12-20):
-a Farm without one can't be listed (``farmers.marketplace``); a Business
+a Farm without one can't be listed (``farmers.listings``); a Business
 without one gets no Delivery quote, while Buyer Pickup works
 (``businesses.delivery_fees``); a Mover without one can't filter Open
 Deliveries by the straight-line distance from its address
