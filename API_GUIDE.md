@@ -1645,7 +1645,7 @@ under [`/api/farmers/v3/orders/`](#get-apifarmersv3orders) and the Mover's
 under [`/api/movers/open-deliveries/`](#open-deliveries). Code:
 `businesses/orders_v3.py`, `farmers/orders_v3.py`, `businesses/completion.py`,
 `businesses/cancellation.py`, `payments/`, `movers/open_deliveries.py`,
-`movers/trips_v3.py`, `movers/releases.py`, and `businesses/order_flow.py`,
+`movers/trips_v3.py`, `movers/trips.py`, `movers/releases.py`, and `businesses/order_flow.py`,
 through which every status change goes.
 
 All three web portals have v3 screens. The Buyer portal proposes Orders
@@ -1961,7 +1961,7 @@ The Buyer's answer when no Mover chose an Accepted Delivery by its Pickup Date. 
 
 ## Mover API (`/api/movers/`)
 
-Routes: `movers/api_urls.py`. Views: `movers/views.py` (V1 register, verify-code), `movers/registration_v2.py` (V2), `movers/operations.py` (vehicles, Drivers, v1/v2 deliveries, trips), `movers/open_deliveries.py` (Open Deliveries, chosen Deliveries), `movers/trips_v3.py` (v3 Trips, Picked Up, Arrived, release), `shared/payout_numbers.py` (Payout number), `shared/account_api.py` (login, refresh, logout, me, code-requests), `shared/account_documents.py` (V2 document logic).
+Routes: `movers/api_urls.py`. Views: `movers/views.py` (V1 register, verify-code), `movers/registration_v2.py` (V2), `movers/operations.py` (vehicles, Drivers, v1/v2 deliveries, trips), `movers/open_deliveries.py` (Open Deliveries, chosen Deliveries), `movers/trips_v3.py` (v3 Trips, Picked Up, Arrived, release), `movers/trips.py` (the Trip module: planning both kinds of Trip, and how a Trip follows its Deliveries), `shared/payout_numbers.py` (Payout number), `shared/account_api.py` (login, refresh, logout, me, code-requests), `shared/account_documents.py` (V2 document logic).
 
 **`/api/logistics/` is a deprecated alias.** Every route below also answers under `/api/logistics/` with the same view, token and throttle counters. Those responses add `Deprecation: true` and `Link: </api/movers/...>; rel="successor-version"` (`shared/middleware.py`). Use `/api/movers/` in new code.
 
@@ -2337,7 +2337,19 @@ Lists **v1/v2** orders assigned to the caller's Mover (`DeliveryAssignment`), or
 
 **Trip status integers:** `1` planned, `2` in transit, `3` completed. "Active" (in progress) means status 1 or 2. A v1 Trip moves only `1 → 2` and `2 → 3`, by hand (`PATCH trips/{id}/`). A v3 Trip follows its Deliveries instead (see [v3 Trips](#post-apimoversv3trips)).
 
-**No double-booking:** a Driver, and a Vehicle, can be on only one Trip in progress at a time. Creating a Trip (v1 or v3) locks the Driver and then the Vehicle; a busy one gives `409 {"detail": "Driver has an active trip."}` or `409 {"detail": "Vehicle has an active trip."}`. The database also refuses a second in-progress Trip for one Driver (`uq_driver_one_trip_in_progress`).
+**No double-booking:** a Driver, and a Vehicle, can be on only one Trip in progress at a time. Creating a Trip (v1 or v3) locks the Driver and then the Vehicle; a busy one gives `409 {"detail": "Driver has an active trip.", "code": "carrier_busy"}` or `409 {"detail": "Vehicle has an active trip.", "code": "carrier_busy"}`. The database also refuses a second in-progress Trip for one Driver (`uq_driver_one_trip_in_progress`).
+
+**Refusal codes when planning a Trip** (added 2026-12-22, architecture ticket 04): `POST trips/` and `POST v3/trips/` add a `code` to each of their refusals. The status and the English are as before; read `code` rather than matching the text.
+
+| code | status | when | body |
+|---|---|---|---|
+| `carrier_not_yours` | 404 | the Driver or the Vehicle is not one of the Mover's own (or was removed) | `{"detail": "No Driver matches the given query."}` (or `No Vehicle …`) |
+| `carrier_busy` | 409 | the Driver or the Vehicle is on a Trip in progress | `{"detail": "Driver has an active trip."}` (or `Vehicle …`) |
+| `not_your_delivery` | 400 | an Order is not a Delivery of this Mover's that may go on a Trip | `{"order_ids": [<the route's message>]}` |
+| `already_on_trip` | 400 | an Order is already on a Trip (a picked-up Delivery is on one) | `{"order_ids": [<the route's message>]}` |
+| `over_weight` | 400 | the total weight is over the Vehicle's weight cap (a load exactly at the cap fits) | `{"order_ids": [<the route's message>]}` |
+
+Each body also carries `"code"`, e.g. `400 {"order_ids": ["These Deliveries exceed the vehicle's weight cap."], "code": "over_weight"}`. The checks run in the order of the table; the first that fails answers. `not_your_delivery` and `already_on_trip` keep the one message each route always gave for both, so only `code` tells them apart. One weight rule holds every Trip and the "Fits your …" hints (`movers/vehicle_fit.py`): at or under the cap, weight only. Code: the Trip module, `movers/trips.py`.
 
 **Trip object** (`trip_data`):
 ```json
@@ -2384,9 +2396,9 @@ Plans a **v1** trip: puts reserved v1/v2 orders on one of the Mover's Carriers (
 | eta | datetime | no | ISO 8601, nullable |
 
 Creation rules, checked in a transaction with row locks:
-1. The Driver and the vehicle must belong to the Mover and not be deleted (else `404`), and neither may have an **active trip** (else `409 {"detail": "Driver has an active trip."}` / `{"detail": "Vehicle has an active trip."}`).
-2. Every order must have a `DeliveryAssignment` to **this Mover**, a reservation in status `reserved`, no trip yet, and must not be deleted. Otherwise `400 {"order_ids": ["Orders are not available to this company."]}`.
-3. Total `quantity_ordered_kg` across the orders (orders without items count as 0) must be ≤ the vehicle's `max_weight_capacity_kg`. Otherwise `400 {"order_ids": ["Orders exceed vehicle weight capacity."]}`. Volume is **not** checked.
+1. The Driver and the vehicle must belong to the Mover and not be deleted (else `404`, `code` `carrier_not_yours`), and neither may have an **active trip** (else `409 {"detail": "Driver has an active trip."}` / `{"detail": "Vehicle has an active trip."}`, `code` `carrier_busy`).
+2. Every order must have a `DeliveryAssignment` to **this Mover**, a reservation in status `reserved`, no trip yet, and must not be deleted. Otherwise `400 {"order_ids": ["Orders are not available to this company."]}`, with `code` `not_your_delivery`, or `already_on_trip` when an order is on a trip.
+3. Total `quantity_ordered_kg` across the orders (orders without items count as 0) must be ≤ the vehicle's `max_weight_capacity_kg`. Otherwise `400 {"order_ids": ["Orders exceed vehicle weight capacity."], "code": "over_weight"}`. Volume is **not** checked.
 - **Effect:** creates the trip with status 1, `weight_utilization_pct = total / capacity × 100`, links each assignment to the trip, creates `TripManifest` rows with `dropoff_sequence`, and sends a "trip planned" notification to each order's buyer and farmer.
 - **Response:** `201` trip object.
 - **Errors:** `400` (validation and the rules above), `401`, `403 {"code": "ratings_pending", ...}` while Ratings are Due (see [Ratings Due](#ratings-due-rate-or-skip-first)), `404`, `409`.
@@ -2525,9 +2537,9 @@ Put chosen Deliveries on one **v3 Trip** with one Carrier. The Deliveries can co
 - **Auth:** Mover JWT (Bearer)
 - **Request:** the same fields as `POST trips/`: `driver_id`, `vehicle_id`, `order_ids` (1–100, unique, in drop-off order) and optional `eta`, plus optional `optimize` (boolean, default `false`, capstone ticket 13): after the Trip is saved, the server suggests its stop order as [`optimize/`](#post-apimoversv3tripstrip_idoptimize) does.
 - **Rules** (in one transaction; the Driver, then the Vehicle, then the Deliveries are locked):
-  1. Driver and Vehicle are the Mover's own (else `404`) and not on a Trip in progress (else `409`, as above).
-  2. Every order is a Delivery this Mover chose, not released, **Accepted** (not picked up), and not on a Trip yet. Otherwise `400 {"order_ids": ["Each order must be a Delivery you chose that is not picked up or on a Trip yet."]}`.
-  3. Total `quantity_kg` fits the Vehicle's **weight** cap. Otherwise `400 {"order_ids": ["These Deliveries exceed the vehicle's weight cap."]}`. Volume is **not** checked: Orders carry no volume.
+  1. Driver and Vehicle are the Mover's own (else `404`, `code` `carrier_not_yours`) and not on a Trip in progress (else `409`, `code` `carrier_busy`, as above).
+  2. Every order is a Delivery this Mover chose, not released, **Accepted** (not picked up), and not on a Trip yet. Otherwise `400 {"order_ids": ["Each order must be a Delivery you chose that is not picked up or on a Trip yet."]}`, with `code` `not_your_delivery`, or `already_on_trip` when an order is on a Trip.
+  3. Total `quantity_kg` fits the Vehicle's **weight** cap (at or under it). Otherwise `400 {"order_ids": ["These Deliveries exceed the vehicle's weight cap."], "code": "over_weight"}`. Volume is **not** checked: Orders carry no volume.
 - **Effect:** a Trip with status 1 and `weight_utilization_pct`, `TRIP_MANIFESTS` rows in drop-off order, and each Delivery linked to the Trip. No notification is sent.
 - **Response:** `201` trip object (`flow: "v3"`) plus `optimized` (boolean) and `optimize_detail` (string or `null`), as for `optimize/`. Without `optimize` they are `false` and `null`. A suggestion that cannot be made never fails the request: the Trip is planned in the Mover's order.
 - **Errors:** `400`, `401`, `403 {"code": "ratings_pending", ...}` while Ratings are Due (see [Ratings Due](#ratings-due-rate-or-skip-first)), `404`, `409`.

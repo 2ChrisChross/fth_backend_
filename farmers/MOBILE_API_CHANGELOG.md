@@ -7,6 +7,35 @@ Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`
 unless an entry names another. Mover apps use `/api/movers/` (see
 "The Mover API is `/api/movers/`" below).
 
+## Planning a Trip: refusals gain a `code` (2026-12-22)
+
+Mover apps (architecture ticket 04). Add-only: no route, status code or
+message changed, and a planned Trip's answer is exactly as before.
+
+- **`code` on every refusal of `POST /api/movers/trips/` and
+  `POST /api/movers/v3/trips/`**, beside today's body:
+  - `over_weight` (400 on `order_ids`): the Orders weigh more than the
+    Vehicle's weight cap. A load exactly at the cap fits;
+  - `not_your_delivery` (400 on `order_ids`): an Order is not a Delivery of
+    this Mover's that may go on a Trip;
+  - `already_on_trip` (400 on `order_ids`): an Order is already on a Trip;
+  - `carrier_not_yours` (404, `detail`): the Driver or the Vehicle is not
+    the Mover's own, or was removed;
+  - `carrier_busy` (409, `detail`): the Driver or the Vehicle is on a Trip in
+    progress.
+
+  For example `400 {"order_ids": ["These Deliveries exceed the vehicle's
+  weight cap."], "code": "over_weight"}`. `not_your_delivery` and
+  `already_on_trip` share the one message each route always gave, so only
+  `code` tells them apart.
+- **What to do:** read `code` rather than matching the text, e.g. to offer a
+  bigger Vehicle on `over_weight` or to refresh the Delivery list on
+  `already_on_trip`. Keep showing the message. An app that shows every value
+  of an error body should leave `code` out (the web portals now do).
+- `POST /api/movers/trips/` (v1) still works and is kept for now; plan v3
+  Deliveries with `v3/trips/`. Retiring the v1 route will be announced here
+  first.
+
 ## An Order's history gains the switch to Buyer Pickup (2026-12-21)
 
 Buyer and Farmer apps (architecture ticket 03). Add-only: no route, status
