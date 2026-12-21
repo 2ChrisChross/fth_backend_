@@ -1200,7 +1200,9 @@ and the shared helpers (`awaiting_status`, `pay_by`, `problem_open`,
 `problems.py` and `movers/releases.py` read. Ratings Due is still enforced on
 the choose/plan views by the `NoRatingsDue` permission (ticket 02 moves it
 in); the policy reports it in listings. Table tests with explicit times and
-no clock patching: `businesses/test_order_policy.py`.
+no clock patching: `businesses/test_order_policy.py`. The SMS `ORDERS` reply
+names each Order's next SMS Commands from the Farmer's Available Actions
+(architecture ticket 10, §12).
 
 Every Order projection carries the list as `actions` (`AvailableAction.data()`:
 `{action, available, reason, deadline, consequence}`): the Buyer's
@@ -2583,7 +2585,19 @@ flowchart LR
   `COMMANDS[word](sender, args) -> Reply` and `ACTIONS`. `ORDERS` lists
   proposed and accepted Orders, newest first, each `<order> <crop> <kg>kg
   P<price> new` or `… pickup MM/DD`; when they don't fit one Text it shows
-  as many as fit and how many there are (`orders.list_more`).
+  as many as fit and how many there are (`orders.list_more`). Each Order
+  the Farmer can act on by text names its next steps (architecture ticket
+  10): `next_steps` asks the Order policy for the Farmer's Available Actions
+  (`facts_by_order` once for the list) and maps each through `NEXT_STEPS` to
+  its SMS Command, `accept` → `ACCEPT 12 MM/DD`, `decline` → `DECLINE 12`,
+  `picked_up` and `collected` → `PICKED 12` (`arrived` and `photo` are done
+  in the app, so none); the item is then `orders.item_<status>_next`, e.g.
+  `12 Okra 5.5kg P38.00: ACCEPT 12 MM/DD or DECLINE 12` (a proposed one drops
+  "new") or `… pickup 12/24: PICKED 12`. A Mover's Order names none. The
+  steps are never cut and are never dropped to fit more Orders: more than
+  fit one Text means fewer shown, with the count, still one reply.
+  `farmers/test_sms_orders.py` checks every step word is a command and every
+  Farmer action has one or is app-only.
   Ticket 17 adds `LIST <crop> <kg> <price> [F<farm>]`, `STOCK <listing>
   <kg>`, `PRICE <listing> <price>`, `EXP <listing> <amount> <note>` (each
   asks for a Confirmation Code; the actions `list`, `stock`, `price`, `exp`)

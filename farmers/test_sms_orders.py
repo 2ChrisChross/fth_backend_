@@ -6,12 +6,15 @@ import os
 import re
 from datetime import timedelta
 from unittest import skipUnless
+from unittest.mock import patch
 
-from django.test import override_settings
+from django.test import SimpleTestCase, override_settings
 from django.utils import timezone
 
-from farmers.models import MarketplaceListing
+from farmers.models import CropType, MarketplaceListing
+from farmers.sms_commands import COMMANDS, NEXT_STEPS
 from shared.models import PhoneNumber, SmsConfirmation
+from shared.sms_catalogue import CATALOGUE
 from shared.test_sms_inbound import FARMER_PHONE, TOKEN, InboundSmsTestBase
 
 RUN_DATABASE_TESTS = os.environ.get("FTH_DATABASE_TESTS") == "1"
@@ -162,3 +165,127 @@ class PickedTests(SmsOrderTestBase):
             self.reply(FARMER_PHONE, f"PICKED {order_id}"),
         )
         self.assertFalse(SmsConfirmation.objects.exists())
+
+
+# Architecture ticket 10: ORDERS names each Order's next SMS Commands, taken
+# from the Farmer's Available Actions, and still fits one Text.
+LONG_CROP = "Sweet potato (camote) premium grade"
+CUT_CROP = "Sweet potato (camote"  # the catalogue's 20 characters of a crop
+
+
+class OrdersNextStepsTests(SmsOrderTestBase):
+    def setUp(self):
+        super().setUp()
+        CropType.objects.filter(pk=self.crop.crop_type_id).update(crop_name=LONG_CROP)
+
+    def orders_reply(self):
+        """The one Text that answers ORDERS."""
+        before = len(self.replies(FARMER_PHONE))
+        text = self.reply(FARMER_PHONE, "ORDERS")
+        self.assertEqual(len(self.replies(FARMER_PHONE)), before + 1)
+        return text
+
+    def test_a_proposed_order_names_accept_and_decline(self):
+        order_id = self.propose().data["order_id"]
+        self.assertEqual(
+            self.orders_reply(),
+            f"FTH Orders: {order_id} {CUT_CROP} 10kg P35.00: "
+            f"ACCEPT {order_id} MM/DD or DECLINE {order_id}",
+        )
+
+    def test_an_accepted_buyer_pickup_names_picked(self):
+        order_id = self.propose(delivery_choice="buyer_pickup").data["order_id"]
+        self.accept(order_id, days=3)
+        self.assertEqual(
+            self.orders_reply(),
+            f"FTH Orders: {order_id} {CUT_CROP} 10kg P35.00 pickup "
+            f"{self.accept_date(3)}: PICKED {order_id}",
+        )
+
+    def test_an_accepted_order_the_farmer_delivers_names_picked(self):
+        MarketplaceListing.objects.filter(pk=self.listing.pk).update(
+            farmer_delivers=True
+        )
+        order_id = self.propose().data["order_id"]
+        self.accept(order_id, days=2)
+        self.assertEqual(
+            self.orders_reply(),
+            f"FTH Orders: {order_id} {CUT_CROP} 10kg P35.00 pickup "
+            f"{self.accept_date(2)}: PICKED {order_id}",
+        )
+
+    def test_a_mover_order_names_no_command(self):
+        """The Mover marks it picked up: the Farmer has no Available Action,
+        so no command is named."""
+        order_id = self.propose(delivery_choice="delivery").data["order_id"]
+        self.accept(order_id, days=3)
+        self.assertEqual(self.order(order_id)["actions"], [])
+        self.assertEqual(
+            self.orders_reply(),
+            f"FTH Orders: {order_id} {CUT_CROP} 10kg P35.00 pickup "
+            f"{self.accept_date(3)}",
+        )
+
+    def test_the_commands_come_from_the_available_actions(self):
+        from businesses import order_policy
+
+        order_id = self.propose().data["order_id"]
+        refused = {"decline": lambda *args: order_policy.Refused("Not now.")}
+        with patch.dict(order_policy.RULES[order_policy.FARMER], refused):
+            text = self.orders_reply()
+        self.assertEqual(
+            text,
+            f"FTH Orders: {order_id} {CUT_CROP} 10kg P35.00: ACCEPT {order_id} MM/DD",
+        )
+
+    def test_orders_and_commands_together_in_one_text(self):
+        CropType.objects.filter(pk=self.crop.crop_type_id).update(crop_name="Okra")
+        accepted = self.propose(delivery_choice="buyer_pickup").data["order_id"]
+        self.accept(accepted, days=3)
+        proposed = self.propose(quantity="5.50", price="38.00").data["order_id"]
+        text = self.orders_reply()
+        newest = (
+            f"{proposed} Okra 5.5kg P38.00: ACCEPT {proposed} MM/DD or "
+            f"DECLINE {proposed}"
+        )
+        older = (
+            f"{accepted} Okra 10kg P35.00 pickup {self.accept_date(3)}: "
+            f"PICKED {accepted}"
+        )
+        self.assertEqual(text, f"FTH Orders: {newest}; {older}")
+
+    def test_help_orders_says_it_names_the_commands(self):
+        self.assertEqual(
+            self.reply(FARMER_PHONE, "HELP ORDERS"),
+            "FTH: Send ORDERS for your proposed and accepted Orders: number, crop, "
+            "kg, price, the Pickup Date once accepted, and what you can reply.",
+        )
+
+    def test_fewer_orders_with_their_commands_rather_than_more_without(self):
+        """Three Orders with long crop names: without commands two would fit
+        one Text; with them only the newest does, and the count says there
+        are more. Still one Text."""
+        ids = [self.propose().data["order_id"] for _ in range(3)]
+        newest = ids[-1]
+        self.assertEqual(
+            self.orders_reply(),
+            f"FTH 3 Orders, newest: {newest} {CUT_CROP} 10kg P35.00: "
+            f"ACCEPT {newest} MM/DD or DECLINE {newest}. More in the app.",
+        )
+
+
+class NextStepTableTests(SimpleTestCase):
+    """ORDERS never names a command that isn't one."""
+
+    def test_every_next_step_is_an_sms_command(self):
+        for action, message_id in NEXT_STEPS.items():
+            word = CATALOGUE["en"][message_id].split()[0]
+            with self.subTest(action=action):
+                self.assertIn(word, COMMANDS)
+
+    def test_every_farmer_action_has_a_command_or_is_done_in_the_app(self):
+        """A new Farmer action needs its SMS Command here, or a word that it
+        is done in the app."""
+        from businesses.order_policy import ACTIONS, FARMER
+
+        self.assertEqual(set(ACTIONS[FARMER]) - set(NEXT_STEPS), {"arrived", "photo"})
