@@ -7,6 +7,34 @@ Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`
 unless an entry names another. Mover apps use `/api/movers/` (see
 "The Mover API is `/api/movers/`" below).
 
+## Order notices: seven more SMS kinds; Buyers hear of a short Preorder (2026-12-22)
+
+Buyer, Farmer and Mover apps (architecture ticket 06). Add-only: no route,
+status code or message changed, and every existing notification's title,
+body and `data` read as before (they now come from one table of Order
+notices and the message catalogue; push shows the same words).
+
+- **`sms-settings/` offers seven more kinds** in `available_kinds`, each
+  with an English `label`: Farmers `preorder.short`, `order.lapsed`,
+  `delivery.released`, `delivery.unchosen`, `order.problem`,
+  `order.problem_settled`, `order.unpaid`; Buyers the same but
+  `order.problem`; Mover Managers `order.problem`, `order.problem_settled`,
+  `order.unpaid`. All are off by default except `delivery.unchosen` for
+  Buyers, which is in `default_kinds` (a Buyer who never chose their own
+  `kinds` is now texted it). SMS-only Farmers have them all. An Account that
+  saved its own `kinds` keeps them; the new kinds are off for it until it
+  ticks them.
+- **New in the inbox: `preorder.short` for Buyers.** When the harvest
+  entered for a Crop can't cover the accepted Preorders, each short
+  Preorder's Buyer gets `preorder.short` with `data` `{"order_id": int,
+  "version": 3}` (title `Order #12: the harvest is short of your
+  Preorder`), so it opens that Order like the other Order kinds. The
+  Farmer's `preorder.short` is unchanged (`data` `{"crop_id", "order_ids"}`).
+- **What to do:** list the new kinds in the SMS settings screen from
+  `available_kinds` (an app that already renders that list needs nothing).
+  Give the Buyer's `preorder.short` an Order icon and open
+  `orders/{order_id}`.
+
 ## An Order's history gains the switch to Buyer Pickup (2026-12-21)
 
 Buyer and Farmer apps (architecture ticket 03). Add-only: no route, status

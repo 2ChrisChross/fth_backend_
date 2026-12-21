@@ -27,6 +27,56 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-22 — One list of who gets told what (architecture ticket 06)
+**What:** New `businesses/order_notices.py`: one table, `EVENTS`, says for
+each Order event (`OrderEvent`, 27 of them) who is told (Buyer, Farmer,
+Mover), under which notification kind, and which Text each party is sent;
+`SMS_KINDS` keeps the defaults. The Order code only names the event and
+hands over who and the facts of the moment (`tell(OrderEvent.X, terms,
+buyer=…, farmer=…, mover=…, **facts)`): the lifecycle's endings and steps,
+the payment window, Problems, releases and unchosen Deliveries, choosing a
+Delivery, the shared pickup nudge and the Ratings. The in-app titles and
+bodies moved, word for word, into the message catalogue
+(`shared/sms_catalogue.IN_APP`, `notice.<event>.<party>.title/.body` and
+`notice.part.*`, English only; `render_in_app()`); push shows them as
+before. Each value is worked out at the moment of the event, and the Text's
+values travel with the notification (`notify(..., text=(id, values))`), so
+`SmsChannel` no longer re-reads the Order after commit and
+`shared/sms_notifications.py` imports nothing from `businesses`
+(`order_values` moved to `order_notices` for the SMS Command replies;
+`order_core.notify_order` and `shared_pickup.suggestion_text` are gone).
+Seven Order kinds get Texts: `order.lapsed` (Buyer, Farmer),
+`order.problem` (Farmer, Mover), `order.problem_settled` (all three),
+`order.unpaid` (all three), `delivery.released` (Buyer, Farmer),
+`delivery.unchosen` (Buyer, Farmer; the Farmer also when the Buyer switches
+to Buyer Pickup) and `preorder.short` (Buyer, Farmer), with 16 new
+catalogue messages, each one Text with the longest values. Off by default
+for app users except `delivery.unchosen` for Buyers; SMS-only Farmers get
+them all. A short Preorder's Buyer is now told in the app too
+(`preorder.short`, `{"order_id", "version": 3}`). New
+`businesses/test_order_notices.py` (the table test and four end-to-end
+tests); `order_notices` joins `test_import_order`'s layers.
+**Why:** 33 `notify_order` and about 20 `notify` calls composed English
+inline in 10 modules; SMS was a second table that re-read the Order after
+commit through `shared → businesses` imports; seven Order events texted
+nobody, not even SMS-only Farmers (ARCHITECTURE §20 item 7; architecture
+review candidate F, Q33–Q37).
+**Migrations:** none (SMS defaults are not stored: `kinds` null means the
+role's defaults).
+**API impact:** add-only. `sms-settings/` offers the seven kinds (with
+`delivery.unchosen` in Buyers' `default_kinds`); Buyers get `preorder.short`.
+Every existing notification's title, body and `data`, and every existing
+Text, are unchanged. Mobile apps: see farmers/MOBILE_API_CHANGELOG.md.
+**Config/ops:** none.
+**Files:** `businesses/order_notices.py`, `shared/sms_catalogue.py`,
+`shared/sms_notifications.py`, `shared/notifications.py`,
+`businesses/order_flow.py`, `businesses/payment_window.py`,
+`businesses/problems.py`, `businesses/ratings.py`,
+`businesses/ratings_due.py`, `businesses/order_core.py`,
+`movers/releases.py`, `movers/open_deliveries.py`,
+`farmers/shared_pickup.py`, `farmers/sms_commands.py`,
+`farmers/sms_ratings.py`.
+
 ### 2026-12-21 — One place moves an Order from step to step (architecture ticket 03)
 **What:** `businesses/order_flow.py` is the **Order lifecycle**: it makes
 every Order Status change, and only its `_record()` writes

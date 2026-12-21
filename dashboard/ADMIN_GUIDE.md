@@ -489,7 +489,11 @@ Home by text.
 
 The Account is **SMS-only**: texts are on, with every update on the
 Farmer's Orders texted (proposed, withdrawn, cancelled, chosen by a Mover,
-picked up, completed, Payout sent), no password is shown to anyone,
+picked up, completed, Payout sent, and since architecture ticket 06 also a
+lapsed Buyer Pickup, a Problem reported or settled, an Order closed as
+Unpaid, a Mover giving the Delivery back, no Mover choosing it, the Buyer
+switching to Buyer Pickup, and a harvest short of its Preorders; see "Texts
+people may receive" below), no password is shown to anyone,
 and the Farmer cannot sign in to the app until they set a password through
 account recovery. Unlike the app, this page accepts an address outside the
 Region III list, for a Farmer from a neighbouring area: check that the area
@@ -534,6 +538,37 @@ have no pin either.
 The person can also add it themselves from the "Add your map pin" banner in
 their portal. They get one "Add your map pin" notification when the Account
 is Verified (an SMS-only Farmer gets it as a text, when a Farm needs it).
+
+## Texts people may receive about an Order
+
+Since architecture ticket 06, these Order updates can be texted too. SMS-only
+Farmers get all of them; Accounts with the app only if they tick them in
+their SMS settings, except "No Mover chose the Delivery", which is on for
+Buyers unless they changed their settings. Names are cut to fit one Text
+(160 characters); "12" is the Order number. When a Farmer calls about one,
+the Order's page shows what happened:
+
+| Update | Who | Text (example) |
+|---|---|---|
+| A Buyer Pickup lapsed | Buyer | `FTH Order 12: you did not collect 20kg Tomato within 3 days, so it lapsed and you have a Strike. Nothing is owed. See the app.` |
+| | Farmer | `FTH Order 12: Reyes Grocery did not collect 20kg Tomato within 3 days, so it lapsed. The stock is back on your Crop.` |
+| A Problem reported | Farmer, Mover | `FTH Order 12: Reyes Grocery reported a problem with 20kg Tomato. Farm to Home Staff will review it and settle what they pay.` |
+| You settled a Problem | Buyer | `FTH Order 12: Staff settled your problem with 20kg Tomato. Pay P800.00 instead of P1,209.00 with GCash in the app within 24 hours.` |
+| | Farmer | `FTH Order 12: Staff settled the problem Reyes Grocery reported. Your Payout is P700.00 once they pay.` |
+| | Mover | `FTH Order 12: Staff settled the problem Reyes Grocery reported. Your Delivery Fee Payout is P100.00 once they pay.` |
+| You settled a Problem at nothing | Buyer | `FTH Order 12: Staff settled your problem with 20kg Tomato. You pay nothing, and the Order is complete.` |
+| | Farmer, Mover | `FTH Order 12: Staff settled the problem Reyes Grocery reported. They pay nothing, so no Payout is made.` |
+| You closed an Order as Unpaid | Buyer | `FTH Order 12: you never paid P1,209.00 for 20kg Tomato, so it is closed as Unpaid. No new Orders until Farm to Home lifts the block.` |
+| | Farmer, Mover | `FTH Order 12: Reyes Grocery never paid for 20kg Tomato, so Farm to Home closed it as Unpaid. No Payout is made.` |
+| A Mover gave the Delivery back (or you recorded a no-show) | Buyer, Farmer | `FTH Order 12: Bautista Hauling can no longer carry 20kg Tomato. It is open for other Movers to choose.` |
+| No Mover chose the Delivery by its Pickup Date | Buyer | `FTH Order 12: no Mover chose 20kg Tomato. In the app, cancel it or collect it yourself, with no Delivery Fee. No answer in 2 days: cancelled free.` |
+| | Farmer | `FTH Order 12: no Mover chose 20kg Tomato. Reyes Grocery will cancel it or collect it from your Farm.` |
+| The Buyer will collect it instead | Farmer | `FTH Order 12: Reyes Grocery will collect 20kg Tomato from your Farm. Reply PICKED 12 when they do.` |
+| A harvest is short of its Preorders | Farmer | `FTH: Your Tomato harvest is short of Preorders 12, 15. Farm to Home Staff will contact you to settle it.` |
+| | Buyer | `FTH Order 12: the Tomato harvest is short. It covers 15kg of your 20kg Preorder. Farm to Home Staff will contact you.` |
+
+A short Preorder's Buyer is now also told in the app. The words of every
+in-app Order notification are unchanged.
 
 ## SMS tester (test servers only)
 
