@@ -27,6 +27,17 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-21 — A deleted Order can't be chosen as an Open Delivery
+**What:** `choose()` in movers/open_deliveries.py refuses an Order Staff
+deleted with the same 404 "This is not an Open Delivery." as any Order that
+is not open; choosing a Consolidation Group goes through it too. The list
+(`open_deliveries()`) already hid deleted Orders, but a Mover with an old
+screen, or a direct call by id, could still choose one.
+**Why:** found in the 2026-12-21 architecture review (candidate B); the owner
+asked for it as a small fix before the larger work.
+**Migrations:** none. **API impact:** none (same 404). **Config/ops:** none.
+**Files:** movers/open_deliveries.py, movers/test_open_deliveries.py.
+
 ### 2026-12-21 — The portals and Staff dashboard work on a phone (capstone ticket 49)
 **What:** The owner could not scroll the menu that the phone's More tab
 (the three dots, bottom right) opens. The panel (`.fth-more`) was fixed

@@ -137,6 +137,9 @@ def choose(mover, user, order_id, chosen_group=None):
         terms.status != OrderTerms.Status.ACCEPTED
         or terms.fulfilment != OrderTerms.Fulfilment.MOVER
         or terms.unchosen_offered_at is not None
+        # Staff deleted it: off the list in open_deliveries(), and not to be
+        # chosen by its id either.
+        or terms.order.deleted_at is not None
     ):
         raise OrderFlowError("This is not an Open Delivery.", status_code=404)
     if Delivery.objects.active().filter(order_id=order_id).exists():
