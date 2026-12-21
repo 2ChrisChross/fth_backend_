@@ -132,7 +132,7 @@
 {% endif %}
 {% if strikes %}
 <h3>Strikes on this Order</h3>
-<ul class="staff-list">{% for strike in strikes %}<li>{{ strike.created_at|when }} · {% person people strike.mover.user label=strike.mover.mover_name %} · {{ strike.get_reason_display }}{% if strike.note %} · {{ strike.note }}{% endif %}</li>{% endfor %}</ul>
+<ul class="staff-list">{% for strike in strikes %}<li>{{ strike.created_at|when }} · {% person people strike.mover.user label=strike.mover.mover_name %} · {% if strike.removed_at %}<span class="fth-badge tone-ended">Removed after review</span> {% endif %}{{ strike.get_reason_display }}{% if strike.note %} · {{ strike.note }}{% endif %}</li>{% endfor %}</ul>
 {% endif %}
 {% endif %}
 

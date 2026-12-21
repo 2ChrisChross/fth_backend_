@@ -333,10 +333,21 @@ class Delivery(models.Model):
         ]
 
 
+class StrikeQuerySet(models.QuerySet):
+    def counting(self):
+        """The Strikes that count against their Mover: not removed after a
+        Strike Review (architecture ticket 07). Every count of a Mover's
+        Strikes uses it (through ``businesses.strikes``)."""
+        return self.filter(removed_at__isnull=True)
+
+
 class Strike(models.Model):
     """A mark against a Mover (ticket 23): releasing a Delivery less than 24
     hours before its Pickup Date, or not showing up at the Farm. Staff use
-    Strikes to judge which Movers to trust."""
+    Strikes to judge which Movers to trust. Buyer Strikes are
+    ``businesses.BuyerStrike``; ``businesses.strikes`` gives, counts, removes
+    and reviews both (architecture ticket 07).
+    """
 
     class Reason(models.TextChoices):
         LATE_RELEASE = "late_release", "Released within 24 hours of the Pickup Date"
@@ -362,6 +373,19 @@ class Strike(models.Model):
         related_name="recorded_strikes",
     )
     created_at = models.DateTimeField(auto_now_add=True)
+    # Architecture ticket 07: Staff removed it after a Strike Review. A
+    # removed Strike no longer counts against the Mover
+    # (``Strike.objects.counting()``) but Staff still see it in the history.
+    removed_at = models.DateTimeField(null=True, blank=True)
+    removed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="removed_mover_strikes",
+    )
+
+    objects = StrikeQuerySet.as_manager()
 
     class Meta:
         db_table = "STRIKES"

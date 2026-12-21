@@ -481,7 +481,9 @@ Buyers have no Payout number.
 `verify-code/`, `code-requests/`, `login/`, `token/refresh/`,
 `logout/`, `me/`, `vehicles/` (GET/POST), `vehicles/<id>/` (PATCH/DELETE),
 `payout-number/` (GET/PUT), `payouts/` (GET, own Delivery Fee Payouts), `strikes/`
-(GET, own Strikes; `movers/strikes.py`), `drivers/` (GET/POST), `drivers/<id>/`
+(GET, own Strikes, each with its next step and Strike Review;
+`movers/strikes.py`), `strikes/<id>/review/` (POST: ask for a Strike Review,
+architecture ticket 07), `drivers/` (GET/POST), `drivers/<id>/`
 (GET/PATCH/DELETE), `deliveries/` (v1/v2), `open-deliveries/` (with
 filters and `sort`), `open-deliveries/filters/` (GET/PUT, saved defaults),
 `open-deliveries/<order_id>/choose/`, `open-deliveries/groups/` and
@@ -2135,7 +2137,25 @@ migrations keep the words `claim` and `unclaimed`.
   Pickup Date (midnight in `TIME_ZONE`, Asia/Manila) records a **Strike**
   (`STRIKES`, reason `late_release`). Staff record `no_show` Strikes from the
   dashboard, which also reopens the Delivery (audited
-  `MOVER_NO_SHOW_STRIKE`).
+  `MOVER_NO_SHOW_STRIKE`) and tells the Mover (`strike.recorded`: the next
+  step and the offer of a review; architecture ticket 07). Both come from
+  `strike_mover()` in the Strike module, only when the Mover's own Delivery
+  is released, so a repeat no-show is already refused (Q39).
+- **The Strike module** ([businesses/strikes.py](../businesses/strikes.py),
+  architecture ticket 07, decisions Q38–Q40): the one place that gives,
+  counts, reads, removes and reviews Strikes for both parties. `Party`
+  (`BUYER`, `MOVER`) names each table, its owner field (a Buyer's Account,
+  or a Mover company), its audit table and its `StrikeReview` field.
+  `strike_buyer` / `strike_mover` give; `counting(party)`, `count_for`,
+  `struck_people` count (removed Strikes never count); `history`,
+  `on_order`, `recent`, `order_ids` read for the portals and Staff pages;
+  `standing()` and `strike_data()` are the `GET strikes/` body of both
+  portals; `ask_for_review`, `decide_review`, `remove`, `open_reviews`,
+  `decided_reviews` are the Strike Review. The two tables stay; Staff pages
+  (Marketplace Orders, the Order page, the Buyer's and Mover's pages, the
+  audit log, Strike Reviews, Needs attention) and both portals read only
+  through it. `businesses/strike_review.py` only re-exports the words the
+  Order endings import (`strike_notice`, `next_step`).
 - **Buyer Strikes** ([businesses/strikes.py](../businesses/strikes.py),
   ticket 42): `BUYER_STRIKES` (`businesses.BuyerStrike`) holds Strikes
   against a Buyer, separate from Mover `STRIKES`. Every rule that gives one
@@ -2153,20 +2173,27 @@ migrations keep the words `claim` and `unclaimed`.
   order object carries the cut-off as `withdraw_free_until`, and the Buyer
   portal warns before a withdrawal that records a Strike.
 - **Next steps and Strike Reviews**
-  ([businesses/strike_review.py](../businesses/strike_review.py), UI
-  refresh ticket 20; GLOSSARY: Strike Review). `next_step(reason)` is what
-  the Buyer should do now, one plain sentence or two per reason (the
+  ([businesses/strikes.py](../businesses/strikes.py), UI refresh ticket 20,
+  Movers since architecture ticket 07; GLOSSARY: Strike Review).
+  Everything below holds for a Mover's Strikes too: `GET /api/movers/strikes/`
+  has the same items, `POST /api/movers/strikes/<id>/review/` asks, and the
+  Mover portal's Profile shows the same Strike card as the Buyer's.
+  `next_step(reason)` is what
+  the Buyer or Mover should do now, one plain sentence or two per reason (the
   Staff-cancellation one and an Unpaid block's `unpaid_block_step()` add
   `CONTACT_PHONE` / `CONTACT_EMAIL` when set). `GET strikes/` returns it on
   each Strike and Unpaid block, and the notifications that give a Strike
-  (late payment, lapsed Buyer Pickup, Staff cancellation) end with
-  `strike_notice(reason)`: the next step and the offer of a review. A
-  late withdrawal has no notification; the Buyer did it and was warned.
+  (late payment, lapsed Buyer Pickup, Staff cancellation; a Mover's
+  no-show) end with `strike_notice(reason)`: the next step and the offer of
+  a review. A late withdrawal or late release has no notification; the
+  Buyer or Mover did it and was warned.
   - **Asking** (`POST strikes/<id>/review/` `{reason}`, `ask_for_review()`):
     one `STRIKE_REVIEWS` row (`businesses.StrikeReview`, one-to-one with the
-    Strike) per Strike, with a required reason of at most `REASON_MAX`
+    Strike: `strike` for a Buyer's, `mover_strike` for a Mover's, exactly
+    one by the check constraint `ck_strike_review_one_strike`; `struck` and
+    `party_label` read it) per Strike, with a required reason of at most `REASON_MAX`
     (500) characters, within `REVIEW_WINDOW` (30 days) of the Strike. Both
-    numbers live only in `strike_review.py`. Another Buyer's Strike is 404;
+    numbers live only in `strikes.py`. Someone else's Strike is 404;
     a second request or one after 30 days is 409 with a plain message; an
     empty or long reason is 400 on `reason`. Each Strike in `GET strikes/`
     carries `next_step`, `removed`, `review` (null, or `state` `asked` /
@@ -2175,18 +2202,20 @@ migrations keep the words `claim` and `unclaimed`.
     Strikes.
   - **Deciding** (`decide_review()`, Staff page in §13): Staff with
     `businesses.review_strikes` **remove** the Strike (`removed_at`,
-    `removed_by` on `BUYER_STRIKES`; reply optional) or **keep** it (reply
-    required). Audited on `BUYER_STRIKES` as
+    `removed_by` on `BUYER_STRIKES` or `STRIKES`; reply optional) or
+    **keep** it (reply required). Audited on `BUYER_STRIKES` as
     `BUYER_STRIKE_REMOVED_AFTER_REVIEW` / `BUYER_STRIKE_KEPT_AFTER_REVIEW`
-    with the reply and the Buyer's reason. The Buyer is notified
-    (`strike.reviewed`, in the app and by email; the Buyer portal opens
+    with the reply and the Buyer's reason (`buyer_reason`), or on `STRIKES`
+    as `MOVER_STRIKE_REMOVED_AFTER_REVIEW` / `MOVER_STRIKE_KEPT_AFTER_REVIEW`
+    (`mover_reason`). The Buyer or Mover Manager is notified
+    (`strike.reviewed`, in the app and by email; both portals open
     Profile).
   - **A removed Strike stops counting everywhere:** every count uses
-    `BuyerStrike.objects.counting()` (the Buyer's `count`, the Buyer's
-    record Farmers and Movers see, the Staff Buyer page and Orders page
-    per-Buyer counts). Staff still see it in the history, marked "Removed
-    after review" with who and when.
-  - Mover Strikes have no review yet: a likely follow-up.
+    `counting()` (`BuyerStrike.objects.counting()` /
+    `Strike.objects.counting()`: the Buyer's or Mover's `count`, the Buyer's
+    record Farmers and Movers see, the Staff Buyer and Mover pages and the
+    Orders page per-Buyer and per-Mover counts). Staff still see it in the
+    history, marked "Removed after review" with who and when.
 - **Buyer's record** ([businesses/buyer_record.py](../businesses/buyer_record.py),
   ticket 48): the Buyer's Strike count (`BUYER_STRIKES`, any reason, not
   removed after a Strike Review) and
@@ -2356,6 +2385,8 @@ sequenceDiagram
 | `rating.reviewed` | The person rated who asked | Staff decided their Rating Review (capstone ticket 39) | no |
 | `crop_type.approved` / `.rejected` / `.matched` | The Farmer who proposed it | Staff decided a Proposed Crop Type (`data.crop_type_id`; `matched_to` too; capstone ticket 43) | no |
 | `map_pin.missing` | Farmer, Buyer or Mover Manager | Verified while a Farm, the Business or the company address has no map pin; once per Account (`data.needed`; capstone ticket 48, §7) | no |
+| `strike.reviewed` | The Buyer, or the Mover Manager, whose Strike it is | Staff decided their Strike Review (UI refresh ticket 20; Movers since architecture ticket 07) | yes |
+| `strike.recorded` | Mover Manager | Staff recorded the Mover's no-show: what to do now and the review offer (architecture ticket 07) | no |
 | `delivery.chosen` / `delivery.released` | Buyer and Farmer | A Mover chooses / releases an Open Delivery (or Staff record a no-show) | no |
 | `delivery.unchosen` | Buyer and Farmer | No Mover by the Pickup Date; and when the Buyer switches to Buyer Pickup | no |
 | `load.ready` | Mover Managers whose saved filters match | A Consolidation Group became a Ready Load (once per Mover per group; capstone ticket 11) | no |
@@ -2418,8 +2449,9 @@ most two lines of its own text and no chevron, so the title wraps less: its
 details and the Order a tap opens say the rest (ticket 18). The whole text
 stays in the page for screen readers and shows on a computer. A notification
 without an Order keeps its whole text. Each kind's prefix has an icon
-(`ICONS` in `notifications.js`); `strike.*` (a Strike Review's outcome)
-shows a flag.
+(`ICONS` in `notifications.js`); `strike.*` (a Strike recorded, or a
+Strike Review's outcome) shows a flag and opens Profile in the Buyer and
+Mover portals.
 
 - **Buyer:** Order and Delivery notifications open `#orders/<order_id>`, the
   Order itself (ticket 06 selects it in the Orders view).
@@ -2921,7 +2953,9 @@ loaded in `extra_head`.
   type, refrigeration and capacity: a Mover is listed when one of its
   Vehicles matches. Each opens the **Mover page**
   (`/dashboard/movers/<id>/`, `movers:detail`): Mover and Mover Manager
-  facts, Vehicles with a Vehicle condition form each, Drivers, Strikes. A
+  facts, Vehicles with a Vehicle condition form each, Drivers, Strikes
+  (shown as on the Buyer page, with each Strike Review and the decision form;
+  architecture ticket 07). A
   condition change returns to the page it came from (a `next` inside
   `/dashboard/` only) with "Vehicle condition saved."
 - **Code Requests** (`/dashboard/verification-requests/`): one queue for
@@ -3137,11 +3171,12 @@ loaded in `extra_head`.
 - **Strike Reviews** (`/dashboard/strike-reviews/`,
   [dashboard/strike_reviews.py](../dashboard/strike_reviews.py), UI refresh
   ticket 20, `businesses.review_strikes`): open Strike Reviews oldest first,
-  each with the Buyer's Business (linked to its page), the Strike, its
-  Order, Staff's note and what the Buyer says, and the last 30 decisions.
+  Buyers' and (since architecture ticket 07) Movers', each with the Buyer's
+  Business or the Mover (linked to its page), whose it is, the Strike, its
+  Order, Staff's note and what they say, and the last 30 decisions.
   One form (`_strike_review_decision.html`) with a reply and two confirmed
   buttons: **Remove the Strike** or **Keep the Strike** (reply needed). The
-  same form shows under an open review on the Buyer's page (§13 Accounts)
+  same form shows under an open review on the Buyer's or Mover's page (§13 Accounts)
   for Staff with the permission, and comes back there (`next`, only a
   `/dashboard/` path).
 - **Payouts** (`/dashboard/payouts/`, [dashboard/payouts.py](../dashboard/payouts.py)):
@@ -3193,7 +3228,7 @@ These are browser test clients built on the same JSON API the mobile app uses.
 |---|---|---|
 | Farmer (`/users/frontend_access/farmers/`) | `""` (V2 registration, four steps; see "Sign-in and registration" below), `login/` (sign in; an unverified Farmer is taken to the Verification Code form under "Trouble signing in?"), `dashboard/` (on the shared frame, see "The Farmer portal" below: **Home** with proposals to accept, Orders to hand over and the Farmer's Payouts; **Farms** (see "The Farms page" below): Crop cards with the Crop's stock and a **For sale** part whose Listings show price per kg, Listed/Hidden and who delivers, each edited in place (`PATCH listings/<id>/`, sending only changed fields so unchanged stock is never entered again; checked first by `listing_sale.js`), with rarely used actions under "More"; **Orders** (v3) in look D, with Accept (Pickup Date; a Preorder's is limited to the harvest window; the Farmer is told the Buyer pays once they have the produce, wording in `order_wording.js`), Decline (reason), Picked up, Arrived (take photo), Buyer collected, arrival photo and messaging; `#orders/<order_id>` opens that Order; messages; profile with the phone number and the Payout number panel), `address-check/` (POST), `map/…` (public tiles, glyphs, assets, lookup) | [farmers/static/farmers/](../farmers/static/farmers/); Home and Orders are in `orders_web.js`, the menu in [farmers/frame.py](../farmers/frame.py). Tokens are stored under `fth_access` and `fth_refresh`. |
 | Buyer (`/users/frontend_access/businesses/`) | `""` (V2 registration, four steps), `login/` (sign in; verify, request code and reapply under "Trouble signing in?"), `dashboard/` (**Home**, the default view: "To pay" and "Waiting on you", each row linking to `#orders/<order_id>`, plus any Unpaid block; **Marketplace** from `v3/listings/`: cards with crop, price per kg, Farm and its town (`farm_area`), a photo or placeholder and one Preorder badge, with the browse filters (capstone ticket 06: a `market-filters` form whose named fields go to `v3/listings/` as query parameters; search, Crop, In stock or Preorder and Sort always shown, a list or date applying at once; Category, Province, Town or city, Farm, At least kg, Price per kg up to, Harvest from and to and Fresh only, labelled an estimate, behind "Filters" with a count, Apply and Clear all; the province and town lists are rendered from the Region III catalogue by `region3_places()`, and the Category list is filled from `v3/produce-categories/` (ticket 25); a refused filter shows its label and the API's words under the form; search and Farm still narrow the cards in the browser; the Crop list keeps every crop type seen in the page), and a Propose dialog: quantity, Agreed Price, delivery or Buyer Pickup, and a live quote drawn as a receipt (Produce, Delivery Fee, Total, the map credit small), whose "Add to selection" puts the item in **Your selection** (capstone ticket 07: a card above the Listings with each item's own quote, Remove, the total, and Propose all through `v3/orders/batch/`; per-item errors show on their rows; kept in the page only); **Orders** (v3) in look D (see "Orders in look D" below), with Pay with GCash, Withdraw, Arrival photo, Report a problem, the unchosen-Delivery choice and messaging, plus earlier v1/v2 reservations; `#orders/<order_id>` opens the Orders view with that Order open; Message Farmer and Message Mover start a conversation naming the Order; messages; notifications (a bell in the phone top bar; a `strike.reviewed` one opens Profile); profile with details, Strikes and any Unpaid block from `strikes/`: each Strike with its Order, Staff's note, "What to do now" and its Strike Review ("Review asked on …", "Removed after review", "Kept: <reply>", or "This was a mistake? Ask for a review" with a reason, ticket 20)) | [businesses/static/businesses/](../businesses/static/businesses/). The page sits in the shared frame (menu in [businesses/frame.py](../businesses/frame.py): Home, Marketplace, Orders, Messages, with Notifications and Profile under More on a phone; see "The shared look" below) and its own styles are in `buyer_look.css`; Withdraw and Cancel reservation ask in the shared confirm dialog. Tokens are stored under `fth_buyer_access` and `fth_buyer_refresh`. A proposal's idempotency key (`ordersV3.idempotencyKey()`: `crypto.randomUUID` where the browser offers it, otherwise a v4 UUID from `crypto.getRandomValues`, since plain `http://` pages on another address have no `randomUUID`) is kept in `sessionStorage` until the outcome is known (Retry pending proposal); for a selection the whole `{items: […]}` body with its keys is kept, and Retry resends it to `v3/orders/batch/`. The web portal no longer places v1/v2 reservations; those endpoints stay for the mobile apps. The gateway returns Buyers here with `?payment=…&order=…`, which shows a message and opens that Order (`#orders/<order_id>`). |
-| Mover (`/users/frontend_access/movers/`; the old `…/logistics/…` paths redirect here with 301) | `""` (V2 registration, four steps, with the Mover, first Vehicle and 7 documents), `login/` (sign in; verify, request code and reapply under "Trouble signing in?"), `dashboard/` (**Home**, the default view: today's pickups, what is on the road, the next pickups and the number of Open Deliveries, each linking to its Delivery; **Open** (Open Deliveries) and **Mine** (the Mover's own Deliveries) in look D, see "The Mover's pages" below; **Older Deliveries** (v1/v2) with trip planning, shown only when the Mover has some; **Trips** as run sheets (start/complete for v1 Trips only); **Vehicles** and **Drivers** with add forms, Remove and busy marks (phone numbers tap-to-call); messages; notifications; profile with Payouts (a failed one explained), the Payout number panel and Strikes; see "Trips, Vehicles, Drivers and Profile" below) | [movers/static/movers/](../movers/static/movers/), pages in [movers/web_views.py](../movers/web_views.py) (they embed the body-type list). The page sits in the shared frame (menu in [movers/frame.py](../movers/frame.py)) and its own styles are in `mover_look.css`; every question is asked in the shared confirm dialog. Open Deliveries, Mine and v3 Trips show the road distance with "© OpenStreetMap contributors" (`roadDistance()` from the shared `orders_v3.js`, which the dashboard loads). Reuses the buyer `portal.js` and `login.js`, configured by `data-api` (`/api/movers`)/`data-storage`/`data-home` on `<body>`. Tokens are stored under `fth_movers_access` and `fth_movers_refresh` (was `fth_logistics_*`, so signed-in users had to sign in again once). |
+| Mover (`/users/frontend_access/movers/`; the old `…/logistics/…` paths redirect here with 301) | `""` (V2 registration, four steps, with the Mover, first Vehicle and 7 documents), `login/` (sign in; verify, request code and reapply under "Trouble signing in?"), `dashboard/` (**Home**, the default view: today's pickups, what is on the road, the next pickups and the number of Open Deliveries, each linking to its Delivery; **Open** (Open Deliveries) and **Mine** (the Mover's own Deliveries) in look D, see "The Mover's pages" below; **Older Deliveries** (v1/v2) with trip planning, shown only when the Mover has some; **Trips** as run sheets (start/complete for v1 Trips only); **Vehicles** and **Drivers** with add forms, Remove and busy marks (phone numbers tap-to-call); messages; notifications (a `strike.*` one opens Profile); profile with Payouts (a failed one explained), the Payout number panel and Strikes, each with its Order, Staff's note, "What to do now" and its Strike Review, as on the Buyer's Profile (architecture ticket 07); see "Trips, Vehicles, Drivers and Profile" below) | [movers/static/movers/](../movers/static/movers/), pages in [movers/web_views.py](../movers/web_views.py) (they embed the body-type list). The page sits in the shared frame (menu in [movers/frame.py](../movers/frame.py)) and its own styles are in `mover_look.css`; every question is asked in the shared confirm dialog. Open Deliveries, Mine and v3 Trips show the road distance with "© OpenStreetMap contributors" (`roadDistance()` from the shared `orders_v3.js`, which the dashboard loads). Reuses the buyer `portal.js` and `login.js`, configured by `data-api` (`/api/movers`)/`data-storage`/`data-home` on `<body>`. Tokens are stored under `fth_movers_access` and `fth_movers_refresh` (was `fth_logistics_*`, so signed-in users had to sign in again once). |
 
 Portal pages do no server-side authentication. The protected data comes from
 the JWT-protected API.
@@ -4581,9 +4616,9 @@ Due is still checked by a view permission until ticket 02.
     Mover's Delivery data (`v3/deliveries/`) has the addresses but no phone
     numbers, so only Drivers' numbers are tap-to-call (ticket 11). Adding
     them needs its own server ticket.
-18. **Mover Strikes have no Strike Review.** Only Buyers can ask Staff to
-    look again at a Strike (UI refresh ticket 20); a Mover's Strikes stay
-    as recorded. Likely follow-up: the same review on `STRIKES`.
+18. ~~**Mover Strikes have no Strike Review.**~~ Fixed by architecture
+    ticket 07 (2026-12-21): Movers ask for a Strike Review like Buyers, and
+    one Strike module (`businesses/strikes.py`) serves both parties.
 19. **Open Delivery distance-from filters measure in Python** (capstone
     ticket 09): pins are strings, so `max_km_to_pickup` and
     `max_km_from_dropoff` read each remaining Open Delivery's pins (one

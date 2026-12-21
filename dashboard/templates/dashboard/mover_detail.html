@@ -66,8 +66,17 @@
 </table>
 
 <h2>Strikes</h2>
-<ul class="staff-plain-list">
-    {% for strike in strikes %}<li>{{ strike.get_reason_display }}{% if strike.order_id %} · {% if can_open_orders %}<a href="{% url 'dashboard_marketplace_order_detail' strike.order_id %}">Order #{{ strike.order_id }}</a>{% else %}Order #{{ strike.order_id }}{% endif %}{% endif %}{% if strike.note %} · {{ strike.note }}{% endif %}<span class="staff-sub">{{ strike.created_at|day }}</span></li>
+<ul class="staff-plain-list staff-strikes">
+    {% for strike in strikes %}{% with review=strike.strike_review %}<li{% if strike.removed_at %} class="is-removed"{% endif %}>
+        <span>{% if strike.removed_at %}<span class="fth-badge tone-ended">Removed after review</span> {% endif %}{{ strike.get_reason_display }}{% if strike.order_id %} · {% if can_open_orders %}<a href="{% url 'dashboard_marketplace_order_detail' strike.order_id %}">Order #{{ strike.order_id }}</a>{% else %}Order #{{ strike.order_id }}{% endif %}{% endif %}{% if strike.note %} · {{ strike.note }}{% endif %}</span>
+        <span class="staff-sub">{{ strike.created_at|day }}{% if strike.removed_at %} · removed {{ strike.removed_at|day }}{% if strike.removed_by %} by {{ strike.removed_by.username }}{% endif %}{% endif %}</span>
+        {% if review %}<div class="staff-strike-review">
+            <p><strong>{% if review.decision == "removed" %}Removed after review{% elif review.decision == "kept" %}Kept after review{% else %}Review asked{% endif %}</strong> · asked {{ review.asked_at|day }}{% if review.decided_at %}, decided {{ review.decided_at|day }}{% if review.decided_by %} by {{ review.decided_by.username }}{% endif %}{% endif %}</p>
+            <p>The Mover says: “{{ review.reason }}”</p>
+            {% if review.reply %}<p>Staff replied: “{{ review.reply }}”</p>{% endif %}
+            {% if not review.decision and can_review_strikes %}{% include "dashboard/_strike_review_decision.html" with next=request.path %}{% endif %}
+        </div>{% endif %}
+    </li>{% endwith %}
     {% empty %}<li class="staff-none">No Strikes.</li>{% endfor %}
 </ul>
 {% if ratings %}{% include "dashboard/_ratings.html" %}{% endif %}

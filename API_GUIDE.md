@@ -1364,7 +1364,7 @@ The signed-in buyer's profile.
 `phone_number` is the account's first phone row, or null. `organization` is the first non-deleted `BULK_BUYERS` row, or null.
 
 #### GET /api/businesses/strikes/
-The Buyer's own standing (UI refresh tickets 08 and 20): their Strikes, newest first, and the Orders closed as Unpaid that still keep them from proposing new Orders. Read-only; who recorded a Strike is not shown. Code: `businesses/standing.py`. The Mover's counterpart is [`GET /api/movers/strikes/`](#strikes).
+The Buyer's own standing (UI refresh tickets 08 and 20): their Strikes, newest first, and the Orders closed as Unpaid that still keep them from proposing new Orders. Read-only; who recorded a Strike is not shown. Code: `businesses/standing.py`, reading the Strike module `businesses/strikes.py`. The Mover's counterpart is [`GET /api/movers/strikes/`](#strikes), with the same Strike items and Strike Review.
 - **Auth:** Buyer JWT (Bearer)
 - **Response:** 200
 ```json
@@ -1383,7 +1383,7 @@ The Buyer's own standing (UI refresh tickets 08 and 20): their Strikes, newest f
 - **Errors:** 401.
 
 #### POST /api/businesses/strikes/{strike_id}/review/
-Ask Staff to look again at one of the Buyer's own Strikes (a **Strike Review**, UI refresh ticket 20): once per Strike, within 30 days of it. Code: `businesses/standing.py`, `businesses/strike_review.py`.
+Ask Staff to look again at one of the Buyer's own Strikes (a **Strike Review**, UI refresh ticket 20): once per Strike, within 30 days of it. Code: `businesses/standing.py`, `businesses/strikes.py`. Movers ask the same way at [`POST /api/movers/strikes/{strike_id}/review/`](#post-apimoversstrikesstrike_idreview).
 - **Auth:** Buyer JWT (Bearer). Ratings Due does not block it.
 - **Request:** `reason` (string, required): spaces around it are dropped, then 1–500 characters.
 ```json
@@ -2277,10 +2277,32 @@ Delivery Fee Payouts and totals, same response as
 ### Strikes
 
 #### GET /api/movers/strikes/
-The Mover's own Strikes (ticket 23), newest first. Read-only; who recorded a no-show is not shown. Code: `movers/strikes.py`.
+The Mover's own Strikes (ticket 23), newest first, each with what to do now and its Strike Review (architecture ticket 07), the same items as the [Buyer's](#get-apibusinessesstrikes). Read-only; who recorded a no-show is not shown. Code: `movers/strikes.py`, reading the Strike module `businesses/strikes.py`.
 - **Auth:** Mover JWT (Bearer)
-- **Response:** `200` `{"count": 1, "strikes": [{"strike_id": 4, "order_id": 140, "reason": "no_show", "reason_label": "Did not show up at the Farm", "note": "Never came", "created_at": "…"}]}`. `reason` is `late_release` (`reason_label` "Released within 24 hours of the Pickup Date") or `no_show`; `order_id` may be `null`. Mover Strikes have no Strike Review, so there are no `next_step` or review fields (unlike the [Buyer's](#get-apibusinessesstrikes)).
+- **Response:** `200`
+```json
+{"count": 1,
+ "strikes": [{"strike_id": 4, "order_id": 140, "reason": "no_show",
+              "reason_label": "Did not show up at the Farm",
+              "note": "Never came",
+              "next_step": "Collect each Delivery you choose at the Farm on its Pickup Date. If you can't, give it back at least 24 hours before so another Mover can choose it.",
+              "created_at": "2026-12-19T02:05:00Z",
+              "removed": false, "review": null, "can_ask_review": true,
+              "review_until": "2027-01-18T02:05:00Z"}]}
+```
+`reason` is `late_release` (`reason_label` "Released within 24 hours of the Pickup Date"; `next_step` "If you can't carry a Delivery, give it back at least 24 hours before the Pickup Date. That leaves time for another Mover to choose it.") or `no_show`; `order_id` may be `null`. `count` counts only the Strikes that still count (`removed: false`); the list also keeps the ones Staff removed after a Strike Review (show them as "Removed after review"). `review`, `can_ask_review` and `review_until` are as for the Buyer: `review` is `null` or `{"state": "asked" | "removed" | "kept", "reason", "asked_at", "reply", "decided_at"}`; a review may be asked once, until `review_until` (30 days after the Strike). Since architecture ticket 07 (add-only: the older fields are unchanged).
 - **Errors:** `401`; `404` when the Account has no Mover company.
+
+#### POST /api/movers/strikes/{strike_id}/review/
+Ask Staff to look again at one of the Mover's own Strikes (a **Strike Review**, architecture ticket 07), exactly as a Buyer does at [`POST /api/businesses/strikes/{strike_id}/review/`](#post-apibusinessesstrikesstrike_idreview): once per Strike, within 30 days of it. Code: `movers/strikes.py`, `businesses/strikes.py`.
+- **Auth:** Mover JWT (Bearer). Ratings Due does not block it.
+- **Request:** `reason` (string, required): spaces around it are dropped, then 1–500 characters.
+```json
+{"reason": "The Farm was closed when our Driver came."}
+```
+- **Response:** `201` with the Strike item as in `GET strikes/`, now with `"review": {"state": "asked", …}` and `"can_ask_review": false`. Asking sends no notification.
+- **Errors:** `400` `{"reason": ["This field is required."]}`, `{"reason": ["Tell Staff why you think this Strike was a mistake."]}`, `{"reason": ["Keep the reason to 500 characters."]}`. `404` `{"detail": "Strike not found."}` (not this Mover's Strike), or the Account has no Mover company. `409` `{"detail": "You already asked for a review of this Strike."}`, `409` `{"detail": "A review can be asked within 30 days of a Strike, and that time has passed for this one."}`. `401`.
+- **Then:** Staff with `businesses.review_strikes` **remove** the Strike or **keep** it with a reply, on the dashboard's Strike Reviews page or the Mover's own Staff page. A removed Strike stops counting everywhere Staff count Mover Strikes. Either way the Mover Manager gets [`strike.reviewed`](#notification-kinds), in the app and by email (to the Mover's contact email when the Account has none).
 
 ### Deliveries
 
@@ -2851,7 +2873,8 @@ Mark every unread notification as read.
 | `crop_type.rejected` | same | `{"crop_type_id": int}` | Staff reject it. Title `<crop type> was not approved`, body `Reason: <reason> Your Crops keep it, but it can't be listed: change their crop type to list them.` | no |
 | `crop_type.matched` | same | `{"crop_type_id": int, "matched_to": int}` | Staff match it to an existing crop type. Title `<proposed> is now <crop type>`; the Farmer's Crops now use `matched_to` | no |
 | `map_pin.missing` | Farmer, Buyer or Mover Manager | `{"needed": [{"kind", "address_id", "label", "farm_id", "needed_for"}, ...]}` (as `map-pins/` `needed`) | the Account became Verified while a Farm, its Business or its company address still has no map pin (capstone ticket 48). Once per Account. Title `Add your map pin`; the body says what waits and how to add it. Open the "Add map pin" screen | no |
-| `strike.reviewed` | the Buyer whose Strike it is | `{"strike_id": int, "order_id": int}` | Staff decided the Buyer's Strike Review (UI refresh ticket 20): title `Strike removed after review` (body: it no longer counts, plus Staff's note if any) or `Strike kept after review` (body: Staff's reply and what to do now). Open the Strikes on Profile | yes |
+| `strike.reviewed` | the Buyer, or the Mover Manager, whose Strike it is | `{"strike_id": int, "order_id": int}` | Staff decided the Strike Review (UI refresh ticket 20; Movers since architecture ticket 07): title `Strike removed after review` (body: it no longer counts, plus Staff's note if any) or `Strike kept after review` (body: Staff's reply and what to do now). Open the Strikes on Profile | yes |
+| `strike.recorded` | the Mover Manager | `{"strike_id": int, "order_id": int}` | Staff recorded the Mover's no-show (architecture ticket 07). Title `No-show Strike on Order #12`; the body says the Delivery is open for other Movers again, what to do now, and that a review may be asked on Profile within 30 days. Open the Strikes on Profile | no |
 | `message.received` | the other conversation participant | `{"conversation_id": int}` | a message is sent. **At most one unread notification per conversation:** no new one is created while an unread one for that conversation exists. Title: `New message from <name>` | no |
 
 The buyer does not get a notification for v1/v2 orders they place or cancel themselves. A buyer can get the `account.*` kinds, the v3 `order.*` kinds except `order.proposed`, `order.withdrawn`, `order.problem` and `order.shared_pickup_suggested`, the `delivery.chosen` / `released` / `unchosen` kinds, `strike.reviewed`, `rating.comment_not_shown`, `rating.reviewed`, `rating.due`, `map_pin.missing`, `trip.*` (v1 trips only) and `message.received`. Account notifications sent before verification are in the inbox once the user can log in. Email goes to the user's non-deleted email addresses, or, for Mover Managers with none, to the Mover's contact email.
@@ -3225,7 +3248,7 @@ These routes are not part of the JSON API. Portal pages are static shells: the M
 | `/dashboard/weight-thresholds/` | GET/POST | Weight Thresholds per destination province (Ready Loads) | Staff + `logistics.manage_weight_thresholds` |
 | `/dashboard/listings/` | GET | Listings monitoring (read-only) | Staff + `view_marketplace_monitoring` |
 | `/dashboard/consolidation/` | GET | Consolidation Groups monitoring (read-only) | Staff + `view_marketplace_monitoring` |
-| `/dashboard/strike-reviews/` | GET/POST | **Strike Reviews**: remove a Buyer's Strike, or keep it with a reply; audited `BUYER_STRIKE_REMOVED_AFTER_REVIEW` / `BUYER_STRIKE_KEPT_AFTER_REVIEW`; the Buyer gets `strike.reviewed` | Staff + `businesses.review_strikes` |
+| `/dashboard/strike-reviews/` | GET/POST | **Strike Reviews**: remove a Buyer's or Mover's Strike, or keep it with a reply; audited `BUYER_STRIKE_REMOVED_AFTER_REVIEW` / `BUYER_STRIKE_KEPT_AFTER_REVIEW` (`BUYER_STRIKES`) or `MOVER_STRIKE_REMOVED_AFTER_REVIEW` / `MOVER_STRIKE_KEPT_AFTER_REVIEW` (`STRIKES`, architecture ticket 07); the Buyer or Mover Manager gets `strike.reviewed` | Staff + `businesses.review_strikes` |
 | `/dashboard/ratings/` | GET/POST | Rating comments and Rating Reviews (capstone ticket 39) | Staff + `businesses.moderate_ratings` |
 | `/dashboard/rate-card/` | GET/POST | **Rate Card**: edit, add and delete the Delivery Fee weight bands (max weight, base fee, per-km rate). Each change is audited as `RATE_CARD_BAND_UPDATED` / `_CREATED` / `_DELETED` with old and new values. Rejects negative fees, non-numbers, duplicate weights, weights of 1,000,000 kg or more, and an empty card; two weights can be swapped in one save. Changes apply to new quotes and to Orders not yet accepted | Staff + `businesses.manage_rate_card` |
 | `/dashboard/payout-numbers/` | GET/POST | **Payout Numbers**: changes waiting for review and the last 50 decisions. POST `change_id` + `action` (`approve`, or `reject` with a required `reason`). Audited as `PAYOUT_NUMBER_APPROVED` / `_REJECTED`; the Account is notified | Staff + `api.review_payout_number_changes` |

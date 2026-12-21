@@ -434,6 +434,73 @@ test("Profile Strikes read like the Buyer's: a badge, and each Strike with its r
     assert.equal(one.find("strike-list", /^Staff note: Called the Farm at 6 AM$/).length, 1);
 });
 
+// Architecture ticket 07: each Strike says what to do now and offers a
+// Strike Review once, within 30 days, as the Buyer's Profile does.
+const NO_SHOW = {strike_id: 4, order_id: 12, reason: "no_show", reason_label: "Did not show up at the Farm", note: "Never came", next_step: "Collect each Delivery you choose at the Farm on its Pickup Date.", created_at: "2026-11-02T03:00:00Z", removed: false, review: null, can_ask_review: true, review_until: "2026-12-02T03:00:00Z"};
+const NO_PAYOUTS = {paid_out_total: 0, upcoming_total: 0, payouts: []};
+
+test("each Mover Strike shows what to do now and offers a review", async () => {
+    const page = await moverOn("profile", {"/api/movers/payouts/": NO_PAYOUTS, "/api/movers/strikes/": {count: 1, strikes: [NO_SHOW]}});
+    const [item] = page.byId("strike-list").children;
+    assert.match(item.textContent, /What to do now: Collect each Delivery you choose at the Farm on its Pickup Date\./);
+    assert.equal(page.within(item, /^This was a mistake\? Ask for a review$/).filter((node) => node.tagName === "BUTTON").length, 1);
+});
+
+test("the Mover asks for a review with a reason, then sees it was asked", async () => {
+    let strikes = {count: 1, strikes: [NO_SHOW]};
+    const page = await moverOn("profile", {
+        "/api/movers/payouts/": NO_PAYOUTS,
+        "/api/movers/strikes/": () => ({data: strikes}),
+        "POST /api/movers/strikes/4/review/": (options) => {
+            strikes = {...strikes, strikes: [{...NO_SHOW, can_ask_review: false, review: {state: "asked", reason: JSON.parse(options.body).reason, asked_at: "2026-11-03T03:00:00Z", reply: "", decided_at: null}}]};
+            return {status: 201, data: strikes.strikes[0]};
+        },
+    });
+    const [item] = page.byId("strike-list").children;
+    const form = page.within(item, /./).find((node) => node.tagName === "FORM");
+    assert.equal(form.hidden, true);
+    page.within(item, /^This was a mistake\? Ask for a review$/).find((node) => node.tagName === "BUTTON").click();
+    await page.settle();
+    assert.equal(form.hidden, false);
+    page.within(form, /^/).find((node) => node.tagName === "TEXTAREA").value = "  The Farm was closed.  ";
+    await form.listeners.submit[0]({preventDefault() {}});
+    await page.settle();
+
+    assert.deepEqual(JSON.parse(sent(page, "/strikes/4/review/")[0].body), {reason: "The Farm was closed."});
+    const [after] = page.byId("strike-list").children;
+    assert.match(after.textContent, /Review asked on Nov 3, 2026/);
+    assert.equal(page.within(after, /Ask for a review/).length, 0);
+});
+
+test("a Mover review with no reason is not sent, and a refusal shows by the form", async () => {
+    const page = await moverOn("profile", {
+        "/api/movers/payouts/": NO_PAYOUTS,
+        "/api/movers/strikes/": {count: 1, strikes: [NO_SHOW]},
+        "POST /api/movers/strikes/4/review/": () => ({status: 409, data: {detail: "You already asked for a review of this Strike."}}),
+    });
+    const [item] = page.byId("strike-list").children;
+    const form = page.within(item, /./).find((node) => node.tagName === "FORM");
+    const reason = page.within(form, /^/).find((node) => node.tagName === "TEXTAREA");
+    await form.listeners.submit[0]({preventDefault() {}});
+    assert.equal(sent(page, "/review/").length, 0);
+    assert.match(form.textContent, /Tell Staff why you think this Strike was a mistake\./);
+    reason.value = "Closed";
+    await form.listeners.submit[0]({preventDefault() {}});
+    await page.settle();
+    assert.match(form.textContent, /You already asked for a review of this Strike\./);
+});
+
+test("a removed Mover Strike no longer counts, and a kept one shows Staff's reply", async () => {
+    const removed = {...NO_SHOW, strike_id: 5, removed: true, can_ask_review: false, review: {state: "removed", reason: "x", asked_at: "2026-11-03T03:00:00Z", reply: "", decided_at: "2026-11-04T03:00:00Z"}};
+    const kept = {...NO_SHOW, can_ask_review: false, review: {state: "kept", reason: "x", asked_at: "2026-11-03T03:00:00Z", reply: "The Farmer waited all morning.", decided_at: "2026-11-04T03:00:00Z"}};
+    const page = await moverOn("profile", {"/api/movers/payouts/": NO_PAYOUTS, "/api/movers/strikes/": {count: 1, strikes: [removed, kept]}});
+    assert.equal(page.byId("strike-count").textContent, "1 Strike");
+    const [first, second] = page.byId("strike-list").children;
+    assert.match(first.textContent, /Removed after review/);
+    assert.doesNotMatch(first.textContent, /What to do now/);
+    assert.match(second.textContent, /Kept: The Farmer waited all morning\./);
+});
+
 // Ticket 18: the Mover's questions and notes name the Buyer and the Farmer.
 test("Picked up and Arrived name the Buyer and the Farmer instead of their roles", async () => {
     const named = delivery(14, {status: "picked_up", trip_id: 4, buyer_name: "Reyes Grocery", farmer_name: "Ana Dela Cruz"});

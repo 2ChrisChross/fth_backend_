@@ -14,7 +14,7 @@ from django.views.decorators.cache import never_cache
 
 from businesses.cancellation import Requester
 from businesses.completion import who_carried
-from businesses.models import BulkBuyer, BuyerStrike, OrderTerms
+from businesses.models import BulkBuyer, OrderTerms
 from businesses.order_core import (
     OrderFlowError,
     crop_label,
@@ -23,8 +23,9 @@ from businesses.order_core import (
     produce_total,
 )
 from businesses.order_policy import available_actions, facts_for, staff_viewer
+from businesses.strikes import BUYER, MOVER, on_order
 from farmers import r2
-from movers.models import Delivery, Strike
+from movers.models import Delivery
 from payments.models import Payment, Payout
 
 from .frame import staff_frame
@@ -176,15 +177,9 @@ def marketplace_order_detail(request, order_id):
         .select_related("recipient")
         .order_by("payout_id")
     )
-    strikes = list(
-        Strike.objects.filter(order_id=order_id).select_related(
-            "mover__user", "recorded_by"
-        )
-    )
+    strikes = list(on_order(MOVER, order_id))
     history = list(terms.order.status_changes.select_related("changed_by"))
-    buyer_strikes = list(
-        BuyerStrike.objects.filter(order_id=order_id).select_related("recorded_by")
-    )
+    buyer_strikes = list(on_order(BUYER, order_id))
     accounts = [terms.order.buyer, terms.farmer, carried_by]
     accounts += [payout.recipient for payout in payouts]
     accounts += [delivery.mover.user for delivery in deliveries]

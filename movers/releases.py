@@ -3,7 +3,9 @@
 - A Mover may release a Delivery they chose while it is still Accepted (not
   yet picked up; ticket 40). It becomes an Open Delivery again. Releasing it
   less than 24 hours before the Pickup Date gives the Mover a Strike.
-- Staff record a no-show Strike, which also reopens the Delivery.
+- Staff record a no-show Strike, which also reopens the Delivery; the
+  Mover is told, and may ask for a Strike Review (architecture ticket 07).
+- Strikes are given through the Strike module, ``businesses.strikes``.
 - An Open Delivery nobody has chosen for 48 hours is flagged to Staff.
 - On its Pickup Date, the Buyer of a still-unchosen Delivery is offered
   cancelling (free, no Strike), or switching to Buyer Pickup with no Delivery
@@ -45,10 +47,10 @@ from businesses.order_policy import (
     require,
 )
 from businesses.party_names import OrderNames, cap, possessive
-from businesses.strikes import is_late
+from businesses.strikes import is_late, strike_mover, strike_notice
 from shared.audit import log_staff_audit_change
 from shared.models import Order
-from shared.notifications import Kind, email_staff
+from shared.notifications import Kind, email_staff, notify
 
 from .deliveries import active_delivery
 from .models import Delivery, Strike
@@ -66,12 +68,8 @@ def _release(terms, delivery, reason=None, note="", staff_user=None):
     mark_released(delivery)
     strike = None
     if reason:
-        strike = Strike.objects.create(
-            mover=delivery.mover,
-            order_id=terms.order_id,
-            reason=reason,
-            note=note[:255],
-            recorded_by=staff_user,
+        strike = strike_mover(
+            delivery.mover, terms.order_id, reason, note, staff_user=staff_user
         )
     name = delivery.mover.mover_name
     title = f"Order #{terms.order_id} needs a new Mover"
@@ -114,6 +112,16 @@ def record_no_show(order_id, staff_user, note="", request=None):
     facts = Facts(delivery_mover_id=delivery.mover_id if delivery else None)
     require(terms, Viewer(STAFF), "record_no_show", timezone.now(), facts)
     strike = _release(terms, delivery, Strike.Reason.NO_SHOW, note, staff_user)
+    # The Mover is told, with what to do now and the Strike Review offer
+    # (architecture ticket 07), as a Buyer is of a Strike Staff give.
+    notify(
+        delivery.mover.user,
+        Kind.STRIKE_RECORDED,
+        f"No-show Strike on Order #{order_id}",
+        "Staff recorded that you didn't come to the Farm for this Delivery, so "
+        "it is open for other Movers again." + strike_notice(Strike.Reason.NO_SHOW),
+        {"strike_id": strike.pk, "order_id": order_id},
+    )
     log_staff_audit_change(
         staff_user=staff_user,
         user=delivery.mover.user,

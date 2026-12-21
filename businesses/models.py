@@ -442,9 +442,14 @@ class BuyerStrike(models.Model):
 
 
 class StrikeReview(models.Model):
-    """A Buyer's request that Staff look again at one of their Strikes
-    (ticket 20; see GLOSSARY.md: Strike Review). One per Strike; open until
-    Staff decide to remove the Strike or keep it with a reply."""
+    """A Buyer's or Mover's request that Staff look again at one of their
+    Strikes (ticket 20; see GLOSSARY.md: Strike Review). One per Strike; open
+    until Staff decide to remove the Strike or keep it with a reply.
+
+    It points at exactly one Strike: a Buyer's (``strike``, the column it
+    always had) or, since architecture ticket 07, a Mover's
+    (``mover_strike``). ``struck`` is whichever it is.
+    """
 
     class Decision(models.TextChoices):
         REMOVED = "removed", "Removed"
@@ -452,7 +457,18 @@ class StrikeReview(models.Model):
 
     review_id = models.AutoField(primary_key=True)
     strike = models.OneToOneField(
-        BuyerStrike, on_delete=models.PROTECT, related_name="review"
+        BuyerStrike,
+        on_delete=models.PROTECT,
+        related_name="review",
+        null=True,
+        blank=True,
+    )
+    mover_strike = models.OneToOneField(
+        "logistics.Strike",
+        on_delete=models.PROTECT,
+        related_name="review",
+        null=True,
+        blank=True,
     )
     reason = models.CharField(max_length=500)
     asked_at = models.DateTimeField(auto_now_add=True)
@@ -472,6 +488,25 @@ class StrikeReview(models.Model):
     class Meta:
         db_table = "STRIKE_REVIEWS"
         ordering = ("asked_at", "review_id")
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(strike__isnull=False, mover_strike__isnull=True)
+                    | models.Q(strike__isnull=True, mover_strike__isnull=False)
+                ),
+                name="ck_strike_review_one_strike",
+            )
+        ]
+
+    @property
+    def struck(self):
+        """The Strike under review: the Buyer's or the Mover's."""
+        return self.strike if self.strike_id else self.mover_strike
+
+    @property
+    def party_label(self):
+        """ "Buyer" or "Mover": whose Strike it is."""
+        return "Mover" if self.mover_strike_id else "Buyer"
 
 
 class RatingQuerySet(models.QuerySet):
