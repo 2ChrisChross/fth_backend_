@@ -27,6 +27,38 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-22 — One Trip module plans a Trip and follows its Deliveries (architecture ticket 04)
+**What:** new `movers/trips.py`, the **Trip module**: `plan_trip` (v3) and
+`plan_v1_trip` (v1) each ask the New Commitment gate (`PLAN_TRIP`) and lock
+the Carrier (`lock_carrier`, moved here from `operations.py`; `CarrierBusy`
+is gone), check the Deliveries, hold the load to `vehicle_fit.fits` (the one
+weight rule, at or under the cap) and save the Trip and its manifests, in one
+transaction at the action's `now`. With `optimize`, `plan_trip` then asks for
+the Suggested Stop Order (ADR 0007, unchanged). How a Trip follows its
+Deliveries (`advance_trip`, `advance_trip_of`, `leave_trip`,
+`mark_released`) moved into it from `movers/trip_progress.py`, which is
+gone (callers import `movers.trips`). `TripsV3View` (`POST v3/trips/`) and
+the v1 `TripsView` (`POST trips/`) are thin fronts: read the request into a
+`TripPlan`, take `now`, render the answer. Refusals are
+`TripRefused(code, message, status, field)`: `over_weight`,
+`not_your_delivery`, `already_on_trip` (400 on `order_ids`),
+`carrier_not_yours` (404) and `carrier_busy` (409), with each route's old
+English. The Mover and Buyer portals' `portal.flatten` leaves a string
+`code` out of the error words they show. New `movers/test_trips.py` (the
+module without HTTP: planning, each refusal, a load exactly at the cap and
+one kg over, for v3 and v1; one HTTP test per route).
+**Why:** Trip planning lived in two view bodies with their own weight
+checks, and `vehicle_fit.fits` claimed to be "the same test a Trip passes"
+without either calling it; Trip rules could be tested only over HTTP
+(architecture review candidate D, decisions Q24–Q27).
+**Migrations:** none.
+**API impact:** add-only: every refusal of `POST trips/` and
+`POST v3/trips/` gains `code`. Status codes, messages, the planned Trip's
+body and notifications are unchanged (`carrier_not_yours` stays 404, as
+today). The v1 route stays (retiring it is ticket 09). Mobile apps: see
+farmers/MOBILE_API_CHANGELOG.md.
+**Config/ops:** none.
+
 ### 2026-12-21 — One place moves an Order from step to step (architecture ticket 03)
 **What:** `businesses/order_flow.py` is the **Order lifecycle**: it makes
 every Order Status change, and only its `_record()` writes

@@ -22,8 +22,9 @@ LAYERS = (
     "businesses.new_commitments",
     # The Order policy (architecture ticket 01): every transition asks it.
     "businesses.order_policy",
-    # How a Trip follows its Deliveries: the Order lifecycle advances it.
-    "movers.trip_progress",
+    # The Trip module (architecture ticket 04): it plans a Trip, and the
+    # Order lifecycle advances it as its Deliveries are marked.
+    "movers.trips",
     "movers.deliveries",
     "payments.payouts",
     "businesses.completion",

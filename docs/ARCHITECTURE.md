@@ -5,7 +5,7 @@
 > and add an entry to [CHANGELOG.md](CHANGELOG.md) in the same piece of work.
 >
 > **Documented state:** branch `super-fth`, marketplace redesign tickets 01–13, 15 and 17–24 (2026-12-15).
-> **Last updated:** 2026-12-18.
+> **Last updated:** 2026-12-22.
 >
 > **Server branch:** `fth-web-v3` (from 2026-12-18). It holds everything from
 > `ui-refresh`, and the server deploys from it.
@@ -353,7 +353,7 @@ Required on Render:
 | [shared/](../shared/) | **App label `api`** (kept for migration compatibility). Users, addresses, phones, emails, enum values, documents, audit logs, orders, Region III localities, Buyer and Mover account API, the one Code Request workflow for every role (`code_requests.py`, architecture ticket 11), Buyer and Mover Manager code redemption and new-code requests (`code_workflows.py`, with code normalisation in `verification_codes.py`), the encrypted copy of issued codes (`code_vault.py`) and the printable code letter (`code_letter.py`, ReportLab, built from plain values with no database), conversations, notifications, road distance (`routing.py`), Payout numbers (`payout_numbers.py`), the deprecated-API middleware (`middleware.py`), the shared look of the web portals (`look.py`, `templatetags/look.py`, `static/shared/look.{css,js}`, `format.js`, `icons/`, `templates/shared/frame.html`; §14), mock-buyer models, Django admin registration, seed/purge/audit/map-asset commands. |
 | [farmers/](../farmers/) | Farmer models (farms, crops, calendars, listings, expenses, stage photos, code and document requests, token revocation, admin audit events), JWT tokens and auth, V1/V2 registration, R2 helper, marketplace views, Crop Stages (`crop_stages.py`), the Farmer side of v3 Orders (`orders_v3.py`: accept, decline, and carrying Farmer-delivered Orders and Buyer Pickups), workflows, mock buyers, farmer web portal. **Also declares the original dashboard permission codenames.** |
 | [businesses/](../businesses/) | Businesses (`BULK_BUYERS`), v1/v2 order reservations, idempotent order requests, the v3 Order lifecycle (`order_flow.py`, Buyer views in `orders_v3.py`), who carried an Order (`completion.py`), Staff cancelling (`cancellation.py`), arrival photos (`arrival_photos.py`), Delivery Fees (`delivery_fees.py`) and the Rate Card model, the `process_order_deadlines` command, buyer V2 registration and uploads, buyer web portal |
-| [movers/](../movers/) | **App label `logistics`** (see below). Movers, vehicles, Drivers, trips, manifests, delivery assignments, operations API (`operations.py`), Open Deliveries (`open_deliveries.py`), Consolidation Groups (`consolidation.py`, the pure rule, and `consolidation_groups.py`), v3 Trips and Delivery progress (`trips_v3.py`, `trip_progress.py`), releases, Strikes and unchosen Deliveries (`releases.py`), Mover V2 registration, Mover web portal |
+| [movers/](../movers/) | **App label `logistics`** (see below). Movers, vehicles, Drivers, trips, manifests, delivery assignments, operations API (`operations.py`), Open Deliveries (`open_deliveries.py`), Consolidation Groups (`consolidation.py`, the pure rule, and `consolidation_groups.py`), v3 Trip views (`trips_v3.py`), the Trip module (`trips.py`: planning v1 and v3 Trips, and how a Trip follows its Deliveries), releases, Strikes and unchosen Deliveries (`releases.py`), Mover V2 registration, Mover web portal |
 | [payments/](../payments/) | Payments and Payouts (ADR 0002; no refunds, ADR 0005). `gateway.py` (what the rest of the code sees: `get_gateway()`, the live-mode guard), `xendit.py` (**the only module that knows Xendit**), `fake_gcash.py` + `fake_gcash_views.py` + `templates/payments/` (Fake GCash, development only), `service.py` (start a Payment, apply charge events, clear a flagged Payment), `payouts.py`, `views.py` (`pay/` and the webhook) |
 | [dashboard/](../dashboard/) | Staff UI, permissions, verification queue (`verification_views.py`; Show code and Download letter: `code_views.py`), reports, message reports, filters, the Rate Card (`rate_card.py`), Payout Numbers (`payout_numbers.py`), Payouts (`payouts.py`), Strike Reviews (`strike_reviews.py`), Ratings (`rating_moderation.py`, capstone ticket 39) and Marketplace Orders (`marketplace_orders.py`) pages, Region III validation, map data serving, simulators |
 | [database_migrations/](../database_migrations/) | Historical raw SQL schema and local seeds. **Not** general upgrade scripts. |
@@ -1221,7 +1221,7 @@ error names a field).
   it; the Staff Order page shows it in History. `with_open_since` counts
   status entries only.
 - **Trips advance inside the lifecycle** (Q15): `mark_picked_up` and
-  `mark_arrived` call `movers.trip_progress.advance_trip_of(order_id, now)`
+  `mark_arrived` call `movers.trips.advance_trip_of(order_id, now)`
   in the same transaction, so a Delivery on a Trip moves its Trip In transit
   or Completed wherever it is marked from; the Mover views no longer call
   `advance_trip`.
@@ -1277,7 +1277,7 @@ idempotent replay, which commits to nothing new):
 | `CHANGE_LISTING` | `update_listing` (API, `STOCK`, `PRICE`) unless `takes_down_only(data)`; `ListingPricingView.patch`, `ListingCalendarView.patch` |
 | `CHOOSE_DELIVERY` | `movers.open_deliveries.choose` |
 | `CHOOSE_GROUP` | `movers.consolidation_groups.choose_group` |
-| `PLAN_TRIP` | `movers.trips_v3.TripsV3View.post`, `movers.operations.TripsView.post` |
+| `PLAN_TRIP` | the Trip module: `movers.trips.plan_trip` (`v3/trips/`), `plan_v1_trip` (`trips/`) |
 
 It refuses, in this order: `ratings_due` (`ratings_due.due(user)`, the
 refusal carrying those Orders); then, for `PROPOSE_ORDER` only,
@@ -1320,10 +1320,11 @@ now read from the same actions and stay for the mobile app (Q6). HTTP tests:
 `awaiting_payment`, `unpaid_blocks`, still importable from `order_flow.py`)
 imports no flow module; `new_commitments.py` (on `order_core.py` and
 `ratings_due.py`), `order_policy.py` (on `order_core.py`,
-`new_commitments.py` and `strikes.py`), `movers/trip_progress.py`
-(`advance_trip`, `advance_trip_of`, `leave_trip`, `mark_released`),
+`new_commitments.py` and `strikes.py`), the Trip module `movers/trips.py`
+(planning, and `advance_trip`, `advance_trip_of`, `leave_trip`,
+`mark_released`; on `new_commitments.py` and `order_policy.py`),
 `movers/deliveries.py` (`active_delivery`, `release_delivery`, on
-`trip_progress`), `payments/payouts.py` and `completion.py` (`who_carried`,
+`trips`), `payments/payouts.py` and `completion.py` (`who_carried`,
 `farmer_and_carrier`) build on it; the lifecycle, `order_flow.py`, on those;
 `cancellation.py` (`Requester`), `problems.py`, `payment_window.py`,
 `lapses.py` and `movers/releases.py` on `order_flow.py`. Every import is at the top of
@@ -2013,13 +2014,13 @@ re-check it.
 Code: [movers/operations.py](../movers/operations.py) (vehicles, Drivers,
 v1/v2 deliveries and Trips), [movers/open_deliveries.py](../movers/open_deliveries.py),
 [movers/trips_v3.py](../movers/trips_v3.py),
-[movers/trip_progress.py](../movers/trip_progress.py) and
+[movers/trips.py](../movers/trips.py) (the Trip module, v1 and v3) and
 [movers/releases.py](../movers/releases.py) (v3). Every query is scoped to
 the Mover Manager's `Mover` (table `MOVERS`).
 
 **Names follow [GLOSSARY.md](../GLOSSARY.md)** (ticket 32). In code,
 "Carrier" only ever means a Driver with a Vehicle (`lock_carrier`,
-`CarrierBusy`). The party paid the Delivery Fee (the Mover, or the Farmer) is
+`CARRIER_BUSY`, `CARRIER_NOT_YOURS`). The party paid the Delivery Fee (the Mover, or the Farmer) is
 "whoever carried the Order": `who_carried(terms)` in
 [businesses/completion.py](../businesses/completion.py) (the Mover of the
 Order's active Delivery, `Delivery.objects.active()`), and the `carried_by`
@@ -2037,9 +2038,11 @@ migrations keep the words `claim` and `unclaimed`.
   carry no volume. The Mover Manager sets the cap, never a Driver. It also
   shows the Mover which Orders fit (capstone ticket 34):
   [movers/vehicle_fit.py](../movers/vehicle_fit.py) has `mover_vehicles`
-  (not deleted, cap > 0, smallest cap first), the pure `fits_vehicles(load_kg,
-  vehicles)` (at or under the cap, as for a Trip; deleted or capless
-  Vehicles left out) and `largest_cap`. Each Open Delivery in
+  (not deleted, cap > 0, smallest cap first), `fits(load_kg, vehicle)`, the
+  **one weight rule** (at or under the cap; a removed or capless Vehicle
+  fits nothing; architecture ticket 04: every Trip, v1 and v3, is held to
+  it by the Trip module), the pure `fits_vehicles(load_kg, vehicles)` (the
+  Vehicles `fits` admits) and `largest_cap`. Each Open Delivery in
   `GET open-deliveries/`, each Consolidation Group (on its `total_kg`) and
   each Delivery inside a group carry `fits_vehicles` (`vehicle_id`, `name`
   = `truck_model` or the plate, `plate_number`, `max_weight_capacity_kg`,
@@ -2050,9 +2053,11 @@ migrations keep the words `claim` and `unclaimed`.
   Drivers, optional expiry). They are not Accounts. Soft delete, refused while
   the Driver is on a Trip in progress.
 - **Carrier and no double-booking:** every Trip (v1 and v3) has a Driver and a
-  Vehicle. `lock_carrier` locks the Driver, then the Vehicle, and refuses
-  either if it is already on a Planned or In-transit Trip that is not removed
-  (`DeliveryTrip.objects.in_progress()`, 409). The partial unique index
+  Vehicle. `lock_carrier` (in the Trip module) locks the Driver, then the
+  Vehicle, refuses either if it is not the Mover's own or removed
+  (`carrier_not_yours`, 404) and if it is already on a Planned or In-transit
+  Trip that is not removed (`DeliveryTrip.objects.in_progress()`,
+  `carrier_busy`, 409). The partial unique index
   `uq_driver_one_trip_in_progress` backs this up for Drivers.
   `DELIVERY_TRIPS.planned_by` is the Mover Manager (this column was the old
   `driver_id`); `driver_id` now points to `DRIVERS` and is NULL on older
@@ -2062,12 +2067,15 @@ migrations keep the words `claim` and `unclaimed`.
 
 - **Deliveries:** the Mover's `DeliveryAssignment`s (v1/v2 orders) whose
   reservation is `reserved` or `delivered`.
-- **Trips:** `POST trips/` takes a Driver, a vehicle and 1–100 order IDs. It
-  locks the Carrier and the assignments, then checks that every order is
-  reserved, assigned to this Mover and not already on a trip, and that the
-  total kg fits the vehicle's **weight** capacity (volume is not checked). It
-  creates a `DELIVERY_TRIPS` row with the weight utilisation % and
-  `TRIP_MANIFESTS` rows with drop-off sequence numbers.
+- **Trips:** `POST trips/` takes a Driver, a vehicle and 1–100 order IDs and
+  hands them to the Trip module's `plan_v1_trip` (below). It locks the
+  Carrier and the assignments, then checks that every order is reserved,
+  assigned to this Mover (`not_your_delivery`) and not already on a trip
+  (`already_on_trip`), and that the total kg fits the vehicle (`vehicle_fit.fits`,
+  `over_weight`; volume is not checked). It creates a `DELIVERY_TRIPS` row
+  with the weight utilisation % and `TRIP_MANIFESTS` rows with drop-off
+  sequence numbers, and tells each Order's Buyer and Farmer (`notify_trip`).
+  The route stays until the mobile apps move off it (ticket 09).
 - **Trip status:** `1 planned → 2 in_transit → 3 completed` by hand
   (`PATCH trips/<id>/`, which finds only Trips with v1 assignments). On
   completion every reservation on the trip becomes `delivered`.
@@ -2183,6 +2191,29 @@ migrations keep the words `claim` and `unclaimed`.
   row is locked and an existing notification for that Order stops a second
   one. A failure is logged, never raised. No table or migration: the
   notification itself is the record.
+- **The Trip module** ([movers/trips.py](../movers/trips.py), architecture
+  ticket 04, decisions Q24–Q27): one module plans a Trip and follows its
+  Deliveries; `TripsV3View` (`POST v3/trips/`) and the v1 `TripsView`
+  (`POST trips/`) only read the request (`TripInputSerializer` into a
+  `TripPlan`: `driver_id`, `vehicle_id`, `order_ids`, `eta`, `optimize`),
+  take `now` once and render the answer. `plan_trip(planner, mover, plan,
+  now)` (v3, returns `Planned(trip, suggestion)`) and `plan_v1_trip(planner,
+  mover, plan, now)` each run one transaction: the New Commitment gate
+  (`PLAN_TRIP`, at `now`), `lock_carrier`, the Deliveries locked and
+  checked, the load against `vehicle_fit.fits`, then `_save_trip` (the Trip
+  with `weight_utilization_pct`, each Delivery or assignment linked, a
+  manifest per Order in the Mover's order). Refusals are `TripRefused(code,
+  message, status_code, field)`; `refusal_body` is today's body with the
+  `code` added (`{"order_ids": [message], "code"}`, or `{"detail", "code"}`
+  without a field). Codes, in the order checked: `carrier_not_yours` (404,
+  Django's old "No Driver/Vehicle matches the given query."), `carrier_busy`
+  (409), `not_your_delivery` and `already_on_trip` (400, each route's one
+  old message for both), `over_weight` (400, each route's old message). The
+  messages stay per route: v3's Delivery message is the Order policy's
+  `NOT_FOR_A_TRIP`, and a v3 Delivery also asks the policy's `add_to_trip`
+  at `now`. The Mover portal's `portal.flatten` leaves a string `code` out of
+  the words it shows. Tests: `movers/test_trips.py` (the module without
+  HTTP, and one test per route that it answers as before).
 - **v3 Trips** (`POST v3/trips/`, `TripsV3View`): the Mover's own chosen,
   unreleased, Accepted Deliveries that are on no Trip yet, from any Farms to any
   Buyers, on one Carrier, within the Vehicle's **weight cap only** (Orders
@@ -2235,7 +2266,7 @@ migrations keep the words `claim` and `unclaimed`.
   503 and any other `RoutingError` 400: never a straight line. Same sources,
   order and 7-day cache as the Suggested Stop Order. Throttled per Mover
   Manager by `RoadMatrixThrottle` (`road_matrix`, 60/h).
-- **Progress** ([movers/trip_progress.py](../movers/trip_progress.py)): each
+- **Progress** (the Trip module, [movers/trips.py](../movers/trips.py)): each
   Delivery is marked Picked Up (it must be on a Trip) and Arrived (with a
   photo) on its own, through the Order lifecycle (`order_flow`). In the same
   step (architecture ticket 03: `mark_picked_up`/`mark_arrived` call
@@ -4732,7 +4763,8 @@ lifecycle, `businesses/order_flow.py`, §10), which also closed item 15.
     uses `/api/movers/` and `mover_name`.
 13. **Trips check weight only (decided, ticket 33).** v1 and v3 Trips ignore
     the Vehicle's volume cap, which is information only; Orders carry no
-    volume. Revisit (give each Crop a volume per kg) if Movers report full
+    volume. The one weight rule is `movers/vehicle_fit.fits` (architecture
+    ticket 04), so a volume rule would go beside it. Revisit (give each Crop a volume per kg) if Movers report full
     vehicles below their weight cap.
 14. **Day boundaries are Manila days (done 2026-12-18).** `TIME_ZONE` was
     UTC, so every day boundary turned over at 08:00 Philippine time and,

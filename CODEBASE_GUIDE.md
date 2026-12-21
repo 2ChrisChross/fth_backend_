@@ -31,7 +31,7 @@ not the mobile application.
 | [shared/](shared/) | Shared users, addresses, contact details, orders, documents, audit records, enum resolution, account authentication and the one Code Request workflow (`code_requests.py`), account-verification workflows (`code_workflows.py`, `verification_codes.py`), road distance (`routing.py`), Payout numbers (`payout_numbers.py`) and the deprecated-API middleware (`middleware.py`). Its Django app label is `api`, retained for migration compatibility. |
 | [farmers/](farmers/) | Farmer registration, JWT authentication, farms, crops, listings, Crop Stages (`crop_stages.py`), orders including the Farmer side of v3 Orders (`orders_v3.py`: accept, decline, and carrying Farmer-delivered Orders and Buyer Pickups), messages, verification and document-request workflows. |
 | [businesses/](businesses/) | Bulk-buyer registration, marketplace listing queries, v1/v2 order reservations and cancellation, the v3 Order lifecycle (`order_flow.py`, `orders_v3.py`), who carried an Order (`completion.py`), Staff cancelling (`cancellation.py`), arrival photos (`arrival_photos.py`) and Delivery Fees (`delivery_fees.py`, Rate Card model). |
-| [movers/](movers/) | Mover registration, Movers, vehicles, Drivers, delivery assignments, manifests and trip transitions (`operations.py`), Open Deliveries (`open_deliveries.py`), v3 Trips (`trips_v3.py`, `trip_progress.py`), and releases, Strikes and unchosen Deliveries (`releases.py`). Renamed from `logistics/`; its Django app label is still `logistics`, retained for migration compatibility. |
+| [movers/](movers/) | Mover registration, Movers, vehicles, Drivers, delivery assignments, manifests and trip transitions (`operations.py`), Open Deliveries (`open_deliveries.py`), v3 Trip views (`trips_v3.py`), the Trip module that plans v1 and v3 Trips and follows their Deliveries (`trips.py`), and releases, Strikes and unchosen Deliveries (`releases.py`). Renamed from `logistics/`; its Django app label is still `logistics`, retained for migration compatibility. |
 | [payments/](payments/) | Payments and Payouts (no refunds or amounts owed since ticket 47). Only `xendit.py` talks to Xendit; the rest of the code uses `gateway.py` and the services (`service.py`, `payouts.py`). `views.py` has the Buyer's `pay/` and the Xendit webhook. |
 | [dashboard/](dashboard/) | Staff dashboard, permissions, reports, audit logs, verification queues, the Rate Card (`rate_card.py`), Payout Numbers (`payout_numbers.py`), Payouts (`payouts.py`) and Marketplace Orders (`marketplace_orders.py`) pages, and local-only simulators. |
 | [database_migrations/](database_migrations/) | Historical application schema, local test seed and compatibility SQL. These scripts are not general-purpose upgrade scripts. |
@@ -151,8 +151,9 @@ neither of which may be on another Trip in progress. For v3,
 [movers/open_deliveries.py](movers/open_deliveries.py) lists Paid Orders no
 Mover has chosen and lets one Mover choose each;
 [movers/trips_v3.py](movers/trips_v3.py) puts chosen Deliveries on a Trip and
-marks them Picked Up and Arrived, and the Trip follows them
-([movers/trip_progress.py](movers/trip_progress.py));
+marks them Picked Up and Arrived; the Trip module
+([movers/trips.py](movers/trips.py)) plans every Trip and the Trip follows
+its Deliveries;
 [movers/releases.py](movers/releases.py) handles releases, Strikes and
 Deliveries nobody chose. There is no automatic routing or partial delivery.
 One Strike module, [businesses/strikes.py](businesses/strikes.py), gives,

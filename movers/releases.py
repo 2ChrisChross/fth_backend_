@@ -55,7 +55,7 @@ from .deliveries import active_delivery
 from .models import Delivery, Strike
 from .open_deliveries import open_deliveries
 from .ready_loads import announce_after_commit
-from .trip_progress import mark_released
+from .trips import mark_released
 
 Status = OrderTerms.Status
 # Staff hear about an Open Delivery nobody has chosen for this long.
