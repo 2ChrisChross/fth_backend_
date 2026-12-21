@@ -101,6 +101,10 @@ _Avoid_: Agreement, reservation, purchase
 Where an **Order** stands: Proposed, Accepted, Picked Up, Arrived, then Completed once the **Buyer**'s **Payment** clears; a **Buyer Pickup** goes from Picked Up to Completed the same way. **Staff** settling a **Problem** at nothing also completes the Order, with no **Payment**. It may instead end Declined (by the **Farmer**), Withdrawn (by the **Buyer**, before it is Picked Up), Lapsed (a **Buyer Pickup** not collected within 3 days after its **Pickup Date**, or after the **Buyer** switched to it if that was later), Cancelled (by **Staff** before it is Completed; or, when no **Mover** chose its **Delivery**, by the **Buyer**, or automatically and free if the **Buyer** doesn't answer within 2 days of being offered the choice) or Unpaid (closed by **Staff** when the **Buyer** never paid; it keeps the **Buyer** from proposing new Orders until **Staff** lift that block).
 _Avoid_: Order state, stage (that is **Crop Stage**)
 
+**Available Action**:
+Something a party may do with an **Order** right now (for example withdraw, pay, report a **Problem**, accept, give back a **Delivery**), with the time it stops being available, if any. Farm to Home decides them; every screen shows only these. An action that is only briefly out of reach, such as reporting a **Problem** while a **Payment** is in progress, is shown as unavailable with the reason.
+_Avoid_: Permission, allowed button, capability
+
 **Preorder**:
 An **Order** on a **Crop** that has not been harvested yet, taken against the quantity the **Farmer** expects to harvest. Preorders on a **Crop** may together take at most 80% of that expected quantity.
 _Avoid_: Advance order, reservation, forward order
@@ -169,8 +173,12 @@ _Avoid_: Review, feedback, score (on its own)
 An answer to a **Rating** with no stars and no comment. It counts as answering, so it reveals the other person's Rating, but never counts in an average.
 _Avoid_: Skip (that is answering every Rating on an **Order** with No opinion, under **Ratings Due**), N/A
 
+**New Commitment**:
+Anything that commits a person to something new: a **Buyer** proposing an **Order**; a **Farmer** posting a **Listing** or changing its price or stock; a **Mover** choosing a **Delivery** or a **Consolidation Group**, or planning a **Trip**. It waits while **Ratings Due**, and for a **Buyer** also while a **Payment** is overdue or after an **Order** was closed Unpaid. Work already under way is never held back: accepting or declining **Orders**, taking a **Listing** down, picking up and delivering, paying, reporting a **Problem**, giving back a **Delivery**.
+_Avoid_: New business (a **Business** is a **Buyer**'s company)
+
 **Ratings Due**:
-A person's state from day 3 after a **Completed** **Order** (Manila days) until they have answered everyone they rate on it, by rating or skipping, or its 7 days end: the rating screen comes first when they open the app or sign in, and they cannot start new business (post or edit **Listings**, propose **Orders**, choose **Deliveries**, plan new **Trips**) until they answer. Work already under way, paying, **Payouts**, **Problems**, reviews and messages always carry on. Skipping ("Skip this Order", "Skip all") answers everyone not yet answered with **No opinion**; it is final for that **Order**. Only the person's own answers clear it; **Staff** never have Ratings Due. By text, a **Farmer** rates and skips with the **SMS Commands** `RATE` and `SKIP`; while due, `LIST`, `STOCK` and `PRICE` get a text asking them to rate first, and an **SMS-only Account** is texted once a day with the **Orders** to rate. Nobody gets more than one Ratings Due **Text** a day.
+A person's state from day 3 after a **Completed** **Order** (Manila days) until they have answered everyone they rate on it, by rating or skipping, or its 7 days end: the rating screen comes first when they open the app or sign in, and they cannot make a **New Commitment** until they answer. Work already under way, paying, **Payouts**, **Problems**, reviews and messages always carry on. Skipping ("Skip this Order", "Skip all") answers everyone not yet answered with **No opinion**; it is final for that **Order**. Only the person's own answers clear it; **Staff** never have Ratings Due. By text, a **Farmer** rates and skips with the **SMS Commands** `RATE` and `SKIP`; while due, `LIST`, `STOCK` and `PRICE` get a text asking them to rate first, and an **SMS-only Account** is texted once a day with the **Orders** to rate. Nobody gets more than one Ratings Due **Text** a day.
 _Avoid_: Rating lock, rating block
 
 **Rating Review**:
@@ -178,7 +186,7 @@ A rated person's request that **Staff** look again at one **Rating** they believ
 _Avoid_: Appeal, dispute (that is a **Problem**)
 
 **Strike Review**:
-A **Buyer**'s request that **Staff** look again at one of their **Strikes** because they believe it was a mistake. The **Buyer** sees why each Strike was given and what to do next, and may ask for one review per Strike, within 30 days of it. **Staff** either remove the Strike, so it no longer counts against the **Buyer** though **Staff** still see it in the history, or keep it with a reply; either way the **Buyer** is told.
+A **Buyer**'s or **Mover**'s request that **Staff** look again at one of their **Strikes** because they believe it was a mistake. They see why each Strike was given and what to do next, and may ask for one review per Strike, within 30 days of it. **Staff** either remove the Strike, so it no longer counts against them though **Staff** still see it in the history, or keep it with a reply; either way they are told.
 _Avoid_: Appeal, dispute (that is a **Problem**)
 
 **Vehicle**:

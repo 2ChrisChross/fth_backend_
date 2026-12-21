@@ -4374,6 +4374,11 @@ with `THROTTLE_*` environment variables. A limited request gets 429.
 Kept in sync with the backlog. Remove an item here (and log it in the
 changelog) when it is fixed.
 
+The architecture walk-through of 2026-12-21 planned fixes for several of
+these (one place per Order rule, Order step, New Commitment check, Trip,
+Listing, notice and Strike): see `.scratch/architecture-deepening/spec.md`
+and its tickets 01–11. Items stay here until those are built.
+
 1. **Security:**
    - `check --deploy` reports mail.E001 until `EMAIL_HOST` is set on Render.
      It also warns that HSTS subdomains and preload are off, which is

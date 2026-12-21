@@ -27,6 +27,18 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-21 — Architecture deepening planned (no code change)
+**What:** The owner walked through the seven candidates of the 2026-12-21
+architecture review (A–G) and decided each one; the decisions are in
+`.scratch/architecture-deepening/spec.md`, with tickets 01–07 (one per
+candidate) and 08–11 (possible follow-ups). GLOSSARY gains **Available
+Action** and **New Commitment** (which replaces "new business": a
+**Business** is a Buyer's company), and **Strike Review** now covers
+Movers (ticket 07, not built yet).
+**Migrations:** none. **API impact:** none yet. **Config/ops:** none.
+**Files:** GLOSSARY.md, docs/ARCHITECTURE.md (§20 pointer),
+.scratch/architecture-deepening/.
+
 ### 2026-12-21 — A deleted Order can't be chosen as an Open Delivery
 **What:** `choose()` in movers/open_deliveries.py refuses an Order Staff
 deleted with the same 404 "This is not an Open Delivery." as any Order that
