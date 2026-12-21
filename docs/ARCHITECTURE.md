@@ -2688,9 +2688,10 @@ flowchart LR
   `confirm.skip_all`). `SKIP ALL` stores the ids of the Orders due when it
   was asked and skips those still in their window at `YES`.
   `done.rate_then_mover` / `_then_buyer` name who is left to rate on the
-  Order. While the Farmer has Ratings Due, `new_business` (in
-  `farmers/sms_ratings.py`) wraps `LIST`, `STOCK`, `PRICE` and their `YES`
-  actions: they reply `rating.first` (one Order: "reply RATE 12 5 (1-5
+  Order. While the Farmer has Ratings Due, `LIST`, `STOCK`, `PRICE` and
+  their `YES` actions are refused by the New Commitment gate (architecture
+  ticket 02: `refuse_if_waiting` before a code, `command_refused` at `YES`,
+  in `farmers/sms_ratings.py`): they reply `rating.first` (one Order: "reply RATE 12 5 (1-5
   stars) or SKIP 12") or `rating.first_many` (the Order numbers that fit,
   and SKIP ALL) instead. Everything else, `EXP`, `SUGGEST`, the Order
   commands and `YES` for them included, runs as usual. `reply.help` was
