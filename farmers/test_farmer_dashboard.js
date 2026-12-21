@@ -167,15 +167,18 @@ test("Collected asks about the Buyer by name and says who is asked to pay", asyn
 });
 
 // Group pooling (capstone ticket 12): counts only, and the shared-pickup choice.
-const POOLED = {...ORDER, order_id: 18, status: "accepted", actions: serverSent("accepted"), crop_name: "Squash", quantity_kg: "20.00", agreed_price_per_kg: "30.00", produce_total: "600.00", delivery_fee: "150.00", total: "750.00", pickup_date: "2026-12-21",
+// The pooling window is drawn relative to today (Manila days), so the dates
+// are too: a fixed date turns into "yesterday" once the calendar passes it.
+const manilaDay = (offset) => new Date(Date.now() + offset * 86400000).toLocaleDateString("en-CA", {timeZone: "Asia/Manila"});
+const POOLED = {...ORDER, order_id: 18, status: "accepted", actions: serverSent("accepted"), crop_name: "Squash", quantity_kg: "20.00", agreed_price_per_kg: "30.00", produce_total: "600.00", delivery_fee: "150.00", total: "750.00", pickup_date: manilaDay(0),
     open_to_shared_pickup: false,
-    pooling: {nearby_farms: 3, total_kg: "120.00", window_start: "2026-12-21", window_end: "2026-12-23", dropoff_area: {municipality_city: "San Fernando", province: "Pampanga"}}};
+    pooling: {nearby_farms: 3, total_kg: "120.00", window_start: manilaDay(0), window_end: manilaDay(2), dropoff_area: {municipality_city: "San Fernando", province: "Pampanga"}}};
 
 test("an Order a Mover carries says how many nearby Farms ship to the same town, and the Farmer can offer a shared pickup", async () => {
     const {page} = await farmerAt("orders/18", {items: [POOLED]});
     const [line] = page.find("farmer-orders", /^3 nearby Farms are shipping 120 kg to San Fernando, Pampanga/).filter((node) => node.tagName === "P");
     assert.ok(line, "the pooling line is shown");
-    assert.match(line.textContent, /between (today|tomorrow|.*Dec 21) and .*Dec 23\.$/);
+    assert.match(line.textContent, /between today and \S.*\.$/);
     assert.ok(page.find("farmer-orders", /never shows which Farms/).length);
     // Capstone ticket 28: the owner's words, never a promise.
     assert.ok(page.find("farmer-orders", /^Orders open to shared pickup are shown to Movers first, so yours may be picked up sooner\.$/).length);
