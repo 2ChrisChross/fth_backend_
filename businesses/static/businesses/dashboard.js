@@ -486,7 +486,7 @@
                 location.href = payment.checkout_url;
             }},
             withdraw: {label: "Withdraw", kind: "danger", run: async () => {
-                const strike = orders.withdrawGivesStrike(order)
+                const strike = orders.strikeNow(order, "withdraw")
                     ? " It is less than 24 hours before the Pickup Date, so this records a Strike against you."
                     : " No Strike: it is more than 24 hours before the Pickup Date.";
                 const yes = await window.fthLook.confirm({
@@ -498,8 +498,8 @@
                 const result = await post(`${base}/withdraw/`); await reload();
                 orderList.notice(order.order_id, result.strike ? `Order #${order.order_id} was withdrawn and a Strike was recorded.` : `Order #${order.order_id} was withdrawn. The Farmer is told.`, result.strike ? "danger" : "done");
             }},
-            report: {label: "Report a problem", kind: "danger", run: () => openDialog(reportDialog, reportForm, order)},
-            unchosen: {label: "Cancel or collect it", kind: "primary", run: () => openDialog(unchosenDialog, unchosenForm, order)},
+            report_problem: {label: "Report a problem", kind: "danger", run: () => openDialog(reportDialog, reportForm, order)},
+            unchosen_choice: {label: "Cancel or collect it", kind: "primary", run: () => openDialog(unchosenDialog, unchosenForm, order)},
             photo: {label: "Arrival photo", run: async () => {
                 const photo = await api(`${base}/arrival-photo/`);
                 window.open(photo.url, "_blank", "noopener");

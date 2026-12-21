@@ -15,6 +15,9 @@ const orders = context.window.ordersV3;
 const plain = (value) => JSON.parse(JSON.stringify(value));
 // Wed Dec 16 2026, 6 PM in Manila.
 const NOW = Date.parse("2026-12-16T10:00:00Z");
+// What each party may do, as the server sends it (architecture ticket 01;
+// shared/test_data, written by businesses/test_order_fixtures.py).
+const {actions: serverActions} = require("./test_data/fixtures.js");
 const HISTORY = [
     {status: "proposed", at: "2026-12-14T02:00:00Z", by: "buyer"},
     {status: "accepted", at: "2026-12-14T05:00:00Z", by: "farmer"},
@@ -85,17 +88,17 @@ test("a missing name falls back to the Farm, then to the role word as before", (
 });
 
 test("an Order notification's details: the Farm and its place, money, Pickup Date and travel, and the stage now", () => {
-    const arrived = order({status: "arrived", payment_requested_at: "2026-12-16T08:00:00Z", pay_by: "2026-12-17T08:00:00Z", has_arrival_photo: true});
+    const arrived = order({status: "arrived", payment_requested_at: "2026-12-16T08:00:00Z", pay_by: "2026-12-17T08:00:00Z", has_arrival_photo: true, actions: serverActions("arrived", "buyer")});
     assert.deepEqual(details(arrived, "buyer"), {
         stage: "Ready to pay", tone: "you",
         lines: ["Total ₱1,209.00 · Pickup tomorrow · ₱49.00/kg", "Dela Cruz Farm · Arayat, Pampanga · Bautista Hauling delivers"],
     });
-    const farmer = details(order({fulfilment: "buyer_pickup", delivery_fee: "0.00", total: "980.00", mover: null}), "farmer");
+    const farmer = details(order({fulfilment: "buyer_pickup", delivery_fee: "0.00", total: "980.00", mover: null, actions: serverActions("pickup", "farmer")}), "farmer");
     assert.deepEqual(farmer.lines, ["Payout ₱980.00 · Pickup tomorrow · ₱49.00/kg", "Dela Cruz Farm · Arayat, Pampanga · Reyes Grocery collects it at the Farm"]);
     assert.equal(farmer.stage, "Reyes Grocery collects tomorrow");
     // A Mover's Delivery: their Delivery Fee, where it is collected.
     const delivery = {order_id: 12, status: "accepted", crop_name: "Tomato", weight_kg: "20.00", delivery_fee: "229.00", pickup_date: "2026-12-17",
-        farm_name: "Dela Cruz Farm", pickup_area: NAMES.farm_area, trip_id: null, buyer_name: "Reyes Grocery", farmer_name: "Ana Dela Cruz"};
+        farm_name: "Dela Cruz Farm", pickup_area: NAMES.farm_area, trip_id: null, buyer_name: "Reyes Grocery", farmer_name: "Ana Dela Cruz", actions: serverActions("chosen", "mover")};
     assert.deepEqual(details(delivery, "mover"), {
         stage: "Add to a Trip", tone: "you",
         lines: ["Delivery Fee ₱229.00 · Pickup tomorrow", "Dela Cruz Farm · Arayat, Pampanga · You deliver it"],

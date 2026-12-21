@@ -18,13 +18,16 @@ const order = (order_id, fields) => ({
     order_id, status: "proposed", fulfilment: "mover", crop_name: "Tomato", farm_name: "Sunrise Farm",
     quantity_kg: "10", total: "500.00", pickup_date: "2026-12-20", history: [], farmer_id: 9, ...fields,
 });
+// Each Order carries the Available Actions the server gave the Buyer for the
+// same state (architecture ticket 01; shared/test_data).
+const {actions: serverActions} = require("./test_data/fixtures.js");
 const ORDERS = [
-    order(1, {status: "completed"}),
-    order(2, {status: "proposed", crop_name: "Cabbage", farm_name: "Hilltop Farm"}),
-    order(3, {status: "arrived", payment_requested_at: "2026-12-16T08:00:00Z"}),
-    order(4, {status: "withdrawn"}),
-    order(5, {status: "accepted"}),
-    order(6, {status: "arrived", payment_requested_at: "2026-12-14T08:00:00Z", payment_overdue_at: "2026-12-15T08:00:00Z"}),
+    order(1, {status: "completed", actions: serverActions("completed", "buyer")}),
+    order(2, {status: "proposed", crop_name: "Cabbage", farm_name: "Hilltop Farm", actions: serverActions("proposed", "buyer")}),
+    order(3, {status: "arrived", payment_requested_at: "2026-12-16T08:00:00Z", pay_by: "2026-12-17T08:00:00Z", actions: serverActions("arrived", "buyer")}),
+    order(4, {status: "withdrawn", actions: serverActions("withdrawn", "buyer")}),
+    order(5, {status: "accepted", actions: serverActions("chosen", "buyer")}),
+    order(6, {status: "arrived", payment_requested_at: "2026-12-14T08:00:00Z", pay_by: "2026-12-15T08:00:00Z", payment_overdue_at: "2026-12-15T08:00:00Z", actions: serverActions("overdue", "buyer")}),
 ];
 const views = ORDERS.map((item) => orders.view(item, "buyer", NOW));
 const ids = (shown) => shown.map((item) => item.id);

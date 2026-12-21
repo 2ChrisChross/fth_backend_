@@ -138,6 +138,8 @@ test("an Order notification shows the Order's stage now, its money, Pickup Date,
         pickup_date: today, payment_requested_at: ago(2), pay_by: ago(-22), has_arrival_photo: true, history: [],
         farm_name: "Dela Cruz Farm", farm_area: {municipality_city: "Arayat", province: "Pampanga"},
         farmer_name: "Ana Dela Cruz", farmer_first_name: "Ana", mover: {name: "Bautista Hauling", user_id: 30}, farmer_id: 9,
+        // What the Buyer may do, as the server sends it (architecture ticket 01).
+        actions: require("./test_data/fixtures.js").actions("arrived", "buyer"),
     };
     const items = [
         note(1, {title: "Ana Dela Cruz of Dela Cruz Farm accepted your order of 20.00 kg of Tomato", order}),

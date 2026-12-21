@@ -238,6 +238,8 @@
         // `run(progress)`: the button is disabled while run works. A run that
         // calls progress("Sending the photo…") shows that on its button and
         // disables the Order's other buttons too, until it ends (ticket 12).
+        // An action the server says is briefly out of reach (architecture
+        // ticket 01) stays off; its reason is drawn under the buttons.
         function actionButton(action, handler, siblings = () => []) {
             const kind = {primary: " is-primary", danger: " is-danger"}[action.kind] || "";
             const button = node("button", `fth-btn${kind}`);
@@ -246,6 +248,11 @@
             if (name) button.append(icon(name));
             const label = node("span", "", handler.label);
             button.append(label);
+            if (action.available === false) {
+                button.disabled = true;
+                button.title = action.reason;
+                return button;
+            }
             button.addEventListener("click", async () => {
                 if (button.disabled) return;
                 button.disabled = true;
@@ -303,8 +310,10 @@
             view.notes.forEach((note) => detail.append(node("p", "fth-orders-note", note)));
 
             const handlers = actions(orders.get(view.id)) || {};
-            const buttons = view.actions.filter((action) => handlers[action.key]).map((action) => actionButton(action, handlers[action.key], () => buttons));
+            const drawn = view.actions.filter((action) => handlers[action.key]);
+            const buttons = drawn.map((action) => actionButton(action, handlers[action.key], () => buttons));
             if (buttons.length) { const row = node("div", "fth-actions fth-orders-actions"); row.append(...buttons); detail.append(row); }
+            drawn.filter((action) => action.available === false && action.reason).forEach((action) => detail.append(node("p", "fth-orders-note fth-orders-why", action.reason)));
             noticeSlot = node("div", "fth-orders-notice-slot");
             const notice = savedNotice(view.id);
             if (notice) noticeSlot.append(notice);

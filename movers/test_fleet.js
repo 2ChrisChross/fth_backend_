@@ -26,7 +26,14 @@ const VAN = {vehicle_id: 3, truck_model: "", plate_number: "NBC 5678", max_weigh
 const ANA = {driver_id: 5, full_name: "Ana Cruz", phone_number: "+639171234567", licence_number: "N01"};
 const RICO = {driver_id: 6, full_name: "Rico Mendoza", phone_number: "+639170000000", licence_number: "N02"};
 const trip = (trip_id, fields) => ({trip_id, trip_status: 2, vehicle_id: 2, driver_id: 5, driver_name: "Ana Cruz", flow: "v3", eta: null, weight_utilization_pct: "5.00", order_ids: [], ...fields});
-const delivery = (order_id, fields) => ({order_id, status: "accepted", crop_name: "Tomato", weight_kg: "20.00", pickup_date: "2026-12-18", pickup_area: ARAYAT, dropoff_area: MALOLOS, ...fields});
+// Each Delivery carries the Available Actions the server gave the Mover for
+// the same state (architecture ticket 01; shared/test_data).
+const {actions: serverActions} = require("../shared/test_data/fixtures.js");
+const serverCase = ({status, trip_id}) => (status === "accepted" ? (trip_id ? "on_trip" : "chosen") : status);
+const delivery = (order_id, fields) => {
+    const shown = {order_id, status: "accepted", crop_name: "Tomato", weight_kg: "20.00", pickup_date: "2026-12-18", pickup_area: ARAYAT, dropoff_area: MALOLOS, ...fields};
+    return {actions: serverActions(serverCase(shown), "mover"), ...shown};
+};
 
 test("a Trip reads as a run sheet: plate, Driver, stops in order with their areas, total kg and Pickup Date", () => {
     const [sheet] = fleet.sheets([trip(4, {order_ids: [13, 12]})], {

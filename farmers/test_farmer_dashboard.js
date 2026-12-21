@@ -3,17 +3,22 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
 const {loadPage} = require("../shared/fake_page.js");
+// What the Farmer may do with each Order is what the server sends
+// (architecture ticket 01): the Available Actions the server gave the Farmer
+// for a case (shared/test_data, written by businesses/test_order_fixtures.py).
+const {actions: serverActions} = require("../shared/test_data/fixtures.js");
+const serverSent = (name) => serverActions(name, "farmer");
 
 const SCRIPTS = [
     "shared/static/shared/format.js", "shared/static/shared/orders_v3.js", "shared/static/shared/orders_list.js",
     "farmers/static/farmers/farmer_page.js", "farmers/static/farmers/order_wording.js", "farmers/static/farmers/orders_web.js",
 ];
 const ORDER = {fulfilment: "mover", farm_name: "Dela Cruz Farm", buyer_id: 7, history: [], is_preorder: false, listing_id: 3};
-const PROPOSED = {...ORDER, order_id: 15, status: "proposed", crop_name: "Cabbage", quantity_kg: "5.00", agreed_price_per_kg: "50.00", produce_total: "250.00", delivery_fee: "120.00", total: "370.00", buyer_record: {completed_orders: 2, strikes: 0}};
-const PICKUP = {...ORDER, order_id: 12, status: "accepted", fulfilment: "buyer_pickup", crop_name: "Tomato", quantity_kg: "20.00", agreed_price_per_kg: "40.00", produce_total: "800.00", delivery_fee: "0.00", total: "800.00", pickup_date: "2026-12-19"};
-const DELIVERS = {...ORDER, order_id: 14, status: "accepted", fulfilment: "farmer_delivers", crop_name: "Eggplant", quantity_kg: "10.00", agreed_price_per_kg: "60.00", produce_total: "600.00", delivery_fee: "150.00", total: "750.00", pickup_date: "2026-12-20"};
-const ON_THE_ROAD = {...DELIVERS, order_id: 16, status: "picked_up"};
-const DONE = {...ORDER, order_id: 9, status: "completed", crop_name: "Okra", quantity_kg: "25.00", agreed_price_per_kg: "40.00", produce_total: "1000.00", delivery_fee: "180.00", total: "1180.00", pickup_date: "2026-12-10"};
+const PROPOSED = {...ORDER, order_id: 15, status: "proposed", actions: serverSent("proposed"), crop_name: "Cabbage", quantity_kg: "5.00", agreed_price_per_kg: "50.00", produce_total: "250.00", delivery_fee: "120.00", total: "370.00", buyer_record: {completed_orders: 2, strikes: 0}};
+const PICKUP = {...ORDER, order_id: 12, status: "accepted", actions: serverSent("pickup"), fulfilment: "buyer_pickup", crop_name: "Tomato", quantity_kg: "20.00", agreed_price_per_kg: "40.00", produce_total: "800.00", delivery_fee: "0.00", total: "800.00", pickup_date: "2026-12-19"};
+const DELIVERS = {...ORDER, order_id: 14, status: "accepted", actions: serverSent("farmer_delivers"), fulfilment: "farmer_delivers", crop_name: "Eggplant", quantity_kg: "10.00", agreed_price_per_kg: "60.00", produce_total: "600.00", delivery_fee: "150.00", total: "750.00", pickup_date: "2026-12-20"};
+const ON_THE_ROAD = {...DELIVERS, order_id: 16, status: "picked_up", actions: serverSent("farmer_delivers_picked_up")};
+const DONE = {...ORDER, order_id: 9, status: "completed", actions: serverSent("completed"), crop_name: "Okra", quantity_kg: "25.00", agreed_price_per_kg: "40.00", produce_total: "1000.00", delivery_fee: "180.00", total: "1180.00", pickup_date: "2026-12-10"};
 const MONEY = {
     paid_out_total: "20000.00", upcoming_total: "800.00",
     payouts: [{payout_id: 1, order_id: 9, kind: "farmer", kind_label: "Farmer", amount: "1000.00", status: "succeeded", status_label: "Paid out", created_at: "2026-12-10T03:00:00Z", completed_at: "2026-12-10T04:00:00Z"}],
@@ -162,7 +167,7 @@ test("Collected asks about the Buyer by name and says who is asked to pay", asyn
 });
 
 // Group pooling (capstone ticket 12): counts only, and the shared-pickup choice.
-const POOLED = {...ORDER, order_id: 18, status: "accepted", crop_name: "Squash", quantity_kg: "20.00", agreed_price_per_kg: "30.00", produce_total: "600.00", delivery_fee: "150.00", total: "750.00", pickup_date: "2026-12-21",
+const POOLED = {...ORDER, order_id: 18, status: "accepted", actions: serverSent("accepted"), crop_name: "Squash", quantity_kg: "20.00", agreed_price_per_kg: "30.00", produce_total: "600.00", delivery_fee: "150.00", total: "750.00", pickup_date: "2026-12-21",
     open_to_shared_pickup: false,
     pooling: {nearby_farms: 3, total_kg: "120.00", window_start: "2026-12-21", window_end: "2026-12-23", dropoff_area: {municipality_city: "San Fernando", province: "Pampanga"}}};
 
