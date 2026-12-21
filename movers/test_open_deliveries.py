@@ -7,11 +7,12 @@ from unittest import skipUnless
 
 from django.contrib.auth.hashers import make_password
 from django.db import IntegrityError, transaction
+from django.utils import timezone
 
 from businesses.test_orders_v3 import PASSWORD, OrderFlowTestBase
 from farmers.models import MarketplaceListing
 from movers.models import Delivery, Mover
-from shared.models import Notification, User
+from shared.models import Notification, Order, User
 from shared.registration import resolve_enum_order_id
 
 RUN_DATABASE_TESTS = os.environ.get("FTH_DATABASE_TESTS") == "1"
@@ -134,6 +135,15 @@ class OpenDeliveryTests(OrderFlowTestBase):
         self.assertEqual(
             self.buyer_api.get("/api/movers/open-deliveries/").status_code, 401
         )
+
+    def test_a_deleted_order_cant_be_chosen(self):
+        """Staff deleting an Order takes it off the Open Delivery list; choosing
+        it by its id (an old screen, a direct call) is refused the same way."""
+        order_id = self.order()
+        Order.objects.filter(pk=order_id).update(deleted_at=timezone.now())
+        self.assertNotIn(order_id, self.listed(self.haul_api))
+        self.assertEqual(self.choose(self.haul_api, order_id).status_code, 404)
+        self.assertFalse(Delivery.objects.filter(order_id=order_id).exists())
 
     def test_the_database_allows_one_active_delivery_per_order(self):
         order_id = self.order()
