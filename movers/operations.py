@@ -1,5 +1,4 @@
 from datetime import timedelta
-from decimal import Decimal
 
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import IntegrityError, transaction
@@ -14,7 +13,6 @@ from rest_framework.views import APIView
 
 from businesses.eta import eta_data, order_eta
 from businesses.models import OrderReservation
-from businesses.new_commitments import PLAN_TRIP, gate
 from shared.account_api import MoverAuthentication
 from shared.enums import enum_rows
 from shared.notifications import notify_trip
@@ -30,9 +28,9 @@ from .models import (
     DeliveryTrip,
     Driver,
     Mover,
-    TripManifest,
     Vehicle,
 )
+from .trips import TripPlan, TripRefused, plan_v1_trip, refusal_body
 
 
 class DriverSerializer(serializers.ModelSerializer):
@@ -390,29 +388,6 @@ def active_driver(company, driver_id, *, lock=False):
     )
 
 
-class CarrierBusy(Exception):
-    pass
-
-
-def lock_carrier(company, driver_id, vehicle_id):
-    """The Trip's Carrier: lock the Mover's Driver, then its Vehicle (always in
-    this order, so two Trips can't book the same Carrier at once). Raises
-    Http404 if either isn't the Mover's, CarrierBusy if either is on a Trip
-    in progress. Call inside a transaction."""
-    driver = active_driver(company, driver_id, lock=True)
-    vehicle = get_object_or_404(
-        Vehicle.objects.select_for_update(),
-        pk=vehicle_id,
-        mover=company,
-        deleted_at__isnull=True,
-    )
-    if driver.trips.in_progress().exists():
-        raise CarrierBusy("Driver has an active trip.")
-    if vehicle.delivery_trips.in_progress().exists():
-        raise CarrierBusy("Vehicle has an active trip.")
-    return driver, vehicle
-
-
 class DriversView(MoverView):
     def get(self, request):
         company = company_for(request.user)
@@ -519,8 +494,9 @@ class DeliveriesView(MoverView):
 
 
 class TripsView(MoverView):
-    """v1 Trips. Planning a Trip is a New Commitment: it asks the gate in its
-    transaction (architecture ticket 02)."""
+    """v1 Trips: the Mover's Trips (v1 and v3), and planning one for v1
+    Deliveries, a thin front to the Trip module (``movers.trips``,
+    architecture ticket 04; this route retires later, ticket 09)."""
 
     def get(self, request):
         company = company_for(request.user)
@@ -538,78 +514,16 @@ class TripsView(MoverView):
         )
 
     def post(self, request):
+        now = timezone.now()
         company = company_for(request.user)
         serializer = TripInputSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        data = serializer.validated_data
-        with transaction.atomic():
-            gate(request.user, PLAN_TRIP)
-            try:
-                driver, vehicle = lock_carrier(
-                    company, data["driver_id"], data["vehicle_id"]
-                )
-            except CarrierBusy as busy:
-                return Response({"detail": str(busy)}, status=409)
-            assignments = list(
-                DeliveryAssignment.objects.select_for_update(of=("self",))
-                .filter(
-                    mover=company,
-                    order_id__in=data["order_ids"],
-                    order__reservation__status=OrderReservation.Status.RESERVED,
-                )
-                .select_related("order", "order__reservation")
-                .order_by("order_id")
+        try:
+            trip = plan_v1_trip(
+                request.user, company, TripPlan(**serializer.validated_data), now
             )
-            if len(assignments) != len(data["order_ids"]) or any(
-                assignment.trip_id is not None
-                or assignment.order.deleted_at is not None
-                for assignment in assignments
-            ):
-                raise ValidationError(
-                    {"order_ids": ["Orders are not available to this company."]}
-                )
-            if OrderReservation.objects.filter(
-                order_id__in=data["order_ids"],
-                status=OrderReservation.Status.RESERVED,
-            ).count() != len(data["order_ids"]):
-                raise ValidationError(
-                    {"order_ids": ["Orders are not available to this company."]}
-                )
-            quantity = sum(
-                (
-                    assignment.order.items.aggregate(total=Sum("quantity_ordered_kg"))[
-                        "total"
-                    ]
-                    or Decimal("0")
-                )
-                for assignment in assignments
-            )
-            if (
-                not vehicle.max_weight_capacity_kg
-                or quantity > vehicle.max_weight_capacity_kg
-            ):
-                raise ValidationError(
-                    {"order_ids": ["Orders exceed vehicle weight capacity."]}
-                )
-            trip = DeliveryTrip.objects.create(
-                planned_by=request.user,
-                driver=driver,
-                vehicle=vehicle,
-                trip_status=PLANNED,
-                eta=data.get("eta"),
-                weight_utilization_pct=(
-                    quantity / vehicle.max_weight_capacity_kg * 100
-                ).quantize(Decimal("0.01")),
-            )
-            by_order = {assignment.order_id: assignment for assignment in assignments}
-            for sequence, order_id in enumerate(data["order_ids"], start=1):
-                assignment = by_order[order_id]
-                assignment.trip = trip
-                assignment.save(update_fields=["trip"])
-                TripManifest.objects.create(
-                    trip=trip, order=assignment.order, dropoff_sequence=sequence
-                )
-            notify_trip(trip)
+        except TripRefused as refused:
+            return Response(refusal_body(refused), status=refused.status_code)
         return Response(trip_data(trip), status=201)
 
 

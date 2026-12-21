@@ -8,7 +8,12 @@
     const ACCESS = `${STORAGE}_access`;
     const REFRESH = `${STORAGE}_refresh`;
     let pendingRefresh = null;
-    const flatten = (data) => typeof data === "object" && data !== null ? Object.values(data).map(flatten).join(" ") : String(data || "");
+    // An error body as words for the person. A refusal's `code` (a word such
+    // as "over_weight") is for the app, so it is left out; a field named
+    // "code" has a list of messages, which are kept.
+    const flatten = (data) => typeof data === "object" && data !== null
+        ? Object.entries(data).filter(([key, value]) => key !== "code" || typeof value !== "string").map(([, value]) => flatten(value)).join(" ")
+        : String(data || "");
     async function request(url, options = {}) {
         const response = await fetch(url, options);
         const text = await response.text();

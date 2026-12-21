@@ -7,7 +7,7 @@ Delivery. This module imports none of them, so each imports it at the top
 """
 
 from .models import Delivery
-from .trip_progress import mark_released
+from .trips import mark_released
 
 
 def active_delivery(order_id, **filters):

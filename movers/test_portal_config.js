@@ -40,3 +40,15 @@ test("buyer pages keep the original defaults", () => {
     assert.equal(portal.API, "/api/businesses");
     assert.ok(storage.has("fth_buyer_access"));
 });
+
+test("a refusal's code is for the app, not shown to the person (architecture ticket 04)", () => {
+    const {portal} = load({api: "/api/movers", storage: "fth_movers"});
+    assert.equal(
+        portal.flatten({order_ids: ["These Deliveries exceed the vehicle's weight cap."], code: "over_weight"}),
+        "These Deliveries exceed the vehicle's weight cap.",
+    );
+    assert.equal(portal.flatten({detail: "Driver has an active trip.", code: "carrier_busy"}), "Driver has an active trip.");
+    // Field errors are still all shown, a field named "code" too.
+    assert.equal(portal.flatten({driver_id: ["Required."], order_ids: ["Too many."]}), "Required. Too many.");
+    assert.equal(portal.flatten({code: ["Enter the 6-digit code."]}), "Enter the 6-digit code.");
+});

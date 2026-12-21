@@ -43,7 +43,7 @@ who, why, and whether a Strike applies.
 The switch to Buyer Pickup changes no Order Status but is an entry in the
 Order's history (``OrderStatusChange.Kind.SWITCHED_TO_BUYER_PICKUP``).
 Marking a Delivery on a Trip Picked Up or Arrived advances the Trip in the
-same step (``movers.trip_progress.advance_trip_of``), wherever it is marked
+same step (``movers.trips.advance_trip_of``), wherever it is marked
 from.
 
 Stock is held only from acceptance. A Preorder has no stock to hold until
@@ -70,7 +70,7 @@ from farmers.freshness import crop_freshness, freshness
 from farmers.models import Crop, MarketplaceListing
 from movers.deliveries import release_delivery
 from movers.models import Delivery
-from movers.trip_progress import advance_trip_of
+from movers.trips import advance_trip_of
 from payments.models import Payment
 from payments.payouts import schedule_delivery_fee_payout
 from shared.audit import log_staff_audit_change

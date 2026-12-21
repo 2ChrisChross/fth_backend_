@@ -1,7 +1,9 @@
 """Trips for v3 Deliveries (ticket 21).
 
 A Mover Manager puts chosen Deliveries (from any Farms, for any Buyers) on a
-Trip with one Carrier, within the Vehicle's weight cap. Each Delivery then
+Trip with one Carrier, within the Vehicle's weight cap: the Trip module
+(``movers.trips``, architecture ticket 04) plans it; this view only reads
+the request and renders the answer. Each Delivery then
 moves Accepted -> Picked Up -> Arrived on its own; Arrived needs a photo and
 requests the Buyer's Payment (ticket 40). The Trip
 is In transit from the first pickup and Completed once every Delivery on it
@@ -10,9 +12,6 @@ Trip along in the same step, inside the Order lifecycle (``order_flow``,
 architecture ticket 03), so these views only say who marked which Order.
 """
 
-from decimal import Decimal
-
-from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import serializers
@@ -24,32 +23,19 @@ from businesses.arrival_photos import (
     photo_url_response,
 )
 from businesses.models import OrderStatusChange
-from businesses.new_commitments import PLAN_TRIP, gate
 from businesses.order_core import OrderFlowError
 from businesses.order_flow import mark_arrived, mark_picked_up
 from businesses.order_policy import MOVER as MOVER_VIEWER
-from businesses.order_policy import NOT_FOR_A_TRIP, Facts, Viewer, require
+from businesses.order_policy import Viewer
 from businesses.orders_v3 import flow_error_response
 from shared.throttles import ArrivalPhotoThrottle
 
-from .models import Delivery, DeliveryTrip, TripManifest
+from .models import Delivery, DeliveryTrip
 from .open_deliveries import chosen_delivery_data, deliveries_chosen_by
-from .operations import (
-    PLANNED,
-    CarrierBusy,
-    MoverView,
-    TripInputSerializer,
-    company_for,
-    lock_carrier,
-    trip_data,
-)
+from .operations import MoverView, TripInputSerializer, company_for, trip_data
 from .releases import release
-from .route_suggestion import (
-    StopOrderInvalid,
-    Suggestion,
-    save_stop_order,
-    suggest,
-)
+from .route_suggestion import StopOrderInvalid, save_stop_order, suggest
+from .trips import TripPlan, TripRefused, plan_trip, refusal_body
 
 MOVER = OrderStatusChange.Role.MOVER
 
@@ -68,85 +54,25 @@ def suggested_trip_data(trip_id, suggestion):
     }
 
 
-def may_add_to_trip(company, delivery):
-    """The Order policy's ``add_to_trip`` for one of the Mover's locked
-    Deliveries: Accepted, and not on a Trip yet. The New Commitment gate was
-    asked first, for the whole Trip."""
-    facts = Facts(
-        delivery_mover_id=delivery.mover_id, delivery_trip_id=delivery.trip_id
-    )
-    try:
-        require(
-            delivery.order.terms,
-            Viewer(MOVER_VIEWER, mover_id=company.pk),
-            "add_to_trip",
-            timezone.now(),
-            facts,
-        )
-    except OrderFlowError:
-        return False
-    return True
-
-
 class TripsV3View(MoverView):
     """POST /api/movers/v3/trips/: put chosen Deliveries on a Trip and, with
-    `optimize`, have the server suggest their stop order. Planning a Trip is
-    a New Commitment: it asks the gate in its transaction (architecture
-    ticket 02)."""
+    `optimize`, have the server suggest their stop order. A thin front to
+    the Trip module (``movers.trips.plan_trip``, architecture ticket 04)."""
 
     def post(self, request):
+        now = timezone.now()
         company = company_for(request.user)
         serializer = TripV3InputSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        data = serializer.validated_data
-        with transaction.atomic():
-            gate(request.user, PLAN_TRIP)
-            try:
-                driver, vehicle = lock_carrier(
-                    company, data["driver_id"], data["vehicle_id"]
-                )
-            except CarrierBusy as busy:
-                return Response({"detail": str(busy)}, status=409)
-            deliveries = list(
-                Delivery.objects.active()
-                .select_for_update(of=("self",))
-                .filter(mover=company, order_id__in=data["order_ids"])
-                .select_related("order__terms")
+        try:
+            planned = plan_trip(
+                request.user, company, TripPlan(**serializer.validated_data), now
             )
-            if len(deliveries) != len(data["order_ids"]) or not all(
-                may_add_to_trip(company, delivery) for delivery in deliveries
-            ):
-                raise serializers.ValidationError({"order_ids": [NOT_FOR_A_TRIP]})
-            weight = sum(
-                (delivery.order.terms.quantity_kg for delivery in deliveries),
-                Decimal("0"),
-            )
-            capacity = vehicle.max_weight_capacity_kg
-            if not capacity or weight > capacity:
-                raise serializers.ValidationError(
-                    {"order_ids": ["These Deliveries exceed the vehicle's weight cap."]}
-                )
-            trip = DeliveryTrip.objects.create(
-                planned_by=request.user,
-                driver=driver,
-                vehicle=vehicle,
-                trip_status=PLANNED,
-                eta=data.get("eta"),
-                weight_utilization_pct=(weight / capacity * 100).quantize(
-                    Decimal("0.01")
-                ),
-            )
-            by_order = {delivery.order_id: delivery for delivery in deliveries}
-            for sequence, order_id in enumerate(data["order_ids"], start=1):
-                delivery = by_order[order_id]
-                delivery.trip = trip
-                delivery.save(update_fields=["trip"])
-                TripManifest.objects.create(
-                    trip=trip, order_id=order_id, dropoff_sequence=sequence
-                )
-        # The router is asked only once the Trip is saved and its locks freed.
-        suggestion = suggest(trip.pk) if data["optimize"] else Suggestion(False, None)
-        return Response(suggested_trip_data(trip.pk, suggestion), status=201)
+        except TripRefused as refused:
+            return Response(refusal_body(refused), status=refused.status_code)
+        return Response(
+            suggested_trip_data(planned.trip.pk, planned.suggestion), status=201
+        )
 
 
 class TripOptimizeView(MoverView):

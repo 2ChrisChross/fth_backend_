@@ -16,8 +16,8 @@ without it:
   ``update_listing``);
 - ``movers.open_deliveries.choose``: ``CHOOSE_DELIVERY``;
   ``movers.consolidation_groups.choose_group``: ``CHOOSE_GROUP``;
-  ``movers.trips_v3.TripsV3View`` and ``movers.operations.TripsView``:
-  ``PLAN_TRIP``.
+  the Trip module's ``movers.trips.plan_trip`` (``v3/trips/``) and
+  ``plan_v1_trip`` (the older ``trips/``): ``PLAN_TRIP``.
 
 The gate refuses, in this order, with a reason code:
 

@@ -1,10 +1,12 @@
 """Which of a Mover's Vehicles a load fits (capstone ticket 34).
 
-A Vehicle's weight cap is set by its Mover Manager, never a Driver. It holds
-each Trip to it (``trips_v3``), and it shows the Mover which Open Deliveries
-and Consolidation Groups fit their Vehicles: a load fits a Vehicle when its kg
-are at or under the cap, the same test a Trip passes. Staff's Weight
-Threshold (ticket 11) is a different thing and is unchanged.
+A Vehicle's weight cap is set by its Mover Manager, never a Driver. ``fits``
+is the one weight rule (architecture ticket 04): a load fits a Vehicle when
+its kg are at or under the cap. The Trip module (``movers.trips``) holds
+every Trip, v1 and v3, to it, and the "Fits your ..." hints show the Mover
+which Open Deliveries and Consolidation Groups fit their Vehicles by it.
+Only weight counts (ARCHITECTURE §20 item 13). Staff's Weight Threshold
+(ticket 11) is a different thing and is unchanged.
 """
 
 from .models import Vehicle
@@ -24,6 +26,8 @@ def vehicle_name(vehicle):
 
 
 def fits(load_kg, vehicle):
+    """True when ``load_kg`` is at or under the Vehicle's weight cap; a
+    removed Vehicle, or one without a cap, fits nothing."""
     cap = vehicle.max_weight_capacity_kg
     return vehicle.deleted_at is None and bool(cap) and cap > 0 and load_kg <= cap
 
