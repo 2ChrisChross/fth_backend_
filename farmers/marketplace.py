@@ -3,7 +3,6 @@ from decimal import ROUND_HALF_UP, Decimal, localcontext
 from django.db import transaction
 from django.db.models import F, Sum
 from django.shortcuts import get_object_or_404
-from django.utils import timezone
 from rest_framework import serializers
 from rest_framework.exceptions import NotFound
 from rest_framework.permissions import IsAuthenticated
@@ -11,23 +10,22 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from businesses.commerce import ORDER_RELATED, order_assignment, order_data
-from businesses.new_commitments import CHANGE_LISTING, POST_LISTING, gate
-from shared.map_pins import FARM_HOLD, has_pin
+from businesses.new_commitments import CHANGE_LISTING, gate
 from shared.models import Address, Order
 from shared.pagination import paginated_response
 
-from . import r2
+from . import listings, r2
 from .authentication import FarmerJWTAuthentication
 from .crop_stages import STAGE_KEYS, stage_key, stage_orderings
 from .farm_addresses import change_farm_address
 from .freshness import crop_freshness, record_harvest
+from .listings import copy_calendar, owned_listings
 from .models import (
     Crop,
     CropCalendar,
     CropType,
     Farm,
     ListingOperatingExpense,
-    MarketplaceListing,
 )
 from .reference_prices import latest_by_crop_type, latest_for, reference_price_data
 from .regional_calendar import calendar_data
@@ -131,12 +129,11 @@ class CropListingInput(serializers.Serializer):
         max_length=255, required=False, allow_blank=True
     )
     title = serializers.CharField(max_length=255)
+    # Amounts are read here; never negative is the Listing module's rule.
     available_stock_kg = serializers.DecimalField(
-        max_digits=12, decimal_places=2, min_value=Decimal("0"), required=False
+        max_digits=12, decimal_places=2, required=False
     )
-    price_per_kg = serializers.DecimalField(
-        max_digits=12, decimal_places=2, min_value=Decimal("0")
-    )
+    price_per_kg = serializers.DecimalField(max_digits=12, decimal_places=2)
     is_active = serializers.BooleanField()
     farmer_delivers = serializers.BooleanField(default=False)
 
@@ -167,10 +164,10 @@ class CropListingUpdate(serializers.Serializer):
     )
     title = serializers.CharField(max_length=255, required=False)
     available_stock_kg = serializers.DecimalField(
-        max_digits=12, decimal_places=2, min_value=Decimal("0"), required=False
+        max_digits=12, decimal_places=2, required=False
     )
     price_per_kg = serializers.DecimalField(
-        max_digits=12, decimal_places=2, min_value=Decimal("0"), required=False
+        max_digits=12, decimal_places=2, required=False
     )
     is_active = serializers.BooleanField(required=False)
     farmer_delivers = serializers.BooleanField(required=False)
@@ -305,15 +302,6 @@ class ListingCalendarSerializer(serializers.ModelSerializer):
         return attrs
 
 
-def copy_calendar(calendar):
-    values = {
-        field.attname: getattr(calendar, field.attname)
-        for field in CropCalendar._meta.concrete_fields
-        if not field.primary_key
-    }
-    return CropCalendar.objects.create(**values)
-
-
 def crop_image_url(crop):
     return r2.safe_view_url(crop.image_storage_key) or crop.crop_image_url
 
@@ -341,22 +329,6 @@ def farmer_listing_data(listing):
 
 # Reporting these Crop Stages says the Crop is harvested (ticket 01).
 HARVESTED_STAGES = ("harvesting", "ready_for_delivery")
-
-
-def harvest_on_stock_entry(crop, new_stock):
-    """Stock entered for a Crop that has none starts (or stocks) its harvest."""
-    old = crop.available_stock_kg
-    if new_stock > 0 and not (old and old > 0):
-        record_harvest(crop, stock_entered=True)
-        crop.save(update_fields=["harvested_at", "expires_at", "stock_entered_at"])
-
-
-def owned_listings(user):
-    return MarketplaceListing.objects.filter(
-        crop__farm__user=user,
-        crop__farm__deleted_at__isnull=True,
-        crop__deleted_at__isnull=True,
-    )
 
 
 class FarmsView(FarmerView):
@@ -757,51 +729,6 @@ class ListingCalendarView(FarmerView):
         return Response(ListingCalendarSerializer(saved).data)
 
 
-def refuse_unsupported(crop_type, field):
-    """A new Listing only of a crop type in an active Produce Category
-    (tickets 05 and 25). Listings already up stay when Staff retire one.
-    A Proposed Crop Type is listed only once Staff approve it (ticket 43)."""
-    name = crop_type.crop_name or "This crop type"
-    if crop_type.proposal_status == CropType.Proposal.WAITING:
-        raise serializers.ValidationError(
-            {field: [f"{name} can't be listed until Staff approve it."]}
-        )
-    if crop_type.proposal_status != CropType.Proposal.APPROVED:
-        raise serializers.ValidationError(
-            {
-                field: [
-                    f"{name} can't be listed: Staff did not approve it. Change "
-                    "the Crop's crop type to list it."
-                ]
-            }
-        )
-    if crop_type.category_id is None:
-        raise serializers.ValidationError(
-            {
-                field: [
-                    f"{name} can't be listed: Farm to Home sells fresh fruits, "
-                    "vegetables, grains and legumes only."
-                ]
-            }
-        )
-    if crop_type.category.is_retired:
-        raise serializers.ValidationError(
-            {
-                field: [
-                    f"{name} can't be listed: {crop_type.category} takes no new "
-                    "Listings."
-                ]
-            }
-        )
-
-
-def refuse_unpinned(farm, data, field):
-    """A Farm without a map pin can't be listed yet (capstone ticket 48): no
-    Delivery Fee can be worked out from it. A hidden Listing may wait."""
-    if data.get("is_active") and not has_pin(farm.address):
-        raise serializers.ValidationError({field: [FARM_HOLD]})
-
-
 class FarmerListingsView(FarmerView):
     def get(self, request):
         listings = (
@@ -822,72 +749,69 @@ class FarmerListingsView(FarmerView):
         return Response(farmer_listing_data(listing), status=201)
 
 
-@transaction.atomic
-def create_listing(user, data):
-    """A new Listing from CropListingInput's validated ``data``: on an existing
-    Crop of the Farmer's, or a new Crop on one of their Farms. The Farmer API
-    and the LIST SMS Command (ticket 17) both use it. Raises Http404 for a
-    Farm, Crop or crop type that isn't there or isn't theirs. Posting a
-    Listing is a New Commitment: NewCommitmentRefused while the Farmer may
-    make none (architecture ticket 02)."""
-    gate(user, POST_LISTING)
+# The app's side of the Listing module (architecture ticket 05): the views
+# read the JSON (CropListingInput, CropListingUpdate) and answer a refusal
+# with the status and body the app has always had.
+
+# What DRF's get_object_or_404 answered before the module.
+NOT_FOUND_DETAIL = {
+    listings.FARM_NOT_FOUND: "No Farm matches the given query.",
+    listings.CROP_NOT_FOUND: "No Crop matches the given query.",
+    listings.CROP_TYPE_NOT_FOUND: "No CropType matches the given query.",
+    listings.LISTING_NOT_FOUND: "No MarketplaceListing matches the given query.",
+}
+# The one refusal whose field error was always a bare string, not a list.
+BARE_MESSAGE = (listings.CROP_HAS_NO_TYPE,)
+
+
+def http_error(refused):
+    """A ListingRefused as the DRF error the app reads: 404 ``detail`` for
+    what isn't the Farmer's, else 400 ``{field: [message]}``."""
+    if refused.code in NOT_FOUND_DETAIL:
+        return NotFound(NOT_FOUND_DETAIL[refused.code])
+    message = refused.message
+    if refused.code not in BARE_MESSAGE:
+        message = [message]
+    return serializers.ValidationError({refused.field: message})
+
+
+def new_listing(data):
+    """CropListingInput's validated ``data`` as a NewListing."""
     if "crop_id" in data:
-        crop = get_object_or_404(
-            Crop.objects.select_for_update(of=("self",)).select_related("farm"),
-            pk=data["crop_id"],
-            farm__user=user,
-            farm__deleted_at__isnull=True,
-            deleted_at__isnull=True,
+        crop = listings.ExistingCrop(
+            crop_id=data["crop_id"], batch_number=data.get("batch_number")
         )
-        if crop.crop_type_id is None:
-            raise serializers.ValidationError(
-                {"crop_id": "This crop has no crop type and cannot be listed."}
-            )
-        refuse_unsupported(crop.crop_type, "crop_id")
-        refuse_unpinned(crop.farm, data, "crop_id")
-        if "batch_number" in data:
-            crop.batch_number = data["batch_number"]
-            crop.save(update_fields=["batch_number"])
-        calendar = crop.calendars.order_by("-calendar_id").first()
-        if calendar is not None:
-            calendar = copy_calendar(calendar)
-        else:
-            calendar = CropCalendar.objects.create(
-                crop=crop, pickup_address=crop.farm.address
-            )
     else:
-        farm = get_object_or_404(
-            Farm.objects.select_for_update(),
-            pk=data["farm_id"],
-            user=user,
-            deleted_at__isnull=True,
-        )
-        crop_type = get_object_or_404(
-            CropType.objects.visible_to(user), pk=data["crop_type_id"]
-        )
-        refuse_unsupported(crop_type, "crop_type_id")
-        refuse_unpinned(farm, data, "farm_id")
-        crop = Crop(
-            farm=farm,
-            crop_type=crop_type,
-            batch_number=data.get("batch_number", ""),
+        crop = listings.NewCrop(
+            farm_id=data["farm_id"],
+            crop_type_id=data["crop_type_id"],
             available_stock_kg=data["available_stock_kg"],
-            price_per_kg=data["price_per_kg"],
+            batch_number=data.get("batch_number", ""),
         )
-        if crop.available_stock_kg > 0:
-            record_harvest(crop, stock_entered=True)
-        crop.save()
-        calendar = CropCalendar.objects.create(crop=crop, pickup_address=farm.address)
-    listing = MarketplaceListing.objects.create(
+    return listings.NewListing(
         crop=crop,
-        calendar=calendar,
-        listing_title=data["title"],
-        listing_price_per_kg=data["price_per_kg"],
-        is_active=int(data["is_active"]),
+        title=data["title"],
+        price_per_kg=data["price_per_kg"],
+        is_active=data["is_active"],
         farmer_delivers=data["farmer_delivers"],
-        created_at=timezone.now(),
     )
-    return listing
+
+
+def listing_change(data):
+    """CropListingUpdate's validated ``data`` as a ListingChange."""
+    return listings.ListingChange(
+        **{name: data[name] for name in CropListingUpdate().fields if name in data}
+    )
+
+
+def create_listing(user, data, now=None):
+    """``POST listings/``: post CropListingInput's validated ``data``
+    (``listings.post``). Raises the DRF error for a refusal, and lets the
+    New Commitment gate's refusal through to its own handler."""
+    try:
+        return listings.post(user, new_listing(data), now)
+    except listings.ListingRefused as refused:
+        raise http_error(refused) from None
 
 
 class FarmerListingDetailView(FarmerView):
@@ -898,57 +822,14 @@ class FarmerListingDetailView(FarmerView):
         return Response(farmer_listing_data(listing))
 
 
-def takes_down_only(data):
-    """True when the change only takes the Listing down: that starts nothing
-    new, so it never waits (architecture ticket 02, Q20)."""
-    return data == {"is_active": False}
-
-
-@transaction.atomic
-def update_listing(user, listing_id, data):
-    """Change one of the Farmer's Listings with CropListingUpdate's validated
-    ``data``. Entering stock lets accepted Preorders take their share first
-    (ticket 26). The Farmer API and the STOCK and PRICE SMS Commands (ticket
-    17) both use it. Raises Http404 for a Listing that isn't theirs.
-
-    Any change but taking the Listing down is a New Commitment, so it raises
-    NewCommitmentRefused while the Farmer may make none (architecture ticket
-    02); taking a Listing down never asks."""
-    if not takes_down_only(data):
-        gate(user, CHANGE_LISTING)
-    listing = get_object_or_404(
-        owned_listings(user).select_for_update(of=("self",)),
-        pk=listing_id,
-    )
-    if "available_stock_kg" in data:
-        from businesses.order_flow import enter_stock
-
-        harvest_on_stock_entry(
-            Crop.objects.select_for_update(of=("self",))
-            .select_related("crop_type")
-            .get(pk=listing.crop_id),
-            data["available_stock_kg"],
-        )
-        crop = enter_stock(listing.crop_id, data["available_stock_kg"])
-    else:
-        crop = Crop.objects.select_for_update().get(pk=listing.crop_id)
-    if "batch_number" in data:
-        crop.batch_number = data["batch_number"]
-    if "price_per_kg" in data:
-        crop.price_per_kg = data["price_per_kg"]
-        listing.listing_price_per_kg = data["price_per_kg"]
-    if "title" in data:
-        listing.listing_title = data["title"]
-    if "is_active" in data:
-        if data["is_active"] and not listing.is_active:
-            refuse_unpinned(crop.farm, data, "is_active")
-        listing.is_active = int(data["is_active"])
-    if "farmer_delivers" in data:
-        listing.farmer_delivers = data["farmer_delivers"]
-    crop.save()
-    listing.save()
-    listing.crop = crop
-    return listing
+def update_listing(user, listing_id, data, now=None):
+    """``PATCH listings/<id>/``: change one of the Farmer's Listings with
+    CropListingUpdate's validated ``data`` (``listings.change``; exactly
+    ``{"is_active": false}`` takes it down and never waits)."""
+    try:
+        return listings.change(user, listing_id, listing_change(data), now)
+    except listings.ListingRefused as refused:
+        raise http_error(refused) from None
 
 
 def delivery_status(order):
