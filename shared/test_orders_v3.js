@@ -182,6 +182,24 @@ test("a late switch to Buyer Pickup counts the 3 days from the switch (2026-12-1
     assert.equal(orders.nextStep({...switched, status: "lapsed"}, "buyer"), "Lapsed: not collected within 3 days after switching to Buyer Pickup.");
 });
 
+test("the switch to Buyer Pickup is in the Order's history (architecture ticket 03)", () => {
+    // The server's entry keeps the status it was made in (Accepted) and says
+    // what it was with `type`; status steps and the tracker skip it.
+    const switched = server("pickup_switched", "buyer");
+    assert.deepEqual(switched.history.map((item) => `${item.type}:${item.status}`), ["status:proposed", "status:accepted", "switched_to_buyer_pickup:accepted"]);
+    const timeline = plain(orders.view(switched, "buyer", NOW).timeline);
+    assert.deepEqual(timeline.map((item) => item.label), ["Proposed", "Accepted", "Switched to Buyer Pickup"]);
+    assert.deepEqual(timeline[2], {label: "Switched to Buyer Pickup", when: timeline[2].when, by: "You", note: "No Mover chose the Delivery"});
+    const accepted = plain(orders.view(switched, "buyer", NOW).tracker).find((step) => step.key === "accepted");
+    const acceptedAt = switched.history[1].at;
+    assert.equal(accepted.day, plain(orders.view({...switched, history: switched.history.slice(0, 2)}, "buyer", NOW).tracker).find((step) => step.key === "accepted").day);
+    assert.notEqual(acceptedAt, switched.history[2].at);
+    // A cancelled Order's reason is its last cancellation's note, whatever
+    // other entries follow; entries from before `type` count as status changes.
+    const cancelled = order({status: "cancelled", history: [{status: "cancelled", note: "Hail"}, {type: "switched_to_buyer_pickup", status: "cancelled", note: "Other"}]});
+    assert.equal(orders.nextStep(cancelled, "farmer"), "Cancelled: Hail");
+});
+
 test("the Buyer sees when to pay by, an overdue Payment, and Unpaid (ticket 43)", () => {
     assert.match(orders.nextStep(server("arrived", "buyer"), "buyer", NOW), /^It arrived\. Pay ₱404\.00 by .+ to complete the Order, or report a problem\.$/);
     const overdue = server("overdue", "buyer");
