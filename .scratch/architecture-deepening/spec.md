@@ -88,3 +88,24 @@ Suggested build order: 01, 02, 03, then 04, 05, 06; 07 any time. Each waits for 
 | [09 Retire v1 Trips](issues/09-retire-v1-trips.md) | follow-up (Q26) | 04 |
 | [10 SMS ORDERS next steps](issues/10-sms-orders-next-steps.md) | follow-up (Q10) | 01 |
 | [11 One Code Request workflow](issues/11-one-code-request-workflow.md) | follow-up (Q41) | none |
+
+## Built (2026-12-22)
+
+The owner asked to build every ticket without pushing. Built and merged into
+fth-web-v3 (local, not pushed): 01, 02, 03, 04, 05, 06, 07, 08, 10, 11 (each
+ticket file has its decisions under Comments). Not built: **09** (retire v1
+Trips) waits for the mobile developers to confirm they use `v3/trips/` only
+(Q26). Final check on 8c8fc88: 1,758 Python tests, 316 portal tests, 26
+browser flows, ruff and makemigrations clean.
+
+Follow-ups found while building, not yet ticketed:
+- An SMS-only Farmer can take a Listing down by text (`OFF`) but not put it
+  back on sale by text (e.g. `ON 12`); ARCHITECTURE §20 item 43.
+- `STOCK` on a Listing that is off sale replies "now has Xkg for sale" though
+  it stays off sale.
+- SMS `ORDERS` shows fewer Orders now that it names next commands, and ends
+  "More in the app" to Farmers without the app (paging, e.g. `ORDERS 2`).
+- Decisions to confirm: Movers told in the app of a no-show Strike (07);
+  v1/v2 proposals now refused while a Payment is overdue or Unpaid (02);
+  `carrier_not_yours` kept at 404 rather than 400 (04); price/stock 0 still
+  allowed (05); issuing a code to a deleted Farmer still allowed (11).
