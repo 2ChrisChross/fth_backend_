@@ -12,6 +12,7 @@ from decimal import Decimal
 
 from django.db import transaction
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from rest_framework import serializers
 from rest_framework.response import Response
 
@@ -20,9 +21,11 @@ from businesses.arrival_photos import (
     photo_slot_response,
     photo_url_response,
 )
-from businesses.models import OrderStatusChange, OrderTerms
+from businesses.models import OrderStatusChange
 from businesses.order_core import OrderFlowError
 from businesses.order_flow import mark_arrived, mark_picked_up
+from businesses.order_policy import MOVER as MOVER_VIEWER
+from businesses.order_policy import NOT_FOR_A_TRIP, Facts, Viewer, require
 from businesses.orders_v3 import flow_error_response
 from businesses.ratings_gate import NoRatingsDue
 from shared.throttles import ArrivalPhotoThrottle
@@ -64,6 +67,26 @@ def suggested_trip_data(trip_id, suggestion):
     }
 
 
+def may_add_to_trip(company, delivery):
+    """The Order policy's ``add_to_trip`` for one of the Mover's locked
+    Deliveries: Accepted, and not on a Trip yet. Ratings Due is asked by the
+    view's NoRatingsDue for now (ticket 02 moves it into the operation)."""
+    facts = Facts(
+        delivery_mover_id=delivery.mover_id, delivery_trip_id=delivery.trip_id
+    )
+    try:
+        require(
+            delivery.order.terms,
+            Viewer(MOVER_VIEWER, mover_id=company.pk),
+            "add_to_trip",
+            timezone.now(),
+            facts,
+        )
+    except OrderFlowError:
+        return False
+    return True
+
+
 class TripsV3View(MoverView):
     """POST /api/movers/v3/trips/: put chosen Deliveries on a Trip and, with
     `optimize`, have the server suggest their stop order."""
@@ -86,23 +109,13 @@ class TripsV3View(MoverView):
             deliveries = list(
                 Delivery.objects.active()
                 .select_for_update(of=("self",))
-                .filter(
-                    mover=company,
-                    order_id__in=data["order_ids"],
-                    trip__isnull=True,
-                    order__terms__status=OrderTerms.Status.ACCEPTED,
-                )
+                .filter(mover=company, order_id__in=data["order_ids"])
                 .select_related("order__terms")
             )
-            if len(deliveries) != len(data["order_ids"]):
-                raise serializers.ValidationError(
-                    {
-                        "order_ids": [
-                            "Each order must be a Delivery you chose that is "
-                            "not picked up or on a Trip yet."
-                        ]
-                    }
-                )
+            if len(deliveries) != len(data["order_ids"]) or not all(
+                may_add_to_trip(company, delivery) for delivery in deliveries
+            ):
+                raise serializers.ValidationError({"order_ids": [NOT_FOR_A_TRIP]})
             weight = sum(
                 (delivery.order.terms.quantity_kg for delivery in deliveries),
                 Decimal("0"),
@@ -219,14 +232,17 @@ def my_delivery(company, order_id):
 class DeliveryPickedUpView(MoverView):
     def post(self, request, order_id):
         company = company_for(request.user)
-        delivery = my_delivery(company, order_id)
-        if delivery.trip_id is None:
-            return Response(
-                {"detail": "Put this Delivery on a Trip first."}, status=409
-            )
+        my_delivery(company, order_id)
         try:
             with transaction.atomic():
-                mark_picked_up(order_id, request.user, MOVER, **carried_by(company))
+                # On a Trip and Accepted (``order_policy.mover_picked_up``).
+                mark_picked_up(
+                    order_id,
+                    request.user,
+                    MOVER,
+                    viewer=Viewer(MOVER_VIEWER, mover_id=company.pk),
+                    **carried_by(company),
+                )
                 advance_trip(trip_under_lock(company, order_id))
         except OrderFlowError as error:
             return flow_error_response(error)
@@ -248,16 +264,26 @@ class DeliveryArrivedView(MoverView):
         company = company_for(request.user)
         delivery = my_delivery(company, order_id)
 
+        viewer = Viewer(MOVER_VIEWER, mover_id=company.pk)
+
         def arrive(key):
             with transaction.atomic():
-                mark_arrived(order_id, request.user, MOVER, key, **carried_by(company))
+                mark_arrived(
+                    order_id,
+                    request.user,
+                    MOVER,
+                    key,
+                    viewer=viewer,
+                    **carried_by(company),
+                )
                 advance_trip(trip_under_lock(company, order_id))
 
         try:
             refusal = arrive_with_photo_or_error(
                 request.user,
                 order_id,
-                delivery.order.terms.status,
+                delivery.order.terms,
+                viewer,
                 request.data,
                 arrive,
             )

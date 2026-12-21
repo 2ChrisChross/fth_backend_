@@ -93,3 +93,8 @@
     .fth-staff .fth-main .staff-toolbar { padding: var(--fth-space-3); }
     .fth-staff .fth-main .staff-toolbar .fth-btn { flex: 1 1 100%; }
 }
+
+/* A Staff action briefly out of reach (architecture ticket 01): its fields
+   sit in a disabled fieldset, under the reason. */
+.staff-fields-set { border: 0; padding: 0; margin: 0; min-width: 0; }
+.staff-action-held { display: flex; gap: 0.4rem; align-items: center; font-weight: 600; }

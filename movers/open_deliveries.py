@@ -12,6 +12,7 @@ v1/v2 flow, where the Buyer picks a delivery company, is unchanged.
 
 from django.db import IntegrityError, transaction
 from django.db.models import Exists, OuterRef
+from django.utils import timezone
 from rest_framework.response import Response
 
 from businesses.buyer_record import buyer_record_data, with_buyer_record
@@ -20,6 +21,15 @@ from businesses.eta import order_eta
 from businesses.models import OrderTerms
 from businesses.order_core import OrderFlowError, crop_label, locked_terms
 from businesses.order_flow import order_freshness
+from businesses.order_policy import (
+    MOVER,
+    Facts,
+    Viewer,
+    actions_data,
+    facts_for,
+    mover_viewer,
+    require,
+)
 from businesses.orders_v3 import flow_error_response
 from businesses.party_names import (
     OrderNames,
@@ -105,11 +115,22 @@ def open_delivery_data(terms):
     }
 
 
-def chosen_delivery_data(delivery):
+def delivery_facts(delivery):
+    """The policy Facts a Mover's own Delivery gives: who holds it and its
+    Trip (a Mover's rules ask nothing else)."""
+    return Facts(delivery_mover_id=delivery.mover_id, delivery_trip_id=delivery.trip_id)
+
+
+def chosen_delivery_data(delivery, viewer=None, now=None):
     """A Delivery the Mover chose: they are now a party of the Order, so it
-    names the Buyer and the Farmer (UI refresh ticket 19)."""
+    names the Buyer and the Farmer (UI refresh ticket 19), with the Mover's
+    Available Actions (``actions``, architecture ticket 01). ``viewer`` is
+    ``mover_viewer`` of the Mover, when a list works it out once."""
     terms = delivery.order.terms
+    now = now or timezone.now()
+    viewer = viewer or mover_viewer(delivery.mover, now=now)
     return open_delivery_data(terms) | {
+        "actions": actions_data(terms, viewer, now, delivery_facts(delivery)),
         "farm_name": OrderNames(terms).farm_name,
         "farmer_name": person_name(terms.farmer),
         "farmer_first_name": first_name(terms.farmer),
@@ -133,17 +154,16 @@ def choose(mover, user, order_id, chosen_group=None):
     open (any more). ``chosen_group`` marks the Deliveries of one
     Consolidation Group chosen together (capstone ticket 10)."""
     terms = locked_terms(order_id)
-    if (
-        terms.status != OrderTerms.Status.ACCEPTED
-        or terms.fulfilment != OrderTerms.Fulfilment.MOVER
-        or terms.unchosen_offered_at is not None
-        # Staff deleted it: off the list in open_deliveries(), and not to be
-        # chosen by its id either.
-        or terms.order.deleted_at is not None
-    ):
-        raise OrderFlowError("This is not an Open Delivery.", status_code=404)
-    if Delivery.objects.active().filter(order_id=order_id).exists():
-        raise OrderFlowError(TAKEN)
+    # Open: Accepted, for a Mover, not offered to the Buyer, not deleted by
+    # Staff, and nobody holds it (``order_policy.mover_choose``). Ratings Due
+    # is asked by the views' NoRatingsDue for now (ticket 02 moves it here).
+    require(
+        terms,
+        Viewer(MOVER, mover_id=mover.pk),
+        "choose",
+        timezone.now(),
+        facts_for(terms),
+    )
     try:
         with transaction.atomic():
             delivery = Delivery.objects.create(
@@ -210,7 +230,8 @@ def mover_orders_by_id(user, order_ids):
     if mover is None:
         return {}
     deliveries = deliveries_of(mover).filter(order_id__in=order_ids)
-    return {item.order_id: chosen_delivery_data(item) for item in deliveries}
+    viewer = mover_viewer(mover, user)
+    return {item.order_id: chosen_delivery_data(item, viewer) for item in deliveries}
 
 
 class OpenDeliveriesView(MoverView):
@@ -219,23 +240,29 @@ class OpenDeliveriesView(MoverView):
         filters = clean(request.query_params, mover)
         terms = arranged(open_deliveries(), filters, mover)
         vehicles = list(mover_vehicles(mover))
+        viewer = mover_viewer(mover, request.user)
         return paginated_response(
             request,
             with_buyer_record(terms),
-            lambda page: open_deliveries_data(page, vehicles),
+            lambda page: open_deliveries_data(page, vehicles, viewer),
         )
 
 
-def open_deliveries_data(page, vehicles):
-    """Open Deliveries with the Buyer's record, which of the Mover's Vehicles
-    each fits (capstone ticket 34), and the Buyer's and the Farmer's averages
-    from 3 revealed Ratings (capstone ticket 37)."""
+def open_deliveries_data(page, vehicles, viewer, now=None):
+    """Open Deliveries with the Mover's Available Actions (``actions``:
+    choose it, or wait while Ratings are Due; architecture ticket 01), the
+    Buyer's record, which of the Mover's Vehicles each fits (capstone ticket
+    34), and the Buyer's and the Farmer's averages from 3 revealed Ratings
+    (capstone ticket 37). Nobody holds an Open Delivery, so its Facts are
+    empty."""
     ratings = summaries(
         [terms.order.buyer_id for terms in page] + [terms.farmer_id for terms in page]
     )
+    now = now or timezone.now()
     return [
         open_delivery_data(terms)
         | {
+            "actions": actions_data(terms, viewer, now, Facts()),
             "buyer_record": buyer_record_data(terms),
             "buyer_rating": ratings.get(terms.order.buyer_id),
             "farmer_rating": ratings.get(terms.farmer_id),
@@ -266,14 +293,18 @@ class ChooseDeliveryView(MoverView):
         except OrderFlowError as error:
             return flow_error_response(error)
         delivery = deliveries_chosen_by(mover).get(pk=delivery.pk)
-        return Response(chosen_delivery_data(delivery), status=201)
+        return Response(
+            chosen_delivery_data(delivery, mover_viewer(mover, request.user)),
+            status=201,
+        )
 
 
 class ChosenDeliveriesView(MoverView):
     def get(self, request):
         mover = company_for(request.user)
+        viewer = mover_viewer(mover, request.user)
         return paginated_response(
             request,
             deliveries_chosen_by(mover),
-            lambda page: [chosen_delivery_data(delivery) for delivery in page],
+            lambda page: [chosen_delivery_data(delivery, viewer) for delivery in page],
         )

@@ -8,6 +8,7 @@ from decimal import Decimal
 
 from django.db import transaction
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from rest_framework import serializers
 from rest_framework.response import Response
 
@@ -25,7 +26,6 @@ from .delivery_fees import ATTRIBUTION, DeliveryFeeError, area, pickup_address, 
 from .models import OrderTerms
 from .order_core import OrderFlowError, money
 from .order_flow import (
-    ANSWER_WITHIN,
     DELIVERY,
     DELIVERY_CHOICES,
     TERMS_RELATED,
@@ -38,11 +38,13 @@ from .order_flow import (
     terms_data,
     withdraw,
 )
+from .order_policy import BUYER, Viewer, available_actions, facts_by_order, facts_for
 from .problems import report_problem
 from .ratings import summaries
 from .ratings import summary_of_user_id as rating_summary_of
 from .ratings_gate import NoRatingsDue
-from .strikes import strike_free_until
+
+BUYER_VIEWER = Viewer(BUYER)
 
 
 class ProposeOrderSerializer(serializers.Serializer):
@@ -77,42 +79,46 @@ def buyer_terms(user):
     )
 
 
-def buyer_order_data(terms, consolidated=None):
-    """terms_data plus the Buyer's current Payment (ticket 17), whether the
-    unchosen-Delivery choice is open, until when withdrawing an Accepted
-    Order is free of a Strike (ticket 42), and how many other Orders it is
-    consolidated with (capstone ticket 10; ``consolidated`` is
-    consolidated_counts() when a list works it out once)."""
+def buyer_order_data(terms, consolidated=None, facts=None, now=None):
+    """terms_data plus the Buyer's Available Actions (``actions``,
+    architecture ticket 01), their current Payment (ticket 17), and how many
+    other Orders it is consolidated with (capstone ticket 10; ``consolidated``
+    is consolidated_counts() and ``facts`` the Order's policy Facts when a
+    list works them out once).
+
+    The older hints stay for the mobile app (add-only) and come from the
+    same rules: until when withdrawing is free of a Strike (ticket 42), and
+    whether and until when the unchosen-Delivery choice is open (ticket 23).
+    """
     from movers.consolidation_groups import consolidated_with
 
+    now = now or timezone.now()
+    facts = facts if facts is not None else facts_for(terms)
+    actions = {
+        item.action: item for item in available_actions(terms, BUYER_VIEWER, now, facts)
+    }
     data = terms_data(terms)
     data["consolidated_with"] = consolidated_with(terms, consolidated)
+    data["actions"] = [item.data() for item in actions.values()]
+    withdraw = actions.get("withdraw")
     data["withdraw_free_until"] = (
-        strike_free_until(terms) if terms.status == OrderTerms.Status.ACCEPTED else None
+        withdraw.deadline.at if withdraw and withdraw.deadline else None
     )
-    # On the Pickup Date of a Delivery no Mover chose, the Buyer may cancel
-    # or switch to Buyer Pickup (ticket 23); this says the choice is open.
-    data["unchosen_choice_open"] = bool(
-        terms.status == OrderTerms.Status.ACCEPTED
-        and terms.fulfilment == OrderTerms.Fulfilment.MOVER
-        and terms.unchosen_offered_at
-        and data["mover"] is None
-    )
-    # Unanswered by then, the Order is cancelled for the Buyer, free.
-    data["unchosen_choice_until"] = (
-        terms.unchosen_offered_at + ANSWER_WITHIN
-        if data["unchosen_choice_open"]
-        else None
-    )
+    choice = actions.get("unchosen_choice")
+    data["unchosen_choice_open"] = choice is not None
+    data["unchosen_choice_until"] = choice.deadline.at if choice else None
     return data | {"payment": payment_data(live_payment(terms.order_id))}
 
 
-def buyer_orders_data(page):
-    """buyer_order_data for a list, working out the Consolidation Groups once."""
+def buyer_orders_data(page, now=None):
+    """buyer_order_data for a list, working out the Consolidation Groups and
+    the policy Facts once."""
     from movers.consolidation_groups import consolidated_counts
 
     counts = consolidated_counts() if page else {}
-    return [buyer_order_data(item, counts) for item in page]
+    facts = facts_by_order([item.order_id for item in page])
+    now = now or timezone.now()
+    return [buyer_order_data(item, counts, facts[item.order_id], now) for item in page]
 
 
 def buyer_orders_by_id(user, order_ids):

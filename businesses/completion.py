@@ -21,13 +21,13 @@ from shared.notifications import Kind
 
 from .models import OrderStatusChange, OrderTerms
 from .order_core import (
-    OrderFlowError,
     crop_label,
     locked_terms,
     notify_order,
     payment_total,
     record,
 )
+from .order_policy import FARMER, Viewer, require
 from .party_names import OrderNames, cap, possessive
 from .ratings import ask_to_rate
 
@@ -98,11 +98,11 @@ def collect_buyer_pickup(farmer, order_id):
     Paid on receipt (ticket 39, ADR 0005): an Accepted Order becomes Picked
     Up and its Payment is requested; it completes when the Payment clears.
     """
+    now = timezone.now()
     terms = locked_terms(order_id, farmer=farmer, fulfilment=Fulfilment.BUYER_PICKUP)
-    if terms.status != Status.ACCEPTED:
-        raise OrderFlowError("Only an Accepted Buyer Pickup can be marked Picked Up.")
+    require(terms, Viewer(FARMER), "collected", now)
     record(terms, Status.PICKED_UP, farmer, Role.FARMER, "Collected by the Buyer")
-    terms.picked_up_at = terms.payment_requested_at = timezone.now()
+    terms.picked_up_at = terms.payment_requested_at = now
     terms.save(update_fields=["status", "picked_up_at", "payment_requested_at"])
     notify_order(
         terms.order.buyer,

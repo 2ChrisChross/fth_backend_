@@ -17,6 +17,7 @@ from businesses.buyer_record import buyer_record_data, with_buyer_record
 from businesses.delivery_fees import business_address, pickup_address
 from businesses.models import OrderTerms
 from businesses.order_core import OrderFlowError
+from businesses.order_policy import mover_viewer
 from businesses.ratings_gate import NoRatingsDue
 
 from .consolidation import (
@@ -335,7 +336,8 @@ class ChooseGroupView(MoverView):
         except OrderFlowError as error:
             return Response({error.field: [error.message]}, status=error.status_code)
         chosen = deliveries_chosen_by(mover).filter(order_id__in=ids)
+        viewer = mover_viewer(mover, request.user)
         return Response(
-            {"deliveries": [chosen_delivery_data(item) for item in chosen]},
+            {"deliveries": [chosen_delivery_data(item, viewer) for item in chosen]},
             status=201,
         )

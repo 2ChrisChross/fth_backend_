@@ -6,23 +6,24 @@
 {% block extra_head %}<link rel="stylesheet" href="{% static 'dashboard/orders_money.css' %}">{% endblock %}
 {% block page %}
 <div class="staff-order-head tone-{{ tone }}">
-    <p class="staff-order-status"><span class="fth-badge tone-{{ tone }}">{{ terms.get_status_display|status }}</span>{% if can_settle %} <span class="fth-badge tone-danger">Problem reported</span>{% endif %}{% if terms.payment_overdue_at and terms.status != "unpaid" and terms.status != "completed" %} <span class="fth-badge tone-danger">Payment overdue</span>{% endif %}</p>
+    <p class="staff-order-status"><span class="fth-badge tone-{{ tone }}">{{ terms.get_status_display|status }}</span>{% if actions.settle_problem %} <span class="fth-badge tone-danger">Problem reported</span>{% endif %}{% if terms.payment_overdue_at and terms.status != "unpaid" and terms.status != "completed" %} <span class="fth-badge tone-danger">Payment overdue</span>{% endif %}</p>
     <p class="staff-order-what"><strong>{{ terms.quantity_kg|kg }} of {{ crop }}</strong>{% if terms.is_preorder %} · Preorder{% endif %} · {{ total|peso }}</p>
     <p class="staff-order-who">{% person people terms.order.buyer %}{% if business %} ({{ business.business_name }}){% endif %} buys from {% person people terms.farmer %}</p>
     {% if terms.status == "unpaid" %}<p class="staff-order-note">{% if terms.unpaid_block_lifted_at %}The Buyer's block was lifted {{ terms.unpaid_block_lifted_at|when }}.{% else %}This Order keeps the Buyer from proposing new Orders.{% endif %}</p>{% endif %}
 </div>
 
-{% if can_settle or can_lift_block or can_close_unpaid or can_no_show or can_cancel %}
+{% if actions %}
 <section id="actions" class="staff-section" aria-labelledby="actions-title">
 <h2 id="actions-title" class="fth-sr-only">Actions</h2>
-{% if can_settle %}
+{% comment %}Each card is one of the Order policy's Available Actions for Staff (architecture ticket 01). One briefly out of reach shows its reason, and its button is off.{% endcomment %}
+{% if actions.settle_problem %}
 <div class="fth-card staff-action">
     <h3>Settle the reported problem</h3>
     <p class="staff-action-why">{{ terms.get_problem_kind_display|default:"Problem" }}: {{ terms.problem_note|default:"no note" }}. Put short or wrong produce on the Farmer's Payout, damage in transit on the Delivery Fee.</p>
     {% include "dashboard/settle_problem_form.html" %}
 </div>
 {% endif %}
-{% if can_lift_block %}
+{% if actions.lift_block %}
 <div class="fth-card staff-action">
     <h3>Lift the block on the Buyer</h3>
     <p class="staff-action-why">Lets {% person people terms.order.buyer %} propose new Orders again. This Order stays Unpaid and nobody is paid.</p>
@@ -32,20 +33,21 @@
     </form>
 </div>
 {% endif %}
-{% if can_close_unpaid or can_no_show or can_cancel %}
+{% if danger_actions %}
 <div class="staff-danger-zone">
     <h2>Close or cancel this Order</h2>
-    {% if can_close_unpaid %}
+    {% with action=actions.close_unpaid %}{% if action %}
     <div class="fth-card staff-action">
         <h3>Close as Unpaid</h3>
         <p class="staff-action-why">The Buyer was asked to pay {{ terms.payment_requested_at|when }} and didn't within 24 hours. A late Payment still completes the Order; once closed it can't be paid and nobody is paid.</p>
+        {% if not action.available %}<p class="staff-action-why staff-action-held" data-reason="{{ action.reason.code }}">{% icon "clock" %}{{ action.reason.text }}</p>{% endif %}
         <form method="post" class="staff-action-form">{% csrf_token %}<input type="hidden" name="order_id" value="{{ terms.order_id }}"><input type="hidden" name="action" value="close_unpaid">
-            <label class="fth-field">Note<input name="note" maxlength="255"></label>
-            <div class="fth-actions"><button type="submit" class="fth-btn is-danger" data-confirm="Close Order #{{ terms.order_id }} as Unpaid?" data-confirm-message="It can no longer be paid, and nobody is paid. The Buyer stays blocked from proposing until Staff lift it.">Close as Unpaid</button></div>
+            <label class="fth-field">Note<input name="note" maxlength="255"{% if not action.available %} disabled{% endif %}></label>
+            <div class="fth-actions"><button type="submit" class="fth-btn is-danger"{% if action.available %} data-confirm="Close Order #{{ terms.order_id }} as Unpaid?" data-confirm-message="It can no longer be paid, and nobody is paid. The Buyer stays blocked from proposing until Staff lift it."{% else %} disabled{% endif %}>Close as Unpaid</button></div>
         </form>
     </div>
-    {% endif %}
-    {% if can_no_show %}
+    {% endif %}{% endwith %}
+    {% if actions.record_no_show %}
     <div class="fth-card staff-action">
         <h3>Record a Mover no-show</h3>
         <p class="staff-action-why">{% if mover %}{% person people mover.user label=mover.mover_name %}{% else %}The Mover{% endif %} chose this Delivery but didn't come to the Farm. They get a Strike and the Delivery opens again for other Movers.</p>
@@ -55,20 +57,23 @@
         </form>
     </div>
     {% endif %}
-    {% if can_cancel %}
+    {% with action=actions.cancel %}{% if action %}
     <div class="fth-card staff-action">
         <h3>Cancel this Order</h3>
         <p class="staff-action-why">At the Buyer's or the Farmer's request. No money moves: nothing is refunded and whoever already carried it is paid nothing. Not possible while the Buyer's Payment is in progress.</p>
+        {% if not action.available %}<p class="staff-action-why staff-action-held" data-reason="{{ action.reason.code }}">{% icon "clock" %}{{ action.reason.text }}</p>{% endif %}
         <form method="post" class="staff-action-form">{% csrf_token %}<input type="hidden" name="order_id" value="{{ terms.order_id }}"><input type="hidden" name="action" value="cancel">
+            <fieldset class="staff-fields-set"{% if not action.available %} disabled{% endif %}>
             <div class="staff-fields">
                 <label class="fth-field">Who asked<select name="requested_by" required><option value="" selected disabled>Choose…</option>{% for value, label in requesters %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></label>
                 <label class="fth-field">Reason<input name="note" maxlength="255" required></label>
             </div>
             <label class="staff-check"><input type="checkbox" name="strike"> Give the Buyer a Strike</label>
-            <div class="fth-actions"><button type="submit" class="fth-btn is-danger" data-confirm="Cancel Order #{{ terms.order_id }}?" data-confirm-message="The Order ends and everyone is told. No money moves.">Cancel Order</button></div>
+            <div class="fth-actions"><button type="submit" class="fth-btn is-danger"{% if action.available %} data-confirm="Cancel Order #{{ terms.order_id }}?" data-confirm-message="The Order ends and everyone is told. No money moves."{% endif %}>Cancel Order</button></div>
+            </fieldset>
         </form>
     </div>
-    {% endif %}
+    {% endif %}{% endwith %}
 </div>
 {% endif %}
 </section>

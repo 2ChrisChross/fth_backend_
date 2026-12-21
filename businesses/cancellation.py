@@ -19,6 +19,7 @@ Payouts, and whoever already carried the Order earns nothing for it.
 """
 
 from django.db import transaction
+from django.utils import timezone
 
 from movers.deliveries import release_delivery
 from payments.models import Payment
@@ -26,16 +27,16 @@ from shared.notifications import Kind
 
 from .models import BuyerStrike, OrderStatusChange, OrderTerms
 from .order_audit import CausedBy, audit_order_ended
-from .order_core import OrderFlowError, crop_label, locked_terms, notify_order, record
+from .order_core import crop_label, locked_terms, notify_order, record
 from .order_flow import release_stock
+from .order_policy import STAFF, Viewer, facts_for, require
 from .party_names import OrderNames, cap, possessive
-from .payment_window import payment_in_progress
 from .strike_review import strike_notice
 from .strikes import strike_buyer
 
 Status = OrderTerms.Status
 Role = OrderStatusChange.Role
-CANCELLABLE = (Status.PROPOSED, Status.ACCEPTED, Status.PICKED_UP, Status.ARRIVED)
+# CANCELLABLE (``order_policy``): Proposed, Accepted, Picked Up and Arrived.
 # Before pickup the stock is still the Farmer's to sell again.
 BEFORE_PICKUP = (Status.PROPOSED, Status.ACCEPTED)
 
@@ -47,18 +48,6 @@ class Requester:
         (FARMER, "The Farmer asked"),
         (BUYER, "The Buyer asked"),
     )
-
-
-def check_no_payment_in_progress(order_id):
-    """Refuse while the Buyer's Payment is in progress (``payment_in_progress``,
-    the rule closing as Unpaid and reporting a Problem use too): it may still
-    clear, which completes the Order, and cancelling must move no money. A
-    checkout abandoned for over an hour doesn't stop Staff."""
-    if payment_in_progress(order_id):
-        raise OrderFlowError(
-            "The Buyer's Payment is in progress at the gateway. Cancel once it "
-            "has failed; if it clears, the Order is Completed."
-        )
 
 
 def flag_cleared_payments(order_id):
@@ -90,9 +79,9 @@ def cancel(
     # Locks in the documented order (docs/ARCHITECTURE.md "Lock order"): the
     # Order's terms, its Payments, its Crop, its Delivery, then the Trip.
     terms = locked_terms(order_id, **filters)
-    if terms.status not in CANCELLABLE:
-        raise OrderFlowError("Only an Order not yet Completed can be cancelled.")
-    check_no_payment_in_progress(order_id)
+    # Not once Completed, and not while the Buyer's Payment is in progress
+    # (``order_policy.staff_cancel``).
+    require(terms, Viewer(STAFF), "cancel", timezone.now(), facts_for(terms))
     flag_cleared_payments(order_id)
     before = terms.status
     if before in BEFORE_PICKUP:

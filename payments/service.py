@@ -47,8 +47,7 @@ def start_payment(buyer, order_id, success_url, failure_url):
     with transaction.atomic():
         terms = locked_terms(order_id, order__buyer=buyer)
         existing = live_payment(order_id)
-        if existing and existing.status == Payment.Status.SUCCEEDED:
-            raise OrderFlowError("This Order is already paid.")
+        # Not paid yet, asked to pay, no Problem waiting (the Order policy).
         check_payable(terms)
         amount = payment_total(terms)
         if existing and existing.checkout_url and existing.amount == amount:

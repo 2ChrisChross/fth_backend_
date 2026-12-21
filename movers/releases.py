@@ -33,7 +33,17 @@ from businesses.order_core import (
     payment_total,
     record,
 )
-from businesses.order_flow import ANSWER_WITHIN, CANCEL, release_stock
+from businesses.order_flow import CANCEL, release_stock
+from businesses.order_policy import (
+    ANSWER_WITHIN,
+    BUYER,
+    MOVER,
+    STAFF,
+    Facts,
+    Viewer,
+    facts_for,
+    require,
+)
 from businesses.party_names import OrderNames, cap, possessive
 from businesses.strikes import is_late
 from shared.audit import log_staff_audit_change
@@ -83,13 +93,16 @@ def is_chosen(order_id):
 @transaction.atomic
 def release(mover, order_id):
     """The Mover gives a chosen Delivery back. Returns the Strike, or None."""
+    now = timezone.now()
     terms = locked_terms(order_id)
     delivery = active_delivery(order_id, mover=mover)
-    if delivery is None:
-        raise OrderFlowError("Delivery not found.", status_code=404)
-    if terms.status != Status.ACCEPTED:
-        raise OrderFlowError("A Delivery can't be released once it is picked up.")
-    reason = Strike.Reason.LATE_RELEASE if is_late(terms) else None
+    facts = Facts(
+        delivery_mover_id=delivery.mover_id if delivery else None,
+        delivery_trip_id=delivery.trip_id if delivery else None,
+    )
+    # Before pickup only; late gives a Strike (``order_policy.mover_give_back``).
+    require(terms, Viewer(MOVER, mover_id=mover.pk), "give_back", now, facts)
+    reason = Strike.Reason.LATE_RELEASE if is_late(terms, now) else None
     return _release(terms, delivery, reason)
 
 
@@ -98,10 +111,8 @@ def record_no_show(order_id, staff_user, note="", request=None):
     """Staff: the Mover didn't come to the Farm. Strike, and reopen it."""
     terms = locked_terms(order_id)
     delivery = active_delivery(order_id)
-    if delivery is None or terms.status != Status.ACCEPTED:
-        raise OrderFlowError(
-            "Only a chosen Delivery that is not yet picked up can be a no-show."
-        )
+    facts = Facts(delivery_mover_id=delivery.mover_id if delivery else None)
+    require(terms, Viewer(STAFF), "record_no_show", timezone.now(), facts)
     strike = _release(terms, delivery, Strike.Reason.NO_SHOW, note, staff_user)
     log_staff_audit_change(
         staff_user=staff_user,
@@ -300,14 +311,7 @@ def choose_after_unchosen(buyer, order_id, choice, request=None):
     gives no Strike: it isn't the Buyer's fault that no Mover came. Either
     choice is audited as the Buyer's doing (ticket 37)."""
     terms = locked_terms(order_id, order__buyer=buyer)
-    if (
-        terms.status != Status.ACCEPTED
-        or terms.fulfilment != OrderTerms.Fulfilment.MOVER
-        or terms.unchosen_offered_at is None
-    ):
-        raise OrderFlowError("This Order has no cancel or Buyer Pickup choice.")
-    if is_chosen(order_id):
-        raise OrderFlowError("A Mover has since chosen this Delivery.")
+    require(terms, Viewer(BUYER), "unchosen_choice", timezone.now(), facts_for(terms))
     if choice == CANCEL:
         _cancel_unchosen(terms, buyer, request)
     else:
