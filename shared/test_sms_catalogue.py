@@ -40,6 +40,9 @@ LONG_VALUES = {
     "reference": "99999.99",
     "party": "Mover",
     "stars": "5",
+    # An Order's next SMS Commands in ORDERS (architecture ticket 10).
+    "steps": "ACCEPT 12345678 MM/DD or DECLINE 12345678",
+    "step": "DECLINE 12345678",
 }
 
 
@@ -85,6 +88,19 @@ class MessageCatalogueTests(SimpleTestCase):
             text = render(message_id, "en", **{n: LONG_VALUES[n] for n in names})
             with self.subTest(message_id=message_id):
                 self.assertIn(ending, text)
+
+    def test_one_order_with_its_commands_always_fits_the_orders_text(self):
+        """Architecture ticket 10: with the longest values, an ORDERS item
+        keeps its whole next commands, and one such item fits the reply
+        that says how many more there are."""
+        for message_id in ("orders.item_proposed_next", "orders.item_accepted_next"):
+            names = placeholders(CATALOGUE["en"][message_id])
+            item = render(message_id, "en", **{n: LONG_VALUES[n] for n in names})
+            with self.subTest(message_id=message_id):
+                self.assertTrue(item.endswith(f": {LONG_VALUES['steps']}"), item)
+                self.assertIn(
+                    item, render("orders.list_more", "en", items=item, count="999")
+                )
 
     def test_help_names_every_command(self):
         """``reply.help`` was reworded shorter to fit RATE and SKIP (ticket

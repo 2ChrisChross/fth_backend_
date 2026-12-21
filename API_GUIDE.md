@@ -3095,7 +3095,7 @@ Farmers text commands to Farm to Home's number; the reply is texted back to the 
 | Command | What it does | Confirmed |
 |---|---|---|
 | `HELP` / `HELP <command>` | The command list, or how to use one | no |
-| `ORDERS` | Proposed and accepted Orders, newest first: `<order> <crop> <kg>kg P<price> new` or `… pickup MM/DD`; if they don't fit one Text, as many as fit and the count | no |
+| `ORDERS` | Proposed and accepted Orders, newest first: `<order> <crop> <kg>kg P<price> new` or `… pickup MM/DD`. An Order the Farmer can act on by text ends with the commands they can send for it now, from their Available Actions: `<order> <crop> <kg>kg P<price>: ACCEPT <order> MM/DD or DECLINE <order>`, or `… pickup MM/DD: PICKED <order>` (a Buyer Pickup or an Order the Farmer delivers; a Mover's Order names none). Always one Text: if they don't fit, as many as fit with their commands, and the count | no |
 | `ACCEPT <order> <pickup date>` | Accepts a proposed Order, as `POST v3/orders/<id>/accept/`. The date is `12/24` (month/day, the year nearest today, Philippine time) or `2026-12-24`; a past date is refused at once | yes |
 | `DECLINE <order> [reason]` | Declines a proposed Order, as `POST v3/orders/<id>/decline/` | yes |
 | `PICKED <order>` | The Buyer collected a Buyer Pickup (asks them to pay), or the Farmer set off with an Order they deliver, as `POST v3/orders/<id>/picked-up/`. A Mover's Order is the Mover's to mark | yes |

@@ -156,13 +156,24 @@ CATALOGUE = {
         ),
         "usage.orders": (
             "FTH: Send ORDERS for your proposed and accepted Orders: number, "
-            "crop, kg, price, and the Pickup Date once accepted."
+            "crop, kg, price, the Pickup Date once accepted, and what you can "
+            "reply."
         ),
         "orders.none": "FTH: You have no proposed or accepted Orders.",
         "orders.list": "FTH Orders: {items}",
         "orders.list_more": "FTH {count} Orders, newest: {items}. More in the app.",
         "orders.item_proposed": "{order} {crop} {kg}kg P{price} new",
         "orders.item_accepted": "{order} {crop} {kg}kg P{price} pickup {date}",
+        # An Order with the SMS Commands the Farmer can send for it now
+        # (architecture ticket 10). {steps} is never cut.
+        "orders.item_proposed_next": "{order} {crop} {kg}kg P{price}: {steps}",
+        "orders.item_accepted_next": (
+            "{order} {crop} {kg}kg P{price} pickup {date}: {steps}"
+        ),
+        "orders.step_accept": "ACCEPT {order} MM/DD",
+        "orders.step_decline": "DECLINE {order}",
+        "orders.step_picked": "PICKED {order}",
+        "orders.steps_or": "{steps} or {step}",
         "reply.not_done": "FTH: Not done: {detail}",
         # Listings, stock and expenses (farmers/sms_commands.py, ticket 17).
         "usage.list": (

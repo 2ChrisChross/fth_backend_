@@ -49,8 +49,36 @@ from .sms_ratings import new_business
 
 ORDER_STATUSES = ("proposed", "accepted")
 
+# The SMS Command for each of the Farmer's Available Actions that has one
+# (architecture ticket 10): ORDERS names them as each Order's next steps.
+# ``arrived`` and ``photo`` are done in the app.
+NEXT_STEPS = {
+    "accept": "orders.step_accept",
+    "decline": "orders.step_decline",
+    "picked_up": "orders.step_picked",
+    "collected": "orders.step_picked",
+}
 
-def order_item(terms, language):
+
+def next_steps(terms, facts, now, language):
+    """The SMS Commands the Farmer can send for the Order now, from their
+    Available Actions (``businesses/order_policy.py``), e.g. "ACCEPT 12
+    MM/DD or DECLINE 12"; "" if there are none."""
+    from businesses.order_policy import available_actions, farmer_viewer
+
+    steps = []
+    for action in available_actions(terms, farmer_viewer(), now, facts):
+        step = NEXT_STEPS.get(action.action)
+        if action.available and step and step not in steps:
+            steps.append(step)
+    texts = [render(step, language, order=terms.order_id) for step in steps]
+    joined = texts[0] if texts else ""
+    for text in texts[1:]:
+        joined = render("orders.steps_or", language, steps=joined, step=text)
+    return joined
+
+
+def order_item(terms, language, steps=""):
     from businesses.order_core import crop_label
 
     values = {
@@ -60,12 +88,18 @@ def order_item(terms, language):
         "price": money(terms.agreed_price_per_kg),
         "date": f"{terms.pickup_date:%m/%d}" if terms.pickup_date else "",
     }
+    if steps:
+        return render(
+            f"orders.item_{terms.status}_next", language, **values, steps=steps
+        )
     return render(f"orders.item_{terms.status}", language, **values)
 
 
 def fit_items(items, language):
     """The ORDERS reply: every item if they fit one Text, else as many as
-    fit, newest first, and how many there are."""
+    fit, newest first, and how many there are. Each item keeps its next
+    steps, so more Orders than fit means fewer shown, never steps dropped
+    (architecture ticket 10)."""
     whole = "; ".join(items)
     text = render("orders.list", language, items=whole)
     if whole in text:
@@ -83,12 +117,27 @@ def fit_items(items, language):
 
 
 def orders(sender, args):
-    """ORDERS: the Farmer's proposed and accepted Orders, newest first."""
-    terms = farmer_terms(sender.user).filter(status__in=ORDER_STATUSES)
-    items = [order_item(item, sender.language) for item in terms.order_by("-order_id")]
-    if not items:
+    """ORDERS: the Farmer's proposed and accepted Orders, newest first, each
+    with the SMS Commands they can send for it now."""
+    from businesses.order_policy import facts_by_order
+
+    terms = list(
+        farmer_terms(sender.user)
+        .filter(status__in=ORDER_STATUSES)
+        .order_by("-order_id")
+    )
+    if not terms:
         return Reply("orders.none")
-    return fit_items(items, sender.language)
+    facts = facts_by_order([item.order_id for item in terms])
+    now = timezone.now()
+    language = sender.language
+    items = [
+        order_item(
+            item, language, next_steps(item, facts[item.order_id], now, language)
+        )
+        for item in terms
+    ]
+    return fit_items(items, language)
 
 
 def first_error(detail):
