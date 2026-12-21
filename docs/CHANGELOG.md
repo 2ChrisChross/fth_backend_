@@ -27,6 +27,55 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-22 — Listings: app and SMS share the rules (architecture ticket 05)
+**What:** New Listing module `farmers/listings.py`: `post` (a `NewListing`
+on an `ExistingCrop` or a `NewCrop`), `change` (a `ListingChange`),
+`take_down` (`TAKE_DOWN`, never asks the New Commitment gate) and
+`check_post`/`check_change` (every rule, nothing written). Every rule lives
+there, in order: no negative price or stock; the gate; only the Farmer's own
+active Farm, Crop or Listing and a crop type they see; a listable crop type
+(`refuse_unlistable`, was `marketplace.refuse_unsupported`); one map-pin
+rule, a visible Listing needs a pinned Farm and a hidden one may wait
+(`refuse_unpinned`). It refuses with `ListingRefused(code, field,
+message)`: `price_negative`, `stock_negative`, `farm_not_found`,
+`crop_not_found`, `crop_type_not_found`, `listing_not_found`,
+`crop_has_no_type`, `crop_type_waiting`, `crop_type_rejected`,
+`crop_type_not_supported`, `category_retired`, `farm_no_pin`. Each action
+takes `now` once. Adding stock calls `order_flow.enter_stock`, imported at
+the top (it was imported inside `update_listing`), so Preorders take their
+share first; `farmers.listings` joins the layers of `test_import_order.py`.
+`farmers/marketplace.py` is the HTTP adapter: `CropListingInput` and
+`CropListingUpdate` read the JSON only (the `min_value=0` on price and stock
+moved into the module), and `http_error()` answers the old 404 `detail` or
+400 field error. `farmers/sms_commands.py` is the SMS adapter: it no longer
+validates with the API serializers, checks the map pin itself (`has_pin`),
+or re-wraps the crop type check (`unsupported`, `listing_input` gone);
+`listing_refused()` texts the catalogue reply. `owned_listings` and
+`copy_calendar` moved to the module (`marketplace` imports them). No SMS
+take-down command (ticket 08). New tests `farmers/test_listings.py` (one per
+rule and code, no API client) and `farmers/test_listing_refusals.py` (each
+refusal over HTTP and by text, written before the module against the old
+code).
+**Why:** `create_listing`/`update_listing` raised DRF errors and `Http404`,
+so the SMS side pre-validated with the API serializers, translated DRF
+exceptions, kept its own pin check and re-wrapped the crop type check
+(architecture review candidate E; decisions Q28–Q32).
+**Migrations:** none
+**API impact:** none to statuses, bodies or messages; the codes are
+internal (documented in API_GUIDE "Listing refusals"). One refusal is
+answered at a time: a negative price or stock is reported only once the rest
+of the body is well formed (before, DRF listed it beside other field
+errors). By text, a Farm's pin lost between `LIST` and `YES` now gets
+`reply.farm_no_pin` instead of `reply.not_done` with the API message. See
+`farmers/MOBILE_API_CHANGELOG.md`.
+**Config/ops:** none
+**Files:** `farmers/listings.py`, `farmers/marketplace.py`,
+`farmers/sms_commands.py`, `businesses/test_import_order.py`,
+`farmers/test_listings.py`, `farmers/test_listing_refusals.py`,
+`businesses/new_commitments.py` and `shared/map_pins.py` (docstrings),
+API_GUIDE.md, farmers/MOBILE_API_CHANGELOG.md, docs/ARCHITECTURE.md (§7 map
+pins, §9 Listing, §10 New Commitments and Preorders, §12 SMS, §20 item 42).
+
 ### 2026-12-21 — One place moves an Order from step to step (architecture ticket 03)
 **What:** `businesses/order_flow.py` is the **Order lifecycle**: it makes
 every Order Status change, and only its `_record()` writes

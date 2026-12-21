@@ -627,7 +627,7 @@ to fix it:
 
 | Hold | Enforced in |
 |---|---|
-| A Farm without a pin can't be listed (active Listing created, or turned active; SMS `LIST`) | `refuse_unpinned` in [farmers/marketplace.py](../farmers/marketplace.py); `reply.farm_no_pin` in [farmers/sms_commands.py](../farmers/sms_commands.py) |
+| A Farm without a pin can't be listed (active Listing created, or turned active; SMS `LIST`) | `refuse_unpinned` in the Listing module [farmers/listings.py](../farmers/listings.py) (code `farm_no_pin`, architecture ticket 05); the SMS adapter texts it as `reply.farm_no_pin` |
 | No Delivery Fee to or from an address without a pin (quote, proposal, batch); Buyer Pickup still works | `route_for` in [businesses/delivery_fees.py](../businesses/delivery_fees.py) (`FARM_NO_PIN`, `BUSINESS_NO_PIN`) |
 | A Mover without a pin can't use the distance filters; Open Deliveries still list, unsorted by distance | `NO_BASE` in [movers/open_delivery_filters.py](../movers/open_delivery_filters.py) |
 
@@ -845,8 +845,8 @@ Every query is scoped to the caller's farms.
   every crop type whose name has the whole word onion, garlic, ginger or
   mushroom (plural s allowed, case ignored) a vegetable. Only an
   **active** category (`retired_at` empty) takes new Listings
-  (`refuse_unsupported()` in `marketplace.py`, used by `POST listings/` and
-  the SMS `LIST` command: "<crop> can't be listed: <category> takes no new
+  (`refuse_unlistable()` in the Listing module `farmers/listings.py`, asked
+  by `POST listings/` and the SMS `LIST` command: "<crop> can't be listed: <category> takes no new
   Listings."), is offered for a crop type, appears in `GET crop-types/`
   (which adds `category_name`) and can be filtered by in the Buyer
   `v3/listings/?category=` (§ browse filters), whose choices are listed by
@@ -878,7 +878,7 @@ Every query is scoped to the caller's farms.
   `PATCH crops/<id>/` (crop type, only while the Crop has no Listing) and
   `crops/<id>/calendar/` (the Crop's latest calendar, copied first when a
   Listing or Order item uses it; the one `POST listings/` mode A copies)
-  accept. `refuse_unsupported()` refuses `waiting` ("can't be listed until
+  accept. `refuse_unlistable()` refuses `waiting` ("can't be listed until
   Staff approve it.") and `rejected`/`matched` ("Staff did not approve
   it...") before the category checks, for the API and `LIST`. Staff
   decide on the Crop types page (§13): `approve()` (a name no approved
@@ -940,6 +940,40 @@ Every query is scoped to the caller's farms.
 - **Listing** (`MARKETPLACE_LISTINGS`): references a crop and a calendar, with a
   price per kg, a markup, `is_active` and `farmer_delivers` ("Farmer
   delivers": the Farmer carries delivered v3 Orders instead of a Mover).
+  **The Listing module** ([farmers/listings.py](../farmers/listings.py),
+  architecture ticket 05) holds every rule for posting one (`post`, a
+  `NewListing` on an `ExistingCrop` or a `NewCrop`), changing its price,
+  stock or anything else (`change`, a `ListingChange`) and taking it down
+  (`take_down`, the change `TAKE_DOWN` that never asks the New Commitment
+  gate); `check_post`/`check_change` ask every rule and write nothing. Each
+  action takes `now` once (the Listing's `created_at`, the harvest, the
+  gate). The rules, in order: no negative price or stock; the gate
+  (`POST_LISTING`, `CHANGE_LISTING`); only the Farmer's own active Farm,
+  Crop or Listing and a crop type they see; a listable crop type for a new
+  Listing (`refuse_unlistable`); and **one map-pin rule**: a visible
+  Listing needs a pinned Farm, a hidden one may wait (`refuse_unpinned`:
+  posting it visible, or putting a hidden one up; a Listing already up is
+  left alone). A refusal is `ListingRefused(code, field, message)`, codes
+  `price_negative`, `stock_negative`, `farm_not_found`, `crop_not_found`,
+  `crop_type_not_found`, `listing_not_found`, `crop_has_no_type`,
+  `crop_type_waiting`, `crop_type_rejected`, `crop_type_not_supported`,
+  `category_retired`, `farm_no_pin`; `field` is the Farmer API's name for
+  the input it is about (the pin's is `farm_id`, `crop_id` or `is_active`,
+  where the Farm came from). Adding stock calls `order_flow.enter_stock`
+  (imported at the top; `farmers.listings` is the top layer of
+  `test_import_order.py`), so accepted Preorders take their share first.
+  **Adapters only translate:** `farmers/marketplace.py` reads the JSON
+  (`CropListingInput`, `CropListingUpdate`: types, lengths and which of
+  mode A/B, no amount rule) and `http_error()` answers 404 with DRF's old
+  `"No <Model> matches the given query."` for the four `*_not_found`, else
+  400 `{field: [message]}` (`crop_has_no_type`'s message bare, as always);
+  `farmers/sms_commands.py` reads the parser's words and
+  `listing_refused()` texts `reply.farm_no_pin`, `reply.listing_unknown`,
+  `reply.no_farm` (a Farm or crop type gone before `YES`) or
+  `reply.not_done` with the message. Neither carries the code on the wire.
+  Tests: `farmers/test_listings.py` (one per rule and code, no API client),
+  `farmers/test_listing_refusals.py` (each refusal over HTTP and by text,
+  written against the code before the module and passing on both).
   - `POST listings/` with `farm_id` + `crop_type_id` creates a crop, a calendar
     and a listing.
   - `POST listings/` with `crop_id` reuses the crop and copies its latest
@@ -1273,8 +1307,8 @@ idempotent replay, which commits to nothing new):
 | Commitment | Operation |
 |---|---|
 | `PROPOSE_ORDER` | `order_flow.propose` (v3 `orders/`, `orders/batch/`), `commerce.OrdersView.post` (`orders/`, `v2/orders/`) |
-| `POST_LISTING` | `farmers.marketplace.create_listing` (API, `LIST`) |
-| `CHANGE_LISTING` | `update_listing` (API, `STOCK`, `PRICE`) unless `takes_down_only(data)`; `ListingPricingView.patch`, `ListingCalendarView.patch` |
+| `POST_LISTING` | `farmers.listings.post` and `check_post` (API, `LIST`) |
+| `CHANGE_LISTING` | `farmers.listings.change` and `check_change` (API, `STOCK`, `PRICE`) unless `ListingChange.takes_down_only()`; `ListingPricingView.patch`, `ListingCalendarView.patch` |
 | `CHOOSE_DELIVERY` | `movers.open_deliveries.choose` |
 | `CHOOSE_GROUP` | `movers.consolidation_groups.choose_group` |
 | `PLAN_TRIP` | `movers.trips_v3.TripsV3View.post`, `movers.operations.TripsView.post` |
@@ -1487,7 +1521,9 @@ database).
 
 **Preorders take their stock at harvest** (ticket 26). Every stock entry or
 edit from the Farmer (`PATCH /api/farmers/listings/{id}/` with
-`available_stock_kg`) goes through `enter_stock()`. It locks the Crop's
+`available_stock_kg`, or SMS `STOCK`) goes through `enter_stock()`, which
+the Listing module's `change` calls (`farmers/listings.py`, imported at
+the top since architecture ticket 05). It locks the Crop's
 accepted Preorders not yet fully taken (`waiting_preorders()`, oldest
 acceptance first), then the Crop, sets the entered stock and, if it is above
 zero, takes each Preorder's remaining quantity from it. What was taken is kept
@@ -2723,12 +2759,16 @@ flowchart LR
   <kg>`, `PRICE <listing> <price>`, `EXP <listing> <amount> <note>` (each
   asks for a Confirmation Code; the actions `list`, `stock`, `price`, `exp`)
   and read-only `SUGGEST <listing>` (`listing_pricing_data`, an estimate).
-  Each handler validates with the Farmer API's serializer
-  (`CropListingInput`, `CropListingUpdate`, `ListingOperatingExpenseSerializer`)
-  before asking, and the action calls the same service as the API
-  (`farmers/marketplace.py`: `create_listing`, `update_listing`,
-  `add_expense`), which checks again at `YES`; a refusal is
-  `reply.not_done` with the serializer's first error. A crop is found by
+  `LIST`, `STOCK` and `PRICE` ask the Listing module (§9,
+  `farmers/listings.py`, architecture ticket 05) before asking for a code
+  (`check_post`, `check_change`; `LIST` asks `refuse_unlistable` as soon as
+  the crop is known, before the Farm) and the action runs it (`post`,
+  `change`), which checks again at `YES`; `listing_refused()` texts its
+  refusal (`reply.farm_no_pin`, `reply.listing_unknown`, `reply.no_farm`,
+  else `reply.not_done` with its message). The adapter keeps no copy of a
+  rule: no serializer, no pin check. `EXP` validates with
+  `ListingOperatingExpenseSerializer` before asking and `add_expense` checks
+  again; its refusal is `reply.not_done` with the serializer's first error. A crop is found by
   `CROP_TYPES.crop_name` (any case), then by a **Crop Alias**
   (`CROP_ALIASES`, `farmers.0020`) that Staff keep on the Crop names page
   (the Region III local names are seeded by `farmers.0026`, §9). A
@@ -4972,3 +5012,13 @@ lifecycle, `businesses/order_flow.py`, §10), which also closed item 15.
     and every empty shelf life of that name is filled. The migration runs
     once: Crop Types or aliases Staff later delete are not put back, and a
     later change to the list needs a new migration.
+42. **The Listing module covers posting, changing and taking down only**
+    (architecture ticket 05). A Listing's schedule
+    (`PATCH listings/<id>/calendar/`) and markup (`PATCH .../pricing/`)
+    still live in their views, which ask the New Commitment gate
+    themselves; neither has an SMS Command, so no rule of theirs is written
+    twice. A price or stock of 0 is taken, as before (only a negative one is
+    refused). The codes are not on the wire: the app's 400 and 404 bodies
+    and the SMS replies are as before the module, except that a Farm's pin
+    lost between `LIST` and `YES` now gets `reply.farm_no_pin` too (it got
+    `reply.not_done` with the API message).

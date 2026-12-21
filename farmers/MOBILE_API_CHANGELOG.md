@@ -7,6 +7,27 @@ Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`
 unless an entry names another. Mover apps use `/api/movers/` (see
 "The Mover API is `/api/movers/`" below).
 
+## Listing refusals get codes, behind the same answers (2026-12-22)
+
+Farmer apps (architecture ticket 05). Add-only: no route, status code or
+message changed.
+
+- **One Listing module** now checks `POST listings/` and
+  `PATCH listings/{id}/` for the app and `LIST`, `STOCK` and `PRICE` for
+  SMS. Each refusal has a code (`price_negative`, `stock_negative`,
+  `farm_not_found`, `crop_type_not_found`, `crop_not_found`,
+  `listing_not_found`, `crop_has_no_type`, `crop_type_waiting`,
+  `crop_type_rejected`, `crop_type_not_supported`, `category_retired`,
+  `farm_no_pin`), listed with its answer in API_GUIDE "Listing refusals".
+  **The bodies don't carry the code**: keep reading the field errors and
+  `404 detail` as before.
+- **One refusal at a time.** A negative `price_per_kg` or
+  `available_stock_kg` is now answered only once the rest of the body is
+  well formed: a body with a negative price *and* a missing `title` gets
+  only `{"title": [...]}` first, and a negative price and stock together
+  get only `available_stock_kg`'s error. A single error reads as before.
+- **What to do:** nothing.
+
 ## An Order's history gains the switch to Buyer Pickup (2026-12-21)
 
 Buyer and Farmer apps (architecture ticket 03). Add-only: no route, status
