@@ -25,7 +25,7 @@ flowchart TD
     BUYER -->|"Payment clears"| FEE["COMPLETED: Delivery Fee Payout sent"]
     BUYER -->|"Problem"| STAFF["Staff settle it"]
 
-    HOME --> PROFILE["Profile: Payouts paid and on the way,<br/>Strikes"]
+    HOME --> PROFILE["Profile: Payouts paid and on the way,<br/>Strikes, each with what to do now;<br/>ask for a Strike Review within 30 days"]
 
     HOME --> V1["Older Deliveries (v1/v2): orders a Buyer assigned<br/>to your company"]
     V1 --> V1TRIP["Plan a trip, Start trip, Complete trip<br/>(orders become delivered)"]

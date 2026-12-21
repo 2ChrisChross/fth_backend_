@@ -27,6 +27,53 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-21 — One Strike module; Movers can ask for a Strike Review (architecture ticket 07)
+**What:** `businesses/strikes.py` is now the one Strike module (decisions
+Q38–Q40): it gives (`strike_buyer`, `strike_mover`), counts (`counting`,
+`count_for`, `struck_people`; removed Strikes never count), reads
+(`history`, `on_order`, `recent`, `order_ids`), removes and reviews
+(`ask_for_review`, `decide_review`, `open_reviews`, `decided_reviews`)
+Strikes for both parties (`BUYER`, `MOVER`), and holds each Strike's
+`next_step` (Mover reasons added) and the Strike notices.
+`businesses/strike_review.py` only re-exports the words the Order endings
+import. Both tables stay: `STRIKES` gains `removed_at`/`removed_by` and
+`Strike.objects.counting()`, and a `STRIKE_REVIEWS` row points at a Buyer's
+Strike (`strike`) or a Mover's (`mover_strike`, new), exactly one (check
+constraint). Movers see why each Strike was given, what to do now, and ask
+for one review per Strike within 30 days on their Profile, like Buyers.
+Staff decide Movers' reviews on the same Strike Reviews page (and on the
+Mover's own Staff page, beside the Strike), audited
+`MOVER_STRIKE_REMOVED_AFTER_REVIEW` / `MOVER_STRIKE_KEPT_AFTER_REVIEW`; the
+Mover Manager gets `strike.reviewed` in the app and by email. A Staff
+no-show now also tells the Mover (`strike.recorded`, with the next step and
+the review offer), as Buyers are told of Strikes Staff give. The Marketplace
+Orders page, the Order page, the Buyer's and Mover's Staff pages and the
+audit log read both parties' Strikes through the module; Mover Strike counts
+leave out removed ones and removed ones are marked. No once-only fix was
+needed for Mover Strikes (Q39). Buyer behaviour is unchanged.
+**Why:** GLOSSARY has one **Strike**, but Buyer and Mover Strikes were two
+unrelated code paths, and Movers had no Strike Review (§20 item 18).
+**Migrations:** logistics.0018_strike_removal,
+businesses.0034_strike_reviews_for_movers.
+**API impact:** add-only. Mover `GET strikes/` items gain `next_step`,
+`removed`, `review`, `can_ask_review`, `review_until` (`count` leaves out
+removed ones); new `POST /api/movers/strikes/{strike_id}/review/`; new
+notification kind `strike.recorded`; `strike.reviewed` also goes to Mover
+Managers. See farmers/MOBILE_API_CHANGELOG.md.
+**Config/ops:** none (`businesses.review_strikes` now also decides Movers'
+reviews).
+**Files:** businesses/strikes.py, businesses/strike_review.py,
+businesses/standing.py, businesses/models.py, movers/models.py,
+movers/strikes.py, movers/api_urls.py, movers/releases.py,
+movers/static/movers/dashboard.js, movers/static/movers/mover_look.css,
+movers/templates/movers/dashboard.html, shared/notifications.py,
+dashboard/strike_reviews.py, dashboard/account_pages.py,
+dashboard/marketplace_orders.py, dashboard/marketplace_order_views.py,
+dashboard/audit_entries.py, dashboard/attention.py, dashboard templates
+(strike_reviews, _strike_review_decision, _strike_review_who, mover_detail,
+marketplace_orders, marketplace_order_detail), businesses/test_strike_module.py,
+movers/test_strike_review.py, movers/test_dashboard.js, movers/test_web.py.
+
 ### 2026-12-21 — Architecture deepening planned (no code change)
 **What:** The owner walked through the seven candidates of the 2026-12-21
 architecture review (A–G) and decided each one; the decisions are in

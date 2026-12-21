@@ -2,50 +2,21 @@
 08), so the Buyer portal's Profile can show what Staff see: the Buyer's
 Strikes, newest first, and any Order closed as Unpaid that still keeps them
 from proposing new Orders. Read-only; who recorded a Strike is not shown.
-The Mover's counterpart is ``movers/strikes.py``."""
+The Mover's counterpart is ``movers/strikes.py``; both read the Strike
+module, ``businesses.strikes``."""
 
 from rest_framework import serializers
 from rest_framework.response import Response
 
 from .commerce import BuyerView
-from .models import BuyerStrike
 from .order_core import OrderFlowError, crop_label
 from .order_flow import unpaid_blocks
 from .orders_v3 import flow_error_response
-from .strike_review import (
-    ask_for_review,
-    can_ask_review,
-    next_step,
-    review_data,
-    review_of,
-    review_until,
-    unpaid_block_step,
-)
-
-
-def strike_data(strike):
-    return {
-        "strike_id": strike.pk,
-        "order_id": strike.order_id,
-        "reason": strike.reason,
-        "reason_label": strike.get_reason_display(),
-        "note": strike.note,
-        "next_step": next_step(strike.reason),
-        "created_at": strike.created_at,
-        "removed": strike.removed_at is not None,
-        "review": review_data(review_of(strike)),
-        "can_ask_review": can_ask_review(strike),
-        "review_until": review_until(strike),
-    }
+from .strikes import BUYER, ask_for_review, standing, strike_data, unpaid_block_step
 
 
 class BuyerStandingView(BuyerView):
     def get(self, request):
-        strikes = list(
-            BuyerStrike.objects.filter(buyer=request.user)
-            .select_related("review")
-            .order_by("-created_at", "-pk")
-        )
         blocks = (
             unpaid_blocks()
             .filter(order__buyer=request.user)
@@ -54,8 +25,7 @@ class BuyerStandingView(BuyerView):
         )
         return Response(
             {
-                "count": sum(strike.removed_at is None for strike in strikes),
-                "strikes": [strike_data(strike) for strike in strikes],
+                **standing(BUYER, request.user),
                 "unpaid_blocks": [
                     {
                         "order_id": terms.order_id,
@@ -72,16 +42,27 @@ class StrikeReviewSerializer(serializers.Serializer):
     reason = serializers.CharField(allow_blank=True, trim_whitespace=False)
 
 
-class StrikeReviewView(BuyerView):
-    """POST a Strike Review of one of the Buyer's own Strikes (ticket 20)."""
+def review_view(party, who_of, base):
+    """A POST view asking a Strike Review of one of the caller's own Strikes
+    (UI refresh ticket 20; Movers since architecture ticket 07). ``who_of``
+    gives the Strikes' owner from the request."""
 
-    def post(self, request, strike_id):
-        serializer = StrikeReviewSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        try:
-            strike = ask_for_review(
-                request.user, strike_id, serializer.validated_data["reason"]
-            )
-        except OrderFlowError as error:
-            return flow_error_response(error)
-        return Response(strike_data(strike), status=201)
+    class StrikeReviewView(base):
+        def post(self, request, strike_id):
+            serializer = StrikeReviewSerializer(data=request.data)
+            serializer.is_valid(raise_exception=True)
+            try:
+                strike = ask_for_review(
+                    party,
+                    who_of(request),
+                    strike_id,
+                    serializer.validated_data["reason"],
+                )
+            except OrderFlowError as error:
+                return flow_error_response(error)
+            return Response(strike_data(strike), status=201)
+
+    return StrikeReviewView
+
+
+StrikeReviewView = review_view(BUYER, lambda request: request.user, BuyerView)

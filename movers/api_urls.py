@@ -36,7 +36,7 @@ from .operations import (
     VehiclesView,
 )
 from .road_matrix import RoadMatrixView
-from .strikes import StrikesView
+from .strikes import StrikeReviewView, StrikesView
 from .trips_v3 import (
     DeliveryArrivedView,
     DeliveryPhotoSlotView,
@@ -93,6 +93,12 @@ urlpatterns = [
         name="payouts",
     ),
     path("strikes/", StrikesView.as_view(), name="strikes"),
+    # A Strike Review of one of the Mover's own Strikes (architecture ticket 07).
+    path(
+        "strikes/<int:strike_id>/review/",
+        StrikeReviewView.as_view(),
+        name="strike_review",
+    ),
     path("drivers/", DriversView.as_view(), name="drivers"),
     path("drivers/<int:driver_id>/", DriverDetailView.as_view(), name="driver_detail"),
     path("deliveries/", DeliveriesView.as_view(), name="deliveries"),

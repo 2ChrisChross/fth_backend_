@@ -5,7 +5,8 @@
   bears the shortfall) or cancel them.
 - Ticket 23: Open Deliveries nobody chose for 48 hours; Movers' Strikes, and
   recording a no-show.
-- Ticket 42: Buyers' Strikes.
+- Ticket 42: Buyers' Strikes. Both parties' Strikes are read through the
+  Strike module, ``businesses.strikes`` (architecture ticket 07).
 - Ticket 43: Orders whose Buyer did not pay within 24 hours, to chase or
   close as Unpaid. An Unpaid Order keeps its Buyer from proposing until
   Staff with ``businesses.lift_unpaid_block`` lift the block with a note
@@ -20,13 +21,14 @@
 from decimal import Decimal, InvalidOperation
 
 from django.contrib import messages
-from django.db.models import Count, Max, OuterRef, Subquery
+from django.db.models import F, OuterRef, Subquery
 from django.shortcuts import redirect, render
 from django.views.decorators.cache import never_cache
 
+from businesses import strikes as strike_module
 from businesses.cancellation import Requester, cancel
 from businesses.completion import who_carried
-from businesses.models import BulkBuyer, BuyerStrike, OrderTerms
+from businesses.models import BulkBuyer, OrderTerms
 from businesses.order_core import (
     OrderFlowError,
     crop_label,
@@ -38,7 +40,7 @@ from businesses.order_flow import in_awaiting_status
 from businesses.payment_window import close_unpaid, lift_unpaid_block, overdue_orders
 from businesses.problems import settle_problem
 from farmers import r2
-from movers.models import Mover, Strike
+from movers.models import Mover
 from movers.releases import long_unchosen, record_no_show
 from payments.models import Payment
 from payments.service import mark_sorted
@@ -68,16 +70,30 @@ def buyer_strike_rows():
         .order_by("business_id")
         .values("business_name")[:1]
     )
-    return (
-        BuyerStrike.objects.counting()
-        .values("buyer_id", "buyer__username")
-        .annotate(
-            strike_count=Count("strike_id"),
-            last_strike=Max("created_at"),
-            business_name=Subquery(business),
-        )
-        .order_by("-strike_count", "buyer__username")
+    rows = list(
+        strike_module.struck_people(strike_module.BUYER)
+        .annotate(business_name=Subquery(business), username=F("buyer__username"))
+        .order_by("-strike_count", "username")
     )
+    for row in rows:
+        row["buyer_id"] = row.pop("who_id")
+        row["buyer__username"] = row.pop("username")
+    return rows
+
+
+def mover_strike_rows():
+    """Each Mover with a Strike that counts: the Mover, with ``strike_count``
+    and ``last_strike``, most Strikes first."""
+    rows = list(strike_module.struck_people(strike_module.MOVER))
+    movers = Mover.objects.select_related("user").in_bulk(
+        [row["who_id"] for row in rows]
+    )
+    found = []
+    for row in rows:
+        mover = movers[row["who_id"]]
+        mover.strike_count, mover.last_strike = row["strike_count"], row["last_strike"]
+        found.append(mover)
+    return sorted(found, key=lambda mover: (-mover.strike_count, mover.mover_name))
 
 
 def open_problems():
@@ -261,19 +277,10 @@ def marketplace_orders(request):
         .select_related("payer")
         .order_by("payment_id")
     )
-    movers = list(
-        Mover.objects.annotate(
-            strike_count=Count("strikes"), last_strike=Max("strikes__created_at")
-        )
-        .filter(strike_count__gt=0)
-        .select_related("user")
-        .order_by("-strike_count", "mover_name")
-    )
-    strikes = list(Strike.objects.select_related("mover__user", "recorded_by")[:50])
-    buyers = list(buyer_strike_rows())
-    buyer_strikes = list(
-        BuyerStrike.objects.select_related("buyer", "recorded_by")[:50]
-    )
+    movers = mover_strike_rows()
+    strikes = list(strike_module.recent(strike_module.MOVER))
+    buyers = buyer_strike_rows()
+    buyer_strikes = list(strike_module.recent(strike_module.BUYER))
     blocks = blocked_buyers([row["buyer_id"] for row in buyers])
     for row in buyers:
         row["blocked_by"] = blocks.get(row["buyer_id"])

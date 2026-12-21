@@ -773,9 +773,13 @@
             row.append(node("strong", `Order #${payout.order_id} · ${peso(payout.amount)}`), node("span", state.label, `fth-badge tone-${state.tone}`), node("span", format.date(payout.completed_at || payout.created_at), "mover-sub"));
             return row;
         }));
+        renderStrikes(strikes);
+    }
+    async function loadStrikes() { renderStrikes(await api(`${API}/strikes/`)); }
+    function renderStrikes(strikes) {
         const count = document.getElementById("strike-count");
         // The same card as the Buyer's Strikes (ticket 18): a badge, always
-        // shown, then each Strike: what happened, the day, its Order, Staff's note.
+        // shown, counting only the Strikes that count, then each Strike.
         count.textContent = strikes.count ? `${strikes.count} Strike${strikes.count === 1 ? "" : "s"}` : "No Strikes";
         count.className = `fth-badge tone-${strikes.count ? "danger" : "done"}`;
         count.hidden = false;
@@ -783,9 +787,15 @@
         strikeBox.replaceChildren(...strikes.strikes.map(strikeItem));
         strikeBox.hidden = !strikes.strikes.length;
     }
+    // One Strike, as on the Buyer's Profile (architecture ticket 07): what
+    // happened, the day, its Order, Staff's note, what to do now, and its
+    // Strike Review: asked, decided, or the offer to ask.
     function strikeItem(strike) {
-        const item = node("li");
-        item.append(node("strong", strike.reason_label));
+        const item = node("li", undefined, strike.removed ? "is-removed" : "");
+        const head = node("span", undefined, "mover-strike-head");
+        head.append(node("strong", strike.reason_label));
+        if (strike.removed) head.append(node("span", "Removed after review", "fth-badge tone-done"));
+        item.append(head);
         const meta = node("span", undefined, "mover-strike-meta");
         meta.append(format.date(strike.created_at));
         if (strike.order_id) {
@@ -794,7 +804,54 @@
         }
         item.append(meta);
         if (strike.note) item.append(node("span", `Staff note: ${strike.note}`, "mover-strike-meta"));
+        if (!strike.removed && strike.next_step) {
+            const step = node("p", undefined, "mover-strike-step");
+            step.append(node("strong", "What to do now: "), strike.next_step);
+            item.append(step);
+        }
+        if (strike.review) item.append(reviewState(strike.review));
+        else if (strike.can_ask_review) item.append(reviewAsk(strike));
         return item;
+    }
+    // "on Nov 3, 2026", or "today" / "yesterday" as the date helper says it.
+    function onDay(value) {
+        const shown = format.date(value);
+        return ["Today", "Tomorrow", "Yesterday"].includes(shown) ? shown.toLowerCase() : `on ${shown}`;
+    }
+    function reviewState(review) {
+        const box = node("p", undefined, `mover-strike-review is-${review.state}`);
+        if (review.state === "asked") box.append(`Review asked ${onDay(review.asked_at)}. Farm to Home will reply here.`);
+        else if (review.state === "removed") box.append(node("strong", "Removed after review."), " It no longer counts against you.", review.reply ? ` Staff wrote: ${review.reply}` : "");
+        else box.append(node("strong", "Kept: "), review.reply);
+        return box;
+    }
+    function reviewAsk(strike) {
+        const wrap = node("div", undefined, "mover-strike-ask");
+        const form = node("form", undefined, "mover-form mover-review-form"); form.hidden = true;
+        const reason = node("textarea"); reason.name = "reason"; reason.required = true; reason.maxLength = 500; reason.rows = 3;
+        const label = node("label", undefined, "fth-field");
+        label.append("Why was this Strike a mistake?", reason, node("span", `Ask once, until ${format.date(strike.review_until)}. Staff reply here and tell you.`, "fth-hint"));
+        const open = button("This was a mistake? Ask for a review", () => { form.hidden = false; open.hidden = true; reason.focus(); }, {kind: "quiet", icon: "flag"});
+        const send = node("button", undefined, "fth-btn is-primary"); send.type = "submit"; send.append(node("span", "Ask for a review"));
+        const actions = node("div", undefined, "fth-actions");
+        actions.append(send, button("Cancel", () => { form.hidden = true; open.hidden = false; }));
+        form.append(label, actions);
+        const sayIn = (text) => {
+            form.querySelectorAll(":scope > .mover-notice").forEach((old) => old.remove());
+            form.append(notice(text, "danger"));
+        };
+        form.addEventListener("submit", async (event) => {
+            event.preventDefault();
+            const text = reason.value.trim();
+            if (!text) { sayIn("Tell Staff why you think this Strike was a mistake."); return; }
+            send.disabled = true;
+            try {
+                await post(`${API}/strikes/${strike.strike_id}/review/`, {reason: text});
+                await loadStrikes();
+            } catch (error) { sayIn(error.message); } finally { send.disabled = false; }
+        });
+        wrap.append(open, form);
+        return wrap;
     }
     function renderProfile() {
         const details = document.getElementById("profile-details"); details.replaceChildren();

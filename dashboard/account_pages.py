@@ -6,11 +6,11 @@ from django.db.models import Prefetch
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
 
-from businesses.models import BulkBuyer, BuyerStrike
+from businesses import strikes as strike_module
+from businesses.models import BulkBuyer
 from businesses.order_flow import unpaid_blocks
 from businesses.ratings import staff_ratings
-from businesses.strike_review import review_of
-from movers.models import Driver, Mover, Strike, Vehicle
+from movers.models import Driver, Mover, Vehicle
 from shared.enums import enum_rows
 from shared.models import AccountCodeRequest, EmailAddress, PhoneNumber
 
@@ -69,23 +69,27 @@ def _account_facts(request, user, kind):
     }
 
 
+def _strikes(request, party, who):
+    """A Buyer's or Mover's latest Strikes, each with its Strike Review, the
+    count that counts, and whether this Staff member may decide reviews."""
+    strikes = list(strike_module.history(party, who)[:20])
+    for strike in strikes:
+        strike.strike_review = strike_module.review_of(strike)
+    return {
+        "strikes": strikes,
+        "strike_count": strike_module.count_for(party, who),
+        "can_review_strikes": has_dashboard_permission(
+            request.user, "businesses.review_strikes"
+        ),
+    }
+
+
 @dashboard_permission_required(RECORDS)
 def buyer_detail(request, business_id):
     business = get_object_or_404(
         BulkBuyer.objects.select_related("user", "address"), business_id=business_id
     )
     buyer = business.user
-    strikes = (
-        list(
-            BuyerStrike.objects.filter(buyer=buyer).select_related(
-                "removed_by", "review__decided_by"
-            )[:20]
-        )
-        if buyer
-        else []
-    )
-    for strike in strikes:
-        strike.strike_review = review_of(strike)
     blocks = (
         list(unpaid_blocks().filter(order__buyer=buyer).order_by("order_id"))
         if buyer
@@ -98,15 +102,7 @@ def buyer_detail(request, business_id):
             "frame": staff_frame(request.user, "businesses"),
             "business": business,
             "account": _account_facts(request, buyer, "businesses"),
-            "strikes": strikes,
-            "strike_count": (
-                BuyerStrike.objects.counting().filter(buyer=buyer).count()
-                if buyer
-                else 0
-            ),
-            "can_review_strikes": has_dashboard_permission(
-                request.user, "businesses.review_strikes"
-            ),
+            **_strikes(request, strike_module.BUYER, buyer),
             "unpaid_blocks": blocks,
             "ratings": staff_ratings(buyer),
             "can_open_orders": has_dashboard_permission(
@@ -140,7 +136,6 @@ def mover_detail(request, mover_id):
     drivers = Driver.objects.filter(mover=mover, deleted_at__isnull=True).order_by(
         "full_name"
     )
-    strikes = Strike.objects.filter(mover=mover).select_related("order")
     return render(
         request,
         "dashboard/mover_detail.html",
@@ -158,8 +153,7 @@ def mover_detail(request, mover_id):
                 (number, label) for _key, number, label in VEHICLE_CONDITIONS
             ],
             "drivers": drivers,
-            "strikes": list(strikes[:20]),
-            "strike_count": strikes.count(),
+            **_strikes(request, strike_module.MOVER, mover),
             "ratings": staff_ratings(mover.user),
             "can_open_orders": has_dashboard_permission(
                 request.user, "businesses.manage_orders"

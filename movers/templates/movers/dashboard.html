@@ -95,7 +95,7 @@
 <div class="fth-actions"><button class="fth-btn is-primary">{% icon "plus" %}<span>Add Driver</span></button></div>
 </form></article></section>
 <section data-panel="messages" hidden><header class="fth-page-head"><h1>Messages</h1><p class="fth-lead">Talk with Buyers and Farmers about your Deliveries.</p></header>{% include "shared/messages.html" with message_api="/api/movers" %}</section>
-<section data-panel="notifications" hidden><header class="fth-page-head"><h1>Notifications</h1><p class="fth-lead">New Deliveries, cancellations, messages and account updates.</p></header>{% include "shared/notifications.html" with notification_api="/api/movers" routes='{"delivery.assigned":"deliveries","order.placed":"deliveries","order.rate_requested":"profile","rating":"profile","order":"orders/{order_id}","delivery":"orders/{order_id}","trip":"trips","load":"open","message":"messages","payout_number":"profile","payout":"profile","map_pin":"home"}' %}</section>
+<section data-panel="notifications" hidden><header class="fth-page-head"><h1>Notifications</h1><p class="fth-lead">New Deliveries, cancellations, messages and account updates.</p></header>{% include "shared/notifications.html" with notification_api="/api/movers" routes='{"delivery.assigned":"deliveries","order.placed":"deliveries","order.rate_requested":"profile","rating":"profile","order":"orders/{order_id}","delivery":"orders/{order_id}","trip":"trips","load":"open","message":"messages","payout_number":"profile","payout":"profile","strike":"profile","map_pin":"home"}' %}</section>
 <section data-panel="profile" hidden>
 <header class="fth-page-head"><h1>Profile</h1><p class="fth-lead">Your Account, your Payouts and your standing.</p></header>
 <article class="fth-card"><div class="fth-card-head"><h2>{% icon "circle-user" %} Your details</h2><button id="edit-profile" type="button" class="fth-btn is-quiet">{% icon "pencil" %}<span>Edit</span></button></div>
@@ -120,7 +120,7 @@
 {% include "shared/sms_setting.html" with sms_api="/api/movers" %}
 <article class="fth-card" id="mover-strikes"><div class="fth-card-head"><h2>{% icon "flag" %} Strikes</h2><span id="strike-count" class="fth-badge" hidden></span></div>
 <ul id="strike-list" class="mover-strikes" hidden></ul>
-<details class="fth-how"><summary>How this works</summary><p>A Strike is recorded when you give a Delivery back less than 24 hours before its Pickup Date, or don't show up at the Farm. Staff use Strikes to decide which Movers to trust.</p></details></article>
+<details class="fth-how"><summary>How this works</summary><p>A Strike is recorded when you give a Delivery back less than 24 hours before its Pickup Date, or don't show up at the Farm. Staff use Strikes to decide which Movers to trust.</p><p>Each Strike says what to do next time. If you think one was a mistake, ask for a review under it within 30 days and say why. Staff look again and either remove it, so it no longer counts, or keep it and tell you why.</p></details></article>
 <button type="button" class="fth-btn is-block fth-signout-page" id="signout-mobile">{% icon "log-out" %}<span>Sign out</span></button></section>
 {% endblock %}
 {% block dialogs %}

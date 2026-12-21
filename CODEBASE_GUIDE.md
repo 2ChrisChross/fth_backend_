@@ -150,6 +150,9 @@ marks them Picked Up and Arrived, and the Trip follows them
 ([movers/trip_progress.py](movers/trip_progress.py));
 [movers/releases.py](movers/releases.py) handles releases, Strikes and
 Deliveries nobody chose. There is no automatic routing or partial delivery.
+One Strike module, [businesses/strikes.py](businesses/strikes.py), gives,
+counts, removes and reviews the Strikes of Buyers and Movers alike; Staff
+pages and both portals read Strikes only through it.
 
 Two-way messaging is implemented in [shared/conversations.py](shared/conversations.py).
 The older one-way messaging endpoints have been removed; their records remain

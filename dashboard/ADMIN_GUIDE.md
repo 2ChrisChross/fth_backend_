@@ -54,6 +54,7 @@ who should do that work:
 | Marketplace Orders | `businesses.manage_orders` | Staff who settle problems, cancel Orders, sort out flagged Payments and record no-shows |
 | Lift the block on a Buyer (on an Unpaid Order's page) | `businesses.lift_unpaid_block`, as well as `businesses.manage_orders` | Staff trusted to let a Buyer who never paid propose again |
 | Ratings | `businesses.moderate_ratings` | Staff who approve or reject Rating comments and decide Rating Reviews |
+| Strike Reviews | `businesses.review_strikes` | Staff who remove or keep a Buyer's or Mover's Strike after a Strike Review |
 
 **Staff with no group get nothing (deny by default).** An `is_staff` account
 that is not a superuser and has no group (and no permission granted directly)
@@ -761,16 +762,44 @@ Buyer Strikes.
 ### Mover Strikes and no-shows
 
 A **Strike** is recorded automatically when a Mover releases a Delivery less
-than 24 hours before its Pickup Date. The page shows each Mover's Strike count
-with the latest date, and the 50 most recent Strikes with the reason and who
-recorded them. Use them to judge which Movers to trust.
+than 24 hours before its Pickup Date. The page shows each Mover's count of
+Strikes that count (not removed after a Strike Review) with the latest date,
+and the 50 most recent Strikes with the reason and who recorded them, a
+removed one marked "Removed after review". Use them to judge which Movers to
+trust.
 
 To **record a no-show** (the Mover who chose a Delivery did not come to the
 Farm), enter the **Order #** and an optional note under **Record a no-show**.
 This records a `no_show` Strike against that Mover, reopens the Delivery for
-other Movers, notifies the Buyer and Farmer, and is audited as
+other Movers, notifies the Buyer and Farmer, tells the Mover what to do now
+and that they may ask for a Strike Review, and is audited as
 `MOVER_NO_SHOW_STRIKE`. It works only while the Order is still Paid (not
 picked up).
+
+### Strike Reviews
+
+A Buyer or a Mover who thinks a Strike was a mistake may ask Staff to look
+again (GLOSSARY: Strike Review): once per Strike, within 30 days of it, with
+a reason. Their open reviews wait on the **Strike Reviews** page
+(`/dashboard/strike-reviews/`, under Accounts; also on Needs attention) and on
+the Buyer's or Mover's own Staff page, beside the Strike. Deciding needs
+`businesses.review_strikes`, which no group includes: grant it person by
+person. Staff without it see the review but no form.
+
+Check the Order and decide:
+
+- **Remove the Strike** if it was a mistake. It stops counting against them
+  everywhere (a Buyer's record that Farmers and Movers see, Strike counts on
+  Staff pages) but stays in the history, marked "Removed after review".
+- **Keep the Strike** with a reply (needed) saying why. They read the reply
+  beside the Strike.
+
+Either way the Buyer or the Mover Manager is told, in the app and by email,
+and the decision is audited (`BUYER_STRIKE_REMOVED_AFTER_REVIEW` /
+`BUYER_STRIKE_KEPT_AFTER_REVIEW` for a Buyer's Strike,
+`MOVER_STRIKE_REMOVED_AFTER_REVIEW` / `MOVER_STRIKE_KEPT_AFTER_REVIEW` for a
+Mover's). A review is decided once. The page also lists the 30 latest
+decisions.
 
 ## Ratings
 

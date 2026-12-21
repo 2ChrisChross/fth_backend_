@@ -44,6 +44,12 @@ class MoverWebPortalTests(SimpleTestCase):
         self.assertContains(response, 'id="mover-payouts"')
         self.assertContains(response, 'id="strike-list"')
 
+    def test_a_strike_notification_opens_the_profile(self, rows):
+        # Architecture ticket 07: strike.recorded and strike.reviewed open
+        # the Strikes on Profile, where a Strike Review is asked.
+        response = self.client.get(reverse("mover_web_dashboard"))
+        self.assertContains(response, '"strike":"profile"')
+
     def test_dashboard_loads_the_road_distance_credit_before_its_script(self, rows):
         html = self.client.get(reverse("mover_web_dashboard")).content.decode()
         self.assertIn("shared/orders_v3.js", html)

@@ -7,6 +7,27 @@ Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`
 unless an entry names another. Mover apps use `/api/movers/` (see
 "The Mover API is `/api/movers/`" below).
 
+## Movers can ask for a Strike Review (2026-12-21, architecture ticket 07)
+
+Mover app (`/api/movers/`). Add-only: no field, route, status code or
+message changed. A Mover's Strikes now work like a Buyer's (see "Strike
+Review (Buyer app)" below and API_GUIDE.md, "Strikes" under Movers).
+
+- **`GET strikes/` items carry more:** `next_step` (what to do now; show it
+  under the Strike), `removed`, `review`, `can_ask_review` and
+  `review_until`, the same as the Buyer's. `count` now leaves out Strikes
+  Staff removed after a review; the list keeps them (show "Removed after
+  review").
+- **New: `POST strikes/{strike_id}/review/`** with `{"reason"}` (1–500
+  characters) asks Staff to look again, once, within 30 days of the Strike:
+  `201` with the Strike item; `400` on `reason`; `404` not this Mover's
+  Strike; `409` already asked, or the 30 days have passed. Ratings Due does
+  not block it.
+- **Notifications:** Staff's decision arrives as `strike.reviewed` (also
+  emailed). New kind `strike.recorded` when Staff record the Mover's no-show:
+  it says what to do now and that a review may be asked. Open the Strikes on
+  Profile for both (`data`: `{"strike_id", "order_id"}`).
+
 ## Corrections to API_GUIDE.md (2026-12-20)
 
 All apps. API_GUIDE.md was checked against the code and corrected; no

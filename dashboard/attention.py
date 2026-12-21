@@ -75,7 +75,7 @@ def _waiting_code_requests():
 
 
 def _open_strike_reviews():
-    from businesses.strike_review import open_reviews
+    from businesses.strikes import open_reviews
 
     return open_reviews().count()
 
@@ -162,7 +162,10 @@ QUEUES = (
     Queue(
         key="strike_reviews",
         label="Strike Reviews",
-        hint="Buyers ask Staff to look again at a Strike. Remove it or keep it.",
+        hint=(
+            "Buyers and Movers ask Staff to look again at a Strike. Remove it or "
+            "keep it."
+        ),
         icon="history",
         permission="businesses.review_strikes",
         counter=_open_strike_reviews,

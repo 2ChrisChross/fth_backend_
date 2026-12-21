@@ -135,6 +135,14 @@ body:not([data-legacy="shown"]) [data-menu-key="deliveries"] { display: none; }
 .mover-strikes li { display: grid; gap: 2px; padding: var(--fth-space-3) var(--fth-space-3) var(--fth-space-3) var(--fth-space-4); border-left: 4px solid var(--fth-red); border-radius: var(--fth-radius); background: var(--fth-red-soft); }
 .mover-strike-meta { color: var(--fth-muted); font-size: var(--fth-text-small); overflow-wrap: anywhere; }
 .mover-strike-meta a { display: inline-flex; align-items: center; padding: 12px 0; margin: -12px 0; color: var(--fth-accent); font-weight: 600; }
+/* Architecture ticket 07: next step and Strike Review, as on the Buyer's Profile. */
+.mover-strikes li.is-removed { border-left-color: var(--fth-grey-line); background: var(--fth-surface); }
+.mover-strike-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fth-space-2); }
+.mover-strike-step, .mover-strike-review { margin: var(--fth-space-2) 0 0; }
+.mover-strike-review { padding: var(--fth-space-2) var(--fth-space-3); border-radius: var(--fth-radius); background: var(--fth-surface); font-size: var(--fth-text-small); overflow-wrap: anywhere; }
+.mover-strike-ask { display: grid; margin-top: var(--fth-space-2); }
+.mover-review-form { display: grid; gap: var(--fth-space-4); }
+.mover-review-form .fth-hint { margin: 0; }
 #mover-strikes .fth-how { margin: var(--fth-space-3) 0 0; }
 
 /* Consolidation Groups (capstone ticket 10): suggested groups above the single Open Deliveries. */
