@@ -9,7 +9,10 @@ deadline the server works to, if any (pay by, free withdraw until, collect
 by, give back without a Strike until, choice open until), and its
 consequence ("gives you a Strike from …"). An action only briefly out of
 reach (a Payment in progress, Ratings Due) is listed as unavailable with a
-reason, a code plus English text; a permanent "no" is left out.
+reason, a code plus English text; a permanent "no" is left out. Whether the
+viewer may make a New Commitment now (a Mover's ``choose`` and
+``add_to_trip``) is the New Commitment gate's answer (``new_commitments``,
+architecture ticket 02), which ``mover_viewer`` asks.
 
 Every transition asks the same rule through ``require``, which raises the
 ``OrderFlowError`` the transition has always raised, with the same message
@@ -30,8 +33,8 @@ from movers.models import Delivery
 from payments.models import Payment
 
 from .models import OrderTerms
+from .new_commitments import CHOOSE_DELIVERY, refusal
 from .order_core import OrderFlowError
-from .ratings_due import due
 from .strikes import strike_free_until
 
 Status = OrderTerms.Status
@@ -68,16 +71,10 @@ ACTIONS = {
 }
 
 # Why an action is briefly out of reach (Q2, Q9): the codes. Each action
-# gives its own English text, the message its transition refuses with.
+# gives its own English text, the message its transition refuses with. A New
+# Commitment waits with the gate's own reason (``new_commitments``:
+# ``ratings_due``, ``payment_overdue``, ``unpaid_block``).
 PAYMENT_IN_PROGRESS_REASON = "payment_in_progress"
-RATINGS_DUE = "ratings_due"
-# A Buyer whose Payment is overdue makes no New Commitment (ticket 02 asks
-# it); no action on an existing Order waits for it.
-PAYMENT_OVERDUE = "payment_overdue"
-RATINGS_DUE_TEXT = (
-    "Rate the people on your Completed Orders first, or skip them. Then try "
-    "again. Ratings help everyone on Farm to Home find people they can trust."
-)
 
 # Deadline kinds (Q4) and consequence codes (Q8). A consequence takes effect
 # at its action's deadline.
@@ -93,12 +90,13 @@ CANCELLED = "cancelled"  # not answered by the deadline, the Order is cancelled
 
 @dataclass(frozen=True)
 class Viewer:
-    """Who is looking: their role, the Mover they run (a Mover), whether they
-    have Ratings Due, and whether Staff may lift an Unpaid block."""
+    """Who is looking: their role, the Mover they run (a Mover), why their
+    New Commitments wait (``waits``, the New Commitment gate's reason, or
+    None), and whether Staff may lift an Unpaid block."""
 
     role: str
     mover_id: int | None = None
-    ratings_due: bool = False
+    waits: "Reason | None" = None
     can_lift_block: bool = False
 
 
@@ -441,9 +439,9 @@ def mover_choose(terms, viewer, facts, now):
         return Refused("This is not an Open Delivery.", 404)
     if facts.delivery_mover_id is not None:
         return Refused("Another Mover has already chosen this Delivery.")
-    # Choosing is a New Commitment, which waits while Ratings are Due.
-    if viewer.ratings_due:
-        return held("choose", RATINGS_DUE, RATINGS_DUE_TEXT)
+    # Choosing is a New Commitment: it waits with the gate's reason.
+    if viewer.waits is not None:
+        return held("choose", viewer.waits.code, viewer.waits.text)
     return AvailableAction("choose")
 
 
@@ -459,9 +457,9 @@ def mover_add_to_trip(terms, viewer, facts, now):
         or facts.delivery_trip_id is not None
     ):
         return Refused(NOT_FOR_A_TRIP, 400, "order_ids")
-    # Planning a Trip is a New Commitment, which waits while Ratings are Due.
-    if viewer.ratings_due:
-        return held("add_to_trip", RATINGS_DUE, RATINGS_DUE_TEXT)
+    # Planning a Trip is a New Commitment: it waits with the gate's reason.
+    if viewer.waits is not None:
+        return held("add_to_trip", viewer.waits.code, viewer.waits.text)
     return AvailableAction("add_to_trip")
 
 
@@ -673,10 +671,14 @@ def farmer_viewer():
 
 
 def mover_viewer(mover, user=None, now=None):
-    """The Mover viewing, with whether its Manager has Ratings Due."""
+    """The Mover viewing, with why its Manager's New Commitments wait, as the
+    New Commitment gate answers (for a Mover, only Ratings Due holds them:
+    choosing and planning a Trip wait for the same thing)."""
 
     user = user or mover.user
-    return Viewer(MOVER, mover_id=mover.pk, ratings_due=bool(due(user, now)))
+    refused = refusal(user, CHOOSE_DELIVERY, now)
+    waits = Reason(refused.code, refused.message) if refused else None
+    return Viewer(MOVER, mover_id=mover.pk, waits=waits)
 
 
 def staff_viewer(can_lift_block=False):

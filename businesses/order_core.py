@@ -1,6 +1,7 @@
 """What every v3 Order module shares (ticket 51): the flow's error, money
-and totals, locking an Order, recording an Order Status and notifying about
-an Order.
+and totals, locking an Order, recording an Order Status, notifying about an
+Order, and the queries for Orders awaiting Payment and Unpaid blocks (which
+the New Commitment gate asks, architecture ticket 02).
 
 It imports none of the Order flow's modules, so ``order_flow`` and the
 modules it builds on (``completion``, ``payments.payouts``) all import it at
@@ -10,6 +11,7 @@ order_core <- completion <- order_flow <- cancellation, problems, ...
 
 from decimal import ROUND_HALF_UP, Decimal
 
+from django.db.models import Q
 from django.utils import timezone
 
 from shared.models import Order
@@ -90,3 +92,33 @@ def payment_total(terms):
     if terms.settled_amount is not None:
         return terms.settled_amount
     return full_total(terms)
+
+
+def in_awaiting_status():
+    """``order_policy.awaiting_status`` as a query: Picked Up Buyer Pickups
+    and Arrived delivered Orders, leaving out soft-deleted Orders."""
+    paying = Q()
+    for fulfilment in OrderTerms.Fulfilment:
+        paying |= Q(fulfilment=fulfilment, status=fulfilment.paid_at)
+    return Q(paying, order__deleted_at__isnull=True)
+
+
+def awaiting_payment():
+    """Orders whose Payment is requested and not yet made, with no problem
+    waiting for Staff (a reported problem pauses the window until Staff
+    settle it, ticket 44). Overdue ones included; soft-deleted ones not."""
+    return OrderTerms.objects.filter(
+        in_awaiting_status(),
+        Q(problem_reported_at__isnull=True) | Q(problem_settled_at__isnull=False),
+        payment_requested_at__isnull=False,
+    )
+
+
+def unpaid_blocks():
+    """Orders closed as Unpaid whose block on their Buyer Staff haven't
+    lifted (decision of 2026-12-17); soft-deleted ones not."""
+    return OrderTerms.objects.filter(
+        status=OrderTerms.Status.UNPAID,
+        unpaid_block_lifted_at__isnull=True,
+        order__deleted_at__isnull=True,
+    )

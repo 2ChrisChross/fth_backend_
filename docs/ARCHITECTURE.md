@@ -1181,8 +1181,9 @@ Buyer `withdraw`, `unchosen_choice`, `collect`, `pay`, `report_problem`,
 `photo`; Mover `choose`, `add_to_trip`, `picked_up`, `arrived`, `give_back`,
 `photo`; Staff `settle_problem`, `lift_block`, `close_unpaid`,
 `record_no_show`, `cancel`. Each carries `available` and, when it is only
-briefly out of reach, a `reason` (`payment_in_progress`, `ratings_due`;
-`payment_overdue` is reserved for New Commitments), a `deadline` (`pay_by`,
+briefly out of reach, a `reason` (`payment_in_progress`, or the New
+Commitment gate's `ratings_due`, `payment_overdue`, `unpaid_block`), a
+`deadline` (`pay_by`,
 `free_until`, `collect_by`, `choice_until`) and a `consequence` (`strike`,
 `late_strike`, `lapses`, `cancelled`, with English text in Manila time). An
 action that can't be taken at all is left out. Each rule is a plain function
@@ -1195,10 +1196,53 @@ Payment is in progress, Q3). The rules hold the timing constants
 (`PAYMENT_WINDOW`, `PAYMENT_IN_PROGRESS`, `ANSWER_WITHIN`, `COLLECT_WITHIN`)
 and the shared helpers (`awaiting_status`, `pay_by`, `problem_open`,
 `collect_by`, `choice_until`) that `order_flow.py`, `payment_window.py`,
-`problems.py` and `movers/releases.py` read. Ratings Due is still enforced on
-the choose/plan views by the `NoRatingsDue` permission (ticket 02 moves it
-in); the policy reports it in listings. Table tests with explicit times and
-no clock patching: `businesses/test_order_policy.py`.
+`problems.py` and `movers/releases.py` read. A Mover's `choose` and
+`add_to_trip` are held with `Viewer.waits`, the New Commitment gate's reason,
+which `mover_viewer` asks (see "New Commitments" below); the operations
+themselves ask the gate before the policy. Table tests with explicit times
+and no clock patching: `businesses/test_order_policy.py`.
+
+**One check for New Commitments** (architecture ticket 02; GLOSSARY: New
+Commitment): [businesses/new_commitments.py](../businesses/new_commitments.py).
+`gate(user, commitment, now=None)` raises `NewCommitmentRefused(code,
+message, orders)` unless the person may make that commitment now;
+`refusal()` returns it instead. `COMMITMENTS` is the list, and each name is
+asked by its own operation inside its own transaction, before anything else
+it checks (after the request's field validation and, for a proposal, after an
+idempotent replay, which commits to nothing new):
+
+| Commitment | Operation |
+|---|---|
+| `PROPOSE_ORDER` | `order_flow.propose` (v3 `orders/`, `orders/batch/`), `commerce.OrdersView.post` (`orders/`, `v2/orders/`) |
+| `POST_LISTING` | `farmers.marketplace.create_listing` (API, `LIST`) |
+| `CHANGE_LISTING` | `update_listing` (API, `STOCK`, `PRICE`) unless `takes_down_only(data)`; `ListingPricingView.patch`, `ListingCalendarView.patch` |
+| `CHOOSE_DELIVERY` | `movers.open_deliveries.choose` |
+| `CHOOSE_GROUP` | `movers.consolidation_groups.choose_group` |
+| `PLAN_TRIP` | `movers.trips_v3.TripsV3View.post`, `movers.operations.TripsView.post` |
+
+It refuses, in this order: `ratings_due` (`ratings_due.due(user)`, the
+refusal carrying those Orders); then, for `PROPOSE_ORDER` only,
+`payment_overdue` (`has_overdue_payment`: an Order awaiting Payment with
+`payment_overdue_at`) and `unpaid_block` (`has_unpaid_block`:
+`order_core.unpaid_blocks()`). It imports only `order_core` and
+`ratings_due` (a layer in `test_import_order.py`), so `order_flow` and
+`order_policy` import it at the top. Taking a Listing down, accepting or
+declining, the steps of an Order or Trip under way, paying, Problems, giving
+back and everything else never ask it. **Adapters only translate:**
+[businesses/new_commitment_api.py](../businesses/new_commitment_api.py) is
+DRF's `EXCEPTION_HANDLER`, so a refusal raised from any view answers 403
+`{"code": "ratings_pending", "detail", "count", "orders"}` (Ratings Due, as
+since ticket 40) or 409 `{"detail", "code"}` (the Buyer's blocks, same
+messages as before), and rolls the request back; the batch catches the
+Buyer's blocks per item (`flow_error_body`, with `code`) and lets Ratings Due
+refuse the whole batch. By text, `farmers.sms_ratings.command_refused`
+turns it into the rate prompt (`rating.first`/`rating.first_many`); `LIST`,
+`STOCK` and `PRICE` also call `refuse_if_waiting` before sending a code, and
+their `YES` actions catch the operation's refusal. Tests:
+`businesses/test_new_commitments.py` (the gate, each operation, every
+endpoint's answer), `businesses/test_ratings_due.py` (per screen, kept as a
+safety net), `farmers/test_sms_ratings.py` (by text),
+`tools/demo/test_seed.py` (the demo world never trips it).
 
 Every Order projection carries the list as `actions` (`AvailableAction.data()`:
 `{action, available, reason, deadline, consequence}`): the Buyer's
@@ -1213,9 +1257,12 @@ now read from the same actions and stay for the mobile app (Q6). HTTP tests:
 
 **Imports point one way** (ticket 51): `order_core.py` (`OrderFlowError`,
 `money`, `produce_total`, `full_total`, `payment_total`, `crop_label`,
-`notify_order`, `locked_terms`, `record`) imports no flow module;
-`movers/deliveries.py` (`active_delivery`, `release_delivery`),
-`order_policy.py` (on `order_core.py`, `strikes.py` and `ratings_due.py`),
+`notify_order`, `locked_terms`, `record`, and the queries `in_awaiting_status`,
+`awaiting_payment`, `unpaid_blocks`, still importable from `order_flow.py`)
+imports no flow module; `new_commitments.py` (on `order_core.py` and
+`ratings_due.py`), `movers/deliveries.py` (`active_delivery`,
+`release_delivery`), `order_policy.py` (on `order_core.py`,
+`new_commitments.py` and `strikes.py`),
 `payments/payouts.py` and `completion.py` build on it; `order_flow.py` on
 those; `cancellation.py`, `problems.py`, `payment_window.py`, `lapses.py`
 and `movers/releases.py` on `order_flow.py`. Every import is at the top of
@@ -1304,7 +1351,8 @@ the dashboard's settle form ask these rather than compare with Buyer Pickup.
   Buyer Strike, sends the Buyer `order.payment_overdue` and emails Staff
   (`STAFF_ALERT_EMAILS`) one line per newly overdue Order. The Order stays
   Arrived (or Picked Up) and a late Payment completes it as usual. While a
-  Buyer has such an Order (`has_overdue_payment()`), `propose` answers 409.
+  Buyer has such an Order (`new_commitments.has_overdue_payment()`), the New
+  Commitment gate makes every proposal answer 409 `payment_overdue`.
   Staff may then `close_unpaid()` it (dashboard, audited
   `ORDER_CLOSED_UNPAID_BY_STAFF`): it becomes **Unpaid**, `check_payable()`
   refuses it, money that clears later is flagged `needs_attention`, and nobody
@@ -1312,8 +1360,8 @@ the dashboard's settle form ask these rather than compare with Buyer Pickup.
   (`payment_in_progress()`: a `pending` Payment started in the last hour,
   `PAYMENT_IN_PROGRESS`; the one rule Staff cancelling and reporting a
   Problem use too). **A closed Order keeps blocking** (decision of
-  2026-12-17): `has_unpaid_block()` makes `propose` answer 409 ("closed as
-  Unpaid") until Staff lift it on the Order's page
+  2026-12-17): `has_unpaid_block()` makes the gate answer 409 `unpaid_block`
+  ("closed as Unpaid") until Staff lift it on the Order's page
   (`lift_unpaid_block()`, a note required, audited
   `BUYER_UNPAID_BLOCK_LIFTED_BY_STAFF`, permission
   `businesses.lift_unpaid_block`). The Order stays Unpaid and the Strike
@@ -1801,8 +1849,9 @@ state `removed`; table `RATING_REVIEWS`; permission
 
 See GLOSSARY.md: Ratings Due. Code:
 [businesses/ratings_due.py](../businesses/ratings_due.py) (the rules),
-[businesses/ratings_gate.py](../businesses/ratings_gate.py) (the
-permission), [businesses/ratings_due_api.py](../businesses/ratings_due_api.py)
+[businesses/new_commitments.py](../businesses/new_commitments.py) (the gate
+that asks them, §10 "One check for New Commitments"),
+[businesses/ratings_due_api.py](../businesses/ratings_due_api.py)
 (the endpoints, mounted by `rating_patterns`). No table of its own: it is
 worked out from `ORDER_TERMS` and `RATINGS` on each request. Research:
 `.scratch/capstone-scope/rating-gate-research.md`, a soft gate, never a
@@ -1820,23 +1869,20 @@ full lock.
   no_opinion=True)`, in one transaction, so it is final and reveals like any
   answer; it works on any Order in its window. `skip_all(user)` skips every
   Order in `due(user)`.
-- **The backstop:** `NoRatingsDue`, a DRF permission added after
-  `IsAuthenticated` to the views that start new business, and to no others:
-  `FarmerListingsView`, `FarmerListingDetailView`, `ListingPricingView`,
-  `ListingCalendarView` (Farmers); `OrdersView` (v1, and v2 through
-  `OrdersV2View`), `OrdersV3View`, `OrdersV3BatchView` (Buyers);
-  `ChooseDeliveryView`, `ChooseGroupView`, `TripsV3View`, `TripsView`
-  (Movers). Safe methods always pass, so the same views still list. A view
-  may define `ratings_due_passes(request)`: `FarmerListingDetailView` lets a
-  body of only `{"is_active": false}` through (taking a Listing down). The
-  refusal is `RatingsPending`, a 403 `APIException` whose body is
-  `{"code": "ratings_pending", "detail", "count", "orders"}`, the Orders
-  kept as they are (not turned into strings). Because only those views
-  carry it, the steps of Orders under way, payments, Payouts, Problems,
-  reviews, messages, notifications, the Profile and the Rating endpoints
-  can never be held up.
+- **The backstop:** the New Commitment gate (architecture ticket 02, §10
+  "One check for New Commitments"). Every New Commitment's operation asks
+  it, so the Farmer's `listings/` writes (but taking a Listing down),
+  `pricing/` and `calendar/`, the Buyer's `orders/`, `v2/orders/`,
+  `v3/orders/` and `v3/orders/batch/`, and the Mover's `choose/`,
+  `groups/choose/`, `v3/trips/` and `trips/` answer 403 `{"code":
+  "ratings_pending", "detail", "count", "orders"}` while due, the Orders kept
+  as they are (not turned into strings). Reading never reaches an operation.
+  The steps of Orders under way, payments, Payouts, Problems, reviews,
+  messages, notifications, the Profile and the Rating endpoints never ask
+  it, so they can never be held up.
 - **Cost:** one query for the person's Completed Orders on day 3 to 7 on
-  each gated write, plus a few per such Order; nothing on reads.
+  each New Commitment, plus a few per such Order (a group choice asks once
+  for the group and once per Delivery); Mover listings ask once a page.
 - **Reminder:** `remind_due()` in `process_order_deadlines` (§16), from
   `REMIND_FROM_HOUR` (08:00) Manila: for each Completed Order on day 3 to 7
   it locks the Order (`locked_terms`) and sends `rating.due` to each party
@@ -1847,7 +1893,8 @@ full lock.
 - **By text (capstone ticket 41):** SMS-only Farmers rate and skip with the
   SMS Commands `RATE` and `SKIP` (§12 "SMS"), and `LIST`, `STOCK` and
   `PRICE` get the rate prompt while due, the SMS form of `ratings_pending`
-  ([farmers/sms_ratings.py](../farmers/sms_ratings.py)). Each SMS-only
+  ([farmers/sms_ratings.py](../farmers/sms_ratings.py) `command_refused`,
+  from the gate's refusal). Each SMS-only
   Farmer with Ratings Due is texted once a day (`text_ratings_due`, the
   "Ratings Due texts" sweep, run just before `remind_due`), and no Account
   gets more than one Ratings Due text a Manila day:
@@ -4462,8 +4509,8 @@ The architecture walk-through of 2026-12-21 planned fixes for several of
 these (one place per Order rule, Order step, New Commitment check, Trip,
 Listing, notice and Strike): see `.scratch/architecture-deepening/spec.md`
 and its tickets 01–11. Items stay here until those are built. Ticket 01 (one
-place per Order rule: `businesses/order_policy.py`, §10) is built; Ratings
-Due is still checked by a view permission until ticket 02.
+place per Order rule: `businesses/order_policy.py`, §10) and ticket 02 (one
+check for New Commitments: `businesses/new_commitments.py`, §10) are built.
 
 1. **Security:**
    - `check --deploy` reports mail.E001 until `EMAIL_HOST` is set on Render.
@@ -4703,7 +4750,7 @@ Due is still checked by a view permission until ticket 02.
 34. **Ratings are not fully built until tickets 40-41** (capstone ticket
     37; comment approval and Rating Reviews came with ticket 39, see 35).
     There are no Ratings Due (nothing
-    refuses new business while Ratings are owed) and no rating by text: the
+    holds a New Commitment while Ratings are owed) and no rating by text: the
     SMS-only Farmer's text asks for a Rating they can't give yet. Averages
     are worked out per request (two queries a page; one per Order detail
     for the Mover), and Consolidation Groups don't carry averages. A
@@ -4741,29 +4788,41 @@ Due is still checked by a view permission until ticket 02.
     Review by text. Low averages are worked out on every Staff page load for
     Staff with the permission (one grouped query); fine at pilot volume.
     Ticket 40 has since added Ratings Due (gap 35).
-38. **Ratings Due is a soft gate, and only on the API** (capstone ticket
-    40). It holds up only the endpoints listed in §10 "Ratings Due"; a new
-    endpoint that starts new business must add `NoRatingsDue` itself, or
-    it is not gated. SMS Commands are gated since ticket 41 (gap 39). A Mover with Ratings Due cannot plan a Trip
-    for Deliveries it chose before day 3 until it rates or skips (owner's
-    choice: planning a new Trip is new business). `due()` is worked out on
-    each gated write (one query when nothing is due). The portal's "Later"
-    is remembered per browser session, not per sign-in. Reminders are
-    looked up by `data.order_id` in `NOTIFICATIONS`, with no index on it;
-    the query is per Order on day 3 to 7, so fine at pilot volume.
-39. **Ratings Due by text is gated by command word** (capstone ticket 41).
-    Only `LIST`, `STOCK`, `PRICE` and their `YES` actions get the rate
-    prompt while due; a new SMS Command that starts new business must be
-    wrapped in `new_business` itself. A malformed `LIST` still gets its
-    usage text (the parser answers before the gate). `RATE` gives stars
-    only: comments are given in the app or portal. A skipped Order can
-    still be rated by text until it is revealed, as through the API
-    (`answer()` changes any hidden answer). The text a day goes only to
-    SMS-only Accounts with the `rating.due` kind on; Farmers with the app
-    and SMS on get only the day-3 `rating.due`, at most one a day, so on a
-    day two Orders reach day 3 they are texted about one. The day mark
-    (`rating_texted_on`) is set before the Text is sent, so a provider
-    failure means no Ratings Due text that day, and one the next.
+38. **New Commitments are gated by their operations, and the list is
+    kept by hand** (capstone ticket 40, architecture ticket 02). Every New
+    Commitment's operation asks `new_commitments.gate` in its transaction,
+    so every screen and SMS Command that reaches it is gated; a new
+    operation that commits someone to something new must name itself in
+    `COMMITMENTS` and call `gate`, or it is not gated (the trip planners, the
+    v1/v2 Order view and the Listing pricing and calendar views still hold
+    their operation in the view until the Trip and Listing modules, tickets
+    04 and 05). A Mover with Ratings Due cannot plan a Trip for Deliveries
+    it chose before day 3 until it rates or skips (owner's choice: planning
+    a new Trip is a New Commitment). Field validation answers before the
+    gate, and an idempotent replay of a proposal already made is answered
+    with its Order even while due. `due()` is worked out on each New
+    Commitment (one query when nothing is due; a group choice asks once per
+    Delivery as well). The portal's "Later" is remembered per browser
+    session, not per sign-in. Reminders are looked up by `data.order_id` in
+    `NOTIFICATIONS`, with no index on it; the query is per Order on day 3 to
+    7, so fine at pilot volume.
+39. **By text, the Listing commands also ask the gate before their code**
+    (capstone ticket 41, architecture ticket 02). `LIST`, `STOCK` and
+    `PRICE` call `refuse_if_waiting` before sending a Confirmation Code, and
+    their `YES` actions get the gate's refusal from the Listing operations
+    themselves (`command_refused`); a new SMS Command for a New Commitment
+    is gated at `YES` by its operation, but texts a code first unless it
+    asks `refuse_if_waiting` too. A malformed `LIST` still gets its usage
+    text (the parser answers before the gate). A refusal other than Ratings
+    Due (none reaches a Farmer today) would be texted as `reply.not_done`
+    with its message. `RATE` gives stars only: comments are given in the app
+    or portal. A skipped Order can still be rated by text until it is
+    revealed, as through the API (`answer()` changes any hidden answer). The
+    text a day goes only to SMS-only Accounts with the `rating.due` kind on;
+    Farmers with the app and SMS on get only the day-3 `rating.due`, at most
+    one a day, so on a day two Orders reach day 3 they are texted about one.
+    The day mark (`rating_texted_on`) is set before the Text is sent, so a
+    provider failure means no Ratings Due text that day, and one the next.
 40. **Proposed Crop Types are hidden by convention, not by the database**
     (capstone ticket 43). `CropType.objects` still returns every row: new
     code that lists crop types must use `.approved()` or

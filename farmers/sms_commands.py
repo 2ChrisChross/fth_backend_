@@ -17,6 +17,11 @@ from django.http import Http404
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
+from businesses.new_commitments import (
+    CHANGE_LISTING,
+    POST_LISTING,
+    NewCommitmentRefused,
+)
 from shared.map_pins import has_pin
 from shared.sms_catalogue import render
 from shared.sms_confirmations import ask
@@ -45,7 +50,7 @@ from .orders_v3 import (
     farmer_terms,
 )
 from .shared_pickup import NotShareable, set_shared_pickup, shareable
-from .sms_ratings import new_business
+from .sms_ratings import command_refused, refuse_if_waiting
 
 ORDER_STATUSES = ("proposed", "accepted")
 
@@ -147,6 +152,7 @@ def listing_input(params):
 
 def list_command(sender, args):
     """LIST <crop> <kg> <price> [F<farm>]: a new Listing on the Farmer's Farm."""
+    refuse_if_waiting(sender, POST_LISTING)
     crop_type = crop_type_named(args["crop"], sender.user)
     if crop_type is None:
         raise CommandRefused("reply.crop_unknown", crop=args["crop"])
@@ -206,6 +212,8 @@ def unsupported(crop_type):
 def do_list(sender, params):
     try:
         listing = create_listing(sender.user, listing_input(params))
+    except NewCommitmentRefused as refused:
+        raise command_refused(refused, sender.language) from None
     except Http404:
         raise CommandRefused("reply.no_farm") from None
     except ValidationError as error:
@@ -244,6 +252,7 @@ def listing_crop(listing):
 
 def stock_command(sender, args):
     """STOCK <listing> <kg>: the harvested stock for sale."""
+    refuse_if_waiting(sender, CHANGE_LISTING)
     listing = owned_listing(sender, args["listing"])
     params = {"listing": listing.pk, "kg": args["kg"]}
     valid(CropListingUpdate(data={"available_stock_kg": args["kg"]}))
@@ -262,6 +271,8 @@ def change_listing(sender, listing_id, data):
     data = valid(CropListingUpdate(data=data))
     try:
         return update_listing(sender.user, listing_id, data)
+    except NewCommitmentRefused as refused:
+        raise command_refused(refused, sender.language) from None
     except Http404:
         raise CommandRefused("reply.listing_unknown", listing=listing_id) from None
 
@@ -282,6 +293,7 @@ def do_stock(sender, params):
 
 def price_command(sender, args):
     """PRICE <listing> <price>: a new price per kg."""
+    refuse_if_waiting(sender, CHANGE_LISTING)
     listing = owned_listing(sender, args["listing"])
     valid(CropListingUpdate(data={"price_per_kg": args["price"]}))
     return confirm_with_code(
@@ -725,10 +737,11 @@ COMMANDS = {
     "PICKED": picked_command,
     "SHARE": shared_pickup_command(True),
     "NOSHARE": shared_pickup_command(False),
-    # New business: the rate prompt instead while Ratings Due (ticket 41).
-    "LIST": new_business(list_command),
-    "STOCK": new_business(stock_command),
-    "PRICE": new_business(price_command),
+    # New Commitments: the rate prompt instead while Ratings Due (tickets 41
+    # and architecture 02: the commands and their Listing operations ask).
+    "LIST": list_command,
+    "STOCK": stock_command,
+    "PRICE": price_command,
     "EXP": exp_command,
     "SUGGEST": suggest_command,
     "RATE": rate_command,
@@ -736,9 +749,9 @@ COMMANDS = {
 }
 
 ACTIONS = {
-    "list": new_business(do_list),
-    "stock": new_business(do_stock),
-    "price": new_business(do_price),
+    "list": do_list,
+    "stock": do_stock,
+    "price": do_price,
     "exp": do_exp,
     "accept": do_accept,
     "decline": do_decline,

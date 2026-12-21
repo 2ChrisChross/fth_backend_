@@ -364,6 +364,9 @@ def throttle_rate(env_name, default):
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
+    # A New Commitment's refusal, raised by the operation itself, answers as
+    # the app has always read it (architecture ticket 02); the rest is DRF's.
+    "EXCEPTION_HANDLER": "businesses.new_commitment_api.exception_handler",
     # Proxies in front of Django that append to X-Forwarded-For (Render: 1).
     # Locally there is no proxy, and DRF then uses REMOTE_ADDR.
     "NUM_PROXIES": int(os.environ.get("NUM_PROXIES", "1")),

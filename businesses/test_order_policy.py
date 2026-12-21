@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 from django.test import SimpleTestCase
 
 from businesses.models import OrderTerms
+from businesses.new_commitments import RATINGS_DUE, RATINGS_DUE_TEXT
 from businesses.order_core import OrderFlowError
 from businesses.order_policy import (
     BUYER,
@@ -16,6 +17,7 @@ from businesses.order_policy import (
     MOVER,
     STAFF,
     Facts,
+    Reason,
     Viewer,
     available_actions,
     require,
@@ -105,7 +107,8 @@ def shown(item, viewer, facts=Facts(), now=NOW):
 BUYER_VIEW = Viewer(BUYER)
 FARMER_VIEW = Viewer(FARMER)
 MOVER_VIEW = Viewer(MOVER, mover_id=ME)
-MOVER_DUE = Viewer(MOVER, mover_id=ME, ratings_due=True)
+# A Mover whose New Commitments wait, as the gate answers while Ratings Due.
+MOVER_DUE = Viewer(MOVER, mover_id=ME, waits=Reason(RATINGS_DUE, RATINGS_DUE_TEXT))
 STAFF_VIEW = Viewer(STAFF)
 STAFF_LIFTS = Viewer(STAFF, can_lift_block=True)
 MINE = Facts(delivery_mover_id=ME)

@@ -26,7 +26,8 @@ from rest_framework.renderers import JSONRenderer
 
 from businesses.buyer_record import with_buyer_record
 from businesses.models import OrderStatusChange, OrderTerms
-from businesses.order_policy import MOVER, Viewer, mover_viewer
+from businesses.new_commitments import RATINGS_DUE, RATINGS_DUE_TEXT
+from businesses.order_policy import MOVER, Reason, Viewer, mover_viewer
 from businesses.orders_v3 import buyer_order_data, buyer_terms
 from businesses.payment_window import close_unpaid
 from businesses.problems import settle_problem
@@ -350,7 +351,11 @@ class OrderFixturesTests(MoneyTestBase):
             vehicles = list(mover_vehicles(self.haul))
             found["mover"] = open_deliveries_data(open_terms, vehicles, viewer, NOW)[0]
             # The same Open Delivery while the Mover has Ratings Due.
-            due = Viewer(MOVER, mover_id=self.haul.pk, ratings_due=True)
+            due = Viewer(
+                MOVER,
+                mover_id=self.haul.pk,
+                waits=Reason(RATINGS_DUE, RATINGS_DUE_TEXT),
+            )
             found["mover_ratings_due"] = open_deliveries_data(
                 open_terms, vehicles, due, NOW
             )[0]

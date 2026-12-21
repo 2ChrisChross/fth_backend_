@@ -11,7 +11,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from businesses.commerce import ORDER_RELATED, order_assignment, order_data
-from businesses.ratings_gate import NoRatingsDue
+from businesses.new_commitments import CHANGE_LISTING, POST_LISTING, gate
 from shared.map_pins import FARM_HOLD, has_pin
 from shared.models import Address, Order
 from shared.pagination import paginated_response
@@ -673,9 +673,6 @@ class ListingExpenseDetailView(FarmerView):
 
 
 class ListingPricingView(FarmerView):
-    # New business waits while Ratings are Due (ticket 40).
-    permission_classes = [*FarmerView.permission_classes, NoRatingsDue]
-
     def get_listing(self, request, listing_id):
         return get_object_or_404(
             owned_listings(request.user).select_related("calendar"), pk=listing_id
@@ -686,6 +683,8 @@ class ListingPricingView(FarmerView):
 
     @transaction.atomic
     def patch(self, request, listing_id):
+        # Changing a Listing's price is a New Commitment (ticket 02).
+        gate(request.user, CHANGE_LISTING)
         listing = self.get_listing(request, listing_id)
         serializer = ListingMarkupSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -695,9 +694,6 @@ class ListingPricingView(FarmerView):
 
 
 class ListingCalendarView(FarmerView):
-    # New business waits while Ratings are Due (ticket 40).
-    permission_classes = [*FarmerView.permission_classes, NoRatingsDue]
-
     def get_calendar(self, listing):
         calendar = listing.calendar
         if calendar is not None and calendar.crop_id != listing.crop_id:
@@ -715,6 +711,9 @@ class ListingCalendarView(FarmerView):
 
     @transaction.atomic
     def patch(self, request, listing_id):
+        # Changing a Listing's schedule is a New Commitment, as editing the
+        # Listing is (ticket 40's list, kept by architecture ticket 02).
+        gate(request.user, CHANGE_LISTING)
         listing = get_object_or_404(
             owned_listings(request.user)
             .select_for_update(of=("self",))
@@ -804,9 +803,6 @@ def refuse_unpinned(farm, data, field):
 
 
 class FarmerListingsView(FarmerView):
-    # New business waits while Ratings are Due (ticket 40).
-    permission_classes = [*FarmerView.permission_classes, NoRatingsDue]
-
     def get(self, request):
         listings = (
             owned_listings(request.user)
@@ -831,7 +827,10 @@ def create_listing(user, data):
     """A new Listing from CropListingInput's validated ``data``: on an existing
     Crop of the Farmer's, or a new Crop on one of their Farms. The Farmer API
     and the LIST SMS Command (ticket 17) both use it. Raises Http404 for a
-    Farm, Crop or crop type that isn't there or isn't theirs."""
+    Farm, Crop or crop type that isn't there or isn't theirs. Posting a
+    Listing is a New Commitment: NewCommitmentRefused while the Farmer may
+    make none (architecture ticket 02)."""
+    gate(user, POST_LISTING)
     if "crop_id" in data:
         crop = get_object_or_404(
             Crop.objects.select_for_update(of=("self",)).select_related("farm"),
@@ -892,19 +891,6 @@ def create_listing(user, data):
 
 
 class FarmerListingDetailView(FarmerView):
-    # New business waits while Ratings are Due (ticket 40).
-    permission_classes = [*FarmerView.permission_classes, NoRatingsDue]
-
-    @staticmethod
-    def ratings_due_passes(request):
-        """Taking a Listing down starts nothing new."""
-        data = request.data
-        return (
-            isinstance(data, dict)
-            and set(data) == {"is_active"}
-            and data["is_active"] in (False, "false", 0)
-        )
-
     def patch(self, request, listing_id):
         serializer = CropListingUpdate(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -912,12 +898,24 @@ class FarmerListingDetailView(FarmerView):
         return Response(farmer_listing_data(listing))
 
 
+def takes_down_only(data):
+    """True when the change only takes the Listing down: that starts nothing
+    new, so it never waits (architecture ticket 02, Q20)."""
+    return data == {"is_active": False}
+
+
 @transaction.atomic
 def update_listing(user, listing_id, data):
     """Change one of the Farmer's Listings with CropListingUpdate's validated
     ``data``. Entering stock lets accepted Preorders take their share first
     (ticket 26). The Farmer API and the STOCK and PRICE SMS Commands (ticket
-    17) both use it. Raises Http404 for a Listing that isn't theirs."""
+    17) both use it. Raises Http404 for a Listing that isn't theirs.
+
+    Any change but taking the Listing down is a New Commitment, so it raises
+    NewCommitmentRefused while the Farmer may make none (architecture ticket
+    02); taking a Listing down never asks."""
+    if not takes_down_only(data):
+        gate(user, CHANGE_LISTING)
     listing = get_object_or_404(
         owned_listings(user).select_for_update(of=("self",)),
         pk=listing_id,

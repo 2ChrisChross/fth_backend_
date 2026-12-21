@@ -7,10 +7,13 @@ for them by text:
 - ``due_reply``: the text that names the Orders to rate and how. One Order:
   "reply RATE 12 5 (1-5 stars) or SKIP 12"; several: their numbers (as many
   as fit one Text) and SKIP ALL.
-- ``refuse_while_due``: the gate on the commands that start new business
-  (``LIST``, ``STOCK``, ``PRICE``, and ``YES`` for their codes). They get the
-  rate prompt instead of their usual reply, as the API answers 403
-  ``ratings_pending``. Every other command runs as usual.
+- ``command_refused``: the SMS form of a New Commitment's refusal
+  (``businesses.new_commitments``, architecture ticket 02). The Listing
+  operations behind ``LIST``, ``STOCK`` and ``PRICE`` ask the gate
+  themselves; those commands also ask it before sending a code
+  (``refuse_if_waiting``), and both get the rate prompt instead of their
+  usual reply, as the API answers 403 ``ratings_pending``. Every other
+  command runs as usual.
 - ``text_ratings_due``: one Text a day to each SMS-only Farmer with Ratings
   Due, from 08:00 Manila, run by ``process_order_deadlines`` just before the
   day-3 ``rating.due`` sweep. A Ratings Due Text is at most one a day per
@@ -23,6 +26,7 @@ for them by text:
 from django.db import transaction
 from django.utils import timezone
 
+from businesses.new_commitments import RATINGS_DUE, refusal
 from businesses.ratings_due import due, due_on, reminder_day
 from shared.models import SmsSetting
 from shared.notifications import Kind
@@ -60,24 +64,22 @@ def due_reply(orders, language, one, many, **values):
     return Reply(many, {"items": order_numbers(ids, many, language)})
 
 
-def refuse_while_due(sender):
-    """Refuse a command that starts new business while the Farmer has
-    Ratings Due, with the rate prompt."""
-    orders = due(sender.user)
-    if orders:
-        reply = due_reply(orders, sender.language, "rating.first", "rating.first_many")
-        raise CommandRefused(reply.message_id, **reply.values)
+def command_refused(refused, language):
+    """A New Commitment's refusal (``NewCommitmentRefused``) as the
+    CommandRefused that texts it: the rate prompt naming the Orders to rate
+    while Ratings Due, else the refusal's own message."""
+    if refused.code == RATINGS_DUE:
+        reply = due_reply(refused.orders, language, "rating.first", "rating.first_many")
+        return CommandRefused(reply.message_id, **reply.values)
+    return CommandRefused("reply.not_done", detail=refused.message)
 
 
-def new_business(handler):
-    """A command or action that starts new business: refused while due."""
-
-    def gated(sender, args):
-        refuse_while_due(sender)
-        return handler(sender, args)
-
-    gated.__doc__ = handler.__doc__
-    return gated
+def refuse_if_waiting(sender, commitment):
+    """Refuse, before any Confirmation Code is sent, a command for a New
+    Commitment the Farmer may not make now."""
+    refused = refusal(sender.user, commitment)
+    if refused is not None:
+        raise command_refused(refused, sender.language)
 
 
 def text_ratings_due(now=None):

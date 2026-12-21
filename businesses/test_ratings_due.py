@@ -2,8 +2,8 @@
 
 From day 3 after an Order's completion (Manila days) until the person has
 answered everyone they rate on it (stars or "No opinion"), or its 7 days end,
-the person has Ratings Due: actions that start new business answer 403
-``ratings_pending``, and everything else keeps working.
+the person has Ratings Due: New Commitments answer 403 ``ratings_pending``,
+and everything else keeps working.
 """
 
 import uuid
@@ -212,9 +212,11 @@ class RatingsDueEndpointTests(RatingsDueTestBase):
         self.assertFalse(Rating.objects.filter(order_id=not_yet).exists())
 
 
-class NewBusinessWaitsTests(RatingsDueTestBase):
-    """While Ratings are Due, starting new business answers 403
-    ``ratings_pending``; everything under way, and the rest, still passes."""
+class NewCommitmentsWaitTests(RatingsDueTestBase):
+    """While Ratings are Due, a New Commitment answers 403
+    ``ratings_pending``; everything under way, and the rest, still passes.
+    Kept per screen as a safety net; the gate itself is tested in
+    ``test_new_commitments.py`` (architecture ticket 02)."""
 
     def assertPending(self, response, order_ids):
         self.assertEqual(response.status_code, 403, response.data)
@@ -257,7 +259,11 @@ class NewBusinessWaitsTests(RatingsDueTestBase):
         self.assertPending(batch, [done])
         legacy = self.buyer_api.post(
             "/api/businesses/v2/orders/",
-            {"listing_id": self.listing.pk, "quantity_kg": "5.00"},
+            {
+                "listing_id": self.listing.pk,
+                "quantity_kg": "5.00",
+                "idempotency_key": str(uuid.uuid4()),
+            },
             format="json",
         )
         self.assertPending(legacy, [done])
@@ -350,19 +356,27 @@ class NewBusinessWaitsTests(RatingsDueTestBase):
         self.assertEqual(self.arrive(done).status_code, 200)
         self.pay(done)
         waiting = self.chosen_order()
-        open_one = self.accepted_order()
+        open_one, open_two = self.accepted_order("5.00"), self.accepted_order("5.00")
         self.on_day(done, 3)
 
         chosen = self.haul_api.post(f"/api/movers/open-deliveries/{open_one}/choose/")
         self.assertPending(chosen, [done])
         group = self.haul_api.post(
             "/api/movers/open-deliveries/groups/choose/",
-            {"order_ids": [open_one]},
+            {"order_ids": [open_one, open_two]},
             format="json",
         )
         self.assertPending(group, [done])
         self.assertPending(self.plan([waiting]), [done])
-        legacy = self.haul_api.post("/api/movers/trips/", {}, format="json")
+        legacy = self.haul_api.post(
+            "/api/movers/trips/",
+            {
+                "driver_id": self.driver.pk,
+                "vehicle_id": self.truck.pk,
+                "order_ids": [waiting],
+            },
+            format="json",
+        )
         self.assertPending(legacy, [done])
 
         # The Trip under way goes on: pick up, arrive, and the Buyer may pay

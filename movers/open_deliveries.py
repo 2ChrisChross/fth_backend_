@@ -19,6 +19,7 @@ from businesses.buyer_record import buyer_record_data, with_buyer_record
 from businesses.delivery_fees import business_address, pickup_address
 from businesses.eta import order_eta
 from businesses.models import OrderTerms
+from businesses.new_commitments import CHOOSE_DELIVERY, gate
 from businesses.order_core import OrderFlowError, crop_label, locked_terms
 from businesses.order_flow import order_freshness
 from businesses.order_policy import (
@@ -41,7 +42,6 @@ from businesses.party_names import (
     with_buyer_name,
 )
 from businesses.ratings import summaries
-from businesses.ratings_gate import NoRatingsDue
 from shared.notifications import Kind, notify
 from shared.pagination import paginated_response
 from shared.routing import ATTRIBUTION
@@ -152,11 +152,13 @@ def chosen_delivery_data(delivery, viewer=None, now=None):
 def choose(mover, user, order_id, chosen_group=None):
     """Give the Open Delivery to this Mover. Raises OrderFlowError if it isn't
     open (any more). ``chosen_group`` marks the Deliveries of one
-    Consolidation Group chosen together (capstone ticket 10)."""
+    Consolidation Group chosen together (capstone ticket 10). Choosing is a
+    New Commitment: NewCommitmentRefused while the Mover's Manager may make
+    none (architecture ticket 02)."""
+    gate(user, CHOOSE_DELIVERY)
     terms = locked_terms(order_id)
     # Open: Accepted, for a Mover, not offered to the Buyer, not deleted by
-    # Staff, and nobody holds it (``order_policy.mover_choose``). Ratings Due
-    # is asked by the views' NoRatingsDue for now (ticket 02 moves it here).
+    # Staff, and nobody holds it (``order_policy.mover_choose``).
     require(
         terms,
         Viewer(MOVER, mover_id=mover.pk),
@@ -283,9 +285,6 @@ class OpenDeliveryFiltersView(MoverView):
 
 
 class ChooseDeliveryView(MoverView):
-    # New business waits while Ratings are Due (ticket 40).
-    permission_classes = [*MoverView.permission_classes, NoRatingsDue]
-
     def post(self, request, order_id):
         mover = company_for(request.user)
         try:
