@@ -1,5 +1,5 @@
 """What every v3 Order module shares (ticket 51): the flow's error, money
-and totals, locking an Order, notifying about an Order, and the queries
+and totals, locking an Order, and the queries
 for Orders awaiting Payment and Unpaid blocks (which the New Commitment
 gate asks, architecture ticket 02).
 
@@ -9,14 +9,13 @@ the top, and the dependencies point one way:
 order_core <- completion <- order_flow <- cancellation, problems, ...
 
 Recording an Order Status is the Order lifecycle's alone (``order_flow``,
-architecture ticket 03).
+architecture ticket 03); telling the parties is the Order notices'
+(``order_notices``, architecture ticket 06).
 """
 
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.db.models import Q
-
-from shared.notifications import notify
 
 from .models import OrderTerms
 
@@ -47,11 +46,6 @@ def crop_label(terms):
     if crop.crop_type_id and crop.crop_type:
         return crop.crop_type.crop_name or "produce"
     return terms.listing.listing_title or "produce"
-
-
-def notify_order(user, kind, title, body, terms):
-    """Notify a user about a v3 Order."""
-    notify(user, kind, title, body, {"order_id": terms.order_id, "version": 3})
 
 
 def locked_terms(order_id, **filters):

@@ -22,6 +22,7 @@ from businesses.models import OrderTerms
 from businesses.new_commitments import CHOOSE_DELIVERY, gate
 from businesses.order_core import OrderFlowError, crop_label, locked_terms
 from businesses.order_flow import order_freshness
+from businesses.order_notices import OrderEvent, tell
 from businesses.order_policy import (
     MOVER,
     Facts,
@@ -36,13 +37,11 @@ from businesses.party_names import (
     OrderNames,
     annotated_buyer_name,
     business_name,
-    cap,
     first_name,
     person_name,
     with_buyer_name,
 )
 from businesses.ratings import summaries
-from shared.notifications import Kind, notify
 from shared.pagination import paginated_response
 from shared.routing import ATTRIBUTION
 
@@ -177,25 +176,12 @@ def choose(mover, user, order_id, chosen_group=None, now=None):
             )
     except IntegrityError:
         raise OrderFlowError(TAKEN) from None
-    names = OrderNames(terms, mover=mover)
-    title = f"{cap(names.mover)} will carry Order #{order_id}"
-    chose = f"{cap(names.mover)} chose the delivery of"
-    produce = f"{terms.quantity_kg} kg of {crop_label(terms)}"
-    when = f"Pickup Date: {terms.pickup_date}."
-    data = {"order_id": order_id, "version": 3}
-    notify(
-        terms.order.buyer,
-        Kind.DELIVERY_CHOSEN,
-        title,
-        f"{chose} your {produce} from {names.farmer}. {when}",
-        data,
-    )
-    notify(
-        terms.farmer,
-        Kind.DELIVERY_CHOSEN,
-        title,
-        f"{chose} {produce} to {names.buyer}. {when}",
-        data,
+    tell(
+        OrderEvent.DELIVERY_CHOSEN,
+        terms,
+        buyer=terms.order.buyer,
+        farmer=terms.farmer,
+        mover_company=mover,
     )
     return delivery
 

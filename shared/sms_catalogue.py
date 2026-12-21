@@ -92,6 +92,73 @@ CATALOGUE = {
             "RATE <Order no.> 5 (1-5 stars) or SKIP <Order no.>, or SKIP ALL."
         ),
         "delivery.chosen": "FTH Order {order}: {name} will carry {kg}kg {crop}.",
+        # Order events texted since architecture ticket 06 (businesses/
+        # order_notices.py says who gets which).
+        "order.lapsed": (
+            "FTH Order {order}: you did not collect {kg}kg {crop} within 3 days, "
+            "so it lapsed and you have a Strike. Nothing is owed. See the app."
+        ),
+        "order.lapsed_farmer": (
+            "FTH Order {order}: {name} did not collect {kg}kg {crop} within 3 "
+            "days, so it lapsed. The stock is back on your Crop."
+        ),
+        "order.problem": (
+            "FTH Order {order}: {name} reported a problem with {kg}kg {crop}. "
+            "Farm to Home Staff will review it and settle what they pay."
+        ),
+        "order.problem_settled": (
+            "FTH Order {order}: Staff settled your problem with {kg}kg {crop}. "
+            "Pay P{amount} instead of P{full} with GCash in the app within 24 hours."
+        ),
+        "order.problem_settled_free": (
+            "FTH Order {order}: Staff settled your problem with {kg}kg {crop}. "
+            "You pay nothing, and the Order is complete."
+        ),
+        "order.problem_settled_farmer": (
+            "FTH Order {order}: Staff settled the problem {name} reported. Your "
+            "Payout is P{farmer_payout} once they pay."
+        ),
+        "order.problem_settled_mover": (
+            "FTH Order {order}: Staff settled the problem {name} reported. Your "
+            "Delivery Fee Payout is P{fee_payout} once they pay."
+        ),
+        "order.problem_settled_no_payout": (
+            "FTH Order {order}: Staff settled the problem {name} reported. They "
+            "pay nothing, so no Payout is made."
+        ),
+        "order.unpaid": (
+            "FTH Order {order}: you never paid P{amount} for {kg}kg {crop}, so it "
+            "is closed as Unpaid. No new Orders until Farm to Home lifts the block."
+        ),
+        "order.unpaid_no_payout": (
+            "FTH Order {order}: {name} never paid for {kg}kg {crop}, so Farm to "
+            "Home closed it as Unpaid. No Payout is made."
+        ),
+        "delivery.released": (
+            "FTH Order {order}: {name} can no longer carry {kg}kg {crop}. It is "
+            "open for other Movers to choose."
+        ),
+        "delivery.unchosen": (
+            "FTH Order {order}: no Mover chose {kg}kg {crop}. In the app, cancel "
+            "it or collect it yourself, with no Delivery Fee. No answer in 2 days: "
+            "cancelled free."
+        ),
+        "delivery.unchosen_farmer": (
+            "FTH Order {order}: no Mover chose {kg}kg {crop}. {name} will cancel "
+            "it or collect it from your Farm."
+        ),
+        "delivery.unchosen_pickup": (
+            "FTH Order {order}: {name} will collect {kg}kg {crop} from your Farm. "
+            "Reply PICKED {order} when they do."
+        ),
+        "preorder.short": (
+            "FTH: Your {crop} harvest is short of Preorders {items}. Farm to Home "
+            "Staff will contact you to settle it."
+        ),
+        "preorder.short_buyer": (
+            "FTH Order {order}: the {crop} harvest is short. It covers {taken}kg "
+            "of your {kg}kg Preorder. Farm to Home Staff will contact you."
+        ),
         "payout.sent": (
             "FTH: Payout of P{amount} for Order {order} was sent to your GCash."
         ),
@@ -443,6 +510,338 @@ CATALOGUE = {
         ),
     },
 }
+
+
+# The in-app wording of Order notices (architecture ticket 06, Q35): the
+# title and body of each party's notification of an Order event, and the
+# parts some are built from (``notice.part.*``). Push shows the same words
+# (ADR 0010). Ids are ``notice.<event>.<party>.title`` and ``.body``;
+# ``businesses/order_notices.py`` says who is told of which event. English
+# only for now. Unlike a Text, in-app wording is never cut and keeps "₱".
+IN_APP = {
+    "en": {
+        # Proposed, Accepted, Declined.
+        "notice.proposed.farmer.title": (
+            "{Buyer} proposed an order of {kg} kg of {crop}"
+        ),
+        "notice.proposed.farmer.body": (
+            "Order #{order} at ₱{price}/kg. Accept or decline it."
+        ),
+        "notice.accepted.buyer.title": (
+            "{Farmer} accepted your order of {kg} kg of {crop}"
+        ),
+        "notice.accepted.buyer.body": "Order #{order}: pickup on {pickup}. {to_pay}",
+        "notice.part.pay_once_arrived": "You pay ₱{amount} once it has arrived.",
+        "notice.part.pay_once_collected": (
+            "Collect it at the Farm; you pay ₱{amount} once you have collected it."
+        ),
+        "notice.declined.buyer.title": (
+            "{Farmer} declined your order of {kg} kg of {crop}"
+        ),
+        "notice.declined.buyer.body": "Order #{order}.{because}",
+        "notice.part.reason": " Reason: {reason}",
+        # Carried, collected and paid for.
+        "notice.collected.buyer.title": "Pay for Order #{order}",
+        "notice.collected.buyer.body": (
+            "You collected {kg} kg of {crop} from {farmer}. Pay ₱{amount} with "
+            "GCash from your Orders."
+        ),
+        "notice.picked_up.buyer.title": "{Carrier} picked up your {kg} kg of {crop}",
+        "notice.picked_up.buyer.body": "Order #{order} has left {farm}.",
+        "notice.picked_up.farmer.title": "{Carrier} picked up Order #{order}",
+        "notice.picked_up.farmer.body": "{kg} kg of {crop} has left {farm}.",
+        "notice.arrived.buyer.title": (
+            "{Carrier} delivered your {kg} kg of {crop}: pay for it"
+        ),
+        "notice.arrived.buyer.body": (
+            "Order #{order} arrived. Pay ₱{amount} with GCash from your Orders, "
+            "or report a problem."
+        ),
+        "notice.completed.buyer.title": "Order #{order} completed",
+        "notice.completed.buyer.body": (
+            "Your order of {kg} kg of {crop} from {farmer} is complete."
+        ),
+        "notice.completed.farmer.title": "Order #{order} completed",
+        "notice.completed.farmer.body": (
+            "{Buyer_s} order of {kg} kg of {crop} is complete."
+        ),
+        "notice.completed.mover.title": "Order #{order} completed",
+        "notice.completed.mover.body": (
+            "{Buyer_s} order of {kg} kg of {crop} from {farmer} is complete."
+        ),
+        # The endings.
+        "notice.withdrawn.farmer.title": (
+            "{Buyer} withdrew their order of {kg} kg of {crop}"
+        ),
+        "notice.withdrawn.farmer.body": "Order #{order}.",
+        "notice.withdrawn.mover.title": (
+            "{Buyer} withdrew their order of {kg} kg of {crop}"
+        ),
+        "notice.withdrawn.mover.body": "Order #{order}. You no longer carry it.",
+        "notice.cancelled.buyer.title": "Order #{order} cancelled",
+        "notice.cancelled.buyer.body": (
+            "Your order of {kg} kg of {crop} from {farmer} was cancelled. Nothing "
+            "was paid, so nothing is owed.{strike}"
+        ),
+        # The Strike module's own sentences ({strike_notice}) end it.
+        "notice.part.staff_strike": (
+            " Staff recorded a Strike against you for this cancellation.{strike_notice}"
+        ),
+        "notice.cancelled.farmer.title": "Order #{order} cancelled",
+        "notice.cancelled.farmer.body": (
+            "{Buyer_s} order of {kg} kg of {crop} was cancelled."
+        ),
+        "notice.cancelled.mover.title": "Order #{order} cancelled",
+        "notice.cancelled.mover.body": (
+            "{Buyer_s} order of {kg} kg of {crop} was cancelled. You no longer "
+            "carry it{no_fee}."
+        ),
+        "notice.part.no_fee": ", and no Delivery Fee is paid",
+        "notice.cancelled_unchosen.buyer.title": "Order #{order} cancelled",
+        "notice.cancelled_unchosen.buyer.body": (
+            "Your order of {kg} kg of {crop} from {farmer} was cancelled because "
+            "no Mover chose its delivery. Nothing was paid, so nothing is owed."
+        ),
+        "notice.cancelled_unchosen.farmer.title": "Order #{order} cancelled",
+        "notice.cancelled_unchosen.farmer.body": (
+            "{Buyer_s} order of {kg} kg of {crop} was cancelled because no Mover "
+            "chose its delivery."
+        ),
+        "notice.cancelled_unanswered.buyer.title": "Order #{order} cancelled",
+        "notice.cancelled_unanswered.buyer.body": (
+            "No Mover chose the delivery of the {kg} kg of {crop}, and you didn't "
+            "choose within 2 days to cancel or collect it, so it was cancelled. "
+            "It is free: nothing was paid, nothing is owed, and you have no Strike."
+        ),
+        "notice.cancelled_unanswered.farmer.title": "Order #{order} cancelled",
+        "notice.cancelled_unanswered.farmer.body": (
+            "No Mover chose the delivery of the {kg} kg of {crop} and {buyer} "
+            "didn't answer, so the Order was cancelled. The stock is back on your "
+            "Crop."
+        ),
+        "notice.closed_unpaid.buyer.title": "Order #{order} closed as Unpaid",
+        "notice.closed_unpaid.buyer.body": (
+            "You never paid for the {kg} kg of {crop}, so Farm to Home closed the "
+            "Order as Unpaid. It can no longer be paid, and you can't propose new "
+            "Orders until Farm to Home lifts the block."
+        ),
+        "notice.closed_unpaid.farmer.title": "Order #{order} closed as Unpaid",
+        "notice.closed_unpaid.farmer.body": (
+            "{Buyer} never paid for the {kg} kg of {crop}, so Farm to Home closed "
+            "the Order as Unpaid. No Payout is made."
+        ),
+        "notice.closed_unpaid.mover.title": "Order #{order} closed as Unpaid",
+        "notice.closed_unpaid.mover.body": (
+            "{Buyer} never paid for the {kg} kg of {crop}, so Farm to Home closed "
+            "the Order as Unpaid. No Payout is made."
+        ),
+        "notice.lapsed.buyer.title": "Order #{order} lapsed",
+        "notice.lapsed.buyer.body": (
+            "You didn't collect the {kg} kg of {crop} at {farm} within 3 days "
+            "after {since}, so the Order has lapsed and you have a Strike. Nothing "
+            "was paid, so nothing is owed.{strike_notice}"
+        ),
+        "notice.lapsed.farmer.title": "Order #{order} lapsed",
+        "notice.lapsed.farmer.body": (
+            "{Buyer} didn't collect the {kg} kg of {crop} within 3 days after "
+            "{since}. The Order has lapsed and the stock is back on your Crop."
+        ),
+        "notice.part.since_pickup_date": "the Pickup Date",
+        "notice.part.since_switch": "switching to Buyer Pickup",
+        # No Mover chose the Delivery: the Buyer switched to Buyer Pickup.
+        "notice.switched_to_pickup.farmer.title": (
+            "Order #{order} is now a Buyer Pickup"
+        ),
+        "notice.switched_to_pickup.farmer.body": (
+            "{Buyer} will collect the {kg} kg of {crop} from the Farm. Mark it "
+            "Picked Up when they do."
+        ),
+        "notice.switched_to_pickup.buyer.title": "Order #{order} is now a Buyer Pickup",
+        "notice.switched_to_pickup.buyer.body": (
+            "Collect it from the Farm within 3 days after today. You no longer pay "
+            "the ₱{old_fee} Delivery Fee."
+        ),
+        # A harvest short of its Preorders (ticket 26). The Buyer is told
+        # since architecture ticket 06.
+        "notice.preorder_short.farmer.title": (
+            "Harvest of {crop} is short of its Preorders"
+        ),
+        "notice.preorder_short.farmer.body": (
+            "The stock you entered does not cover your accepted Preorders:\n"
+            "{lines}\nFarm to Home Staff will contact you to settle the shortfall."
+        ),
+        "notice.part.preorder_short_line": (
+            "- Order #{order}: {short} kg short of {kg} kg"
+        ),
+        "notice.preorder_short.buyer.title": (
+            "Order #{order}: the harvest is short of your Preorder"
+        ),
+        "notice.preorder_short.buyer.body": (
+            "The harvest of {crop} at {farm} covers {taken} kg of your {kg} kg "
+            "Preorder. Farm to Home Staff will contact you to settle the "
+            "shortfall."
+        ),
+        # The payment window (ticket 43).
+        "notice.payment_reminder.buyer.title": "Pay for Order #{order} by {pay_by}",
+        "notice.payment_reminder.buyer.body": (
+            "You have not paid ₱{amount} for your {kg} kg of {crop} yet. Pay with "
+            "GCash from your Orders by {pay_by}."
+        ),
+        "notice.payment_overdue.buyer.title": "Payment for Order #{order} is overdue",
+        "notice.payment_overdue.buyer.body": (
+            "You did not pay ₱{amount} within 24 hours, so a Strike was recorded "
+            "against your Account. Pay with GCash from your Orders; until you do, "
+            "you can't propose new Orders.{strike_notice}"
+        ),
+        # A Problem (ticket 44).
+        "notice.problem_reported.farmer.title": "Problem reported on Order #{order}",
+        "notice.problem_reported.farmer.body": (
+            "{Buyer} reported {problem} produce. Farm to Home Staff will review it "
+            "and settle what they pay."
+        ),
+        "notice.problem_reported.mover.title": "Problem reported on Order #{order}",
+        "notice.problem_reported.mover.body": (
+            "{Buyer} reported {problem} produce. Farm to Home Staff will review it "
+            "and settle what they pay."
+        ),
+        "notice.part.problem_short": "short",
+        "notice.part.problem_damaged": "damaged",
+        "notice.part.problem_wrong": "the wrong",
+        "notice.problem_settled.buyer.title": "Problem on Order #{order} settled",
+        "notice.problem_settled.buyer.body": (
+            "Farm to Home settled the problem you reported with your {kg} kg of "
+            "{crop}: you pay ₱{amount} instead of ₱{full}. Pay with GCash from "
+            "your Orders by {pay_by}."
+        ),
+        "notice.problem_settled.farmer.title": "Problem on Order #{order} settled",
+        "notice.problem_settled.farmer.body": (
+            "Farm to Home settled the problem {buyer} reported. {farmer_payouts}, "
+            "once they pay."
+        ),
+        "notice.problem_settled.mover.title": "Problem on Order #{order} settled",
+        "notice.problem_settled.mover.body": (
+            "Farm to Home settled the problem {buyer} reported. {mover_payouts}, "
+            "once they pay."
+        ),
+        "notice.part.produce_payout": (
+            "Your Payout for the produce is ₱{payout} (₱{less} less)"
+        ),
+        "notice.part.fee_payout": (
+            "Your Delivery Fee Payout is ₱{payout} (₱{less} less)"
+        ),
+        "notice.part.produce_and_fee_payouts": (
+            "{produce_payout} and your Delivery Fee Payout is ₱{payout} (₱{less} less)"
+        ),
+        "notice.problem_settled_at_nothing.buyer.title": (
+            "Problem on Order #{order} settled"
+        ),
+        "notice.problem_settled_at_nothing.buyer.body": (
+            "Farm to Home settled the problem you reported with your {kg} kg of "
+            "{crop}: you pay nothing, and the Order is completed."
+        ),
+        "notice.problem_settled_at_nothing.farmer.title": (
+            "Problem on Order #{order} settled"
+        ),
+        "notice.problem_settled_at_nothing.farmer.body": (
+            "Farm to Home settled the problem {buyer} reported: they pay nothing, "
+            "so no Payout is made for this Order."
+        ),
+        "notice.problem_settled_at_nothing.mover.title": (
+            "Problem on Order #{order} settled"
+        ),
+        "notice.problem_settled_at_nothing.mover.body": (
+            "Farm to Home settled the problem {buyer} reported: they pay nothing, "
+            "so no Payout is made for this Order."
+        ),
+        # Movers and the Delivery (tickets 23, 45; architecture ticket 07).
+        "notice.delivery_chosen.buyer.title": "{Mover} will carry Order #{order}",
+        "notice.delivery_chosen.buyer.body": (
+            "{Mover} chose the delivery of your {kg} kg of {crop} from {farmer}. "
+            "Pickup Date: {pickup}."
+        ),
+        "notice.delivery_chosen.farmer.title": "{Mover} will carry Order #{order}",
+        "notice.delivery_chosen.farmer.body": (
+            "{Mover} chose the delivery of {kg} kg of {crop} to {buyer}. Pickup "
+            "Date: {pickup}."
+        ),
+        "notice.delivery_given_back.buyer.title": "Order #{order} needs a new Mover",
+        "notice.delivery_given_back.buyer.body": (
+            "{released} can no longer carry the {kg} kg of {crop}. It is open for "
+            "other Movers to choose."
+        ),
+        "notice.delivery_given_back.farmer.title": "Order #{order} needs a new Mover",
+        "notice.delivery_given_back.farmer.body": (
+            "{released} can no longer carry the {kg} kg of {crop}. It is open for "
+            "other Movers to choose."
+        ),
+        "notice.no_mover_chose.buyer.title": "No Mover for Order #{order}",
+        "notice.no_mover_chose.buyer.body": (
+            "No Mover has chosen the delivery of {kg} kg of {crop}. Cancel it, or "
+            "collect it from the Farm yourself and skip the ₱{fee} Delivery Fee. "
+            "If you don't answer within 2 days, it is cancelled for you, free of "
+            "charge."
+        ),
+        "notice.no_mover_chose.farmer.title": "No Mover for Order #{order}",
+        "notice.no_mover_chose.farmer.body": (
+            "No Mover has chosen this delivery. {Buyer} will cancel it or collect "
+            "it from the Farm."
+        ),
+        "notice.no_show_strike.mover.title": "No-show Strike on Order #{order}",
+        "notice.no_show_strike.mover.body": (
+            "Staff recorded that you didn't come to the Farm for this Delivery, so "
+            "it is open for other Movers again.{strike_notice}"
+        ),
+        # Shared pickup (capstone ticket 28): the owner's words, never a
+        # promise of a faster pickup.
+        "notice.shared_pickup_suggested.farmer.title": (
+            "Order #{order}: nearby Farms ship the same way"
+        ),
+        "notice.shared_pickup_suggested.farmer.body": (
+            "{nearby} shipping {pool_kg} kg to {place} {when}. Orders open to "
+            "shared pickup are shown to Movers first, so yours may be picked up "
+            "sooner. Say yes under Shared pickup on the Order."
+        ),
+        "notice.part.one_nearby_farm": "1 nearby Farm is",
+        "notice.part.nearby_farms": "{farms} nearby Farms are",
+        "notice.part.on_day": "on {start}",
+        "notice.part.between_days": "between {start} and {end}",
+        "notice.part.same_town": "the same town",
+        # Ratings (capstone tickets 37 and 40).
+        "notice.rate_requested.buyer.title": "How did Order #{order} go?",
+        "notice.rate_requested.buyer.body": "Rate it by {rate_by}.",
+        "notice.rate_requested.farmer.title": "How did Order #{order} go?",
+        "notice.rate_requested.farmer.body": "Rate it by {rate_by}.",
+        "notice.rate_requested.mover.title": "How did Order #{order} go?",
+        "notice.rate_requested.mover.body": "Rate it by {rate_by}.",
+        "notice.rating_due.buyer.title": "Rate your Orders to keep using Farm to Home",
+        "notice.rating_due.buyer.body": (
+            "Order #{order} is waiting for your Rating. Rate it or skip it by "
+            "{rate_by}."
+        ),
+        "notice.rating_due.farmer.title": (
+            "Rate your Orders to keep using Farm to Home"
+        ),
+        "notice.rating_due.farmer.body": (
+            "Order #{order} is waiting for your Rating. Rate it or skip it by "
+            "{rate_by}."
+        ),
+        "notice.rating_due.mover.title": "Rate your Orders to keep using Farm to Home",
+        "notice.rating_due.mover.body": (
+            "Order #{order} is waiting for your Rating. Rate it or skip it by "
+            "{rate_by}."
+        ),
+    },
+}
+
+
+def render_in_app(message_id, language=DEFAULT_LANGUAGE, **values):
+    """The in-app wording ``message_id`` with ``values``, as it is: never cut
+    and never made plain ASCII. In English if ``language`` lacks it. An id
+    English lacks, or a value the wording names but is not given, is a
+    programming error (KeyError)."""
+    messages = IN_APP.get(language) or {}
+    pattern = messages.get(message_id) or IN_APP[DEFAULT_LANGUAGE][message_id]
+    return pattern.format_map(values)
 
 
 def languages():

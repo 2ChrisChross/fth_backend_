@@ -17,6 +17,9 @@ from django.test import SimpleTestCase
 # Bottom to top: each may import those before it, never those after it.
 LAYERS = (
     "businesses.order_core",
+    # Order notices (architecture ticket 06): every module that raises an
+    # Order event tells the parties through them, the Ratings too.
+    "businesses.order_notices",
     # The New Commitment gate (architecture ticket 02): proposing asks it,
     # and the Order policy shows its reason.
     "businesses.new_commitments",

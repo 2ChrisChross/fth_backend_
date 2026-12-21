@@ -95,18 +95,23 @@ class Kind:
     MAP_PIN_MISSING = "map_pin.missing"
 
 
-def notify(user, kind, title, body="", data=None, email=False):
+def notify(user, kind, title, body="", data=None, email=False, text=None):
     """Create an in-app notification and schedule external delivery.
 
     ``email=True`` also emails the user's addresses (when they have any);
     use it for events the user may not see in the app, such as review
-    decisions. Returns the Notification, or None if ``user`` is None.
+    decisions. ``text`` is the Text the SMS channel may send for it: an SMS
+    catalogue id and its values, worked out now (an Order notice hands them
+    over, architecture ticket 06); it is kept on the notification for the
+    channels, not stored. Returns the Notification, or None if ``user`` is
+    None.
     """
     if user is None:
         return None
     notification = Notification.objects.create(
         user=user, kind=kind, title=title[:200], body=body, data=data or {}
     )
+    notification.text = text
     transaction.on_commit(lambda: deliver(notification, email))
     return notification
 

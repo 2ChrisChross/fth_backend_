@@ -35,9 +35,9 @@ from businesses.order_core import (
     OrderFlowError,
     crop_label,
     locked_terms,
-    notify_order,
 )
 from businesses.order_flow import cancel_unanswered_offer
+from businesses.order_notices import OrderEvent, tell
 from businesses.order_policy import (
     ANSWER_WITHIN,
     MOVER,
@@ -46,10 +46,9 @@ from businesses.order_policy import (
     Viewer,
     require,
 )
-from businesses.party_names import OrderNames, cap
-from businesses.strikes import is_late, strike_mover, strike_notice
+from businesses.strikes import is_late, strike_mover
 from shared.audit import log_staff_audit_change
-from shared.notifications import Kind, email_staff, notify
+from shared.notifications import email_staff
 
 from .deliveries import active_delivery
 from .models import Delivery, Strike
@@ -74,14 +73,13 @@ def _release(terms, delivery, now, reason=None, note="", staff_user=None):
             staff_user=staff_user,
             now=now,
         )
-    name = delivery.mover.mover_name
-    title = f"Order #{terms.order_id} needs a new Mover"
-    body = (
-        f"{name} can no longer carry the {terms.quantity_kg} kg of "
-        f"{crop_label(terms)}. It is open for other Movers to choose."
+    tell(
+        OrderEvent.DELIVERY_GIVEN_BACK,
+        terms,
+        buyer=terms.order.buyer,
+        farmer=terms.farmer,
+        released_mover=delivery.mover,
     )
-    notify_order(terms.order.buyer, Kind.DELIVERY_RELEASED, title, body, terms)
-    notify_order(terms.farmer, Kind.DELIVERY_RELEASED, title, body, terms)
     # Open again, it may complete a Ready Load (capstone ticket 11).
     announce_after_commit()
     return strike
@@ -118,14 +116,7 @@ def record_no_show(order_id, staff_user, note="", request=None, now=None):
     strike = _release(terms, delivery, now, Strike.Reason.NO_SHOW, note, staff_user)
     # The Mover is told, with what to do now and the Strike Review offer
     # (architecture ticket 07), as a Buyer is of a Strike Staff give.
-    notify(
-        delivery.mover.user,
-        Kind.STRIKE_RECORDED,
-        f"No-show Strike on Order #{order_id}",
-        "Staff recorded that you didn't come to the Farm for this Delivery, so "
-        "it is open for other Movers again." + strike_notice(Strike.Reason.NO_SHOW),
-        {"strike_id": strike.pk, "order_id": order_id},
-    )
+    tell(OrderEvent.NO_SHOW_STRIKE, terms, mover=delivery.mover.user, strike=strike)
     log_staff_audit_change(
         staff_user=staff_user,
         user=delivery.mover.user,
@@ -224,25 +215,13 @@ def offer_unchosen_choice(now=None):
                 continue
             terms.unchosen_offered_at = now
             terms.save(update_fields=["unchosen_offered_at"])
-            title = f"No Mover for Order #{terms.order_id}"
-            notify_order(
-                terms.order.buyer,
-                Kind.DELIVERY_UNCHOSEN,
-                title,
-                f"No Mover has chosen the delivery of {terms.quantity_kg} kg of "
-                f"{crop_label(terms)}. Cancel it, or collect it from the Farm "
-                f"yourself and skip the ₱{terms.delivery_fee} Delivery Fee. "
-                "If you don't answer within 2 days, it is cancelled for you, "
-                "free of charge.",
+            # The Buyer may cancel it or collect it, free; unanswered, it is
+            # cancelled for them in 2 days.
+            tell(
+                OrderEvent.NO_MOVER_CHOSE,
                 terms,
-            )
-            notify_order(
-                terms.farmer,
-                Kind.DELIVERY_UNCHOSEN,
-                title,
-                f"No Mover has chosen this delivery. {cap(OrderNames(terms).buyer)} "
-                "will cancel it or collect it from the Farm.",
-                terms,
+                buyer=terms.order.buyer,
+                farmer=terms.farmer,
             )
             offered += 1
     return offered

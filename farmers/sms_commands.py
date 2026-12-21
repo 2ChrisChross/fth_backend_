@@ -22,11 +22,12 @@ from businesses.new_commitments import (
     POST_LISTING,
     NewCommitmentRefused,
 )
+from businesses.order_notices import order_values
 from shared.map_pins import has_pin
 from shared.sms_catalogue import render
 from shared.sms_confirmations import ask
 from shared.sms_inbound import CommandRefused, Reply, sender_for
-from shared.sms_notifications import money, order_values, weight
+from shared.sms_notifications import money, weight
 from shared.sms_parser import pickup_date
 from shared.throttles import CodeAccountThrottle
 

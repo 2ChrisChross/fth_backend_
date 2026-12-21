@@ -27,33 +27,25 @@ from django.utils import timezone
 
 from shared.audit import log_staff_audit_change
 from shared.models import Order
-from shared.notifications import Kind
 
 from .completion import farmer_and_carrier, who_carried
 from .models import OrderStatusChange, OrderTerms
 from .order_audit import CausedBy
 from .order_core import (
     OrderFlowError,
-    crop_label,
     full_total,
     locked_terms,
     money,
-    notify_order,
     produce_total,
 )
 from .order_flow import complete
+from .order_notices import OrderEvent, tell
 from .order_policy import BUYER, STAFF, Viewer, facts_for, pay_by, require
-from .party_names import OrderNames, cap
 
 Status = OrderTerms.Status
 Role = OrderStatusChange.Role
 ZERO = Decimal("0.00")
 Problem = OrderTerms.Problem
-REPORTED = {
-    Problem.SHORT: "short",
-    Problem.DAMAGED: "damaged",
-    Problem.WRONG: "the wrong",
-}
 
 
 @transaction.atomic
@@ -69,13 +61,13 @@ def report_problem(buyer, order_id, kind, note, now=None):
     terms.problem_reported_at = now
     terms.problem_note = note
     terms.save(update_fields=["problem_kind", "problem_reported_at", "problem_note"])
-    title = f"Problem reported on Order #{terms.order_id}"
-    body = (
-        f"{cap(OrderNames(terms).buyer)} reported {REPORTED[kind]} produce. "
-        "Farm to Home Staff will review it and settle what they pay."
+    others = farmer_and_carrier(terms)[1:]
+    tell(
+        OrderEvent.PROBLEM_REPORTED,
+        terms,
+        farmer=terms.farmer,
+        mover=others[0] if others else None,
     )
-    for user in farmer_and_carrier(terms):
-        notify_order(user, Kind.ORDER_PROBLEM, title, body, terms)
     return terms
 
 
@@ -174,48 +166,20 @@ def settle_problem(
 
 def _tell_settled(terms, full):
     """Tell the Buyer what they now pay, and the Farmer and whoever carried
-    the Order what their Payout is."""
-    title = f"Problem on Order #{terms.order_id} settled"
-    produce = f"{terms.quantity_kg} kg of {crop_label(terms)}"
-    if terms.settled_amount > 0:
-        deadline = timezone.localtime(pay_by(terms))
-        to_buyer = (
-            f"Farm to Home settled the problem you reported with your {produce}: "
-            f"you pay ₱{terms.settled_amount} instead of ₱{full}. Pay with GCash "
-            f"from your Orders by {deadline:%Y-%m-%d %H:%M}."
-        )
-    else:
-        to_buyer = (
-            f"Farm to Home settled the problem you reported with your {produce}: "
-            "you pay nothing, and the Order is completed."
-        )
-    notify_order(terms.order.buyer, Kind.ORDER_PROBLEM_SETTLED, title, to_buyer, terms)
-    lines = {}
-    farmer_payout = produce_total(terms) - terms.farmer_shortfall
-    lines[terms.farmer] = [
-        f"Your Payout for the produce is ₱{farmer_payout} "
-        f"(₱{terms.farmer_shortfall} less)"
-    ]
+    the Order what their Payout is. Whoever carried it is told only when
+    there was a Delivery Fee to share the shortfall with."""
     carried_by = who_carried(terms)
-    if carried_by is not None and full - produce_total(terms) > 0:
-        fee_payout = terms.delivery_fee - terms.delivery_fee_shortfall
-        line = (
-            f"Your Delivery Fee Payout is ₱{fee_payout} "
-            f"(₱{terms.delivery_fee_shortfall} less)"
-        )
-        if carried_by.pk == terms.farmer_id:
-            lines[terms.farmer].append(line.replace("Your", "your", 1))
-        else:
-            lines[carried_by] = [line]
-    buyer = OrderNames(terms).buyer
-    for user, parts in lines.items():
-        body = (
-            f"Farm to Home settled the problem {buyer} reported. "
-            f"{' and '.join(parts)}, once they pay."
-        )
-        if terms.settled_amount == 0:
-            body = (
-                f"Farm to Home settled the problem {buyer} reported: they pay "
-                "nothing, so no Payout is made for this Order."
-            )
-        notify_order(user, Kind.ORDER_PROBLEM_SETTLED, title, body, terms)
+    has_fee = carried_by is not None and full - produce_total(terms) > 0
+    farmer_carried = has_fee and carried_by.pk == terms.farmer_id
+    event = OrderEvent.PROBLEM_SETTLED
+    if terms.settled_amount == 0:
+        event = OrderEvent.PROBLEM_SETTLED_AT_NOTHING
+    tell(
+        event,
+        terms,
+        buyer=terms.order.buyer,
+        farmer=terms.farmer,
+        mover=carried_by if has_fee and not farmer_carried else None,
+        farmer_carried=farmer_carried,
+        pay_by=pay_by(terms),
+    )

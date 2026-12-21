@@ -31,10 +31,11 @@ from django.db import transaction
 from django.utils import timezone
 
 from shared.models import Notification, User
-from shared.notifications import Kind, notify
+from shared.notifications import Kind
 
 from .models import OrderTerms, Rating
 from .order_core import OrderFlowError, locked_terms
+from .order_notices import OrderEvent, tell
 from .ratings import (
     MANILA,
     RATE_WITHIN_DAYS,
@@ -45,7 +46,6 @@ from .ratings import (
     order_ratings_data,
     parties,
     rate_by,
-    short_day,
 )
 
 # The owner may change this; keep it here only.
@@ -204,13 +204,6 @@ def remind_order(order_id, now):
             continue
         if all((party, other) in answered for other in everyone if other != party):
             continue
-        notify(
-            user,
-            Kind.RATING_DUE,
-            "Rate your Orders to keep using Farm to Home",
-            f"Order #{order_id} is waiting for your Rating. Rate it or skip it "
-            f"by {short_day(last_day)}.",
-            {"order_id": order_id, "version": 3, "rate_by": last_day.isoformat()},
-        )
+        tell(OrderEvent.RATING_DUE, terms, rate_by=last_day, **{str(party): user})
         sent += 1
     return sent
