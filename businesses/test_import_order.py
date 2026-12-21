@@ -17,6 +17,8 @@ from django.test import SimpleTestCase
 # Bottom to top: each may import those before it, never those after it.
 LAYERS = (
     "businesses.order_core",
+    # The Order policy (architecture ticket 01): every transition asks it.
+    "businesses.order_policy",
     "movers.deliveries",
     "payments.payouts",
     "businesses.completion",

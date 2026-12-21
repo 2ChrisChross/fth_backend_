@@ -26,8 +26,12 @@ from datetime import datetime, time, timedelta
 
 from django.utils import timezone
 
+from movers.models import Delivery
+from payments.models import Payment
+
 from .models import OrderTerms
 from .order_core import OrderFlowError
+from .ratings_due import due
 from .strikes import strike_free_until
 
 Status = OrderTerms.Status
@@ -624,8 +628,6 @@ def require(terms, viewer, action, now, facts=NO_FACTS):
 
 def facts_by_order(order_ids):
     """{order_id: Facts} for many Orders in three queries."""
-    from movers.models import Delivery
-    from payments.models import Payment
 
     order_ids = list(order_ids)
     if not order_ids:
@@ -672,7 +674,6 @@ def farmer_viewer():
 
 def mover_viewer(mover, user=None, now=None):
     """The Mover viewing, with whether its Manager has Ratings Due."""
-    from .ratings_due import due
 
     user = user or mover.user
     return Viewer(MOVER, mover_id=mover.pk, ratings_due=bool(due(user, now)))

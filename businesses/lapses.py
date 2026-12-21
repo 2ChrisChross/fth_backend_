@@ -26,13 +26,15 @@ from .models import BuyerStrike, OrderStatusChange, OrderTerms
 from .order_audit import CausedBy, audit_order_ended
 from .order_core import OrderFlowError, crop_label, locked_terms, notify_order, record
 from .order_flow import release_stock
+from .order_policy import COLLECT_WITHIN
 from .party_names import OrderNames, cap
 from .strike_review import strike_notice
 from .strikes import strike_buyer
 
 Status = OrderTerms.Status
-# Days after the Pickup Date the Buyer still has to collect a Buyer Pickup.
-COLLECT_WITHIN = timedelta(days=3)
+# COLLECT_WITHIN, the days after the Pickup Date the Buyer still has to
+# collect a Buyer Pickup, is the Order policy's (architecture ticket 01): the
+# same constant gives the collect action its collect-by deadline.
 NOT_COLLECTED = "Not collected within 3 days after the Pickup Date"
 NOT_COLLECTED_SWITCHED = "Not collected within 3 days after switching to Buyer Pickup"
 

@@ -1137,10 +1137,53 @@ validate input and turn `OrderFlowError` into a response (409 by default; 400
 for bad input; 404 for not found; `{"field": [msg]}` when the error names a
 field).
 
+**One rule says what each party may do** (architecture ticket 01):
+[businesses/order_policy.py](../businesses/order_policy.py). Given an Order's
+terms, the viewer (`Viewer(role, mover_id, ratings_due, can_lift_block)`:
+Buyer, Farmer, Mover or Staff), a few `Facts` read outside the terms (a
+pending Payment's start, a succeeded Payment, who holds the Delivery and on
+which Trip; `facts_by_order` loads them for a page in three queries) and
+`now`, `available_actions()` returns the viewer's **Available Actions**:
+Buyer `withdraw`, `unchosen_choice`, `collect`, `pay`, `report_problem`,
+`photo`; Farmer `accept`, `decline`, `picked_up`, `collected`, `arrived`,
+`photo`; Mover `choose`, `add_to_trip`, `picked_up`, `arrived`, `give_back`,
+`photo`; Staff `settle_problem`, `lift_block`, `close_unpaid`,
+`record_no_show`, `cancel`. Each carries `available` and, when it is only
+briefly out of reach, a `reason` (`payment_in_progress`, `ratings_due`;
+`payment_overdue` is reserved for New Commitments), a `deadline` (`pay_by`,
+`free_until`, `collect_by`, `choice_until`) and a `consequence` (`strike`,
+`late_strike`, `lapses`, `cancelled`, with English text in Manila time). An
+action that can't be taken at all is left out. Each rule is a plain function
+of `(terms, viewer, facts, now)` that returns `Allowed`, `Held(reason)` or
+`Refused(message, status, field)`, with the transitions' own messages, so
+`require(terms, viewer, action, now, facts)` is how **every transition
+refuses**: it raises the `OrderFlowError` the endpoint always gave, and a held
+action raises its reason's text with 409 (a Problem can't be reported while a
+Payment is in progress, Q3). The rules hold the timing constants
+(`PAYMENT_WINDOW`, `PAYMENT_IN_PROGRESS`, `ANSWER_WITHIN`, `COLLECT_WITHIN`)
+and the shared helpers (`awaiting_status`, `pay_by`, `problem_open`,
+`collect_by`, `choice_until`) that `order_flow.py`, `payment_window.py`,
+`problems.py` and `movers/releases.py` read. Ratings Due is still enforced on
+the choose/plan views by the `NoRatingsDue` permission (ticket 02 moves it
+in); the policy reports it in listings. Table tests with explicit times and
+no clock patching: `businesses/test_order_policy.py`.
+
+Every Order projection carries the list as `actions` (`AvailableAction.data()`:
+`{action, available, reason, deadline, consequence}`): the Buyer's
+`buyer_order_data`, the Farmer's `farmer_order_data`, the Mover's
+`open_deliveries_data`, `chosen_delivery_data` and each Delivery of a
+Consolidation Group, and the Staff Order page, whose template draws its
+buttons from it (Cancel and Close as Unpaid stay on the page, disabled with
+the reason, while a Payment is in progress). The Buyer's
+`withdraw_free_until`, `unchosen_choice_open`/`_until` and `pay_by` hints are
+now read from the same actions and stay for the mobile app (Q6). HTTP tests:
+`businesses/test_available_actions_api.py`.
+
 **Imports point one way** (ticket 51): `order_core.py` (`OrderFlowError`,
 `money`, `produce_total`, `full_total`, `payment_total`, `crop_label`,
 `notify_order`, `locked_terms`, `record`) imports no flow module;
 `movers/deliveries.py` (`active_delivery`, `release_delivery`),
+`order_policy.py` (on `order_core.py`, `strikes.py` and `ratings_due.py`),
 `payments/payouts.py` and `completion.py` build on it; `order_flow.py` on
 those; `cancellation.py`, `problems.py`, `payment_window.py`, `lapses.py`
 and `movers/releases.py` on `order_flow.py`. Every import is at the top of
@@ -3123,12 +3166,21 @@ These are browser test clients built on the same JSON API the mobile app uses.
 Portal pages do no server-side authentication. The protected data comes from
 the JWT-protected API.
 
-The Order rules for every portal live in
+The Order wording for every portal lives in
 [shared/static/shared/orders_v3.js](../shared/static/shared/orders_v3.js)
-(`window.ordersV3`): status labels, a "what happens next" sentence, and which
-actions an Order allows (`buyerActions`, `farmerActions`, `moverActions`;
-tested in `shared/test_orders_v3.js`). They only decide which buttons to show;
-the API checks every action again. Screens read them through the Order
+(`window.ordersV3`): status labels, a "what happens next" sentence, and the
+view-model. Which actions an Order allows is the server's to say
+(architecture ticket 01): each Order arrives with its `actions` and the
+portals draw only those (they lost `buyerActions`, `farmerActions`,
+`moverActions`, `owes`, `canReport`, `collectBy` and the Mover page's
+`lateToGiveBack`). The JS tests (`shared/test_orders_v3.js`,
+`shared/test_order_view.js` and the portal tests) take those actions from
+the server's own output: `businesses/test_order_fixtures.py` drives the real
+flows to every Order state with fixed times, renders the Buyer's, Farmer's
+and Mover's projections, and fails unless
+`shared/test_data/orders_v3.json` is exactly that (rewrite it with
+`FTH_WRITE_ORDER_FIXTURES=1`); `shared/test_data/fixtures.js` loads it.
+Screens read them through the Order
 view-model, `ordersV3.view()` (see "Orders in look D" below). The Buyer and
 Farmer pages draw Orders in look D; ticket 17 removed the older Order card
 (`ordersV3.card`) and its `orders_v3.css`. `orders_v3.js` formats
@@ -3418,7 +3470,7 @@ from the viewer's side:
 
 | Field | What it is |
 |---|---|
-| `bucket` | `"you"` (an action of kind primary is allowed, or, for the Buyer, an Accepted Buyer Pickup to collect: code review P9), `"waiting"`, or `"past"` (Completed or ended). Buyer Home's "Waiting on you" and the "Needs you" filter both read it. |
+| `bucket` | `"you"` (an available action of kind primary, `collect` included: code review P9), `"waiting"`, or `"past"` (Completed or ended). Buyer Home's "Waiting on you" and the "Needs you" filter both read it. |
 | `stage` | The stage-menu key: `proposed`, `accepted`, `picked_up`, `arrived`, `completed` or `ended` |
 | `headline` | A few words: "Ready to pay", "Coming tomorrow", "Accept or decline", "Payment overdue", "Closed as Unpaid" |
 | `tone` | `you`, `wait`, `done`, `danger` or `ended`: the `tone-…` class from `look.css` |
@@ -3426,7 +3478,7 @@ from the viewer's side:
 | `tracker` | Steps `{key, label, icon, state, day}`: Ordered → Accepted → On the way → Arrived → Paid, or Ordered → Accepted → Collected → Paid for a Buyer Pickup. `state` is `done`, `now`, `todo`, or `off` for a step an ended Order never reached; `day` is the day it happened ("Today", "Mon, Dec 14") |
 | `next` | One sentence on what happens next (`ordersV3.nextStep`) |
 | `notes` | A reported problem and how Staff settled it |
-| `actions` | `[{key, kind, icon}]`, kind `primary`, `plain` or `danger`, icon the Lucide name drawn on its button (code review P2; a handler's own `icon` wins), main action first and destructive ones last. Keys: Buyer `pay`, `unchosen`, `withdraw`, `report`, `photo`, `message_farmer`, `message_mover`; Farmer `accept`, `decline`, `picked_up`, `collected`, `arrived`, `photo`, `message_buyer`, `message_mover`; Mover `add_to_trip`, `picked_up`, `arrived`, `give_back`, `photo`, `message_buyer`, `message_farmer`, and `choose` for an Open Delivery |
+| `actions` | `[{key, kind, icon, available, reason}]`: the server's Available Actions for the viewer (the Order's own `actions`, architecture ticket 01), then messaging the other parties. Kind `primary`, `plain` or `danger`, icon the Lucide name drawn on its button (code review P2; a handler's own `icon` wins), main action first and destructive ones last. `available: false` (briefly out of reach) is drawn as a disabled button with `reason`, the server's text, under the buttons. Keys are the server's: Buyer `pay`, `unchosen_choice`, `collect` (no button: an Accepted Buyer Pickup to collect, which makes the Order the Buyer's move), `withdraw`, `report_problem`, `photo`; Farmer `accept`, `decline`, `picked_up`, `collected`, `arrived`, `photo`; Mover `choose`, `add_to_trip`, `picked_up`, `arrived`, `give_back`, `photo`; plus `message_*`. The screens keep no rules of their own: `ordersV3.strikeNow(order, key, now)` reads a `strike` consequence's deadline (the Withdraw and Give back warnings) and `ordersV3.collectDay(order)` the collect-by deadline |
 | `details` | `[[label, value]]` for the Details list, in shared formats; an "ETA" row from the server's `eta` (`ordersV3.etaText`: "Tomorrow, the same day as pickup (about 45 min by road) · estimate" before pickup, "About 2:30 PM today · estimate" after; no row when `eta` is `null`, capstone ticket 02) |
 | `timeline` | `[{label, when, by, note}]` from the Order's history; `by` is "You" for the reader's own steps, the other party by name ("Ana Dela Cruz", "Reyes Grocery", "Bautista Hauling"), else the role word, "Staff" or "Automatic" |
 | `id`, `crop`, `farm`, `title`, `total`, `credit`, `search`, `rank` | Row text ("Tomato · 20 kg"), the Farm from the Order's own `farm_name`, the amount (the Delivery Fee for a Mover), the OpenStreetMap credit, the search text, and the sort rank (needs you and overdue first, ended last) |
@@ -4377,7 +4429,9 @@ changelog) when it is fixed.
 The architecture walk-through of 2026-12-21 planned fixes for several of
 these (one place per Order rule, Order step, New Commitment check, Trip,
 Listing, notice and Strike): see `.scratch/architecture-deepening/spec.md`
-and its tickets 01–11. Items stay here until those are built.
+and its tickets 01–11. Items stay here until those are built. Ticket 01 (one
+place per Order rule: `businesses/order_policy.py`, §10) is built; Ratings
+Due is still checked by a view permission until ticket 02.
 
 1. **Security:**
    - `check --deploy` reports mail.E001 until `EMAIL_HOST` is set on Render.

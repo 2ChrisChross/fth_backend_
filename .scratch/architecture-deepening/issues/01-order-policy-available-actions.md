@@ -2,7 +2,7 @@
 
 **Source:** Architecture review of 2026-12-21 (candidate A), decisions Q1–Q12 in `../spec.md`.
 
-**Status:** ready-for-agent
+**Status:** resolved (branch arch-01-available-actions)
 
 **Blocked by:** none (build first: 02 and 03 reuse it)
 
@@ -37,11 +37,62 @@ Each Order guard is written up to four times: the transition, the Staff page's `
 
 ## Checklist
 
-- [ ] Policy module with Available Actions, deadlines, consequences, reason codes
-- [ ] Transitions refuse through it
-- [ ] Buyer, Farmer, Mover projections and the Staff Order page carry it
-- [ ] Portal JS and Mover dashboard render only; their rules deleted
-- [ ] Tests at the three seams; old JS fixtures replaced
-- [ ] Docs: API_GUIDE, farmers/MOBILE_API_CHANGELOG.md, ADMIN_GUIDE (Staff buttons), docs/ARCHITECTURE.md, docs/CHANGELOG.md
+- [x] Policy module with Available Actions, deadlines, consequences, reason codes
+- [x] Transitions refuse through it
+- [x] Buyer, Farmer, Mover projections and the Staff Order page carry it
+- [x] Portal JS and Mover dashboard render only; their rules deleted
+- [x] Tests at the three seams; old JS fixtures replaced
+- [x] Docs: API_GUIDE, farmers/MOBILE_API_CHANGELOG.md, ADMIN_GUIDE (Staff buttons), docs/ARCHITECTURE.md, docs/CHANGELOG.md
 
 ## Comments
+
+### 2026-12-21 — built (branch arch-01-available-actions)
+
+Built as specified: `businesses/order_policy.py`; every transition asks
+`require`; `actions` on the Buyer, Farmer and Mover projections (Consolidation
+Group Deliveries too) and on the Staff Order page; the portal JS draws only
+what it is sent. Tests: `businesses/test_order_policy.py` (table tests,
+explicit times), `businesses/test_available_actions_api.py` (HTTP),
+`businesses/test_order_fixtures.py` writing `shared/test_data/orders_v3.json`,
+which the JS tests read.
+
+Decisions the spec didn't settle, each the option closest to its intent:
+
+- **Action names follow the endpoints:** Buyer `report_problem` and
+  `unchosen_choice` (the JS said `report` and `unchosen`); Staff
+  `settle_problem`, `lift_block`, `close_unpaid`, `record_no_show`, `cancel`.
+- **A Buyer `collect` action** (no endpoint) for an Accepted Buyer Pickup, so
+  its collect-by deadline and lapse consequence come from the server; it has
+  no button but makes the Order the Buyer's move (code review P9). The
+  Farmer's `collected` carries the same deadline.
+- **Shapes:** `deadline {kind, at}` (kinds `pay_by`, `free_until`,
+  `collect_by`, `choice_until`); `consequence {code, text}` (codes `strike`,
+  `late_strike`, `lapses`, `cancelled`), taking effect at `deadline.at`.
+  Texts use Manila times as "2026-12-17 16:00"; collect-by names the last
+  day ("2026-12-19"), the day before `at`.
+- **Pay's `late_strike` consequence** is sent only until the Payment is
+  overdue (the Strike is then already given).
+- **Pay while a Problem waits for Staff is left out, not held:** settling at
+  nothing completes the Order, so pay may never come back.
+- **`payment_overdue` is defined but no per-Order action uses it:** none of
+  the Buyer's actions on an existing Order is a New Commitment. Ticket 02
+  will use it.
+- **Ratings Due shows in listings only** (the Mover's `choose` and
+  `add_to_trip` held with `ratings_due`); the endpoints still refuse with the
+  `NoRatingsDue` permission (403 `ratings_pending`) until ticket 02 moves it
+  into the operations.
+- **`pay/` and an Order never asked to pay:** an Arrived Order without
+  `payment_requested_at` (paid-first, before ticket 40) is now refused with
+  the existing "paid once it has arrived" message instead of reaching the
+  gateway; and "already paid" now means any succeeded Payment, not only the
+  newest live one.
+- **Overdue in the JS** reads the server's fields (`payment_overdue_at` while
+  a `pay` deadline or `pay_by` is sent), not a rule of its own.
+- **Trip planning** checks each Order with the policy under row locks and
+  keeps the existing 400 `order_ids` message.
+- **Wording still reads Order fields:** the Mover's headline and next step
+  ("Put it on a Trip", "Collect it…") read `trip_id`, since a Trip's run
+  sheet shows stops, not buttons; whether the Order needs the viewer (bucket
+  and tone) comes from `actions`.
+- `lapses.COLLECT_WITHIN` is now the policy's constant, so the collect-by
+  rule lives once.

@@ -653,7 +653,14 @@ arrival photo. It offers only the actions open for the Order right now:
 **Lift the block** (Unpaid, if you have the permission), **Record Mover
 no-show** (Accepted with a Mover holding it), **Cancel order** (before
 Completed) and **Mark sorted out** on a flagged Payment. They work as
-described below and bring you back to the Order.
+described below and bring you back to the Order. Which buttons show is the
+same rule the server refuses by (architecture ticket 01), so a button you see
+works. While a Payment the Buyer started in the last hour is pending,
+**Close as Unpaid** and **Cancel order** still show, but greyed out with a
+clock and the reason ("The Buyer started a Payment for this Order; wait for
+it to clear or fail before closing the Order." / "The Buyer's Payment is in
+progress at the gateway. Cancel once it has failed; …"): reload the page
+once it has cleared or failed.
 
 ### Reported problems
 
