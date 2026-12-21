@@ -5,7 +5,9 @@ Trip with one Carrier, within the Vehicle's weight cap. Each Delivery then
 moves Accepted -> Picked Up -> Arrived on its own; Arrived needs a photo and
 requests the Buyer's Payment (ticket 40). The Trip
 is In transit from the first pickup and Completed once every Delivery on it
-has arrived, which frees its Driver and Vehicle.
+has arrived, which frees its Driver and Vehicle: marking a Delivery moves its
+Trip along in the same step, inside the Order lifecycle (``order_flow``,
+architecture ticket 03), so these views only say who marked which Order.
 """
 
 from decimal import Decimal
@@ -48,7 +50,6 @@ from .route_suggestion import (
     save_stop_order,
     suggest,
 )
-from .trip_progress import advance_trip
 
 MOVER = OrderStatusChange.Role.MOVER
 
@@ -212,19 +213,6 @@ def carried_by(company):
     }
 
 
-def trip_under_lock(company, order_id):
-    """The Delivery's Trip, read after the Order is locked."""
-    trip_id = (
-        Delivery.objects.active()
-        .filter(order_id=order_id, mover=company)
-        .values_list("trip_id", flat=True)
-        .first()
-    )
-    if trip_id is None:
-        raise OrderFlowError("Put this Delivery on a Trip first.")
-    return trip_id
-
-
 def my_delivery(company, order_id):
     return get_object_or_404(deliveries_chosen_by(company), order_id=order_id)
 
@@ -234,16 +222,15 @@ class DeliveryPickedUpView(MoverView):
         company = company_for(request.user)
         my_delivery(company, order_id)
         try:
-            with transaction.atomic():
-                # On a Trip and Accepted (``order_policy.mover_picked_up``).
-                mark_picked_up(
-                    order_id,
-                    request.user,
-                    MOVER,
-                    viewer=Viewer(MOVER_VIEWER, mover_id=company.pk),
-                    **carried_by(company),
-                )
-                advance_trip(trip_under_lock(company, order_id))
+            # On a Trip and Accepted (``order_policy.mover_picked_up``); the
+            # Order lifecycle moves the Trip along in the same step.
+            mark_picked_up(
+                order_id,
+                request.user,
+                MOVER,
+                viewer=Viewer(MOVER_VIEWER, mover_id=company.pk),
+                **carried_by(company),
+            )
         except OrderFlowError as error:
             return flow_error_response(error)
         return Response(chosen_delivery_data(my_delivery(company, order_id)))
@@ -267,16 +254,15 @@ class DeliveryArrivedView(MoverView):
         viewer = Viewer(MOVER_VIEWER, mover_id=company.pk)
 
         def arrive(key):
-            with transaction.atomic():
-                mark_arrived(
-                    order_id,
-                    request.user,
-                    MOVER,
-                    key,
-                    viewer=viewer,
-                    **carried_by(company),
-                )
-                advance_trip(trip_under_lock(company, order_id))
+            # The Order lifecycle completes the Trip once all of it arrived.
+            return mark_arrived(
+                order_id,
+                request.user,
+                MOVER,
+                key,
+                viewer=viewer,
+                **carried_by(company),
+            )
 
         try:
             refusal = arrive_with_photo_or_error(

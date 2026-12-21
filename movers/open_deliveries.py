@@ -149,13 +149,14 @@ def chosen_delivery_data(delivery, viewer=None, now=None):
 
 
 @transaction.atomic
-def choose(mover, user, order_id, chosen_group=None):
+def choose(mover, user, order_id, chosen_group=None, now=None):
     """Give the Open Delivery to this Mover. Raises OrderFlowError if it isn't
     open (any more). ``chosen_group`` marks the Deliveries of one
     Consolidation Group chosen together (capstone ticket 10). Choosing is a
     New Commitment: NewCommitmentRefused while the Mover's Manager may make
     none (architecture ticket 02)."""
-    gate(user, CHOOSE_DELIVERY)
+    now = now or timezone.now()
+    gate(user, CHOOSE_DELIVERY, now)
     terms = locked_terms(order_id)
     # Open: Accepted, for a Mover, not offered to the Buyer, not deleted by
     # Staff, and nobody holds it (``order_policy.mover_choose``).
@@ -163,7 +164,7 @@ def choose(mover, user, order_id, chosen_group=None):
         terms,
         Viewer(MOVER, mover_id=mover.pk),
         "choose",
-        timezone.now(),
+        now,
         facts_for(terms),
     )
     try:

@@ -7,6 +7,24 @@ Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`
 unless an entry names another. Mover apps use `/api/movers/` (see
 "The Mover API is `/api/movers/`" below).
 
+## An Order's history gains the switch to Buyer Pickup (2026-12-21)
+
+Buyer and Farmer apps (architecture ticket 03). Add-only: no route, status
+code, message or notification changed.
+
+- **`history` entries gain `type`** on every v3 Order (`v3/orders/…` for
+  Buyers and Farmers): `"status"` for a change of Order Status (every entry
+  so far, old Orders too), or `"switched_to_buyer_pickup"`, a new entry
+  written when the Buyer answers `unchosen-choice/` with `buyer_pickup`:
+  `{"type": "switched_to_buyer_pickup", "status": "accepted", "by": "buyer",
+  "at": <switched_to_pickup_at>, "note": "No Mover chose the Delivery"}`.
+- **What to do:** show the switch in the Order's timeline as "Switched to
+  Buyer Pickup". Its `status` is the Order Status it was made in (it changes
+  none), so skip entries whose `type` isn't `"status"` when working out when
+  each status was reached (an app that doesn't will see Accepted twice and
+  date Accepted from the switch). Show any other `type` that may come later
+  by its `note`.
+
 ## One check for New Commitments; Buyer blocks gain a `code` (2026-12-21)
 
 Buyer, Farmer and Mover apps (architecture ticket 02). Statuses and messages

@@ -32,6 +32,7 @@ from .order_flow import (
     DELIVERY_CHOICES,
     TERMS_RELATED,
     UNCHOSEN_CHOICES,
+    choose_after_unchosen,
     fulfilment_for,
     is_preorder_listing,
     orderable_listings,
@@ -458,8 +459,6 @@ class OrderV3UnchosenChoiceView(BuyerView):
     neither moves money (ticket 45)."""
 
     def post(self, request, order_id):
-        from movers.releases import choose_after_unchosen
-
         serializer = UnchosenChoiceSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:

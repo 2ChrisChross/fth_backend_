@@ -2,16 +2,19 @@
 Delivery is open from acceptance and nothing is paid before arrival."""
 
 import os
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from io import StringIO
 from unittest import skipUnless
+from zoneinfo import ZoneInfo
 
 from django.core import mail
 from django.core.management import call_command
 from django.test import override_settings
 from django.utils import timezone
 
+from businesses.lapses import lapse_uncollected_pickups
 from businesses.models import BuyerStrike, OrderStatusChange, OrderTerms
+from businesses.order_flow import choose_after_unchosen
 from businesses.test_cancellation import PAGE, MoneyTestBase
 from movers.models import Delivery, DeliveryTrip, Strike
 from movers.releases import alert_unchosen, offer_unchosen_choice
@@ -19,6 +22,7 @@ from payments.models import Payment
 from shared.models import AuditLog, Notification
 
 RUN_DATABASE_TESTS = os.environ.get("FTH_DATABASE_TESTS") == "1"
+MANILA = ZoneInfo("Asia/Manila")
 
 
 @skipUnless(RUN_DATABASE_TESTS, "Requires a preinitialized PostgreSQL test database")
@@ -294,30 +298,30 @@ class UnchosenTests(MoneyTestBase):
 
     def test_a_late_switch_to_buyer_pickup_gets_three_full_days(self):
         order_id = self.offered()
-        # The Buyer answers long after the Pickup Date.
-        OrderTerms.objects.filter(order_id=order_id).update(
-            pickup_date=timezone.localdate() - timedelta(days=10)
-        )
-        switched = self.choose(order_id, "buyer_pickup")
-        self.assertEqual(switched.status_code, 200, switched.data)
-        self.assertIsNotNone(switched.data["switched_to_pickup_at"])
+        pickup_date = self.terms(order_id).pickup_date
 
-        self.run_deadlines()
+        def day(days, *at):
+            """A time on the day so many days after the Pickup Date, Manila."""
+            when = time(*at) if at else time(9)
+            return datetime.combine(pickup_date + timedelta(days=days), when, MANILA)
 
+        # The Buyer answers long after the Pickup Date. The lifecycle takes
+        # the time, so nothing is moved back (architecture ticket 03).
+        with self.captureOnCommitCallbacks(execute=True):
+            choose_after_unchosen(self.buyer, order_id, "buyer_pickup", now=day(10))
+        detail = self.buyer_api.get(f"/api/businesses/v3/orders/{order_id}/").data
+        self.assertIsNotNone(detail["switched_to_pickup_at"])
+        self.assertEqual(self.terms(order_id).switched_to_pickup_at, day(10))
+
+        self.assertEqual(lapse_uncollected_pickups(now=day(10, 10)), 0)
         self.assertEqual(self.terms(order_id).status, "accepted")
         self.assertFalse(BuyerStrike.objects.exists())
         # The 3 days count from the switch: the day of it and 3 more.
-        self.switched_days_ago(order_id, 3)
-        self.run_deadlines()
+        self.assertEqual(lapse_uncollected_pickups(now=day(13, 23, 59)), 0)
         self.assertEqual(self.terms(order_id).status, "accepted")
-        self.switched_days_ago(order_id, 4)
-        self.assertIn("1 lapsed", self.run_deadlines())
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertEqual(lapse_uncollected_pickups(now=day(14, 0, 1)), 1)
         self.assertEqual(self.terms(order_id).status, "lapsed")
         self.assertEqual(BuyerStrike.objects.get().reason, "uncollected_pickup")
         lapsed = Notification.objects.get(user=self.buyer, kind="order.lapsed")
         self.assertIn("switching to Buyer Pickup", lapsed.body)
-
-    def switched_days_ago(self, order_id, days):
-        OrderTerms.objects.filter(order_id=order_id).update(
-            switched_to_pickup_at=timezone.now() - timedelta(days=days)
-        )

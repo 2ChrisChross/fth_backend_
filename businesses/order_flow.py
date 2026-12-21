@@ -1,27 +1,65 @@
-"""The v3 Order flow: every change of Order Status goes through this module.
+"""The Order lifecycle: the one module that moves a v3 Order from step to
+step (architecture ticket 03; see GLOSSARY.md: Order, Order Status).
 
 The Buyer pays on receipt (ADR 0005). A delivered Order (a Mover's or the
 Farmer's) goes Proposed -> Accepted -> Picked Up -> Arrived (Payment
 requested, ticket 40) -> Completed when the Payment clears. A Buyer Pickup
 goes Proposed -> Accepted -> Picked Up (Payment requested, ticket 39) ->
 Completed. Paying is the Buyer's only confirmation of receipt (ticket 41
-removed the Paid step and the separate confirm). An Order may instead end
-Declined (Farmer), Withdrawn (Buyer, before pickup), Cancelled (Staff) or
-Unpaid (Staff, once the Buyer's 24 hours to pay ran out; ticket 43,
-``payment_window.py``). An Unpaid Order keeps its Buyer from proposing until
-Staff lift the block: proposing is a New Commitment, which asks
-``new_commitments.gate``. See GLOSSARY.md.
+removed the Paid step and the separate confirm); Staff settling a Problem at
+nothing also completes it (``complete``, from ``problems``). An Order may
+instead end Declined (Farmer), Withdrawn (Buyer, before pickup), Cancelled
+(Staff; the Buyer of an unchosen Delivery; or the system when that Buyer
+never answers), Lapsed (a Buyer Pickup never collected) or Unpaid (Staff,
+once the Buyer's 24 hours to pay ran out). An Unpaid Order keeps its Buyer
+from proposing until Staff lift the block: proposing is a New Commitment,
+which asks ``new_commitments.gate``.
+
+**Every Order Status change is made here, and only this module writes an
+Order's history** (``_record``). Callers (the views, the SMS Commands, the
+``process_order_deadlines`` sweeps, the Staff pages) only say who, which
+Order and what. Each action takes ``now`` once (the clock's, if none is
+given) and hands it to everything it asks: the Order policy, the Strike
+module, Trip progress, the audit. Nothing inside reads the clock again, so a
+test states the time instead of faking the clock.
+
+**Every ending runs one checklist** (``_end``), in this order:
+
+1. give back stock: produce that never left the Farm (the Order ends from
+   Proposed or Accepted) goes back to its Crop;
+2. free the Delivery: whoever was to carry it no longer does, and its Trip
+   moves on without it (an Order closed Unpaid was carried, so its carrier
+   stays on record and is told);
+3. record the Order Status and its cause;
+4. give the Buyer a Strike, if one is due;
+5. audit it (``order_audit``);
+6. tell the parties.
+
+The six endings, ``withdraw``, ``cancel``, ``lapse_uncollected``,
+``close_unpaid``, ``cancel_unanswered_offer`` and the Buyer cancelling an
+unchosen Delivery (``choose_after_unchosen``), only state their ``Ending``:
+who, why, and whether a Strike applies.
+
+The switch to Buyer Pickup changes no Order Status but is an entry in the
+Order's history (``OrderStatusChange.Kind.SWITCHED_TO_BUYER_PICKUP``).
+Marking a Delivery on a Trip Picked Up or Arrived advances the Trip in the
+same step (``movers.trip_progress.advance_trip_of``), wherever it is marked
+from.
 
 Stock is held only from acceptance. A Preorder has no stock to hold until
 the Farmer enters the harvest; then it takes its quantity first (ticket 26).
-Each function locks the rows it changes (an Order before its Crop), records
-the change in OrderStatusChange and notifies the other party. What the Order
-modules share (the error, totals, locking, recording) is in ``order_core``,
-so this module imports ``completion`` at the top (ticket 51).
+Each transition asks the Order policy (``require``) under the Order's lock.
+Rows are locked in one order (docs/ARCHITECTURE.md "Lock order"): the
+Order's terms, its Payments, its Crop, its Delivery, then its Trip; the
+checklist's order keeps it. What the Order modules share (the error, totals,
+locking) is in ``order_core``, so this module imports ``completion`` at the
+top (ticket 51).
 """
 
 import hashlib
 import json
+from collections.abc import Callable
+from dataclasses import dataclass, field
 from decimal import Decimal
 
 from django.db import transaction
@@ -32,10 +70,14 @@ from farmers.freshness import crop_freshness, freshness
 from farmers.models import Crop, MarketplaceListing
 from movers.deliveries import release_delivery
 from movers.models import Delivery
+from movers.trip_progress import advance_trip_of
+from payments.models import Payment
+from payments.payouts import schedule_delivery_fee_payout
+from shared.audit import log_staff_audit_change
 from shared.models import Order, OrderItem
 from shared.notifications import Kind, email_staff, notify
 
-from .completion import complete
+from .completion import farmer_and_carrier, who_carried
 from .delivery_fees import (
     ATTRIBUTION,
     DeliveryFeeError,
@@ -56,7 +98,6 @@ from .order_core import (
     notify_order,
     payment_total,
     produce_total,
-    record,
 )
 
 # Kept importable from here for the modules that read them (the Payment
@@ -68,6 +109,7 @@ from .order_core import unpaid_blocks as unpaid_blocks
 from .order_policy import (
     BUYER,
     FARMER,
+    STAFF,
     Viewer,
     awaiting_status,
     facts_for,
@@ -76,12 +118,15 @@ from .order_policy import (
     require,
 )
 from .order_signals import delivery_opened
-from .party_names import OrderNames, cap, first_name, person_name
-from .ratings import summary_of_user_id
-from .strikes import is_late, strike_buyer
+from .party_names import OrderNames, cap, first_name, person_name, possessive
+from .ratings import ask_to_rate, summary_of_user_id
+from .strikes import is_late, strike_buyer, strike_notice
 
 Status = OrderTerms.Status
 Role = OrderStatusChange.Role
+# What an entry in the Order's history records (``Kind`` is the notices').
+Entry = OrderStatusChange.Kind
+Fulfilment = OrderTerms.Fulfilment
 MAX_TOTAL = Decimal("10000000000")
 # What the Buyer chooses when proposing (ticket 12).
 DELIVERY = "delivery"
@@ -109,6 +154,45 @@ COMMITTED_STATUSES = (
     Status.COMPLETED,
     Status.UNPAID,
 )
+# An ending from these gives the stock back: the produce never left the Farm.
+BEFORE_PICKUP = (Status.PROPOSED, Status.ACCEPTED)
+# The causes the endings write in the Order's history (and audit).
+NO_MOVER_CHOSE = "No Mover chose the Delivery"
+UNCHOSEN_CANCELLED = "No Mover chose the Delivery; the Buyer cancelled it"
+UNANSWERED = "The Buyer didn't answer within 2 days after no Mover chose it"
+NOT_COLLECTED = "Not collected within 3 days after the Pickup Date"
+NOT_COLLECTED_SWITCHED = "Not collected within 3 days after switching to Buyer Pickup"
+# In an Ending's audit details: replaced by whether a Strike was given.
+STRIKE_GIVEN = object()
+
+
+@dataclass(frozen=True)
+class Ended:
+    """What the ending checklist did, for the notices and the caller."""
+
+    before: str  # the Order Status it ended from
+    strike: object  # the Buyer's Strike, or None
+    mover_user: object  # the Mover's user, freed from its Delivery, or None
+
+
+@dataclass(frozen=True)
+class Ending:
+    """How an Order ends: the Order Status it ends in, who or what ended it
+    and why, and whether a Strike is due. ``_end`` does the rest."""
+
+    status: str
+    role: str  # who made the change, for the history (``Role``)
+    caused_by: str  # for the audit (``CausedBy``)
+    audit_action: str
+    tell: Callable  # tell(terms, ended): the notices
+    by: object = None  # the Account that ended it; None for Staff, the system
+    note: str = ""  # its cause, in the Order's history
+    strike: str | None = None  # the ``BuyerStrike.Reason`` due, if any
+    strike_note: str = ""
+    staff_user: object = None
+    request: object = None
+    # Added to the audit's new values; STRIKE_GIVEN says whether one was.
+    details: dict = field(default_factory=dict)
 
 
 def is_preorder_listing(listing):
@@ -126,13 +210,13 @@ def is_preorder_listing(listing):
     )
 
 
-def orderable_listings():
+def orderable_listings(now=None):
     """Active Listings a Buyer can order from in v3: those with stock, plus
     Preorder Listings (no stock yet, an expected quantity and a harvest window).
 
     The v1/v2 listing feed (available_listings) is unchanged.
     """
-    now = timezone.now()
+    now = now or timezone.now()
     return (
         MarketplaceListing.objects.filter(
             is_active=1,
@@ -187,10 +271,11 @@ def fingerprint(listing_id, quantity_kg, agreed_price_per_kg, delivery_choice):
     ).hexdigest()
 
 
-def hold_stock(terms):
-    """Take the Order's quantity from its Crop's stock. Call inside a transaction."""
+def hold_stock(terms, now=None):
+    """Take the Order's quantity from its Crop's stock, unless its harvest is
+    past at ``now``. Call inside a transaction."""
     crop = Crop.objects.select_for_update().get(pk=terms.crop_id)
-    now = timezone.now()
+    now = now or timezone.now()
     if (
         crop.deleted_at is not None
         or (crop.expires_at is not None and crop.expires_at <= now)
@@ -372,6 +457,30 @@ def fulfilment_for(listing, delivery_choice):
     return OrderTerms.Fulfilment.MOVER
 
 
+# ---- The Order's history ----
+
+
+def _record(terms, status, by, role, now, note="", entry=Entry.STATUS):
+    """Write one entry in the Order's history at ``now``: a change of Order
+    Status (also set on ``terms``), or the switch to Buyer Pickup, which keeps
+    the Order Status it was made in. The history's only writer."""
+    if entry == Entry.STATUS:
+        terms.status = status
+    OrderStatusChange.objects.create(
+        order_id=terms.order_id,
+        kind=entry,
+        status=status,
+        changed_by=by,
+        changed_by_role=role,
+        note=note[:255],
+        changed_at=now,
+    )
+    Order.objects.filter(pk=terms.order_id).update(updated_at=now)
+
+
+# ---- Proposed, Accepted, Declined ----
+
+
 @transaction.atomic
 def propose(
     buyer,
@@ -380,6 +489,7 @@ def propose(
     agreed_price_per_kg,
     idempotency_key,
     delivery_choice=DELIVERY,
+    now=None,
 ):
     """Create a Proposed Order. Returns (terms, created).
 
@@ -388,6 +498,7 @@ def propose(
     is refused. The whole proposal is one transaction, and the Buyer's row is
     locked first so two retries with one key can't both create an Order.
     """
+    now = now or timezone.now()
     type(buyer).objects.select_for_update().filter(pk=buyer.pk).first()
     key_fingerprint = fingerprint(
         listing_id, quantity_kg, agreed_price_per_kg, delivery_choice
@@ -406,10 +517,10 @@ def propose(
     # A New Commitment: it waits while Ratings are Due, a Payment is overdue
     # or an Unpaid block stands (architecture ticket 02). A retry of a
     # proposal already made, answered above, commits to nothing new.
-    gate(buyer, PROPOSE_ORDER)
+    gate(buyer, PROPOSE_ORDER, now)
 
     listing = (
-        orderable_listings()
+        orderable_listings(now)
         .select_related("crop__farm__user")
         .filter(pk=listing_id)
         .first()
@@ -451,7 +562,6 @@ def propose(
     if total >= MAX_TOTAL:
         raise OrderFlowError("Order total is too large.", 400, "quantity_kg")
 
-    now = timezone.now()
     order = Order.objects.create(
         buyer=buyer,
         total_payment=total,
@@ -482,7 +592,7 @@ def propose(
     OrderRequest.objects.create(
         buyer=buyer, key=idempotency_key, fingerprint=key_fingerprint, order=order
     )
-    record(terms, Status.PROPOSED, buyer, Role.BUYER)
+    _record(terms, Status.PROPOSED, buyer, Role.BUYER, now)
     notify_order(
         farmer,
         Kind.ORDER_PROPOSED,
@@ -494,30 +604,45 @@ def propose(
     return terms, True
 
 
-def check_pickup_date(pickup_date):
+def check_pickup_date(pickup_date, now=None):
     """A Pickup Date must not be in the past (Philippine time)."""
-    if pickup_date < timezone.localdate():
+    if pickup_date < timezone.localdate(now):
         raise OrderFlowError("Pickup date cannot be in the past.", 400, "pickup_date")
 
 
+def fix_delivery_fee(terms):
+    """Fix the Delivery Fee at acceptance from the current Rate Card.
+
+    The distance quoted at proposal is kept, so only a Rate Card change made
+    in between can move the fee; after this, nothing changes it.
+    """
+    if terms.distance_km is None:
+        return
+    try:
+        terms.delivery_fee, _ = fee_for(terms.quantity_kg, terms.distance_km)
+    except DeliveryFeeError as error:
+        raise OrderFlowError(error.message, error.status_code)
+    Order.objects.filter(pk=terms.order_id).update(total_payment=payment_total(terms))
+
+
 @transaction.atomic
-def accept(farmer, order_id, pickup_date):
+def accept(farmer, order_id, pickup_date, now=None):
     """The Farmer accepts a Proposed Order: stock is held, Pickup Date set."""
-    check_pickup_date(pickup_date)
-    now = timezone.now()
+    now = now or timezone.now()
+    check_pickup_date(pickup_date, now)
     terms = locked_terms(order_id, farmer=farmer)
     require(terms, Viewer(FARMER), "accept", now)
     if terms.is_preorder:
         commit_preorder(terms, pickup_date)
         # Proposed before the harvest but accepted after it: take its stock now.
         if is_harvested(Crop.objects.get(pk=terms.crop_id)):
-            hold_stock(terms)
+            hold_stock(terms, now)
     else:
-        hold_stock(terms)
+        hold_stock(terms, now)
     fix_delivery_fee(terms)
     terms.pickup_date = pickup_date
     terms.accepted_at = now
-    record(terms, Status.ACCEPTED, farmer, Role.FARMER)
+    _record(terms, Status.ACCEPTED, farmer, Role.FARMER, now)
     terms.save(
         update_fields=[
             "status",
@@ -554,11 +679,12 @@ def accept(farmer, order_id, pickup_date):
 
 
 @transaction.atomic
-def decline(farmer, order_id, reason=""):
+def decline(farmer, order_id, reason="", now=None):
+    now = now or timezone.now()
     terms = locked_terms(order_id, farmer=farmer)
-    require(terms, Viewer(FARMER), "decline", timezone.now())
+    require(terms, Viewer(FARMER), "decline", now)
     terms.decline_reason = (reason or "").strip()[:255]
-    record(terms, Status.DECLINED, farmer, Role.FARMER, terms.decline_reason)
+    _record(terms, Status.DECLINED, farmer, Role.FARMER, now, terms.decline_reason)
     terms.save(update_fields=["status", "decline_reason"])
     body = f"Order #{terms.order_id}."
     if terms.decline_reason:
@@ -574,52 +700,10 @@ def decline(farmer, order_id, reason=""):
     return terms
 
 
-@transaction.atomic
-def withdraw(buyer, order_id, request=None):
-    """The Buyer withdraws an Order before pickup; any held stock is
-    released, and so is a Delivery a Mover already chose (ticket 40: an
-    Accepted Order is open to Movers at once).
-
-    It is free while Proposed, and once Accepted until 24 hours before the
-    Pickup Date; later it gives the Buyer a Strike (ticket 42). Audited as
-    the Buyer's doing (ticket 37). Returns the Strike, or None."""
-    now = timezone.now()
-    terms = locked_terms(order_id, order__buyer=buyer)
-    require(terms, Viewer(BUYER), "withdraw", now)
-    before = terms.status
-    strike = None
-    if terms.status == Status.ACCEPTED and is_late(terms, now):
-        strike = strike_buyer(terms, BuyerStrike.Reason.LATE_WITHDRAWAL)
-    release_stock(terms)
-    mover_user = release_delivery(terms)
-    record(terms, Status.WITHDRAWN, buyer, Role.BUYER)
-    terms.save(update_fields=["status", "stock_held"])
-    audit_order_ended(
-        terms,
-        "ORDER_WITHDRAWN_BY_BUYER",
-        before,
-        CausedBy.BUYER,
-        request=request,
-        strike=strike is not None,
-    )
-    title = (
-        f"{cap(OrderNames(terms).buyer)} withdrew their order of "
-        f"{terms.quantity_kg} kg of {crop_label(terms)}"
-    )
-    body = f"Order #{terms.order_id}."
-    notify_order(terms.farmer, Kind.ORDER_WITHDRAWN, title, body, terms)
-    if mover_user is not None:
-        notify_order(
-            mover_user,
-            Kind.ORDER_WITHDRAWN,
-            title,
-            body + " You no longer carry it.",
-            terms,
-        )
-    return strike
+# ---- Carried, collected and paid for ----
 
 
-def check_payable(terms, facts=None):
+def check_payable(terms, facts=None, now=None):
     """Raise OrderFlowError unless the Buyer can pay this Order now: not paid
     yet, asked to pay on receipt, and no Problem waiting for Staff
     (``order_policy.buyer_pay``)."""
@@ -627,13 +711,13 @@ def check_payable(terms, facts=None):
         terms,
         Viewer(BUYER),
         "pay",
-        timezone.now(),
+        now or timezone.now(),
         facts if facts is not None else facts_for(terms),
     )
 
 
 @transaction.atomic
-def mark_paid(order_id, payment_reference):
+def mark_paid(order_id, payment_reference, now=None):
     """The gateway confirmed the Payment, exactly once per Order.
 
     Every v3 Order is paid on receipt (tickets 39-40, ADR 0005): a Picked Up
@@ -650,8 +734,67 @@ def mark_paid(order_id, payment_reference):
         raise OrderFlowError(f"Order is {terms.get_status_display()}, not payable.")
     if problem_open(terms):
         raise OrderFlowError("A reported Problem waits for Staff to settle it.")
-    complete(terms, None, Role.SYSTEM, f"Paid: Payment {payment_reference}")
+    complete(terms, None, Role.SYSTEM, f"Paid: Payment {payment_reference}", now=now)
     return True
+
+
+def complete(terms, by, role, note="", paid=True, now=None):
+    """Make a locked Order Completed at ``now`` and pay whoever carried it, if
+    the Buyer paid (ADR 0005: Payouts come only from what the Buyer paid).
+    Paying (``mark_paid``) and Staff settling a Problem at nothing
+    (``problems.settle_problem``, ``paid=False``) complete an Order; there
+    is no separate confirm and nothing completes by itself (ticket 41). Each
+    party is then asked to rate the others (capstone ticket 37). Call in a
+    transaction."""
+    now = now or timezone.now()
+    _record(terms, Status.COMPLETED, by, role, now, note)
+    terms.completed_at = now
+    terms.save(update_fields=["status", "completed_at"])
+    carried_by = who_carried(terms)
+    if paid:
+        schedule_delivery_fee_payout(terms, carried_by)
+    title = f"Order #{terms.order_id} completed"
+    names = OrderNames(terms)
+    produce = f"{terms.quantity_kg} kg of {crop_label(terms)}"
+    notify_order(
+        terms.order.buyer,
+        Kind.ORDER_COMPLETED,
+        title,
+        f"Your order of {produce} from {names.farmer} is complete.",
+        terms,
+    )
+    for user in farmer_and_carrier(terms, carried_by):
+        source = "" if user.pk == terms.farmer_id else f" from {names.farmer}"
+        body = f"{cap(possessive(names.buyer))} order of {produce}{source} is complete."
+        notify_order(user, Kind.ORDER_COMPLETED, title, body, terms)
+    # Each party rates the others within 7 days (capstone ticket 37).
+    ask_to_rate(terms)
+    return terms
+
+
+@transaction.atomic
+def collect_buyer_pickup(farmer, order_id, now=None):
+    """The Buyer collected a Buyer Pickup Order, as the Farmer marks it.
+
+    Paid on receipt (ticket 39, ADR 0005): an Accepted Order becomes Picked
+    Up and its Payment is requested; it completes when the Payment clears.
+    """
+    now = now or timezone.now()
+    terms = locked_terms(order_id, farmer=farmer, fulfilment=Fulfilment.BUYER_PICKUP)
+    require(terms, Viewer(FARMER), "collected", now)
+    _record(terms, Status.PICKED_UP, farmer, Role.FARMER, now, "Collected by the Buyer")
+    terms.picked_up_at = terms.payment_requested_at = now
+    terms.save(update_fields=["status", "picked_up_at", "payment_requested_at"])
+    notify_order(
+        terms.order.buyer,
+        Kind.ORDER_PAYMENT_REQUESTED,
+        f"Pay for Order #{terms.order_id}",
+        f"You collected {terms.quantity_kg} kg of {crop_label(terms)} from "
+        f"{OrderNames(terms).farmer}. "
+        f"Pay ₱{payment_total(terms)} with GCash from your Orders.",
+        terms,
+    )
+    return terms
 
 
 def carrier_name(names, role):
@@ -661,16 +804,18 @@ def carrier_name(names, role):
 
 
 @transaction.atomic
-def mark_picked_up(order_id, by, role, viewer=None, **filters):
+def mark_picked_up(order_id, by, role, viewer=None, now=None, **filters):
     """Whoever carries the Order collected the produce at the Farm:
     Accepted -> Picked Up, with nothing paid yet (ticket 40). A Mover passes
-    its ``viewer`` (``order_policy.Viewer``); the Farmer needs none."""
-    now = timezone.now()
+    its ``viewer`` (``order_policy.Viewer``); the Farmer needs none. A
+    Delivery on a Trip moves its Trip In transit in the same step."""
+    now = now or timezone.now()
     terms = locked_terms(order_id, **filters)
     require(terms, viewer or Viewer(FARMER), "picked_up", now, facts_for(terms))
-    record(terms, Status.PICKED_UP, by, role)
+    _record(terms, Status.PICKED_UP, by, role, now)
     terms.picked_up_at = now
     terms.save(update_fields=["status", "picked_up_at"])
+    advance_trip_of(order_id, now)
     names = OrderNames(terms)
     notify_order(
         terms.order.buyer,
@@ -695,19 +840,20 @@ def mark_picked_up(order_id, by, role, viewer=None, **filters):
 
 
 @transaction.atomic
-def mark_arrived(order_id, by, role, photo_key, viewer=None, **filters):
+def mark_arrived(order_id, by, role, photo_key, viewer=None, now=None, **filters):
     """The produce reached the Business, with a photo: Picked Up -> Arrived.
 
     This requests the Buyer's Payment, produce plus Delivery Fee (ticket 40,
     ADR 0005); paying is their confirmation of receipt. A Mover passes its
-    ``viewer``; the Farmer needs none.
+    ``viewer``; the Farmer needs none. A Delivery on a Trip completes its
+    Trip in the same step once everything on it has arrived.
     """
-    now = timezone.now()
+    now = now or timezone.now()
     terms = locked_terms(order_id, **filters)
     require(terms, viewer or Viewer(FARMER), "arrived", now, facts_for(terms))
     if not photo_key:
         raise OrderFlowError("A photo of the delivery is required.", 400, "photo")
-    record(terms, Status.ARRIVED, by, role)
+    _record(terms, Status.ARRIVED, by, role, now)
     terms.arrived_at = terms.payment_requested_at = now
     terms.arrival_photo_key = photo_key
     terms.save(
@@ -718,6 +864,7 @@ def mark_arrived(order_id, by, role, photo_key, viewer=None, **filters):
             "payment_requested_at",
         ]
     )
+    advance_trip_of(order_id, now)
     notify_order(
         terms.order.buyer,
         Kind.ORDER_PAYMENT_REQUESTED,
@@ -730,19 +877,423 @@ def mark_arrived(order_id, by, role, photo_key, viewer=None, **filters):
     return terms
 
 
-def fix_delivery_fee(terms):
-    """Fix the Delivery Fee at acceptance from the current Rate Card.
+# ---- The endings: one checklist ----
 
-    The distance quoted at proposal is kept, so only a Rate Card change made
-    in between can move the fee; after this, nothing changes it.
-    """
-    if terms.distance_km is None:
-        return
-    try:
-        terms.delivery_fee, _ = fee_for(terms.quantity_kg, terms.distance_km)
-    except DeliveryFeeError as error:
-        raise OrderFlowError(error.message, error.status_code)
+
+def _end(terms, ending, now):
+    """End a locked Order as ``ending`` says, at ``now``: the checklist every
+    ending runs, in this order. Returns what it did (``Ended``)."""
+    before = terms.status
+    # 1. Give back stock: produce that never left the Farm.
+    if before in BEFORE_PICKUP:
+        release_stock(terms)
+    # 2. Free the Delivery; its Trip moves on without it. An Order closed
+    #    Unpaid was carried, so its carrier stays on record.
+    mover_user = None
+    if ending.status != Status.UNPAID:
+        mover_user = release_delivery(terms, now)
+    # 3. Record the status and its cause.
+    _record(terms, ending.status, ending.by, ending.role, now, ending.note)
+    terms.save(update_fields=["status", "stock_held"])
+    # 4. Strike, if due.
+    strike = None
+    if ending.strike:
+        strike = strike_buyer(
+            terms,
+            ending.strike,
+            ending.strike_note,
+            staff_user=ending.staff_user,
+            now=now,
+        )
+    # 5. Audit.
+    details = {
+        key: (strike is not None) if value is STRIKE_GIVEN else value
+        for key, value in ending.details.items()
+    }
+    audit_order_ended(
+        terms,
+        ending.audit_action,
+        before,
+        ending.caused_by,
+        staff_user=ending.staff_user,
+        request=ending.request,
+        now=now,
+        **details,
+    )
+    # 6. Tell the parties.
+    ended = Ended(before, strike, mover_user)
+    ending.tell(terms, ended)
+    return ended
+
+
+@transaction.atomic
+def withdraw(buyer, order_id, request=None, now=None):
+    """The Buyer withdraws an Order before pickup; any held stock is
+    released, and so is a Delivery a Mover already chose (ticket 40: an
+    Accepted Order is open to Movers at once).
+
+    It is free while Proposed, and once Accepted until 24 hours before the
+    Pickup Date; later it gives the Buyer a Strike (ticket 42). Audited as
+    the Buyer's doing (ticket 37). Returns the Strike, or None."""
+    now = now or timezone.now()
+    terms = locked_terms(order_id, order__buyer=buyer)
+    require(terms, Viewer(BUYER), "withdraw", now)
+    late = terms.status == Status.ACCEPTED and is_late(terms, now)
+    ending = Ending(
+        Status.WITHDRAWN,
+        Role.BUYER,
+        CausedBy.BUYER,
+        "ORDER_WITHDRAWN_BY_BUYER",
+        _tell_withdrawn,
+        by=buyer,
+        strike=BuyerStrike.Reason.LATE_WITHDRAWAL if late else None,
+        request=request,
+        details={"strike": STRIKE_GIVEN},
+    )
+    return _end(terms, ending, now).strike
+
+
+def _tell_withdrawn(terms, ended):
+    title = (
+        f"{cap(OrderNames(terms).buyer)} withdrew their order of "
+        f"{terms.quantity_kg} kg of {crop_label(terms)}"
+    )
+    body = f"Order #{terms.order_id}."
+    notify_order(terms.farmer, Kind.ORDER_WITHDRAWN, title, body, terms)
+    if ended.mover_user is not None:
+        notify_order(
+            ended.mover_user,
+            Kind.ORDER_WITHDRAWN,
+            title,
+            body + " You no longer carry it.",
+            terms,
+        )
+
+
+def flag_cleared_payments(order_id):
+    """Paying completes the Order, so an Order that can still be cancelled
+    should have no cleared Payment; only one paid before ticket 41's migration
+    can. Should one turn up, cancelling still moves no money: the Payment is
+    flagged for Staff to sort out by hand, like one that clears on a closed
+    Order (ADR 0005)."""
+    Payment.objects.filter(
+        order_id=order_id, status=Payment.Status.SUCCEEDED, needs_attention=False
+    ).update(needs_attention=True)
+
+
+@transaction.atomic
+def cancel(
+    order_id,
+    requested_by,
+    note,
+    by=None,
+    role=Role.STAFF,
+    staff_user=None,
+    request=None,
+    strike=False,
+    now=None,
+    **filters,
+):
+    """Staff cancel an Order that is not yet Completed, at the Buyer's or the
+    Farmer's request (``cancellation.Requester``; tickets 24, 46, 47). It
+    moves no money. With ``strike``, the Buyer gets a Strike recorded by
+    ``staff_user``. Refused while the Buyer's Payment is in progress at the
+    gateway. Returns (terms, the Buyer's Strike or None)."""
+    now = now or timezone.now()
+    # Locks in the documented order (docs/ARCHITECTURE.md "Lock order"): the
+    # Order's terms, its Payments, then the checklist's Crop, Delivery and
+    # Trip.
+    terms = locked_terms(order_id, **filters)
+    # Not once Completed, and not while the Buyer's Payment is in progress
+    # (``order_policy.staff_cancel``).
+    require(terms, Viewer(STAFF), "cancel", now, facts_for(terms))
+    flag_cleared_payments(order_id)
+    ending = Ending(
+        Status.CANCELLED,
+        role,
+        CausedBy.STAFF,
+        "ORDER_CANCELLED_BY_STAFF",
+        _tell_cancelled,
+        by=by,
+        note=note,
+        strike=BuyerStrike.Reason.STAFF_CANCELLATION if strike else None,
+        strike_note=note,
+        staff_user=staff_user,
+        request=request,
+        details={"requested_by": requested_by, "strike": STRIKE_GIVEN, "note": note},
+    )
+    return terms, _end(terms, ending, now).strike
+
+
+def _tell_cancelled(terms, ended):
+    title = f"Order #{terms.order_id} cancelled"
+    names = OrderNames(terms)
+    produce = f"{terms.quantity_kg} kg of {crop_label(terms)}"
+    body = f"{cap(possessive(names.buyer))} order of {produce} was cancelled."
+    buyer_body = (
+        f"Your order of {produce} from {names.farmer} was cancelled. Nothing was "
+        "paid, so nothing is owed."
+    )
+    if ended.strike is not None:
+        buyer_body += " Staff recorded a Strike against you for this cancellation."
+        buyer_body += strike_notice(ended.strike.reason)
+    notify_order(terms.order.buyer, Kind.ORDER_CANCELLED, title, buyer_body, terms)
+    notify_order(terms.farmer, Kind.ORDER_CANCELLED, title, body, terms)
+    if ended.mover_user is not None:
+        mover_body = body + " You no longer carry it."
+        if ended.before not in BEFORE_PICKUP:
+            mover_body = body + " You no longer carry it, and no Delivery Fee is paid."
+        notify_order(ended.mover_user, Kind.ORDER_CANCELLED, title, mover_body, terms)
+
+
+@transaction.atomic
+def close_unpaid(order_id, staff_user, note="", request=None, now=None):
+    """Staff give up on an overdue Order (ticket 43): it ends Unpaid, can't
+    be paid any more, and nobody is paid (ADR 0005). The Buyer already has
+    their Strike, and stays unable to propose new Orders until Staff lift the
+    block (``payment_window.lift_unpaid_block``). Refused while a Payment the
+    Buyer started recently may still clear."""
+    now = now or timezone.now()
+    terms = locked_terms(order_id)
+    require(terms, Viewer(STAFF), "close_unpaid", now, facts_for(terms))
+    note = (note or "").strip()[:255]
+    ending = Ending(
+        Status.UNPAID,
+        Role.STAFF,
+        CausedBy.STAFF,
+        "ORDER_CLOSED_UNPAID_BY_STAFF",
+        _tell_unpaid,
+        note=note or "Closed as Unpaid",
+        staff_user=staff_user,
+        request=request,
+        details={"note": note},
+    )
+    _end(terms, ending, now)
+    return terms
+
+
+def _tell_unpaid(terms, ended):
+    title = f"Order #{terms.order_id} closed as Unpaid"
+    produce = f"{terms.quantity_kg} kg of {crop_label(terms)}"
+    body = (
+        f"{cap(OrderNames(terms).buyer)} never paid for the {produce}, so Farm to "
+        "Home closed the Order as Unpaid."
+    )
+    notify_order(
+        terms.order.buyer,
+        Kind.ORDER_UNPAID,
+        title,
+        f"You never paid for the {produce}, so Farm to Home closed the Order as "
+        "Unpaid. It can no longer be paid, and you can't propose new Orders until "
+        "Farm to Home lifts the block.",
+        terms,
+    )
+    for user in farmer_and_carrier(terms):
+        notify_order(
+            user, Kind.ORDER_UNPAID, title, body + " No Payout is made.", terms
+        )
+
+
+def lapse_uncollected(terms, now):
+    """A Buyer Pickup never collected lapses (ticket 45): the system ends it,
+    and the Buyer gets an ``uncollected_pickup`` Strike. ``terms`` is locked
+    and re-checked by the sweep (``lapses.lapse_uncollected_pickups``)."""
+    reason = NOT_COLLECTED_SWITCHED if terms.switched_to_pickup_at else NOT_COLLECTED
+    ending = Ending(
+        Status.LAPSED,
+        Role.SYSTEM,
+        CausedBy.SYSTEM,
+        "ORDER_LAPSED",
+        _tell_lapsed,
+        note=reason,
+        strike=BuyerStrike.Reason.UNCOLLECTED_PICKUP,
+        details={"reason": reason, "strike": STRIKE_GIVEN},
+    )
+    return _end(terms, ending, now)
+
+
+def _tell_lapsed(terms, ended):
+    switched = terms.switched_to_pickup_at is not None
+    since = "switching to Buyer Pickup" if switched else "the Pickup Date"
+    title = f"Order #{terms.order_id} lapsed"
+    what = f"{terms.quantity_kg} kg of {crop_label(terms)}"
+    names = OrderNames(terms)
+    farm = names.farm_name or "the Farm"
+    notify_order(
+        terms.order.buyer,
+        Kind.ORDER_LAPSED,
+        title,
+        f"You didn't collect the {what} at {farm} within 3 days after {since}, "
+        "so the "
+        "Order has lapsed and you have a Strike. Nothing was paid, so nothing "
+        "is owed." + strike_notice(BuyerStrike.Reason.UNCOLLECTED_PICKUP),
+        terms,
+    )
+    notify_order(
+        terms.farmer,
+        Kind.ORDER_LAPSED,
+        title,
+        f"{cap(names.buyer)} didn't collect the {what} within 3 days after "
+        f"{since}. The "
+        "Order has lapsed and the stock is back on your Crop.",
+        terms,
+    )
+
+
+def cancel_unanswered_offer(terms, now):
+    """No Mover chose the Delivery and its Buyer didn't answer the offer
+    within 2 days: the system cancels it, free and with no Strike (decision
+    of 2026-12-17). ``terms`` is locked and re-checked by the sweep
+    (``movers.releases.cancel_unanswered``)."""
+    ending = Ending(
+        Status.CANCELLED,
+        Role.SYSTEM,
+        CausedBy.SYSTEM,
+        "ORDER_CANCELLED_UNANSWERED",
+        _tell_unanswered,
+        note=UNANSWERED,
+        details={"reason": UNANSWERED, "strike": STRIKE_GIVEN},
+    )
+    return _end(terms, ending, now)
+
+
+def _tell_unanswered(terms, ended):
+    title = f"Order #{terms.order_id} cancelled"
+    what = f"{terms.quantity_kg} kg of {crop_label(terms)}"
+    notify_order(
+        terms.order.buyer,
+        Kind.ORDER_CANCELLED,
+        title,
+        f"No Mover chose the delivery of the {what}, and you didn't choose "
+        "within 2 days to cancel or collect it, so it was cancelled. It is "
+        "free: nothing was paid, nothing is owed, and you have no Strike.",
+        terms,
+    )
+    notify_order(
+        terms.farmer,
+        Kind.ORDER_CANCELLED,
+        title,
+        f"No Mover chose the delivery of the {what} and {OrderNames(terms).buyer} "
+        "didn't answer, so the Order was cancelled. The stock is back on your "
+        "Crop.",
+        terms,
+    )
+
+
+# ---- No Mover chose the Delivery: the Buyer's answer ----
+
+
+@transaction.atomic
+def choose_after_unchosen(buyer, order_id, choice, request=None, now=None):
+    """The Buyer's answer to the Pickup Date offer (ticket 45): cancel
+    (``CANCEL``) or collect it as a Buyer Pickup (``BUYER_PICKUP``). Nothing
+    has been paid (ADR 0005), so neither choice moves any money, and
+    cancelling gives no Strike: it isn't the Buyer's fault that no Mover
+    came. Either choice is audited as the Buyer's doing (ticket 37)."""
+    now = now or timezone.now()
+    terms = locked_terms(order_id, order__buyer=buyer)
+    require(terms, Viewer(BUYER), "unchosen_choice", now, facts_for(terms))
+    if choice == CANCEL:
+        ending = Ending(
+            Status.CANCELLED,
+            Role.BUYER,
+            CausedBy.BUYER,
+            "ORDER_CANCELLED_BY_BUYER",
+            _tell_unchosen_cancelled,
+            by=buyer,
+            note=UNCHOSEN_CANCELLED,
+            request=request,
+            details={"reason": NO_MOVER_CHOSE},
+        )
+        _end(terms, ending, now)
+    else:
+        _switch_to_buyer_pickup(terms, buyer, request, now)
+
+
+def _tell_unchosen_cancelled(terms, ended):
+    title = f"Order #{terms.order_id} cancelled"
+    names = OrderNames(terms)
+    produce = f"{terms.quantity_kg} kg of {crop_label(terms)}"
+    body = (
+        f"{cap(possessive(names.buyer))} order of {produce} was cancelled because "
+        "no Mover chose its delivery."
+    )
+    notify_order(
+        terms.order.buyer,
+        Kind.ORDER_CANCELLED,
+        title,
+        f"Your order of {produce} from {names.farmer} was cancelled because no "
+        "Mover chose its delivery. Nothing was paid, so nothing is owed.",
+        terms,
+    )
+    notify_order(terms.farmer, Kind.ORDER_CANCELLED, title, body, terms)
+
+
+def _switch_to_buyer_pickup(terms, buyer, request, now):
+    """The Order becomes a Buyer Pickup with no Delivery Fee. Its Order
+    Status stays Accepted; the switch is an entry in its history (Q14)."""
+    fee, fulfilment = terms.delivery_fee, terms.fulfilment
+    terms.fulfilment = OrderTerms.Fulfilment.BUYER_PICKUP
+    terms.delivery_fee = 0
+    terms.distance_km = None
+    terms.travel_minutes = None
+    # The 3 days to collect count from now, not from the Pickup Date.
+    terms.switched_to_pickup_at = now
+    terms.save(
+        update_fields=[
+            "fulfilment",
+            "delivery_fee",
+            "distance_km",
+            "travel_minutes",
+            "switched_to_pickup_at",
+        ]
+    )
+    _record(
+        terms,
+        terms.status,
+        buyer,
+        Role.BUYER,
+        now,
+        NO_MOVER_CHOSE,
+        entry=Entry.SWITCHED_TO_BUYER_PICKUP,
+    )
+    log_staff_audit_change(
+        staff_user=None,
+        user=buyer,
+        action_type="ORDER_SWITCHED_TO_BUYER_PICKUP",
+        target_table="ORDER_TERMS",
+        target_id=terms.order_id,
+        old_values={"fulfilment": fulfilment, "delivery_fee": str(fee)},
+        new_values={
+            "fulfilment": terms.fulfilment,
+            "delivery_fee": "0.00",
+            "caused_by": CausedBy.BUYER,
+            "reason": NO_MOVER_CHOSE,
+        },
+        request=request,
+        now=now,
+    )
     Order.objects.filter(pk=terms.order_id).update(total_payment=payment_total(terms))
+    title = f"Order #{terms.order_id} is now a Buyer Pickup"
+    notify_order(
+        terms.farmer,
+        Kind.DELIVERY_UNCHOSEN,
+        title,
+        f"{cap(OrderNames(terms).buyer)} will collect the {terms.quantity_kg} kg of "
+        f"{crop_label(terms)} from the Farm. Mark it Picked Up when they do.",
+        terms,
+    )
+    notify_order(
+        buyer,
+        Kind.DELIVERY_UNCHOSEN,
+        title,
+        f"Collect it from the Farm within 3 days after today. You no longer "
+        f"pay the ₱{fee} Delivery Fee.",
+        terms,
+    )
+
+
+# ---- What both sides see ----
 
 
 def mover_data(terms):
@@ -832,8 +1383,12 @@ def terms_data(terms):
         # An estimate, not proof of quality (ticket 01).
         "freshness": order_freshness(terms),
         "mover": mover_data(terms),
+        # The Order's history: each change of Order Status, and the switch
+        # to Buyer Pickup (``type``, architecture ticket 03), which keeps the
+        # status it was made in.
         "history": [
             {
+                "type": change.kind,
                 "status": change.status,
                 "by": change.changed_by_role,
                 "at": change.changed_at,

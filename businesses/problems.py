@@ -29,7 +29,7 @@ from shared.audit import log_staff_audit_change
 from shared.models import Order
 from shared.notifications import Kind
 
-from .completion import complete, farmer_and_carrier, who_carried
+from .completion import farmer_and_carrier, who_carried
 from .models import OrderStatusChange, OrderTerms
 from .order_audit import CausedBy
 from .order_core import (
@@ -41,6 +41,7 @@ from .order_core import (
     notify_order,
     produce_total,
 )
+from .order_flow import complete
 from .order_policy import BUYER, STAFF, Viewer, facts_for, pay_by, require
 from .party_names import OrderNames, cap
 
@@ -56,10 +57,10 @@ REPORTED = {
 
 
 @transaction.atomic
-def report_problem(buyer, order_id, kind, note):
+def report_problem(buyer, order_id, kind, note, now=None):
     """The Buyer reports a problem instead of paying. The Order keeps its
     status and waits for Staff; the Farmer and whoever carried it are told."""
-    now = timezone.now()
+    now = now or timezone.now()
     terms = locked_terms(order_id, order__buyer=buyer)
     # Once, while asked to pay, even once the 24 hours ran out; not while a
     # Payment is in progress (``order_policy.buyer_report_problem``).
@@ -105,12 +106,14 @@ def _check_split(terms, amount, farmer_shortfall):
 
 @transaction.atomic
 def settle_problem(
-    order_id, amount, farmer_shortfall, staff_user, note="", request=None
+    order_id, amount, farmer_shortfall, staff_user, note="", request=None, now=None
 ):
     """Staff settle a reported Problem: the Buyer owes ``amount``, and the
     Farmer's Payout bears ``farmer_shortfall`` of what they no longer pay;
-    the Delivery Fee Payout bears the rest. Audited. Returns the Order."""
-    now = timezone.now()
+    the Delivery Fee Payout bears the rest. Settled at nothing, the Order
+    lifecycle completes it (``order_flow.complete``). Audited. Returns the
+    Order."""
+    now = now or timezone.now()
     terms = locked_terms(order_id)
     require(terms, Viewer(STAFF), "settle_problem", now)
     full = full_total(terms)
@@ -137,6 +140,7 @@ def settle_problem(
             "note": note,
         },
         request=request,
+        now=now,
     )
     terms.problem_settled_at = now
     terms.settled_amount = amount
@@ -163,6 +167,7 @@ def settle_problem(
             Role.STAFF,
             note or "Problem settled: the Buyer owes nothing",
             paid=False,
+            now=now,
         )
     return terms
 

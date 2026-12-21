@@ -1,5 +1,6 @@
 from django.conf import settings
 from django.db import models
+from django.utils import timezone
 
 MOVER_MANAGER_ROLE = "Mover_Manager"
 # Registration still accepts the pre-rename role value from older clients.
@@ -372,7 +373,9 @@ class Strike(models.Model):
         blank=True,
         related_name="recorded_strikes",
     )
-    created_at = models.DateTimeField(auto_now_add=True)
+    # When it was given: the time of the release that gave it (architecture
+    # ticket 03 passes the action's ``now``).
+    created_at = models.DateTimeField(default=timezone.now)
     # Architecture ticket 07: Staff removed it after a Strike Review. A
     # removed Strike no longer counts against the Mover
     # (``Strike.objects.counting()``) but Staff still see it in the history.

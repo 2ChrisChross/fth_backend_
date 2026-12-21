@@ -23,6 +23,11 @@
     const FULFILMENT = {buyer_pickup: "Buyer Pickup", farmer_delivers: "The Farmer delivers", mover: "A Mover delivers"};
     const BY = {buyer: "Buyer", farmer: "Farmer", mover: "Mover", staff: "Staff", system: "Automatic"};
     const ENDED = ["declined", "withdrawn", "lapsed", "cancelled", "unpaid"];
+    // An Order's history holds its Order Status changes and, since
+    // architecture ticket 03, the switch to Buyer Pickup (`type`), which keeps
+    // the status it was made in. Entries from before then have no `type`.
+    const ENTRY = {switched_to_buyer_pickup: "Switched to Buyer Pickup"};
+    const statusChanges = (order) => (order.history || []).filter((item) => !item.type || item.type === "status");
     const ACTIVE = ["proposed", "accepted", "picked_up", "arrived"];
     const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
@@ -155,7 +160,7 @@
         const path = ["proposed", "accepted", "picked_up", "arrived", "completed"]
             .filter((status) => status !== "arrived" || !pickup(order));
         if (ENDED.includes(order.status)) {
-            const reached = new Set((order.history || []).map((item) => item.status));
+            const reached = new Set(statusChanges(order).map((item) => item.status));
             return path.filter((status) => reached.has(status)).map((status) => ({status, label: STATUS[status], state: "done"}))
                 .concat([{status: order.status, label: STATUS[order.status], state: "ended"}]);
         }
@@ -218,7 +223,7 @@
         case "unpaid":
             return buyer ? "Closed as Unpaid: you never paid, so nobody was paid. You can't propose new Orders until Farm to Home lifts the block." : `Closed as Unpaid: ${buyerIn(order)} never paid, so nobody was paid.`;
         case "cancelled": {
-            const last = (order.history || []).filter((item) => item.status === "cancelled").pop();
+            const last = statusChanges(order).filter((item) => item.status === "cancelled").pop();
             return last && last.note ? `Cancelled: ${last.note}` : "Cancelled.";
         }
         default:
@@ -271,8 +276,7 @@
     };
     function tracker(order, now) {
         const path = ["proposed", "accepted", "picked_up", "arrived", "completed"].filter((status) => status !== "arrived" || !pickup(order));
-        const history = order.history || [];
-        const reached = Object.fromEntries(history.map((item) => [item.status, item.at]));
+        const reached = Object.fromEntries(statusChanges(order).map((item) => [item.status, item.at]));
         const ended = ENDED.includes(order.status);
         const current = path.indexOf(order.status);
         return path.map((status, index) => {
@@ -468,7 +472,7 @@
             notes: [problemText(order), settledText(order, role)].filter(Boolean),
             actions,
             details: details(order, role, now),
-            timeline: (order.history || []).map((item) => ({label: STATUS[item.status] || item.status, when: when(item.at, now), by: byWhom(order, role, item.by), note: historyNote(order, role, item.note)})),
+            timeline: (order.history || []).map((item) => ({label: ENTRY[item.type] || STATUS[item.status] || item.status, when: when(item.at, now), by: byWhom(order, role, item.by), note: historyNote(order, role, item.note)})),
             credit: order.route_attribution ? `Road distance ${order.route_attribution}` : "",
             search: `${crop} ${farm} #${order.order_id} ${where}`.toLowerCase(),
             rank,

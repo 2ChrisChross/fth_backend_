@@ -12,8 +12,8 @@ from django.core import mail
 from django.test import Client, override_settings
 from django.utils import timezone
 
-from businesses.cancellation import cancel
 from businesses.models import BulkBuyer, BuyerStrike, OrderTerms, StrikeReview
+from businesses.order_flow import cancel
 from businesses.payment_window import flag_overdue_payments
 from businesses.strike_review import next_step
 from businesses.strikes import strike_buyer

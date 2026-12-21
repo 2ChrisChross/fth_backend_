@@ -63,7 +63,9 @@ def log_staff_audit_change(
     old_values=None,
     new_values=None,
     request=None,
+    now=None,
 ):
+    """Write one audit entry, at ``now`` (the action's time) or the clock's."""
     ip_address = ""
     if request is not None:
         forwarded_for = request.META.get("HTTP_X_FORWARDED_FOR")
@@ -85,5 +87,5 @@ def log_staff_audit_change(
         if new_values is not None
         else None,
         ip_address=ip_address,
-        created_at=timezone.now(),
+        created_at=now or timezone.now(),
     )

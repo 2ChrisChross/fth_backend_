@@ -6,8 +6,10 @@ whatever caused it: Staff (cancelling, closing as Unpaid), the Buyer
 that lapsed uncollected). v3 moves no money when an Order ends (ADR 0005), so
 there is no refund to audit.
 
-Call it inside the transaction holding the Order's lock, after the Order
-Status is set, so the entry and the change commit together.
+The Order lifecycle's ending checklist (``order_flow``, architecture ticket
+03) calls it inside the transaction holding the Order's lock, after the
+Order Status is set and any Strike given, so the entry and the change commit
+together.
 """
 
 from django.db import models
@@ -31,9 +33,11 @@ def audit_order_ended(
     caused_by,
     staff_user=None,
     request=None,
+    now=None,
     **details,
 ):
-    """Audit ``terms`` moving from ``before`` to its new Order Status.
+    """Audit ``terms`` moving from ``before`` to its new Order Status, at
+    ``now`` (the ending's time).
 
     The entry names the Buyer's Account, says what caused it (``caused_by``,
     a ``CausedBy``; anything else raises ValueError) and, for Staff, which
@@ -48,4 +52,5 @@ def audit_order_ended(
         old_values={"status": before},
         new_values={"status": terms.status, "caused_by": caused_by, **details},
         request=request,
+        now=now,
     )

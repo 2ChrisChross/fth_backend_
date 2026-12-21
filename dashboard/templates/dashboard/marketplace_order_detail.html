@@ -105,7 +105,7 @@
     <thead><tr><th>When</th><th>Status</th><th>By</th><th>Note</th></tr></thead>
     <tbody>
     {% for change in history %}
-        <tr><td>{{ change.changed_at|when }}</td><td>{{ change.get_status_display|status }}</td><td>{{ change.get_changed_by_role_display }}{% if change.changed_by %} ({% person people change.changed_by %}){% endif %}</td><td>{{ change.note }}</td></tr>
+        <tr><td>{{ change.changed_at|when }}</td><td>{% if change.kind == "status" %}{{ change.get_status_display|status }}{% else %}{{ change.get_kind_display }}{% endif %}</td><td>{{ change.get_changed_by_role_display }}{% if change.changed_by %} ({% person people change.changed_by %}){% endif %}</td><td>{{ change.note }}</td></tr>
     {% empty %}
         <tr><td colspan="4">No history.</td></tr>
     {% endfor %}

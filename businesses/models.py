@@ -302,7 +302,10 @@ class OrderTerms(models.Model):
 
 
 class OrderStatusChange(models.Model):
-    """One change of Order Status, and who made it."""
+    """One entry in an Order's history, and who made it: a change of Order
+    Status, or the switch to Buyer Pickup (architecture ticket 03), which
+    keeps the Order Status it was made in. Only the Order lifecycle
+    (``order_flow``) writes them."""
 
     class Role(models.TextChoices):
         BUYER = "buyer", "Buyer"
@@ -311,9 +314,19 @@ class OrderStatusChange(models.Model):
         STAFF = "staff", "Staff"
         SYSTEM = "system", "System"
 
+    class Kind(models.TextChoices):
+        STATUS = "status", "Order Status"
+        SWITCHED_TO_BUYER_PICKUP = (
+            "switched_to_buyer_pickup",
+            "Switched to Buyer Pickup",
+        )
+
     order = models.ForeignKey(
         "api.Order", on_delete=models.CASCADE, related_name="status_changes"
     )
+    # What the entry records (API ``type``): an Order Status change, or the
+    # switch to Buyer Pickup, whose ``status`` is the one it was made in.
+    kind = models.CharField(max_length=32, choices=Kind.choices, default=Kind.STATUS)
     status = models.CharField(max_length=16, choices=OrderTerms.Status.choices)
     changed_by = models.ForeignKey(
         "api.User",
@@ -329,6 +342,12 @@ class OrderStatusChange(models.Model):
     class Meta:
         db_table = "ORDER_STATUS_CHANGES"
         ordering = ("changed_at", "id")
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(kind__in=["status", "switched_to_buyer_pickup"]),
+                name="order_status_change_kind_valid",
+            ),
+        ]
 
 
 class RateCardBand(models.Model):
@@ -410,7 +429,9 @@ class BuyerStrike(models.Model):
         blank=True,
         related_name="recorded_buyer_strikes",
     )
-    created_at = models.DateTimeField(auto_now_add=True)
+    # When it was given: the time of the action that gave it (the Order
+    # lifecycle passes its ``now``, architecture ticket 03).
+    created_at = models.DateTimeField(default=timezone.now)
     # Ticket 20: Staff removed it after a Strike Review. A removed Strike no
     # longer counts against the Buyer (``BuyerStrike.objects.counting()``)
     # but Staff still see it in the history.

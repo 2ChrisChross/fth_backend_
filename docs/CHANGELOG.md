@@ -27,6 +27,49 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-21 — One place moves an Order from step to step (architecture ticket 03)
+**What:** `businesses/order_flow.py` is the **Order lifecycle**: it makes
+every Order Status change, and only its `_record()` writes
+`ORDER_STATUS_CHANGES` (`order_core.record` is gone; 14 call sites in 6
+modules before). `cancel` (from `cancellation.py`, which keeps `Requester`),
+`close_unpaid` (from `payment_window.py`), `complete` and
+`collect_buyer_pickup` (from `completion.py`, which keeps `who_carried` and
+`farmer_and_carrier`), the lapse (`lapse_uncollected`, from `lapses.py`) and
+the unchosen Delivery's cancels and switch (`cancel_unanswered_offer`,
+`choose_after_unchosen`, from `movers/releases.py`) moved into it, with no
+re-exports; the sweeps, Staff pages, views and SMS Commands only say who,
+which Order and what. Every ending (withdraw, cancel, lapse, close as Unpaid,
+unanswered, unchosen) states an `Ending` and runs one checklist, `_end`: give
+back stock, free the Delivery, record the status and its cause, Strike if
+due, audit, notices. The Buyer's switch to Buyer Pickup writes a history
+entry (`ORDER_STATUS_CHANGES.kind` `switched_to_buyer_pickup`, by the Buyer,
+note "No Mover chose the Delivery"), shown in the portals' timeline and the
+Staff Order page. `mark_picked_up`/`mark_arrived` advance the Delivery's Trip
+in the same transaction (`movers.trip_progress.advance_trip_of`), wherever
+it is marked from; `movers/trips_v3.py` no longer calls `advance_trip`. Each
+operation takes `now` once and hands it to the Order policy, the New
+Commitment gate, Strikes, Trip progress, the audit and every timestamp it
+sets. New `businesses/test_order_lifecycle.py` drives each ending, the switch
+and the Trip advances at a stated time; some tests that moved rows back now
+state the time instead. `businesses/orders_v3.py`'s last function-level
+import is gone.
+**Why:** `order_flow.py` claimed every status change went through it, but
+`record()` was called from six modules, six endings hand-rolled the same tail
+in slightly different orders, the switch left no history, and Trip progress
+was stitched into two views (ARCHITECTURE §20 item 15; architecture review
+candidate B).
+**Migrations:** `businesses.0035_order_history_kind_and_strike_times`
+(`ORDER_STATUS_CHANGES.kind`, default `status`, check constraint
+`order_status_change_kind_valid`; `BUYER_STRIKES.created_at` defaults to the
+clock instead of `auto_now_add`, no schema change);
+`logistics.0019_strike_given_at_the_action_time` (`STRIKES.created_at`
+likewise).
+**API impact:** add-only: each v3 Order `history` item gains `type`
+(`status`, or `switched_to_buyer_pickup` for the new entry). Messages, status
+codes, notifications and SMS replies unchanged. Mobile apps: see
+farmers/MOBILE_API_CHANGELOG.md.
+**Config/ops:** none.
+
 ### 2026-12-21 — One check for New Commitments (architecture ticket 02)
 **What:** New `businesses/new_commitments.py`, the **New Commitment** gate
 (GLOSSARY). Each New Commitment's operation asks `gate(user, commitment)`

@@ -1,23 +1,24 @@
 """What every v3 Order module shares (ticket 51): the flow's error, money
-and totals, locking an Order, recording an Order Status, notifying about an
-Order, and the queries for Orders awaiting Payment and Unpaid blocks (which
-the New Commitment gate asks, architecture ticket 02).
+and totals, locking an Order, notifying about an Order, and the queries
+for Orders awaiting Payment and Unpaid blocks (which the New Commitment
+gate asks, architecture ticket 02).
 
 It imports none of the Order flow's modules, so ``order_flow`` and the
 modules it builds on (``completion``, ``payments.payouts``) all import it at
 the top, and the dependencies point one way:
 order_core <- completion <- order_flow <- cancellation, problems, ...
+
+Recording an Order Status is the Order lifecycle's alone (``order_flow``,
+architecture ticket 03).
 """
 
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.db.models import Q
-from django.utils import timezone
 
-from shared.models import Order
 from shared.notifications import notify
 
-from .models import OrderStatusChange, OrderTerms
+from .models import OrderTerms
 
 CENT = Decimal("0.01")
 
@@ -39,19 +40,6 @@ def money(value):
 
 def produce_total(terms):
     return money(terms.quantity_kg * terms.agreed_price_per_kg)
-
-
-def record(terms, status, by, role, note=""):
-    """Set the Order Status and write it to the Order's history."""
-    terms.status = status
-    OrderStatusChange.objects.create(
-        order_id=terms.order_id,
-        status=status,
-        changed_by=by,
-        changed_by_role=role,
-        note=note[:255],
-    )
-    Order.objects.filter(pk=terms.order_id).update(updated_at=timezone.now())
 
 
 def crop_label(terms):
