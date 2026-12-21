@@ -110,11 +110,12 @@ class MessageCatalogueTests(SimpleTestCase):
 
     def test_help_names_every_command(self):
         """``reply.help`` was reworded shorter to fit RATE and SKIP (ticket
-        41): one Text still lists every command."""
+        41), and OFF still fits (architecture ticket 08): one Text still
+        lists every command."""
         text = render("reply.help", "en")
         words = re.findall(r"[A-Z]{2,}", text)
         for word in (
-            "ORDERS ACCEPT DECLINE PICKED SHARE NOSHARE LIST STOCK PRICE EXP "
+            "ORDERS ACCEPT DECLINE PICKED SHARE NOSHARE LIST STOCK PRICE OFF EXP "
             "SUGGEST RATE SKIP"
         ).split():
             self.assertIn(word, words)

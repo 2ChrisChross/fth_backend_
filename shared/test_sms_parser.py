@@ -163,8 +163,16 @@ class ListingCommandParserTests(SimpleTestCase):
             with self.subTest(text=text):
                 self.assertEqual(error_of(text).message_id, "usage.exp")
 
+    def test_off_takes_one_listing_number(self):
+        """Architecture ticket 08: OFF takes a Listing down."""
+        self.assertEqual(parse("OFF 12"), Command("OFF", {"listing": 12}))
+        self.assertEqual(parse("fth off #12"), Command("OFF", {"listing": 12}))
+        for text in ("OFF", "OFF 12 13", "OFF tomato"):
+            with self.subTest(text=text):
+                self.assertEqual(error_of(text).message_id, "usage.off")
+
     def test_every_usage_is_in_the_catalogue(self):
-        for text in ("LIST", "STOCK", "PRICE", "EXP", "SUGGEST"):
+        for text in ("LIST", "STOCK", "PRICE", "OFF", "EXP", "SUGGEST"):
             self.assertIn(error_of(text).message_id, CATALOGUE["en"])
 
 

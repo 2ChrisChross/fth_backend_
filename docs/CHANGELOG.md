@@ -27,6 +27,33 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-22 — Take a Listing down by text: OFF (architecture ticket 08)
+**What:** New SMS Command `OFF <listing>` (e.g. `OFF 12`): an SMS-only
+Farmer takes one of their Listings off sale, confirmed with a Confirmation
+Code, through the Listing module's `take_down` (the same change as the
+app's `PATCH listings/<id>/` `{"is_active": false}`). Another Farmer's or
+an unknown Listing gets `reply.listing_unknown` and no code; a Listing
+already off sale gets `reply.off_already` and no code. Taking down is never
+a New Commitment, so `OFF` and its `YES` work while Ratings are Due (Q20).
+The replies say the Listing goes back on sale in the app, or `LIST` makes a
+new one: no SMS Command shows a hidden Listing again (`STOCK` and `PRICE`
+leave it hidden). `HELP` lists `OFF` (153 characters, still one Text) and
+`HELP OFF` explains it. The parser's `SUGGEST` grammar became
+`listing_only("usage.suggest")`, shared with `OFF`. New catalogue messages
+`usage.off`, `confirm.off`, `done.off`, `reply.off_already`; `reply.help`
+gains `OFF`.
+**Why:** an SMS-only Farmer could not take a Listing down without the app
+(spec Q32: a follow-up ticket; the owner asked for it).
+**Migrations:** none.
+**API impact:** none (HTTP). SMS: a new command and the `HELP` text gains
+`OFF`. Mobile apps: nothing to do.
+**Config/ops:** none.
+**Files:** farmers/sms_commands.py (`off_command`, `do_off`),
+shared/sms_parser.py, shared/sms_catalogue.py, farmers/test_sms_take_down.py
+(new), shared/test_sms_parser.py, shared/test_sms_catalogue.py; API_GUIDE.md,
+dashboard/ADMIN_GUIDE.md, docs/ARCHITECTURE.md (§9, §12, §20 item 43),
+docs/adr/0008-two-way-sms-through-one-port.md (command words).
+
 ### 2026-12-22 — One list of who gets told what (architecture ticket 06)
 **What:** New `businesses/order_notices.py`: one table, `EVENTS`, says for
 each Order event (`OrderEvent`, 27 of them) who is told (Buyer, Farmer,

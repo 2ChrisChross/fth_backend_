@@ -945,7 +945,7 @@ Every query is scoped to the caller's farms.
   `NewListing` on an `ExistingCrop` or a `NewCrop`), changing its price,
   stock or anything else (`change`, a `ListingChange`) and taking it down
   (`take_down`, the change `TAKE_DOWN` that never asks the New Commitment
-  gate); `check_post`/`check_change` ask every rule and write nothing. Each
+  gate; SMS `OFF`, architecture ticket 08); `check_post`/`check_change` ask every rule and write nothing. Each
   action takes `now` once (the Listing's `created_at`, the harvest, the
   gate). The rules, in order: no negative price or stock; the gate
   (`POST_LISTING`, `CHANGE_LISTING`); only the Farmer's own active Farm,
@@ -1319,8 +1319,8 @@ refusal carrying those Orders); then, for `PROPOSE_ORDER` only,
 `payment_overdue_at`) and `unpaid_block` (`has_unpaid_block`:
 `order_core.unpaid_blocks()`). It imports only `order_core` and
 `ratings_due` (a layer in `test_import_order.py`), so `order_flow` and
-`order_policy` import it at the top. Taking a Listing down, accepting or
-declining, the steps of an Order or Trip under way, paying, Problems, giving
+`order_policy` import it at the top. Taking a Listing down (in the app or
+with SMS `OFF`), accepting or declining, the steps of an Order or Trip under way, paying, Problems, giving
 back and everything else never ask it. **Adapters only translate:**
 [businesses/new_commitment_api.py](../businesses/new_commitment_api.py) is
 DRF's `EXCEPTION_HANDLER`, so a refusal raised from any view answers 403
@@ -2917,6 +2917,19 @@ flowchart LR
   commands and `YES` for them included, runs as usual. `reply.help` was
   reworded shorter ("Send HELP and one, e.g. HELP RATE") to fit RATE and
   SKIP in one Text; `HELP RATE` / `HELP SKIP` explain them.
+  Architecture ticket 08 adds `OFF <listing>` (action `off`): an SMS-only
+  Farmer takes a Listing off sale through `listings.take_down`, as the
+  app's `PATCH listings/<id>/` `{"is_active": false}`. `owned_listing`
+  refuses a Listing that isn't the sender's (`reply.listing_unknown`); one
+  already off sale gets `reply.off_already` with no code; otherwise
+  `check_change` with `TAKE_DOWN` runs before the code (`confirm.off`) and
+  `take_down` again at `YES` (`done.off`). It never calls
+  `refuse_if_waiting` and `TAKE_DOWN` never asks the New Commitment gate,
+  so it works while Ratings are Due (Q20). Putting the Listing back on sale
+  is only in the app (`STOCK` and `PRICE` change a hidden Listing but leave
+  it hidden; `LIST` makes a new one), and the replies say so. `OFF` is in
+  `reply.help` (153 characters) and `HELP OFF` is `usage.off`; it is not an
+  Order action, so `NEXT_STEPS` never names it.
 - **Audit**: every inbound Text is in `AUDIT_LOGS`, target `SMS_MESSAGES`
   and the Text's id: `SMS_COMMAND` (user the sender; `{"command",
   "reply"}`), `SMS_FROM_UNKNOWN_NUMBER` (no user) or `SMS_THROTTLED`. No
@@ -5131,3 +5144,9 @@ ticket 06 (one list of who gets told what: `businesses/order_notices.py`,
     and the SMS replies are as before the module, except that a Farm's pin
     lost between `LIST` and `YES` now gets `reply.farm_no_pin` too (it got
     `reply.not_done` with the API message).
+43. **By text a Listing can be taken down but not put back** (architecture
+    ticket 08). `OFF <listing>` hides it; there is no SMS Command to show
+    it again, so an SMS-only Farmer puts it back on sale in the app or posts
+    a new Listing with `LIST` (a new Crop with its own stock). `STOCK` and
+    `PRICE` on a hidden Listing work and leave it hidden, but `done.stock`
+    still says "now has <kg>kg for sale".

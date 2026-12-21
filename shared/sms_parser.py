@@ -115,10 +115,15 @@ def exp_args(words):
     return {"listing": listing, "amount": value, "note": " ".join(words[2:])}
 
 
-def suggest_args(words):
-    if len(words) != 1 or record_number(words[0]) is None:
-        raise ParseError("usage.suggest")
-    return {"listing": record_number(words[0])}
+def listing_only(usage):
+    """<word> <listing>: one Listing number, else the command's usage."""
+
+    def grammar(words):
+        if len(words) != 1 or record_number(words[0]) is None:
+            raise ParseError(usage)
+        return {"listing": record_number(words[0])}
+
+    return grammar
 
 
 def pickup_date(word, today):
@@ -234,7 +239,9 @@ GRAMMARS = {
     "STOCK": listing_and_amount("kg", "usage.stock"),
     "PRICE": listing_and_amount("price", "usage.price"),
     "EXP": exp_args,
-    "SUGGEST": suggest_args,
+    "SUGGEST": listing_only("usage.suggest"),
+    # Architecture ticket 08: taking a Listing down.
+    "OFF": listing_only("usage.off"),
     # Ticket 18: Orders.
     "ACCEPT": accept_args,
     "DECLINE": decline_args,

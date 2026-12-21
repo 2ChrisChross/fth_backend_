@@ -273,7 +273,10 @@ changes data, so they write no audit entries.
   room (80% of the expected harvest less the Preorders already taken, for a
   Listing with no stock yet) and whether Buyers see it. Filter by active or
   not, crop type and province (the Farm's or the pickup address's), and
-  search by Listing number, title, crop, Farm or Farmer.
+  search by Listing number, title, crop, Farm or Farmer. A Farmer who
+  texts can take a Listing off sale themselves: `OFF` and its Listing
+  number (for example `OFF 12`), then `YES` and the code texted back.
+  Putting it back on sale is in the Farmer's app.
 - **Consolidation** (`/dashboard/consolidation/`, menu Orders): the
   Consolidation Groups suggested to Movers right now, each with its total
   weight, drop-off town, Pickup Dates, Delivery Fees, Ready Load status
