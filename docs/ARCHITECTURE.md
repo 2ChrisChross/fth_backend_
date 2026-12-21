@@ -352,7 +352,7 @@ Required on Render:
 | [fth_backend/](../fth_backend/) | Settings, root URLconf, WSGI/ASGI |
 | [shared/](../shared/) | **App label `api`** (kept for migration compatibility). Users, addresses, phones, emails, enum values, documents, audit logs, orders, Region III localities, Buyer and Mover account API, the one Code Request workflow for every role (`code_requests.py`, architecture ticket 11), Buyer and Mover Manager code redemption and new-code requests (`code_workflows.py`, with code normalisation in `verification_codes.py`), the encrypted copy of issued codes (`code_vault.py`) and the printable code letter (`code_letter.py`, ReportLab, built from plain values with no database), conversations, notifications, road distance (`routing.py`), Payout numbers (`payout_numbers.py`), the deprecated-API middleware (`middleware.py`), the shared look of the web portals (`look.py`, `templatetags/look.py`, `static/shared/look.{css,js}`, `format.js`, `icons/`, `templates/shared/frame.html`; §14), mock-buyer models, Django admin registration, seed/purge/audit/map-asset commands. |
 | [farmers/](../farmers/) | Farmer models (farms, crops, calendars, listings, expenses, stage photos, code and document requests, token revocation, admin audit events), JWT tokens and auth, V1/V2 registration, R2 helper, marketplace views, Crop Stages (`crop_stages.py`), the Farmer side of v3 Orders (`orders_v3.py`: accept, decline, and carrying Farmer-delivered Orders and Buyer Pickups), workflows, mock buyers, farmer web portal. **Also declares the original dashboard permission codenames.** |
-| [businesses/](../businesses/) | Businesses (`BULK_BUYERS`), v1/v2 order reservations, idempotent order requests, the v3 Order flow (`order_flow.py`, Buyer views in `orders_v3.py`), completion (`completion.py`), cancellation (`cancellation.py`), arrival photos (`arrival_photos.py`), Delivery Fees (`delivery_fees.py`) and the Rate Card model, the `process_order_deadlines` command, buyer V2 registration and uploads, buyer web portal |
+| [businesses/](../businesses/) | Businesses (`BULK_BUYERS`), v1/v2 order reservations, idempotent order requests, the v3 Order lifecycle (`order_flow.py`, Buyer views in `orders_v3.py`), who carried an Order (`completion.py`), Staff cancelling (`cancellation.py`), arrival photos (`arrival_photos.py`), Delivery Fees (`delivery_fees.py`) and the Rate Card model, the `process_order_deadlines` command, buyer V2 registration and uploads, buyer web portal |
 | [movers/](../movers/) | **App label `logistics`** (see below). Movers, vehicles, Drivers, trips, manifests, delivery assignments, operations API (`operations.py`), Open Deliveries (`open_deliveries.py`), Consolidation Groups (`consolidation.py`, the pure rule, and `consolidation_groups.py`), v3 Trips and Delivery progress (`trips_v3.py`, `trip_progress.py`), releases, Strikes and unchosen Deliveries (`releases.py`), Mover V2 registration, Mover web portal |
 | [payments/](../payments/) | Payments and Payouts (ADR 0002; no refunds, ADR 0005). `gateway.py` (what the rest of the code sees: `get_gateway()`, the live-mode guard), `xendit.py` (**the only module that knows Xendit**), `fake_gcash.py` + `fake_gcash_views.py` + `templates/payments/` (Fake GCash, development only), `service.py` (start a Payment, apply charge events, clear a flagged Payment), `payouts.py`, `views.py` (`pay/` and the webhook) |
 | [dashboard/](../dashboard/) | Staff UI, permissions, verification queue (`verification_views.py`; Show code and Download letter: `code_views.py`), reports, message reports, filters, the Rate Card (`rate_card.py`), Payout Numbers (`payout_numbers.py`), Payouts (`payouts.py`), Strike Reviews (`strike_reviews.py`), Ratings (`rating_moderation.py`, capstone ticket 39) and Marketplace Orders (`marketplace_orders.py`) pages, Region III validation, map data serving, simulators |
@@ -396,7 +396,7 @@ Module conventions inside apps:
 | `urls.py` | In farmers, businesses and movers, an empty placeholder (`app_name` only) that nothing includes. In dashboard, the real staff routes. |
 | `*_v2.py` | Newer mobile/web flows with R2 uploads. V1 stays for the existing mobile app. |
 | `workflows.py`, `code_workflows.py`, `code_requests.py` | State transitions with audit logging |
-| `order_flow.py` | Every v3 Order Status change (§10); `cancellation.py`, `problems.py`, `lapses.py` and `payment_window.py` build on it. It builds on `order_core.py` (the shared error, totals, `locked_terms`, `record`, `notify_order`) and `completion.py`; imports point one way, all at module top (ticket 51) |
+| `order_flow.py` | The **Order lifecycle** (§10, architecture ticket 03): every v3 Order Status change, the only writer of an Order's history, and the one ending checklist; `cancellation.py`, `problems.py`, `lapses.py`, `payment_window.py` and `movers/releases.py` build on it and only say who, which Order and what. It builds on `order_core.py` (the shared error, totals, `locked_terms`, `notify_order`) and `completion.py` (who carried an Order); imports point one way, all at module top (ticket 51) |
 | `marketplace.py`, `commerce.py`, `operations.py`, `orders_v3.py`, `open_deliveries.py`, `trips_v3.py` | Domain views for Farmers, Buyers, Movers and v3 Orders |
 
 ## 5. Routing map
@@ -1095,7 +1095,11 @@ Buyer; review fixes of 2026-12-17), and `harvested_at` / `expires_at` (the
 Freshness of the harvest its stock was held from, copied from the Crop by
 `hold_stock` and, for a Preorder, by `enter_stock`; capstone ticket 01). Every
 status change is written to **`ORDER_STATUS_CHANGES`** with who made it
-(`buyer`, `farmer`, `mover`, `staff` or `system`) and an optional note.
+(`buyer`, `farmer`, `mover`, `staff` or `system`), when (the action's `now`)
+and an optional note; its `kind` (API `type`, `businesses.0035`) is `status`,
+or `switched_to_buyer_pickup` for the switch to Buyer Pickup, which keeps the
+Order Status it was made in (architecture ticket 03, Q14). Check constraint
+`order_status_change_kind_valid`.
 
 The Order data both sides see (`terms_data` in `order_flow.py`) includes
 `freshness` (`order_freshness()`: the held harvest's once `stock_held`, else
@@ -1153,23 +1157,74 @@ Orders may carry ticket 10's unpaid lapse). Unpaid means Staff closed an
 Order the Buyer never paid for (ticket 43). `ORDER_TERMS.status` has a check
 constraint on these values.
 
-**One module changes status.** Every transition goes through
-[businesses/order_flow.py](../businesses/order_flow.py): `propose`, `accept`,
-`decline`, `withdraw`, `mark_paid`, `mark_picked_up`,
-`mark_arrived`, and `record()` (in `order_core.py`), which
-[businesses/completion.py](../businesses/completion.py) and
-[businesses/cancellation.py](../businesses/cancellation.py) use for Completed
-and Cancelled, [businesses/lapses.py](../businesses/lapses.py) for Lapsed,
-and `movers/releases.py` for the Buyer's answer to an unchosen Delivery. Each runs in a transaction that locks the `ORDER_TERMS` row
-(`locked_terms`, `SELECT … FOR UPDATE`), and the Crop row when stock changes,
-so concurrent requests cannot hold or release the same stock twice. Every
-function records the change in `ORDER_STATUS_CHANGES` and notifies the other
-parties. `propose` is atomic too and locks the Buyer's `USERS` row first. The
-views (`businesses/orders_v3.py`, `farmers/orders_v3.py`,
-`movers/open_deliveries.py`, `movers/trips_v3.py`, `payments/views.py`) only
-validate input and turn `OrderFlowError` into a response (409 by default; 400
-for bad input; 404 for not found; `{"field": [msg]}` when the error names a
-field).
+**One Order lifecycle** (architecture ticket 03; spec decisions Q13–Q17):
+[businesses/order_flow.py](../businesses/order_flow.py) makes every Order
+Status change, and only its `_record()` writes `ORDER_STATUS_CHANGES` (with
+`changed_at` and `ORDERS.updated_at` at the action's `now`;
+`order_core.record` is gone, and `test_order_lifecycle.py` fails if any
+other module writes the history). Its operations: `propose`, `accept`,
+`decline`, `withdraw`, `mark_picked_up`, `mark_arrived`,
+`collect_buyer_pickup`, `mark_paid` and `complete` (paying, or Staff
+settling a Problem at nothing, `problems.settle_problem`), `cancel`,
+`close_unpaid`, `lapse_uncollected`, `cancel_unanswered_offer` and
+`choose_after_unchosen` (the Buyer's cancel or switch to Buyer Pickup).
+Callers only say who, which Order and what: the views
+(`businesses/orders_v3.py`, `farmers/orders_v3.py`,
+`movers/open_deliveries.py`, `movers/trips_v3.py`, `payments/views.py`), the
+SMS Commands, the Staff pages (`dashboard/marketplace_orders.py`) and the
+`process_order_deadlines` sweeps (`lapses.lapse_uncollected_pickups`,
+`movers.releases.cancel_unanswered`, which find, lock and re-check each due
+Order and hand it over with their `now`). Each operation runs in a
+transaction that locks the `ORDER_TERMS` row (`locked_terms`, `SELECT … FOR
+UPDATE`) and asks the Order policy (`require`); `propose` locks the Buyer's
+`USERS` row first. Views turn `OrderFlowError` into a response (409 by
+default; 400 for bad input; 404 for not found; `{"field": [msg]}` when the
+error names a field).
+
+- **`now` once** (Q17): each operation takes `now=None` and reads the clock
+  once if none is given, then hands that `now` to the Order policy, the New
+  Commitment gate, the Strike module (`strike_buyer`/`strike_mover(...,
+  now)`: `BUYER_STRIKES`/`STRIKES.created_at` default to the clock instead of
+  `auto_now_add`, `businesses.0035`, `logistics.0019`, no schema change),
+  Trip progress (`released_at`, a removed Trip's `deleted_at`), the audit
+  (`log_staff_audit_change(..., now)`) and every timestamp it sets. Tests
+  state the time (`test_order_lifecycle.py`). Notifications keep their own
+  `created_at` (when they were sent; ticket 06 reworks notices).
+- **One ending checklist** (Q13): `_end(terms, Ending, now)` runs, in this
+  order, (1) give back stock (`release_stock`, when the Order ends from
+  Proposed or Accepted: the produce never left the Farm), (2) free the
+  Delivery (`movers.deliveries.release_delivery`, whose Trip moves on without
+  it; every ending but Unpaid, whose carrier stays on record and is told),
+  (3) record the status and its cause, (4) the Buyer's Strike if due
+  (`strikes.strike_buyer`), (5) the audit (`order_audit.audit_order_ended`),
+  (6) the notices. Each of the six endings only states an `Ending`: the
+  status, who (`by`, `role`, `caused_by`, `staff_user`), the cause (`note`),
+  the Strike due (`strike`, or none), the audit's `details` (`STRIKE_GIVEN`
+  where the audit says whether one was given) and its notices (`tell`):
+
+  | Ending | Status, cause | Strike | Stock, Delivery |
+  |---|---|---|---|
+  | `withdraw` (Buyer) | Withdrawn | `late_withdrawal` from 24 h before the Pickup Date | back, freed |
+  | `cancel` (Staff) | Cancelled, Staff's note | `staff_cancellation` if Staff choose | back before pickup; freed |
+  | `lapse_uncollected` (system) | Lapsed, not collected | `uncollected_pickup` | back |
+  | `close_unpaid` (Staff) | Unpaid, Staff's note | none (the late-payment one was given) | kept; carrier kept |
+  | `cancel_unanswered_offer` (system) | Cancelled, Buyer didn't answer | none | back |
+  | `choose_after_unchosen` cancel (Buyer) | Cancelled, no Mover chose it | none | back |
+
+  `test_order_lifecycle.py` reads each ending's writes and checks every step
+  happened, in that order.
+- **The switch to Buyer Pickup** (Q14, `_switch_to_buyer_pickup`) changes
+  fulfilment and fee and writes a `switched_to_buyer_pickup` history entry
+  (by the Buyer, note "No Mover chose the Delivery"), beside its audit entry.
+  The Buyer's and Farmer's `history` items carry it with `type`; the portals'
+  timeline shows "Switched to Buyer Pickup" and their steps and tracker skip
+  it; the Staff Order page shows it in History. `with_open_since` counts
+  status entries only.
+- **Trips advance inside the lifecycle** (Q15): `mark_picked_up` and
+  `mark_arrived` call `movers.trip_progress.advance_trip_of(order_id, now)`
+  in the same transaction, so a Delivery on a Trip moves its Trip In transit
+  or Completed wherever it is marked from; the Mover views no longer call
+  `advance_trip`.
 
 **One rule says what each party may do** (architecture ticket 01):
 [businesses/order_policy.py](../businesses/order_policy.py). Given an Order's
@@ -1261,15 +1316,17 @@ now read from the same actions and stay for the mobile app (Q6). HTTP tests:
 
 **Imports point one way** (ticket 51): `order_core.py` (`OrderFlowError`,
 `money`, `produce_total`, `full_total`, `payment_total`, `crop_label`,
-`notify_order`, `locked_terms`, `record`, and the queries `in_awaiting_status`,
+`notify_order`, `locked_terms`, and the queries `in_awaiting_status`,
 `awaiting_payment`, `unpaid_blocks`, still importable from `order_flow.py`)
 imports no flow module; `new_commitments.py` (on `order_core.py` and
-`ratings_due.py`), `movers/deliveries.py` (`active_delivery`,
-`release_delivery`), `order_policy.py` (on `order_core.py`,
-`new_commitments.py` and `strikes.py`),
-`payments/payouts.py` and `completion.py` build on it; `order_flow.py` on
-those; `cancellation.py`, `problems.py`, `payment_window.py`, `lapses.py`
-and `movers/releases.py` on `order_flow.py`. Every import is at the top of
+`ratings_due.py`), `order_policy.py` (on `order_core.py`,
+`new_commitments.py` and `strikes.py`), `movers/trip_progress.py`
+(`advance_trip`, `advance_trip_of`, `leave_trip`, `mark_released`),
+`movers/deliveries.py` (`active_delivery`, `release_delivery`, on
+`trip_progress`), `payments/payouts.py` and `completion.py` (`who_carried`,
+`farmer_and_carrier`) build on it; the lifecycle, `order_flow.py`, on those;
+`cancellation.py` (`Requester`), `problems.py`, `payment_window.py`,
+`lapses.py` and `movers/releases.py` on `order_flow.py`. Every import is at the top of
 its module; `businesses/test_import_order.py` imports each one first in a
 fresh interpreter and fails on a cycle or an import inside a function.
 
@@ -1309,13 +1366,13 @@ the dashboard's settle form ask these rather than compare with Buyer Pickup.
   Pickup Date gives the Buyer a Strike (ticket 42, below). A withdrawal is
   audited `ORDER_WITHDRAWN_BY_BUYER` (ticket 37, §16).
 - **Buyer Pickup, paid at pickup** (ticket 39, the first slice of ADR 0005):
-  nothing is owed on acceptance. `completion.collect_buyer_pickup()` (the
+  nothing is owed on acceptance. `order_flow.collect_buyer_pickup()` (the
   Farmer's `picked-up/`) moves an Accepted Buyer Pickup to Picked Up, sets
   `picked_up_at` and `payment_requested_at`, and notifies the Buyer
   (`order.payment_requested`, produce only: `payment_total()` never adds a
   Delivery Fee to a Buyer Pickup). `check_payable()` lets the Buyer pay a
   Buyer Pickup only while it is Picked Up. When the Payment clears,
-  `mark_paid()` completes it through `completion.complete()` (recorded by
+  `mark_paid()` completes it through `order_flow.complete()` (recorded by
   `system`, `order.completed`), and the Farmer's Payout is scheduled in the
   same transaction.
 - **Delivered Orders, paid on arrival** (ticket 40, ADR 0005): nothing is owed
@@ -1357,7 +1414,8 @@ the dashboard's settle form ask these rather than compare with Buyer Pickup.
   Arrived (or Picked Up) and a late Payment completes it as usual. While a
   Buyer has such an Order (`new_commitments.has_overdue_payment()`), the New
   Commitment gate makes every proposal answer 409 `payment_overdue`.
-  Staff may then `close_unpaid()` it (dashboard, audited
+  Staff may then close it as Unpaid (`order_flow.close_unpaid()`, an ending
+  of the Order lifecycle; dashboard, audited
   `ORDER_CLOSED_UNPAID_BY_STAFF`): it becomes **Unpaid**, `check_payable()`
   refuses it, money that clears later is flagged `needs_attention`, and nobody
   is paid. Closing is refused while a Payment is in progress
@@ -1379,7 +1437,8 @@ the dashboard's settle form ask these rather than compare with Buyer Pickup.
   [businesses/lapses.py](../businesses/lapses.py)): the Buyer has the Pickup
   Date and the 3 days after it (`COLLECT_WITHIN`, local dates). From the
   following day, `lapse_uncollected_pickups()` (run by
-  `process_order_deadlines`) makes each Accepted Buyer Pickup **Lapsed**
+  `process_order_deadlines`) hands each Accepted Buyer Pickup to the Order
+  lifecycle's `lapse_uncollected()`, which makes it **Lapsed**
   (role `system`, note "Not collected within 3 days after the Pickup Date"),
   returns its stock, records an `uncollected_pickup` Buyer Strike and sends
   the Buyer and Farmer `order.lapsed`. Each Order is locked and re-checked in
@@ -1665,7 +1724,8 @@ Order's page (`payments.service.mark_sorted`, locked, audited
   transaction; Farmer: `mark_arrived`). If that step fails, the copy is
   deleted and the pending upload kept, so the token can be sent again; on
   success the pending upload is deleted.
-- **Completion** ([businesses/completion.py](../businesses/completion.py)):
+- **Completion** (`order_flow.complete`; who carried it in
+  [businesses/completion.py](../businesses/completion.py)):
   the Buyer's cleared Payment completes an Arrived Order (ticket 40).
   Completion notifies the Buyer, the Farmer and whoever
   carried the Order (`who_carried`) and, when the Buyer paid, schedules the
@@ -1696,11 +1756,13 @@ Order's page (`payments.service.mark_sorted`, locked, audited
   it. Settling at nothing completes the Order at once (role `staff`, no
   Payment, no Payouts). A settled problem can't be reported or settled
   again; Staff can still cancel an Order with a problem waiting.
-- **Cancellation** ([businesses/cancellation.py](../businesses/cancellation.py),
-  ticket 46): any Order before it is Completed (Proposed, Accepted, Picked Up
-  or Arrived), by Staff on Marketplace Orders at the Buyer's or the Farmer's
-  request. (The Buyer cancelling an unchosen Delivery is separate, in
-  `movers/releases.py`, §11, ticket 45.) **It moves no money:** paying completes an Order, so nothing has been paid. No refund,
+- **Cancellation** (`order_flow.cancel`, an ending of the Order lifecycle;
+  who asked: [businesses/cancellation.py](../businesses/cancellation.py)'s
+  `Requester`, ticket 46): any Order before it is Completed (Proposed,
+  Accepted, Picked Up or Arrived), by Staff on Marketplace Orders at the
+  Buyer's or the Farmer's request. (The Buyer cancelling an unchosen
+  Delivery is another ending, `order_flow.choose_after_unchosen`, §11,
+  ticket 45.) **It moves no money:** paying completes an Order, so nothing has been paid. No refund,
   no amount owed against the Farmer's future Payouts, and whoever already
   carried the Order earns nothing (no Payouts are scheduled).
   - It is refused while a Payment is in progress ("in progress at the
@@ -1929,10 +1991,17 @@ To avoid deadlocks, code that changes an Order locks rows in one order:
 **the `ORDER_TERMS` row first**, then the `PAYMENTS` row, the `CROPS` row
 (stock), the `DELIVERIES` row, and the `DELIVERY_TRIPS` row (`advance_trip`).
 Starting a Payment and the charge webhook both lock the Order, then the
-Payment. Cancelling (`cancellation.cancel()`) follows the whole order: the
-Order, its cleared Payments (flagged), its Crop, its Delivery, then the Trip
-it leaves; `businesses/test_order_endings_audited.py` checks it (ticket 37).
-Withdrawing takes the same order without Payments. Creating a Trip locks
+Payment. The Order lifecycle keeps it by construction: every operation locks
+the Order first (`locked_terms`), and the ending checklist's steps come in
+lock order (stock, then the Delivery, then the Trip it leaves; the Strike,
+audit and notices only insert rows). Cancelling (`order_flow.cancel`)
+follows the whole order: the Order, its cleared Payments (flagged), its
+Crop, its Delivery, then the Trip it leaves;
+`businesses/test_order_endings_audited.py` checks it (ticket 37). The other
+endings take the same order without Payments, and an ending with no stock
+held or no Delivery skips those locks. Marking a Delivery Picked Up or
+Arrived locks the Order, then the Delivery's Trip (`advance_trip_of`; the
+Delivery row is only read, under the Order's lock). Creating a Trip locks
 the Driver, then the Vehicle, then the Deliveries, and does not lock Orders.
 The scheduled Pickup Date offer (`offer_unchosen_choice`), the cancelling of
 unanswered offers (`cancel_unanswered`) and the lapse of uncollected Buyer
@@ -2168,8 +2237,10 @@ migrations keep the words `claim` and `unclaimed`.
   Manager by `RoadMatrixThrottle` (`road_matrix`, 60/h).
 - **Progress** ([movers/trip_progress.py](../movers/trip_progress.py)): each
   Delivery is marked Picked Up (it must be on a Trip) and Arrived (with a
-  photo) on its own, through `order_flow`. In the same transaction
-  `advance_trip` locks the Trip and sets it **In transit** at the first
+  photo) on its own, through the Order lifecycle (`order_flow`). In the same
+  step (architecture ticket 03: `mark_picked_up`/`mark_arrived` call
+  `advance_trip_of`, wherever the Delivery is marked from) `advance_trip`
+  locks the Trip and sets it **In transit** at the first
   pickup and **Completed** once every Delivery still on it is Arrived or
   Completed, which frees the Carrier. `leave_trip` takes a Delivery off its
   Trip, and `mark_released` (leave the Trip, set `released_at`) is the one
@@ -2288,14 +2359,17 @@ migrations keep the words `claim` and `unclaimed`.
   `buyer_pickup` turns the Order into a Buyer Pickup with the Delivery Fee
   set to 0 (paid at pickup, ticket 39) and stamps `switched_to_pickup_at`,
   from which the Buyer has the day and 3 more to collect (§10); `cancel` makes it Cancelled (role `buyer`) and returns its
-  stock, free and with no Strike since it isn't the Buyer's fault. It does
-  not go through `cancellation.cancel()`. Nothing was paid, so neither moves
+  stock, free and with no Strike since it isn't the Buyer's fault. Both are
+  the Order lifecycle's (`order_flow`, architecture ticket 03): the cancel
+  is an ending of its own, not Staff's `cancel()`, and the switch is an entry
+  in the Order's history (`switched_to_buyer_pickup`). Nothing was paid, so neither moves
   any money. Both are audited as the Buyer's doing (ticket 37):
   `ORDER_CANCELLED_BY_BUYER` and `ORDER_SWITCHED_TO_BUYER_PICKUP` (old and
   new fulfilment and Delivery Fee). Either is refused once a Mover has
   chosen it. **If the Buyer doesn't answer within 2 days** (`ANSWER_WITHIN`,
   decision of 2026-12-17), `cancel_unanswered()` (run by
-  `process_order_deadlines`) cancels it: role `system`, stock returned, no
+  `process_order_deadlines`) hands it to the lifecycle's
+  `cancel_unanswered_offer()`, which cancels it: role `system`, stock returned, no
   Strike, no money, `order.cancelled` to the Buyer and the Farmer, audited
   `ORDER_CANCELLED_UNANSWERED` (`caused_by: "system"`). Each Order is locked
   and re-checked, so it is cancelled once.
@@ -4332,6 +4406,7 @@ These are the constraints enforced in the database itself:
   | `order_terms_status_valid` | one of the ten Order Statuses |
   | `order_terms_accepted_has_pickup_date` | an accepted Order has a Pickup Date |
   | `order_terms_preorder_taken_within_quantity` | 0 ≤ `preorder_taken_kg` ≤ `quantity_kg` |
+  | `order_status_change_kind_valid` | `ORDER_STATUS_CHANGES.kind` is `status` or `switched_to_buyer_pickup` (`businesses.0035`) |
   | `rate_band_weight_positive`, `rate_band_fees_nonnegative` | `RATE_CARD_BANDS` weight > 0, fees ≥ 0 |
   | `crop_type_category_supported` | `CROP_TYPES.category` is fruit, vegetable, grain or legume (`farmers.0016`; dropped by `farmers.0024`, where a foreign key to `PRODUCE_CATEGORIES.slug` replaced it) |
   | `reference_price_range_valid` | `REFERENCE_PRICES` low ≥ 0 and high ≥ low (`farmers.0018`) |
@@ -4401,8 +4476,8 @@ Latest migration per app:
 |---|---|
 | shared/api | `0032_user_verification_code_copy` |
 | farmers | `0026_region_iii_crop_types` |
-| businesses | `0033_rating_moderation` |
-| logistics (package `movers/`) | `0017_weight_thresholds_and_ready_loads` |
+| businesses | `0035_order_history_kind_and_strike_times` |
+| logistics (package `movers/`) | `0019_strike_given_at_the_action_time` |
 | payments | `0005_remove_refunds_and_owed` |
 
 The original tables come from
@@ -4560,7 +4635,9 @@ these (one place per Order rule, Order step, New Commitment check, Trip,
 Listing, notice and Strike): see `.scratch/architecture-deepening/spec.md`
 and its tickets 01–11. Items stay here until those are built. Ticket 01 (one
 place per Order rule: `businesses/order_policy.py`, §10) and ticket 02 (one
-check for New Commitments: `businesses/new_commitments.py`, §10) are built.
+check for New Commitments: `businesses/new_commitments.py`, §10) are built,
+and so is ticket 03 (one place moves an Order from step to step: the Order
+lifecycle, `businesses/order_flow.py`, §10), which also closed item 15.
 
 1. **Security:**
    - `check --deploy` reports mail.E001 until `EMAIL_HOST` is set on Render.
@@ -4663,13 +4740,11 @@ check for New Commitments: `businesses/new_commitments.py`, §10) are built.
     and the unchosen-Delivery offer came late. `TIME_ZONE` is now
     `Asia/Manila`: lapses and Pickup Date checks turn over at Manila
     midnight (see Settings).
-15. **One import left inside a function** (what remains of the code
-    review's deferred structure; tickets 49-51 did the rest):
-    `businesses/orders_v3.py` imports `movers.releases.choose_after_unchosen`
-    inside `OrderV3UnchosenChoiceView.post`, because `movers/open_deliveries.py`
-    imports `flow_error_response` from `orders_v3`. Moving
-    `flow_error_response` to a view-helper module below both would let it
-    move to the top. No behaviour depends on it.
+15. **No import left inside a function (done 2026-12-21, architecture
+    ticket 03).** `businesses/orders_v3.py` imported
+    `movers.releases.choose_after_unchosen` inside
+    `OrderV3UnchosenChoiceView.post`; the Buyer's answer is now the Order
+    lifecycle's (`order_flow.choose_after_unchosen`), imported at the top.
 16. **Conversations aren't linked to Orders.** A conversation is per pair of
     users. The Messages screen names an Order only when the conversation was
     opened from one on that page, or when the latest message mentions

@@ -30,7 +30,7 @@ not the mobile application.
 | [manage.py](manage.py), [fth_backend/](fth_backend/) | Django entry points, settings, WSGI/ASGI and root URL configuration. |
 | [shared/](shared/) | Shared users, addresses, contact details, orders, documents, audit records, enum resolution, account authentication and the one Code Request workflow (`code_requests.py`), account-verification workflows (`code_workflows.py`, `verification_codes.py`), road distance (`routing.py`), Payout numbers (`payout_numbers.py`) and the deprecated-API middleware (`middleware.py`). Its Django app label is `api`, retained for migration compatibility. |
 | [farmers/](farmers/) | Farmer registration, JWT authentication, farms, crops, listings, Crop Stages (`crop_stages.py`), orders including the Farmer side of v3 Orders (`orders_v3.py`: accept, decline, and carrying Farmer-delivered Orders and Buyer Pickups), messages, verification and document-request workflows. |
-| [businesses/](businesses/) | Bulk-buyer registration, marketplace listing queries, v1/v2 order reservations and cancellation, the v3 Order flow (`order_flow.py`, `orders_v3.py`), completion (`completion.py`), cancellation (`cancellation.py`), arrival photos (`arrival_photos.py`) and Delivery Fees (`delivery_fees.py`, Rate Card model). |
+| [businesses/](businesses/) | Bulk-buyer registration, marketplace listing queries, v1/v2 order reservations and cancellation, the v3 Order lifecycle (`order_flow.py`, `orders_v3.py`), who carried an Order (`completion.py`), Staff cancelling (`cancellation.py`), arrival photos (`arrival_photos.py`) and Delivery Fees (`delivery_fees.py`, Rate Card model). |
 | [movers/](movers/) | Mover registration, Movers, vehicles, Drivers, delivery assignments, manifests and trip transitions (`operations.py`), Open Deliveries (`open_deliveries.py`), v3 Trips (`trips_v3.py`, `trip_progress.py`), and releases, Strikes and unchosen Deliveries (`releases.py`). Renamed from `logistics/`; its Django app label is still `logistics`, retained for migration compatibility. |
 | [payments/](payments/) | Payments and Payouts (no refunds or amounts owed since ticket 47). Only `xendit.py` talks to Xendit; the rest of the code uses `gateway.py` and the services (`service.py`, `payouts.py`). `views.py` has the Buyer's `pay/` and the Xendit webhook. |
 | [dashboard/](dashboard/) | Staff dashboard, permissions, reports, audit logs, verification queues, the Rate Card (`rate_card.py`), Payout Numbers (`payout_numbers.py`), Payouts (`payouts.py`) and Marketplace Orders (`marketplace_orders.py`) pages, and local-only simulators. |
@@ -113,20 +113,22 @@ and crop, checks stock, stores the quoted price, and reduces unreserved stock.
 Cancellation restores stock if the order is not already assigned to a trip.
 V1 has no idempotency key; V2 and v3 take one.
 
-[businesses/order_flow.py](businesses/order_flow.py) holds the v3 Order flow:
+[businesses/order_flow.py](businesses/order_flow.py) is the v3 Order
+lifecycle (architecture ticket 03):
 the Buyer proposes at an Agreed Price, the Farmer accepts (holding stock and
 setting the Pickup Date) or declines, the Buyer may withdraw, and a Buyer
 Pickup not collected within 3 days after its Pickup Date lapses
 ([businesses/lapses.py](businesses/lapses.py), run by
 `process_order_deadlines` every 15 minutes). Whoever carries it marks Picked
 Up and Arrived (with a photo); the Buyer pays on receipt, which completes the
-Order, or reports a problem for Staff to settle
-([businesses/completion.py](businesses/completion.py), ADR 0005). Staff
-cancel Orders before they are Completed, moving no money
-([businesses/cancellation.py](businesses/cancellation.py)). Every status change
-goes through `order_flow.py` and is recorded in `ORDER_STATUS_CHANGES`.
-What the Order modules share (`OrderFlowError`, totals, `locked_terms`,
-`record`) is in [businesses/order_core.py](businesses/order_core.py), so
+Order, or reports a problem for Staff to settle (ADR 0005). Staff
+cancel Orders before they are Completed, moving no money. Every status change
+is made by `order_flow.py`, which alone writes `ORDER_STATUS_CHANGES`, and
+every ending (withdraw, cancel, lapse, close as Unpaid, the unchosen
+Delivery's cancels) runs one checklist: stock, Delivery, status, Strike,
+audit, notices. The sweeps and Staff pages only say who, which Order and
+what. What the Order modules share (`OrderFlowError`, totals,
+`locked_terms`) is in [businesses/order_core.py](businesses/order_core.py), so
 imports point one way with none inside functions (ticket 51). Rules that
 depend on the Fulfilment are asked of the choice
 (`OrderTerms.Fulfilment.delivered`, `.paid_at`, ticket 49).
