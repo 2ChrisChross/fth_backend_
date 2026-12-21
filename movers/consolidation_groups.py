@@ -10,6 +10,7 @@ from datetime import timedelta
 from decimal import Decimal
 
 from django.db import transaction
+from django.utils import timezone
 from rest_framework import serializers
 from rest_framework.response import Response
 
@@ -17,6 +18,7 @@ from businesses.buyer_record import buyer_record_data, with_buyer_record
 from businesses.delivery_fees import business_address, pickup_address
 from businesses.models import OrderTerms
 from businesses.order_core import OrderFlowError
+from businesses.order_policy import Facts, actions_data, mover_viewer
 from businesses.ratings_gate import NoRatingsDue
 
 from .consolidation import (
@@ -211,9 +213,12 @@ def pooling_for(terms):
     }
 
 
-def group_data(group, members, thresholds, vehicles=()):
+def group_data(group, members, thresholds, vehicles=(), viewer=None, now=None):
     """``vehicles`` are the Mover's, to show which of them the group and each
-    of its Deliveries fit (capstone ticket 34)."""
+    of its Deliveries fit (capstone ticket 34). With ``viewer`` (the Mover's
+    ``mover_viewer``), each Delivery carries the Mover's Available Actions, as
+    on the Open Deliveries list (architecture ticket 01)."""
+    now = now or timezone.now()
     pickup_areas = []
     for terms in members:
         area = town(pickup_address(terms.listing))
@@ -223,6 +228,11 @@ def group_data(group, members, thresholds, vehicles=()):
         "order_ids": group.order_ids,
         "deliveries": [
             open_delivery_data(terms)
+            | (
+                {"actions": actions_data(terms, viewer, now, Facts())}
+                if viewer is not None
+                else {}
+            )
             | {
                 "buyer_record": buyer_record_data(terms),
                 "fits_vehicles": fits_vehicles(terms.quantity_kg, vehicles),
@@ -247,9 +257,15 @@ def group_data(group, members, thresholds, vehicles=()):
 class ConsolidationGroupsView(MoverView):
     def get(self, request):
         thresholds = weight_thresholds()
-        vehicles = list(mover_vehicles(company_for(request.user)))
+        mover = company_for(request.user)
+        vehicles = list(mover_vehicles(mover))
+        now = timezone.now()
+        viewer = mover_viewer(mover, request.user, now)
         return Response(
-            [group_data(*pair, thresholds, vehicles) for pair in current_groups()]
+            [
+                group_data(*pair, thresholds, vehicles, viewer, now)
+                for pair in current_groups()
+            ]
         )
 
 
@@ -335,7 +351,8 @@ class ChooseGroupView(MoverView):
         except OrderFlowError as error:
             return Response({error.field: [error.message]}, status=error.status_code)
         chosen = deliveries_chosen_by(mover).filter(order_id__in=ids)
+        viewer = mover_viewer(mover, request.user)
         return Response(
-            {"deliveries": [chosen_delivery_data(item) for item in chosen]},
+            {"deliveries": [chosen_delivery_data(item, viewer) for item in chosen]},
             status=201,
         )

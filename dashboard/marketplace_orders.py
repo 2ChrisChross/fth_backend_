@@ -35,6 +35,7 @@ from businesses.order_core import (
     produce_total,
 )
 from businesses.order_flow import in_awaiting_status
+from businesses.order_policy import staff_viewer
 from businesses.payment_window import close_unpaid, lift_unpaid_block, overdue_orders
 from businesses.problems import settle_problem
 from farmers import r2
@@ -192,9 +193,16 @@ def handle_post(request, page_order_id=None, allowed=None):
             close_unpaid(order_id, request.user, note, request=request)
             return f"Order #{order_id} is closed as Unpaid. Nobody is paid."
         if action == "lift_block" and order_id:
-            if not has_dashboard_permission(request.user, LIFT_BLOCK_PERMISSION):
+            may_lift = has_dashboard_permission(request.user, LIFT_BLOCK_PERMISSION)
+            if not may_lift:
                 raise OrderFlowError("You may not lift a Buyer's Unpaid block.")
-            terms = lift_unpaid_block(order_id, request.user, note, request=request)
+            terms = lift_unpaid_block(
+                order_id,
+                request.user,
+                note,
+                request=request,
+                viewer=staff_viewer(can_lift_block=may_lift),
+            )
             return (
                 f"{terms.order.buyer.username} can propose new Orders again. "
                 f"Order #{order_id} stays Unpaid."

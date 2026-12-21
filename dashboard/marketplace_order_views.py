@@ -9,9 +9,10 @@ from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 from django.views.decorators.cache import never_cache
 
-from businesses.cancellation import CANCELLABLE, Requester
+from businesses.cancellation import Requester
 from businesses.completion import who_carried
 from businesses.models import BulkBuyer, BuyerStrike, OrderTerms
 from businesses.order_core import (
@@ -21,7 +22,7 @@ from businesses.order_core import (
     payment_total,
     produce_total,
 )
-from businesses.order_flow import awaiting_status, problem_open
+from businesses.order_policy import available_actions, facts_for, staff_viewer
 from farmers import r2
 from movers.models import Delivery, Strike
 from payments.models import Payment, Payout
@@ -198,6 +199,16 @@ def marketplace_order_detail(request, order_id):
         .order_by("business_id")
         .first()
     )
+    # The buttons are the Order policy's Available Actions for Staff
+    # (architecture ticket 01): Cancel and Close as Unpaid show the reason
+    # while the Buyer's Payment is in progress.
+    viewer = staff_viewer(
+        can_lift_block=has_dashboard_permission(request.user, LIFT_BLOCK_PERMISSION)
+    )
+    actions = {
+        item.action: item
+        for item in available_actions(terms, viewer, timezone.now(), facts_for(terms))
+    }
     return render(
         request,
         "dashboard/marketplace_order_detail.html",
@@ -223,20 +234,11 @@ def marketplace_order_detail(request, order_id):
             "photo_url": r2.safe_view_url(terms.arrival_photo_key)
             if terms.arrival_photo_key
             else None,
-            # Ticket 44: a reported problem waiting for Staff.
-            "can_settle": terms.status == awaiting_status(terms)
-            and problem_open(terms),
-            "can_cancel": terms.status in CANCELLABLE,
-            # Ticket 43: an Order unpaid 24 hours after the Payment request.
-            "can_close_unpaid": terms.status == awaiting_status(terms)
-            and terms.payment_overdue_at is not None
-            and not problem_open(terms),
-            # An Unpaid Order blocks its Buyer until Staff lift it.
-            "can_lift_block": terms.status == OrderTerms.Status.UNPAID
-            and terms.unpaid_block_lifted_at is None
-            and has_dashboard_permission(request.user, LIFT_BLOCK_PERMISSION),
-            "can_no_show": terms.status == OrderTerms.Status.ACCEPTED
-            and active_delivery is not None,
+            "actions": actions,
+            # The danger zone holds closing and cancelling.
+            "danger_actions": any(
+                name in actions for name in ("close_unpaid", "record_no_show", "cancel")
+            ),
             "requesters": Requester.CHOICES,
             "frame": staff_frame(request.user, "marketplace_orders"),
             "section": "marketplace_orders",

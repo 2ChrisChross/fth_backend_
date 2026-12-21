@@ -8,7 +8,6 @@
     "use strict";
     const API = portal.API;
     const LOGIN = document.body.dataset.login;
-    const DAY = 86400000;
     const orders = window.ordersV3;
     const format = window.fthFormat;
     const look = window.fthLook;
@@ -83,9 +82,6 @@
 
     // Today's calendar day in Manila, as the API writes Pickup Dates.
     const today = () => format.today();
-    // Giving a Delivery back from 24 hours before its Pickup Date brings a
-    // Strike. The server's days start at midnight in Manila.
-    const lateToGiveBack = (item) => Boolean(item.pickup_date) && Date.now() >= Date.parse(`${item.pickup_date}T00:00:00+08:00`) - DAY;
     // A link that opens an address in Maps: by its pin where it has one.
     function mapsLink(address) {
         const query = (address && address.gps_coordinates) || place(address);
@@ -393,7 +389,9 @@
                 mineList.notice(id, `Order #${id} arrived. Your Delivery Fee is paid out once ${buyer} pays.`, "done");
             }},
             give_back: {label: "Give back", run: async () => {
-                const strike = lateToGiveBack(item)
+                // From 24 hours before the Pickup Date it brings a Strike:
+                // the server's give_back action says from when.
+                const strike = orders.strikeNow(item, "give_back")
                     ? " It is less than 24 hours before the Pickup Date, so this records a Strike against you."
                     : " No Strike: it is more than 24 hours before the Pickup Date.";
                 const yes = await look.confirm({

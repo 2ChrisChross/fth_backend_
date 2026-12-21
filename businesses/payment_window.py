@@ -32,12 +32,14 @@ from .order_core import (
     payment_total,
     record,
 )
-from .order_flow import (
+from .order_flow import TERMS_RELATED, awaiting_payment
+from .order_policy import (
+    PAYMENT_IN_PROGRESS,
     PAYMENT_WINDOW,
-    TERMS_RELATED,
-    awaiting_payment,
-    awaiting_status,
-    problem_open,
+    STAFF,
+    Viewer,
+    facts_for,
+    require,
 )
 from .party_names import OrderNames, cap
 from .strike_review import strike_notice
@@ -47,17 +49,16 @@ Status = OrderTerms.Status
 Role = OrderStatusChange.Role
 # The Buyer is reminded this long before their 24 hours run out.
 REMINDER_BEFORE = timedelta(hours=4)
-# A Payment the Buyer started this recently may still clear; an older
-# pending one was abandoned.
-PAYMENT_IN_PROGRESS = timedelta(hours=1)
+# A Payment the Buyer started within PAYMENT_IN_PROGRESS (1 hour,
+# ``order_policy``) may still clear; an older pending one was abandoned.
 
 
 def payment_in_progress(order_id):
     """True while a Payment the Buyer started in the last hour is pending at
-    the gateway and may still clear. The one rule for "Payment in progress":
-    while it holds, Staff can't cancel the Order or close it as Unpaid, and
-    the Buyer can't report a Problem. An abandoned checkout stops nobody for
-    long."""
+    the gateway and may still clear: ``order_policy.payment_in_progress``
+    asked of the database. While it holds, Staff can't cancel the Order or
+    close it as Unpaid, and the Buyer can't report a Problem (the Order
+    policy decides those). An abandoned checkout stops nobody for long."""
     return Payment.objects.filter(
         order_id=order_id,
         status=Payment.Status.PENDING,
@@ -187,15 +188,7 @@ def close_unpaid(order_id, staff_user, note="", request=None):
     (``lift_unpaid_block``). Refused while a Payment the Buyer started
     recently may still clear."""
     terms = locked_terms(order_id)
-    if terms.status != awaiting_status(terms) or terms.payment_overdue_at is None:
-        raise OrderFlowError("Only an Order whose Payment is overdue can be closed.")
-    if problem_open(terms):
-        raise OrderFlowError("A reported problem is settled first.")
-    if payment_in_progress(order_id):
-        raise OrderFlowError(
-            "The Buyer started a Payment for this Order; wait for it to clear or "
-            "fail before closing the Order."
-        )
+    require(terms, Viewer(STAFF), "close_unpaid", timezone.now(), facts_for(terms))
     before = terms.status
     note = (note or "").strip()[:255]
     record(terms, Status.UNPAID, None, Role.STAFF, note or "Closed as Unpaid")
@@ -232,19 +225,19 @@ def close_unpaid(order_id, staff_user, note="", request=None):
 
 
 @transaction.atomic
-def lift_unpaid_block(order_id, staff_user, note, request=None):
+def lift_unpaid_block(order_id, staff_user, note, request=None, viewer=None):
     """Staff let the Buyer of an Order closed as Unpaid propose new Orders
     again (decision of 2026-12-17). A note is required and the change is
-    audited. The Order stays Unpaid. Returns the Order."""
+    audited. The Order stays Unpaid. ``viewer`` says whether this Staff
+    member may (the dashboard passes it; by default they may). Returns the
+    Order."""
     note = (note or "").strip()[:255]
     if not note:
         raise OrderFlowError("Give a reason for lifting the block.", 400)
+    now = timezone.now()
     terms = locked_terms(order_id)
-    if terms.status != Status.UNPAID:
-        raise OrderFlowError("Only an Order closed as Unpaid blocks its Buyer.")
-    if terms.unpaid_block_lifted_at is not None:
-        raise OrderFlowError("The block on this Buyer was already lifted.")
-    terms.unpaid_block_lifted_at = timezone.now()
+    require(terms, viewer or Viewer(STAFF, can_lift_block=True), "lift_block", now)
+    terms.unpaid_block_lifted_at = now
     terms.save(update_fields=["unpaid_block_lifted_at"])
     log_staff_audit_change(
         staff_user=staff_user,

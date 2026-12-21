@@ -27,6 +27,62 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-21 — Available Actions: one Order policy for every party (architecture ticket 01)
+**What:** New `businesses/order_policy.py` says, for an Order's terms, the
+viewer (Buyer, Farmer, Mover, Staff) and `now`, which **Available Actions**
+the viewer has, each with whether it is available now (else a `reason`:
+`payment_in_progress`, `ratings_due`), its `deadline` (pay by, free withdraw
+or give-back until, collect by, choice open until) and its `consequence`
+("Withdrawing from … gives you a Strike."). An action that can't be taken at
+all is left out. Every v3 transition (accept, decline, withdraw, pay, report
+a problem, settle, close as Unpaid, lift the block, cancel, collect, picked
+up, arrived, choose, add to a Trip, give back, record a no-show, the
+unchosen choice) now refuses through the same rule (`require`), with the
+messages and status codes it always had. Every Order projection carries the
+list as `actions`: the Buyer's and Farmer's v3 Orders, the Mover's Open,
+grouped and chosen Deliveries, and the Staff Order page, whose Cancel and
+Close as Unpaid buttons now stay on the page, disabled with the reason, while
+the Buyer's Payment is in progress. The portal JavaScript draws only what it
+is sent: `orders_v3.js` lost `owes`, `canReport`, `overdue`'s own rule,
+`collectBy`, `buyerActions`, `farmerActions`, `moverActions`; the Mover page
+lost `lateToGiveBack`. A held action is a disabled button with the server's
+reason. The portal no longer offers Report a problem while a Payment is in
+progress (the server always refused it). `businesses/test_order_fixtures.py`
+generates `shared/test_data/orders_v3.json` from the real projections, and
+the JS tests read their Orders' actions from it. The Order policy joins the
+one-way import layers (`test_import_order.py`).
+Smaller behaviour points: `pay/` now treats any succeeded Payment as "already
+paid", and refuses an Arrived Order never asked to pay (a pre-ticket-40
+Order) with the existing "paid once it has arrived" message; the Trip
+planner's refusal of an Order that isn't the Mover's to plan is the existing
+400 `order_ids` message, checked under row locks.
+**Why:** The same rule lived in three places (server checks, portal JS,
+Staff template flags) and had drifted: the portal offered Report a problem
+during a Payment the server refused, and the Staff page drew Cancel and
+Close as Unpaid from flags of its own that didn't know about a Payment in
+progress, so Staff learnt of it only from the refusal.
+**Migrations:** none.
+**API impact:** add-only. New `actions` field on Buyer v3 Order responses
+with the Buyer-only fields, every Farmer v3 Order response and every Mover
+Delivery (see API_GUIDE.md, "`actions`: the viewer's Available Actions").
+`withdraw_free_until`, `unchosen_choice_open`, `unchosen_choice_until` and
+`pay_by` stay, marked "use `actions` instead". v1/v2, routes, status codes,
+messages and SMS replies unchanged. Mobile apps: optional, see
+farmers/MOBILE_API_CHANGELOG.md.
+**Config/ops:** none. `FTH_WRITE_ORDER_FIXTURES=1` (tests only) rewrites the
+JS test fixtures.
+**Files:** businesses/order_policy.py (new), businesses/test_order_policy.py,
+businesses/test_available_actions_api.py, businesses/test_order_fixtures.py,
+shared/test_data/ (new); businesses/order_flow.py, problems.py,
+payment_window.py, cancellation.py, completion.py, arrival_photos.py,
+orders_v3.py; farmers/orders_v3.py; movers/open_deliveries.py,
+consolidation_groups.py, releases.py, trips_v3.py; payments/service.py;
+dashboard/marketplace_order_views.py, marketplace_orders.py, the Staff Order
+template and orders_money.css; shared/static/shared/orders_v3.js,
+orders_list.js; businesses/ and movers/ dashboard.js; the JS tests;
+API_GUIDE.md, farmers/MOBILE_API_CHANGELOG.md, dashboard/ADMIN_GUIDE.md,
+docs/ARCHITECTURE.md.
+
 ### 2026-12-21 — One Code Request workflow (architecture ticket 11)
 **What:** A pure restructuring, with no change for Account holders, Staff,
 the API or the database. Staff's Code Request steps (review, issue and

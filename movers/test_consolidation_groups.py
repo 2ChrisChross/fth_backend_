@@ -98,6 +98,17 @@ class ConsolidationGroupListTests(ConsolidationTestBase):
         # Areas only, as for single Open Deliveries, until a Mover chooses.
         self.assertNotIn("pickup_address", group["deliveries"][0])
 
+    def test_each_delivery_of_a_group_carries_the_movers_available_actions(self):
+        # Architecture ticket 01: every Order projection carries them.
+        self.order(days=1)
+        self.order(days=2)
+        [group] = self.groups()
+        for item in group["deliveries"]:
+            self.assertEqual(
+                [(action["action"], action["available"]) for action in item["actions"]],
+                [("choose", True)],
+            )
+
     def test_the_crop_types_shelf_life_narrows_the_window(self):
         CropType.objects.filter(pk=self.crop.crop_type_id).update(
             base_shelf_life_days=1

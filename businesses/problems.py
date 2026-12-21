@@ -41,9 +41,8 @@ from .order_core import (
     notify_order,
     produce_total,
 )
-from .order_flow import awaiting_status, pay_by, problem_open
+from .order_policy import BUYER, STAFF, Viewer, facts_for, pay_by, require
 from .party_names import OrderNames, cap
-from .payment_window import payment_in_progress
 
 Status = OrderTerms.Status
 Role = OrderStatusChange.Role
@@ -60,22 +59,13 @@ REPORTED = {
 def report_problem(buyer, order_id, kind, note):
     """The Buyer reports a problem instead of paying. The Order keeps its
     status and waits for Staff; the Farmer and whoever carried it are told."""
+    now = timezone.now()
     terms = locked_terms(order_id, order__buyer=buyer)
-    if terms.problem_reported_at:
-        raise OrderFlowError("A problem was already reported for this Order.")
-    if terms.status != awaiting_status(terms) or not terms.payment_requested_at:
-        raise OrderFlowError(
-            "You can report a problem once you are asked to pay for the Order."
-        )
-    # Open even once the 24 hours ran out (decision of 2026-12-17): a late
-    # Payment Strike already given stays.
-    if payment_in_progress(order_id):
-        raise OrderFlowError(
-            "Your Payment for this Order is in progress. Report a problem only "
-            "if it fails."
-        )
+    # Once, while asked to pay, even once the 24 hours ran out; not while a
+    # Payment is in progress (``order_policy.buyer_report_problem``).
+    require(terms, Viewer(BUYER), "report_problem", now, facts_for(terms))
     terms.problem_kind = kind
-    terms.problem_reported_at = timezone.now()
+    terms.problem_reported_at = now
     terms.problem_note = note
     terms.save(update_fields=["problem_kind", "problem_reported_at", "problem_note"])
     title = f"Problem reported on Order #{terms.order_id}"
@@ -120,17 +110,14 @@ def settle_problem(
     """Staff settle a reported Problem: the Buyer owes ``amount``, and the
     Farmer's Payout bears ``farmer_shortfall`` of what they no longer pay;
     the Delivery Fee Payout bears the rest. Audited. Returns the Order."""
+    now = timezone.now()
     terms = locked_terms(order_id)
-    if terms.status != awaiting_status(terms) or not problem_open(terms):
-        raise OrderFlowError(
-            "Only an Order with a reported problem waiting for Staff can be settled."
-        )
+    require(terms, Viewer(STAFF), "settle_problem", now)
     full = full_total(terms)
     amount, farmer_shortfall, fee_shortfall = _check_split(
         terms, amount, farmer_shortfall
     )
     note = (note or "").strip()[:255]
-    now = timezone.now()
     log_staff_audit_change(
         staff_user=staff_user,
         user=terms.order.buyer,

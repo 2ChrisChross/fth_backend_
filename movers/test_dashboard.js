@@ -15,11 +15,22 @@ const MALOLOS = {...blank, municipality_city: "Malolos", province: "Bulacan"};
 const FARM = {street_address: "Purok 3", ...ARAYAT, gps_coordinates: "15.1500,120.7700"};
 const SHOP = {street_address: "12 Rizal St", ...MALOLOS, gps_coordinates: null};
 
-const delivery = (order_id, fields) => ({
-    order_id, delivery_id: order_id, status: "accepted", trip_id: null, crop_name: "Tomato", weight_kg: "20.00", pickup_date: day(0),
-    delivery_fee: "180.76", distance_km: "21.96", pickup_area: ARAYAT, dropoff_area: MALOLOS,
-    pickup_address: FARM, dropoff_address: SHOP, buyer_id: 7, farmer_id: 9, ...fields,
-});
+// What the Mover may do with a Delivery is what the server sends
+// (architecture ticket 01): each Delivery below carries the Available Actions
+// the server gave the Mover for the same state (shared/test_data, written by
+// businesses/test_order_fixtures.py): chosen, on a Trip, picked up, arrived.
+const {actions: serverActions} = require("../shared/test_data/fixtures.js");
+const serverCase = ({status, trip_id}) => (status === "accepted" ? (trip_id ? "on_trip" : "chosen") : status);
+const delivery = (order_id, fields) => {
+    const shown = {
+        order_id, delivery_id: order_id, status: "accepted", trip_id: null, crop_name: "Tomato", weight_kg: "20.00", pickup_date: day(0),
+        delivery_fee: "180.76", distance_km: "21.96", pickup_area: ARAYAT, dropoff_area: MALOLOS,
+        pickup_address: FARM, dropoff_address: SHOP, buyer_id: 7, farmer_id: 9, ...fields,
+    };
+    return {actions: serverActions(serverCase(shown), "mover"), ...shown};
+};
+// An Open Delivery, as open-deliveries/ sends it: the Mover may choose it.
+const openDelivery = (order_id, fields) => ({...delivery(order_id, fields), actions: serverActions("accepted", "mover")});
 
 async function moverOn(hash, answers = {}, {confirm = async () => true, now} = {}) {
     const asked = [];
@@ -54,7 +65,7 @@ test("Home lists today's pickups and deliveries, each linking to its Delivery", 
             delivery(15, {pickup_date: day(3), crop_name: "Squash"}),
             delivery(16, {status: "arrived", trip_id: 4, crop_name: "Okra"}),
         ],
-        "/api/movers/open-deliveries/": [delivery(30, {open: true})],
+        "/api/movers/open-deliveries/": [openDelivery(30, {open: true})],
     });
     const links = (id) => page.find(id, /./).filter((node) => node.tagName === "A").map((node) => `${node.href} ${node.textContent}`);
     assert.deepEqual(links("home-pickups").map((line) => line.split(" ")[0]), ["#orders/12", "#orders/13"]);
@@ -75,8 +86,8 @@ test("the old Deliveries tab is hidden for a Mover with no old deliveries and sh
 test("Open Deliveries show where they go, the Pickup Date and the Delivery Fee", async () => {
     const page = await moverOn("open", {
         "/api/movers/open-deliveries/": [
-            {...delivery(3), pickup_area: blank, dropoff_area: null, crop_name: "Rice", weight_kg: "50"},
-            {...delivery(4), crop_name: "Corn"},
+            {...openDelivery(3), pickup_area: blank, dropoff_area: null, crop_name: "Rice", weight_kg: "50"},
+            {...openDelivery(4), crop_name: "Corn"},
         ],
     });
     assert.equal(page.find("open-list", /^#4 · Arayat, Pampanga → Malolos, Bulacan$/).length, 1);
@@ -88,7 +99,7 @@ test("Open Deliveries show where they go, the Pickup Date and the Delivery Fee",
 test("Choose this delivery asks first, then opens it under Mine with the next step beside it", async () => {
     const chosen = delivery(4);
     const page = await moverOn("open/4", {
-        "/api/movers/open-deliveries/": [{...delivery(4), status: undefined}],
+        "/api/movers/open-deliveries/": [{...openDelivery(4), status: undefined}],
         "POST /api/movers/open-deliveries/4/choose/": () => ({status: 201, data: chosen}),
         "/api/movers/v3/deliveries/": [chosen],
     });
@@ -104,7 +115,7 @@ test("Choose this delivery asks first, then opens it under Mine with the next st
 });
 
 test("nothing is chosen when the Mover says no", async () => {
-    const page = await moverOn("open/4", {"/api/movers/open-deliveries/": [delivery(4)]}, {confirm: async () => false});
+    const page = await moverOn("open/4", {"/api/movers/open-deliveries/": [openDelivery(4)]}, {confirm: async () => false});
     button(page, "open-list", /^Choose this delivery$/).click();
     await page.settle();
     assert.equal(sent(page, "/choose/").length, 0);
@@ -112,7 +123,7 @@ test("nothing is chosen when the Mover says no", async () => {
 
 test("a Delivery someone else chose first says so next to the button", async () => {
     const page = await moverOn("open/4", {
-        "/api/movers/open-deliveries/": [delivery(4)],
+        "/api/movers/open-deliveries/": [openDelivery(4)],
         "POST /api/movers/open-deliveries/4/choose/": () => ({status: 409, data: {detail: "Another Mover has already chosen this Delivery."}}),
     });
     button(page, "open-list", /^Choose this delivery$/).click();
@@ -198,18 +209,19 @@ test("Give back asks in a red dialog that names the Order and the Strike, and sa
     assert.deepEqual(said(page, "mine-list", /given back/), ["Order #12 was given back. A Strike was recorded."]);
 });
 
-test("Giving back warns of a Strike from Manila midnight, 24 hours before the Pickup Date", async () => {
-    // 04:00 on Dec 18 in Manila (still Dec 17 in UTC): the Pickup Date Dec 19
-    // is less than 24 hours away, counted from Manila midnight.
-    const early = Date.parse("2026-12-18T04:00:00+08:00");
+test("Giving back warns of a Strike from when the server says: Manila midnight, 24 hours before the Pickup Date", async () => {
+    // The server's give_back action says from when giving it back brings a
+    // Strike; the page keeps no rule of its own.
+    const strikeFrom = Date.parse(serverActions("chosen", "mover").find((item) => item.action === "give_back").deadline.at);
+    assert.equal(strikeFrom, Date.parse("2026-12-16T00:00:00+08:00"));
     const warned = async (now) => {
-        const page = await moverOn("orders/12", {"/api/movers/v3/deliveries/": [delivery(12, {pickup_date: "2026-12-19"})]}, {now});
+        const page = await moverOn("orders/12", {"/api/movers/v3/deliveries/": [delivery(12, {pickup_date: "2026-12-17"})]}, {now});
         button(page, "mine-list", /^Give back$/).click();
         await page.settle();
         return /records a Strike against you/.test(page.asked[0].message);
     };
-    assert.equal(await warned(early), true);
-    assert.equal(await warned(Date.parse("2026-12-17T23:59:00+08:00")), false);
+    assert.equal(await warned(strikeFrom + 4 * 3600 * 1000), true);
+    assert.equal(await warned(strikeFrom - 60 * 1000), false);
 });
 
 test("Drivers' phone numbers are tap-to-call", async () => {
@@ -490,7 +502,7 @@ test("Clear all empties the filters and shows every Open Delivery, and an empty 
     const page = await moverOn("open", {
         "/api/movers/open-deliveries/filters/": {...NO_FILTERS, max_km: 10},
         "/api/movers/open-deliveries/?max_km=10": [],
-        "/api/movers/open-deliveries/": [delivery(4)],
+        "/api/movers/open-deliveries/": [openDelivery(4)],
     });
     assert.match(page.byId("open-filters-result").textContent, /^No Open Deliveries match these filters/);
     page.byId("open-filters-clear").click();
@@ -504,7 +516,7 @@ test("Clear all empties the filters and shows every Open Delivery, and an empty 
 // Consolidation Groups (capstone ticket 10): suggested groups above the
 // single Open Deliveries, each chosen whole.
 const GROUP = {
-    order_ids: [4, 5], deliveries: [delivery(4), delivery(5, {crop_name: "Rice", weight_kg: "30.00"})],
+    order_ids: [4, 5], deliveries: [openDelivery(4), openDelivery(5, {crop_name: "Rice", weight_kg: "30.00"})],
     total_kg: "50.00", total_delivery_fee: "361.52", pickup_from: day(0), pickup_to: day(2), window_days: 3,
     pickup_areas: [{municipality_city: "Arayat", province: "Pampanga"}], dropoff_area: {municipality_city: "Malolos", province: "Bulacan"},
 };
@@ -567,10 +579,10 @@ const fit = (vehicle_id, name, cap, load) => ({vehicle_id, name, plate_number: "
 
 test("an open Open Delivery says which of the Mover's Vehicles it fits", async () => {
     const open = [
-        delivery(4, {weight_kg: "820.00", fits_vehicles: [fit(2, "Elf truck", "1000.00", "820.00")]}),
-        delivery(5, {weight_kg: "20.00", fits_vehicles: [fit(3, "L300", "500.00", "20.00"), fit(2, "Elf truck", "1000.00", "20.00")]}),
-        delivery(6, {weight_kg: "1200.00", fits_vehicles: []}),
-        delivery(7),
+        openDelivery(4, {weight_kg: "820.00", fits_vehicles: [fit(2, "Elf truck", "1000.00", "820.00")]}),
+        openDelivery(5, {weight_kg: "20.00", fits_vehicles: [fit(3, "L300", "500.00", "20.00"), fit(2, "Elf truck", "1000.00", "20.00")]}),
+        openDelivery(6, {weight_kg: "1200.00", fits_vehicles: []}),
+        openDelivery(7),
     ];
     const said = async (orderId) => {
         const page = await moverOn(`open/${orderId}`, {"/api/movers/open-deliveries/": open});

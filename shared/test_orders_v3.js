@@ -10,52 +10,111 @@ for (const file of ["format.js", "orders_v3.js"]) {
     vm.runInNewContext(fs.readFileSync(path.join(__dirname, "static", "shared", file), "utf8"), context);
 }
 const orders = context.window.ordersV3;
+// The Orders below are the server's own (shared/test_data, written by
+// businesses/test_order_fixtures.py), so these tests and the server can't
+// drift. NOW is the time every fixture is set from.
+const {NOW, fixture: server} = require("./test_data/fixtures.js");
 const HOUR = 3600 * 1000;
-const NOW = Date.parse("2026-12-16T10:00:00Z");
 const at = (hours) => new Date(NOW + hours * HOUR).toISOString();
 const order = (fields) => ({status: "proposed", fulfilment: "mover", history: [], has_arrival_photo: false, ...fields});
 const plain = (value) => JSON.parse(JSON.stringify(value));
+// The buttons an Order shows, from the Available Actions the server sent
+// (architecture ticket 01); messaging is left out. One the server holds
+// back for now reads "key (off)".
+const buttons = (shown, role) => plain(orders.view(shown, role, NOW).actions)
+    .filter((action) => !action.key.startsWith("message_"))
+    .map((action) => (action.available ? action.key : `${action.key} (off)`));
+
+test("the screens draw the server's Available Actions and keep no rules of their own", () => {
+    // The server's list is what is drawn (main move first), whatever
+    // the Order's fields say.
+    const arrived = server("arrived", "buyer");
+    assert.deepEqual(buttons(arrived, "buyer"), ["pay", "photo", "report_problem"]);
+    assert.deepEqual(buttons({...arrived, actions: []}, "buyer"), []);
+    assert.deepEqual(buttons({...arrived, actions: [{action: "photo", available: true}]}, "buyer"), ["photo"]);
+    // An Order from a server that sends no actions shows no buttons.
+    const {actions: _sent, ...older} = arrived;
+    assert.deepEqual(buttons(older, "buyer"), []);
+    for (const name of ["owes", "canReport", "buyerActions", "farmerActions", "moverActions", "collectBy", "withdrawGivesStrike"]) {
+        assert.equal(orders[name], undefined, `${name} is the server's to decide`);
+    }
+});
 
 test("a delivered Order is paid once it has arrived, not on acceptance (ticket 40)", () => {
-    assert.deepEqual(plain(orders.buyerActions(order({status: "proposed"}), NOW)), ["withdraw"]);
-    assert.deepEqual(plain(orders.buyerActions(order({status: "accepted", accepted_at: at(-30)}), NOW)), ["withdraw"]);
-    assert.deepEqual(plain(orders.buyerActions(order({status: "picked_up"}), NOW)), []);
-    const arrived = order({status: "arrived", arrived_at: at(-1), payment_requested_at: at(-1), has_arrival_photo: true});
-    assert.deepEqual(plain(orders.buyerActions(arrived, NOW)), ["pay", "report", "photo"]);
-    assert.deepEqual(plain(orders.buyerActions({...arrived, payment: {status: "pending"}}, NOW)), ["pay", "report", "photo"]);
-    // A problem can be reported until the Buyer pays, even after the 24 hours to pay (2026-12-17).
-    assert.deepEqual(plain(orders.buyerActions({...arrived, arrived_at: at(-25), payment_requested_at: at(-25)}, NOW)), ["pay", "report", "photo"]);
+    assert.deepEqual(buttons(server("proposed", "buyer"), "buyer"), ["withdraw"]);
+    assert.deepEqual(buttons(server("accepted", "buyer"), "buyer"), ["withdraw"]);
+    assert.deepEqual(buttons(server("picked_up", "buyer"), "buyer"), []);
+    const arrived = server("arrived", "buyer");
+    assert.deepEqual(buttons(arrived, "buyer"), ["pay", "photo", "report_problem"]);
     // A reported problem pauses the Payment until Staff settle it.
-    assert.deepEqual(plain(orders.buyerActions({...arrived, problem_reported_at: at(-1)}, NOW)), ["photo"]);
-    assert.deepEqual(plain(orders.buyerActions({...arrived, payment: {status: "succeeded"}}, NOW)), ["photo"]);
+    assert.deepEqual(buttons(server("problem", "buyer"), "buyer"), ["photo"]);
+    assert.deepEqual(buttons(server("completed", "buyer"), "buyer"), ["photo"]);
     assert.match(orders.nextStep(order({status: "accepted", mover: {name: "Haul"}, pickup_date: "2026-12-20", total: "579.00"}), "buyer", NOW), /^Haul will carry it on Sun, Dec 20\. You pay ₱579\.00 once it has arrived\.$/);
-    assert.equal(orders.nextStep(arrived, "farmer", NOW), "Arrived. Waiting for the Buyer's Payment; Payouts follow.");
-    assert.equal(orders.nextStep({...arrived, total: "579.00"}, "buyer", NOW), "It arrived. Pay ₱579.00 to complete the Order, or report a problem.");
+    assert.equal(orders.nextStep(server("arrived", "farmer"), "farmer", NOW), "Arrived. Waiting for V3 Buyer's Payment; Payouts follow.");
+    assert.match(orders.nextStep(arrived, "buyer", NOW), /^It arrived\. Pay ₱404\.00 by tomorrow.* to complete the Order, or report a problem\.$/);
     const states = (fields) => plain(orders.steps(order(fields))).map((step) => `${step.status}:${step.state}`);
     assert.deepEqual(states({status: "accepted"}), ["proposed:done", "accepted:current", "picked_up:todo", "arrived:todo", "completed:todo"]);
     assert.deepEqual(states({status: "completed"}), ["proposed:done", "accepted:done", "picked_up:done", "arrived:done", "completed:done"]);
 });
 
+test("while the Buyer's Payment is in progress, Report a problem is off and says why (architecture ticket 01, Q3)", () => {
+    // This was once allowed here; the server refuses it, so the screen draws
+    // it off, with the server's reason.
+    const paying = server("paying", "buyer");
+    assert.equal(paying.payment.status, "pending");
+    assert.deepEqual(buttons(paying, "buyer"), ["pay", "photo", "report_problem (off)"]);
+    const report = plain(orders.view(paying, "buyer", NOW).actions).find((action) => action.key === "report_problem");
+    assert.equal(report.reason, "Your Payment for this Order is in progress. Report a problem only if it fails.");
+    // Pay is still the main move, so the Order needs the Buyer.
+    assert.equal(orders.view(paying, "buyer", NOW).bucket, "you");
+});
+
 test("paying is the Buyer's only confirmation: there is no confirm step (ticket 41)", () => {
-    const arrived = order({status: "arrived", arrived_at: at(-1), payment_requested_at: at(-1), has_arrival_photo: true});
-    assert.deepEqual(plain(orders.buyerActions(arrived, NOW)), ["pay", "report", "photo"]);
-    // Even an Order paid first under the old flow, with no Payment request.
-    assert.deepEqual(plain(orders.buyerActions({...arrived, payment_requested_at: null, confirm_by: at(5)}, NOW)), ["photo"]);
+    assert.deepEqual(buttons(server("arrived", "buyer"), "buyer"), ["pay", "photo", "report_problem"]);
     assert.ok(!orders.ACTIVE.includes("paid"));
 });
 
-test("the unchosen choice shows only when the server says it is open", () => {
-    assert.deepEqual(plain(orders.buyerActions(order({status: "accepted"}), NOW)), ["withdraw"]);
-    assert.deepEqual(plain(orders.buyerActions(order({status: "accepted", unchosen_choice_open: true}), NOW)), ["withdraw", "unchosen"]);
-    assert.equal(orders.nextStep(order({status: "accepted", unchosen_choice_open: true}), "buyer", NOW), "No Mover chose this delivery. Cancel it, or collect it yourself with no Delivery Fee.");
+test("the unchosen choice shows only when the server sends it", () => {
+    const unchosen = server("unchosen", "buyer");
+    assert.deepEqual(buttons(unchosen, "buyer"), ["unchosen_choice", "withdraw"]);
+    assert.equal(orders.nextStep(unchosen, "buyer", NOW), "No Mover chose this delivery. Cancel it, or collect it yourself with no Delivery Fee.");
+    assert.equal(orders.view(unchosen, "buyer", NOW).headline, "No Mover: your choice");
+    // The hints stay for the mobile app; the screens read the actions.
+    assert.equal(unchosen.unchosen_choice_open, true);
+    assert.deepEqual(buttons({...unchosen, unchosen_choice_open: false}, "buyer"), ["unchosen_choice", "withdraw"]);
+    assert.deepEqual(buttons({...server("accepted", "buyer"), unchosen_choice_open: true}, "buyer"), ["withdraw"]);
 });
 
 test("the Farmer marks only the Orders they carry", () => {
-    assert.deepEqual(plain(orders.farmerActions(order({status: "proposed"}))), ["accept", "decline"]);
-    assert.deepEqual(plain(orders.farmerActions(order({status: "accepted"}))), []);
-    assert.deepEqual(plain(orders.farmerActions(order({status: "accepted", fulfilment: "farmer_delivers"}))), ["picked_up"]);
-    assert.deepEqual(plain(orders.farmerActions(order({status: "picked_up", fulfilment: "farmer_delivers"}))), ["arrived"]);
-    assert.deepEqual(plain(orders.farmerActions(order({status: "picked_up"}))), []);
+    assert.deepEqual(buttons(server("proposed", "farmer"), "farmer"), ["accept", "decline"]);
+    assert.deepEqual(buttons(server("accepted", "farmer"), "farmer"), []);
+    assert.deepEqual(buttons(server("farmer_delivers", "farmer"), "farmer"), ["picked_up"]);
+    assert.deepEqual(buttons(server("farmer_delivers_picked_up", "farmer"), "farmer"), ["arrived"]);
+    assert.deepEqual(buttons(server("picked_up", "farmer"), "farmer"), []);
+});
+
+test("the Mover chooses a Delivery, puts it on a Trip, collects and delivers it, and may give it back", () => {
+    assert.deepEqual(buttons({...server("accepted", "mover"), open: true}, "mover"), ["choose"]);
+    // With Ratings Due, choosing waits until the Mover rates or skips.
+    const due = {...server("accepted", "mover_ratings_due"), open: true};
+    assert.deepEqual(buttons(due, "mover"), ["choose (off)"]);
+    assert.match(plain(orders.view(due, "mover", NOW).actions)[0].reason, /rate/i);
+    assert.deepEqual(buttons(server("chosen", "mover"), "mover"), ["add_to_trip", "give_back"]);
+    assert.deepEqual(buttons(server("on_trip", "mover"), "mover"), ["picked_up", "give_back"]);
+    assert.deepEqual(buttons(server("picked_up", "mover"), "mover"), ["arrived"]);
+    assert.deepEqual(buttons(server("arrived", "mover"), "mover"), ["photo"]);
+});
+
+test("giving back or withdrawing brings a Strike from when the server says (ticket 42)", () => {
+    // Both fixtures' Pickup Date is tomorrow, so the free time ended at
+    // midnight in Manila, 24 hours before it.
+    const accepted = server("accepted", "buyer");
+    assert.equal(Date.parse(accepted.actions[0].deadline.at), Date.parse("2026-12-16T00:00:00+08:00"));
+    assert.equal(orders.strikeNow(accepted, "withdraw", NOW), true);
+    assert.equal(orders.strikeNow(accepted, "withdraw", Date.parse("2026-12-16T00:00:00+08:00") - 1), false);
+    assert.equal(orders.strikeNow(server("chosen", "mover"), "give_back", NOW), true);
+    // A Proposed Order is free to withdraw.
+    assert.equal(orders.strikeNow(server("proposed", "buyer"), "withdraw", NOW), false);
 });
 
 test("steps follow the Order, without Arrived for a Buyer Pickup", () => {
@@ -84,14 +143,15 @@ test("a road distance always credits OpenStreetMap", () => {
 
 test("a Buyer Pickup is paid once it is picked up, not on acceptance (ticket 39)", () => {
     const pickup = (fields) => order({fulfilment: "buyer_pickup", ...fields});
-    assert.deepEqual(plain(orders.buyerActions(pickup({status: "accepted", accepted_at: at(-1)}), NOW)), ["withdraw"]);
-    assert.deepEqual(plain(orders.buyerActions(pickup({status: "picked_up", payment_requested_at: at(-1)}), NOW)), ["pay", "report"]);
-    assert.deepEqual(plain(orders.buyerActions(pickup({status: "picked_up", payment: {status: "pending"}}), NOW)), ["pay"]);
-    assert.deepEqual(plain(orders.buyerActions(pickup({status: "picked_up", payment: {status: "succeeded"}}), NOW)), []);
-    assert.deepEqual(plain(orders.farmerActions(pickup({status: "accepted"}))), ["collected"]);
-    assert.deepEqual(plain(orders.farmerActions(pickup({status: "picked_up"}))), []);
-    assert.match(orders.nextStep(pickup({status: "accepted", pickup_date: "2026-12-20", total: "350.00"}), "buyer", NOW), /^Collect the produce at the Farm on Sun, Dec 20\. You pay ₱350\.00 once you have collected it\. If it isn't collected by Dec 23, 2026, it lapses and you get a Strike\.$/);
-    assert.equal(orders.nextStep(pickup({status: "picked_up", total: "350.00"}), "buyer", NOW), "You collected it. Pay ₱350.00 to complete the Order, or report a problem.");
+    const accepted = server("pickup", "buyer");
+    // Collecting it has no button, but it is the Buyer's move.
+    assert.deepEqual(buttons(accepted, "buyer"), ["collect", "withdraw"]);
+    assert.equal(orders.view(accepted, "buyer", NOW).bucket, "you");
+    assert.deepEqual(buttons(server("pickup_collected", "buyer"), "buyer"), ["pay", "report_problem"]);
+    assert.deepEqual(buttons(server("pickup", "farmer"), "farmer"), ["collected"]);
+    assert.deepEqual(buttons(server("pickup_collected", "farmer"), "farmer"), []);
+    assert.equal(orders.nextStep(accepted, "buyer", NOW), "Collect the produce at the Farm tomorrow. You pay ₱175.00 once you have collected it. If it isn't collected by Sun, Dec 20, it lapses and you get a Strike.");
+    assert.match(orders.nextStep(server("pickup_collected", "buyer"), "buyer", NOW), /^You collected it\. Pay ₱175\.00 by tomorrow.* to complete the Order, or report a problem\.$/);
     assert.equal(orders.nextStep(pickup({status: "picked_up"}), "farmer", NOW), "The Buyer collected it. Waiting for their Payment; your Payout follows.");
     const states = (fields) => plain(orders.steps(pickup(fields))).map((step) => `${step.status}:${step.state}`);
     assert.deepEqual(states({status: "picked_up"}), ["proposed:done", "accepted:done", "picked_up:current", "completed:todo"]);
@@ -102,50 +162,40 @@ test("a Buyer Pickup is paid once it is picked up, not on acceptance (ticket 39)
 });
 
 test("a Buyer Pickup not collected within 3 days after its Pickup Date lapses (ticket 45)", () => {
-    const pickup = (fields) => order({fulfilment: "buyer_pickup", ...fields});
-    assert.equal(orders.collectBy("2026-12-30"), "2027-01-02");
-    assert.equal(orders.nextStep(pickup({status: "accepted", pickup_date: "2026-12-30", total: "350.00"}), "farmer", NOW), "The Buyer collects on Dec 30, 2026. Mark it collected when they come.");
-    const lapsed = pickup({status: "lapsed"});
+    // The server says when it lapses: the start of the 4th day after the
+    // Pickup Date (Dec 17) in Manila, so Dec 20 is the last day.
+    assert.equal(orders.collectDay(server("pickup", "buyer")), "2026-12-20");
+    assert.equal(orders.collectDay(server("pickup", "farmer")), "2026-12-20");
+    assert.equal(orders.collectDay(server("accepted", "buyer")), null);
+    assert.equal(orders.nextStep(server("pickup", "farmer"), "farmer", NOW), "V3 Buyer collects tomorrow. Mark it collected when they come.");
+    const lapsed = order({fulfilment: "buyer_pickup", status: "lapsed"});
     assert.equal(orders.nextStep(lapsed, "buyer"), "Lapsed: not collected within 3 days after the Pickup Date.");
     assert.equal(orders.nextStep(lapsed, "farmer"), "Lapsed: not collected within 3 days after the Pickup Date.");
 });
 
 test("a late switch to Buyer Pickup counts the 3 days from the switch (2026-12-17)", () => {
-    const switched = order({status: "accepted", fulfilment: "buyer_pickup", pickup_date: "2026-12-20", switched_to_pickup_at: "2026-12-23T05:00:00Z", total: "350.00"});
-    assert.equal(orders.nextStep(switched, "buyer", NOW), "Collect the produce at the Farm by Dec 26, 2026. You pay ₱350.00 once you have collected it. If it isn't collected by then, it lapses and you get a Strike.");
-    assert.equal(orders.nextStep(switched, "farmer", NOW), "The Buyer collects by Dec 26, 2026. Mark it collected when they come.");
-    // A switch before the Pickup Date changes nothing.
-    const early = {...switched, switched_to_pickup_at: "2026-12-19T05:00:00Z"};
-    assert.match(orders.nextStep(early, "buyer", NOW), /^Collect the produce at the Farm on Sun, Dec 20\. .+ collected by Dec 23, 2026,/);
+    // Pickup Date Dec 14; switched on Dec 16 in Manila: Dec 19 is the last day.
+    const switched = server("pickup_switched", "buyer");
+    assert.equal(orders.collectDay(switched), "2026-12-19");
+    assert.equal(orders.nextStep(switched, "buyer", NOW), "Collect the produce at the Farm by Sat, Dec 19. You pay ₱175.00 once you have collected it. If it isn't collected by then, it lapses and you get a Strike.");
+    assert.equal(orders.nextStep(server("pickup_switched", "farmer"), "farmer", NOW), "V3 Buyer collects by Sat, Dec 19. Mark it collected when they come.");
     assert.equal(orders.nextStep({...switched, status: "lapsed"}, "buyer"), "Lapsed: not collected within 3 days after switching to Buyer Pickup.");
-    // The day of the switch is the Manila day: 01:00 on Dec 21 in Manila is
-    // still Dec 20 in UTC, and that switch is after the Pickup Date.
-    const overnight = {...switched, switched_to_pickup_at: "2026-12-20T17:00:00Z"};
-    assert.equal(orders.nextStep(overnight, "buyer", NOW), "Collect the produce at the Farm by Dec 24, 2026. You pay ₱350.00 once you have collected it. If it isn't collected by then, it lapses and you get a Strike.");
-});
-
-test("withdrawing gives the Buyer a Strike only from 24 hours before the Pickup Date (ticket 42)", () => {
-    assert.equal(orders.withdrawGivesStrike(order({status: "proposed", withdraw_free_until: null}), NOW), false);
-    assert.equal(orders.withdrawGivesStrike(order({status: "accepted", withdraw_free_until: at(1)}), NOW), false);
-    assert.equal(orders.withdrawGivesStrike(order({status: "accepted", withdraw_free_until: at(0)}), NOW), true);
-    assert.equal(orders.withdrawGivesStrike(order({status: "accepted", withdraw_free_until: at(-5)}), NOW), true);
 });
 
 test("the Buyer sees when to pay by, an overdue Payment, and Unpaid (ticket 43)", () => {
-    const arrived = order({status: "arrived", arrived_at: at(-2), payment_requested_at: at(-2), pay_by: at(22), total: "579.00"});
-    assert.match(orders.nextStep(arrived, "buyer", NOW), /^It arrived\. Pay ₱579\.00 by .+ to complete the Order, or report a problem\.$/);
-    const overdue = {...arrived, arrived_at: at(-26), payment_requested_at: at(-26), pay_by: at(-2), payment_overdue_at: at(-1)};
-    assert.equal(orders.nextStep(overdue, "buyer", NOW), "Your Payment of ₱579.00 is overdue. Pay now, or report a problem; until you pay, you can't propose new Orders.");
-    assert.deepEqual(plain(orders.buyerActions(overdue, NOW)), ["pay", "report"]);
-    assert.equal(orders.nextStep(overdue, "farmer", NOW), "The Buyer's Payment is overdue; Farm to Home Staff are chasing it.");
-    const collected = order({status: "picked_up", fulfilment: "buyer_pickup", payment_requested_at: at(-26), payment_overdue_at: at(-1), total: "350.00"});
-    assert.match(orders.nextStep(collected, "buyer", NOW), /is overdue/);
-    const unpaid = order({status: "unpaid", history: [{status: "proposed"}, {status: "accepted"}, {status: "picked_up"}, {status: "arrived"}, {status: "unpaid"}]});
+    assert.match(orders.nextStep(server("arrived", "buyer"), "buyer", NOW), /^It arrived\. Pay ₱404\.00 by .+ to complete the Order, or report a problem\.$/);
+    const overdue = server("overdue", "buyer");
+    assert.equal(orders.nextStep(overdue, "buyer", NOW), "Your Payment of ₱404.00 is overdue. Pay now, or report a problem; until you pay, you can't propose new Orders.");
+    assert.deepEqual(buttons(overdue, "buyer"), ["pay", "photo", "report_problem"]);
+    assert.equal(orders.view(overdue, "buyer", NOW).tone, "danger");
+    assert.equal(orders.nextStep(server("overdue", "farmer"), "farmer", NOW), "V3 Buyer's Payment is overdue; Farm to Home Staff are chasing it.");
+    const unpaid = server("unpaid", "buyer");
     assert.ok(orders.ENDED.includes("unpaid"));
     assert.equal(orders.STATUS.unpaid, "Unpaid");
-    assert.deepEqual(plain(orders.buyerActions(unpaid, NOW)), []);
+    assert.deepEqual(buttons(unpaid, "buyer"), ["photo"]);
+    assert.equal(orders.view(unpaid, "buyer", NOW).tone, "danger");
     assert.equal(orders.nextStep(unpaid, "buyer", NOW), "Closed as Unpaid: you never paid, so nobody was paid. You can't propose new Orders until Farm to Home lifts the block.");
-    assert.equal(orders.nextStep(unpaid, "farmer", NOW), "Closed as Unpaid: the Buyer never paid, so nobody was paid.");
+    assert.equal(orders.nextStep(server("unpaid", "farmer"), "farmer", NOW), "Closed as Unpaid: V3 Buyer never paid, so nobody was paid.");
     const states = plain(orders.steps(unpaid)).map((step) => `${step.status}:${step.state}`);
     assert.deepEqual(states, ["proposed:done", "accepted:done", "picked_up:done", "arrived:done", "unpaid:ended"]);
 });
@@ -159,21 +209,19 @@ test("the Buyer's record reads as Completed Orders and Strikes (ticket 48)", () 
 });
 
 test("a reported problem waits for Staff, who settle what the Buyer pays (ticket 44)", () => {
-    const arrived = order({status: "arrived", arrived_at: at(-2), payment_requested_at: at(-2), pay_by: at(22), total: "579.00", produce_total: "350.00", delivery_fee: "229.00"});
-    const reported = {...arrived, pay_by: null, problem_kind: "damaged", problem_reported_at: at(-1), problem_note: "Crushed"};
-    assert.deepEqual(plain(orders.buyerActions(reported, NOW)), []);
+    const reported = server("problem", "buyer");
+    assert.deepEqual(buttons(reported, "buyer"), ["photo"]);
     assert.equal(orders.nextStep(reported, "buyer", NOW), "A problem was reported. Staff will settle it.");
     assert.equal(orders.problemText(reported), "Problem reported (Damaged): Crushed");
     // Settled: the Buyer pays the settled amount in a fresh 24 hours, and can't report again.
-    const settled = {...reported, problem_settled_at: at(0), payment_requested_at: at(0), pay_by: at(24), total: "479.00", farmer_shortfall: "60.00", delivery_fee_shortfall: "40.00"};
-    assert.deepEqual(plain(orders.buyerActions(settled, NOW)), ["pay"]);
-    assert.match(orders.nextStep(settled, "buyer", NOW), /^Staff settled the problem you reported\. Pay ₱479\.00 by .+ to complete the Order\.$/);
-    assert.equal(orders.nextStep(settled, "farmer", NOW), "Staff settled the problem. Waiting for the Buyer's Payment; Payouts follow.");
-    assert.equal(orders.settledText(settled), "Settled at ₱479.00 of ₱579.00: the Farmer's Payout is ₱60.00 less, the Delivery Fee ₱40.00 less.");
-    assert.equal(orders.settledText(arrived), null);
+    const settled = server("settled", "buyer");
+    assert.deepEqual(buttons(settled, "buyer"), ["pay", "photo"]);
+    assert.match(orders.nextStep(settled, "buyer", NOW), /^Staff settled the problem you reported\. Pay ₱150\.00 by .+ to complete the Order\.$/);
+    assert.equal(orders.nextStep(server("settled", "farmer"), "farmer", NOW), "Staff settled the problem. Waiting for V3 Buyer's Payment; Payouts follow.");
+    assert.equal(orders.settledText(settled), "Settled at ₱150.00 of ₱404.00: the Farmer's Payout is ₱50.00 less, the Delivery Fee ₱204.00 less.");
+    assert.equal(orders.settledText(server("arrived", "buyer")), null);
     // A collected Buyer Pickup can be reported too.
     const collected = order({status: "picked_up", fulfilment: "buyer_pickup", payment_requested_at: at(-2), total: "350.00"});
-    assert.deepEqual(plain(orders.buyerActions({...collected, problem_reported_at: at(-1)}, NOW)), []);
     assert.equal(orders.nextStep({...collected, problem_reported_at: at(-1)}, "farmer", NOW), "A problem was reported. Staff will settle it.");
     assert.equal(orders.settledText({...collected, produce_total: "350.00", delivery_fee: "0.00", total: "0.00", problem_settled_at: at(0), farmer_shortfall: "350.00", delivery_fee_shortfall: "0.00"}), "Settled at ₱0.00 of ₱350.00: the Farmer's Payout is ₱350.00 less.");
 });

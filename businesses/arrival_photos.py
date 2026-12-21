@@ -8,12 +8,14 @@ Buyer, the Farmer and whoever carried it can view it through short-lived links.
 import logging
 import uuid
 
+from django.utils import timezone
 from rest_framework import serializers
 from rest_framework.response import Response
 
 from farmers import r2
 
-from .models import OrderTerms
+from .order_core import OrderFlowError
+from .order_policy import facts_for, require
 
 logger = logging.getLogger(__name__)
 
@@ -81,18 +83,20 @@ def arrive_with_photo(user, order_id, token, mark_arrived):
     return result
 
 
-def arrive_with_photo_or_error(user, order_id, status, data, mark_arrived):
+def arrive_with_photo_or_error(user, order_id, terms, viewer, data, mark_arrived):
     """Handle an "Arrived" request from whoever carries the Order: check the
-    photo token and that the Order (in ``status``) is Picked Up, then
-    arrive_with_photo. Returns None once it arrived, or else an error
-    Response to send back. An OrderFlowError from mark_arrived is raised for
-    the caller to answer."""
+    photo token and that ``viewer`` may mark the Order (``terms``) Arrived
+    (the Order policy), then arrive_with_photo. Returns None once it arrived,
+    or else an error Response to send back. An OrderFlowError from
+    mark_arrived is raised for the caller to answer."""
     serializer = ArrivedInput(data=data)
     serializer.is_valid(raise_exception=True)
-    if status != OrderTerms.Status.PICKED_UP:
-        return Response(
-            {"detail": "Only a Picked Up Order can be marked Arrived."}, status=409
-        )
+    try:
+        # Asked before the photo is copied; mark_arrived asks again under
+        # the Order's lock.
+        require(terms, viewer, "arrived", timezone.now(), facts_for(terms))
+    except OrderFlowError as error:
+        return Response({"detail": error.message}, status=error.status_code)
     try:
         arrive_with_photo(
             user, order_id, serializer.validated_data["photo"], mark_arrived

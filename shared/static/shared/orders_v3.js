@@ -1,9 +1,10 @@
 (() => {
     "use strict";
-    // v3 Order rules shared by the Buyer, Farmer and Mover portals: labels, which
-    // actions an Order allows right now, the status steps, the Order view-model and
-    // the arrival-photo upload. The server checks every action again; these
-    // rules only decide which buttons to show.
+    // v3 Order wording shared by the Buyer, Farmer and Mover portals: labels, the
+    // status steps, the Order view-model and the arrival-photo upload. What each
+    // party may do with an Order is the server's to say (architecture ticket 01):
+    // every Order comes with its `actions`, the viewer's Available Actions, and
+    // these screens draw only those. They keep no rules of their own.
     const STATUS = {
         proposed: "Proposed",
         accepted: "Accepted",
@@ -90,22 +91,42 @@
         return `Message ${names(order)[field] || word}`;
     }
 
+    // ---- The Available Actions the server sent (architecture ticket 01) ----
+    // `order.actions` is [{action, available, reason, deadline, consequence}]:
+    // what the viewer may do now. One briefly out of reach has `available`
+    // false and a `reason` ({code, text}). A `deadline` ({kind, at}) is when
+    // its `consequence` ({code, text}) takes effect.
+    const serverActions = (order) => (Array.isArray(order.actions) ? order.actions : []);
+    const actionOf = (order, key) => serverActions(order).find((item) => item.action === key) || null;
+    const deadlineOf = (order, key) => { const found = actionOf(order, key); return found && found.deadline ? found.deadline.at : null; };
+    // True once taking the action gives the viewer a Strike (withdrawing, or
+    // giving a Delivery back, from 24 hours before the Pickup Date).
+    function strikeNow(order, key, now = Date.now()) {
+        const found = actionOf(order, key);
+        return Boolean(found && found.deadline && found.consequence && found.consequence.code === "strike") && now >= time(found.deadline.at);
+    }
+    // The last day to collect a Buyer Pickup (YYYY-MM-DD in Manila): the day
+    // before the moment the server says it lapses. Null without the action.
+    function collectDay(order) {
+        const at = deadlineOf(order, "collect") || deadlineOf(order, "collected");
+        return at ? format().today(time(at) - 1) : null;
+    }
+
     // The Buyer pays on receipt (ADR 0005): a Buyer Pickup once it is
     // collected (ticket 39), a delivered Order once it has arrived (ticket 40).
     const pickup = (order) => order.fulfilment === "buyer_pickup";
     const paid = (order) => Boolean(order.payment && order.payment.status === "succeeded");
     // A reported problem pauses the Payment until Staff settle it (ticket 44).
     const problemOpen = (order) => Boolean(order.problem_reported_at) && !order.problem_settled_at;
-    // Asked to pay, with no problem waiting for Staff and the Payment not yet cleared.
-    const owes = (order) => Boolean(order.payment_requested_at) && !problemOpen(order) && !paid(order);
-    // The Buyer has 24 hours to pay (ticket 43); past them the Payment is
-    // overdue until it is made, and the Buyer can't propose new Orders.
-    const overdue = (order) => Boolean(order.payment_overdue_at) && owes(order);
-    const payBy = (order, now) => (order.pay_by ? ` by ${lowerRelative(when(order.pay_by, now))}` : "");
+    // When the Buyer's 24 hours to pay run out: the pay action's deadline, or
+    // for the other parties `pay_by`, which the server sends only while the
+    // Buyer is asked to pay.
+    const payByAt = (order) => deadlineOf(order, "pay") || (paid(order) ? null : order.pay_by || null);
+    // The server stamps `payment_overdue_at` when the 24 hours ran out; it is
+    // overdue while the Buyer is still asked to pay (ticket 43).
+    const overdue = (order) => Boolean(order.payment_overdue_at) && Boolean(payByAt(order));
+    const payBy = (order, now) => (payByAt(order) ? ` by ${lowerRelative(when(payByAt(order), now))}` : "");
     const overdueText = (order, buyer) => (buyer ? `Your Payment of ${peso(order.total)} is overdue. Pay now, or report a problem; until you pay, you can't propose new Orders.` : `${cap(possessive(buyerIn(order)))} Payment is overdue; Farm to Home Staff are chasing it.`);
-    // Instead of paying, a problem can be reported once while the Buyer is
-    // asked to pay, even once it is overdue (ticket 44, decision of 2026-12-17).
-    const canReport = (order) => owes(order) && !order.problem_reported_at;
     const problemText = (order) => (order.problem_reported_at ? `Problem reported${PROBLEM[order.problem_kind] ? ` (${PROBLEM[order.problem_kind]})` : ""}: ${order.problem_note || ""}` : null);
     // What Staff settled a problem at, and which Payout bears the shortfall.
     function settledText(order, role) {
@@ -117,45 +138,16 @@
     }
     const settledPay = (order, now) => `Staff settled the problem you reported. Pay ${peso(order.total)}${payBy(order, now)} to complete the Order.`;
 
-    // Withdrawing an Accepted Order from 24 hours before its Pickup Date
-    // gives the Buyer a Strike (ticket 42); the server says from when.
-    // A Buyer Pickup lapses if not collected within 3 days after its Pickup
-    // Date (ticket 45): the last day to collect it, as YYYY-MM-DD. After a
-    // switch to Buyer Pickup later than the Pickup Date, the 3 days count from
-    // the day of the switch in Manila (the server's days are Manila days).
-    const COLLECT_WITHIN_DAYS = 3;
-    const collectBy = (pickupDate) => new Date(Date.parse(`${pickupDate}T00:00:00Z`) + COLLECT_WITHIN_DAYS * 86400000).toISOString().slice(0, 10);
+    // A switch to Buyer Pickup after the Pickup Date (decision of 2026-12-17)
+    // is worded "collect by …"; the server's collect deadline counts from it.
     const switchDay = (order) => format().today(Date.parse(order.switched_to_pickup_at));
     const switchedLate = (order) => Boolean(order.switched_to_pickup_at) && switchDay(order) > order.pickup_date;
-    const collectFrom = (order) => (switchedLate(order) ? switchDay(order) : order.pickup_date);
-    const withdrawGivesStrike = (order, now = Date.now()) => Boolean(order.withdraw_free_until) && now >= time(order.withdraw_free_until);
 
     // The Buyer's record (ticket 48): the Farmer and the Mover are paid only
     // if the Buyer pays, so they see it before committing. Null where the
     // server sends none (the Buyer's own view).
     const counted = (count, one, none) => (count ? `${count} ${one}${count === 1 ? "" : "s"}` : none);
     const buyerRecord = (record) => (record ? `${counted(record.completed_orders, "Completed Order", "No Completed Orders yet")} · ${counted(record.strikes, "Strike", "No Strikes")}` : null);
-
-    function buyerActions(order, now = Date.now()) {
-        const actions = [];
-        if (["proposed", "accepted"].includes(order.status)) actions.push("withdraw");
-        if (order.status === "accepted" && order.unchosen_choice_open) actions.push("unchosen");
-        if (order.status === "picked_up" && pickup(order) && !paid(order) && !problemOpen(order)) actions.push("pay");
-        if (order.status === "arrived" && owes(order)) actions.push("pay");
-        if (["picked_up", "arrived"].includes(order.status) && canReport(order)) actions.push("report");
-        if (order.has_arrival_photo) actions.push("photo");
-        return actions;
-    }
-
-    function farmerActions(order) {
-        const actions = [];
-        if (order.status === "proposed") actions.push("accept", "decline");
-        if (order.status === "accepted" && order.fulfilment === "farmer_delivers") actions.push("picked_up");
-        if (order.status === "accepted" && pickup(order)) actions.push("collected");
-        if (order.status === "picked_up" && order.fulfilment === "farmer_delivers") actions.push("arrived");
-        if (order.has_arrival_photo) actions.push("photo");
-        return actions;
-    }
 
     // The path an Order takes. Paying completes it, so there is no Paid step
     // (ticket 41). A Buyer Pickup has no Arrived step.
@@ -185,16 +177,18 @@
         case "proposed":
             return buyer ? `Waiting for ${farmerIn(order)} to accept and set a Pickup Date.` : "Accept with a Pickup Date, or decline.";
         case "accepted": {
-            if (pickup(order) && switchedLate(order)) {
-                const by = dayWord(collectBy(collectFrom(order)), now);
+            const lastDay = collectDay(order);
+            if (pickup(order) && switchedLate(order) && lastDay) {
+                const by = dayWord(lastDay, now);
                 return buyer ? `Collect the produce at the Farm by ${by}. You pay ${peso(order.total)} once you have collected it. If it isn't collected by then, it lapses and you get a Strike.` : `${cap(buyerIn(order))} collects by ${by}. Mark it collected when they come.`;
             }
-            if (pickup(order)) return buyer ? `Collect the produce at the Farm ${pickupDay}. You pay ${peso(order.total)} once you have collected it. If it isn't collected by ${dayWord(collectBy(order.pickup_date), now)}, it lapses and you get a Strike.` : `${cap(buyerIn(order))} collects ${pickupDay}. Mark it collected when they come.`;
+            const lapses = lastDay ? ` If it isn't collected by ${dayWord(lastDay, now)}, it lapses and you get a Strike.` : "";
+            if (pickup(order)) return buyer ? `Collect the produce at the Farm ${pickupDay}. You pay ${peso(order.total)} once you have collected it.${lapses}` : `${cap(buyerIn(order))} collects ${pickupDay}. Mark it collected when they come.`;
             const toPay = buyer ? ` You pay ${peso(order.total)} once it has arrived.` : "";
             if (order.fulfilment === "farmer_delivers") return buyer ? `${cap(farmerIn(order))} delivers ${pickupDay}.${toPay}` : `Deliver ${pickupDay}. Mark it picked up when you set off.`;
             if (mover && order.open) return `Choose it to carry it: the first Mover to choose it gets it. You then collect it at the Farm ${pickupDay}.`;
             if (mover) return order.trip_id ? `Collect it at the Farm ${pickupDay}. Mark it picked up when you set off.` : `Put it on a Trip before you collect it ${pickupDay}.`;
-            if (order.unchosen_choice_open) return "No Mover chose this delivery. Cancel it, or collect it yourself with no Delivery Fee.";
+            if (actionOf(order, "unchosen_choice")) return "No Mover chose this delivery. Cancel it, or collect it yourself with no Delivery Fee.";
             return order.mover ? `${order.mover.name} will carry it ${pickupDay}.${toPay}` : `Waiting for a Mover to choose this delivery (Pickup Date ${dayWord(order.pickup_date, now)}).${toPay}`;
         }
         case "picked_up":
@@ -237,39 +231,33 @@
     // for role "buyer", "farmer" or "mover". The Orders list (orders_list.js)
     // draws only what it returns; the rules above stay behind it.
 
-    // What a Mover can do with a Delivery it chose, or with an Open Delivery
-    // (open: true, set by the Mover page): choose it (ticket 11).
-    function moverActions(order) {
-        if (order.open) return ["choose"];
-        const actions = [];
-        if (order.status === "accepted") actions.push(order.trip_id ? "picked_up" : "add_to_trip");
-        if (order.status === "picked_up") actions.push("arrived");
-        if (order.status === "accepted") actions.push("give_back");
-        if (order.has_arrival_photo || ["arrived", "completed"].includes(order.status)) actions.push("photo");
-        return actions;
-    }
     // Primary: the one filled main button. Danger: destructive or brings a
-    // Strike, drawn red. Everything else is plain.
+    // Strike, drawn red. Everything else is plain. "collect" (the Buyer
+    // collects a Buyer Pickup at the Farm) has no button: it says the Order
+    // waits on the Buyer, and until when.
     const KIND = {
-        pay: "primary", unchosen: "primary", accept: "primary", picked_up: "primary", collected: "primary", arrived: "primary", add_to_trip: "primary", choose: "primary",
-        withdraw: "danger", report: "danger", decline: "danger", give_back: "danger",
+        pay: "primary", unchosen_choice: "primary", collect: "primary", accept: "primary", picked_up: "primary", collected: "primary", arrived: "primary", add_to_trip: "primary", choose: "primary",
+        withdraw: "danger", report_problem: "danger", decline: "danger", give_back: "danger",
     };
     const KIND_RANK = {primary: 0, plain: 1, danger: 2};
     // The icon on each action's button (code review P2), the same in every role.
     const ACTION_ICON = {
-        pay: "wallet", unchosen: "circle-help", accept: "check", decline: "x", picked_up: "truck", collected: "hand",
-        arrived: "camera", add_to_trip: "route", choose: "hand", give_back: "circle-x", withdraw: "circle-x", report: "flag",
+        pay: "wallet", unchosen_choice: "circle-help", collect: "hand", accept: "check", decline: "x", picked_up: "truck", collected: "hand",
+        arrived: "camera", add_to_trip: "route", choose: "hand", give_back: "circle-x", withdraw: "circle-x", report_problem: "flag",
         photo: "image", message_buyer: "message-circle", message_farmer: "message-circle", message_mover: "message-circle",
     };
-    function allowedActions(order, role, now) {
-        const keys = {buyer: () => buyerActions(order, now), farmer: () => farmerActions(order), mover: () => moverActions(order)}[role]();
+    // The Order's actions as buttons: the server's Available Actions, then
+    // messaging the other parties. One briefly out of reach is drawn off,
+    // with the server's reason.
+    function allowedActions(order, role) {
+        const keys = serverActions(order).map((item) => ({key: item.action, available: item.available !== false, reason: (item.reason && item.reason.text) || ""}));
         const talk = {
             buyer: [["message_farmer", order.farmer_id], ["message_mover", order.mover]],
             farmer: [["message_buyer", order.buyer_id], ["message_mover", order.mover]],
             mover: [["message_buyer", order.buyer_id], ["message_farmer", order.farmer_id]],
         }[role];
-        talk.forEach(([key, who]) => { if (who) keys.push(key); });
-        return keys.map((key) => ({key, kind: KIND[key] || "plain", icon: ACTION_ICON[key] || ""}))
+        talk.forEach(([key, who]) => { if (who) keys.push({key, available: true, reason: ""}); });
+        return keys.map(({key, available, reason}) => ({key, kind: KIND[key] || "plain", icon: ACTION_ICON[key] || "", available, reason}))
             .sort((a, b) => KIND_RANK[a.kind] - KIND_RANK[b.kind]);
     }
 
@@ -310,9 +298,10 @@
         case "proposed":
             return buyer ? `Waiting for ${who.farmerShort || "the Farmer"}` : "Accept or decline";
         case "accepted":
-            if (buyer && order.unchosen_choice_open) return "No Mover: your choice";
+            if (buyer && keys.includes("unchosen_choice")) return "No Mover: your choice";
             if (pickup(order)) {
-                const by = switchedLate(order) ? `by ${dayWord(collectBy(collectFrom(order)), now)}` : day;
+                const lastDay = collectDay(order);
+                const by = switchedLate(order) && lastDay ? `by ${dayWord(lastDay, now)}` : day;
                 return buyer ? `Collect it ${by}` : `${who.buyer || "Buyer"} collects ${by}`;
             }
             if (buyer) return `Coming ${day}`;
@@ -359,7 +348,7 @@
         if (Number(order.consolidated_with) > 0) add("Consolidated", `Travels with ${order.consolidated_with} other Order${Number(order.consolidated_with) === 1 ? "" : "s"} to your area`);
         // An estimate, never proof of quality (capstone ticket 01).
         if (order.freshness) add("Freshness", `${format().freshness(order.freshness, now)}. ${format().FRESHNESS_NOTE}`);
-        if (order.pay_by && owes(order)) add("Pay by", when(order.pay_by, now));
+        if (payByAt(order)) add("Pay by", when(payByAt(order), now));
         add("Buyer's record", buyerRecord(order.buyer_record));
         return rows;
     }
@@ -396,7 +385,7 @@
         return has(order.total) ? peso(order.total) : "";
     }
 
-    const TONE_ICON = {pay: "wallet", unchosen: "circle-help", accept: "inbox", picked_up: "truck", collected: "hand", arrived: "camera", add_to_trip: "route", choose: "hand"};
+    const TONE_ICON = {pay: "wallet", unchosen_choice: "circle-help", collect: "hand", accept: "inbox", picked_up: "truck", collected: "hand", arrived: "camera", add_to_trip: "route", choose: "hand"};
     // Where a Delivery goes, by area: "Arayat, Pampanga → Malolos, Bulacan".
     // Only a Mover's Deliveries carry areas; "" for an Order without them.
     const areaText = (area) => format().place(area, {short: true});
@@ -440,14 +429,14 @@
     function view(order, role, now = Date.now()) {
         // An Open Delivery is an Accepted Order that no Mover has chosen yet.
         if (role === "mover" && order.open) order = {...order, status: "accepted", fulfilment: "mover"};
-        const actions = allowedActions(order, role, now);
+        const actions = allowedActions(order, role);
         const keys = actions.map((action) => action.key);
-        const main = actions.find((action) => action.kind === "primary");
+        // The main move: the first primary action the viewer can take now.
+        // Collecting a Buyer Pickup has no button but is the Buyer's move
+        // (code review P9).
+        const main = actions.find((action) => action.kind === "primary" && action.available);
         const over = ENDED.includes(order.status) || order.status === "completed";
-        // An Accepted Buyer Pickup has no button for the Buyer, but collecting
-        // it is their move (code review P9).
-        const collect = role === "buyer" && order.status === "accepted" && pickup(order);
-        const bucket = main || collect ? "you" : over ? "past" : "waiting";
+        const bucket = main ? "you" : over ? "past" : "waiting";
         // Colour by viewer (ticket 18): Arrived is done for the Mover, whose
         // job it was, and waiting for everyone else; Closed as Unpaid is red
         // for the Buyer, whom it blocks, and simply ended for the others.
@@ -457,7 +446,7 @@
         else if (ENDED.includes(order.status)) tone = "ended";
         else if (overdue(order)) tone = "danger";
         const icon = {done: "circle-check", ended: "circle-x", danger: "triangle-alert"}[tone]
-            || (main && TONE_ICON[main.key]) || (collect && TONE_ICON.collected) || (problemOpen(order) ? "flag" : "clock");
+            || (main && TONE_ICON[main.key]) || (problemOpen(order) ? "flag" : "clock");
         const rank = {you: 0, waiting: 2, past: order.status === "completed" ? 4 : 5}[bucket] + (bucket !== "past" && tone !== "danger" ? 1 : 0);
         const crop = order.crop_name || order.listing_title || "Crop";
         const farm = order.farm_name || "";
@@ -523,5 +512,5 @@
         return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
     }
 
-    window.ordersV3 = {STATUS, PROBLEM, problemText, settledText, FULFILMENT, ENDED, ACTIVE, when, roadDistance, etaText, buyerRecord, buyerActions, withdrawGivesStrike, collectBy, farmerActions, moverActions, steps, nextStep, view, noteDetails, messageLabel, party, pickImage, uploadArrivalPhoto, idempotencyKey};
+    window.ordersV3 = {STATUS, PROBLEM, problemText, settledText, FULFILMENT, ENDED, ACTIVE, when, roadDistance, etaText, buyerRecord, actionOf, strikeNow, collectDay, steps, nextStep, view, noteDetails, messageLabel, party, pickImage, uploadArrivalPhoto, idempotencyKey};
 })();

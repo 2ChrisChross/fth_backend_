@@ -21,7 +21,6 @@ so this module imports ``completion`` at the top (ticket 51).
 
 import hashlib
 import json
-from datetime import timedelta
 from decimal import Decimal
 
 from django.db import transaction
@@ -57,6 +56,16 @@ from .order_core import (
     produce_total,
     record,
 )
+from .order_policy import (
+    BUYER,
+    FARMER,
+    Viewer,
+    awaiting_status,
+    facts_for,
+    pay_by,
+    problem_open,
+    require,
+)
 from .order_signals import delivery_opened
 from .party_names import OrderNames, cap, first_name, person_name
 from .ratings import summary_of_user_id
@@ -73,15 +82,15 @@ DELIVERY_CHOICES = (DELIVERY, BUYER_PICKUP)
 # (ticket 45): cancel it, or collect it as a Buyer Pickup.
 CANCEL = "cancel"
 UNCHOSEN_CHOICES = (CANCEL, BUYER_PICKUP)
-# The Buyer has this long after that offer to answer; then the Order is
-# cancelled for them, free (decision of 2026-12-17, ``movers.releases``).
-ANSWER_WITHIN = timedelta(days=2)
+# The Buyer has ANSWER_WITHIN (2 days, ``order_policy``) after that offer
+# to answer; then the Order is cancelled for them, free.
 # Accepted Preorders on one Crop may take at most this share of the Farmer's
 # expected harvest (ticket 11), to absorb normal estimation error.
 PREORDER_CAP = Decimal("0.80")
-# The Buyer has this long from the Payment request to pay (ticket 43), and
-# to report a problem instead (ticket 44).
-PAYMENT_WINDOW = timedelta(hours=24)
+# The Buyer has PAYMENT_WINDOW (24 hours, ``order_policy``) from the Payment
+# request to pay (ticket 43), and to report a problem instead (ticket 44).
+# Who may do what with an Order is decided in ``order_policy``; each
+# transition here asks it through ``require`` (architecture ticket 01).
 # Statuses in which an Order's quantity is committed to the Buyer. An Unpaid
 # Order was delivered, so its quantity stays taken.
 COMMITTED_STATUSES = (
@@ -492,9 +501,9 @@ def check_pickup_date(pickup_date):
 def accept(farmer, order_id, pickup_date):
     """The Farmer accepts a Proposed Order: stock is held, Pickup Date set."""
     check_pickup_date(pickup_date)
+    now = timezone.now()
     terms = locked_terms(order_id, farmer=farmer)
-    if terms.status != Status.PROPOSED:
-        raise OrderFlowError("Only a proposed Order can be accepted.")
+    require(terms, Viewer(FARMER), "accept", now)
     if terms.is_preorder:
         commit_preorder(terms, pickup_date)
         # Proposed before the harvest but accepted after it: take its stock now.
@@ -504,7 +513,7 @@ def accept(farmer, order_id, pickup_date):
         hold_stock(terms)
     fix_delivery_fee(terms)
     terms.pickup_date = pickup_date
-    terms.accepted_at = timezone.now()
+    terms.accepted_at = now
     record(terms, Status.ACCEPTED, farmer, Role.FARMER)
     terms.save(
         update_fields=[
@@ -544,8 +553,7 @@ def accept(farmer, order_id, pickup_date):
 @transaction.atomic
 def decline(farmer, order_id, reason=""):
     terms = locked_terms(order_id, farmer=farmer)
-    if terms.status != Status.PROPOSED:
-        raise OrderFlowError("Only a proposed Order can be declined.")
+    require(terms, Viewer(FARMER), "decline", timezone.now())
     terms.decline_reason = (reason or "").strip()[:255]
     record(terms, Status.DECLINED, farmer, Role.FARMER, terms.decline_reason)
     terms.save(update_fields=["status", "decline_reason"])
@@ -572,12 +580,12 @@ def withdraw(buyer, order_id, request=None):
     It is free while Proposed, and once Accepted until 24 hours before the
     Pickup Date; later it gives the Buyer a Strike (ticket 42). Audited as
     the Buyer's doing (ticket 37). Returns the Strike, or None."""
+    now = timezone.now()
     terms = locked_terms(order_id, order__buyer=buyer)
-    if terms.status not in (Status.PROPOSED, Status.ACCEPTED):
-        raise OrderFlowError("Only a Proposed or Accepted Order can be withdrawn.")
+    require(terms, Viewer(BUYER), "withdraw", now)
     before = terms.status
     strike = None
-    if terms.status == Status.ACCEPTED and is_late(terms):
+    if terms.status == Status.ACCEPTED and is_late(terms, now):
         strike = strike_buyer(terms, BuyerStrike.Reason.LATE_WITHDRAWAL)
     release_stock(terms)
     mover_user = release_delivery(terms)
@@ -608,32 +616,17 @@ def withdraw(buyer, order_id, request=None):
     return strike
 
 
-def problem_open(terms):
-    """True while a problem the Buyer reported waits for Staff to settle it
-    (ticket 44); the Payment request is paused until then."""
-    return bool(terms.problem_reported_at) and not terms.problem_settled_at
-
-
-def check_payable(terms):
-    """Raise OrderFlowError unless the Buyer can pay this Order now."""
-    if terms.status == Status.UNPAID:
-        raise OrderFlowError(
-            "Staff closed this Order as Unpaid; it can no longer be paid."
-        )
-    # Paid on receipt: a delivered Order once it has arrived (ticket 40), a
-    # Buyer Pickup once the Buyer has collected it (ticket 39).
-    if terms.status != awaiting_status(terms):
-        if terms.fulfilment_rules.delivered:
-            raise OrderFlowError("A delivered Order is paid once it has arrived.")
-        raise OrderFlowError(
-            "A Buyer Pickup is paid once you have collected it and the "
-            "Farmer has marked it Picked Up."
-        )
-    if problem_open(terms):
-        raise OrderFlowError(
-            "You reported a problem with this Order; Staff will settle it before "
-            "you pay."
-        )
+def check_payable(terms, facts=None):
+    """Raise OrderFlowError unless the Buyer can pay this Order now: not paid
+    yet, asked to pay on receipt, and no Problem waiting for Staff
+    (``order_policy.buyer_pay``)."""
+    require(
+        terms,
+        Viewer(BUYER),
+        "pay",
+        timezone.now(),
+        facts if facts is not None else facts_for(terms),
+    )
 
 
 @transaction.atomic
@@ -665,14 +658,15 @@ def carrier_name(names, role):
 
 
 @transaction.atomic
-def mark_picked_up(order_id, by, role, **filters):
+def mark_picked_up(order_id, by, role, viewer=None, **filters):
     """Whoever carries the Order collected the produce at the Farm:
-    Accepted -> Picked Up, with nothing paid yet (ticket 40)."""
+    Accepted -> Picked Up, with nothing paid yet (ticket 40). A Mover passes
+    its ``viewer`` (``order_policy.Viewer``); the Farmer needs none."""
+    now = timezone.now()
     terms = locked_terms(order_id, **filters)
-    if terms.status != Status.ACCEPTED:
-        raise OrderFlowError("Only an Accepted Order can be marked Picked Up.")
+    require(terms, viewer or Viewer(FARMER), "picked_up", now, facts_for(terms))
     record(terms, Status.PICKED_UP, by, role)
-    terms.picked_up_at = timezone.now()
+    terms.picked_up_at = now
     terms.save(update_fields=["status", "picked_up_at"])
     names = OrderNames(terms)
     notify_order(
@@ -698,19 +692,20 @@ def mark_picked_up(order_id, by, role, **filters):
 
 
 @transaction.atomic
-def mark_arrived(order_id, by, role, photo_key, **filters):
+def mark_arrived(order_id, by, role, photo_key, viewer=None, **filters):
     """The produce reached the Business, with a photo: Picked Up -> Arrived.
 
     This requests the Buyer's Payment, produce plus Delivery Fee (ticket 40,
-    ADR 0005); paying is their confirmation of receipt.
+    ADR 0005); paying is their confirmation of receipt. A Mover passes its
+    ``viewer``; the Farmer needs none.
     """
+    now = timezone.now()
     terms = locked_terms(order_id, **filters)
-    if terms.status != Status.PICKED_UP:
-        raise OrderFlowError("Only a Picked Up Order can be marked Arrived.")
+    require(terms, viewer or Viewer(FARMER), "arrived", now, facts_for(terms))
     if not photo_key:
         raise OrderFlowError("A photo of the delivery is required.", 400, "photo")
     record(terms, Status.ARRIVED, by, role)
-    terms.arrived_at = terms.payment_requested_at = timezone.now()
+    terms.arrived_at = terms.payment_requested_at = now
     terms.arrival_photo_key = photo_key
     terms.save(
         update_fields=[
@@ -730,12 +725,6 @@ def mark_arrived(order_id, by, role, photo_key, **filters):
         terms,
     )
     return terms
-
-
-def awaiting_status(terms):
-    """The status in which the Buyer pays: Picked Up for a Buyer Pickup,
-    Arrived for a delivered Order (ADR 0005)."""
-    return terms.fulfilment_rules.paid_at
 
 
 def in_awaiting_status():
@@ -784,18 +773,6 @@ def has_unpaid_block(buyer):
     from proposing new Orders. Only Staff lift it
     (``payment_window.lift_unpaid_block``)."""
     return unpaid_blocks().filter(order__buyer=buyer).exists()
-
-
-def pay_by(terms):
-    """When the Buyer's 24 hours to pay run out, or None unless they are
-    being asked to pay."""
-    if (
-        terms.status != awaiting_status(terms)
-        or not terms.payment_requested_at
-        or problem_open(terms)
-    ):
-        return None
-    return terms.payment_requested_at + PAYMENT_WINDOW
 
 
 def fix_delivery_fee(terms):

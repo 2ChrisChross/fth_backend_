@@ -7,6 +7,37 @@ Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`
 unless an entry names another. Mover apps use `/api/movers/` (see
 "The Mover API is `/api/movers/`" below).
 
+## v3 Orders carry `actions`, the viewer's Available Actions (2026-12-21)
+
+Buyer, Farmer and Mover apps; add-only (architecture ticket 01). No field,
+route, status code or message changed or went away; v1 and v2 are untouched.
+
+- Every Buyer v3 Order response that has the Buyer-only fields (`GET
+  v3/orders/`, `GET v3/orders/{id}/`, `report-problem/`, `unchosen-choice/`),
+  every Farmer v3 Order response, and every Mover Delivery (`GET
+  open-deliveries/`, each Delivery of `open-deliveries/groups/`, `GET
+  v3/deliveries/`, the `choose/` responses, `picked-up/`, `arrived/`) adds
+  **`actions`**: `[{"action", "available", "reason", "deadline",
+  "consequence"}]`, what the viewer may do with the Order now. Draw the
+  Order's buttons from it, in its order, and nothing else; the server refuses
+  by the same rule. See "`actions`: the viewer's Available Actions" under
+  Orders (v3) in API_GUIDE.md for every action, reason code, deadline kind
+  and consequence.
+- `available: false` means "not for now", with `reason` (`{"code", "text"}`):
+  draw the button off and show the text. Codes: `payment_in_progress`,
+  `ratings_due`, `payment_overdue` (reserved). An action that can never be
+  taken is left out.
+- **Report a problem while paying:** an app that offered Report a problem
+  while the Buyer's Payment was in progress got `409 {"detail": "Your
+  Payment for this Order is in progress. Report a problem only if it
+  fails."}`. The `report_problem` action now arrives off with that text.
+- `deadline` (`{"kind", "at"}`) and `consequence` (`{"code", "text"}`) give
+  when a Strike or a lapse starts and say it in words: show the text rather
+  than working the time out on the phone.
+- The four Buyer hints `withdraw_free_until`, `unchosen_choice_open`,
+  `unchosen_choice_until` and `pay_by` stay as they were. **Use `actions`
+  instead** in new code; they will not grow new meanings.
+
 ## Corrections to API_GUIDE.md (2026-12-20)
 
 All apps. API_GUIDE.md was checked against the code and corrected; no

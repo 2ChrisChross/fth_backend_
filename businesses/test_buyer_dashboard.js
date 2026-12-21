@@ -1,6 +1,11 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
 const {loadPage} = require("../shared/fake_page.js");
+// What the Buyer may do with each Order is what the server sends (architecture
+// ticket 01): `serverSent(case)` is the Available Actions the server gave the Buyer
+// for that case (shared/test_data, written by businesses/test_order_fixtures.py).
+const {actions: sentFor} = require("../shared/test_data/fixtures.js");
+const serverSent = (name) => sentFor(name, "buyer");
 
 const SCRIPTS = ["shared/static/shared/format.js", "shared/static/shared/orders_v3.js", "shared/static/shared/orders_list.js", "businesses/static/businesses/dashboard.js"];
 const LISTING = {listing_id: 5, crop_name: "Tomato", farm_name: "Sunrise Farm", price_per_kg: "40.00", available_stock_kg: "100", farmer_id: 9};
@@ -68,8 +73,8 @@ test("a pending proposal's warning shows beside its Retry button", async () => {
 });
 
 // Accepted, with the Pickup Date less than 24 hours away: withdrawing now brings a Strike.
-const LATE_ORDER = {order_id: 12, status: "accepted", fulfilment: "mover", crop_name: "Tomato", farm_name: "Sunrise Farm", quantity_kg: "20.00", total: "980.76", pickup_date: "2026-12-18", withdraw_free_until: "2026-01-01T00:00:00Z", history: [], farmer_id: 9};
-const OTHER_ORDER = {order_id: 15, status: "proposed", fulfilment: "buyer_pickup", crop_name: "Cabbage", farm_name: "Hilltop Farm", quantity_kg: "5.00", total: "250.00", history: [], farmer_id: 8};
+const LATE_ORDER = {order_id: 12, status: "accepted", actions: serverSent("accepted"), fulfilment: "mover", crop_name: "Tomato", farm_name: "Sunrise Farm", quantity_kg: "20.00", total: "980.76", pickup_date: "2026-12-18", withdraw_free_until: "2026-01-01T00:00:00Z", history: [], farmer_id: 9};
+const OTHER_ORDER = {order_id: 15, status: "proposed", actions: serverSent("proposed"), fulfilment: "buyer_pickup", crop_name: "Cabbage", farm_name: "Hilltop Farm", quantity_kg: "5.00", total: "250.00", history: [], farmer_id: 8};
 
 // A Buyer whose link opens the Orders page at `hash` (a notification links
 // to "orders/<order_id>").
@@ -160,7 +165,7 @@ test("Order buttons carry icons (code review P2)", async () => {
 });
 
 test("Cancel or collect it is the main button when no Mover chose the delivery, and sends the Buyer's choice", async () => {
-    const unchosen = {...LATE_ORDER, order_id: 20, unchosen_choice_open: true};
+    const unchosen = {...LATE_ORDER, order_id: 20, unchosen_choice_open: true, actions: serverSent("unchosen")};
     const page = loadPage({
         scripts: SCRIPTS,
         hash: "orders/20",
@@ -188,10 +193,10 @@ test("Cancel or collect it is the main button when no Mover chose the delivery, 
 });
 
 // Home (UI refresh ticket 08): what needs the Buyer now.
-const ARRIVED = {order_id: 31, status: "arrived", fulfilment: "mover", crop_name: "Rice", farm_name: "Valley Farm", quantity_kg: "50.00", total: "2500.00", payment_requested_at: "2026-12-17T08:00:00Z", history: [], farmer_id: 9};
-const NO_MOVER = {order_id: 32, status: "accepted", fulfilment: "mover", crop_name: "Corn", farm_name: "Hilltop Farm", quantity_kg: "30.00", total: "900.00", pickup_date: "2026-12-18", unchosen_choice_open: true, history: [], farmer_id: 8};
-const COLLECT = {order_id: 33, status: "accepted", fulfilment: "buyer_pickup", crop_name: "Squash", farm_name: "Sunrise Farm", quantity_kg: "10.00", total: "300.00", pickup_date: "2026-12-18", history: [], farmer_id: 9};
-const DONE = {order_id: 34, status: "completed", fulfilment: "mover", crop_name: "Onion", farm_name: "Sunrise Farm", quantity_kg: "5.00", total: "150.00", history: [], farmer_id: 9};
+const ARRIVED = {order_id: 31, status: "arrived", actions: serverSent("arrived"), fulfilment: "mover", crop_name: "Rice", farm_name: "Valley Farm", quantity_kg: "50.00", total: "2500.00", payment_requested_at: "2026-12-17T08:00:00Z", history: [], farmer_id: 9};
+const NO_MOVER = {order_id: 32, status: "accepted", actions: serverSent("unchosen"), fulfilment: "mover", crop_name: "Corn", farm_name: "Hilltop Farm", quantity_kg: "30.00", total: "900.00", pickup_date: "2026-12-18", unchosen_choice_open: true, history: [], farmer_id: 8};
+const COLLECT = {order_id: 33, status: "accepted", actions: serverSent("pickup"), fulfilment: "buyer_pickup", crop_name: "Squash", farm_name: "Sunrise Farm", quantity_kg: "10.00", total: "300.00", pickup_date: "2026-12-18", history: [], farmer_id: 9};
+const DONE = {order_id: 34, status: "completed", actions: serverSent("completed"), fulfilment: "mover", crop_name: "Onion", farm_name: "Sunrise Farm", quantity_kg: "5.00", total: "150.00", history: [], farmer_id: 9};
 
 async function buyerHome(items, standing = {count: 0, strikes: [], unpaid_blocks: []}) {
     const page = loadPage({

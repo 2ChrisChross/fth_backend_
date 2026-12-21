@@ -1,0 +1,4453 @@
+{
+ "about": "Written by businesses/test_order_fixtures.py; do not edit.",
+ "now": "2026-12-16T10:00:00Z",
+ "orders": {
+  "accepted": {
+   "buyer": {
+    "accepted_at": "2026-12-14T10:00:00Z",
+    "actions": [
+     {
+      "action": "withdraw",
+      "available": true,
+      "consequence": {
+       "code": "strike",
+       "text": "Withdrawing from 2026-12-16 00:00 gives you a Strike."
+      },
+      "deadline": {
+       "at": "2026-12-16T00:00:00+08:00",
+       "kind": "free_until"
+      },
+      "reason": null
+     }
+    ],
+    "agreed_price_per_kg": 35.0,
+    "arrived_at": null,
+    "buyer_id": 1,
+    "completed_at": null,
+    "consolidated_with": 0,
+    "crop_id": 6,
+    "crop_name": "V3 tomato",
+    "decline_reason": null,
+    "delivery_fee": 229.0,
+    "delivery_fee_shortfall": null,
+    "distance_km": 30.0,
+    "eta": {
+     "arrives_at": null,
+     "arrives_on": "2026-12-17",
+     "estimate": true,
+     "travel_minutes": 45
+    },
+    "farm_area": {
+     "barangay": null,
+     "municipality_city": null,
+     "province": null
+    },
+    "farm_name": null,
+    "farmer_first_name": null,
+    "farmer_id": 2,
+    "farmer_name": null,
+    "farmer_shortfall": null,
+    "freshness": null,
+    "fulfilment": "mover",
+    "has_arrival_photo": false,
+    "history": [
+     {
+      "at": "2026-12-14T08:00:00Z",
+      "by": "buyer",
+      "note": null,
+      "status": "proposed"
+     },
+     {
+      "at": "2026-12-14T10:00:00Z",
+      "by": "farmer",
+      "note": null,
+      "status": "accepted"
+     }
+    ],
+    "is_preorder": false,
+    "listing_id": 5,
+    "listing_price_per_kg": 40.0,
+    "listing_title": "Tomatoes",
+    "mover": null,
+    "order_id": 102,
+    "pay_by": null,
+    "payment": null,
+    "payment_overdue_at": null,
+    "payment_requested_at": null,
+    "picked_up_at": null,
+    "pickup_date": "2026-12-17",
+    "problem_kind": null,
+    "problem_note": null,
+    "problem_reported_at": null,
+    "problem_settled_at": null,
+    "produce_total": 175.0,
+    "proposed_at": "2026-12-14T08:00:00Z",
+    "quantity_kg": 5.0,
+    "route_attribution": "© OpenStreetMap contributors",
+    "status": "accepted",
+    "switched_to_pickup_at": null,
+    "total": 404.0,
+    "travel_minutes": 45,
+    "unchosen_choice_open": false,
+    "unchosen_choice_until": null,
+    "version": 3,
+    "withdraw_free_until": "2026-12-16T00:00:00+08:00"
+   },
+   "farmer": {
+    "accepted_at": "2026-12-14T10:00:00Z",
+    "actions": [],
+    "agreed_price_per_kg": 35.0,
+    "arrived_at": null,
+    "buyer_id": 1,
+    "buyer_name": "V3 Buyer",
+    "buyer_rating": null,
+    "buyer_record": {
+     "completed_orders": 1,
+     "strikes": 0
+    },
+    "completed_at": null,
+    "crop_id": 6,
+    "crop_name": "V3 tomato",
+    "decline_reason": null,
+    "delivery_fee": 229.0,
+    "delivery_fee_shortfall": null,
+    "distance_km": 30.0,
+    "eta": {
+     "arrives_at": null,
+     "arrives_on": "2026-12-17",
+     "estimate": true,
+     "travel_minutes": 45
+    },
+    "farm_area": {
+     "barangay": null,
+     "municipality_city": null,
+     "province": null
+    },
+    "farm_name": null,
+    "farmer_first_name": null,
+    "farmer_id": 2,
+    "farmer_name": null,
+    "farmer_shortfall": null,
+    "freshness": null,
+    "fulfilment": "mover",
+    "has_arrival_photo": false,
+    "history": [
+     {
+      "at": "2026-12-14T08:00:00Z",
+      "by": "buyer",
+      "note": null,
+      "status": "proposed"
+     },
+     {
+      "at": "2026-12-14T10:00:00Z",
+      "by": "farmer",
+      "note": null,
+      "status": "accepted"
+     }
+    ],
+    "is_preorder": false,
+    "listing_id": 5,
+    "listing_price_per_kg": 40.0,
+    "listing_title": "Tomatoes",
+    "mover": null,
+    "open_to_shared_pickup": false,
+    "order_id": 102,
+    "pay_by": null,
+    "payment_overdue_at": null,
+    "payment_requested_at": null,
+    "picked_up_at": null,
+    "pickup_date": "2026-12-17",
+    "pooling": null,
+    "problem_kind": null,
+    "problem_note": null,
+    "problem_reported_at": null,
+    "problem_settled_at": null,
+    "produce_total": 175.0,
+    "proposed_at": "2026-12-14T08:00:00Z",
+    "quantity_kg": 5.0,
+    "route_attribution": "© OpenStreetMap contributors",
+    "status": "accepted",
+    "switched_to_pickup_at": null,
+    "total": 404.0,
+    "travel_minutes": 45,
+    "version": 3
+   },
+   "mover": {
+    "actions": [
+     {
+      "action": "choose",
+      "available": true,
+      "consequence": null,
+      "deadline": null,
+      "reason": null
+     }
+    ],
+    "buyer_rating": null,
+    "buyer_record": {
+     "completed_orders": 1,
+     "strikes": 0
+    },
+    "crop_name": "V3 tomato",
+    "delivery_fee": 229.0,
+    "distance_km": 30.0,
+    "dropoff_area": {
+     "barangay": null,
+     "municipality_city": null,
+     "province": null
+    },
+    "eta": {
+     "arrives_at": null,
+     "arrives_on": "2026-12-17",
+     "estimate": true,
+     "travel_minutes": 45
+    },
+    "farmer_rating": null,
+    "fits_vehicles": [
+     {
+      "load_kg": 5.0,
+      "max_weight_capacity_kg": 25.0,
+      "name": "TRK 321",
+      "plate_number": "TRK 321",
+      "vehicle_id": 501
+     },
+     {
+      "load_kg": 5.0,
+      "max_weight_capacity_kg": 25.0,
+      "name": "TRK 1",
+      "plate_number": "TRK 1",
+      "vehicle_id": 502
+     },
+     {
+      "load_kg": 5.0,
+      "max_weight_capacity_kg": 25.0,
+      "name": "TRK 2",
+      "plate_number": "TRK 2",
+      "vehicle_id": 503
+     },
+     {
+      "load_kg": 5.0,
+      "max_weight_capacity_kg": 25.0,
+      "name": "TRK 3",
+      "plate_number": "TRK 3",
+      "vehicle_id": 504
+     },
+     {
+      "load_kg": 5.0,
+      "max_weight_capacity_kg": 25.0,
+      "name": "TRK 4",
+      "plate_number": "TRK 4",
+      "vehicle_id": 505
+     },
+     {
+      "load_kg": 5.0,
+      "max_weight_capacity_kg": 25.0,
+      "name": "TRK 5",
+      "plate_number": "TRK 5",
+      "vehicle_id": 506
+     },
+     {
+      "load_kg": 5.0,
+      "max_weight_capacity_kg": 25.0,
+      "name": "TRK 6",
+      "plate_number": "TRK 6",
+      "vehicle_id": 507
+     },
+     {
+      "load_kg": 5.0,
+      "max_weight_capacity_kg": 25.0,
+      "name": "TRK 7",
+      "plate_number": "TRK 7",
+      "vehicle_id": 508
+     },
+     {
+      "load_kg": 5.0,
+      "max_weight_capacity_kg": 25.0,
+      "name": "TRK 8",
+      "plate_number": "TRK 8",
+      "vehicle_id": 509
+     },
+     {
+      "load_kg": 5.0,
+      "max_weight_capacity_kg": 25.0,
+      "name": "TRK 9",
+      "plate_number": "TRK 9",
+      "vehicle_id": 510
+     }
+    ],
+    "freshness": null,
+    "order_id": 102,
+    "pickup_area": {
+     "barangay": null,
+     "municipality_city": null,
+     "province": null
+    },
+    "pickup_date": "2026-12-17",
+    "route_attribution": "© OpenStreetMap contributors",
+    "travel_minutes": 45,
+    "weight_kg": 5.0
+   },
+   "mover_ratings_due": {
+    "actions": [
+     {
+      "action": "choose",
+      "available": false,
+      "consequence": null,
+      "deadline": null,
+      "reason": {
+       "code": "ratings_due",
+       "text": "Rate the people on your Completed Orders first, or skip them. Then try again. Ratings help everyone on Farm to Home find people they can trust."
+      }
+     }
+    ],
+    "buyer_rating": null,
+    "buyer_record": {
+     "completed_orders": 1,
+     "strikes": 0
+    },
+    "crop_name": "V3 tomato",
+    "delivery_fee": 229.0,
+    "distance_km": 30.0,
+    "dropoff_area": {
+     "barangay": null,
+     "municipality_city": null,
+     "province": null
+    },
+    "eta": {
+     "arrives_at": null,
+     "arrives_on": "2026-12-17",
+     "estimate": true,
+     "travel_minutes": 45
+    },
+    "farmer_rating": null,
+    "fits_vehicles": [
+     {
+      "load_kg": 5.0,
+      "max_weight_capacity_kg": 25.0,
+      "name": "TRK 321",
+      "plate_number": "TRK 321",
+      "vehicle_id": 501
+     },
+     {
+      "load_kg": 5.0,
+      "max_weight_capacity_kg": 25.0,
+      "name": "TRK 1",
+      "plate_number": "TRK 1",
+      "vehicle_id": 502
+     },
+     {
+      "load_kg": 5.0,
+      "max_weight_capacity_kg": 25.0,
+      "name": "TRK 2",
+      "plate_number": "TRK 2",
+      "vehicle_id": 503
+     },
+     {
+      "load_kg": 5.0,
+      "max_weight_capacity_kg": 25.0,
+      "name": "TRK 3",
+      "plate_number": "TRK 3",
+      "vehicle_id": 504
+     },
+     {
+      "load_kg": 5.0,
+      "max_weight_capacity_kg": 25.0,
+      "name": "TRK 4",
+      "plate_number": "TRK 4",
+      "vehicle_id": 505
+     },
+     {
+      "load_kg": 5.0,
+      "max_weight_capacity_kg": 25.0,
+      "name": "TRK 5",
+      "plate_number": "TRK 5",
+      "vehicle_id": 506
+     },
+     {
+      "load_kg": 5.0,
+      "max_weight_capacity_kg": 25.0,
+      "name": "TRK 6",
+      "plate_number": "TRK 6",
+      "vehicle_id": 507
+     },
+     {
+      "load_kg": 5.0,
+      "max_weight_capacity_kg": 25.0,
+      "name": "TRK 7",
+      "plate_number": "TRK 7",
+      "vehicle_id": 508
+     },
+     {
+      "load_kg": 5.0,
+      "max_weight_capacity_kg": 25.0,
+      "name": "TRK 8",
+      "plate_number": "TRK 8",
+      "vehicle_id": 509
+     },
+     {
+      "load_kg": 5.0,
+      "max_weight_capacity_kg": 25.0,
+      "name": "TRK 9",
+      "plate_number": "TRK 9",
+      "vehicle_id": 510
+     }
+    ],
+    "freshness": null,
+    "order_id": 102,
+    "pickup_area": {
+     "barangay": null,
+     "municipality_city": null,
+     "province": null
+    },
+    "pickup_date": "2026-12-17",
+    "route_attribution": "© OpenStreetMap contributors",
+    "travel_minutes": 45,
+    "weight_kg": 5.0
+   }
+  },
+  "arrived": {
+   "buyer": {
+    "accepted_at": "2026-12-14T10:00:00Z",
+    "actions": [
+     {
+      "action": "pay",
+      "available": true,
+      "consequence": {
+       "code": "late_strike",
+       "text": "Not paid by 2026-12-17 16:00, it gives you a Strike."
+      },
+      "deadline": {
+       "at": "2026-12-17T08:00:00Z",
+       "kind": "pay_by"
+      },
+      "reason": null
+     },
+     {
+      "action": "report_problem",
+      "available": true,
+      "consequence": null,
+      "deadline": null,
+      "reason": null
+     },
+     {
+      "action": "photo",
+      "available": true,
+      "consequence": null,
+      "deadline": null,
+      "reason": null
+     }
+    ],
+    "agreed_price_per_kg": 35.0,
+    "arrived_at": "2026-12-16T08:00:00Z",
+    "buyer_id": 1,
+    "completed_at": null,
+    "consolidated_with": 0,
+    "crop_id": 6,
+    "crop_name": "V3 tomato",
+    "decline_reason": null,
+    "delivery_fee": 229.0,
+    "delivery_fee_shortfall": null,
+    "distance_km": 30.0,
+    "eta": null,
+    "farm_area": {
+     "barangay": null,
+     "municipality_city": null,
+     "province": null
+    },
+    "farm_name": null,
+    "farmer_first_name": null,
+    "farmer_id": 2,
+    "farmer_name": null,
+    "farmer_shortfall": null,
+    "freshness": null,
+    "fulfilment": "mover",
+    "has_arrival_photo": true,
+    "history": [
+     {
+      "at": "2026-12-14T08:00:00Z",
+      "by": "buyer",
+      "note": null,
+      "status": "proposed"
+     },
+     {
+      "at": "2026-12-14T10:00:00Z",
+      "by": "farmer",
+      "note": null,
+      "status": "accepted"
+     },
+     {
+      "at": "2026-12-16T07:00:00Z",
+      "by": "mover",
+      "note": null,
+      "status": "picked_up"
+     },
+     {
+      "at": "2026-12-16T08:00:00Z",
+      "by": "mover",
+      "note": null,
+      "status": "arrived"
+     }
+    ],
+    "is_preorder": false,
+    "listing_id": 5,
+    "listing_price_per_kg": 40.0,
+    "listing_title": "Tomatoes",
+    "mover": {
+     "name": "Haul Co",
+     "rating": null,
+     "user_id": 3
+    },
+    "order_id": 107,
+    "pay_by": "2026-12-17T08:00:00Z",
+    "payment": null,
+    "payment_overdue_at": null,
+    "payment_requested_at": "2026-12-16T08:00:00Z",
+    "picked_up_at": "2026-12-16T07:00:00Z",
+    "pickup_date": "2026-12-16",
+    "problem_kind": null,
+    "problem_note": null,
+    "problem_reported_at": null,
+    "problem_settled_at": null,
+    "produce_total": 175.0,
+    "proposed_at": "2026-12-14T08:00:00Z",
+    "quantity_kg": 5.0,
+    "route_attribution": "© OpenStreetMap contributors",
+    "status": "arrived",
+    "switched_to_pickup_at": null,
+    "total": 404.0,
+    "travel_minutes": 45,
+    "unchosen_choice_open": false,
+    "unchosen_choice_until": null,
+    "version": 3,
+    "withdraw_free_until": null
+   },
+   "farmer": {
+    "accepted_at": "2026-12-14T10:00:00Z",
+    "actions": [
+     {
+      "action": "photo",
+      "available": true,
+      "consequence": null,
+      "deadline": null,
+      "reason": null
+     }
+    ],
+    "agreed_price_per_kg": 35.0,
+    "arrived_at": "2026-12-16T08:00:00Z",
+    "buyer_id": 1,
+    "buyer_name": "V3 Buyer",
+    "buyer_rating": null,
+    "buyer_record": {
+     "completed_orders": 1,
+     "strikes": 0
+    },
+    "completed_at": null,
+    "crop_id": 6,
+    "crop_name": "V3 tomato",
+    "decline_reason": null,
+    "delivery_fee": 229.0,
+    "delivery_fee_shortfall": null,
+    "distance_km": 30.0,
+    "eta": null,
+    "farm_area": {
+     "barangay": null,
+     "municipality_city": null,
+     "province": null
+    },
+    "farm_name": null,
+    "farmer_first_name": null,
+    "farmer_id": 2,
+    "farmer_name": null,
+    "farmer_shortfall": null,
+    "freshness": null,
+    "fulfilment": "mover",
+    "has_arrival_photo": true,
+    "history": [
+     {
+      "at": "2026-12-14T08:00:00Z",
+      "by": "buyer",
+      "note": null,
+      "status": "proposed"
+     },
+     {
+      "at": "2026-12-14T10:00:00Z",
+      "by": "farmer",
+      "note": null,
+      "status": "accepted"
+     },
+     {
+      "at": "2026-12-16T07:00:00Z",
+      "by": "mover",
+      "note": null,
+      "status": "picked_up"
+     },
+     {
+      "at": "2026-12-16T08:00:00Z",
+      "by": "mover",
+      "note": null,
+      "status": "arrived"
+     }
+    ],
+    "is_preorder": false,
+    "listing_id": 5,
+    "listing_price_per_kg": 40.0,
+    "listing_title": "Tomatoes",
+    "mover": {
+     "name": "Haul Co",
+     "rating": null,
+     "user_id": 3
+    },
+    "open_to_shared_pickup": false,
+    "order_id": 107,
+    "pay_by": "2026-12-17T08:00:00Z",
+    "payment_overdue_at": null,
+    "payment_requested_at": "2026-12-16T08:00:00Z",
+    "picked_up_at": "2026-12-16T07:00:00Z",
+    "pickup_date": "2026-12-16",
+    "pooling": null,
+    "problem_kind": null,
+    "problem_note": null,
+    "problem_reported_at": null,
+    "problem_settled_at": null,
+    "produce_total": 175.0,
+    "proposed_at": "2026-12-14T08:00:00Z",
+    "quantity_kg": 5.0,
+    "route_attribution": "© OpenStreetMap contributors",
+    "status": "arrived",
+    "switched_to_pickup_at": null,
+    "total": 404.0,
+    "travel_minutes": 45,
+    "version": 3
+   },
+   "mover": {
+    "actions": [
+     {
+      "action": "photo",
+      "available": true,
+      "consequence": null,
+      "deadline": null,
+      "reason": null
+     }
+    ],
+    "buyer_id": 1,
+    "buyer_name": "V3 Buyer",
+    "chosen_at": "2026-12-14T18:00:00Z",
+    "crop_name": "V3 tomato",
+    "delivery_fee": 229.0,
+    "delivery_id": 204,
+    "distance_km": 30.0,
+    "dropoff_address": {
+     "barangay": null,
+     "country": "Philippines",
+     "gps_coordinates": "14.5995, 120.9842",
+     "municipality_city": null,
+     "postal_code": null,
+     "province": null,
+     "street_address": "Market"
+    },
+    "dropoff_area": {
+     "barangay": null,
+     "municipality_city": null,
+     "province": null
+    },
+    "eta": null,
+    "farm_name": null,
+    "farmer_first_name": null,
+    "farmer_id": 2,
+    "farmer_name": null,
+    "freshness": null,
+    "order_id": 107,
+    "pickup_address": {
+     "barangay": null,
+     "country": "Philippines",
+     "gps_coordinates": "15.1450, 120.5887",
+     "municipality_city": null,
+     "postal_code": null,
+     "province": null,
+     "street_address": "Farm road"
+    },
+    "pickup_area": {
+     "barangay": null,
+     "municipality_city": null,
+     "province": null
+    },
+    "pickup_date": "2026-12-16",
+    "route_attribution": "© OpenStreetMap contributors",
+    "status": "arrived",
+    "travel_minutes": 45,
+    "trip_id": 303,
+    "weight_kg": 5.0
+   }
+  },
+  "chosen": {
+   "buyer": {
+    "accepted_at": "2026-12-14T10:00:00Z",
+    "actions": [
+     {
+      "action": "withdraw",
+      "available": true,
+      "consequence": {
+       "code": "strike",
+       "text": "Withdrawing from 2026-12-16 00:00 gives you a Strike."
+      },
+      "deadline": {
+       "at": "2026-12-16T00:00:00+08:00",
+       "kind": "free_until"
+      },
+      "reason": null
+     }
+    ],
+    "agreed_price_per_kg": 35.0,
+    "arrived_at": null,
+    "buyer_id": 1,
+    "completed_at": null,
+    "consolidated_with": 0,
+    "crop_id": 6,
+    "crop_name": "V3 tomato",
+    "decline_reason": null,
+    "delivery_fee": 229.0,
+    "delivery_fee_shortfall": null,
+    "distance_km": 30.0,
+    "eta": {
+     "arrives_at": null,
+     "arrives_on": "2026-12-17",
+     "estimate": true,
+     "travel_minutes": 45
+    },
+    "farm_area": {
+     "barangay": null,
+     "municipality_city": null,
+     "province": null
+    },
+    "farm_name": null,
+    "farmer_first_name": null,
+    "farmer_id": 2,
+    "farmer_name": null,
+    "farmer_shortfall": null,
+    "freshness": null,
+    "fulfilment": "mover",
+    "has_arrival_photo": false,
+    "history": [
+     {
+      "at": "2026-12-14T08:00:00Z",
+      "by": "buyer",
+      "note": null,
+      "status": "proposed"
+     },
+     {
+      "at": "2026-12-14T10:00:00Z",
+      "by": "farmer",
+      "note": null,
+      "status": "accepted"
+     }
+    ],
+    "is_preorder": false,
+    "listing_id": 5,
+    "listing_price_per_kg": 40.0,
+    "listing_title": "Tomatoes",
+    "mover": {
+     "name": "Haul Co",
+     "rating": null,
+     "user_id": 3
+    },
+    "order_id": 104,
+    "pay_by": null,
+    "payment": null,
+    "payment_overdue_at": null,
+    "payment_requested_at": null,
+    "picked_up_at": null,
+    "pickup_date": "2026-12-17",
+    "problem_kind": null,
+    "problem_note": null,
+    "problem_reported_at": null,
+    "problem_settled_at": null,
+    "produce_total": 175.0,
+    "proposed_at": "2026-12-14T08:00:00Z",
+    "quantity_kg": 5.0,
+    "route_attribution": "© OpenStreetMap contributors",
+    "status": "accepted",
+    "switched_to_pickup_at": null,
+    "total": 404.0,
+    "travel_minutes": 45,
+    "unchosen_choice_open": false,
+    "unchosen_choice_until": null,
+    "version": 3,
+    "withdraw_free_until": "2026-12-16T00:00:00+08:00"
+   },
+   "farmer": {
+    "accepted_at": "2026-12-14T10:00:00Z",
+    "actions": [],
+    "agreed_price_per_kg": 35.0,
+    "arrived_at": null,
+    "buyer_id": 1,
+    "buyer_name": "V3 Buyer",
+    "buyer_rating": null,
+    "buyer_record": {
+     "completed_orders": 1,
+     "strikes": 0
+    },
+    "completed_at": null,
+    "crop_id": 6,
+    "crop_name": "V3 tomato",
+    "decline_reason": null,
+    "delivery_fee": 229.0,
+    "delivery_fee_shortfall": null,
+    "distance_km": 30.0,
+    "eta": {
+     "arrives_at": null,
+     "arrives_on": "2026-12-17",
+     "estimate": true,
+     "travel_minutes": 45
+    },
+    "farm_area": {
+     "barangay": null,
+     "municipality_city": null,
+     "province": null
+    },
+    "farm_name": null,
+    "farmer_first_name": null,
+    "farmer_id": 2,
+    "farmer_name": null,
+    "farmer_shortfall": null,
+    "freshness": null,
+    "fulfilment": "mover",
+    "has_arrival_photo": false,
+    "history": [
+     {
+      "at": "2026-12-14T08:00:00Z",
+      "by": "buyer",
+      "note": null,
+      "status": "proposed"
+     },
+     {
+      "at": "2026-12-14T10:00:00Z",
+      "by": "farmer",
+      "note": null,
+      "status": "accepted"
+     }
+    ],
+    "is_preorder": false,
+    "listing_id": 5,
+    "listing_price_per_kg": 40.0,
+    "listing_title": "Tomatoes",
+    "mover": {
+     "name": "Haul Co",
+     "rating": null,
+     "user_id": 3
+    },
+    "open_to_shared_pickup": false,
+    "order_id": 104,
+    "pay_by": null,
+    "payment_overdue_at": null,
+    "payment_requested_at": null,
+    "picked_up_at": null,
+    "pickup_date": "2026-12-17",
+    "pooling": null,
+    "problem_kind": null,
+    "problem_note": null,
+    "problem_reported_at": null,
+    "problem_settled_at": null,
+    "produce_total": 175.0,
+    "proposed_at": "2026-12-14T08:00:00Z",
+    "quantity_kg": 5.0,
+    "route_attribution": "© OpenStreetMap contributors",
+    "status": "accepted",
+    "switched_to_pickup_at": null,
+    "total": 404.0,
+    "travel_minutes": 45,
+    "version": 3
+   },
+   "mover": {
+    "actions": [
+     {
+      "action": "add_to_trip",
+      "available": true,
+      "consequence": null,
+      "deadline": null,
+      "reason": null
+     },
+     {
+      "action": "give_back",
+      "available": true,
+      "consequence": {
+       "code": "strike",
+       "text": "Giving it back from 2026-12-16 00:00 gives you a Strike."
+      },
+      "deadline": {
+       "at": "2026-12-16T00:00:00+08:00",
+       "kind": "free_until"
+      },
+      "reason": null
+     }
+    ],
+    "buyer_id": 1,
+    "buyer_name": "V3 Buyer",
+    "chosen_at": "2026-12-14T18:00:00Z",
+    "crop_name": "V3 tomato",
+    "delivery_fee": 229.0,
+    "delivery_id": 201,
+    "distance_km": 30.0,
+    "dropoff_address": {
+     "barangay": null,
+     "country": "Philippines",
+     "gps_coordinates": "14.5995, 120.9842",
+     "municipality_city": null,
+     "postal_code": null,
+     "province": null,
+     "street_address": "Market"
+    },
+    "dropoff_area": {
+     "barangay": null,
+     "municipality_city": null,
+     "province": null
+    },
+    "eta": {
+     "arrives_at": null,
+     "arrives_on": "2026-12-17",
+     "estimate": true,
+     "travel_minutes": 45
+    },
+    "farm_name": null,
+    "farmer_first_name": null,
+    "farmer_id": 2,
+    "farmer_name": null,
+    "freshness": null,
+    "order_id": 104,
+    "pickup_address": {
+     "barangay": null,
+     "country": "Philippines",
+     "gps_coordinates": "15.1450, 120.5887",
+     "municipality_city": null,
+     "postal_code": null,
+     "province": null,
+     "street_address": "Farm road"
+    },
+    "pickup_area": {
+     "barangay": null,
+     "municipality_city": null,
+     "province": null
+    },
+    "pickup_date": "2026-12-17",
+    "route_attribution": "© OpenStreetMap contributors",
+    "status": "accepted",
+    "travel_minutes": 45,
+    "trip_id": null,
+    "weight_kg": 5.0
+   }
+  },
+  "completed": {
+   "buyer": {
+    "accepted_at": "2026-12-14T10:00:00Z",
+    "actions": [
+     {
+      "action": "photo",
+      "available": true,
+      "consequence": null,
+      "deadline": null,
+      "reason": null
+     }
+    ],
+    "agreed_price_per_kg": 35.0,
+    "arrived_at": "2026-12-16T08:00:00Z",
+    "buyer_id": 1,
+    "completed_at": "2026-12-16T09:45:00Z",
+    "consolidated_with": 0,
+    "crop_id": 6,
+    "crop_name": "V3 tomato",
+    "decline_reason": null,
+    "delivery_fee": 229.0,
+    "delivery_fee_shortfall": null,
+    "distance_km": 30.0,
+    "eta": null,
+    "farm_area": {
+     "barangay": null,
+     "municipality_city": null,
+     "province": null
+    },
+    "farm_name": null,
+    "farmer_first_name": null,
+    "farmer_id": 2,
+    "farmer_name": null,
+    "farmer_shortfall": null,
+    "freshness": null,
+    "fulfilment": "mover",
+    "has_arrival_photo": true,
+    "history": [
+     {
+      "at": "2026-12-14T08:00:00Z",
+      "by": "buyer",
+      "note": null,
+      "status": "proposed"
+     },
+     {
+      "at": "2026-12-14T10:00:00Z",
+      "by": "farmer",
+      "note": null,
+      "status": "accepted"
+     },
+     {
+      "at": "2026-12-16T07:00:00Z",
+      "by": "mover",
+      "note": null,
+      "status": "picked_up"
+     },
+     {
+      "at": "2026-12-16T08:00:00Z",
+      "by": "mover",
+      "note": null,
+      "status": "arrived"
+     },
+     {
+      "at": "2026-12-16T09:45:00Z",
+      "by": "system",
+      "note": "Paid: Payment fth-order-reference",
+      "status": "completed"
+     }
+    ],
+    "is_preorder": false,
+    "listing_id": 5,
+    "listing_price_per_kg": 40.0,
+    "listing_title": "Tomatoes",
+    "mover": {
+     "name": "Haul Co",
+     "rating": null,
+     "user_id": 3
+    },
+    "order_id": 112,
+    "pay_by": null,
+    "payment": {
+     "amount": 404.0,
+     "checkout_url": null,
+     "currency": "PHP",
+     "method": "gcash",
+     "paid_at": "2026-12-16T09:45:00Z",
+     "payment_id": 402,
+     "status": "succeeded"
+    },
+    "payment_overdue_at": null,
+    "payment_requested_at": "2026-12-16T08:00:00Z",
+    "picked_up_at": "2026-12-16T07:00:00Z",
+    "pickup_date": "2026-12-16",
+    "problem_kind": null,
+    "problem_note": null,
+    "problem_reported_at": null,
+    "problem_settled_at": null,
+    "produce_total": 175.0,
+    "proposed_at": "2026-12-14T08:00:00Z",
+    "quantity_kg": 5.0,
+    "route_attribution": "© OpenStreetMap contributors",
+    "status": "completed",
+    "switched_to_pickup_at": null,
+    "total": 404.0,
+    "travel_minutes": 45,
+    "unchosen_choice_open": false,
+    "unchosen_choice_until": null,
+    "version": 3,
+    "withdraw_free_until": null
+   },
+   "farmer": {
+    "accepted_at": "2026-12-14T10:00:00Z",
+    "actions": [
+     {
+      "action": "photo",
+      "available": true,
+      "consequence": null,
+      "deadline": null,
+      "reason": null
+     }
+    ],
+    "agreed_price_per_kg": 35.0,
+    "arrived_at": "2026-12-16T08:00:00Z",
+    "buyer_id": 1,
+    "buyer_name": "V3 Buyer",
+    "buyer_rating": null,
+    "buyer_record": {
+     "completed_orders": 1,
+     "strikes": 0
+    },
+    "completed_at": "2026-12-16T09:45:00Z",
+    "crop_id": 6,
+    "crop_name": "V3 tomato",
+    "decline_reason": null,
+    "delivery_fee": 229.0,
+    "delivery_fee_shortfall": null,
+    "distance_km": 30.0,
+    "eta": null,
+    "farm_area": {
+     "barangay": null,
+     "municipality_city": null,
+     "province": null
+    },
+    "farm_name": null,
+    "farmer_first_name": null,
+    "farmer_id": 2,
+    "farmer_name": null,
+    "farmer_shortfall": null,
+    "freshness": null,
+    "fulfilment": "mover",
+    "has_arrival_photo": true,
+    "history": [
+     {
+      "at": "2026-12-14T08:00:00Z",
+      "by": "buyer",
+      "note": null,
+      "status": "proposed"
+     },
+     {
+      "at": "2026-12-14T10:00:00Z",
+      "by": "farmer",
+      "note": null,
+      "status": "accepted"
+     },
+     {
+      "at": "2026-12-16T07:00:00Z",
+      "by": "mover",
+      "note": null,
+      "status": "picked_up"
+     },
+     {
+      "at": "2026-12-16T08:00:00Z",
+      "by": "mover",
+      "note": null,
+      "status": "arrived"
+     },
+     {
+      "at": "2026-12-16T09:45:00Z",
+      "by": "system",
+      "note": "Paid: Payment fth-order-reference",
+      "status": "completed"
+     }
+    ],
+    "is_preorder": false,
+    "listing_id": 5,
+    "listing_price_per_kg": 40.0,
+    "listing_title": "Tomatoes",
+    "mover": {
+     "name": "Haul Co",
+     "rating": null,
+     "user_id": 3
+    },
+    "open_to_shared_pickup": false,
+    "order_id": 112,
+    "pay_by": null,
+    "payment_overdue_at": null,
+    "payment_requested_at": "2026-12-16T08:00:00Z",
+    "picked_up_at": "2026-12-16T07:00:00Z",
+    "pickup_date": "2026-12-16",
+    "pooling": null,
+    "problem_kind": null,
+    "problem_note": null,
+    "problem_reported_at": null,
+    "problem_settled_at": null,
+    "produce_total": 175.0,
+    "proposed_at": "2026-12-14T08:00:00Z",
+    "quantity_kg": 5.0,
+    "route_attribution": "© OpenStreetMap contributors",
+    "status": "completed",
+    "switched_to_pickup_at": null,
+    "total": 404.0,
+    "travel_minutes": 45,
+    "version": 3
+   },
+   "mover": {
+    "actions": [
+     {
+      "action": "photo",
+      "available": true,
+      "consequence": null,
+      "deadline": null,
+      "reason": null
+     }
+    ],
+    "buyer_id": 1,
+    "buyer_name": "V3 Buyer",
+    "chosen_at": "2026-12-14T18:00:00Z",
+    "crop_name": "V3 tomato",
+    "delivery_fee": 229.0,
+    "delivery_id": 209,
+    "distance_km": 30.0,
+    "dropoff_address": {
+     "barangay": null,
+     "country": "Philippines",
+     "gps_coordinates": "14.5995, 120.9842",
+     "municipality_city": null,
+     "postal_code": null,
+     "province": null,
+     "street_address": "Market"
+    },
+    "dropoff_area": {
+     "barangay": null,
+     "municipality_city": null,
+     "province": null
+    },
+    "eta": null,
+    "farm_name": null,
+    "farmer_first_name": null,
+    "farmer_id": 2,
+    "farmer_name": null,
+    "freshness": null,
+    "order_id": 112,
+    "pickup_address": {
+     "barangay": null,
+     "country": "Philippines",
+     "gps_coordinates": "15.1450, 120.5887",
+     "municipality_city": null,
+     "postal_code": null,
+     "province": null,
+     "street_address": "Farm road"
+    },
+    "pickup_area": {
+     "barangay": null,
+     "municipality_city": null,
+     "province": null
+    },
+    "pickup_date": "2026-12-16",
+    "route_attribution": "© OpenStreetMap contributors",
+    "status": "completed",
+    "travel_minutes": 45,
+    "trip_id": 308,
+    "weight_kg": 5.0
+   }
+  },
+  "farmer_delivers": {
+   "buyer": {
+    "accepted_at": "2026-12-14T10:00:00Z",
+    "actions": [
+     {
+      "action": "withdraw",
+      "available": true,
+      "consequence": {
+       "code": "strike",
+       "text": "Withdrawing from 2026-12-16 00:00 gives you a Strike."
+      },
+      "deadline": {
+       "at": "2026-12-16T00:00:00+08:00",
+       "kind": "free_until"
+      },
+      "reason": null
+     }
+    ],
+    "agreed_price_per_kg": 35.0,
+    "arrived_at": null,
+    "buyer_id": 1,
+    "completed_at": null,
+    "consolidated_with": 0,
+    "crop_id": 6,
+    "crop_name": "V3 tomato",
+    "decline_reason": null,
+    "delivery_fee": 229.0,
+    "delivery_fee_shortfall": null,
+    "distance_km": 30.0,
+    "eta": {
+     "arrives_at": null,
+     "arrives_on": "2026-12-17",
+     "estimate": true,
+     "travel_minutes": 45
+    },
+    "farm_area": {
+     "barangay": null,
+     "municipality_city": null,
+     "province": null
+    },
+    "farm_name": null,
+    "farmer_first_name": null,
+    "farmer_id": 2,
+    "farmer_name": null,
+    "farmer_shortfall": null,
+    "freshness": null,
+    "fulfilment": "farmer_delivers",
+    "has_arrival_photo": false,
+    "history": [
+     {
+      "at": "2026-12-14T08:00:00Z",
+      "by": "buyer",
+      "note": null,
+      "status": "proposed"
+     },
+     {
+      "at": "2026-12-14T10:00:00Z",
+      "by": "farmer",
+      "note": null,
+      "status": "accepted"
+     }
+    ],
+    "is_preorder": false,
+    "listing_id": 6,
+    "listing_price_per_kg": 40.0,
+    "listing_title": "Tomatoes, delivered",
+    "mover": null,
+    "order_id": 117,
+    "pay_by": null,
+    "payment": null,
+    "payment_overdue_at": null,
+    "payment_requested_at": null,
+    "picked_up_at": null,
+    "pickup_date": "2026-12-17",
+    "problem_kind": null,
+    "problem_note": null,
+    "problem_reported_at": null,
+    "problem_settled_at": null,
+    "produce_total": 175.0,
+    "proposed_at": "2026-12-14T08:00:00Z",
+    "quantity_kg": 5.0,
+    "route_attribution": "© OpenStreetMap contributors",
+    "status": "accepted",
+    "switched_to_pickup_at": null,
+    "total": 404.0,
+    "travel_minutes": 45,
+    "unchosen_choice_open": false,
+    "unchosen_choice_until": null,
+    "version": 3,
+    "withdraw_free_until": "2026-12-16T00:00:00+08:00"
+   },
+   "farmer": {
+    "accepted_at": "2026-12-14T10:00:00Z",
+    "actions": [
+     {
+      "action": "picked_up",
+      "available": true,
+      "consequence": null,
+      "deadline": null,
+      "reason": null
+     }
+    ],
+    "agreed_price_per_kg": 35.0,
+    "arrived_at": null,
+    "buyer_id": 1,
+    "buyer_name": "V3 Buyer",
+    "buyer_rating": null,
+    "buyer_record": {
+     "completed_orders": 1,
+     "strikes": 0
+    },
+    "completed_at": null,
+    "crop_id": 6,
+    "crop_name": "V3 tomato",
+    "decline_reason": null,
+    "delivery_fee": 229.0,
+    "delivery_fee_shortfall": null,
+    "distance_km": 30.0,
+    "eta": {
+     "arrives_at": null,
+     "arrives_on": "2026-12-17",
+     "estimate": true,
+     "travel_minutes": 45
+    },
+    "farm_area": {
+     "barangay": null,
+     "municipality_city": null,
+     "province": null
+    },
+    "farm_name": null,
+    "farmer_first_name": null,
+    "farmer_id": 2,
+    "farmer_name": null,
+    "farmer_shortfall": null,
+    "freshness": null,
+    "fulfilment": "farmer_delivers",
+    "has_arrival_photo": false,
+    "history": [
+     {
+      "at": "2026-12-14T08:00:00Z",
+      "by": "buyer",
+      "note": null,
+      "status": "proposed"
+     },
+     {
+      "at": "2026-12-14T10:00:00Z",
+      "by": "farmer",
+      "note": null,
+      "status": "accepted"
+     }
+    ],
+    "is_preorder": false,
+    "listing_id": 6,
+    "listing_price_per_kg": 40.0,
+    "listing_title": "Tomatoes, delivered",
+    "mover": null,
+    "open_to_shared_pickup": false,
+    "order_id": 117,
+    "pay_by": null,
+    "payment_overdue_at": null,
+    "payment_requested_at": null,
+    "picked_up_at": null,
+    "pickup_date": "2026-12-17",
+    "pooling": null,
+    "problem_kind": null,
+    "problem_note": null,
+    "problem_reported_at": null,
+    "problem_settled_at": null,
+    "produce_total": 175.0,
+    "proposed_at": "2026-12-14T08:00:00Z",
+    "quantity_kg": 5.0,
+    "route_attribution": "© OpenStreetMap contributors",
+    "status": "accepted",
+    "switched_to_pickup_at": null,
+    "total": 404.0,
+    "travel_minutes": 45,
+    "version": 3
+   }
+  },
+  "farmer_delivers_picked_up": {
+   "buyer": {
+    "accepted_at": "2026-12-14T10:00:00Z",
+    "actions": [],
+    "agreed_price_per_kg": 35.0,
+    "arrived_at": null,
+    "buyer_id": 1,
+    "completed_at": null,
+    "consolidated_with": 0,
+    "crop_id": 6,
+    "crop_name": "V3 tomato",
+    "decline_reason": null,
+    "delivery_fee": 229.0,
+    "delivery_fee_shortfall": null,
+    "distance_km": 30.0,
+    "eta": {
+     "arrives_at": "2026-12-16T07:45:00Z",
+     "arrives_on": "2026-12-16",
+     "estimate": true,
+     "travel_minutes": 45
+    },
+    "farm_area": {
+     "barangay": null,
+     "municipality_city": null,
+     "province": null
+    },
+    "farm_name": null,
+    "farmer_first_name": null,
+    "farmer_id": 2,
+    "farmer_name": null,
+    "farmer_shortfall": null,
+    "freshness": null,
+    "fulfilment": "farmer_delivers",
+    "has_arrival_photo": false,
+    "history": [
+     {
+      "at": "2026-12-14T08:00:00Z",
+      "by": "buyer",
+      "note": null,
+      "status": "proposed"
+     },
+     {
+      "at": "2026-12-14T10:00:00Z",
+      "by": "farmer",
+      "note": null,
+      "status": "accepted"
+     },
+     {
+      "at": "2026-12-16T07:00:00Z",
+      "by": "farmer",
+      "note": null,
+      "status": "picked_up"
+     }
+    ],
+    "is_preorder": false,
+    "listing_id": 6,
+    "listing_price_per_kg": 40.0,
+    "listing_title": "Tomatoes, delivered",
+    "mover": null,
+    "order_id": 118,
+    "pay_by": null,
+    "payment": null,
+    "payment_overdue_at": null,
+    "payment_requested_at": null,
+    "picked_up_at": "2026-12-16T07:00:00Z",
+    "pickup_date": "2026-12-16",
+    "problem_kind": null,
+    "problem_note": null,
+    "problem_reported_at": null,
+    "problem_settled_at": null,
+    "produce_total": 175.0,
+    "proposed_at": "2026-12-14T08:00:00Z",
+    "quantity_kg": 5.0,
+    "route_attribution": "© OpenStreetMap contributors",
+    "status": "picked_up",
+    "switched_to_pickup_at": null,
+    "total": 404.0,
+    "travel_minutes": 45,
+    "unchosen_choice_open": false,
+    "unchosen_choice_until": null,
+    "version": 3,
+    "withdraw_free_until": null
+   },
+   "farmer": {
+    "accepted_at": "2026-12-14T10:00:00Z",
+    "actions": [
+     {
+      "action": "arrived",
+      "available": true,
+      "consequence": null,
+      "deadline": null,
+      "reason": null
+     }
+    ],
+    "agreed_price_per_kg": 35.0,
+    "arrived_at": null,
+    "buyer_id": 1,
+    "buyer_name": "V3 Buyer",
+    "buyer_rating": null,
+    "buyer_record": {
+     "completed_orders": 1,
+     "strikes": 0
+    },
+    "completed_at": null,
+    "crop_id": 6,
+    "crop_name": "V3 tomato",
+    "decline_reason": null,
+    "delivery_fee": 229.0,
+    "delivery_fee_shortfall": null,
+    "distance_km": 30.0,
+    "eta": {
+     "arrives_at": "2026-12-16T07:45:00Z",
+     "arrives_on": "2026-12-16",
+     "estimate": true,
+     "travel_minutes": 45
+    },
+    "farm_area": {
+     "barangay": null,
+     "municipality_city": null,
+     "province": null
+    },
+    "farm_name": null,
+    "farmer_first_name": null,
+    "farmer_id": 2,
+    "farmer_name": null,
+    "farmer_shortfall": null,
+    "freshness": null,
+    "fulfilment": "farmer_delivers",
+    "has_arrival_photo": false,
+    "history": [
+     {
+      "at": "2026-12-14T08:00:00Z",
+      "by": "buyer",
+      "note": null,
+      "status": "proposed"
+     },
+     {
+      "at": "2026-12-14T10:00:00Z",
+      "by": "farmer",
+      "note": null,
+      "status": "accepted"
+     },
+     {
+      "at": "2026-12-16T07:00:00Z",
+      "by": "farmer",
+      "note": null,
+      "status": "picked_up"
+     }
+    ],
+    "is_preorder": false,
+    "listing_id": 6,
+    "listing_price_per_kg": 40.0,
+    "listing_title": "Tomatoes, delivered",
+    "mover": null,
+    "open_to_shared_pickup": false,
+    "order_id": 118,
+    "pay_by": null,
+    "payment_overdue_at": null,
+    "payment_requested_at": null,
+    "picked_up_at": "2026-12-16T07:00:00Z",
+    "pickup_date": "2026-12-16",
+    "pooling": null,
+    "problem_kind": null,
+    "problem_note": null,
+    "problem_reported_at": null,
+    "problem_settled_at": null,
+    "produce_total": 175.0,
+    "proposed_at": "2026-12-14T08:00:00Z",
+    "quantity_kg": 5.0,
+    "route_attribution": "© OpenStreetMap contributors",
+    "status": "picked_up",
+    "switched_to_pickup_at": null,
+    "total": 404.0,
+    "travel_minutes": 45,
+    "version": 3
+   }
+  },
+  "on_trip": {
+   "buyer": {
+    "accepted_at": "2026-12-14T10:00:00Z",
+    "actions": [
+     {
+      "action": "withdraw",
+      "available": true,
+      "consequence": {
+       "code": "strike",
+       "text": "Withdrawing from 2026-12-16 00:00 gives you a Strike."
+      },
+      "deadline": {
+       "at": "2026-12-16T00:00:00+08:00",
+       "kind": "free_until"
+      },
+      "reason": null
+     }
+    ],
+    "agreed_price_per_kg": 35.0,
+    "arrived_at": null,
+    "buyer_id": 1,
+    "completed_at": null,
+    "consolidated_with": 0,
+    "crop_id": 6,
+    "crop_name": "V3 tomato",
+    "decline_reason": null,
+    "delivery_fee": 229.0,
+    "delivery_fee_shortfall": null,
+    "distance_km": 30.0,
+    "eta": {
+     "arrives_at": null,
+     "arrives_on": "2026-12-17",
+     "estimate": true,
+     "travel_minutes": 45
+    },
+    "farm_area": {
+     "barangay": null,
+     "municipality_city": null,
+     "province": null
+    },
+    "farm_name": null,
+    "farmer_first_name": null,
+    "farmer_id": 2,
+    "farmer_name": null,
+    "farmer_shortfall": null,
+    "freshness": null,
+    "fulfilment": "mover",
+    "has_arrival_photo": false,
+    "history": [
+     {
+      "at": "2026-12-14T08:00:00Z",
+      "by": "buyer",
+      "note": null,
+      "status": "proposed"
+     },
+     {
+      "at": "2026-12-14T10:00:00Z",
+      "by": "farmer",
+      "note": null,
+      "status": "accepted"
+     }
+    ],
+    "is_preorder": false,
+    "listing_id": 5,
+    "listing_price_per_kg": 40.0,
+    "listing_title": "Tomatoes",
+    "mover": {
+     "name": "Haul Co",
+     "rating": null,
+     "user_id": 3
+    },
+    "order_id": 105,
+    "pay_by": null,
+    "payment": null,
+    "payment_overdue_at": null,
+    "payment_requested_at": null,
+    "picked_up_at": null,
+    "pickup_date": "2026-12-17",
+    "problem_kind": null,
+    "problem_note": null,
+    "problem_reported_at": null,
+    "problem_settled_at": null,
+    "produce_total": 175.0,
+    "proposed_at": "2026-12-14T08:00:00Z",
+    "quantity_kg": 5.0,
+    "route_attribution": "© OpenStreetMap contributors",
+    "status": "accepted",
+    "switched_to_pickup_at": null,
+    "total": 404.0,
+    "travel_minutes": 45,
+    "unchosen_choice_open": false,
+    "unchosen_choice_until": null,
+    "version": 3,
+    "withdraw_free_until": "2026-12-16T00:00:00+08:00"
+   },
+   "farmer": {
+    "accepted_at": "2026-12-14T10:00:00Z",
+    "actions": [],
+    "agreed_price_per_kg": 35.0,
+    "arrived_at": null,
+    "buyer_id": 1,
+    "buyer_name": "V3 Buyer",
+    "buyer_rating": null,
+    "buyer_record": {
+     "completed_orders": 1,
+     "strikes": 0
+    },
+    "completed_at": null,
+    "crop_id": 6,
+    "crop_name": "V3 tomato",
+    "decline_reason": null,
+    "delivery_fee": 229.0,
+    "delivery_fee_shortfall": null,
+    "distance_km": 30.0,
+    "eta": {
+     "arrives_at": null,
+     "arrives_on": "2026-12-17",
+     "estimate": true,
+     "travel_minutes": 45
+    },
+    "farm_area": {
+     "barangay": null,
+     "municipality_city": null,
+     "province": null
+    },
+    "farm_name": null,
+    "farmer_first_name": null,
+    "farmer_id": 2,
+    "farmer_name": null,
+    "farmer_shortfall": null,
+    "freshness": null,
+    "fulfilment": "mover",
+    "has_arrival_photo": false,
+    "history": [
+     {
+      "at": "2026-12-14T08:00:00Z",
+      "by": "buyer",
+      "note": null,
+      "status": "proposed"
+     },
+     {
+      "at": "2026-12-14T10:00:00Z",
+      "by": "farmer",
+      "note": null,
+      "status": "accepted"
+     }
+    ],
+    "is_preorder": false,
+    "listing_id": 5,
+    "listing_price_per_kg": 40.0,
+    "listing_title": "Tomatoes",
+    "mover": {
+     "name": "Haul Co",
+     "rating": null,
+     "user_id": 3
+    },
+    "open_to_shared_pickup": false,
+    "order_id": 105,
+    "pay_by": null,
+    "payment_overdue_at": null,
+    "payment_requested_at": null,
+    "picked_up_at": null,
+    "pickup_date": "2026-12-17",
+    "pooling": null,
+    "problem_kind": null,
+    "problem_note": null,
+    "problem_reported_at": null,
+    "problem_settled_at": null,
+    "produce_total": 175.0,
+    "proposed_at": "2026-12-14T08:00:00Z",
+    "quantity_kg": 5.0,
+    "route_attribution": "© OpenStreetMap contributors",
+    "status": "accepted",
+    "switched_to_pickup_at": null,
+    "total": 404.0,
+    "travel_minutes": 45,
+    "version": 3
+   },
+   "mover": {
+    "actions": [
+     {
+      "action": "picked_up",
+      "available": true,
+      "consequence": null,
+      "deadline": null,
+      "reason": null
+     },
+     {
+      "action": "give_back",
+      "available": true,
+      "consequence": {
+       "code": "strike",
+       "text": "Giving it back from 2026-12-16 00:00 gives you a Strike."
+      },
+      "deadline": {
+       "at": "2026-12-16T00:00:00+08:00",
+       "kind": "free_until"
+      },
+      "reason": null
+     }
+    ],
+    "buyer_id": 1,
+    "buyer_name": "V3 Buyer",
+    "chosen_at": "2026-12-14T18:00:00Z",
+    "crop_name": "V3 tomato",
+    "delivery_fee": 229.0,
+    "delivery_id": 202,
+    "distance_km": 30.0,
+    "dropoff_address": {
+     "barangay": null,
+     "country": "Philippines",
+     "gps_coordinates": "14.5995, 120.9842",
+     "municipality_city": null,
+     "postal_code": null,
+     "province": null,
+     "street_address": "Market"
+    },
+    "dropoff_area": {
+     "barangay": null,
+     "municipality_city": null,
+     "province": null
+    },
+    "eta": {
+     "arrives_at": null,
+     "arrives_on": "2026-12-17",
+     "estimate": true,
+     "travel_minutes": 45
+    },
+    "farm_name": null,
+    "farmer_first_name": null,
+    "farmer_id": 2,
+    "farmer_name": null,
+    "freshness": null,
+    "order_id": 105,
+    "pickup_address": {
+     "barangay": null,
+     "country": "Philippines",
+     "gps_coordinates": "15.1450, 120.5887",
+     "municipality_city": null,
+     "postal_code": null,
+     "province": null,
+     "street_address": "Farm road"
+    },
+    "pickup_area": {
+     "barangay": null,
+     "municipality_city": null,
+     "province": null
+    },
+    "pickup_date": "2026-12-17",
+    "route_attribution": "© OpenStreetMap contributors",
+    "status": "accepted",
+    "travel_minutes": 45,
+    "trip_id": 301,
+    "weight_kg": 5.0
+   }
+  },
+  "overdue": {
+   "buyer": {
+    "accepted_at": "2026-12-14T10:00:00Z",
+    "actions": [
+     {
+      "action": "pay",
+      "available": true,
+      "consequence": null,
+      "deadline": {
+       "at": "2026-12-16T07:00:00Z",
+       "kind": "pay_by"
+      },
+      "reason": null
+     },
+     {
+      "action": "report_problem",
+      "available": true,
+      "consequence": null,
+      "deadline": null,
+      "reason": null
+     },
+     {
+      "action": "photo",
+      "available": true,
+      "consequence": null,
+      "deadline": null,
+      "reason": null
+     }
+    ],
+    "agreed_price_per_kg": 35.0,
+    "arrived_at": "2026-12-15T07:00:00Z",
+    "buyer_id": 1,
+    "completed_at": null,
+    "consolidated_with": 0,
+    "crop_id": 6,
+    "crop_name": "V3 tomato",
+    "decline_reason": null,
+    "delivery_fee": 229.0,
+    "delivery_fee_shortfall": null,
+    "distance_km": 30.0,
+    "eta": null,
+    "farm_area": {
+     "barangay": null,
+     "municipality_city": null,
+     "province": null
+    },
+    "farm_name": null,
+    "farmer_first_name": null,
+    "farmer_id": 2,
+    "farmer_name": null,
+    "farmer_shortfall": null,
+    "freshness": null,
+    "fulfilment": "mover",
+    "has_arrival_photo": true,
+    "history": [
+     {
+      "at": "2026-12-14T08:00:00Z",
+      "by": "buyer",
+      "note": null,
+      "status": "proposed"
+     },
+     {
+      "at": "2026-12-14T10:00:00Z",
+      "by": "farmer",
+      "note": null,
+      "status": "accepted"
+     },
+     {
+      "at": "2026-12-15T06:00:00Z",
+      "by": "mover",
+      "note": null,
+      "status": "picked_up"
+     },
+     {
+      "at": "2026-12-15T07:00:00Z",
+      "by": "mover",
+      "note": null,
+      "status": "arrived"
+     }
+    ],
+    "is_preorder": false,
+    "listing_id": 5,
+    "listing_price_per_kg": 40.0,
+    "listing_title": "Tomatoes",
+    "mover": {
+     "name": "Haul Co",
+     "rating": null,
+     "user_id": 3
+    },
+    "order_id": 109,
+    "pay_by": "2026-12-16T07:00:00Z",
+    "payment": null,
+    "payment_overdue_at": "2026-12-16T07:00:00Z",
+    "payment_requested_at": "2026-12-15T07:00:00Z",
+    "picked_up_at": "2026-12-15T06:00:00Z",
+    "pickup_date": "2026-12-15",
+    "problem_kind": null,
+    "problem_note": null,
+    "problem_reported_at": null,
+    "problem_settled_at": null,
+    "produce_total": 175.0,
+    "proposed_at": "2026-12-14T08:00:00Z",
+    "quantity_kg": 5.0,
+    "route_attribution": "© OpenStreetMap contributors",
+    "status": "arrived",
+    "switched_to_pickup_at": null,
+    "total": 404.0,
+    "travel_minutes": 45,
+    "unchosen_choice_open": false,
+    "unchosen_choice_until": null,
+    "version": 3,
+    "withdraw_free_until": null
+   },
+   "farmer": {
+    "accepted_at": "2026-12-14T10:00:00Z",
+    "actions": [
+     {
+      "action": "photo",
+      "available": true,
+      "consequence": null,
+      "deadline": null,
+      "reason": null
+     }
+    ],
+    "agreed_price_per_kg": 35.0,
+    "arrived_at": "2026-12-15T07:00:00Z",
+    "buyer_id": 1,
+    "buyer_name": "V3 Buyer",
+    "buyer_rating": null,
+    "buyer_record": {
+     "completed_orders": 1,
+     "strikes": 0
+    },
+    "completed_at": null,
+    "crop_id": 6,
+    "crop_name": "V3 tomato",
+    "decline_reason": null,
+    "delivery_fee": 229.0,
+    "delivery_fee_shortfall": null,
+    "distance_km": 30.0,
+    "eta": null,
+    "farm_area": {
+     "barangay": null,
+     "municipality_city": null,
+     "province": null
+    },
+    "farm_name": null,
+    "farmer_first_name": null,
+    "farmer_id": 2,
+    "farmer_name": null,
+    "farmer_shortfall": null,
+    "freshness": null,
+    "fulfilment": "mover",
+    "has_arrival_photo": true,
+    "history": [
+     {
+      "at": "2026-12-14T08:00:00Z",
+      "by": "buyer",
+      "note": null,
+      "status": "proposed"
+     },
+     {
+      "at": "2026-12-14T10:00:00Z",
+      "by": "farmer",
+      "note": null,
+      "status": "accepted"
+     },
+     {
+      "at": "2026-12-15T06:00:00Z",
+      "by": "mover",
+      "note": null,
+      "status": "picked_up"
+     },
+     {
+      "at": "2026-12-15T07:00:00Z",
+      "by": "mover",
+      "note": null,
+      "status": "arrived"
+     }
+    ],
+    "is_preorder": false,
+    "listing_id": 5,
+    "listing_price_per_kg": 40.0,
+    "listing_title": "Tomatoes",
+    "mover": {
+     "name": "Haul Co",
+     "rating": null,
+     "user_id": 3
+    },
+    "open_to_shared_pickup": false,
+    "order_id": 109,
+    "pay_by": "2026-12-16T07:00:00Z",
+    "payment_overdue_at": "2026-12-16T07:00:00Z",
+    "payment_requested_at": "2026-12-15T07:00:00Z",
+    "picked_up_at": "2026-12-15T06:00:00Z",
+    "pickup_date": "2026-12-15",
+    "pooling": null,
+    "problem_kind": null,
+    "problem_note": null,
+    "problem_reported_at": null,
+    "problem_settled_at": null,
+    "produce_total": 175.0,
+    "proposed_at": "2026-12-14T08:00:00Z",
+    "quantity_kg": 5.0,
+    "route_attribution": "© OpenStreetMap contributors",
+    "status": "arrived",
+    "switched_to_pickup_at": null,
+    "total": 404.0,
+    "travel_minutes": 45,
+    "version": 3
+   },
+   "mover": {
+    "actions": [
+     {
+      "action": "photo",
+      "available": true,
+      "consequence": null,
+      "deadline": null,
+      "reason": null
+     }
+    ],
+    "buyer_id": 1,
+    "buyer_name": "V3 Buyer",
+    "chosen_at": "2026-12-14T18:00:00Z",
+    "crop_name": "V3 tomato",
+    "delivery_fee": 229.0,
+    "delivery_id": 206,
+    "distance_km": 30.0,
+    "dropoff_address": {
+     "barangay": null,
+     "country": "Philippines",
+     "gps_coordinates": "14.5995, 120.9842",
+     "municipality_city": null,
+     "postal_code": null,
+     "province": null,
+     "street_address": "Market"
+    },
+    "dropoff_area": {
+     "barangay": null,
+     "municipality_city": null,
+     "province": null
+    },
+    "eta": null,
+    "farm_name": null,
+    "farmer_first_name": null,
+    "farmer_id": 2,
+    "farmer_name": null,
+    "freshness": null,
+    "order_id": 109,
+    "pickup_address": {
+     "barangay": null,
+     "country": "Philippines",
+     "gps_coordinates": "15.1450, 120.5887",
+     "municipality_city": null,
+     "postal_code": null,
+     "province": null,
+     "street_address": "Farm road"
+    },
+    "pickup_area": {
+     "barangay": null,
+     "municipality_city": null,
+     "province": null
+    },
+    "pickup_date": "2026-12-15",
+    "route_attribution": "© OpenStreetMap contributors",
+    "status": "arrived",
+    "travel_minutes": 45,
+    "trip_id": 305,
+    "weight_kg": 5.0
+   }
+  },
+  "paying": {
+   "buyer": {
+    "accepted_at": "2026-12-14T10:00:00Z",
+    "actions": [
+     {
+      "action": "pay",
+      "available": true,
+      "consequence": {
+       "code": "late_strike",
+       "text": "Not paid by 2026-12-17 16:00, it gives you a Strike."
+      },
+      "deadline": {
+       "at": "2026-12-17T08:00:00Z",
+       "kind": "pay_by"
+      },
+      "reason": null
+     },
+     {
+      "action": "report_problem",
+      "available": false,
+      "consequence": null,
+      "deadline": null,
+      "reason": {
+       "code": "payment_in_progress",
+       "text": "Your Payment for this Order is in progress. Report a problem only if it fails."
+      }
+     },
+     {
+      "action": "photo",
+      "available": true,
+      "consequence": null,
+      "deadline": null,
+      "reason": null
+     }
+    ],
+    "agreed_price_per_kg": 35.0,
+    "arrived_at": "2026-12-16T08:00:00Z",
+    "buyer_id": 1,
+    "completed_at": null,
+    "consolidated_with": 0,
+    "crop_id": 6,
+    "crop_name": "V3 tomato",
+    "decline_reason": null,
+    "delivery_fee": 229.0,
+    "delivery_fee_shortfall": null,
+    "distance_km": 30.0,
+    "eta": null,
+    "farm_area": {
+     "barangay": null,
+     "municipality_city": null,
+     "province": null
+    },
+    "farm_name": null,
+    "farmer_first_name": null,
+    "farmer_id": 2,
+    "farmer_name": null,
+    "farmer_shortfall": null,
+    "freshness": null,
+    "fulfilment": "mover",
+    "has_arrival_photo": true,
+    "history": [
+     {
+      "at": "2026-12-14T08:00:00Z",
+      "by": "buyer",
+      "note": null,
+      "status": "proposed"
+     },
+     {
+      "at": "2026-12-14T10:00:00Z",
+      "by": "farmer",
+      "note": null,
+      "status": "accepted"
+     },
+     {
+      "at": "2026-12-16T07:00:00Z",
+      "by": "mover",
+      "note": null,
+      "status": "picked_up"
+     },
+     {
+      "at": "2026-12-16T08:00:00Z",
+      "by": "mover",
+      "note": null,
+      "status": "arrived"
+     }
+    ],
+    "is_preorder": false,
+    "listing_id": 5,
+    "listing_price_per_kg": 40.0,
+    "listing_title": "Tomatoes",
+    "mover": {
+     "name": "Haul Co",
+     "rating": null,
+     "user_id": 3
+    },
+    "order_id": 108,
+    "pay_by": "2026-12-17T08:00:00Z",
+    "payment": {
+     "amount": 404.0,
+     "checkout_url": "https://checkout.example/gcash",
+     "currency": "PHP",
+     "method": "gcash",
+     "paid_at": null,
+     "payment_id": 401,
+     "status": "pending"
+    },
+    "payment_overdue_at": null,
+    "payment_requested_at": "2026-12-16T08:00:00Z",
+    "picked_up_at": "2026-12-16T07:00:00Z",
+    "pickup_date": "2026-12-16",
+    "problem_kind": null,
+    "problem_note": null,
+    "problem_reported_at": null,
+    "problem_settled_at": null,
+    "produce_total": 175.0,
+    "proposed_at": "2026-12-14T08:00:00Z",
+    "quantity_kg": 5.0,
+    "route_attribution": "© OpenStreetMap contributors",
+    "status": "arrived",
+    "switched_to_pickup_at": null,
+    "total": 404.0,
+    "travel_minutes": 45,
+    "unchosen_choice_open": false,
+    "unchosen_choice_until": null,
+    "version": 3,
+    "withdraw_free_until": null
+   },
+   "farmer": {
+    "accepted_at": "2026-12-14T10:00:00Z",
+    "actions": [
+     {
+      "action": "photo",
+      "available": true,
+      "consequence": null,
+      "deadline": null,
+      "reason": null
+     }
+    ],
+    "agreed_price_per_kg": 35.0,
+    "arrived_at": "2026-12-16T08:00:00Z",
+    "buyer_id": 1,
+    "buyer_name": "V3 Buyer",
+    "buyer_rating": null,
+    "buyer_record": {
+     "completed_orders": 1,
+     "strikes": 0
+    },
+    "completed_at": null,
+    "crop_id": 6,
+    "crop_name": "V3 tomato",
+    "decline_reason": null,
+    "delivery_fee": 229.0,
+    "delivery_fee_shortfall": null,
+    "distance_km": 30.0,
+    "eta": null,
+    "farm_area": {
+     "barangay": null,
+     "municipality_city": null,
+     "province": null
+    },
+    "farm_name": null,
+    "farmer_first_name": null,
+    "farmer_id": 2,
+    "farmer_name": null,
+    "farmer_shortfall": null,
+    "freshness": null,
+    "fulfilment": "mover",
+    "has_arrival_photo": true,
+    "history": [
+     {
+      "at": "2026-12-14T08:00:00Z",
+      "by": "buyer",
+      "note": null,
+      "status": "proposed"
+     },
+     {
+      "at": "2026-12-14T10:00:00Z",
+      "by": "farmer",
+      "note": null,
+      "status": "accepted"
+     },
+     {
+      "at": "2026-12-16T07:00:00Z",
+      "by": "mover",
+      "note": null,
+      "status": "picked_up"
+     },
+     {
+      "at": "2026-12-16T08:00:00Z",
+      "by": "mover",
+      "note": null,
+      "status": "arrived"
+     }
+    ],
+    "is_preorder": false,
+    "listing_id": 5,
+    "listing_price_per_kg": 40.0,
+    "listing_title": "Tomatoes",
+    "mover": {
+     "name": "Haul Co",
+     "rating": null,
+     "user_id": 3
+    },
+    "open_to_shared_pickup": false,
+    "order_id": 108,
+    "pay_by": "2026-12-17T08:00:00Z",
+    "payment_overdue_at": null,
+    "payment_requested_at": "2026-12-16T08:00:00Z",
+    "picked_up_at": "2026-12-16T07:00:00Z",
+    "pickup_date": "2026-12-16",
+    "pooling": null,
+    "problem_kind": null,
+    "problem_note": null,
+    "problem_reported_at": null,
+    "problem_settled_at": null,
+    "produce_total": 175.0,
+    "proposed_at": "2026-12-14T08:00:00Z",
+    "quantity_kg": 5.0,
+    "route_attribution": "© OpenStreetMap contributors",
+    "status": "arrived",
+    "switched_to_pickup_at": null,
+    "total": 404.0,
+    "travel_minutes": 45,
+    "version": 3
+   },
+   "mover": {
+    "actions": [
+     {
+      "action": "photo",
+      "available": true,
+      "consequence": null,
+      "deadline": null,
+      "reason": null
+     }
+    ],
+    "buyer_id": 1,
+    "buyer_name": "V3 Buyer",
+    "chosen_at": "2026-12-14T18:00:00Z",
+    "crop_name": "V3 tomato",
+    "delivery_fee": 229.0,
+    "delivery_id": 205,
+    "distance_km": 30.0,
+    "dropoff_address": {
+     "barangay": null,
+     "country": "Philippines",
+     "gps_coordinates": "14.5995, 120.9842",
+     "municipality_city": null,
+     "postal_code": null,
+     "province": null,
+     "street_address": "Market"
+    },
+    "dropoff_area": {
+     "barangay": null,
+     "municipality_city": null,
+     "province": null
+    },
+    "eta": null,
+    "farm_name": null,
+    "farmer_first_name": null,
+    "farmer_id": 2,
+    "farmer_name": null,
+    "freshness": null,
+    "order_id": 108,
+    "pickup_address": {
+     "barangay": null,
+     "country": "Philippines",
+     "gps_coordinates": "15.1450, 120.5887",
+     "municipality_city": null,
+     "postal_code": null,
+     "province": null,
+     "street_address": "Farm road"
+    },
+    "pickup_area": {
+     "barangay": null,
+     "municipality_city": null,
+     "province": null
+    },
+    "pickup_date": "2026-12-16",
+    "route_attribution": "© OpenStreetMap contributors",
+    "status": "arrived",
+    "travel_minutes": 45,
+    "trip_id": 304,
+    "weight_kg": 5.0
+   }
+  },
+  "picked_up": {
+   "buyer": {
+    "accepted_at": "2026-12-14T10:00:00Z",
+    "actions": [],
+    "agreed_price_per_kg": 35.0,
+    "arrived_at": null,
+    "buyer_id": 1,
+    "completed_at": null,
+    "consolidated_with": 0,
+    "crop_id": 6,
+    "crop_name": "V3 tomato",
+    "decline_reason": null,
+    "delivery_fee": 229.0,
+    "delivery_fee_shortfall": null,
+    "distance_km": 30.0,
+    "eta": {
+     "arrives_at": "2026-12-16T07:45:00Z",
+     "arrives_on": "2026-12-16",
+     "estimate": true,
+     "travel_minutes": 45
+    },
+    "farm_area": {
+     "barangay": null,
+     "municipality_city": null,
+     "province": null
+    },
+    "farm_name": null,
+    "farmer_first_name": null,
+    "farmer_id": 2,
+    "farmer_name": null,
+    "farmer_shortfall": null,
+    "freshness": null,
+    "fulfilment": "mover",
+    "has_arrival_photo": false,
+    "history": [
+     {
+      "at": "2026-12-14T08:00:00Z",
+      "by": "buyer",
+      "note": null,
+      "status": "proposed"
+     },
+     {
+      "at": "2026-12-14T10:00:00Z",
+      "by": "farmer",
+      "note": null,
+      "status": "accepted"
+     },
+     {
+      "at": "2026-12-16T07:00:00Z",
+      "by": "mover",
+      "note": null,
+      "status": "picked_up"
+     }
+    ],
+    "is_preorder": false,
+    "listing_id": 5,
+    "listing_price_per_kg": 40.0,
+    "listing_title": "Tomatoes",
+    "mover": {
+     "name": "Haul Co",
+     "rating": null,
+     "user_id": 3
+    },
+    "order_id": 106,
+    "pay_by": null,
+    "payment": null,
+    "payment_overdue_at": null,
+    "payment_requested_at": null,
+    "picked_up_at": "2026-12-16T07:00:00Z",
+    "pickup_date": "2026-12-16",
+    "problem_kind": null,
+    "problem_note": null,
+    "problem_reported_at": null,
+    "problem_settled_at": null,
+    "produce_total": 175.0,
+    "proposed_at": "2026-12-14T08:00:00Z",
+    "quantity_kg": 5.0,
+    "route_attribution": "© OpenStreetMap contributors",
+    "status": "picked_up",
+    "switched_to_pickup_at": null,
+    "total": 404.0,
+    "travel_minutes": 45,
+    "unchosen_choice_open": false,
+    "unchosen_choice_until": null,
+    "version": 3,
+    "withdraw_free_until": null
+   },
+   "farmer": {
+    "accepted_at": "2026-12-14T10:00:00Z",
+    "actions": [],
+    "agreed_price_per_kg": 35.0,
+    "arrived_at": null,
+    "buyer_id": 1,
+    "buyer_name": "V3 Buyer",
+    "buyer_rating": null,
+    "buyer_record": {
+     "completed_orders": 1,
+     "strikes": 0
+    },
+    "completed_at": null,
+    "crop_id": 6,
+    "crop_name": "V3 tomato",
+    "decline_reason": null,
+    "delivery_fee": 229.0,
+    "delivery_fee_shortfall": null,
+    "distance_km": 30.0,
+    "eta": {
+     "arrives_at": "2026-12-16T07:45:00Z",
+     "arrives_on": "2026-12-16",
+     "estimate": true,
+     "travel_minutes": 45
+    },
+    "farm_area": {
+     "barangay": null,
+     "municipality_city": null,
+     "province": null
+    },
+    "farm_name": null,
+    "farmer_first_name": null,
+    "farmer_id": 2,
+    "farmer_name": null,
+    "farmer_shortfall": null,
+    "freshness": null,
+    "fulfilment": "mover",
+    "has_arrival_photo": false,
+    "history": [
+     {
+      "at": "2026-12-14T08:00:00Z",
+      "by": "buyer",
+      "note": null,
+      "status": "proposed"
+     },
+     {
+      "at": "2026-12-14T10:00:00Z",
+      "by": "farmer",
+      "note": null,
+      "status": "accepted"
+     },
+     {
+      "at": "2026-12-16T07:00:00Z",
+      "by": "mover",
+      "note": null,
+      "status": "picked_up"
+     }
+    ],
+    "is_preorder": false,
+    "listing_id": 5,
+    "listing_price_per_kg": 40.0,
+    "listing_title": "Tomatoes",
+    "mover": {
+     "name": "Haul Co",
+     "rating": null,
+     "user_id": 3
+    },
+    "open_to_shared_pickup": false,
+    "order_id": 106,
+    "pay_by": null,
+    "payment_overdue_at": null,
+    "payment_requested_at": null,
+    "picked_up_at": "2026-12-16T07:00:00Z",
+    "pickup_date": "2026-12-16",
+    "pooling": null,
+    "problem_kind": null,
+    "problem_note": null,
+    "problem_reported_at": null,
+    "problem_settled_at": null,
+    "produce_total": 175.0,
+    "proposed_at": "2026-12-14T08:00:00Z",
+    "quantity_kg": 5.0,
+    "route_attribution": "© OpenStreetMap contributors",
+    "status": "picked_up",
+    "switched_to_pickup_at": null,
+    "total": 404.0,
+    "travel_minutes": 45,
+    "version": 3
+   },
+   "mover": {
+    "actions": [
+     {
+      "action": "arrived",
+      "available": true,
+      "consequence": null,
+      "deadline": null,
+      "reason": null
+     }
+    ],
+    "buyer_id": 1,
+    "buyer_name": "V3 Buyer",
+    "chosen_at": "2026-12-14T18:00:00Z",
+    "crop_name": "V3 tomato",
+    "delivery_fee": 229.0,
+    "delivery_id": 203,
+    "distance_km": 30.0,
+    "dropoff_address": {
+     "barangay": null,
+     "country": "Philippines",
+     "gps_coordinates": "14.5995, 120.9842",
+     "municipality_city": null,
+     "postal_code": null,
+     "province": null,
+     "street_address": "Market"
+    },
+    "dropoff_area": {
+     "barangay": null,
+     "municipality_city": null,
+     "province": null
+    },
+    "eta": {
+     "arrives_at": "2026-12-16T07:45:00Z",
+     "arrives_on": "2026-12-16",
+     "estimate": true,
+     "travel_minutes": 45
+    },
+    "farm_name": null,
+    "farmer_first_name": null,
+    "farmer_id": 2,
+    "farmer_name": null,
+    "freshness": null,
+    "order_id": 106,
+    "pickup_address": {
+     "barangay": null,
+     "country": "Philippines",
+     "gps_coordinates": "15.1450, 120.5887",
+     "municipality_city": null,
+     "postal_code": null,
+     "province": null,
+     "street_address": "Farm road"
+    },
+    "pickup_area": {
+     "barangay": null,
+     "municipality_city": null,
+     "province": null
+    },
+    "pickup_date": "2026-12-16",
+    "route_attribution": "© OpenStreetMap contributors",
+    "status": "picked_up",
+    "travel_minutes": 45,
+    "trip_id": 302,
+    "weight_kg": 5.0
+   }
+  },
+  "pickup": {
+   "buyer": {
+    "accepted_at": "2026-12-14T10:00:00Z",
+    "actions": [
+     {
+      "action": "withdraw",
+      "available": true,
+      "consequence": {
+       "code": "strike",
+       "text": "Withdrawing from 2026-12-16 00:00 gives you a Strike."
+      },
+      "deadline": {
+       "at": "2026-12-16T00:00:00+08:00",
+       "kind": "free_until"
+      },
+      "reason": null
+     },
+     {
+      "action": "collect",
+      "available": true,
+      "consequence": {
+       "code": "lapses",
+       "text": "Not collected by 2026-12-20, the Order lapses and you get a Strike."
+      },
+      "deadline": {
+       "at": "2026-12-21T00:00:00+08:00",
+       "kind": "collect_by"
+      },
+      "reason": null
+     }
+    ],
+    "agreed_price_per_kg": 35.0,
+    "arrived_at": null,
+    "buyer_id": 1,
+    "completed_at": null,
+    "consolidated_with": 0,
+    "crop_id": 6,
+    "crop_name": "V3 tomato",
+    "decline_reason": null,
+    "delivery_fee": 0.0,
+    "delivery_fee_shortfall": null,
+    "distance_km": null,
+    "eta": null,
+    "farm_area": {
+     "barangay": null,
+     "municipality_city": null,
+     "province": null
+    },
+    "farm_name": null,
+    "farmer_first_name": null,
+    "farmer_id": 2,
+    "farmer_name": null,
+    "farmer_shortfall": null,
+    "freshness": null,
+    "fulfilment": "buyer_pickup",
+    "has_arrival_photo": false,
+    "history": [
+     {
+      "at": "2026-12-14T08:00:00Z",
+      "by": "buyer",
+      "note": null,
+      "status": "proposed"
+     },
+     {
+      "at": "2026-12-14T10:00:00Z",
+      "by": "farmer",
+      "note": null,
+      "status": "accepted"
+     }
+    ],
+    "is_preorder": false,
+    "listing_id": 5,
+    "listing_price_per_kg": 40.0,
+    "listing_title": "Tomatoes",
+    "mover": null,
+    "order_id": 114,
+    "pay_by": null,
+    "payment": null,
+    "payment_overdue_at": null,
+    "payment_requested_at": null,
+    "picked_up_at": null,
+    "pickup_date": "2026-12-17",
+    "problem_kind": null,
+    "problem_note": null,
+    "problem_reported_at": null,
+    "problem_settled_at": null,
+    "produce_total": 175.0,
+    "proposed_at": "2026-12-14T08:00:00Z",
+    "quantity_kg": 5.0,
+    "route_attribution": null,
+    "status": "accepted",
+    "switched_to_pickup_at": null,
+    "total": 175.0,
+    "travel_minutes": null,
+    "unchosen_choice_open": false,
+    "unchosen_choice_until": null,
+    "version": 3,
+    "withdraw_free_until": "2026-12-16T00:00:00+08:00"
+   },
+   "farmer": {
+    "accepted_at": "2026-12-14T10:00:00Z",
+    "actions": [
+     {
+      "action": "collected",
+      "available": true,
+      "consequence": {
+       "code": "lapses",
+       "text": "Not collected by 2026-12-20, the Order lapses."
+      },
+      "deadline": {
+       "at": "2026-12-21T00:00:00+08:00",
+       "kind": "collect_by"
+      },
+      "reason": null
+     }
+    ],
+    "agreed_price_per_kg": 35.0,
+    "arrived_at": null,
+    "buyer_id": 1,
+    "buyer_name": "V3 Buyer",
+    "buyer_rating": null,
+    "buyer_record": {
+     "completed_orders": 1,
+     "strikes": 0
+    },
+    "completed_at": null,
+    "crop_id": 6,
+    "crop_name": "V3 tomato",
+    "decline_reason": null,
+    "delivery_fee": 0.0,
+    "delivery_fee_shortfall": null,
+    "distance_km": null,
+    "eta": null,
+    "farm_area": {
+     "barangay": null,
+     "municipality_city": null,
+     "province": null
+    },
+    "farm_name": null,
+    "farmer_first_name": null,
+    "farmer_id": 2,
+    "farmer_name": null,
+    "farmer_shortfall": null,
+    "freshness": null,
+    "fulfilment": "buyer_pickup",
+    "has_arrival_photo": false,
+    "history": [
+     {
+      "at": "2026-12-14T08:00:00Z",
+      "by": "buyer",
+      "note": null,
+      "status": "proposed"
+     },
+     {
+      "at": "2026-12-14T10:00:00Z",
+      "by": "farmer",
+      "note": null,
+      "status": "accepted"
+     }
+    ],
+    "is_preorder": false,
+    "listing_id": 5,
+    "listing_price_per_kg": 40.0,
+    "listing_title": "Tomatoes",
+    "mover": null,
+    "open_to_shared_pickup": false,
+    "order_id": 114,
+    "pay_by": null,
+    "payment_overdue_at": null,
+    "payment_requested_at": null,
+    "picked_up_at": null,
+    "pickup_date": "2026-12-17",
+    "pooling": null,
+    "problem_kind": null,
+    "problem_note": null,
+    "problem_reported_at": null,
+    "problem_settled_at": null,
+    "produce_total": 175.0,
+    "proposed_at": "2026-12-14T08:00:00Z",
+    "quantity_kg": 5.0,
+    "route_attribution": null,
+    "status": "accepted",
+    "switched_to_pickup_at": null,
+    "total": 175.0,
+    "travel_minutes": null,
+    "version": 3
+   }
+  },
+  "pickup_collected": {
+   "buyer": {
+    "accepted_at": "2026-12-14T10:00:00Z",
+    "actions": [
+     {
+      "action": "pay",
+      "available": true,
+      "consequence": {
+       "code": "late_strike",
+       "text": "Not paid by 2026-12-17 16:00, it gives you a Strike."
+      },
+      "deadline": {
+       "at": "2026-12-17T08:00:00Z",
+       "kind": "pay_by"
+      },
+      "reason": null
+     },
+     {
+      "action": "report_problem",
+      "available": true,
+      "consequence": null,
+      "deadline": null,
+      "reason": null
+     }
+    ],
+    "agreed_price_per_kg": 35.0,
+    "arrived_at": null,
+    "buyer_id": 1,
+    "completed_at": null,
+    "consolidated_with": 0,
+    "crop_id": 6,
+    "crop_name": "V3 tomato",
+    "decline_reason": null,
+    "delivery_fee": 0.0,
+    "delivery_fee_shortfall": null,
+    "distance_km": null,
+    "eta": null,
+    "farm_area": {
+     "barangay": null,
+     "municipality_city": null,
+     "province": null
+    },
+    "farm_name": null,
+    "farmer_first_name": null,
+    "farmer_id": 2,
+    "farmer_name": null,
+    "farmer_shortfall": null,
+    "freshness": null,
+    "fulfilment": "buyer_pickup",
+    "has_arrival_photo": false,
+    "history": [
+     {
+      "at": "2026-12-14T08:00:00Z",
+      "by": "buyer",
+      "note": null,
+      "status": "proposed"
+     },
+     {
+      "at": "2026-12-14T10:00:00Z",
+      "by": "farmer",
+      "note": null,
+      "status": "accepted"
+     },
+     {
+      "at": "2026-12-16T07:00:00Z",
+      "by": "farmer",
+      "note": "Collected by the Buyer",
+      "status": "picked_up"
+     }
+    ],
+    "is_preorder": false,
+    "listing_id": 5,
+    "listing_price_per_kg": 40.0,
+    "listing_title": "Tomatoes",
+    "mover": null,
+    "order_id": 116,
+    "pay_by": "2026-12-17T08:00:00Z",
+    "payment": null,
+    "payment_overdue_at": null,
+    "payment_requested_at": "2026-12-16T08:00:00Z",
+    "picked_up_at": "2026-12-16T07:00:00Z",
+    "pickup_date": "2026-12-16",
+    "problem_kind": null,
+    "problem_note": null,
+    "problem_reported_at": null,
+    "problem_settled_at": null,
+    "produce_total": 175.0,
+    "proposed_at": "2026-12-14T08:00:00Z",
+    "quantity_kg": 5.0,
+    "route_attribution": null,
+    "status": "picked_up",
+    "switched_to_pickup_at": null,
+    "total": 175.0,
+    "travel_minutes": null,
+    "unchosen_choice_open": false,
+    "unchosen_choice_until": null,
+    "version": 3,
+    "withdraw_free_until": null
+   },
+   "farmer": {
+    "accepted_at": "2026-12-14T10:00:00Z",
+    "actions": [],
+    "agreed_price_per_kg": 35.0,
+    "arrived_at": null,
+    "buyer_id": 1,
+    "buyer_name": "V3 Buyer",
+    "buyer_rating": null,
+    "buyer_record": {
+     "completed_orders": 1,
+     "strikes": 0
+    },
+    "completed_at": null,
+    "crop_id": 6,
+    "crop_name": "V3 tomato",
+    "decline_reason": null,
+    "delivery_fee": 0.0,
+    "delivery_fee_shortfall": null,
+    "distance_km": null,
+    "eta": null,
+    "farm_area": {
+     "barangay": null,
+     "municipality_city": null,
+     "province": null
+    },
+    "farm_name": null,
+    "farmer_first_name": null,
+    "farmer_id": 2,
+    "farmer_name": null,
+    "farmer_shortfall": null,
+    "freshness": null,
+    "fulfilment": "buyer_pickup",
+    "has_arrival_photo": false,
+    "history": [
+     {
+      "at": "2026-12-14T08:00:00Z",
+      "by": "buyer",
+      "note": null,
+      "status": "proposed"
+     },
+     {
+      "at": "2026-12-14T10:00:00Z",
+      "by": "farmer",
+      "note": null,
+      "status": "accepted"
+     },
+     {
+      "at": "2026-12-16T07:00:00Z",
+      "by": "farmer",
+      "note": "Collected by the Buyer",
+      "status": "picked_up"
+     }
+    ],
+    "is_preorder": false,
+    "listing_id": 5,
+    "listing_price_per_kg": 40.0,
+    "listing_title": "Tomatoes",
+    "mover": null,
+    "open_to_shared_pickup": false,
+    "order_id": 116,
+    "pay_by": "2026-12-17T08:00:00Z",
+    "payment_overdue_at": null,
+    "payment_requested_at": "2026-12-16T08:00:00Z",
+    "picked_up_at": "2026-12-16T07:00:00Z",
+    "pickup_date": "2026-12-16",
+    "pooling": null,
+    "problem_kind": null,
+    "problem_note": null,
+    "problem_reported_at": null,
+    "problem_settled_at": null,
+    "produce_total": 175.0,
+    "proposed_at": "2026-12-14T08:00:00Z",
+    "quantity_kg": 5.0,
+    "route_attribution": null,
+    "status": "picked_up",
+    "switched_to_pickup_at": null,
+    "total": 175.0,
+    "travel_minutes": null,
+    "version": 3
+   }
+  },
+  "pickup_switched": {
+   "buyer": {
+    "accepted_at": "2026-12-14T10:00:00Z",
+    "actions": [
+     {
+      "action": "withdraw",
+      "available": true,
+      "consequence": {
+       "code": "strike",
+       "text": "Withdrawing from 2026-12-13 00:00 gives you a Strike."
+      },
+      "deadline": {
+       "at": "2026-12-13T00:00:00+08:00",
+       "kind": "free_until"
+      },
+      "reason": null
+     },
+     {
+      "action": "collect",
+      "available": true,
+      "consequence": {
+       "code": "lapses",
+       "text": "Not collected by 2026-12-19, the Order lapses and you get a Strike."
+      },
+      "deadline": {
+       "at": "2026-12-20T00:00:00+08:00",
+       "kind": "collect_by"
+      },
+      "reason": null
+     }
+    ],
+    "agreed_price_per_kg": 35.0,
+    "arrived_at": null,
+    "buyer_id": 1,
+    "completed_at": null,
+    "consolidated_with": 0,
+    "crop_id": 6,
+    "crop_name": "V3 tomato",
+    "decline_reason": null,
+    "delivery_fee": 0.0,
+    "delivery_fee_shortfall": null,
+    "distance_km": null,
+    "eta": null,
+    "farm_area": {
+     "barangay": null,
+     "municipality_city": null,
+     "province": null
+    },
+    "farm_name": null,
+    "farmer_first_name": null,
+    "farmer_id": 2,
+    "farmer_name": null,
+    "farmer_shortfall": null,
+    "freshness": null,
+    "fulfilment": "buyer_pickup",
+    "has_arrival_photo": false,
+    "history": [
+     {
+      "at": "2026-12-14T08:00:00Z",
+      "by": "buyer",
+      "note": null,
+      "status": "proposed"
+     },
+     {
+      "at": "2026-12-14T10:00:00Z",
+      "by": "farmer",
+      "note": null,
+      "status": "accepted"
+     }
+    ],
+    "is_preorder": false,
+    "listing_id": 5,
+    "listing_price_per_kg": 40.0,
+    "listing_title": "Tomatoes",
+    "mover": null,
+    "order_id": 115,
+    "pay_by": null,
+    "payment": null,
+    "payment_overdue_at": null,
+    "payment_requested_at": null,
+    "picked_up_at": null,
+    "pickup_date": "2026-12-14",
+    "problem_kind": null,
+    "problem_note": null,
+    "problem_reported_at": null,
+    "problem_settled_at": null,
+    "produce_total": 175.0,
+    "proposed_at": "2026-12-14T08:00:00Z",
+    "quantity_kg": 5.0,
+    "route_attribution": null,
+    "status": "accepted",
+    "switched_to_pickup_at": "2026-12-16T00:00:00Z",
+    "total": 175.0,
+    "travel_minutes": null,
+    "unchosen_choice_open": false,
+    "unchosen_choice_until": null,
+    "version": 3,
+    "withdraw_free_until": "2026-12-13T00:00:00+08:00"
+   },
+   "farmer": {
+    "accepted_at": "2026-12-14T10:00:00Z",
+    "actions": [
+     {
+      "action": "collected",
+      "available": true,
+      "consequence": {
+       "code": "lapses",
+       "text": "Not collected by 2026-12-19, the Order lapses."
+      },
+      "deadline": {
+       "at": "2026-12-20T00:00:00+08:00",
+       "kind": "collect_by"
+      },
+      "reason": null
+     }
+    ],
+    "agreed_price_per_kg": 35.0,
+    "arrived_at": null,
+    "buyer_id": 1,
+    "buyer_name": "V3 Buyer",
+    "buyer_rating": null,
+    "buyer_record": {
+     "completed_orders": 1,
+     "strikes": 0
+    },
+    "completed_at": null,
+    "crop_id": 6,
+    "crop_name": "V3 tomato",
+    "decline_reason": null,
+    "delivery_fee": 0.0,
+    "delivery_fee_shortfall": null,
+    "distance_km": null,
+    "eta": null,
+    "farm_area": {
+     "barangay": null,
+     "municipality_city": null,
+     "province": null
+    },
+    "farm_name": null,
+    "farmer_first_name": null,
+    "farmer_id": 2,
+    "farmer_name": null,
+    "farmer_shortfall": null,
+    "freshness": null,
+    "fulfilment": "buyer_pickup",
+    "has_arrival_photo": false,
+    "history": [
+     {
+      "at": "2026-12-14T08:00:00Z",
+      "by": "buyer",
+      "note": null,
+      "status": "proposed"
+     },
+     {
+      "at": "2026-12-14T10:00:00Z",
+      "by": "farmer",
+      "note": null,
+      "status": "accepted"
+     }
+    ],
+    "is_preorder": false,
+    "listing_id": 5,
+    "listing_price_per_kg": 40.0,
+    "listing_title": "Tomatoes",
+    "mover": null,
+    "open_to_shared_pickup": false,
+    "order_id": 115,
+    "pay_by": null,
+    "payment_overdue_at": null,
+    "payment_requested_at": null,
+    "picked_up_at": null,
+    "pickup_date": "2026-12-14",
+    "pooling": null,
+    "problem_kind": null,
+    "problem_note": null,
+    "problem_reported_at": null,
+    "problem_settled_at": null,
+    "produce_total": 175.0,
+    "proposed_at": "2026-12-14T08:00:00Z",
+    "quantity_kg": 5.0,
+    "route_attribution": null,
+    "status": "accepted",
+    "switched_to_pickup_at": "2026-12-16T00:00:00Z",
+    "total": 175.0,
+    "travel_minutes": null,
+    "version": 3
+   }
+  },
+  "problem": {
+   "buyer": {
+    "accepted_at": "2026-12-14T10:00:00Z",
+    "actions": [
+     {
+      "action": "photo",
+      "available": true,
+      "consequence": null,
+      "deadline": null,
+      "reason": null
+     }
+    ],
+    "agreed_price_per_kg": 35.0,
+    "arrived_at": "2026-12-16T08:00:00Z",
+    "buyer_id": 1,
+    "completed_at": null,
+    "consolidated_with": 0,
+    "crop_id": 6,
+    "crop_name": "V3 tomato",
+    "decline_reason": null,
+    "delivery_fee": 229.0,
+    "delivery_fee_shortfall": null,
+    "distance_km": 30.0,
+    "eta": null,
+    "farm_area": {
+     "barangay": null,
+     "municipality_city": null,
+     "province": null
+    },
+    "farm_name": null,
+    "farmer_first_name": null,
+    "farmer_id": 2,
+    "farmer_name": null,
+    "farmer_shortfall": null,
+    "freshness": null,
+    "fulfilment": "mover",
+    "has_arrival_photo": true,
+    "history": [
+     {
+      "at": "2026-12-14T08:00:00Z",
+      "by": "buyer",
+      "note": null,
+      "status": "proposed"
+     },
+     {
+      "at": "2026-12-14T10:00:00Z",
+      "by": "farmer",
+      "note": null,
+      "status": "accepted"
+     },
+     {
+      "at": "2026-12-16T07:00:00Z",
+      "by": "mover",
+      "note": null,
+      "status": "picked_up"
+     },
+     {
+      "at": "2026-12-16T08:00:00Z",
+      "by": "mover",
+      "note": null,
+      "status": "arrived"
+     }
+    ],
+    "is_preorder": false,
+    "listing_id": 5,
+    "listing_price_per_kg": 40.0,
+    "listing_title": "Tomatoes",
+    "mover": {
+     "name": "Haul Co",
+     "rating": null,
+     "user_id": 3
+    },
+    "order_id": 110,
+    "pay_by": null,
+    "payment": null,
+    "payment_overdue_at": null,
+    "payment_requested_at": "2026-12-16T08:00:00Z",
+    "picked_up_at": "2026-12-16T07:00:00Z",
+    "pickup_date": "2026-12-16",
+    "problem_kind": "damaged",
+    "problem_note": "Crushed",
+    "problem_reported_at": "2026-12-16T09:00:00Z",
+    "problem_settled_at": null,
+    "produce_total": 175.0,
+    "proposed_at": "2026-12-14T08:00:00Z",
+    "quantity_kg": 5.0,
+    "route_attribution": "© OpenStreetMap contributors",
+    "status": "arrived",
+    "switched_to_pickup_at": null,
+    "total": 404.0,
+    "travel_minutes": 45,
+    "unchosen_choice_open": false,
+    "unchosen_choice_until": null,
+    "version": 3,
+    "withdraw_free_until": null
+   },
+   "farmer": {
+    "accepted_at": "2026-12-14T10:00:00Z",
+    "actions": [
+     {
+      "action": "photo",
+      "available": true,
+      "consequence": null,
+      "deadline": null,
+      "reason": null
+     }
+    ],
+    "agreed_price_per_kg": 35.0,
+    "arrived_at": "2026-12-16T08:00:00Z",
+    "buyer_id": 1,
+    "buyer_name": "V3 Buyer",
+    "buyer_rating": null,
+    "buyer_record": {
+     "completed_orders": 1,
+     "strikes": 0
+    },
+    "completed_at": null,
+    "crop_id": 6,
+    "crop_name": "V3 tomato",
+    "decline_reason": null,
+    "delivery_fee": 229.0,
+    "delivery_fee_shortfall": null,
+    "distance_km": 30.0,
+    "eta": null,
+    "farm_area": {
+     "barangay": null,
+     "municipality_city": null,
+     "province": null
+    },
+    "farm_name": null,
+    "farmer_first_name": null,
+    "farmer_id": 2,
+    "farmer_name": null,
+    "farmer_shortfall": null,
+    "freshness": null,
+    "fulfilment": "mover",
+    "has_arrival_photo": true,
+    "history": [
+     {
+      "at": "2026-12-14T08:00:00Z",
+      "by": "buyer",
+      "note": null,
+      "status": "proposed"
+     },
+     {
+      "at": "2026-12-14T10:00:00Z",
+      "by": "farmer",
+      "note": null,
+      "status": "accepted"
+     },
+     {
+      "at": "2026-12-16T07:00:00Z",
+      "by": "mover",
+      "note": null,
+      "status": "picked_up"
+     },
+     {
+      "at": "2026-12-16T08:00:00Z",
+      "by": "mover",
+      "note": null,
+      "status": "arrived"
+     }
+    ],
+    "is_preorder": false,
+    "listing_id": 5,
+    "listing_price_per_kg": 40.0,
+    "listing_title": "Tomatoes",
+    "mover": {
+     "name": "Haul Co",
+     "rating": null,
+     "user_id": 3
+    },
+    "open_to_shared_pickup": false,
+    "order_id": 110,
+    "pay_by": null,
+    "payment_overdue_at": null,
+    "payment_requested_at": "2026-12-16T08:00:00Z",
+    "picked_up_at": "2026-12-16T07:00:00Z",
+    "pickup_date": "2026-12-16",
+    "pooling": null,
+    "problem_kind": "damaged",
+    "problem_note": "Crushed",
+    "problem_reported_at": "2026-12-16T09:00:00Z",
+    "problem_settled_at": null,
+    "produce_total": 175.0,
+    "proposed_at": "2026-12-14T08:00:00Z",
+    "quantity_kg": 5.0,
+    "route_attribution": "© OpenStreetMap contributors",
+    "status": "arrived",
+    "switched_to_pickup_at": null,
+    "total": 404.0,
+    "travel_minutes": 45,
+    "version": 3
+   },
+   "mover": {
+    "actions": [
+     {
+      "action": "photo",
+      "available": true,
+      "consequence": null,
+      "deadline": null,
+      "reason": null
+     }
+    ],
+    "buyer_id": 1,
+    "buyer_name": "V3 Buyer",
+    "chosen_at": "2026-12-14T18:00:00Z",
+    "crop_name": "V3 tomato",
+    "delivery_fee": 229.0,
+    "delivery_id": 207,
+    "distance_km": 30.0,
+    "dropoff_address": {
+     "barangay": null,
+     "country": "Philippines",
+     "gps_coordinates": "14.5995, 120.9842",
+     "municipality_city": null,
+     "postal_code": null,
+     "province": null,
+     "street_address": "Market"
+    },
+    "dropoff_area": {
+     "barangay": null,
+     "municipality_city": null,
+     "province": null
+    },
+    "eta": null,
+    "farm_name": null,
+    "farmer_first_name": null,
+    "farmer_id": 2,
+    "farmer_name": null,
+    "freshness": null,
+    "order_id": 110,
+    "pickup_address": {
+     "barangay": null,
+     "country": "Philippines",
+     "gps_coordinates": "15.1450, 120.5887",
+     "municipality_city": null,
+     "postal_code": null,
+     "province": null,
+     "street_address": "Farm road"
+    },
+    "pickup_area": {
+     "barangay": null,
+     "municipality_city": null,
+     "province": null
+    },
+    "pickup_date": "2026-12-16",
+    "route_attribution": "© OpenStreetMap contributors",
+    "status": "arrived",
+    "travel_minutes": 45,
+    "trip_id": 306,
+    "weight_kg": 5.0
+   }
+  },
+  "proposed": {
+   "buyer": {
+    "accepted_at": null,
+    "actions": [
+     {
+      "action": "withdraw",
+      "available": true,
+      "consequence": null,
+      "deadline": null,
+      "reason": null
+     }
+    ],
+    "agreed_price_per_kg": 35.0,
+    "arrived_at": null,
+    "buyer_id": 1,
+    "completed_at": null,
+    "consolidated_with": 0,
+    "crop_id": 6,
+    "crop_name": "V3 tomato",
+    "decline_reason": null,
+    "delivery_fee": 229.0,
+    "delivery_fee_shortfall": null,
+    "distance_km": 30.0,
+    "eta": null,
+    "farm_area": {
+     "barangay": null,
+     "municipality_city": null,
+     "province": null
+    },
+    "farm_name": null,
+    "farmer_first_name": null,
+    "farmer_id": 2,
+    "farmer_name": null,
+    "farmer_shortfall": null,
+    "freshness": null,
+    "fulfilment": "mover",
+    "has_arrival_photo": false,
+    "history": [
+     {
+      "at": "2026-12-14T08:00:00Z",
+      "by": "buyer",
+      "note": null,
+      "status": "proposed"
+     }
+    ],
+    "is_preorder": false,
+    "listing_id": 5,
+    "listing_price_per_kg": 40.0,
+    "listing_title": "Tomatoes",
+    "mover": null,
+    "order_id": 101,
+    "pay_by": null,
+    "payment": null,
+    "payment_overdue_at": null,
+    "payment_requested_at": null,
+    "picked_up_at": null,
+    "pickup_date": "2026-12-17",
+    "problem_kind": null,
+    "problem_note": null,
+    "problem_reported_at": null,
+    "problem_settled_at": null,
+    "produce_total": 175.0,
+    "proposed_at": "2026-12-14T08:00:00Z",
+    "quantity_kg": 5.0,
+    "route_attribution": "© OpenStreetMap contributors",
+    "status": "proposed",
+    "switched_to_pickup_at": null,
+    "total": 404.0,
+    "travel_minutes": 45,
+    "unchosen_choice_open": false,
+    "unchosen_choice_until": null,
+    "version": 3,
+    "withdraw_free_until": null
+   },
+   "farmer": {
+    "accepted_at": null,
+    "actions": [
+     {
+      "action": "accept",
+      "available": true,
+      "consequence": null,
+      "deadline": null,
+      "reason": null
+     },
+     {
+      "action": "decline",
+      "available": true,
+      "consequence": null,
+      "deadline": null,
+      "reason": null
+     }
+    ],
+    "agreed_price_per_kg": 35.0,
+    "arrived_at": null,
+    "buyer_id": 1,
+    "buyer_name": "V3 Buyer",
+    "buyer_rating": null,
+    "buyer_record": {
+     "completed_orders": 1,
+     "strikes": 0
+    },
+    "completed_at": null,
+    "crop_id": 6,
+    "crop_name": "V3 tomato",
+    "decline_reason": null,
+    "delivery_fee": 229.0,
+    "delivery_fee_shortfall": null,
+    "distance_km": 30.0,
+    "eta": null,
+    "farm_area": {
+     "barangay": null,
+     "municipality_city": null,
+     "province": null
+    },
+    "farm_name": null,
+    "farmer_first_name": null,
+    "farmer_id": 2,
+    "farmer_name": null,
+    "farmer_shortfall": null,
+    "freshness": null,
+    "fulfilment": "mover",
+    "has_arrival_photo": false,
+    "history": [
+     {
+      "at": "2026-12-14T08:00:00Z",
+      "by": "buyer",
+      "note": null,
+      "status": "proposed"
+     }
+    ],
+    "is_preorder": false,
+    "listing_id": 5,
+    "listing_price_per_kg": 40.0,
+    "listing_title": "Tomatoes",
+    "mover": null,
+    "open_to_shared_pickup": false,
+    "order_id": 101,
+    "pay_by": null,
+    "payment_overdue_at": null,
+    "payment_requested_at": null,
+    "picked_up_at": null,
+    "pickup_date": "2026-12-17",
+    "pooling": null,
+    "problem_kind": null,
+    "problem_note": null,
+    "problem_reported_at": null,
+    "problem_settled_at": null,
+    "produce_total": 175.0,
+    "proposed_at": "2026-12-14T08:00:00Z",
+    "quantity_kg": 5.0,
+    "route_attribution": "© OpenStreetMap contributors",
+    "status": "proposed",
+    "switched_to_pickup_at": null,
+    "total": 404.0,
+    "travel_minutes": 45,
+    "version": 3
+   }
+  },
+  "settled": {
+   "buyer": {
+    "accepted_at": "2026-12-14T10:00:00Z",
+    "actions": [
+     {
+      "action": "pay",
+      "available": true,
+      "consequence": {
+       "code": "late_strike",
+       "text": "Not paid by 2026-12-17 17:30, it gives you a Strike."
+      },
+      "deadline": {
+       "at": "2026-12-17T09:30:00Z",
+       "kind": "pay_by"
+      },
+      "reason": null
+     },
+     {
+      "action": "photo",
+      "available": true,
+      "consequence": null,
+      "deadline": null,
+      "reason": null
+     }
+    ],
+    "agreed_price_per_kg": 35.0,
+    "arrived_at": "2026-12-16T08:00:00Z",
+    "buyer_id": 1,
+    "completed_at": null,
+    "consolidated_with": 0,
+    "crop_id": 6,
+    "crop_name": "V3 tomato",
+    "decline_reason": null,
+    "delivery_fee": 229.0,
+    "delivery_fee_shortfall": 204.0,
+    "distance_km": 30.0,
+    "eta": null,
+    "farm_area": {
+     "barangay": null,
+     "municipality_city": null,
+     "province": null
+    },
+    "farm_name": null,
+    "farmer_first_name": null,
+    "farmer_id": 2,
+    "farmer_name": null,
+    "farmer_shortfall": 50.0,
+    "freshness": null,
+    "fulfilment": "mover",
+    "has_arrival_photo": true,
+    "history": [
+     {
+      "at": "2026-12-14T08:00:00Z",
+      "by": "buyer",
+      "note": null,
+      "status": "proposed"
+     },
+     {
+      "at": "2026-12-14T10:00:00Z",
+      "by": "farmer",
+      "note": null,
+      "status": "accepted"
+     },
+     {
+      "at": "2026-12-16T07:00:00Z",
+      "by": "mover",
+      "note": null,
+      "status": "picked_up"
+     },
+     {
+      "at": "2026-12-16T08:00:00Z",
+      "by": "mover",
+      "note": null,
+      "status": "arrived"
+     }
+    ],
+    "is_preorder": false,
+    "listing_id": 5,
+    "listing_price_per_kg": 40.0,
+    "listing_title": "Tomatoes",
+    "mover": {
+     "name": "Haul Co",
+     "rating": null,
+     "user_id": 3
+    },
+    "order_id": 111,
+    "pay_by": "2026-12-17T09:30:00Z",
+    "payment": null,
+    "payment_overdue_at": null,
+    "payment_requested_at": "2026-12-16T09:30:00Z",
+    "picked_up_at": "2026-12-16T07:00:00Z",
+    "pickup_date": "2026-12-16",
+    "problem_kind": "damaged",
+    "problem_note": "Crushed",
+    "problem_reported_at": "2026-12-16T08:30:00Z",
+    "problem_settled_at": "2026-12-16T09:30:00Z",
+    "produce_total": 175.0,
+    "proposed_at": "2026-12-14T08:00:00Z",
+    "quantity_kg": 5.0,
+    "route_attribution": "© OpenStreetMap contributors",
+    "status": "arrived",
+    "switched_to_pickup_at": null,
+    "total": 150.0,
+    "travel_minutes": 45,
+    "unchosen_choice_open": false,
+    "unchosen_choice_until": null,
+    "version": 3,
+    "withdraw_free_until": null
+   },
+   "farmer": {
+    "accepted_at": "2026-12-14T10:00:00Z",
+    "actions": [
+     {
+      "action": "photo",
+      "available": true,
+      "consequence": null,
+      "deadline": null,
+      "reason": null
+     }
+    ],
+    "agreed_price_per_kg": 35.0,
+    "arrived_at": "2026-12-16T08:00:00Z",
+    "buyer_id": 1,
+    "buyer_name": "V3 Buyer",
+    "buyer_rating": null,
+    "buyer_record": {
+     "completed_orders": 1,
+     "strikes": 0
+    },
+    "completed_at": null,
+    "crop_id": 6,
+    "crop_name": "V3 tomato",
+    "decline_reason": null,
+    "delivery_fee": 229.0,
+    "delivery_fee_shortfall": 204.0,
+    "distance_km": 30.0,
+    "eta": null,
+    "farm_area": {
+     "barangay": null,
+     "municipality_city": null,
+     "province": null
+    },
+    "farm_name": null,
+    "farmer_first_name": null,
+    "farmer_id": 2,
+    "farmer_name": null,
+    "farmer_shortfall": 50.0,
+    "freshness": null,
+    "fulfilment": "mover",
+    "has_arrival_photo": true,
+    "history": [
+     {
+      "at": "2026-12-14T08:00:00Z",
+      "by": "buyer",
+      "note": null,
+      "status": "proposed"
+     },
+     {
+      "at": "2026-12-14T10:00:00Z",
+      "by": "farmer",
+      "note": null,
+      "status": "accepted"
+     },
+     {
+      "at": "2026-12-16T07:00:00Z",
+      "by": "mover",
+      "note": null,
+      "status": "picked_up"
+     },
+     {
+      "at": "2026-12-16T08:00:00Z",
+      "by": "mover",
+      "note": null,
+      "status": "arrived"
+     }
+    ],
+    "is_preorder": false,
+    "listing_id": 5,
+    "listing_price_per_kg": 40.0,
+    "listing_title": "Tomatoes",
+    "mover": {
+     "name": "Haul Co",
+     "rating": null,
+     "user_id": 3
+    },
+    "open_to_shared_pickup": false,
+    "order_id": 111,
+    "pay_by": "2026-12-17T09:30:00Z",
+    "payment_overdue_at": null,
+    "payment_requested_at": "2026-12-16T09:30:00Z",
+    "picked_up_at": "2026-12-16T07:00:00Z",
+    "pickup_date": "2026-12-16",
+    "pooling": null,
+    "problem_kind": "damaged",
+    "problem_note": "Crushed",
+    "problem_reported_at": "2026-12-16T08:30:00Z",
+    "problem_settled_at": "2026-12-16T09:30:00Z",
+    "produce_total": 175.0,
+    "proposed_at": "2026-12-14T08:00:00Z",
+    "quantity_kg": 5.0,
+    "route_attribution": "© OpenStreetMap contributors",
+    "status": "arrived",
+    "switched_to_pickup_at": null,
+    "total": 150.0,
+    "travel_minutes": 45,
+    "version": 3
+   },
+   "mover": {
+    "actions": [
+     {
+      "action": "photo",
+      "available": true,
+      "consequence": null,
+      "deadline": null,
+      "reason": null
+     }
+    ],
+    "buyer_id": 1,
+    "buyer_name": "V3 Buyer",
+    "chosen_at": "2026-12-14T18:00:00Z",
+    "crop_name": "V3 tomato",
+    "delivery_fee": 229.0,
+    "delivery_id": 208,
+    "distance_km": 30.0,
+    "dropoff_address": {
+     "barangay": null,
+     "country": "Philippines",
+     "gps_coordinates": "14.5995, 120.9842",
+     "municipality_city": null,
+     "postal_code": null,
+     "province": null,
+     "street_address": "Market"
+    },
+    "dropoff_area": {
+     "barangay": null,
+     "municipality_city": null,
+     "province": null
+    },
+    "eta": null,
+    "farm_name": null,
+    "farmer_first_name": null,
+    "farmer_id": 2,
+    "farmer_name": null,
+    "freshness": null,
+    "order_id": 111,
+    "pickup_address": {
+     "barangay": null,
+     "country": "Philippines",
+     "gps_coordinates": "15.1450, 120.5887",
+     "municipality_city": null,
+     "postal_code": null,
+     "province": null,
+     "street_address": "Farm road"
+    },
+    "pickup_area": {
+     "barangay": null,
+     "municipality_city": null,
+     "province": null
+    },
+    "pickup_date": "2026-12-16",
+    "route_attribution": "© OpenStreetMap contributors",
+    "status": "arrived",
+    "travel_minutes": 45,
+    "trip_id": 307,
+    "weight_kg": 5.0
+   }
+  },
+  "unchosen": {
+   "buyer": {
+    "accepted_at": "2026-12-14T10:00:00Z",
+    "actions": [
+     {
+      "action": "withdraw",
+      "available": true,
+      "consequence": {
+       "code": "strike",
+       "text": "Withdrawing from 2026-12-15 00:00 gives you a Strike."
+      },
+      "deadline": {
+       "at": "2026-12-15T00:00:00+08:00",
+       "kind": "free_until"
+      },
+      "reason": null
+     },
+     {
+      "action": "unchosen_choice",
+      "available": true,
+      "consequence": {
+       "code": "cancelled",
+       "text": "Unanswered by 2026-12-18 12:00, the Order is cancelled for you, free and with no Strike."
+      },
+      "deadline": {
+       "at": "2026-12-18T04:00:00Z",
+       "kind": "choice_until"
+      },
+      "reason": null
+     }
+    ],
+    "agreed_price_per_kg": 35.0,
+    "arrived_at": null,
+    "buyer_id": 1,
+    "completed_at": null,
+    "consolidated_with": 0,
+    "crop_id": 6,
+    "crop_name": "V3 tomato",
+    "decline_reason": null,
+    "delivery_fee": 229.0,
+    "delivery_fee_shortfall": null,
+    "distance_km": 30.0,
+    "eta": {
+     "arrives_at": null,
+     "arrives_on": "2026-12-16",
+     "estimate": true,
+     "travel_minutes": 45
+    },
+    "farm_area": {
+     "barangay": null,
+     "municipality_city": null,
+     "province": null
+    },
+    "farm_name": null,
+    "farmer_first_name": null,
+    "farmer_id": 2,
+    "farmer_name": null,
+    "farmer_shortfall": null,
+    "freshness": null,
+    "fulfilment": "mover",
+    "has_arrival_photo": false,
+    "history": [
+     {
+      "at": "2026-12-14T08:00:00Z",
+      "by": "buyer",
+      "note": null,
+      "status": "proposed"
+     },
+     {
+      "at": "2026-12-14T10:00:00Z",
+      "by": "farmer",
+      "note": null,
+      "status": "accepted"
+     }
+    ],
+    "is_preorder": false,
+    "listing_id": 5,
+    "listing_price_per_kg": 40.0,
+    "listing_title": "Tomatoes",
+    "mover": null,
+    "order_id": 103,
+    "pay_by": null,
+    "payment": null,
+    "payment_overdue_at": null,
+    "payment_requested_at": null,
+    "picked_up_at": null,
+    "pickup_date": "2026-12-16",
+    "problem_kind": null,
+    "problem_note": null,
+    "problem_reported_at": null,
+    "problem_settled_at": null,
+    "produce_total": 175.0,
+    "proposed_at": "2026-12-14T08:00:00Z",
+    "quantity_kg": 5.0,
+    "route_attribution": "© OpenStreetMap contributors",
+    "status": "accepted",
+    "switched_to_pickup_at": null,
+    "total": 404.0,
+    "travel_minutes": 45,
+    "unchosen_choice_open": true,
+    "unchosen_choice_until": "2026-12-18T04:00:00Z",
+    "version": 3,
+    "withdraw_free_until": "2026-12-15T00:00:00+08:00"
+   },
+   "farmer": {
+    "accepted_at": "2026-12-14T10:00:00Z",
+    "actions": [],
+    "agreed_price_per_kg": 35.0,
+    "arrived_at": null,
+    "buyer_id": 1,
+    "buyer_name": "V3 Buyer",
+    "buyer_rating": null,
+    "buyer_record": {
+     "completed_orders": 1,
+     "strikes": 0
+    },
+    "completed_at": null,
+    "crop_id": 6,
+    "crop_name": "V3 tomato",
+    "decline_reason": null,
+    "delivery_fee": 229.0,
+    "delivery_fee_shortfall": null,
+    "distance_km": 30.0,
+    "eta": {
+     "arrives_at": null,
+     "arrives_on": "2026-12-16",
+     "estimate": true,
+     "travel_minutes": 45
+    },
+    "farm_area": {
+     "barangay": null,
+     "municipality_city": null,
+     "province": null
+    },
+    "farm_name": null,
+    "farmer_first_name": null,
+    "farmer_id": 2,
+    "farmer_name": null,
+    "farmer_shortfall": null,
+    "freshness": null,
+    "fulfilment": "mover",
+    "has_arrival_photo": false,
+    "history": [
+     {
+      "at": "2026-12-14T08:00:00Z",
+      "by": "buyer",
+      "note": null,
+      "status": "proposed"
+     },
+     {
+      "at": "2026-12-14T10:00:00Z",
+      "by": "farmer",
+      "note": null,
+      "status": "accepted"
+     }
+    ],
+    "is_preorder": false,
+    "listing_id": 5,
+    "listing_price_per_kg": 40.0,
+    "listing_title": "Tomatoes",
+    "mover": null,
+    "open_to_shared_pickup": false,
+    "order_id": 103,
+    "pay_by": null,
+    "payment_overdue_at": null,
+    "payment_requested_at": null,
+    "picked_up_at": null,
+    "pickup_date": "2026-12-16",
+    "pooling": null,
+    "problem_kind": null,
+    "problem_note": null,
+    "problem_reported_at": null,
+    "problem_settled_at": null,
+    "produce_total": 175.0,
+    "proposed_at": "2026-12-14T08:00:00Z",
+    "quantity_kg": 5.0,
+    "route_attribution": "© OpenStreetMap contributors",
+    "status": "accepted",
+    "switched_to_pickup_at": null,
+    "total": 404.0,
+    "travel_minutes": 45,
+    "version": 3
+   }
+  },
+  "unpaid": {
+   "buyer": {
+    "accepted_at": "2026-12-14T10:00:00Z",
+    "actions": [
+     {
+      "action": "photo",
+      "available": true,
+      "consequence": null,
+      "deadline": null,
+      "reason": null
+     }
+    ],
+    "agreed_price_per_kg": 35.0,
+    "arrived_at": "2026-12-14T07:00:00Z",
+    "buyer_id": 1,
+    "completed_at": null,
+    "consolidated_with": 0,
+    "crop_id": 6,
+    "crop_name": "V3 tomato",
+    "decline_reason": null,
+    "delivery_fee": 229.0,
+    "delivery_fee_shortfall": null,
+    "distance_km": 30.0,
+    "eta": null,
+    "farm_area": {
+     "barangay": null,
+     "municipality_city": null,
+     "province": null
+    },
+    "farm_name": null,
+    "farmer_first_name": null,
+    "farmer_id": 2,
+    "farmer_name": null,
+    "farmer_shortfall": null,
+    "freshness": null,
+    "fulfilment": "mover",
+    "has_arrival_photo": true,
+    "history": [
+     {
+      "at": "2026-12-14T06:00:00Z",
+      "by": "mover",
+      "note": null,
+      "status": "picked_up"
+     },
+     {
+      "at": "2026-12-14T07:00:00Z",
+      "by": "mover",
+      "note": null,
+      "status": "arrived"
+     },
+     {
+      "at": "2026-12-14T08:00:00Z",
+      "by": "buyer",
+      "note": null,
+      "status": "proposed"
+     },
+     {
+      "at": "2026-12-14T10:00:00Z",
+      "by": "farmer",
+      "note": null,
+      "status": "accepted"
+     },
+     {
+      "at": "2026-12-16T09:00:00Z",
+      "by": "staff",
+      "note": "Never paid",
+      "status": "unpaid"
+     }
+    ],
+    "is_preorder": false,
+    "listing_id": 5,
+    "listing_price_per_kg": 40.0,
+    "listing_title": "Tomatoes",
+    "mover": {
+     "name": "Haul Co",
+     "rating": null,
+     "user_id": 3
+    },
+    "order_id": 119,
+    "pay_by": null,
+    "payment": null,
+    "payment_overdue_at": "2026-12-15T07:00:00Z",
+    "payment_requested_at": "2026-12-14T07:00:00Z",
+    "picked_up_at": "2026-12-14T06:00:00Z",
+    "pickup_date": "2026-12-14",
+    "problem_kind": null,
+    "problem_note": null,
+    "problem_reported_at": null,
+    "problem_settled_at": null,
+    "produce_total": 175.0,
+    "proposed_at": "2026-12-14T08:00:00Z",
+    "quantity_kg": 5.0,
+    "route_attribution": "© OpenStreetMap contributors",
+    "status": "unpaid",
+    "switched_to_pickup_at": null,
+    "total": 404.0,
+    "travel_minutes": 45,
+    "unchosen_choice_open": false,
+    "unchosen_choice_until": null,
+    "version": 3,
+    "withdraw_free_until": null
+   },
+   "farmer": {
+    "accepted_at": "2026-12-14T10:00:00Z",
+    "actions": [
+     {
+      "action": "photo",
+      "available": true,
+      "consequence": null,
+      "deadline": null,
+      "reason": null
+     }
+    ],
+    "agreed_price_per_kg": 35.0,
+    "arrived_at": "2026-12-14T07:00:00Z",
+    "buyer_id": 1,
+    "buyer_name": "V3 Buyer",
+    "buyer_rating": null,
+    "buyer_record": {
+     "completed_orders": 1,
+     "strikes": 0
+    },
+    "completed_at": null,
+    "crop_id": 6,
+    "crop_name": "V3 tomato",
+    "decline_reason": null,
+    "delivery_fee": 229.0,
+    "delivery_fee_shortfall": null,
+    "distance_km": 30.0,
+    "eta": null,
+    "farm_area": {
+     "barangay": null,
+     "municipality_city": null,
+     "province": null
+    },
+    "farm_name": null,
+    "farmer_first_name": null,
+    "farmer_id": 2,
+    "farmer_name": null,
+    "farmer_shortfall": null,
+    "freshness": null,
+    "fulfilment": "mover",
+    "has_arrival_photo": true,
+    "history": [
+     {
+      "at": "2026-12-14T06:00:00Z",
+      "by": "mover",
+      "note": null,
+      "status": "picked_up"
+     },
+     {
+      "at": "2026-12-14T07:00:00Z",
+      "by": "mover",
+      "note": null,
+      "status": "arrived"
+     },
+     {
+      "at": "2026-12-14T08:00:00Z",
+      "by": "buyer",
+      "note": null,
+      "status": "proposed"
+     },
+     {
+      "at": "2026-12-14T10:00:00Z",
+      "by": "farmer",
+      "note": null,
+      "status": "accepted"
+     },
+     {
+      "at": "2026-12-16T09:00:00Z",
+      "by": "staff",
+      "note": "Never paid",
+      "status": "unpaid"
+     }
+    ],
+    "is_preorder": false,
+    "listing_id": 5,
+    "listing_price_per_kg": 40.0,
+    "listing_title": "Tomatoes",
+    "mover": {
+     "name": "Haul Co",
+     "rating": null,
+     "user_id": 3
+    },
+    "open_to_shared_pickup": false,
+    "order_id": 119,
+    "pay_by": null,
+    "payment_overdue_at": "2026-12-15T07:00:00Z",
+    "payment_requested_at": "2026-12-14T07:00:00Z",
+    "picked_up_at": "2026-12-14T06:00:00Z",
+    "pickup_date": "2026-12-14",
+    "pooling": null,
+    "problem_kind": null,
+    "problem_note": null,
+    "problem_reported_at": null,
+    "problem_settled_at": null,
+    "produce_total": 175.0,
+    "proposed_at": "2026-12-14T08:00:00Z",
+    "quantity_kg": 5.0,
+    "route_attribution": "© OpenStreetMap contributors",
+    "status": "unpaid",
+    "switched_to_pickup_at": null,
+    "total": 404.0,
+    "travel_minutes": 45,
+    "version": 3
+   },
+   "mover": {
+    "actions": [
+     {
+      "action": "photo",
+      "available": true,
+      "consequence": null,
+      "deadline": null,
+      "reason": null
+     }
+    ],
+    "buyer_id": 1,
+    "buyer_name": "V3 Buyer",
+    "chosen_at": "2026-12-14T18:00:00Z",
+    "crop_name": "V3 tomato",
+    "delivery_fee": 229.0,
+    "delivery_id": 210,
+    "distance_km": 30.0,
+    "dropoff_address": {
+     "barangay": null,
+     "country": "Philippines",
+     "gps_coordinates": "14.5995, 120.9842",
+     "municipality_city": null,
+     "postal_code": null,
+     "province": null,
+     "street_address": "Market"
+    },
+    "dropoff_area": {
+     "barangay": null,
+     "municipality_city": null,
+     "province": null
+    },
+    "eta": null,
+    "farm_name": null,
+    "farmer_first_name": null,
+    "farmer_id": 2,
+    "farmer_name": null,
+    "freshness": null,
+    "order_id": 119,
+    "pickup_address": {
+     "barangay": null,
+     "country": "Philippines",
+     "gps_coordinates": "15.1450, 120.5887",
+     "municipality_city": null,
+     "postal_code": null,
+     "province": null,
+     "street_address": "Farm road"
+    },
+    "pickup_area": {
+     "barangay": null,
+     "municipality_city": null,
+     "province": null
+    },
+    "pickup_date": "2026-12-14",
+    "route_attribution": "© OpenStreetMap contributors",
+    "status": "unpaid",
+    "travel_minutes": 45,
+    "trip_id": 309,
+    "weight_kg": 5.0
+   }
+  },
+  "withdrawn": {
+   "buyer": {
+    "accepted_at": null,
+    "actions": [],
+    "agreed_price_per_kg": 35.0,
+    "arrived_at": null,
+    "buyer_id": 1,
+    "completed_at": null,
+    "consolidated_with": 0,
+    "crop_id": 6,
+    "crop_name": "V3 tomato",
+    "decline_reason": null,
+    "delivery_fee": 229.0,
+    "delivery_fee_shortfall": null,
+    "distance_km": 30.0,
+    "eta": null,
+    "farm_area": {
+     "barangay": null,
+     "municipality_city": null,
+     "province": null
+    },
+    "farm_name": null,
+    "farmer_first_name": null,
+    "farmer_id": 2,
+    "farmer_name": null,
+    "farmer_shortfall": null,
+    "freshness": null,
+    "fulfilment": "mover",
+    "has_arrival_photo": false,
+    "history": [
+     {
+      "at": "2026-12-14T08:00:00Z",
+      "by": "buyer",
+      "note": null,
+      "status": "proposed"
+     },
+     {
+      "at": "2026-12-16T09:00:00Z",
+      "by": "buyer",
+      "note": null,
+      "status": "withdrawn"
+     }
+    ],
+    "is_preorder": false,
+    "listing_id": 5,
+    "listing_price_per_kg": 40.0,
+    "listing_title": "Tomatoes",
+    "mover": null,
+    "order_id": 113,
+    "pay_by": null,
+    "payment": null,
+    "payment_overdue_at": null,
+    "payment_requested_at": null,
+    "picked_up_at": null,
+    "pickup_date": null,
+    "problem_kind": null,
+    "problem_note": null,
+    "problem_reported_at": null,
+    "problem_settled_at": null,
+    "produce_total": 175.0,
+    "proposed_at": "2026-12-14T08:00:00Z",
+    "quantity_kg": 5.0,
+    "route_attribution": "© OpenStreetMap contributors",
+    "status": "withdrawn",
+    "switched_to_pickup_at": null,
+    "total": 404.0,
+    "travel_minutes": 45,
+    "unchosen_choice_open": false,
+    "unchosen_choice_until": null,
+    "version": 3,
+    "withdraw_free_until": null
+   },
+   "farmer": {
+    "accepted_at": null,
+    "actions": [],
+    "agreed_price_per_kg": 35.0,
+    "arrived_at": null,
+    "buyer_id": 1,
+    "buyer_name": "V3 Buyer",
+    "buyer_rating": null,
+    "buyer_record": {
+     "completed_orders": 1,
+     "strikes": 0
+    },
+    "completed_at": null,
+    "crop_id": 6,
+    "crop_name": "V3 tomato",
+    "decline_reason": null,
+    "delivery_fee": 229.0,
+    "delivery_fee_shortfall": null,
+    "distance_km": 30.0,
+    "eta": null,
+    "farm_area": {
+     "barangay": null,
+     "municipality_city": null,
+     "province": null
+    },
+    "farm_name": null,
+    "farmer_first_name": null,
+    "farmer_id": 2,
+    "farmer_name": null,
+    "farmer_shortfall": null,
+    "freshness": null,
+    "fulfilment": "mover",
+    "has_arrival_photo": false,
+    "history": [
+     {
+      "at": "2026-12-14T08:00:00Z",
+      "by": "buyer",
+      "note": null,
+      "status": "proposed"
+     },
+     {
+      "at": "2026-12-16T09:00:00Z",
+      "by": "buyer",
+      "note": null,
+      "status": "withdrawn"
+     }
+    ],
+    "is_preorder": false,
+    "listing_id": 5,
+    "listing_price_per_kg": 40.0,
+    "listing_title": "Tomatoes",
+    "mover": null,
+    "open_to_shared_pickup": false,
+    "order_id": 113,
+    "pay_by": null,
+    "payment_overdue_at": null,
+    "payment_requested_at": null,
+    "picked_up_at": null,
+    "pickup_date": null,
+    "pooling": null,
+    "problem_kind": null,
+    "problem_note": null,
+    "problem_reported_at": null,
+    "problem_settled_at": null,
+    "produce_total": 175.0,
+    "proposed_at": "2026-12-14T08:00:00Z",
+    "quantity_kg": 5.0,
+    "route_attribution": "© OpenStreetMap contributors",
+    "status": "withdrawn",
+    "switched_to_pickup_at": null,
+    "total": 404.0,
+    "travel_minutes": 45,
+    "version": 3
+   }
+  }
+ }
+}

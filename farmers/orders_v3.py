@@ -3,6 +3,7 @@ carry Farmer-delivered Orders: Picked Up, Arrived with a photo (ticket 21).
 Each Order carries the Buyer's record (ticket 48)."""
 
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from rest_framework import serializers
 from rest_framework.response import Response
 
@@ -23,6 +24,8 @@ from businesses.order_flow import (
     mark_picked_up,
     terms_data,
 )
+from businesses.order_policy import FARMER as FARMER_VIEWER
+from businesses.order_policy import Viewer, actions_data, facts_by_order, facts_for
 from businesses.orders_v3 import flow_error_response
 from businesses.party_names import annotated_buyer_name, with_buyer_name
 from businesses.ratings import summaries, summary_of_user_id
@@ -54,13 +57,19 @@ def farmer_terms(user):
     )
 
 
-def farmer_order_data(terms, ratings=None):
-    """The v3 Order as the Farmer sees it: with the Buyer's record, so they
-    know whom they're dealing with before accepting (ticket 48), and the
-    Buyer's average from 3 revealed Ratings (capstone ticket 37;
-    ``ratings`` is ``summaries()`` when a list works them out once)."""
+def farmer_order_data(terms, ratings=None, facts=None, now=None):
+    """The v3 Order as the Farmer sees it: with their Available Actions
+    (``actions``, architecture ticket 01), the Buyer's record, so they know
+    whom they're dealing with before accepting (ticket 48), and the Buyer's
+    average from 3 revealed Ratings (capstone ticket 37; ``ratings`` is
+    ``summaries()`` and ``facts`` the policy Facts when a list works them
+    out once)."""
     buyer_id = terms.order.buyer_id
+    facts = facts if facts is not None else facts_for(terms)
     return terms_data(terms) | {
+        "actions": actions_data(
+            terms, Viewer(FARMER_VIEWER), now or timezone.now(), facts
+        ),
         "buyer_record": buyer_record_data(terms),
         "buyer_rating": ratings.get(buyer_id)
         if ratings is not None
@@ -73,16 +82,23 @@ def farmer_order_data(terms, ratings=None):
     }
 
 
-def farmer_orders_data(page):
+def farmer_orders_data(page, now=None):
     ratings = summaries([item.order.buyer_id for item in page])
-    return [farmer_order_data(item, ratings) for item in page]
+    facts = facts_by_order([item.order_id for item in page])
+    now = now or timezone.now()
+    return [
+        farmer_order_data(item, ratings, facts[item.order_id], now) for item in page
+    ]
 
 
 def farmer_orders_by_id(user, order_ids):
     """The Farmer's own v3 Orders among ``order_ids``, as farmer_order_data,
     for their notifications (UI refresh ticket 19)."""
-    terms = farmer_terms(user).filter(order_id__in=order_ids)
-    return {item.order_id: farmer_order_data(item) for item in terms}
+    terms = list(farmer_terms(user).filter(order_id__in=order_ids))
+    return {
+        item.order_id: item_data
+        for item, item_data in zip(terms, farmer_orders_data(terms))
+    }
 
 
 class FarmerOrdersV3View(FarmerView):
@@ -216,7 +232,12 @@ class FarmerOrderV3ArrivedView(FarmerView):
 
         try:
             refusal = arrive_with_photo_or_error(
-                request.user, order_id, terms.status, request.data, arrive
+                request.user,
+                order_id,
+                terms,
+                Viewer(FARMER_VIEWER),
+                request.data,
+                arrive,
             )
         except OrderFlowError as error:
             return flow_error_response(error)
