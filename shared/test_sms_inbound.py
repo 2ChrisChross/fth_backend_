@@ -175,7 +175,8 @@ class ReadOnlyCommandTests(InboundSmsTestBase):
         self.assertEqual(self.accept(first, days=3).status_code, 200)
         text = self.reply(FARMER_PHONE, "ORDERS")
         pickup = self.accept_date(days=3)
-        self.assertIn(f"{second} V3 tomato 5.5kg P38.00 new", text)
+        # A proposed Order's commands say it is new (architecture ticket 10).
+        self.assertIn(f"{second} V3 tomato 5.5kg P38.00: ACCEPT {second}", text)
         self.assertIn(f"{first} V3 tomato 10kg P35.00 pickup {pickup}", text)
         self.assertLess(text.index(str(second)), text.index(f"{first} V3"))
 

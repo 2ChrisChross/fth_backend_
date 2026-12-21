@@ -27,6 +27,31 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-21 — SMS ORDERS names each Order's next commands (architecture ticket 10)
+**What:** The `ORDERS` reply now ends each Order the Farmer can act on by
+text with the SMS Commands they can send for it now, taken from their
+Available Actions (`businesses/order_policy.py`): a proposed Order
+`12 Okra 5.5kg P38.00: ACCEPT 12 MM/DD or DECLINE 12` (the word "new" goes,
+the commands say it), an accepted Buyer Pickup or Order the Farmer delivers
+`… pickup 12/24: PICKED 12`. A Mover's Order, where the Farmer has no
+action, is listed as before. `arrived` and `photo` have no SMS Command and
+are never named. The reply is still one Text: when the Orders don't all fit,
+as many as fit are shown with their commands, and the count; the commands
+are never cut or dropped to fit more Orders. `HELP ORDERS` says the reply
+names what you can reply. New catalogue messages `orders.item_proposed_next`,
+`orders.item_accepted_next`, `orders.step_accept`, `orders.step_decline`,
+`orders.step_picked`, `orders.steps_or`.
+**Why:** An SMS-only Farmer reading their Orders had to remember the right
+command and its form for each; the server already knows what each Order
+allows (spec Q10).
+**Migrations:** none.
+**API impact:** none (HTTP); the SMS `ORDERS` reply text changes, still one
+Text and no extra SMS cost. Mobile apps: nothing to do.
+**Config/ops:** none.
+**Files:** farmers/sms_commands.py (`NEXT_STEPS`, `next_steps`,
+`order_item`, `orders`), shared/sms_catalogue.py, farmers/test_sms_orders.py,
+shared/test_sms_catalogue.py; API_GUIDE.md, docs/ARCHITECTURE.md.
+
 ### 2026-12-21 — Available Actions: one Order policy for every party (architecture ticket 01)
 **What:** New `businesses/order_policy.py` says, for an Order's terms, the
 viewer (Buyer, Farmer, Mover, Staff) and `now`, which **Available Actions**
