@@ -174,7 +174,7 @@ An answer to a **Rating** with no stars and no comment. It counts as answering, 
 _Avoid_: Skip (that is answering every Rating on an **Order** with No opinion, under **Ratings Due**), N/A
 
 **New Commitment**:
-Anything that commits a person to something new: a **Buyer** proposing an **Order**; a **Farmer** posting a **Listing** or changing its price or stock; a **Mover** choosing a **Delivery** or a **Consolidation Group**, or planning a **Trip**. It waits while **Ratings Due**, and for a **Buyer** also while a **Payment** is overdue or after an **Order** was closed Unpaid. Work already under way is never held back: accepting or declining **Orders**, taking a **Listing** down, picking up and delivering, paying, reporting a **Problem**, giving back a **Delivery**.
+Anything that commits a person to something new: a **Buyer** proposing an **Order**; a **Farmer** posting a **Listing** or changing its price or stock; a **Mover** choosing a **Delivery** or a **Consolidation Group**, or planning a **Trip**. It waits while **Ratings Due**, and for a **Buyer** also while a **Payment** is overdue or after an **Order** was closed Unpaid. Work already under way is never held back: accepting or declining **Orders**, taking a **Listing** down or deleting it, picking up and delivering, paying, reporting a **Problem**, giving back a **Delivery**.
 _Avoid_: New business (a **Business** is a **Buyer**'s company)
 
 **Ratings Due**:
