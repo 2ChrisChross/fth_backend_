@@ -521,7 +521,18 @@ and `push-settings/` (§12 "Push notifications").
 
 - A numeric string is returned as an int.
 - Otherwise it looks up the row case-insensitively and returns its `ordering`.
-  It tries the legacy `order_id` column first, then `ordering`.
+  It reads the legacy `order_id` column where the database still has it, else
+  `ordering`. Which one is found once per process from the table's columns
+  (performance ticket 01); it no longer tries `order_id`, fails and rolls back
+  on every lookup.
+- Each process remembers the values it has found (performance ticket 01):
+  once known, a lookup costs no query. It ran on every authenticated request
+  and hundreds of times per conversation list. A value not found is looked up
+  again each time. Saving or deleting an `EnumeratedValue` through Django, or
+  migrating, forgets them all (`clear_enum_cache`); a change made straight in
+  the database is seen after the next deploy or restart. Enumerated values
+  are written only by migrations, and their numbers are stored in
+  `USERS.role` and elsewhere, so they are not edited live.
 
 [shared/enums.py](../shared/enums.py) `enum_rows()` lists choices. Users store
 the enum's *ordering number*, not `enum_id`.
@@ -1665,7 +1676,14 @@ ADR 0004):
   choose Buyer Pickup instead.").
 - Distance runs from the Farm's map pin (the calendar's pickup address, else
   the Farm's address) to the map pin of the Buyer's first non-deleted Business
-  with an address.
+  with an address (`business_address(buyer)`, lowest `business_id` first).
+  A list loads the Businesses of every row's Buyer in one query with
+  `with_business_addresses(queryset, buyer="order__buyer")` (a prefetch that
+  `business_address` reads; performance ticket 03). Open Deliveries
+  (`movers.open_deliveries.open_deliveries()`, so also the Consolidation
+  Groups, their filters and the Buyer's `consolidated_with` counts) and a
+  Mover's Deliveries (`deliveries_of`) use it; any other caller still makes
+  one query, with the same answer.
 - Buyer Pickup has no fee and makes no distance lookup.
 - The quote at proposal is stored on `ORDER_TERMS`; acceptance re-prices from
   the current Rate Card with the stored distance and then the fee never
@@ -2585,8 +2603,11 @@ Rules:
   to 140 characters, `created_at`, `from_me`, `image_count`; `null` before the
   first message) so screens can show a preview and a time (UI refresh ticket
   07). A page's latest messages come in one query (`last_messages`, code
-  review S10). A conversation is per pair of users, not per Order, so the API names no
-  Order.
+  review S10). It finds each conversation's latest message id with one
+  grouped `MAX(id)` subquery over the page (performance ticket 02), not a
+  subquery per message, which took seconds on long threads. An unsent
+  message still counts as the latest. A conversation is per pair of users,
+  not per Order, so the API names no Order.
 - **Unsending** (capstone ticket 36, [shared/unsend.py](../shared/unsend.py)):
   only the sender, until `created_at` + `MESSAGE_UNSEND_MINUTES` (15; each
   message carries it as `unsend_until`); 403 for the other person, 409 after

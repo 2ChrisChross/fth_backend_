@@ -27,6 +27,61 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-24 — Business addresses looked up once per list (performance ticket 03)
+**What:** `businesses/delivery_fees.with_business_addresses(queryset)`
+loads the Businesses of every row's Buyer in one prefetch;
+`business_address(buyer)` reads it when present and otherwise asks as
+before (same signature, same answer: the first non-deleted Business with
+an address). `movers/open_deliveries.open_deliveries()` and
+`deliveries_of()` use it, which reaches `open-deliveries/` (162 rows:
+170 → 7 queries, 199 → 64 ms), `open-deliveries/groups/` (346 → 7),
+`v3/deliveries/` (254 → 5), the Mover's `notifications/` (463 → 6) and the
+Buyer's `consolidated_with` counts (Buyer `notifications/?limit=20`
+193 → 30). Every answer is unchanged (94 polled routes compared byte for
+byte on a seeded demo database).
+**Why:** owner, 2026-12-24: make the backend faster, least risky first
+(`.scratch/performance/`).
+**Migrations:** none
+**API impact:** none.
+**Config/ops:** none
+**Files:** `businesses/delivery_fees.py`, `movers/open_deliveries.py`; test
+`movers/test_business_addresses.py`.
+
+### 2026-12-24 — The conversation list's latest messages in one cheap query (performance ticket 02)
+**What:** `shared/conversations.last_messages` finds each conversation's
+latest message id with one grouped `MAX(id)` subquery over the page,
+instead of a correlated subquery that walked every message of every
+thread. Same rows (an unsent message still counts as the latest), same
+answers byte for byte on every route. The query takes about 2 ms for a
+big account's 28 conversations (3.2 s in the survey).
+**Why:** owner, 2026-12-24: make the backend faster, least risky first
+(`.scratch/performance/`).
+**Migrations:** none
+**API impact:** none.
+**Config/ops:** none
+**Files:** `shared/conversations.py`; test `shared/test_conversation_latest.py`.
+
+### 2026-12-24 — Enumerated values remembered per process (performance ticket 01)
+**What:** `shared/registration.resolve_enum_order_id` remembers the values
+it has found, per process, and finds the ordering column (`order_id` where
+the legacy column exists, else `ordering`) once instead of trying
+`order_id`, failing and rolling back on every lookup. Values not found are
+looked up each time. `clear_enum_cache()` forgets them; it runs when an
+`EnumeratedValue` is saved or deleted through Django and after migrating.
+Every answer is unchanged (94 polled routes compared byte for byte on a
+seeded demo database). The lookup ran on every authenticated request (6
+round trips and a Postgres ERROR line each) and 170 times per conversation
+list: Farmer `conversations/` 437 → 97 statements, every other
+authenticated route 2 fewer.
+**Why:** owner, 2026-12-24: make the backend faster, least risky first
+(`.scratch/performance/`).
+**Migrations:** none
+**API impact:** none.
+**Config/ops:** an enumerated value changed straight in the database (not
+through Django) is seen after the next deploy or restart.
+**Files:** `shared/registration.py`; tests `shared/test_enum_lookup.py`,
+`shared/test_conversation_world.py`.
+
 ### 2026-12-24 — Every delete of user data is a soft delete (soft deletes ticket 01)
 **What:** The owner's rule: nothing a person gave us is erased. Staff
 "Delete Farmer" (`dashboard_user_delete`) now sets `USERS.deleted_at` and
