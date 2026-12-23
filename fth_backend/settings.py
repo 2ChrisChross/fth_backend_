@@ -131,6 +131,9 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    # Gzip for JSON under /api/ only (performance ticket 08); high in the list
+    # so it sees each answer after every other middleware has written it.
+    "shared.middleware.ApiGZipMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -140,6 +143,10 @@ MIDDLEWARE = [
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "shared.middleware.DeprecatedLogisticsApiMiddleware",
 ]
+
+# Off: no API answer is gzipped (performance ticket 08). For a client that
+# mishandles compressed answers, without a deploy of code.
+API_GZIP = env_flag("API_GZIP", default=True)
 
 ROOT_URLCONF = "fth_backend.urls"
 
@@ -164,9 +171,29 @@ WSGI_APPLICATION = "fth_backend.wsgi.application"
 # Database
 # https://docs.djangoproject.com/en/6.1/ref/settings/#databases
 
+
+def conn_max_age(name="DB_CONN_MAX_AGE", default=60):
+    """Seconds a worker keeps its database connection open between requests
+    (performance ticket 07). 0 closes it after every request, as before."""
+    value = os.environ.get(name, "").strip()
+    if not value:
+        return default
+    if not (value.isascii() and value.isdigit()):
+        raise ImproperlyConfigured(
+            f"{name} must be a whole number of seconds (0 turns it off)."
+        )
+    return int(value)
+
+
+# Each gunicorn worker thread holds at most one connection: workers x threads
+# (plus the cron jobs) must stay under the PostgreSQL plan's connection limit.
+# The health check reconnects a connection the database dropped.
+DB_CONN_MAX_AGE = conn_max_age()
 DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
 if DATABASE_URL:
-    DEFAULT_DATABASE = dj_database_url.parse(DATABASE_URL)
+    DEFAULT_DATABASE = dj_database_url.parse(
+        DATABASE_URL, conn_max_age=DB_CONN_MAX_AGE, conn_health_checks=True
+    )
     if DEFAULT_DATABASE["ENGINE"] != "django.db.backends.postgresql":
         raise ImproperlyConfigured("DATABASE_URL must point to a PostgreSQL database.")
 else:
@@ -177,6 +204,8 @@ else:
         "PASSWORD": os.environ.get("POSTGRES_PASSWORD", ""),
         "HOST": os.environ.get("POSTGRES_HOST", "localhost"),
         "PORT": os.environ.get("POSTGRES_PORT", "5432"),
+        "CONN_MAX_AGE": DB_CONN_MAX_AGE,
+        "CONN_HEALTH_CHECKS": True,
     }
 DATABASES = {"default": DEFAULT_DATABASE}
 

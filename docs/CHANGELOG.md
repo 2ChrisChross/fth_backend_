@@ -27,6 +27,87 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-24 — API answers gzipped for clients that ask (performance ticket 08)
+**What:** New `shared.middleware.ApiGZipMiddleware`, second in
+`MIDDLEWARE`: a JSON answer under `/api/` of at least 1 KB, whole (not
+streamed or a file) and not already encoded is gzipped when the request
+sends `Accept-Encoding: gzip` (q > 0) and no session cookie, with
+`Content-Encoding: gzip`, the new `Content-Length`, a weakened strong
+`ETag`, and `Vary: Accept-Encoding` on every answer it could have
+compressed. Never HTML (CSRF tokens, BREACH), never pages outside `/api/`,
+never the session-authenticated Staff routes under `/api/farmers/admin/`.
+New setting `API_GZIP` (default on). New `shared/test_api_gzip.py`: the
+same bytes after decompression through the whole stack, the headers, no
+gzip without the header (or with `q=0`), HTML, streamed, file, small,
+already-encoded and session-cookie answers untouched, portal and Staff
+pages untouched, the Xendit webhook and SMS inbound answering as before.
+**Why:** The performance survey (§3.2): answers were 16–29× bigger than
+needed on mobile networks. Measured on the demo database through the WSGI
+handler: Farmer `notifications/` (3,561 items) 543,780 → 22,368 bytes
+(24×), 57.5 → 57.7 ms (no measurable cost); `v3/orders/` 1,554 → 723
+bytes; under 1 KB (`unread-count/`) unchanged.
+**Migrations:** none.
+**API impact:** none without `Accept-Encoding: gzip`; with it, smaller
+answers that HTTP clients decompress themselves. An app that sets
+`Accept-Encoding` by hand must decompress (farmers/MOBILE_API_CHANGELOG.md,
+"Smaller answers when the app asks for gzip").
+**Config/ops:** optional `API_GZIP` (`off` turns it off without a code
+change). The survey's check of whether Render's edge compresses is no
+longer needed.
+**Files:** shared/middleware.py, fth_backend/settings.py,
+shared/test_api_gzip.py; docs/ARCHITECTURE.md (§3),
+farmers/MOBILE_API_CHANGELOG.md.
+
+### 2026-12-24 — Database connections kept open between requests (performance ticket 07)
+**What:** `CONN_MAX_AGE` comes from the new `DB_CONN_MAX_AGE` (default 60
+seconds) and `CONN_HEALTH_CHECKS` is on, for `DATABASE_URL` and the local
+`POSTGRES_*` settings alike. A worker reuses its connection for the next
+request instead of opening one each time; a connection the database dropped
+is replaced at the start of the next request. A value that is not a whole
+number of seconds stops startup. New `shared/test_database_connections.py`
+runs each setting in a fresh process and serves three requests through
+Django's WSGI handler against the test database: the same PostgreSQL
+backend serves all three with the default, none is held with `0`, and the
+answers are identical.
+**Why:** The performance survey (§3.1): every request opened a new
+connection. Measured through the WSGI handler on a local demo database
+(median of 35): `GET /` 28.7 → 0.4 ms, Farmer `notifications/unread-count/`
+39.1 → 2.5 ms. On Render the database is on another host, so the saving per
+request is larger.
+**Migrations:** none.
+**API impact:** none.
+**Config/ops:** new optional `DB_CONN_MAX_AGE` (`0` undoes this without a
+deploy of code). Connections held: workers × threads, twice during a
+deploy, plus the cron jobs; keep it under the PostgreSQL plan's limit
+(ARCHITECTURE §3 "Database connections"). The gunicorn start command is
+unchanged (ticket 09).
+**Files:** fth_backend/settings.py, render.yaml (comment),
+shared/test_database_connections.py; docs/ARCHITECTURE.md (§3).
+
+### 2026-12-24 — Two indexes for the chat and inbox polls, built without blocking writes (performance ticket 06)
+**What:** `conversation_thread_idx` on `CONVERSATION_MESSAGES
+(conversation_id, id)` and `notification_newest_idx` on `NOTIFICATIONS
+(user_id, created_at DESC, notification_id DESC)`, declared on the models'
+`Meta.indexes` and built with `AddIndexConcurrently` in a non-atomic
+migration, so messages and notifications keep being written while they
+build. Answers are unchanged (new `shared/test_indexes.py` checks the
+answers, both indexes' columns and validity, and that a thread's latest
+message and an inbox page plan through them).
+**Why:** The performance survey (`.scratch/performance/survey.md` §2):
+`notifications/?limit=20` sorted the whole inbox for every page, and the
+conversation list's latest-message query walked the primary key.
+Measured on a demo database with 11,840 messages and 9,764 notifications
+(3,561 for one Farmer): `?limit=20` 1.10 → 0.02 ms, `?limit=20&offset=1000`
+1.21 → 0.22 ms; the build took under 2 s for the whole `migrate`.
+**Migrations:** api.0033_performance_indexes (`atomic = False`; two
+`CREATE INDEX CONCURRENTLY`; reverse drops them concurrently).
+**API impact:** none.
+**Config/ops:** none. If a build fails halfway, drop the INVALID index
+(`DROP INDEX CONCURRENTLY IF EXISTS <name>;`) and deploy again
+(ARCHITECTURE §17).
+**Files:** shared/models.py, shared/migrations/0033_performance_indexes.py,
+shared/test_indexes.py; docs/ARCHITECTURE.md (§12, §17).
+
 ### 2026-12-24 — Shipping Orders' Business addresses loaded with them (performance tickets 03 + 04)
 **What:** `movers/consolidation_groups.shipping_terms()` now loads its
 Buyers' Business addresses in the same request through ticket 03's

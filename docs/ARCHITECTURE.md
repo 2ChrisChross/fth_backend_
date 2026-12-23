@@ -5,7 +5,7 @@
 > and add an entry to [CHANGELOG.md](CHANGELOG.md) in the same piece of work.
 >
 > **Documented state:** branch `super-fth`, marketplace redesign tickets 01–13, 15 and 17–24 (2026-12-15).
-> **Last updated:** 2026-12-23.
+> **Last updated:** 2026-12-24.
 >
 > **Server branch:** `fth-web-v3` (from 2026-12-18). It holds everything from
 > `ui-refresh`, and the server deploys from it.
@@ -151,9 +151,11 @@ presigned URL. Django then verifies the object and copies it to a permanent key
 | `REFERENCE_PRICE_OLD_AFTER_DAYS` | settings, [farmers/reference_prices.py](../farmers/reference_prices.py) | Default `14`. A Reference Price observed more than this many days ago is shown to Farmers as old (capstone ticket 03). |
 | `MESSAGE_UNSEND_MINUTES` | settings, [shared/unsend.py](../shared/unsend.py) | Default `15`. How long after sending a chat message its sender may still unsend it (capstone ticket 36). |
 | `CACHE_BACKEND` | settings | Default: database cache (table `fth_cache`). `locmem` gives per-process memory. |
+| `API_GZIP` | settings, [shared/middleware.py](../shared/middleware.py) | Default on. JSON answers under `/api/` of 1 KB or more are gzipped for requests that send `Accept-Encoding: gzip` (performance ticket 08; "Other defaults" below). `off`/`false`/`0` turns it off without a code change, for example if an app mishandles compressed answers. |
 | `THROTTLE_*` | settings | Override individual rate limits (§18) |
 | `DATABASE_URL` | settings | Takes precedence. Must be PostgreSQL. |
 | `POSTGRES_DB/USER/PASSWORD/HOST/PORT` | settings | Used when `DATABASE_URL` is unset. Default DB `fth_local_test_env`. |
+| `DB_CONN_MAX_AGE` | settings (`CONN_MAX_AGE`) | Default `60`. Seconds a worker keeps its database connection open between requests (performance ticket 07), for `DATABASE_URL` and the `POSTGRES_*` settings alike; `CONN_HEALTH_CHECKS` is always on, so a connection the database dropped (restart, failover) is replaced at the start of the next request. `0` closes it after every request, as before 2026-12-24: set it in Render to undo, no code change. Anything but a whole number stops startup. Each gunicorn worker thread holds at most one connection, so keep workers × threads, plus one per running cron job and a few for `migrate` and shells, under the PostgreSQL plan's connection limit (see "Deployment (Render)"). |
 | `ENABLE_LOCAL_SIMULATOR` | settings | `true` enables the loopback-only simulator |
 | `ENABLE_LIVE_SIMULATOR` | settings | `true` enables the simulator on a deployed server |
 | `ENABLE_MOCK_BUYERS` | settings | `true` enables the farmer mock-buyer feature |
@@ -201,6 +203,26 @@ Other defaults:
 - **Middleware:** `shared.middleware.DeprecatedLogisticsApiMiddleware` adds
   `Deprecation: true` and a `Link: </api/movers/…>; rel="successor-version"`
   header to every response under the deprecated `/api/logistics/` prefix.
+- **Compression** (performance ticket 08): `shared.middleware.ApiGZipMiddleware`,
+  second in `MIDDLEWARE` (after `SecurityMiddleware`, so it sees each answer
+  last), gzips an answer only when all hold: the path is under `/api/`; it
+  is `application/json`, whole (not streamed or a file) and at least 1 KB;
+  it has no `Content-Encoding` yet; the request sends `Accept-Encoding:
+  gzip` with q > 0 and no session cookie. It then sets `Content-Encoding:
+  gzip`, the new `Content-Length`, and weakens a strong `ETag`; every
+  answer it could have compressed gets `Vary: Accept-Encoding`. HTML is
+  never compressed (portal and dashboard pages carry CSRF tokens: BREACH),
+  nor are the session-authenticated Staff routes under `/api/farmers/admin/`;
+  the app's Bearer-token calls can't be made by another site. Like Django's
+  `GZipMiddleware` it adds up to 100 random bytes to each gzip header.
+  Static files are WhiteNoise's own (precompressed at `collectstatic`). The
+  Xendit webhook and SMS inbound answers are tiny, so they stay plain. A
+  Farmer's `notifications/` of 3,561 items: 544 KB → 22 KB, no measurable
+  time added. `API_GZIP=off` turns it off. Whether Render's edge also
+  compresses no longer matters: an answer that already has a
+  `Content-Encoding` is passed on as it is, so the survey's `curl` check
+  for the owner (§3.2) is not needed; after this deploy it shows
+  `Content-Encoding: gzip` either way.
 - **When `DEBUG` is off:** secure session and CSRF cookies, an HTTPS redirect,
   HSTS, and `X-Forwarded-Proto` is trusted. Always: `X_FRAME_OPTIONS=DENY` and
   HTTP-only session cookies.
@@ -289,6 +311,19 @@ dashboard. `preDeployCommand` needs a paid instance type.
    changes by hand.
 6. Don't manage the same service from two Blueprints, and don't delete a
    Blueprint-managed service by hand (the next sync recreates it).
+
+**Database connections** (performance ticket 07): each web process keeps
+its connection open for `DB_CONN_MAX_AGE` seconds (default 60) instead of
+opening one per request (locally 27 ms each; on Render the database is on
+another host, so more). The connections held at once are at most
+`WEB_CONCURRENCY` (gunicorn workers; 1 when unset) × threads per worker
+(1 for the default sync worker), plus one per cron job while it runs, plus
+`migrate` and any `manage.py shell` during a deploy. During a deploy the old
+and the new instance both run for a moment, so count the web service twice.
+Example: 3 workers × 1 thread × 2 instances + 2 cron jobs + 2 spare = 10.
+Keep that under the PostgreSQL plan's connection limit (shown on the
+database's Render page; PostgreSQL also keeps a few for superusers). Ticket
+09 (workers and threads) must redo this sum. To undo, set `DB_CONN_MAX_AGE=0`.
 
 Required on Render:
 
@@ -2652,7 +2687,8 @@ removed.
 
 Code: [shared/notifications.py](../shared/notifications.py) (service and
 channels) and [shared/notification_api.py](../shared/notification_api.py)
-(inbox). Table `NOTIFICATIONS` (`api.0021`).
+(inbox). Table `NOTIFICATIONS` (`api.0021`); a page of the inbox reads
+`notification_newest_idx` (`api.0033`, §17).
 
 ```mermaid
 sequenceDiagram
@@ -4746,6 +4782,20 @@ These are the constraints enforced in the database itself:
   violation counts and row IDs. `--validate` marks clean checks VALID.
 - **Index:** `PHONE_NUMBERS.mobile_number`, used for verification and recovery
   lookups.
+- **Indexes for the polls** (performance ticket 06, `api.0033`, built with
+  `CREATE INDEX CONCURRENTLY` in a non-atomic migration so chats and
+  notifications keep being written during the build):
+  `conversation_thread_idx` on `CONVERSATION_MESSAGES (conversation_id, id)`
+  (one thread in id order: the `?after=` poll, unread counts, the list's
+  latest message) and `notification_newest_idx` on
+  `NOTIFICATIONS (user_id, created_at DESC, notification_id DESC)` (a page of
+  the inbox newest first with no sort). `notification_inbox_idx (user_id,
+  read_at, created_at DESC)` stays for `unread-count/` and `?unread=1`; the
+  single-column FK index on `CONVERSATION_MESSAGES.conversation_id` is now
+  redundant and kept (drop it later). If a concurrent build fails, PostgreSQL
+  leaves an INVALID index and the next `migrate` stops at "already exists":
+  `DROP INDEX CONCURRENTLY IF EXISTS <name>;` and deploy again. Undo:
+  `python manage.py migrate api 0032`.
 - `uq_enumerated_value (type, value)`
 - `conversation_pair`, `conversation_ordered_pair`
 - `message_block_pair`, `message_block_not_self`

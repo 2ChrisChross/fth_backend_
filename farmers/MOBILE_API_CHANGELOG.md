@@ -65,6 +65,23 @@ API_GUIDE.md):
   `businesses/v2/orders/`, `movers/deliveries/`, `movers/trips/` and
   `/api/verify-code/`. Retiring any of them will be announced here first.
 
+## Smaller answers when the app asks for gzip (2026-12-24)
+
+All apps (performance ticket 08). Nothing to change: a request without
+`Accept-Encoding: gzip` gets exactly the answer it got before. A request
+that sends `Accept-Encoding: gzip` now gets JSON answers of 1 KB or more
+under `/api/` gzipped, with `Content-Encoding: gzip` and
+`Vary: Accept-Encoding`; the body after decompression is byte for byte the
+same. A Farmer's `notifications/` of 3,561 items went from 544 KB to 22 KB.
+
+- OkHttp (Retrofit), Dart's `HttpClient` (`package:http`, Dio) and `fetch`
+  send the header themselves and decompress for you: nothing to do.
+- **If the app sets `Accept-Encoding` by hand**, OkHttp no longer
+  decompresses for it and the app would read gzip bytes as JSON. Remove the
+  manual header, or decompress yourself.
+- If something goes wrong, the server can turn it off (`API_GZIP=off`)
+  without an app release.
+
 ## Every delete is a soft delete (2026-12-24)
 
 All apps (soft deletes ticket 01). Nothing to change: every route, field,

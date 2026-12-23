@@ -105,7 +105,12 @@ services:
       # SMS_INBOUND_TOKEN, SMS_KEYWORD, SMS_TEXTS_PER_HOUR,
       # FCM_SERVICE_ACCOUNT_JSON or FCM_SERVICE_ACCOUNT_FILE (push, ADR 0010,
       # ticket 38: a secret; set it on the deadlines cron job too),
-      # PUSH_PROVIDER (default fcm).
+      # PUSH_PROVIDER (default fcm),
+      # DB_CONN_MAX_AGE (default 60: seconds a worker keeps its database
+      # connection between requests; 0 opens one per request, as before).
+      # Connections held at once: WEB_CONCURRENCY (workers, 1 if unset) x
+      # threads, twice during a deploy, plus one per running cron job; keep
+      # that under the PostgreSQL plan's connection limit (ARCHITECTURE §3).
       # Leave DEBUG unset (off) and PAYMENTS_LIVE_MODE off.
 
   # Every 15 minutes (ARCHITECTURE §16): payment reminders and overdue
