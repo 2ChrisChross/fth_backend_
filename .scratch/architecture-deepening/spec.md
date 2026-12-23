@@ -108,4 +108,5 @@ Follow-ups found while building, not yet ticketed:
 - Decisions to confirm: Movers told in the app of a no-show Strike (07);
   v1/v2 proposals now refused while a Payment is overdue or Unpaid (02);
   `carrier_not_yours` kept at 404 rather than 400 (04); price/stock 0 still
-  allowed (05); issuing a code to a deleted Farmer still allowed (11).
+  allowed (05). (Issuing a code to a deleted Farmer, raised in 11, is now
+  refused: soft deletes 01, 2026-12-24.)
