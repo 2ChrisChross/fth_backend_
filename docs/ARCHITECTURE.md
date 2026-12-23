@@ -154,6 +154,7 @@ presigned URL. Django then verifies the object and copies it to a permanent key
 | `THROTTLE_*` | settings | Override individual rate limits (§18) |
 | `DATABASE_URL` | settings | Takes precedence. Must be PostgreSQL. |
 | `POSTGRES_DB/USER/PASSWORD/HOST/PORT` | settings | Used when `DATABASE_URL` is unset. Default DB `fth_local_test_env`. |
+| `DB_CONN_MAX_AGE` | settings (`CONN_MAX_AGE`) | Default `60`. Seconds a worker keeps its database connection open between requests (performance ticket 07), for `DATABASE_URL` and the `POSTGRES_*` settings alike; `CONN_HEALTH_CHECKS` is always on, so a connection the database dropped (restart, failover) is replaced at the start of the next request. `0` closes it after every request, as before 2026-12-24: set it in Render to undo, no code change. Anything but a whole number stops startup. Each gunicorn worker thread holds at most one connection, so keep workers × threads, plus one per running cron job and a few for `migrate` and shells, under the PostgreSQL plan's connection limit (see "Deployment (Render)"). |
 | `ENABLE_LOCAL_SIMULATOR` | settings | `true` enables the loopback-only simulator |
 | `ENABLE_LIVE_SIMULATOR` | settings | `true` enables the simulator on a deployed server |
 | `ENABLE_MOCK_BUYERS` | settings | `true` enables the farmer mock-buyer feature |
@@ -289,6 +290,19 @@ dashboard. `preDeployCommand` needs a paid instance type.
    changes by hand.
 6. Don't manage the same service from two Blueprints, and don't delete a
    Blueprint-managed service by hand (the next sync recreates it).
+
+**Database connections** (performance ticket 07): each web process keeps
+its connection open for `DB_CONN_MAX_AGE` seconds (default 60) instead of
+opening one per request (locally 27 ms each; on Render the database is on
+another host, so more). The connections held at once are at most
+`WEB_CONCURRENCY` (gunicorn workers; 1 when unset) × threads per worker
+(1 for the default sync worker), plus one per cron job while it runs, plus
+`migrate` and any `manage.py shell` during a deploy. During a deploy the old
+and the new instance both run for a moment, so count the web service twice.
+Example: 3 workers × 1 thread × 2 instances + 2 cron jobs + 2 spare = 10.
+Keep that under the PostgreSQL plan's connection limit (shown on the
+database's Render page; PostgreSQL also keeps a few for superusers). Ticket
+09 (workers and threads) must redo this sum. To undo, set `DB_CONN_MAX_AGE=0`.
 
 Required on Render:
 

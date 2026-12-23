@@ -27,6 +27,32 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-24 — Database connections kept open between requests (performance ticket 07)
+**What:** `CONN_MAX_AGE` comes from the new `DB_CONN_MAX_AGE` (default 60
+seconds) and `CONN_HEALTH_CHECKS` is on, for `DATABASE_URL` and the local
+`POSTGRES_*` settings alike. A worker reuses its connection for the next
+request instead of opening one each time; a connection the database dropped
+is replaced at the start of the next request. A value that is not a whole
+number of seconds stops startup. New `shared/test_database_connections.py`
+runs each setting in a fresh process and serves three requests through
+Django's WSGI handler against the test database: the same PostgreSQL
+backend serves all three with the default, none is held with `0`, and the
+answers are identical.
+**Why:** The performance survey (§3.1): every request opened a new
+connection. Measured through the WSGI handler on a local demo database
+(median of 35): `GET /` 28.7 → 0.4 ms, Farmer `notifications/unread-count/`
+39.1 → 2.5 ms. On Render the database is on another host, so the saving per
+request is larger.
+**Migrations:** none.
+**API impact:** none.
+**Config/ops:** new optional `DB_CONN_MAX_AGE` (`0` undoes this without a
+deploy of code). Connections held: workers × threads, twice during a
+deploy, plus the cron jobs; keep it under the PostgreSQL plan's limit
+(ARCHITECTURE §3 "Database connections"). The gunicorn start command is
+unchanged (ticket 09).
+**Files:** fth_backend/settings.py, render.yaml (comment),
+shared/test_database_connections.py; docs/ARCHITECTURE.md (§3).
+
 ### 2026-12-24 — Two indexes for the chat and inbox polls, built without blocking writes (performance ticket 06)
 **What:** `conversation_thread_idx` on `CONVERSATION_MESSAGES
 (conversation_id, id)` and `notification_newest_idx` on `NOTIFICATIONS
