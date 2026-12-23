@@ -250,6 +250,14 @@ class ConversationMessage(models.Model):
     class Meta:
         db_table = "CONVERSATION_MESSAGES"
         ordering = ["id"]
+        # One thread in id order: the 5-second ?after= poll and the unread
+        # counts (performance ticket 06). Built CONCURRENTLY (api.0033).
+        indexes = [
+            models.Index(
+                fields=["conversation", "id"],
+                name="conversation_thread_idx",
+            )
+        ]
 
 
 class MockBuyer(models.Model):
@@ -526,7 +534,13 @@ class Notification(models.Model):
             models.Index(
                 fields=["user", "read_at", "-created_at"],
                 name="notification_inbox_idx",
-            )
+            ),
+            # A page of the inbox, newest first, without sorting it
+            # (performance ticket 06). Built CONCURRENTLY (api.0033).
+            models.Index(
+                fields=["user", "-created_at", "-notification_id"],
+                name="notification_newest_idx",
+            ),
         ]
 
 

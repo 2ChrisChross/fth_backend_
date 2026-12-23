@@ -2614,7 +2614,8 @@ removed.
 
 Code: [shared/notifications.py](../shared/notifications.py) (service and
 channels) and [shared/notification_api.py](../shared/notification_api.py)
-(inbox). Table `NOTIFICATIONS` (`api.0021`).
+(inbox). Table `NOTIFICATIONS` (`api.0021`); a page of the inbox reads
+`notification_newest_idx` (`api.0033`, §17).
 
 ```mermaid
 sequenceDiagram
@@ -4708,6 +4709,20 @@ These are the constraints enforced in the database itself:
   violation counts and row IDs. `--validate` marks clean checks VALID.
 - **Index:** `PHONE_NUMBERS.mobile_number`, used for verification and recovery
   lookups.
+- **Indexes for the polls** (performance ticket 06, `api.0033`, built with
+  `CREATE INDEX CONCURRENTLY` in a non-atomic migration so chats and
+  notifications keep being written during the build):
+  `conversation_thread_idx` on `CONVERSATION_MESSAGES (conversation_id, id)`
+  (one thread in id order: the `?after=` poll, unread counts, the list's
+  latest message) and `notification_newest_idx` on
+  `NOTIFICATIONS (user_id, created_at DESC, notification_id DESC)` (a page of
+  the inbox newest first with no sort). `notification_inbox_idx (user_id,
+  read_at, created_at DESC)` stays for `unread-count/` and `?unread=1`; the
+  single-column FK index on `CONVERSATION_MESSAGES.conversation_id` is now
+  redundant and kept (drop it later). If a concurrent build fails, PostgreSQL
+  leaves an INVALID index and the next `migrate` stops at "already exists":
+  `DROP INDEX CONCURRENTLY IF EXISTS <name>;` and deploy again. Undo:
+  `python manage.py migrate api 0032`.
 - `uq_enumerated_value (type, value)`
 - `conversation_pair`, `conversation_ordered_pair`
 - `message_block_pair`, `message_block_not_self`

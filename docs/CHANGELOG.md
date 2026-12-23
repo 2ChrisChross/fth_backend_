@@ -27,6 +27,30 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-24 — Two indexes for the chat and inbox polls, built without blocking writes (performance ticket 06)
+**What:** `conversation_thread_idx` on `CONVERSATION_MESSAGES
+(conversation_id, id)` and `notification_newest_idx` on `NOTIFICATIONS
+(user_id, created_at DESC, notification_id DESC)`, declared on the models'
+`Meta.indexes` and built with `AddIndexConcurrently` in a non-atomic
+migration, so messages and notifications keep being written while they
+build. Answers are unchanged (new `shared/test_indexes.py` checks the
+answers, both indexes' columns and validity, and that a thread's latest
+message and an inbox page plan through them).
+**Why:** The performance survey (`.scratch/performance/survey.md` §2):
+`notifications/?limit=20` sorted the whole inbox for every page, and the
+conversation list's latest-message query walked the primary key.
+Measured on a demo database with 11,840 messages and 9,764 notifications
+(3,561 for one Farmer): `?limit=20` 1.10 → 0.02 ms, `?limit=20&offset=1000`
+1.21 → 0.22 ms; the build took under 2 s for the whole `migrate`.
+**Migrations:** api.0033_performance_indexes (`atomic = False`; two
+`CREATE INDEX CONCURRENTLY`; reverse drops them concurrently).
+**API impact:** none.
+**Config/ops:** none. If a build fails halfway, drop the INVALID index
+(`DROP INDEX CONCURRENTLY IF EXISTS <name>;`) and deploy again
+(ARCHITECTURE §17).
+**Files:** shared/models.py, shared/migrations/0033_performance_indexes.py,
+shared/test_indexes.py; docs/ARCHITECTURE.md (§12, §17).
+
 ### 2026-12-24 — Every delete of user data is a soft delete (soft deletes ticket 01)
 **What:** The owner's rule: nothing a person gave us is erased. Staff
 "Delete Farmer" (`dashboard_user_delete`) now sets `USERS.deleted_at` and
