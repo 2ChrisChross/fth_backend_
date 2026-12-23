@@ -1009,7 +1009,7 @@ Updates calendar fields; creates the calendar if missing.
 
 If the calendar is shared with another listing or already used by order items, the server copies it first and links this listing to the copy, so **`calendar_id` in the response may change**. Editing dates keeps the reported `crop_stage`. Reporting `crop_stage` `harvesting` or `ready_for_delivery` starts the Crop's harvest, and so its Freshness, unless one is under way (see the Freshness object above).
 - **Response:** `200` calendar object.
-- **Errors:** `400` `["Provide at least one schedule field."]` (bare list), `{"<stage>_end": ["The end date must not be before the start date."]}`, `{"crop_stage": ["\"x\" is not a valid choice."]}`, `{"crop_stage": ["Crop stages are not configured."]}` (enum rows missing), field validation; `401`; `403 {"code": "ratings_pending", …}` while [Ratings Due](#ratings-due-rate-or-skip-first): this route asks it **first**, before the Listing is looked up or the body read, so a malformed body or another Farmer's Listing also gets the `403` then; `404`.
+- **Errors:** `400` `["Provide at least one schedule field."]` (bare list), `{"<stage>_end": ["The end date must not be before the start date."]}`, `{"crop_stage": ["\"x\" is not a valid choice."]}`, `{"crop_stage": ["Crop stages are not configured."]}` (enum rows missing), field validation; `401`; `403 {"code": "ratings_pending", …}` while [Ratings Due](#ratings-due-rate-or-skip-first): asked once the Listing is found and the body is valid, as for every New Commitment (since 2026-12-24; before, this route asked it first); `404`.
 
 #### GET /api/farmers/listings/{listing_id}/expenses/
 Lists the listing's operating expenses (by `expense_id`).
@@ -1056,7 +1056,7 @@ Sets the listing's markup per kg.
 - **Auth:** Farmer JWT (Bearer)
 - **Request (JSON):** `markup_per_kg` (decimal, required, ≥ 0, max 12 digits, 2 decimals).
 - **Response:** `200` pricing object as in GET.
-- **Errors:** `400`; `401`; `403 {"code": "ratings_pending", …}` while [Ratings Due](#ratings-due-rate-or-skip-first): this route asks it **first**, before the Listing is looked up or the body read, so a malformed body or another Farmer's Listing also gets the `403` then; `404`.
+- **Errors:** `400`; `401`; `403 {"code": "ratings_pending", …}` while [Ratings Due](#ratings-due-rate-or-skip-first): asked once the Listing is found and the body is valid, as for every New Commitment (since 2026-12-24; before, this route asked it first); `404`.
 
 ---
 
@@ -3124,7 +3124,7 @@ Capstone ticket 40 (see GLOSSARY.md: Ratings Due). Rules in `businesses/ratings_
 
 **When:** from 00:00 Manila on **day 3** after an Order's `completed_at` (completed Dec 20: from Dec 23) until the person has answered everyone they rate on it (stars or "No opinion"), or until its window closes (00:00 Manila after `rate_by`, Dec 28). Then it ends on its own. Staff are never Accounts and never have Ratings Due. Each person's Ratings Due are their own: other people's answers, good or bad, never hold anyone up.
 
-**What it holds up (`403 ratings_pending`):** only **New Commitments** (GLOSSARY), and only writes (reading always works). Each one's operation asks one check, the New Commitment gate (architecture ticket 02), after the request's field validation (a malformed body still gets its `400`) and before anything else; the same gate gives a Buyer's `payment_overdue` and `unpaid_block` 409s. Two exceptions ask the gate before reading the body or looking up the Listing: `PATCH listings/{id}/pricing/` and `PATCH listings/{id}/calendar/` (`farmers/marketplace.py`), so while due even a malformed body or another Farmer's Listing gets the `403` there. `POST listings/` and `PATCH listings/{id}/` refuse a negative price or stock before the gate (see [Listing refusals](#listings-calendars-expenses-and-pricing)):
+**What it holds up (`403 ratings_pending`):** only **New Commitments** (GLOSSARY), and only writes (reading always works). Each one's operation asks one check, the New Commitment gate (architecture ticket 02), after the request's field validation (a malformed body still gets its `400`) and before anything else; the same gate gives a Buyer's `payment_overdue` and `unpaid_block` 409s. `PATCH listings/{id}/pricing/` and `PATCH listings/{id}/calendar/` asked it before reading the body until 2026-12-24; they now follow the same order. `POST listings/` and `PATCH listings/{id}/` refuse a negative price or stock before the gate (see [Listing refusals](#listings-calendars-expenses-and-pricing)):
 | Role | Endpoints |
 |---|---|
 | Farmer | `POST listings/`, `PATCH listings/{id}/` (except a body whose only field is `is_active` set to false, in any form the API reads as false: taking a Listing down always works, a rule of the Listing itself; an empty body is refused while due), `PATCH listings/{id}/pricing/`, `PATCH listings/{id}/calendar/`. A Crop's own `PATCH crops/{id}/calendar/` is not held up, nor is deleting a Listing (`DELETE listings/{id}/`, mobile-app asks ticket 01) |

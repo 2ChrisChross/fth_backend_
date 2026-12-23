@@ -378,6 +378,32 @@ class EveryScreenRendersTheRefusalTests(NewCommitmentTestBase):
                 self.assertEqual(response.json()["code"], "ratings_pending")
         self.assertEqual(Delivery.objects.filter(order_id=first).count(), 0)
 
+    def test_a_malformed_listing_change_gets_its_400_first_while_due(self):
+        """As for every other New Commitment (architecture ticket 02), the
+        body is checked before Ratings Due is: price, pricing and calendar."""
+        self.carried_and_due()
+        listing = f"/api/farmers/listings/{self.listing.pk}"
+        for url, body in [
+            (f"{listing}/", {"price_per_kg": "not a price"}),
+            (f"{listing}/pricing/", {"markup_per_kg": "not a price"}),
+            (f"{listing}/calendar/", {"crop_stage": "not a stage"}),
+            (f"{listing}/calendar/", {}),
+        ]:
+            with self.subTest(url=url, body=body):
+                response = self.farmer_api.patch(url, body, format="json")
+                self.assertEqual(response.status_code, 400, response.data)
+
+    def test_another_farmers_listing_is_not_found_while_due(self):
+        self.carried_and_due()
+        missing = "/api/farmers/listings/999999"
+        for url, body in [
+            (f"{missing}/pricing/", {"markup_per_kg": "1.00"}),
+            (f"{missing}/calendar/", {"crop_stage": "growing"}),
+        ]:
+            with self.subTest(url=url):
+                response = self.farmer_api.patch(url, body, format="json")
+                self.assertEqual(response.status_code, 404, response.data)
+
     def assertBuyerHeld(self, code, message):
         orders_before = OrderTerms.objects.count()
         refused = {"detail": message, "code": code}

@@ -118,6 +118,24 @@ class AccountRulesTests(TestCase):
         payload["verification_code"] = "LEGACY02"
         self.assertTrue(client.post(url, payload, format="json").data["valid"])
 
+    def test_a_deleted_account_is_not_verified_by_its_legacy_code(self):
+        legacy = User.objects.create(
+            username="legacy_deleted",
+            role=resolve_enum_order_id("role", "Bulk_Buyer"),
+            is_verified=0,
+            verification_code="LEGACY03",
+            deleted_at=timezone.now(),
+        )
+        PhoneNumber.objects.create(user=legacy, mobile_number="+639170000105")
+        response = APIClient().post(
+            "/api/businesses/verify-code/",
+            {"phone_number": "+639170000105", "verification_code": "LEGACY03"},
+            format="json",
+        )
+        self.assertFalse(response.data["valid"])
+        legacy.refresh_from_db()
+        self.assertEqual(legacy.is_verified, 0)
+
     def test_farmer_code_accepts_lowercase_and_spaces(self):
         farmer = self.make_account(
             "lower_farmer", "Farmer", "+639170000104", "farmer@example.com"

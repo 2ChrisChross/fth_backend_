@@ -676,11 +676,12 @@ class ListingPricingView(FarmerView):
 
     @transaction.atomic
     def patch(self, request, listing_id):
-        # Changing a Listing's price is a New Commitment (ticket 02).
-        gate(request.user, CHANGE_LISTING)
         listing = self.get_listing(request, listing_id)
         serializer = ListingMarkupSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        # Changing a Listing's price is a New Commitment (ticket 02), asked
+        # once the body is valid, as for every other one.
+        gate(request.user, CHANGE_LISTING)
         listing.markup_per_kg = serializer.validated_data["markup_per_kg"]
         listing.save(update_fields=["markup_per_kg"])
         return Response(listing_pricing_data(listing))
@@ -704,9 +705,6 @@ class ListingCalendarView(FarmerView):
 
     @transaction.atomic
     def patch(self, request, listing_id):
-        # Changing a Listing's schedule is a New Commitment, as editing the
-        # Listing is (ticket 40's list, kept by architecture ticket 02).
-        gate(request.user, CHANGE_LISTING)
         listing = get_object_or_404(
             owned_listings(request.user)
             .select_for_update(of=("self",))
@@ -729,6 +727,10 @@ class ListingCalendarView(FarmerView):
         serializer.is_valid(raise_exception=True)
         if not serializer.validated_data:
             raise serializers.ValidationError("Provide at least one schedule field.")
+        # Changing a Listing's schedule is a New Commitment, as editing the
+        # Listing is (ticket 40's list, kept by architecture ticket 02), asked
+        # once the body is valid, as for every other one.
+        gate(request.user, CHANGE_LISTING)
         if calendar and (
             calendar.marketplace_listings.exclude(pk=listing.pk).exists()
             or calendar.order_items.exists()

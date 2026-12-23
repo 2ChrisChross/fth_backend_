@@ -89,7 +89,10 @@ def verify_account_code(phone_number, code, kind):
             user = User.objects.select_for_update().get(pk=user_id)
             requests = AccountCodeRequest.objects.filter(user=user)
             if not requests.exists():
-                # Accounts created before the review workflow keep their original code.
+                # Accounts created before the review workflow keep their original
+                # code; a deleted Account is never verified (soft deletes 01).
+                if user.deleted_at is not None:
+                    continue
                 if user.verification_code and constant_time_compare(
                     user.verification_code.strip(), code
                 ):

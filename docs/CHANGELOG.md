@@ -27,6 +27,23 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-24 — Three findings of the API guide audit
+**What:**
+- `PATCH /api/farmers/listings/<id>/pricing/` and `.../calendar/` now check
+  the Listing and the body before Ratings Due (`farmers/marketplace.py`), as
+  every other New Commitment does since architecture ticket 02. While due, a
+  malformed body now gets its `400` and a missing Listing its `404` instead of
+  `403 ratings_pending`; a valid change still gets the `403`.
+- A Buyer's or Mover's legacy Verification Code (an Account with no Code
+  Requests) no longer verifies a deleted Account (`shared/code_workflows.py`),
+  as the normal path already refused (soft deletes 01).
+- `shared/test_no_hard_deletes.py` now says what its allowed erase in
+  `shared/account_documents.py` covers: also the replaced documents' files on
+  a reapply. Whether to keep them is left to the owner (Data Privacy Act).
+**Tests:** `businesses/test_new_commitments.py` (a malformed change and a
+missing Listing while due), `shared/test_account_rules.py` (a deleted legacy
+Account), each run red first.
+
 ### 2026-12-24 — API_GUIDE.md checked against the code again (docs only)
 **What:** Every route under `/api/` was listed from Django's URL resolver
 (with each view's methods, authentication and permission) and compared with

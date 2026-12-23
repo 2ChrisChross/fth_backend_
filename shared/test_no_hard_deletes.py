@@ -64,7 +64,13 @@ ALLOWED_FILE_ERASES = {
     ),
     "farmers/registration_v2.py": (1, "uploads of a registration that failed"),
     "farmers/views_v2.py": (2, "the pending copy, or an upload whose request failed"),
-    "shared/account_documents.py": (1, "uploads of a registration that failed"),
+    # Also erases the replaced documents' files on a Buyer's or Mover's
+    # reapply (their rows stay, storage_key set to NULL): kept for the owner
+    # to decide against the Data Privacy Act (.scratch/private/WHILE-YOU-WERE-AWAY.md).
+    "shared/account_documents.py": (
+        1,
+        "uploads of a registration that failed, and replaced documents on reapply",
+    ),
     "shared/conversations.py": (1, "uploads of a message that failed"),
     "businesses/arrival_photos.py": (1, "an arrival photo whose request failed"),
     "farmers/mock_buyers.py": (1, "a mock Buyer's test uploads"),
