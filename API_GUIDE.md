@@ -113,6 +113,29 @@ not for app clients.
 Nested objects report nested errors, for example
 `{"vehicle": {"body_type": ["Select a valid body type."]}}`.
 
+**Codes beside words the app matches** (mobile-app-asks ticket 04, add-only).
+These answers carry a stable `code` beside their unchanged message and
+status, so an app can stop finding words in the text. Read `code`; keep
+showing the message. `code` is always a string at the top level of the body
+(or of a batch item), beside `detail` or beside the field's list, never
+inside the list, so a field named `code` (a list of messages) is not one.
+
+| `code` | Status | Words it sits beside | Where |
+|---|---|---|---|
+| `verification_required` | 403 | `Account verification is required before login.` | `POST /api/farmers/login/` |
+| `wrong_role_login` | 403 | `This account cannot use farmer login.` | `POST /api/farmers/login/` |
+| `cannot_log_in_here` | 403 | `This account cannot log in here.` (not verified, or another role: one code, as one message) | `POST /api/businesses/login/`, `POST /api/movers/login/` |
+| `map_pin_missing` | 400 | `This Farm has no map pin yet, …` or `Your Business address has no map pin yet, …` | [Delivery Fee errors](#orders-v3): `v3/listings/{id}/quote/`, `v3/orders/`, `v3/orders/batch/` |
+| `map_pin_invalid` | 400 | `Delivery Fee cannot be worked out: The address map pin is not valid.` (reserved: a pin that doesn't read as a point is answered as `map_pin_missing` first) | the same |
+| `no_road_route` | 400 | `Delivery Fee cannot be worked out: No road route was found between these places.` | the same |
+| `road_distance_unavailable` | 503 | `Delivery Fee cannot be worked out: Road distance is unavailable right now.` or `… Road distance is not configured.` (try again later) | the same |
+| `request_key_reused` | 409 | `This request key was already used for a different order.` (make a new `idempotency_key`) | `POST v3/orders/`, each item of `v3/orders/batch/`, `POST v2/orders/` |
+
+Other codes: the Buyer's `payment_overdue`, `unpaid_block` (409) and
+`ratings_pending` (403) on proposals; `repeat_order_confirmation_required`
+on `v2/orders/`; the Trip refusals' codes under
+[`POST /api/movers/v3/trips/`](#post-apimoversv3trips).
+
 ### Rate limits
 
 Public endpoints that take credentials or create accounts are rate-limited per
@@ -329,7 +352,7 @@ Exchanges a username and password for a JWT pair.
 {"access": "<jwt>", "refresh": "<jwt>"}
 ```
 Access token lifetime 15 minutes, refresh token 7 days. Claims include `user_id` and `password_version`.
-- **Errors:** `400` validation; `401` `"Invalid username or password."`; `403` `"Account verification is required before login."` (checked before role); `403` `"This account cannot use farmer login."`; `429`.
+- **Errors:** `400` validation; `401` `"Invalid username or password."`; `403` `{"detail": "Account verification is required before login.", "code": "verification_required"}` (checked before role); `403` `{"detail": "This account cannot use farmer login.", "code": "wrong_role_login"}`; `429`. The `code`s are new with mobile-app-asks ticket 04; the words are unchanged.
 
 #### POST /api/farmers/token/refresh/
 Exchanges a refresh token for a new access token and a new (rotated) refresh token.
@@ -1353,7 +1376,7 @@ Exchange a username and password for a token pair.
 | password | string | yes | whitespace is not trimmed |
 
 - **Response:** 200 `{"access": "<jwt>", "refresh": "<jwt>"}`
-- **Errors:** 400 missing fields. 401 `{"detail": "Invalid username or password."}` (unknown or deleted user, or wrong password). 403 `{"detail": "This account cannot log in here."}` (the account is not verified yet, or it is not a `Bulk_Buyer`).
+- **Errors:** 400 missing fields. 401 `{"detail": "Invalid username or password."}` (unknown or deleted user, or wrong password). 403 `{"detail": "This account cannot log in here.", "code": "cannot_log_in_here"}` (the account is not verified yet, or it is not a `Bulk_Buyer`; `code` new with mobile-app-asks ticket 04).
 
 #### POST /api/businesses/token/refresh/
 Rotate a refresh token: you get a new access token and a new refresh token, and the old refresh token is revoked.
@@ -1624,14 +1647,14 @@ Place an order with retry safety and duplicate-order protection. **New clients s
 - **Idempotency contract:**
   - Keys are scoped per buyer. The server stores a SHA-256 **fingerprint** of `listing_id`, `quantity_kg` (as a decimal string), `delivery_date` and `delivery_company_id`. `confirm_repeat` is **not** part of the fingerprint.
   - When the key was already used with the **same** fingerprint, the response is **200** with the *current* state of the original order (it may now be cancelled). No new order is created. This check comes before the past-date, listing, stock and repeat checks, so a late retry still succeeds.
-  - When the key was used with a **different** fingerprint: **409** `{"detail": "This request key was already used for a different order."}`.
+  - When the key was used with a **different** fingerprint: **409** `{"detail": "This request key was already used for a different order.", "code": "request_key_reused"}` (`code` new with mobile-app-asks ticket 04).
   - Requests from the same buyer are serialized (the buyer row is locked), so concurrent retries cannot create two orders.
   - The key is stored only when an order is created. A request that fails (400/409/503) can be retried with the same key.
 - **Repeat-order guard** (skipped when `confirm_repeat: true`): when the buyer already has a non-deleted order with a `reserved` reservation for a crop **from the same farm** whose crop type matches (when the new crop has a type, existing crops with the same type or no type match; when it has none, any crop from that farm matches), the response is
   **409** `{"code": "repeat_order_confirmation_required", "detail": "You may already have an active reservation for this crop from this farm. Confirm to place another order.", "order_ids": [97, 88]}`.
   Show the user the existing orders, then resend the **same body and the same `idempotency_key`** with `confirm_repeat: true`. This guard runs after the listing check and before the stock check.
 - **Response:** 201 order object (new order), or 200 order object (idempotent replay).
-- **Errors:** the same as V1, plus 400 when `idempotency_key` is missing or not a UUID, and the two 409s above. An idempotent replay is answered before the New Commitment waits, as in v3. Tell the 409s apart by `code`: `repeat_order_confirmation_required`, `payment_overdue`, `unpaid_block`; the reused-key 409 has none.
+- **Errors:** the same as V1, plus 400 when `idempotency_key` is missing or not a UUID, and the two 409s above. An idempotent replay is answered before the New Commitment waits, as in v3. Tell the 409s apart by `code`: `repeat_order_confirmation_required`, `payment_overdue`, `unpaid_block`, `request_key_reused` (the reused key; it had no `code` before mobile-app-asks ticket 04).
 
 #### POST /api/businesses/orders/{order_id}/cancel/
 Cancel the buyer's own order and give the stock back to the crop. Works for V1 and V2 orders.
@@ -1741,17 +1764,18 @@ estimate of when the produce reaches the Business:
 - `estimate` is always `true`: label it as an estimate wherever it is shown
   (Delimitation 6). It leaves out loading time, traffic and stops on a Trip.
 
-**Delivery Fee errors** (on `quote/` as `{"detail": "..."}`, on `POST v3/orders/`
-as `{"delivery_choice": ["..."]}`). Nothing is ever guessed. The checks run in this order: the weight band, the Farm's map pin, the Business's map pin, then the road route:
+**Delivery Fee errors** (on `quote/` as `{"detail": "...", "code": "..."}`, on `POST v3/orders/`
+as `{"delivery_choice": ["..."], "code": "..."}`). Nothing is ever guessed. The checks run in this order: the weight band, the Farm's map pin, the Business's map pin, then the road route. The `code` beside the message is new with mobile-app-asks ticket 04 (the words and statuses are unchanged); the weight band's refusal has none:
 
-| Status | Message |
-|---|---|
-| `503` | `Delivery Fee cannot be worked out: Road distance is not configured.` (the server has no road-distance source; see ADR 0006) |
-| `503` | `Delivery Fee cannot be worked out: Road distance is unavailable right now.` |
-| `400` | `This Farm has no map pin yet, so no Delivery Fee can be worked out. Choose Buyer Pickup, or ask the Farmer to add the pin.` (the Listing calendar's pickup address, else the Farm's address, has no usable pin; capstone ticket 48) |
-| `400` | `Your Business address has no map pin yet, so no Delivery Fee can be worked out. Add it with "Add map pin" in the app, or choose Buyer Pickup.` (see [Map pins](#map-pins-registering-without-one-adding-it-later-capstone-ticket-48)) |
-| `400` | `Delivery Fee cannot be worked out: No road route was found between these places.` |
-| `400` | `Orders over <N> kg cannot be delivered; choose Buyer Pickup instead.` (`<N>` is the largest band with thousands separators, `5,000` with the starting Rate Card); with no Rate Card bands at all, `Orders cannot be delivered; choose Buyer Pickup instead.` |
+| Status | Message | `code` |
+|---|---|---|
+| `503` | `Delivery Fee cannot be worked out: Road distance is not configured.` (the server has no road-distance source; see ADR 0006) | `road_distance_unavailable` |
+| `503` | `Delivery Fee cannot be worked out: Road distance is unavailable right now.` | `road_distance_unavailable` |
+| `400` | `This Farm has no map pin yet, so no Delivery Fee can be worked out. Choose Buyer Pickup, or ask the Farmer to add the pin.` (the Listing calendar's pickup address, else the Farm's address, has no usable pin; capstone ticket 48) | `map_pin_missing` |
+| `400` | `Your Business address has no map pin yet, so no Delivery Fee can be worked out. Add it with "Add map pin" in the app, or choose Buyer Pickup.` (see [Map pins](#map-pins-registering-without-one-adding-it-later-capstone-ticket-48)) | `map_pin_missing` |
+| `400` | `Delivery Fee cannot be worked out: The address map pin is not valid.` (reserved: a pin that doesn't read as a point is answered by the two rows above first) | `map_pin_invalid` |
+| `400` | `Delivery Fee cannot be worked out: No road route was found between these places.` | `no_road_route` |
+| `400` | `Orders over <N> kg cannot be delivered; choose Buyer Pickup instead.` (`<N>` is the largest band with thousands separators, `5,000` with the starting Rate Card); with no Rate Card bands at all, `Orders cannot be delivered; choose Buyer Pickup instead.` | none |
 
 **v3 Order object** (`terms_data`; hand-built, so decimals are **numbers**),
 returned by every v3 order endpoint for both the Buyer and the Farmer:
@@ -1872,6 +1896,30 @@ Every active **Produce Category**, by name, for the `category` filter of [`v3/li
 - **Response:** `200` `[{"category": "fruit", "category_name": "Fruit"}, {"category": "grain", "category_name": "Grain"}, …]`. Not paginated. `category` is the key the filter takes and never changes; `category_name` may change when Staff rename it. A retired category is left out.
 - **Errors:** `401`.
 
+#### GET /api/businesses/farmers/{farmer_id}/
+A Farmer's profile for Buyers (mobile-app-asks ticket 03): the page the app opens from a Listing's `farmer_id`.
+- **Auth:** Buyer JWT (Bearer)
+- **Path:** `farmer_id` is the `farmer_id` of a `v3/listings/` (or `listings/`) item: the Farmer's user id, sent only for an active, Verified Farmer.
+- **Response:** 200 (not paginated)
+```json
+{"farmer_id": 9, "name": "Ana Dela Cruz", "verified": true,
+ "farms": [{"farm_name": "Dela Cruz Farm", "barangay": "Sto. Rosario",
+            "municipality_city": "Angeles City", "province": "Pampanga"}],
+ "farmer_rating": null,
+ "listings": [<v3 listing item>, ...]}
+```
+
+| field | meaning |
+|---|---|
+| `name` | the Farmer's [Party name](GLOSSARY.md), the short form because the page names the Farms: first and last name, else their first Farm's name, else `"the Farmer"`. Never a username |
+| `verified` | always `true`: only a Verified Farmer has a profile |
+| `farms` | the Farmer's Farms (not removed), oldest first, by name and place only; a Farm with no address has `null` places |
+| `farmer_rating` | the same as each Listing's `farmer_rating`: the [rating summary](#ratings-all-roles), or `null` below 3 revealed Ratings |
+| `listings` | the Farmer's active Listings exactly as [`v3/listings/`](#get-apibusinessesv3listings) sends them, by `listing_id`, including Preorder Listings |
+
+  It never carries a phone number, email, street, house number, map pin or GPS coordinates.
+- **Errors:** 401. 404 `{"detail": "Farmer not found."}` when the id is not an active, Verified Farmer's (removed, not verified or rejected, or another role).
+
 #### GET /api/businesses/v3/listings/{listing_id}/quote/
 The full price of a quantity before proposing: produce at the Agreed Price plus the Delivery Fee.
 - **Auth:** Buyer JWT (Bearer)
@@ -1891,7 +1939,7 @@ The full price of a quantity before proposing: produce at the Agreed Price plus 
  "route_attribution": "© OpenStreetMap contributors"}
 ```
 The quote does not check stock or Preorder room; proposing does. `travel_minutes` is the road travel time (ticket 02), `null` for a Buyer Pickup or when the source gave none.
-- **Errors:** 400 query validation. 400/503 Delivery Fee errors (table above, as `{"detail": "..."}`). 401. 404 `{"detail": "No MarketplaceListing matches the given query."}` when the Listing is not in the v3 feed.
+- **Errors:** 400 query validation. 400/503 Delivery Fee errors (table above, as `{"detail": "...", "code": "..."}`). 401. 404 `{"detail": "No MarketplaceListing matches the given query."}` when the Listing is not in the v3 feed.
 
 #### GET /api/businesses/v3/orders/
 The Buyer's v3 Orders, newest first (`-order_id`). v1/v2 orders are not included.
@@ -1914,7 +1962,7 @@ Propose an Order. It starts **Proposed**, holds no stock, and the Farmer gets an
 
 - **Idempotency:** keys are scoped per Buyer and stored with a SHA-256 fingerprint of `listing_id`, `quantity_kg`, `agreed_price_per_kg` and `delivery_choice`. The same key with the same payload returns **200** with the current state of the first Order, even if the Listing has since left the v3 feed; the same key with a different payload gives **409**. The key is stored only when an Order is created. The whole proposal is one transaction that locks the Buyer's row first, so two retries at the same moment cannot both create an Order.
 - **Response:** 201 v3 order object (new), or 200 (idempotent replay).
-- **Errors:** 400 field validation (`idempotency_key` must be a UUID, `delivery_choice` a valid choice). 400 `{"listing_id": ["Listing is not available."]}`. 400 `{"listing_id": ["You cannot order from your own Listing."]}`. 400 `{"quantity_kg": ["The Listing does not have that much stock."]}`. 400 `{"quantity_kg": ["Preorders on this Crop are limited to 80% of the expected harvest; that much is not available."]}`. 400 `{"quantity_kg": ["Order total is too large."]}` (total ≥ 10,000,000,000). 400/503 Delivery Fee errors (table above, under `delivery_choice`). 409 `{"detail": "This request key was already used for a different order."}`. Proposing is a New Commitment (architecture ticket 02): after field validation and an idempotent replay (a replay of a proposal already made still gets its Order), it waits with, in this order, 403 `{"code": "ratings_pending", …}` while the Buyer has [Ratings Due](#ratings-due-rate-or-skip-first); 409 `{"detail": "Your Payment for an earlier Order is overdue. Pay for it before proposing a new Order.", "code": "payment_overdue"}` while one of the Buyer's Orders is unpaid 24 hours after its Payment request (ticket 43; paying it lifts this); 409 `{"detail": "An earlier Order of yours was closed as Unpaid. Contact Farm to Home before proposing a new Order.", "code": "unpaid_block"}` once Staff closed such an Order as Unpaid, until Staff lift the block. The `code` on the two 409s is new with ticket 02; status and message are unchanged. 401.
+- **Errors:** 400 field validation (`idempotency_key` must be a UUID, `delivery_choice` a valid choice). 400 `{"listing_id": ["Listing is not available."]}`. 400 `{"listing_id": ["You cannot order from your own Listing."]}`. 400 `{"quantity_kg": ["The Listing does not have that much stock."]}`. 400 `{"quantity_kg": ["Preorders on this Crop are limited to 80% of the expected harvest; that much is not available."]}`. 400 `{"quantity_kg": ["Order total is too large."]}` (total ≥ 10,000,000,000). 400/503 Delivery Fee errors (table above, under `delivery_choice`, with their `code` beside it). 409 `{"detail": "This request key was already used for a different order.", "code": "request_key_reused"}` (`code` new with mobile-app-asks ticket 04: make a new key). Proposing is a New Commitment (architecture ticket 02): after field validation and an idempotent replay (a replay of a proposal already made still gets its Order), it waits with, in this order, 403 `{"code": "ratings_pending", …}` while the Buyer has [Ratings Due](#ratings-due-rate-or-skip-first); 409 `{"detail": "Your Payment for an earlier Order is overdue. Pay for it before proposing a new Order.", "code": "payment_overdue"}` while one of the Buyer's Orders is unpaid 24 hours after its Payment request (ticket 43; paying it lifts this); 409 `{"detail": "An earlier Order of yours was closed as Unpaid. Contact Farm to Home before proposing a new Order.", "code": "unpaid_block"}` once Staff closed such an Order as Unpaid, until Staff lift the block. The `code` on the two 409s is new with ticket 02; status and message are unchanged. 401.
 
 #### POST /api/businesses/v3/orders/batch/
 Propose several Orders together, possibly from different Farms (capstone ticket 07; the paper's Bulk Buyer 2). Each item is exactly the body of `POST v3/orders/` and becomes its own v3 Order; each Farmer then accepts or declines their own, and nothing else links the Orders.
@@ -1927,7 +1975,7 @@ Propose several Orders together, possibly from different Farms (capstone ticket 
 {"orders": [<v3 order object>, <v3 order object>], "total": 2865.0}
 ```
   `orders` are in the order of `items`; `total` adds up each Order's `total` (produce plus Delivery Fee), which the Buyer pays Order by Order as each one reaches them.
-- **Errors:** 400 field validation, item by item: `{"items": [{}, {"quantity_kg": ["Ensure this value is greater than or equal to 0.01."]}]}`. When items fail their checks: `{"detail": "No Order was proposed. Fix the items marked and send them again.", "items": [{}, {"quantity_kg": ["The Listing does not have that much stock."]}]}`, where `{}` is an item that would have gone through and each failed item has the error `POST v3/orders/` gives (`{"field": ["message"]}` or `{"detail": "message"}`). When every item fails for the same reason (the Overdue or Unpaid block, say), `detail` is that message, and for a block the body also has its `code` (`{"detail": "Your Payment for an earlier Order is overdue. …", "code": "payment_overdue", "items": [{"detail": "…", "code": "payment_overdue"}, …]}`; each item stopped by a block carries the `code` too, new with architecture ticket 02). The status is the failed items' own status when they share one (400, 409 for the blocks and reused keys, 503 when road distance is unavailable), else 400. 403 `ratings_pending` while the Buyer has Ratings Due: the whole batch, answered as for `POST v3/orders/` (after field validation and any item that is an idempotent replay). 401.
+- **Errors:** 400 field validation, item by item: `{"items": [{}, {"quantity_kg": ["Ensure this value is greater than or equal to 0.01."]}]}`. When items fail their checks: `{"detail": "No Order was proposed. Fix the items marked and send them again.", "items": [{}, {"quantity_kg": ["The Listing does not have that much stock."]}]}`, where `{}` is an item that would have gone through and each failed item has the error `POST v3/orders/` gives (`{"field": ["message"]}` or `{"detail": "message"}`). When every item fails for the same reason (the Overdue or Unpaid block, say), `detail` is that message, and for a block the body also has its `code` (`{"detail": "Your Payment for an earlier Order is overdue. …", "code": "payment_overdue", "items": [{"detail": "…", "code": "payment_overdue"}, …]}`; each item stopped by a block carries the `code` too, new with architecture ticket 02). The same goes for the [codes beside words the app matches](#errors) (mobile-app-asks ticket 04): an item refused for a map pin, the road or a reused key carries its `code` (`{"delivery_choice": ["…"], "code": "map_pin_missing"}`, `{"detail": "…", "code": "request_key_reused"}`), and so does the body when every item failed with the same message. The status is the failed items' own status when they share one (400, 409 for the blocks and reused keys, 503 when road distance is unavailable), else 400. 403 `ratings_pending` while the Buyer has Ratings Due: the whole batch, answered as for `POST v3/orders/` (after field validation and any item that is an idempotent replay). 401.
 
 #### GET /api/businesses/v3/orders/{order_id}/
 One of the Buyer's v3 Orders, with its full status history.
@@ -2025,7 +2073,7 @@ Exchanges username and password for a JWT pair.
 | password | string | yes | not trimmed |
 
 - **Response:** `200 {"access": "<jwt>", "refresh": "<jwt>"}`
-- **Errors:** `400` missing fields. `401 {"detail": "Invalid username or password."}` (also for soft-deleted users). `403 {"detail": "This account cannot log in here."}` when the account is not verified or its role is not `Mover_Manager`. `429`.
+- **Errors:** `400` missing fields. `401 {"detail": "Invalid username or password."}` (also for soft-deleted users). `403 {"detail": "This account cannot log in here.", "code": "cannot_log_in_here"}` when the account is not verified or its role is not `Mover_Manager` (`code` new with mobile-app-asks ticket 04). `429`.
 
 #### POST /api/movers/token/refresh/
 Rotates a refresh token: the old one is revoked and a new pair is returned.

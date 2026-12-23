@@ -112,3 +112,17 @@ test("Remove takes an item out of the selection", async () => {
     assert.equal(page.byId("basket-items").children.length, 1);
     assert.match(page.byId("basket-items").textContent, /^Squash/);
 });
+
+test("an item's code is for the app: the item shows only the words (mobile-app-asks ticket 04)", async () => {
+    const pin = "This Farm has no map pin yet, so no Delivery Fee can be worked out. Choose Buyer Pickup, or ask the Farmer to add the pin.";
+    const page = await buyerWith(() => ({status: 400, data: {detail: "No Order was proposed. Fix the items marked and send them again.", items: [{}, {delivery_choice: [pin], code: "map_pin_missing"}]}}));
+    await select(page, "Tomato", "10");
+    await select(page, "Squash", "20");
+    page.byId("basket-propose").click();
+    await page.settle();
+
+    const rows = page.byId("basket-items").children;
+    assert.equal(rows[1].className, "buyer-basket-item is-error");
+    assert.match(rows[1].textContent, /no map pin yet/);
+    assert.doesNotMatch(page.byId("basket-items").textContent, /map_pin_missing/);
+});

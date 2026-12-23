@@ -9,6 +9,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from shared.map_pins import has_pin
 from shared.routing import (
     ATTRIBUTION,
+    MAP_PIN_MISSING,
     RoadRoute,
     RoutingError,
     RoutingUnavailable,
@@ -31,12 +32,15 @@ BUSINESS_NO_PIN = (
 
 
 class DeliveryFeeError(Exception):
-    """No Delivery Fee can be quoted; the message is safe to show users."""
+    """No Delivery Fee can be quoted; the message is safe to show users.
+    ``code`` says why for the app when it is a map pin or the road
+    (mobile-app-asks ticket 04), else None."""
 
-    def __init__(self, message, status_code=400):
+    def __init__(self, message, status_code=400, code=None):
         super().__init__(message)
         self.message = message
         self.status_code = status_code
+        self.code = code
 
 
 def band_for(weight_kg):
@@ -107,15 +111,16 @@ def route_for(listing, buyer):
     Business, or DeliveryFeeError."""
     pickup, business = pickup_address(listing), business_address(buyer)
     if not has_pin(pickup):
-        raise DeliveryFeeError(FARM_NO_PIN)
+        raise DeliveryFeeError(FARM_NO_PIN, code=MAP_PIN_MISSING)
     if not has_pin(business):
-        raise DeliveryFeeError(BUSINESS_NO_PIN)
+        raise DeliveryFeeError(BUSINESS_NO_PIN, code=MAP_PIN_MISSING)
     try:
         return road_route(pickup.gps_coordinates, business.gps_coordinates)
     except RoutingError as exc:
         raise DeliveryFeeError(
             f"Delivery Fee cannot be worked out: {exc}",
             status_code=503 if isinstance(exc, RoutingUnavailable) else 400,
+            code=exc.code,
         ) from exc
 
 

@@ -62,6 +62,13 @@ from .serializers import (
     FarmerTokenRefreshSerializer,
 )
 
+# The mobile app finds these words in the answer (mobile-app-asks ticket 04),
+# so they stay word for word; each answer also carries its code.
+NOT_VERIFIED_TEXT = "Account verification is required before login."
+VERIFICATION_REQUIRED = "verification_required"
+WRONG_ROLE_TEXT = "This account cannot use farmer login."
+WRONG_ROLE_LOGIN = "wrong_role_login"
+
 
 class FarmerTokenRefreshView(TokenRefreshView):
     authentication_classes = []
@@ -90,13 +97,13 @@ def login_user(request):
         )
     if user.is_verified != 1:
         return Response(
-            {"detail": "Account verification is required before login."},
+            {"detail": NOT_VERIFIED_TEXT, "code": VERIFICATION_REQUIRED},
             status=status.HTTP_403_FORBIDDEN,
         )
     farmer_role_id = resolve_enum_order_id("role", "Farmer")
     if farmer_role_id is None or user.role != farmer_role_id:
         return Response(
-            {"detail": "This account cannot use farmer login."},
+            {"detail": WRONG_ROLE_TEXT, "code": WRONG_ROLE_LOGIN},
             status=status.HTTP_403_FORBIDDEN,
         )
     refresh = FarmerRefreshToken.for_user(user)

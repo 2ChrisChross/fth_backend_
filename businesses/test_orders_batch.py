@@ -119,7 +119,14 @@ class ProposeToSeveralFarmsTests(OrderFlowTestBase):
         self.assertEqual(response.status_code, 409, response.data)
         self.assertEqual(
             response.data["items"],
-            [{"detail": "This request key was already used for a different order."}],
+            [
+                {
+                    "detail": "This request key was already used for a "
+                    "different order.",
+                    # Beside the words since mobile-app-asks ticket 04.
+                    "code": "request_key_reused",
+                }
+            ],
         )
 
     def test_each_item_needs_its_own_key(self):

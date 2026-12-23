@@ -45,3 +45,14 @@ test("simultaneous expired requests share a refresh, including a late 401", asyn
     assert.equal(refreshes, 1);
     assert.equal(storage.get("fth_refresh"), "rotated");
 });
+
+test("a refusal's code is for the app, not shown to the Farmer (mobile-app-asks ticket 04)", () => {
+    const context = {window: {}, document: {querySelectorAll: () => []}, sessionStorage: {getItem: () => null, setItem() {}, removeItem() {}}};
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, "static", "farmers", "portal.js"), "utf8"), context);
+    const {flatten} = context.window.portal;
+    assert.equal(flatten({detail: "This account cannot use farmer login.", code: "wrong_role_login"}), "This account cannot use farmer login.");
+    assert.equal(flatten({listing: ["Add the pin first."], code: "farm_no_pin"}), "Add the pin first.");
+    // Field errors are still all shown, a field named "code" too.
+    assert.equal(flatten({code: ["Enter the 8-character code."]}), "Enter the 8-character code.");
+    assert.equal(flatten(["One.", "Two."]), "One. Two.");
+});

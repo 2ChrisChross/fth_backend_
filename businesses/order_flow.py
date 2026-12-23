@@ -91,6 +91,8 @@ from .models import BuyerStrike, OrderRequest, OrderStatusChange, OrderTerms
 from .new_commitments import PROPOSE_ORDER, gate
 from .order_audit import CausedBy, audit_order_ended
 from .order_core import (
+    REQUEST_KEY_REUSED,
+    REQUEST_KEY_REUSED_TEXT,
     OrderFlowError,
     crop_label,
     locked_terms,
@@ -504,9 +506,7 @@ def propose(
     )
     if previous is not None:
         if previous.fingerprint != key_fingerprint:
-            raise OrderFlowError(
-                "This request key was already used for a different order."
-            )
+            raise OrderFlowError(REQUEST_KEY_REUSED_TEXT, code=REQUEST_KEY_REUSED)
         return previous.order.terms, False
     # A New Commitment: it waits while Ratings are Due, a Payment is overdue
     # or an Unpaid block stands (architecture ticket 02). A retry of a
@@ -551,7 +551,9 @@ def propose(
             delivered=fulfilment.delivered,
         )
     except DeliveryFeeError as error:
-        raise OrderFlowError(error.message, error.status_code, "delivery_choice")
+        raise OrderFlowError(
+            error.message, error.status_code, "delivery_choice", code=error.code
+        )
     total = money(quantity_kg * agreed_price_per_kg) + fee_quote["delivery_fee"]
     if total >= MAX_TOTAL:
         raise OrderFlowError("Order total is too large.", 400, "quantity_kg")

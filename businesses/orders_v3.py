@@ -69,7 +69,12 @@ def flow_error_body(error):
     answers it, for one item."""
     if isinstance(error, NewCommitmentRefused):
         return refusal_body(error)
-    return {error.field: [error.message]} if error.field else {"detail": error.message}
+    body = {error.field: [error.message]} if error.field else {"detail": error.message}
+    if error.code:
+        # Beside the field, never in its list, as the Trip refusals do
+        # (mobile-app-asks ticket 04); portal.flatten leaves it out.
+        body["code"] = error.code
+    return body
 
 
 def flow_error_status(error):
@@ -224,7 +229,10 @@ class ListingQuoteV3View(BuyerView):
                 delivered=fulfilment.delivered,
             )
         except DeliveryFeeError as error:
-            return Response({"detail": error.message}, status=error.status_code)
+            body = {"detail": error.message}
+            if error.code:
+                body["code"] = error.code  # mobile-app-asks ticket 04
+            return Response(body, status=error.status_code)
         produce = money(data["quantity_kg"] * price)
         return Response(
             {

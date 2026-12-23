@@ -23,6 +23,7 @@ from shared.registration import resolve_enum_order_id
 
 from .models import OrderRequest, OrderReservation
 from .new_commitments import PROPOSE_ORDER, gate
+from .order_core import REQUEST_KEY_REUSED, REQUEST_KEY_REUSED_TEXT
 
 
 class OrderInputSerializer(serializers.Serializer):
@@ -247,10 +248,8 @@ class OrdersView(BuyerView):
                     if previous.fingerprint != fingerprint:
                         return Response(
                             {
-                                "detail": (
-                                    "This request key was already used "
-                                    "for a different order."
-                                )
+                                "detail": REQUEST_KEY_REUSED_TEXT,
+                                "code": REQUEST_KEY_REUSED,
                             },
                             status=409,
                         )
