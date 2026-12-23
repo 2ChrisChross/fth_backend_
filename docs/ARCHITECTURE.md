@@ -1025,7 +1025,7 @@ Every query is scoped to the caller's farms.
   written against the code before the module and passing on both).
   - **Deleting a Listing** (`DELETE listings/<id>/`, `delete_listing()` in
     `farmers/marketplace.py`, answers `204`; mobile-app asks ticket 01) is
-    for good: `MarketplaceListing.deleted_at` is set and `is_active` is 0
+    a soft delete, never an erase: `MarketplaceListing.deleted_at` is set and `is_active` is 0
     (the database constraint `listing_deleted_is_inactive`). The row stays,
     since `ORDER_TERMS.listing` protects it and Orders, Payouts and history
     name it. `owned_listings()` leaves deleted Listings out, so every

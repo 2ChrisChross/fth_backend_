@@ -71,7 +71,8 @@ Farmer apps (mobile-app asks tickets 01 and 02). Add-only: no existing
 field, route, status code or message changed.
 
 - **New: `DELETE listings/{id}/`** answers `204` (no body) and removes the
-  Listing for good: it is taken off sale, as `PATCH` with
+  Listing for the Farmer. It is a soft delete: nothing is erased, and its
+  data still counts in their statistics. It is taken off sale, as `PATCH` with
   `{"is_active": false}`, and marked deleted, so it leaves `GET listings/`,
   the Buyers' feeds and every route of that Listing (`PATCH`, `calendar/`,
   `expenses/` and `pricing/` answer `404`). There is no undo; to sell the

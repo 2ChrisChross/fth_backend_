@@ -74,8 +74,8 @@ API_GUIDE.md, farmers/MOBILE_API_CHANGELOG.md, docs/ARCHITECTURE.md (§4, §5,
 §6, §10, §20 item 44).
 
 ### 2026-12-23 — Delete a Listing; the Listings list carries each calendar (mobile-app asks tickets 01, 02)
-**What:** `DELETE /api/farmers/listings/<id>/` answers `204` and deletes one
-of the Farmer's Listings for good, through the Listing module's new
+**What:** `DELETE /api/farmers/listings/<id>/` answers `204` and soft-deletes one
+of the Farmer's Listings (nothing is erased), through the Listing module's new
 `delete` (`farmers/listings.py`): `take_down`, then the new
 `MarketplaceListing.deleted_at`, in one transaction. Like taking down it is
 not a New Commitment, so it never waits for Ratings Due. `owned_listings()`
