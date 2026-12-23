@@ -5,7 +5,7 @@
 > and add an entry to [CHANGELOG.md](CHANGELOG.md) in the same piece of work.
 >
 > **Documented state:** branch `super-fth`, marketplace redesign tickets 01–13, 15 and 17–24 (2026-12-15).
-> **Last updated:** 2026-12-23.
+> **Last updated:** 2026-12-24.
 >
 > **Server branch:** `fth-web-v3` (from 2026-12-18). It holds everything from
 > `ui-refresh`, and the server deploys from it.
@@ -151,6 +151,7 @@ presigned URL. Django then verifies the object and copies it to a permanent key
 | `REFERENCE_PRICE_OLD_AFTER_DAYS` | settings, [farmers/reference_prices.py](../farmers/reference_prices.py) | Default `14`. A Reference Price observed more than this many days ago is shown to Farmers as old (capstone ticket 03). |
 | `MESSAGE_UNSEND_MINUTES` | settings, [shared/unsend.py](../shared/unsend.py) | Default `15`. How long after sending a chat message its sender may still unsend it (capstone ticket 36). |
 | `CACHE_BACKEND` | settings | Default: database cache (table `fth_cache`). `locmem` gives per-process memory. |
+| `API_GZIP` | settings, [shared/middleware.py](../shared/middleware.py) | Default on. JSON answers under `/api/` of 1 KB or more are gzipped for requests that send `Accept-Encoding: gzip` (performance ticket 08; "Other defaults" below). `off`/`false`/`0` turns it off without a code change, for example if an app mishandles compressed answers. |
 | `THROTTLE_*` | settings | Override individual rate limits (§18) |
 | `DATABASE_URL` | settings | Takes precedence. Must be PostgreSQL. |
 | `POSTGRES_DB/USER/PASSWORD/HOST/PORT` | settings | Used when `DATABASE_URL` is unset. Default DB `fth_local_test_env`. |
@@ -202,6 +203,26 @@ Other defaults:
 - **Middleware:** `shared.middleware.DeprecatedLogisticsApiMiddleware` adds
   `Deprecation: true` and a `Link: </api/movers/…>; rel="successor-version"`
   header to every response under the deprecated `/api/logistics/` prefix.
+- **Compression** (performance ticket 08): `shared.middleware.ApiGZipMiddleware`,
+  second in `MIDDLEWARE` (after `SecurityMiddleware`, so it sees each answer
+  last), gzips an answer only when all hold: the path is under `/api/`; it
+  is `application/json`, whole (not streamed or a file) and at least 1 KB;
+  it has no `Content-Encoding` yet; the request sends `Accept-Encoding:
+  gzip` with q > 0 and no session cookie. It then sets `Content-Encoding:
+  gzip`, the new `Content-Length`, and weakens a strong `ETag`; every
+  answer it could have compressed gets `Vary: Accept-Encoding`. HTML is
+  never compressed (portal and dashboard pages carry CSRF tokens: BREACH),
+  nor are the session-authenticated Staff routes under `/api/farmers/admin/`;
+  the app's Bearer-token calls can't be made by another site. Like Django's
+  `GZipMiddleware` it adds up to 100 random bytes to each gzip header.
+  Static files are WhiteNoise's own (precompressed at `collectstatic`). The
+  Xendit webhook and SMS inbound answers are tiny, so they stay plain. A
+  Farmer's `notifications/` of 3,561 items: 544 KB → 22 KB, no measurable
+  time added. `API_GZIP=off` turns it off. Whether Render's edge also
+  compresses no longer matters: an answer that already has a
+  `Content-Encoding` is passed on as it is, so the survey's `curl` check
+  for the owner (§3.2) is not needed; after this deploy it shows
+  `Content-Encoding: gzip` either way.
 - **When `DEBUG` is off:** secure session and CSRF cookies, an HTTPS redirect,
   HSTS, and `X-Forwarded-Proto` is trusted. Always: `X_FRAME_OPTIONS=DENY` and
   HTTP-only session cookies.

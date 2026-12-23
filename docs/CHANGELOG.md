@@ -27,6 +27,37 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-24 — API answers gzipped for clients that ask (performance ticket 08)
+**What:** New `shared.middleware.ApiGZipMiddleware`, second in
+`MIDDLEWARE`: a JSON answer under `/api/` of at least 1 KB, whole (not
+streamed or a file) and not already encoded is gzipped when the request
+sends `Accept-Encoding: gzip` (q > 0) and no session cookie, with
+`Content-Encoding: gzip`, the new `Content-Length`, a weakened strong
+`ETag`, and `Vary: Accept-Encoding` on every answer it could have
+compressed. Never HTML (CSRF tokens, BREACH), never pages outside `/api/`,
+never the session-authenticated Staff routes under `/api/farmers/admin/`.
+New setting `API_GZIP` (default on). New `shared/test_api_gzip.py`: the
+same bytes after decompression through the whole stack, the headers, no
+gzip without the header (or with `q=0`), HTML, streamed, file, small,
+already-encoded and session-cookie answers untouched, portal and Staff
+pages untouched, the Xendit webhook and SMS inbound answering as before.
+**Why:** The performance survey (§3.2): answers were 16–29× bigger than
+needed on mobile networks. Measured on the demo database through the WSGI
+handler: Farmer `notifications/` (3,561 items) 543,780 → 22,368 bytes
+(24×), 57.5 → 57.7 ms (no measurable cost); `v3/orders/` 1,554 → 723
+bytes; under 1 KB (`unread-count/`) unchanged.
+**Migrations:** none.
+**API impact:** none without `Accept-Encoding: gzip`; with it, smaller
+answers that HTTP clients decompress themselves. An app that sets
+`Accept-Encoding` by hand must decompress (farmers/MOBILE_API_CHANGELOG.md,
+"Smaller answers when the app asks for gzip").
+**Config/ops:** optional `API_GZIP` (`off` turns it off without a code
+change). The survey's check of whether Render's edge compresses is no
+longer needed.
+**Files:** shared/middleware.py, fth_backend/settings.py,
+shared/test_api_gzip.py; docs/ARCHITECTURE.md (§3),
+farmers/MOBILE_API_CHANGELOG.md.
+
 ### 2026-12-24 — Database connections kept open between requests (performance ticket 07)
 **What:** `CONN_MAX_AGE` comes from the new `DB_CONN_MAX_AGE` (default 60
 seconds) and `CONN_HEALTH_CHECKS` is on, for `DATABASE_URL` and the local

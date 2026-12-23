@@ -131,6 +131,9 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    # Gzip for JSON under /api/ only (performance ticket 08); high in the list
+    # so it sees each answer after every other middleware has written it.
+    "shared.middleware.ApiGZipMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -140,6 +143,10 @@ MIDDLEWARE = [
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "shared.middleware.DeprecatedLogisticsApiMiddleware",
 ]
+
+# Off: no API answer is gzipped (performance ticket 08). For a client that
+# mishandles compressed answers, without a deploy of code.
+API_GZIP = env_flag("API_GZIP", default=True)
 
 ROOT_URLCONF = "fth_backend.urls"
 
