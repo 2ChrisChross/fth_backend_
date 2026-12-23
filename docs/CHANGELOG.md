@@ -27,6 +27,43 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-24 — API_GUIDE.md checked against the code again (docs only)
+**What:** Every route under `/api/` was listed from Django's URL resolver
+(with each view's methods, authentication and permission) and compared with
+API_GUIDE.md. Every route is documented, with the right method and role;
+none is documented that is gone. The entries changed since the last check
+(3be6d31) were read against their views and tests, and these places fixed:
+- **Conventions:** a new "Compressed answers (gzip)" section (performance
+  ticket 08: when an answer is gzipped, `Vary`, the session-cookie and HTML
+  exceptions, `API_GZIP=off`); the rate-limit table now says which routes
+  count `login_account` and `code_account`, and lists the Farmer V2 scopes.
+- **Ratings Due:** `POST listings/` and `PATCH listings/{id}/` list
+  `403 ratings_pending`; `PATCH listings/{id}/pricing/` and
+  `PATCH listings/{id}/calendar/` list it too and say they ask it before
+  reading the body or finding the Listing (the "after field validation" rule
+  does not hold there).
+- **Farmer orders:** `arrived/` checks the Order's status before the photo
+  token; the Preorder 80% cap counts Preorders Accepted or further on, not
+  only Accepted ones (also in the v3 intro).
+- **Staff administration:** `issue-code/` "not eligible" also covers a
+  deleted Account; `verify/` and `document-requests/` answer `404` for a
+  deleted Account; `mark-mailed/`'s `404` body.
+- **Buyer and Mover:** `v2/reapply/` keeps the replaced documents' rows but
+  removes their files from storage, and its `409` rule is stated as the code
+  has it; the `listings/` feed leaves out deleted Listings and deleted growth
+  photos; `v2/register/` can answer "Document storage is unavailable. Try
+  again."; `verify-code/` refuses deleted and verified Accounts and sends
+  `map_pin.missing`; a v3 Order's `fulfilment` changes on the switch to Buyer
+  Pickup; `payment_overdue_at` is cleared when Staff settle a problem above
+  0; the lapse note after a switch to Buyer Pickup.
+**Why:** many tickets changed routes in the last days, each updating the
+guide for its own change; nobody had checked the whole guide since
+2026-12-20.
+**Migrations:** none.
+**API impact:** none (docs only).
+**Config/ops:** none.
+**Files:** API_GUIDE.md, docs/CHANGELOG.md.
+
 ### 2026-12-24 — SMS `ON`, an honest `STOCK` reply, `ORDERS` pages (architecture ticket 12)
 **What:** Three SMS follow-ups from architecture tickets 08 and 10.
 `ON <listing>` puts a Listing the Farmer took off sale back on sale:
