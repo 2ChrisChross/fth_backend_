@@ -469,7 +469,7 @@ class NewCommitmentTests(ListingModuleTestBase):
 @skipUnless(RUN_DATABASE_TESTS, "Requires a preinitialized PostgreSQL test database")
 class DeletingTests(ListingModuleTestBase):
     """Deleting a Listing (mobile-app asks ticket 01): taken down and marked
-    deleted, for good, so nothing chooses it again; its Orders carry on."""
+    deleted (a soft delete), so nothing chooses it again; its Orders carry on."""
 
     def test_delete_takes_it_down_and_marks_it_deleted(self):
         self.assertTrue(

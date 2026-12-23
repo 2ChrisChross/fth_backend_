@@ -4,7 +4,7 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import transaction
-from django.db.models import F, Q
+from django.db.models import F, Prefetch, Q
 from django.utils import timezone
 from rest_framework import serializers
 from rest_framework.exceptions import ValidationError
@@ -13,7 +13,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from farmers import r2
-from farmers.models import Crop, MarketplaceListing
+from farmers.models import Crop, CropStagePhoto, MarketplaceListing
 from movers.models import DeliveryAssignment, Mover
 from shared.account_api import BuyerAuthentication
 from shared.models import Order, OrderItem, User
@@ -65,6 +65,8 @@ def order_fingerprint(data):
 
 
 def available_listings():
+    """The v1/v2 feed. A deleted Farmer's Listings and the growth photos a
+    Farmer deleted are not on it (soft deletes ticket 01)."""
     return (
         MarketplaceListing.objects.filter(
             is_active=1,
@@ -72,6 +74,7 @@ def available_listings():
             crop__deleted_at__isnull=True,
             crop__farm__isnull=False,
             crop__farm__deleted_at__isnull=True,
+            crop__farm__user__deleted_at__isnull=True,
             crop__available_stock_kg__gt=0,
             listing_price_per_kg__gte=0,
             calendar__isnull=False,
@@ -81,7 +84,11 @@ def available_listings():
             Q(crop__expires_at__isnull=True) | Q(crop__expires_at__gt=timezone.now())
         )
         .select_related("crop", "crop__crop_type", "crop__farm__user", "calendar")
-        .prefetch_related("crop__stage_photos")
+        .prefetch_related(
+            Prefetch(
+                "crop__stage_photos", queryset=CropStagePhoto.objects.not_deleted()
+            )
+        )
     )
 
 
@@ -114,6 +121,7 @@ def listing_data(listing, farmer_role):
                 "photo_url": r2.safe_view_url(photo.storage_key),
             }
             for photo in crop.stage_photos.all()
+            if photo.deleted_at is None
         ],
     }
 

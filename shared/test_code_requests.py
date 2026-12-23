@@ -330,6 +330,16 @@ class FarmerStepsTests(StepsMixin, TestCase):
         self.assertEqual(self.account.verification_code_purpose, "recovery")
         self.assertEqual(code_requests.letter_for(recovery, code).purpose, "recovery")
 
+    def test_a_deleted_farmer_gets_no_code(self):
+        # Staff "Delete Farmer" marks the Account deleted and keeps its Code
+        # Requests (soft deletes ticket 01); no code is issued for them.
+        self.approve()
+        User.objects.filter(pk=self.account.pk).update(deleted_at=timezone.now())
+        with self.assertRaisesMessage(CodeRequestConflict, self.kind.not_eligible):
+            self.issue()
+        self.reload()
+        self.assertIsNone(self.account.verification_code)
+
     def test_unanswered_document_requests_come_first(self):
         self.approve()
         FarmerDocumentRequest.objects.create(

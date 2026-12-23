@@ -1,6 +1,6 @@
 # 01: Every delete of user data is a soft delete
 
-**Status:** ready-for-agent
+**Status:** resolved (branch soft-deletes-01)
 
 **Blocked by:** none
 
@@ -30,3 +30,35 @@ Test-first per item at its HTTP route (and the Staff page): the answer is unchan
 API_GUIDE.md (say soft delete where these routes are described), dashboard/ADMIN_GUIDE.md, farmers/MOBILE_API_CHANGELOG.md (only if anything the app sees changes), docs/ARCHITECTURE.md, docs/CHANGELOG.md, and GLOSSARY.md only if a term changes (no implementation detail).
 
 ## Comments
+
+**2026-12-24, built on branch `soft-deletes-01`.** Decisions where the ticket
+left a choice (each the one closest to today's behaviour):
+
+- "Gone from Buyers' views": a deleted Farmer's Listings leave both feeds
+  (v1 `listings/`, `v3/listings/`), the quote and proposals (400 "Listing is
+  not available.", the answer a Listing with no Farmer always got), and the
+  profile is 404 as for any deleted Account. Before, a hard delete left the
+  Listings on the feeds with no Farmer, but ordering them was refused.
+- Staff: `farmer_users()` leaves deleted Accounts out, so a deleted Farmer
+  is off the Farmers list and the home count, and their page and the
+  delete route are 404, as after a hard delete. The audit entry is as
+  before (`DELETE`, `new_values` `{}`).
+- Code Requests: a deleted Farmer's are kept and stay in the queue (Staff
+  can reject them), but no code is issued: `refuses_deleted_accounts` now
+  holds for Farmers too (it said no page marks an Account deleted).
+- A deleted Farmer's username stays taken; phone numbers were already free
+  for reuse once an Account is deleted.
+- Growth photos: a deleted one is also hidden on the Staff Farmer page and
+  its Staff photo link is 404 (as before), and it no longer counts toward
+  the 10 per stage.
+- Past main photos: new table `PAST_PHOTOS` (owner, Farm or Crop, key,
+  `replaced`/`removed`, `ended_at`); nothing shows them yet.
+- Guard: `shared/test_no_hard_deletes.py` counts `.delete(` and
+  `delete_object(` per file in non-test code against a list with reasons.
+  Left alone, as the ticket says, plus two found on the way: unblocking a
+  Conversation (`MessageBlock` row) and taking an Order off a planned Trip
+  (`TripManifest` row); the owner may want those soft too.
+- Wording: "for good" removed from the Listing module's docstring and two
+  test docstrings; the expense entry in MOBILE_API_CHANGELOG §9 no longer
+  says "permanently".
+

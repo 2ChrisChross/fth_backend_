@@ -335,6 +335,15 @@ class Crop(models.Model):
         ]
 
 
+class NotDeletedQuerySet(models.QuerySet):
+    """Rows a person deleted are kept and marked (``deleted_at``; soft
+    deletes ticket 01, the owner's rule that nothing they gave us is erased).
+    ``not_deleted()`` is every row still shown."""
+
+    def not_deleted(self):
+        return self.filter(deleted_at__isnull=True)
+
+
 class CropStagePhoto(models.Model):
     class Stage(models.TextChoices):
         LAND_PREPARATION = "land_preparation", "Land preparation"
@@ -354,6 +363,11 @@ class CropStagePhoto(models.Model):
     content_type = models.CharField(max_length=100)
     file_size = models.IntegerField()
     uploaded_at = models.DateTimeField(auto_now_add=True)
+    # When the Farmer deleted it (soft deletes ticket 01): the row and its
+    # file are kept; a deleted photo is shown nowhere.
+    deleted_at = models.DateTimeField(null=True, blank=True)
+
+    objects = NotDeletedQuerySet.as_manager()
 
     class Meta:
         db_table = "CROP_STAGE_PHOTOS"
@@ -497,6 +511,11 @@ class ListingOperatingExpense(models.Model):
         max_digits=12, decimal_places=2, validators=[MinValueValidator(Decimal("0"))]
     )
     expense_date = models.DateField(null=True, blank=True)
+    # When the Farmer deleted the line (soft deletes ticket 01): it is kept,
+    # but leaves the expenses list and every figure made from it.
+    deleted_at = models.DateTimeField(null=True, blank=True)
+
+    objects = NotDeletedQuerySet.as_manager()
 
     class Meta:
         db_table = "LISTING_OPERATING_EXPENSES"
@@ -506,6 +525,47 @@ class ListingOperatingExpense(models.Model):
                 name="listing_expense_amount_nonnegative",
             )
         ]
+
+
+class PastPhoto(models.Model):
+    """A Crop's or a Farm's main photo that the Farmer replaced or removed
+    (soft deletes ticket 01): its file is kept in storage and this row says
+    whose it was, where it was and when it stopped being shown, so nothing
+    a Farmer gave us is erased or left without an owner."""
+
+    class Reason(models.TextChoices):
+        REPLACED = "replaced", "Replaced"
+        REMOVED = "removed", "Removed"
+
+    past_photo_id = models.AutoField(primary_key=True)
+    owner = models.ForeignKey(
+        "api.User",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="past_photos",
+    )
+    farm = models.ForeignKey(
+        Farm,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="past_photos",
+    )
+    crop = models.ForeignKey(
+        Crop,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="past_photos",
+    )
+    storage_key = models.CharField(max_length=255)
+    reason = models.CharField(max_length=10, choices=Reason.choices)
+    ended_at = models.DateTimeField()
+
+    class Meta:
+        db_table = "PAST_PHOTOS"
+        ordering = ("ended_at", "past_photo_id")
 
 
 class FarmerCodeRequest(models.Model):

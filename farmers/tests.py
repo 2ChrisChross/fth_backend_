@@ -559,6 +559,8 @@ class FarmerCodeRequestAuditLogTests(SimpleTestCase):
         self.code_request.status = FarmerCodeRequest.Status.APPROVED
         self.code_request.user.role = 1
         self.code_request.user.is_verified = 0
+        # Not deleted: a deleted Farmer gets no code (soft deletes ticket 01).
+        self.code_request.user.deleted_at = None
 
         _, code, _ = workflows.issue_farmer_code(7, self.staff)
 

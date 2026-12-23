@@ -64,7 +64,7 @@
 {% if can_manage_records %}
 <section class="staff-danger-zone" aria-labelledby="danger-zone">
     <h2 id="danger-zone">Delete this Farmer</h2>
-    <p>Removes the Account and everything on it for good. This can't be undone. A copy is kept in the audit log.</p>
+    <p>Marks the Account deleted: the Farmer can no longer sign in, and Staff and Buyers no longer see them or their Listings. Nothing is erased: the Account and everything on it stay stored, and a copy is kept in the audit log. There is no undo from the dashboard.</p>
     {# Typing the name is the confirmation (capstone ticket 47); the server checks it too. #}{% with kind=delete_confirmation.0 name=delete_confirmation.1 %}
     <form method="post" action="{% url 'farmers:delete' farmer.user_id %}" class="staff-typed-confirm">
         {% csrf_token %}

@@ -3,6 +3,7 @@ from decimal import ROUND_HALF_UP, Decimal, localcontext
 from django.db import transaction
 from django.db.models import F, Sum
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from rest_framework import serializers
 from rest_framework.exceptions import NotFound
 from rest_framework.permissions import IsAuthenticated
@@ -206,7 +207,9 @@ def listing_pricing_data(listing):
         raise serializers.ValidationError(
             {"calendar": "The listing calendar does not belong to its crop."}
         )
-    total = listing.operating_expenses.aggregate(total=Sum("amount"))["total"]
+    total = listing.operating_expenses.not_deleted().aggregate(total=Sum("amount"))[
+        "total"
+    ]
     quantity = calendar.expected_quantity_kg if calendar else None
     price = suggested_price(total, quantity, listing.markup_per_kg)
     reason = None
@@ -618,7 +621,7 @@ class ListingExpensesView(FarmerView):
 
     def get(self, request, listing_id):
         listing = self.get_listing(request, listing_id)
-        expenses = listing.operating_expenses.order_by("expense_id")
+        expenses = listing.operating_expenses.not_deleted().order_by("expense_id")
         return Response(ListingOperatingExpenseSerializer(expenses, many=True).data)
 
     def post(self, request, listing_id):
@@ -639,7 +642,7 @@ def add_expense(user, listing_id, data):
 class ListingExpenseDetailView(FarmerView):
     def get_expense(self, request, listing_id, expense_id):
         return get_object_or_404(
-            ListingOperatingExpense.objects.filter(
+            ListingOperatingExpense.objects.not_deleted().filter(
                 listing__in=owned_listings(request.user), listing_id=listing_id
             ),
             pk=expense_id,
@@ -656,7 +659,9 @@ class ListingExpenseDetailView(FarmerView):
 
     def delete(self, request, listing_id, expense_id):
         expense = self.get_expense(request, listing_id, expense_id)
-        expense.delete()
+        # A soft delete (soft deletes ticket 01): the line is kept, marked.
+        expense.deleted_at = timezone.now()
+        expense.save(update_fields=["deleted_at"])
         return Response(status=204)
 
 

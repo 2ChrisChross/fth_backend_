@@ -27,6 +27,46 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-24 — Every delete of user data is a soft delete (soft deletes ticket 01)
+**What:** The owner's rule: nothing a person gave us is erased. Staff
+"Delete Farmer" (`dashboard_user_delete`) now sets `USERS.deleted_at` and
+keeps every row instead of erasing the Account; the Staff audit entry is
+unchanged and the box says "Marks the Account deleted … Nothing is
+erased". A deleted Farmer can't sign in, leaves the Staff Farmers list and
+count (`farmer_users()`), their page and the delete route answer 404, no
+code is issued for their Code Requests (`refuses_deleted_accounts` for
+every kind), and their Listings leave both Buyer feeds, so a proposal on one
+answers 400 "Listing is not available." (`available_listings`,
+`orderable_listings`). A Listing expense line (`DELETE
+listings/<id>/expenses/<id>/`) and a crop growth photo (`DELETE
+v2/crops/<id>/stage-photos/<id>/`) get `deleted_at` and are kept, the photo's
+file too; they leave the lists, the `pricing/` and `EXP` totals, the
+10-per-stage limit, the Buyer feeds and the Staff Farmer page and photo
+link (`not_deleted()` on both managers). Replacing or removing a Crop's or a
+Farm's main photo keeps the old file and records it in the new
+`PAST_PHOTOS` (`PastPhoto`: owner, Farm or Crop, key, replaced/removed,
+`ended_at`). New guard `shared/test_no_hard_deletes.py`: every `.delete(` and
+`delete_object(` left in code is listed with why, so a new one fails a test.
+**Why:** The owner, 2026-12-24: "we never delete anything. Everything is
+just a soft delete and we use the data they provide us to give them
+statistics and information on how to do their job better."
+**Migrations:** farmers.0028_soft_deletes (two nullable `deleted_at`
+columns, the new `PAST_PHOTOS` table; nothing existing changes).
+**API impact:** none for the apps: every status, body and message is as
+before (farmers/MOBILE_API_CHANGELOG.md, "Every delete is a soft delete").
+Buyers no longer see a Farmer Staff deleted.
+**Config/ops:** none. Left as they were: `purge_rejected_documents`, the
+Staff settings tables, tokens, push devices, unblocking, a Trip's manifest
+and the seed, demo and mock-Buyer tools (ARCHITECTURE §20 item 46).
+**Files:** dashboard/farmer_views.py, dashboard/services.py,
+dashboard/views.py, dashboard/templates/dashboard/farmer_detail.html,
+farmers/models.py, farmers/photos_v2.py, farmers/marketplace.py,
+farmers/sms_commands.py, businesses/commerce.py, businesses/order_flow.py,
+shared/code_requests.py; tests farmers/test_soft_deletes.py, farmers/tests.py,
+dashboard/test_soft_delete_farmer.py, shared/test_no_hard_deletes.py;
+docs API_GUIDE.md, dashboard/ADMIN_GUIDE.md, farmers/MOBILE_API_CHANGELOG.md,
+docs/ARCHITECTURE.md (§6, §9, §13, §17, §20 item 46).
+
 ### 2026-12-23 — A Farmer's profile for Buyers; codes beside the words the app matches (mobile-app-asks tickets 03, 04)
 **What:** Ticket 03: new `GET /api/businesses/farmers/<farmer_id>/`
 (`businesses/farmer_profile.py`, `FarmerProfileView`) for a signed-in

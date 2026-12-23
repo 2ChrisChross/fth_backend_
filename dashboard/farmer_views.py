@@ -4,10 +4,17 @@ from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Count, Prefetch, Q
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from businesses.ratings import staff_ratings
-from farmers.models import Crop, Farm, FarmerCodeRequest, FarmerDocumentRequest
+from farmers.models import (
+    Crop,
+    CropStagePhoto,
+    Farm,
+    FarmerCodeRequest,
+    FarmerDocumentRequest,
+)
 from farmers.workflows import (
     FarmerWorkflowConflict,
     FarmerWorkflowValidationError,
@@ -244,7 +251,12 @@ def farmer_detail(request, user_id):
                 "crops",
                 queryset=Crop.objects.filter(deleted_at__isnull=True)
                 .select_related("crop_type")
-                .prefetch_related("calendars", "stage_photos")
+                .prefetch_related(
+                    "calendars",
+                    Prefetch(
+                        "stage_photos", queryset=CropStagePhoto.objects.not_deleted()
+                    ),
+                )
                 .order_by("crop_id"),
                 to_attr="active_crops",
             )
@@ -339,5 +351,10 @@ def dashboard_user_delete(request, user_id):
             new_values={},
             request=request,
         )
-        user.delete()
+        # A soft delete (soft deletes ticket 01, the owner's rule that
+        # nothing a person gave us is erased): the Account is marked deleted,
+        # as Accounts are, and every row stays. It can't sign in and is gone
+        # from Staff's and Buyers' views.
+        user.deleted_at = timezone.now()
+        user.save(update_fields=["deleted_at"])
     return redirect(dashboard_url("farmers"))

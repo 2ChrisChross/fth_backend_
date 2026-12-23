@@ -96,7 +96,9 @@ class CodeRequestKind:
     already_verified = "The account is already verified."
     expired_on_mailing = "The code has expired; request a new code."
     # Whether an Account marked deleted (USERS.deleted_at) is refused a code
-    # or verifying by hand, as Buyers' and Mover Managers' always were.
+    # or verifying by hand, as Buyers' and Mover Managers' always were. Every
+    # kind is now: Staff "Delete Farmer" marks the Account deleted and keeps
+    # its Code Requests (soft deletes ticket 01).
     refuses_deleted_accounts = True
     # Verifying by hand is logged against the Code Request it was done from.
     verified_from_a_request = True
@@ -152,10 +154,6 @@ class _FarmerKind(CodeRequestKind):
     not_verifiable = "Only farmer accounts can be manually verified."
     already_verified = "The farmer is already verified."
     expired_on_mailing = "The code has expired; issue a new code request."
-    # Kept as it was: issuing never looked at deleted_at for a Farmer, and
-    # verifying a Farmer by hand finds only undeleted Accounts. (No page
-    # marks an Account deleted; a deleted Farmer's rows are removed.)
-    refuses_deleted_accounts = False
     # A Farmer is verified by hand from their Account (logged against USERS).
     verified_from_a_request = False
 

@@ -17,7 +17,7 @@ from farmers.area_units import (
     to_hectares,
 )
 from farmers.marketplace import FarmerView, farm_data
-from farmers.models import Crop, CropStagePhoto, Farm
+from farmers.models import Crop, CropStagePhoto, Farm, PastPhoto
 from farmers.registration_v2 import HOUSE_NUMBER_MAX, STREET_MAX
 from farmers.web_views import check_address
 from shared.models import Address
@@ -57,12 +57,29 @@ def stage_photo_data(photo):
 
 
 def _discard(key):
+    """Erase a stored file: only the pending copy of an upload once it is
+    claimed, or a just-uploaded file when its request fails. A photo a
+    Farmer gave us is never erased (soft deletes ticket 01)."""
     if not key:
         return
     try:
         r2.delete_object(key)
     except Exception:
         pass
+
+
+def keep_past_photo(user, key, reason, farm=None, crop=None):
+    """Record the main photo a Farmer replaced or removed (soft deletes
+    ticket 01): its file stays in storage, owned and placed."""
+    if key:
+        PastPhoto.objects.create(
+            owner=user,
+            farm=farm,
+            crop=crop,
+            storage_key=key,
+            reason=reason,
+            ended_at=timezone.now(),
+        )
 
 
 def claim_image(user, token, purpose, folder):
@@ -158,18 +175,20 @@ class FarmPhotoView(PhotoView):
             PURPOSE_FARM,
             f"farms/{farm.pk}",
         )
-        old_key = farm.photo_storage_key
-        farm.photo_storage_key = key
-        farm.save(update_fields=["photo_storage_key"])
-        _discard(old_key)
+        with transaction.atomic():
+            old_key = farm.photo_storage_key
+            farm.photo_storage_key = key
+            farm.save(update_fields=["photo_storage_key"])
+            keep_past_photo(request.user, old_key, PastPhoto.Reason.REPLACED, farm=farm)
         return Response({"photo_url": r2.safe_view_url(key)})
 
+    @transaction.atomic
     def delete(self, request, farm_id):
         farm = owned_farm(request.user, farm_id)
         old_key = farm.photo_storage_key
         farm.photo_storage_key = None
         farm.save(update_fields=["photo_storage_key"])
-        _discard(old_key)
+        keep_past_photo(request.user, old_key, PastPhoto.Reason.REMOVED, farm=farm)
         return Response(status=204)
 
 
@@ -184,25 +203,27 @@ class CropPhotoView(PhotoView):
             PURPOSE_CROP,
             f"crops/{crop.pk}",
         )
-        old_key = crop.image_storage_key
-        crop.image_storage_key = key
-        crop.save(update_fields=["image_storage_key"])
-        _discard(old_key)
+        with transaction.atomic():
+            old_key = crop.image_storage_key
+            crop.image_storage_key = key
+            crop.save(update_fields=["image_storage_key"])
+            keep_past_photo(request.user, old_key, PastPhoto.Reason.REPLACED, crop=crop)
         return Response({"photo_url": r2.safe_view_url(key)})
 
+    @transaction.atomic
     def delete(self, request, crop_id):
         crop = owned_crop(request.user, crop_id)
         old_key = crop.image_storage_key
         crop.image_storage_key = None
         crop.save(update_fields=["image_storage_key"])
-        _discard(old_key)
+        keep_past_photo(request.user, old_key, PastPhoto.Reason.REMOVED, crop=crop)
         return Response(status=204)
 
 
 class CropStagePhotosView(PhotoView):
     def get(self, request, crop_id):
         crop = owned_crop(request.user, crop_id)
-        photos = crop.stage_photos.all()
+        photos = crop.stage_photos.not_deleted()
         stage = request.query_params.get("stage")
         if stage:
             photos = photos.filter(stage=stage)
@@ -214,7 +235,8 @@ class CropStagePhotosView(PhotoView):
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
         crop = owned_crop(request.user, crop_id, lock=True)
-        if crop.stage_photos.filter(stage=data["stage"]).count() >= MAX_STAGE_PHOTOS:
+        shown = crop.stage_photos.not_deleted()
+        if shown.filter(stage=data["stage"]).count() >= MAX_STAGE_PHOTOS:
             raise serializers.ValidationError(
                 {
                     "stage": [
@@ -248,12 +270,12 @@ class CropStagePhotoDetailView(PhotoView):
     @transaction.atomic
     def delete(self, request, crop_id, photo_id):
         crop = owned_crop(request.user, crop_id)
-        photo = crop.stage_photos.filter(pk=photo_id).first()
+        photo = crop.stage_photos.not_deleted().filter(pk=photo_id).first()
         if photo is None:
             raise NotFound("Photo not found for this crop.")
-        key = photo.storage_key
-        photo.delete()
-        _discard(key)
+        # A soft delete (soft deletes ticket 01): the row and its file stay.
+        photo.deleted_at = timezone.now()
+        photo.save(update_fields=["deleted_at"])
         return Response(status=204)
 
 

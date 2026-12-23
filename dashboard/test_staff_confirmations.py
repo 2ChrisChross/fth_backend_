@@ -163,7 +163,7 @@ class DeleteAccountTests(StaffTestCase):
                     "Type the username, ana_farms, to delete this Account.",
                     text(response),
                 )
-                self.assertTrue(User.objects.filter(pk=self.ana.pk).exists())
+                self.assertIsNone(User.objects.get(pk=self.ana.pk).deleted_at)
         self.assertFalse(AuditLog.objects.filter(action_type="DELETE").exists())
 
     def test_the_typed_username_deletes_the_account(self):
@@ -171,7 +171,8 @@ class DeleteAccountTests(StaffTestCase):
         self.assertRedirects(
             response, "/dashboard/farmers/", fetch_redirect_response=False
         )
-        self.assertFalse(User.objects.filter(pk=self.ana.pk).exists())
+        # A soft delete (soft deletes ticket 01): the Account is kept, marked.
+        self.assertIsNotNone(User.objects.get(pk=self.ana.pk).deleted_at)
         self.assertTrue(AuditLog.objects.filter(action_type="DELETE").exists())
 
     def test_a_farmer_with_no_username_is_deleted_by_typing_the_name(self):
@@ -180,6 +181,6 @@ class DeleteAccountTests(StaffTestCase):
         self.assertIn("Ben Santos", zone_html.split("staff-danger-zone")[1])
         url = f"/dashboard/farmers/delete/{ben.pk}/"
         self.client.post(url, {"confirm_name": "ben"})
-        self.assertTrue(User.objects.filter(pk=ben.pk).exists())
+        self.assertIsNone(User.objects.get(pk=ben.pk).deleted_at)
         self.client.post(url, {"confirm_name": "ben  santos"})
-        self.assertFalse(User.objects.filter(pk=ben.pk).exists())
+        self.assertIsNotNone(User.objects.get(pk=ben.pk).deleted_at)
