@@ -1244,7 +1244,9 @@ annotation, no query per Order). A Mover's chosen Delivery
 its Mover is not yet a party of the Order. Names go only to the parties of
 that Order (the owner's decision of 2026-12-18),
 `mover` (name and Manager user id while a Mover holds the Delivery, so the
-portals can offer "Message Mover"; one extra query per Mover-carried Order),
+portals can offer "Message Mover"; a list looks the Deliveries, their
+Movers and the Movers' Ratings up once with `order_flow.Carriers(page)`,
+performance ticket 04, a single Order with one query),
 `pay_by` (when the 24 hours to pay run out, while the Buyer is asked to pay)
 and `payment_overdue_at` (ticket 43), `switched_to_pickup_at`, and `problem_kind`, `problem_settled_at`,
 `farmer_shortfall` and `delivery_fee_shortfall` (null until settled; ticket
@@ -2304,7 +2306,16 @@ migrations keep the words `claim` and `unclaimed`.
   Farms, the pure `pooling_partners()` keeps those with a pickup in the same
   town and province, the same drop-off key and `fits([own, other])`; it
   returns counts only (`nearby_farms` distinct Farms, `total_kg`, the date
-  span, this Order's drop-off town), or `None`. The Farmer portal's open
+  span, this Order's drop-off town), or `None`. The work is done by
+  `ShippingOrders(terms)` (performance ticket 04): one `shipping_terms()`
+  query for the Pickup Dates within reach of all the given Orders, each
+  Candidate built at most once (an Order's own shipping row is its
+  Candidate), then `matches(terms)` filters that list in memory (the same
+  ±2 days, the Order itself and its own Farm left out) and hands it to
+  `pooling_partners()`. `farmer_orders_data` makes one per list
+  (`v3/orders/` and the notifications' `order`), so the cost no longer
+  grows with own Orders × shipping Orders; `pooling_for(terms)` and
+  `pooling_matches(terms)` make one for a single Order. The Farmer portal's open
   Order shows a "Shared pickup" panel (`orders_web.js`, `extra`) with the
   line, the owner's wording "Orders open to shared pickup are shown to
   Movers first, so yours may be picked up sooner." (ticket 28; never a

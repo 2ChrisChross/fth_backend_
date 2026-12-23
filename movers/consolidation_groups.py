@@ -158,33 +158,99 @@ def shipping_terms():
     )
 
 
-def pooling_matches(terms):
-    """[(OrderTerms, Candidate)] of other Farms' Orders that pool with the
-    Farmer's Order ``terms`` (capstone ticket 12): Accepted, carried by a
-    Mover, picked up in the same town, going to the same drop-off area within
-    one window of it. Empty unless ``terms`` is itself such an Order."""
-    if (
-        terms.status != OrderTerms.Status.ACCEPTED
-        or terms.fulfilment != OrderTerms.Fulfilment.MOVER
-        or terms.pickup_date is None
-    ):
-        return []
-    # No window is longer than WINDOW_DAYS, so nothing further off can fit.
+def can_pool(terms):
+    """Whether the Order ``terms`` takes part in group pooling at all
+    (capstone ticket 12): Accepted, carried by a Mover, with a Pickup Date."""
+    return (
+        terms.status == OrderTerms.Status.ACCEPTED
+        and terms.fulfilment == OrderTerms.Fulfilment.MOVER
+        and terms.pickup_date is not None
+    )
+
+
+def pooling_reach(pickup_date):
+    """(first, last) Pickup Date another Order may have to pool with one on
+    ``pickup_date``: no window is longer than WINDOW_DAYS, so nothing further
+    off can fit."""
     reach = timedelta(days=WINDOW_DAYS - 1)
-    others = (
-        shipping_terms()
-        .filter(
-            pickup_date__gte=terms.pickup_date - reach,
-            pickup_date__lte=terms.pickup_date + reach,
+    return pickup_date - reach, pickup_date + reach
+
+
+class ShippingOrders:
+    """The shipping Orders (``shipping_terms()``) within reach of the Orders
+    ``terms``, loaded in one query, each made a Candidate at most once: what
+    a request pools its Orders against (performance ticket 04). The rule
+    stays ``pooling_partners``; this only looks up, once, what it is given."""
+
+    def __init__(self, terms):
+        dates = [item.pickup_date for item in terms if can_pool(item)]
+        if not dates:
+            self.rows = []
+        else:
+            first, _ = pooling_reach(min(dates))
+            _, last = pooling_reach(max(dates))
+            self.rows = list(
+                shipping_terms().filter(pickup_date__gte=first, pickup_date__lte=last)
+            )
+        self.by_order = {item.order_id: item for item in self.rows}
+        self.candidates = {}
+
+    def candidate(self, terms):
+        """candidate_for(terms), built once; the Order's shipping row is used
+        when it is one, as it is the same row."""
+        order_id = terms.order_id
+        if order_id not in self.candidates:
+            self.candidates[order_id] = candidate_for(
+                self.by_order.get(order_id, terms)
+            )
+        return self.candidates[order_id]
+
+    def matches(self, terms):
+        """[(OrderTerms, Candidate)] of other Farms' Orders that pool with the
+        Farmer's Order ``terms`` (capstone ticket 12): Accepted, carried by a
+        Mover, picked up in the same town, going to the same drop-off area
+        within one window of it. Empty unless ``terms`` is itself such an
+        Order."""
+        if not can_pool(terms):
+            return []
+        first, last = pooling_reach(terms.pickup_date)
+        farm_id = terms.crop.farm_id
+        others = [
+            item
+            for item in self.rows
+            if first <= item.pickup_date <= last
+            and item.order_id != terms.order_id
+            and item.crop.farm_id != farm_id
+        ]
+        candidates = {item.order_id: (item, self.candidate(item)) for item in others}
+        partners = pooling_partners(
+            self.candidate(terms), [candidate for _, candidate in candidates.values()]
         )
-        .exclude(order_id=terms.order_id)
-        .exclude(crop__farm_id=terms.crop.farm_id)
-    )
-    candidates = {item.order_id: (item, candidate_for(item)) for item in others}
-    partners = pooling_partners(
-        candidate_for(terms), [candidate for _, candidate in candidates.values()]
-    )
-    return [candidates[item.order_id] for item in partners]
+        return [candidates[item.order_id] for item in partners]
+
+    def pooling(self, terms):
+        """Group pooling for the Farmer's Order ``terms``: see pooling_for."""
+        partners = [candidate for _, candidate in self.matches(terms)]
+        if not partners:
+            return None
+        own = self.candidate(terms)
+        dates = [own.pickup_date, *(item.pickup_date for item in partners)]
+        return {
+            "nearby_farms": len({item.farm_id for item in partners}),
+            "total_kg": sum((item.weight_kg for item in partners), Decimal("0")),
+            "window_start": min(dates),
+            "window_end": max(dates),
+            # The Order's own drop-off area, as its Candidate has it.
+            "dropoff_area": {
+                "municipality_city": own.dropoff_municipality,
+                "province": own.dropoff_province,
+            },
+        }
+
+
+def pooling_matches(terms):
+    """ShippingOrders.matches for the one Order ``terms``."""
+    return ShippingOrders([terms]).matches(terms)
 
 
 def pooling_partner_terms(terms):
@@ -193,24 +259,14 @@ def pooling_partner_terms(terms):
     return [item for item, _ in pooling_matches(terms)]
 
 
-def pooling_for(terms):
+def pooling_for(terms, shipping=None):
     """Group pooling for the Farmer's Order ``terms`` (capstone ticket 12):
     how many other Farms in the same town ship to the same drop-off area
     within one window of it, and their total kg. Counts only: never which
     Farms, whose, or where exactly. None unless the Order is Accepted and a
-    Mover carries it, and other Farms are shipping so."""
-    partners = [candidate for _, candidate in pooling_matches(terms)]
-    if not partners:
-        return None
-    own = candidate_for(terms)
-    dates = [own.pickup_date, *(item.pickup_date for item in partners)]
-    return {
-        "nearby_farms": len({item.farm_id for item in partners}),
-        "total_kg": sum((item.weight_kg for item in partners), Decimal("0")),
-        "window_start": min(dates),
-        "window_end": max(dates),
-        "dropoff_area": town(business_address(terms.order.buyer)),
-    }
+    Mover carries it, and other Farms are shipping so. ``shipping`` is the
+    request's ShippingOrders when a list pools many Orders."""
+    return (shipping or ShippingOrders([terms])).pooling(terms)
 
 
 def group_data(group, members, thresholds, vehicles=(), viewer=None, now=None):

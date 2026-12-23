@@ -123,7 +123,7 @@ from .order_policy import (
 )
 from .order_signals import delivery_opened
 from .party_names import first_name, person_name
-from .ratings import ask_to_rate, summary_of_user_id
+from .ratings import ask_to_rate, summaries, summary_of_user_id
 from .strikes import is_late, strike_buyer
 
 Status = OrderTerms.Status
@@ -1145,25 +1145,64 @@ def _switch_to_buyer_pickup(terms, buyer, request, now):
 # ---- What both sides see ----
 
 
-def mover_data(terms):
+class Carriers:
+    """The active Delivery of each Mover Order in a list, with its Mover and
+    the Movers' Ratings, looked up once for the list (performance ticket 04)
+    rather than once per Order. An Order has one active Delivery at most."""
+
+    def __init__(self, terms):
+        order_ids = [
+            item.order_id
+            for item in terms
+            if item.fulfilment == OrderTerms.Fulfilment.MOVER
+        ]
+        self.deliveries = (
+            {
+                delivery.order_id: delivery
+                for delivery in Delivery.objects.active()
+                .select_related("mover")
+                .filter(order_id__in=order_ids)
+            }
+            if order_ids
+            else {}
+        )
+        self.ratings = summaries(
+            {delivery.mover.user_id for delivery in self.deliveries.values()}
+        )
+
+    def delivery(self, order_id):
+        return self.deliveries.get(order_id)
+
+    def rating(self, user_id):
+        return self.ratings.get(user_id)
+
+
+def mover_data(terms, carriers=None):
     """The Mover carrying a Mover Delivery, so the Buyer and Farmer can message
     its Manager, with its average from 3 revealed Ratings; None until a
-    Mover chooses it, and for other Orders."""
+    Mover chooses it, and for other Orders. ``carriers`` is the list's
+    Carriers when a list looks them up once."""
     if terms.fulfilment != OrderTerms.Fulfilment.MOVER:
         return None
-    delivery = (
-        Delivery.objects.active()
-        .select_related("mover")
-        .filter(order_id=terms.order_id)
-        .first()
-    )
+    if carriers is not None:
+        delivery = carriers.delivery(terms.order_id)
+    else:
+        delivery = (
+            Delivery.objects.active()
+            .select_related("mover")
+            .filter(order_id=terms.order_id)
+            .first()
+        )
     if delivery is None:
         return None
+    user_id = delivery.mover.user_id
     return {
         "name": delivery.mover.mover_name,
-        "user_id": delivery.mover.user_id,
+        "user_id": user_id,
         # Information only, from 3 revealed Ratings (capstone ticket 37).
-        "rating": summary_of_user_id(delivery.mover.user_id),
+        "rating": carriers.rating(user_id)
+        if carriers is not None
+        else summary_of_user_id(user_id),
     }
 
 
@@ -1172,8 +1211,9 @@ def farm_name(terms):
     return (farm.farm_name or None) if farm is not None else None
 
 
-def terms_data(terms):
-    """The v3 Order as both the Buyer and the Farmer see it."""
+def terms_data(terms, carriers=None):
+    """The v3 Order as both the Buyer and the Farmer see it. ``carriers`` is
+    the list's Carriers when a list looks them up once."""
     order = terms.order
     return {
         "order_id": terms.order_id,
@@ -1231,7 +1271,7 @@ def terms_data(terms):
         "switched_to_pickup_at": terms.switched_to_pickup_at,
         # An estimate, not proof of quality (ticket 01).
         "freshness": order_freshness(terms),
-        "mover": mover_data(terms),
+        "mover": mover_data(terms, carriers),
         # The Order's history: each change of Order Status, and the switch
         # to Buyer Pickup (``type``, architecture ticket 03), which keeps the
         # status it was made in.

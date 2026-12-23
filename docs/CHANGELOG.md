@@ -27,6 +27,37 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-24 — Farmer v3/orders: shared-pickup candidates built once per request (performance ticket 04)
+**What:** The Farmer's `v3/orders/` and `notifications/` (whose `order` is
+the same projection) no longer re-run the shipping-Orders query and rebuild
+every Candidate for each Order. `movers/consolidation_groups.ShippingOrders`
+loads `shipping_terms()` once for the Pickup Dates within reach of the
+page's Orders, builds each Candidate at most once and filters in memory
+(same ±2 days, the Order itself and its own Farm left out); the rule stays
+`movers.consolidation.pooling_partners`. `pooling_for(terms, shipping=None)`
+and `pooling_matches(terms)` use it for one Order. The `mover` on each
+Order (and its Rating) comes from `order_flow.Carriers(page)`, one query
+for the page's active Deliveries and one `summaries()` for their Movers.
+New safety net `businesses/test_order_list_answers.py`: on a rich fixture
+(three Farmers, four Buyers, every Order state, pooling and Consolidation
+Groups, Payments in each state), each listed Order equals its own page and
+each notification's `order` its list row, and the query count does not grow
+with the Orders; `FTH_ANSWERS_SNAPSHOT=<file>` records every answer and
+compares it byte for byte (checked before and after this change). The
+Order-state builders of `test_order_fixtures.py` moved into
+`OrderStatesMixin` to share them.
+Measured on the test fixture with 80 Farmer Orders (Windows, local
+Postgres): 2,454 queries / 3.6 s → 121 queries / 184 ms; 104 of the 121 are
+Business address lookups that ticket 03 looks up once.
+**Why:** Owner, 2026-12-24: make the backend faster, least risky first.
+The cost grew with own Orders × all shipping Orders (survey 1.4).
+**Migrations:** none
+**API impact:** none; every answer is the same.
+**Config/ops:** none
+**Files:** movers/consolidation_groups.py, farmers/orders_v3.py,
+businesses/order_flow.py, businesses/test_order_list_answers.py,
+businesses/test_order_fixtures.py
+
 ### 2026-12-23 — A Farmer's profile for Buyers; codes beside the words the app matches (mobile-app-asks tickets 03, 04)
 **What:** Ticket 03: new `GET /api/businesses/farmers/<farmer_id>/`
 (`businesses/farmer_profile.py`, `FarmerProfileView`) for a signed-in
