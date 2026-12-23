@@ -27,6 +27,61 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-24 — Buyer v3/orders without per-Order lookups (performance ticket 05)
+**What:** The Buyer's `v3/orders/` and `notifications/` look up, once per
+page: the live Payments (`payments.service.live_payments`, the same
+pending-or-succeeded, newest-first rule as `live_payment`, now
+`live_payments_where`), the Movers and their Ratings (`order_flow.Carriers`,
+from ticket 04), and what `consolidated_with` reads
+(`movers/consolidation_groups.Consolidated`: the active Deliveries, one
+query for the sizes of their chosen groups, and `consolidated_counts()` only
+when an Order on the page is still an Open Delivery). The Available Actions
+come from the same `facts_by_order` Facts as before. The query test of
+`businesses/test_order_list_answers.py` now covers the Buyer's routes too
+(red before: 46 → 110 queries after two more rounds of Orders), and the
+recorded answers are identical.
+Measured on the test fixture with 72 Buyer Orders: 342 queries / 382 ms →
+89 / 137 ms (72 of the 89 are the Open Deliveries' Business addresses,
+ticket 03); a Buyer with no open Order, 24 Orders: 206 / 258 ms → 17 / 19 ms.
+**Why:** Owner, 2026-12-24: make the backend faster, least risky first
+(survey 1.5).
+**Migrations:** none
+**API impact:** none; every answer is the same.
+**Config/ops:** none
+**Files:** businesses/orders_v3.py, movers/consolidation_groups.py,
+payments/service.py, businesses/test_order_list_answers.py
+
+### 2026-12-24 — Farmer v3/orders: shared-pickup candidates built once per request (performance ticket 04)
+**What:** The Farmer's `v3/orders/` and `notifications/` (whose `order` is
+the same projection) no longer re-run the shipping-Orders query and rebuild
+every Candidate for each Order. `movers/consolidation_groups.ShippingOrders`
+loads `shipping_terms()` once for the Pickup Dates within reach of the
+page's Orders, builds each Candidate at most once and filters in memory
+(same ±2 days, the Order itself and its own Farm left out); the rule stays
+`movers.consolidation.pooling_partners`. `pooling_for(terms, shipping=None)`
+and `pooling_matches(terms)` use it for one Order. The `mover` on each
+Order (and its Rating) comes from `order_flow.Carriers(page)`, one query
+for the page's active Deliveries and one `summaries()` for their Movers.
+New safety net `businesses/test_order_list_answers.py`: on a rich fixture
+(three Farmers, four Buyers, every Order state, pooling and Consolidation
+Groups, Payments in each state), each listed Order equals its own page and
+each notification's `order` its list row, and the query count does not grow
+with the Orders; `FTH_ANSWERS_SNAPSHOT=<file>` records every answer and
+compares it byte for byte (checked before and after this change). The
+Order-state builders of `test_order_fixtures.py` moved into
+`OrderStatesMixin` to share them.
+Measured on the test fixture with 80 Farmer Orders (Windows, local
+Postgres): 2,454 queries / 3.6 s → 121 queries / 184 ms; 104 of the 121 are
+Business address lookups that ticket 03 looks up once.
+**Why:** Owner, 2026-12-24: make the backend faster, least risky first.
+The cost grew with own Orders × all shipping Orders (survey 1.4).
+**Migrations:** none
+**API impact:** none; every answer is the same.
+**Config/ops:** none
+**Files:** movers/consolidation_groups.py, farmers/orders_v3.py,
+businesses/order_flow.py, businesses/test_order_list_answers.py,
+businesses/test_order_fixtures.py
+
 ### 2026-12-24 — Business addresses looked up once per list (performance ticket 03)
 **What:** `businesses/delivery_fees.with_business_addresses(queryset)`
 loads the Businesses of every row's Buyer in one prefetch;

@@ -15,7 +15,7 @@ from rest_framework.response import Response
 from farmers.freshness import crop_freshness
 from farmers.produce_categories import active_choices
 from farmers.regional_calendar import season_for_harvest
-from payments.service import live_payment, payment_data
+from payments.service import live_payment, live_payments, payment_data
 from shared.pagination import paginated_response
 from shared.registration import resolve_enum_order_id
 
@@ -32,6 +32,7 @@ from .order_flow import (
     DELIVERY_CHOICES,
     TERMS_RELATED,
     UNCHOSEN_CHOICES,
+    Carriers,
     choose_after_unchosen,
     fulfilment_for,
     is_preorder_listing,
@@ -95,12 +96,15 @@ def buyer_terms(user):
     )
 
 
-def buyer_order_data(terms, consolidated=None, facts=None, now=None):
+def buyer_order_data(
+    terms, consolidated=None, facts=None, now=None, carriers=None, payments=None
+):
     """terms_data plus the Buyer's Available Actions (``actions``,
     architecture ticket 01), their current Payment (ticket 17), and how many
-    other Orders it is consolidated with (capstone ticket 10; ``consolidated``
-    is consolidated_counts() and ``facts`` the Order's policy Facts when a
-    list works them out once).
+    other Orders it is consolidated with (capstone ticket 10). When a list
+    works them out once: ``consolidated`` is its Consolidated, ``facts`` the
+    Order's policy Facts, ``carriers`` its Carriers and ``payments`` its
+    live_payments() (performance ticket 05).
 
     The older hints stay for the mobile app (add-only) and come from the
     same rules: until when withdrawing is free of a Strike (ticket 42), and
@@ -113,7 +117,7 @@ def buyer_order_data(terms, consolidated=None, facts=None, now=None):
     actions = {
         item.action: item for item in available_actions(terms, BUYER_VIEWER, now, facts)
     }
-    data = terms_data(terms)
+    data = terms_data(terms, carriers)
     data["consolidated_with"] = consolidated_with(terms, consolidated)
     data["actions"] = [item.data() for item in actions.values()]
     withdraw = actions.get("withdraw")
@@ -123,18 +127,32 @@ def buyer_order_data(terms, consolidated=None, facts=None, now=None):
     choice = actions.get("unchosen_choice")
     data["unchosen_choice_open"] = choice is not None
     data["unchosen_choice_until"] = choice.deadline.at if choice else None
-    return data | {"payment": payment_data(live_payment(terms.order_id))}
+    payment = (
+        payments.get(terms.order_id)
+        if payments is not None
+        else live_payment(terms.order_id)
+    )
+    return data | {"payment": payment_data(payment)}
 
 
 def buyer_orders_data(page, now=None):
-    """buyer_order_data for a list, working out the Consolidation Groups and
-    the policy Facts once."""
-    from movers.consolidation_groups import consolidated_counts
+    """buyer_order_data for a list, looking up the policy Facts, the Movers,
+    the Payments and what consolidated_with reads once (performance ticket
+    05); the Open Deliveries' groups only if an Order on it is still open."""
+    from movers.consolidation_groups import Consolidated
 
-    counts = consolidated_counts() if page else {}
-    facts = facts_by_order([item.order_id for item in page])
+    order_ids = [item.order_id for item in page]
+    facts = facts_by_order(order_ids)
+    carriers = Carriers(page)
+    consolidated = Consolidated(carriers)
+    payments = live_payments(order_ids) if order_ids else {}
     now = now or timezone.now()
-    return [buyer_order_data(item, counts, facts[item.order_id], now) for item in page]
+    return [
+        buyer_order_data(
+            item, consolidated, facts[item.order_id], now, carriers, payments
+        )
+        for item in page
+    ]
 
 
 def buyer_orders_by_id(user, order_ids):

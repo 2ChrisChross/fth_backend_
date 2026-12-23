@@ -17,6 +17,7 @@ from businesses.models import OrderStatusChange, OrderTerms
 from businesses.order_core import OrderFlowError
 from businesses.order_flow import (
     TERMS_RELATED,
+    Carriers,
     accept,
     collect_buyer_pickup,
     decline,
@@ -29,7 +30,7 @@ from businesses.order_policy import Viewer, actions_data, facts_by_order, facts_
 from businesses.orders_v3 import flow_error_response
 from businesses.party_names import annotated_buyer_name, with_buyer_name
 from businesses.ratings import summaries, summary_of_user_id
-from movers.consolidation_groups import pooling_for
+from movers.consolidation_groups import ShippingOrders, pooling_for
 from shared.pagination import paginated_response
 from shared.throttles import ArrivalPhotoThrottle
 
@@ -57,16 +58,19 @@ def farmer_terms(user):
     )
 
 
-def farmer_order_data(terms, ratings=None, facts=None, now=None):
+def farmer_order_data(
+    terms, ratings=None, facts=None, now=None, carriers=None, shipping=None
+):
     """The v3 Order as the Farmer sees it: with their Available Actions
     (``actions``, architecture ticket 01), the Buyer's record, so they know
     whom they're dealing with before accepting (ticket 48), and the Buyer's
     average from 3 revealed Ratings (capstone ticket 37; ``ratings`` is
-    ``summaries()`` and ``facts`` the policy Facts when a list works them
-    out once)."""
+    ``summaries()``, ``facts`` the policy Facts, ``carriers`` the Carriers
+    and ``shipping`` the ShippingOrders group pooling counts, when a list
+    works them out once)."""
     buyer_id = terms.order.buyer_id
     facts = facts if facts is not None else facts_for(terms)
-    return terms_data(terms) | {
+    return terms_data(terms, carriers) | {
         "actions": actions_data(
             terms, Viewer(FARMER_VIEWER), now or timezone.now(), facts
         ),
@@ -78,16 +82,22 @@ def farmer_order_data(terms, ratings=None, facts=None, now=None):
         "buyer_name": annotated_buyer_name(terms),
         # Group pooling (capstone ticket 12): counts only, never whose.
         "open_to_shared_pickup": terms.open_to_shared_pickup,
-        "pooling": pooling_for(terms),
+        "pooling": pooling_for(terms, shipping),
     }
 
 
 def farmer_orders_data(page, now=None):
+    """farmer_order_data for a list, looking up the Ratings, the policy Facts,
+    the Movers carrying the Orders and the Orders group pooling counts once
+    (performance ticket 04)."""
     ratings = summaries([item.order.buyer_id for item in page])
     facts = facts_by_order([item.order_id for item in page])
+    carriers = Carriers(page)
+    shipping = ShippingOrders(page)
     now = now or timezone.now()
     return [
-        farmer_order_data(item, ratings, facts[item.order_id], now) for item in page
+        farmer_order_data(item, ratings, facts[item.order_id], now, carriers, shipping)
+        for item in page
     ]
 
 

@@ -131,9 +131,10 @@ class Ids:
         return value
 
 
-@skipUnless(RUN_DATABASE_TESTS, "Requires a preinitialized PostgreSQL test database")
-class OrderFixturesTests(MoneyTestBase):
-    """One Order per state the portals draw."""
+class OrderStatesMixin:
+    """Builds one Order per state the portals draw, through the real flows.
+    Mixed into a MoneyTestBase; the Orders lists' answer tests
+    (``businesses.test_order_list_answers``) build on it too."""
 
     def setUp(self):
         super().setUp()
@@ -306,6 +307,11 @@ class OrderFixturesTests(MoneyTestBase):
             payment_overdue_at=-27,
         )
         return cases
+
+
+@skipUnless(RUN_DATABASE_TESTS, "Requires a preinitialized PostgreSQL test database")
+class OrderFixturesTests(OrderStatesMixin, MoneyTestBase):
+    """One Order per state the portals draw."""
 
     def fix_times(self, order_id, pickup, overrides):
         """Give the Order, its history, Payments and Delivery fixed times."""
