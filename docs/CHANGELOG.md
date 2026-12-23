@@ -27,6 +27,45 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-23 — Delete a Listing; the Listings list carries each calendar (mobile-app asks tickets 01, 02)
+**What:** `DELETE /api/farmers/listings/<id>/` answers `204` and deletes one
+of the Farmer's Listings for good, through the Listing module's new
+`delete` (`farmers/listings.py`): `take_down`, then the new
+`MarketplaceListing.deleted_at`, in one transaction. Like taking down it is
+not a New Commitment, so it never waits for Ratings Due. `owned_listings()`
+leaves deleted Listings out, so `GET listings/`, every Farmer route of the
+Listing (`PATCH`, `calendar/`, `expenses/`, `pricing/`), a second `DELETE`,
+the SMS Commands and the analytics' active Listings treat it as gone (the
+same `404` as `PATCH`, `listing_not_found`); `orderable_listings()` and
+`available_listings()` leave it out explicitly. Its Orders carry on as after
+taking it down and still name it. The Staff Listings page shows it as
+**Deleted** (not active in the filter). Each item of `GET listings/` gains
+`calendar`, exactly the body of `GET listings/<id>/calendar/` (`null` only for
+a calendar of another Crop, which that route answers with a 400), with no
+query per Listing: the calendar is `select_related` and the Crop Stage
+orderings are read once per page (`ListingCalendarSerializer` takes
+`stage_orderings` from its context).
+**Why:** the mobile app's "Remove listing" got `405`; Farmer Home, Expenses
+and the sales report called `listings/<id>/calendar/` once per Listing every
+10 minutes (the mobile team's backend guide, 2026-12-23).
+**Migrations:** farmers.0027_listing_deleted_at (adds `deleted_at`, nullable,
+and the constraint `listing_deleted_is_inactive`: a deleted Listing has
+`is_active` 0).
+**API impact:** add-only. New `DELETE listings/<id>/`; new `calendar` on each
+`GET listings/` item. Mobile apps: point "Remove listing" at the DELETE and
+drop the per-Listing calendar calls (farmers/MOBILE_API_CHANGELOG.md).
+**Config/ops:** run `migrate` on deploy.
+**Files:** farmers/listings.py, farmers/marketplace.py, farmers/models.py,
+farmers/migrations/0027_listing_deleted_at.py, businesses/order_flow.py,
+businesses/commerce.py, dashboard/monitoring.py,
+dashboard/templates/dashboard/monitoring_listings.html,
+farmers/test_listings.py, farmers/test_listing_delete.py (new),
+farmers/test_listing_list_calendar.py (new),
+dashboard/test_monitoring_pages.py; API_GUIDE.md, dashboard/ADMIN_GUIDE.md,
+docs/user-flows/02-farmer-farms-crops-listings.mmd,
+farmers/MOBILE_API_CHANGELOG.md, docs/ARCHITECTURE.md (§5, §9, §13, §17,
+§20 items 42 and 44).
+
 ### 2026-12-22 — Take a Listing down by text: OFF (architecture ticket 08)
 **What:** New SMS Command `OFF <listing>` (e.g. `OFF 12`): an SMS-only
 Farmer takes one of their Listings off sale, confirmed with a Confirmation

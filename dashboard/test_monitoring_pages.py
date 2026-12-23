@@ -12,6 +12,7 @@ from django.utils import timezone
 
 from dashboard.test_needs_attention import staff_user
 from dashboard.test_produce_pages import signed_in
+from farmers import listings
 from farmers.freshness import expires_at_for
 from farmers.models import Crop, CropCalendar, CropType, MarketplaceListing
 from movers.models import WeightThreshold
@@ -111,6 +112,20 @@ class ListingsPageTests(MonitoringTestBase):
                 page = self.staff_page.get(LISTINGS, params)
                 self.assertContains(page, shown)
                 self.assertNotContains(page, hidden)
+
+    def test_a_deleted_listing_shows_as_deleted(self):
+        # Mobile-app asks ticket 01: the Farmer deleted it; Staff still see it.
+        listings.delete(self.farmer, self.listing.pk)
+        for params in ({}, {"status": "inactive"}):
+            with self.subTest(params):
+                page = self.staff_page.get(LISTINGS, params)
+                self.assertContains(page, "Tomatoes")
+                self.assertContains(
+                    page, '<span class="fth-badge tone-ended">Deleted</span>'
+                )
+                self.assertNotContains(page, "Not active</span>")
+        page = self.staff_page.get(LISTINGS, {"status": "active"})
+        self.assertContains(page, "No Listings match")
 
     def test_the_list_is_paginated(self):
         MarketplaceListing.objects.bulk_create(

@@ -26,3 +26,4 @@ flowchart TD
     LISTED -->|"Yes"| ORDINARY["Listed: Buyers order from stock"]
     LISTED -->|"No, but expected quantity<br/>and harvest dates set"| PRE["Listed for Preorders<br/>(up to 80% of the expected harvest)"]
     ORDINARY & PRE --> ORDERS(["Orders arrive: see 04 Farmer Orders"])
+    ORDINARY & PRE --> REMOVE["Remove the Listing (mobile app): off sale for good,<br/>gone from the lists, its Orders carry on"]

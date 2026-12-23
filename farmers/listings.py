@@ -2,8 +2,8 @@
 Crop Type, Preorder, New Commitment).
 
 Every rule for posting a Listing, changing its price, stock or anything else,
-and taking it down lives here; the Farmer API and the SMS Commands only read
-their own input format and translate a refusal:
+taking it down and deleting it lives here; the Farmer API and the SMS
+Commands only read their own input format and translate a refusal:
 
 - ``post(user, NewListing, now)``: a Listing on an existing Crop of the
   Farmer's (``ExistingCrop``, which gets a copy of the Crop's latest
@@ -12,6 +12,10 @@ their own input format and translate a refusal:
 - ``change(user, listing_id, ListingChange, now)``: any of title, batch,
   price, stock, visibility and Farmer delivers; ``take_down`` is the change
   that only hides it;
+- ``delete(user, listing_id, now)``: take it down and mark it deleted
+  (``deleted_at``, mobile-app asks ticket 01), for good: a deleted Listing
+  is no longer the Farmer's to choose (``owned_listings``) nor on any
+  marketplace feed, and never comes back; its Orders carry on and keep it;
 - ``check_post`` / ``check_change``: every rule, nothing written, so an SMS
   Command can refuse before it texts a Confirmation Code.
 
@@ -19,7 +23,8 @@ The rules, in the order they are asked:
 
 1. a price or stock is never negative (``price_negative``,
    ``stock_negative``);
-2. posting and every change but taking down are New Commitments: the gate
+2. posting and every change but taking down (or deleting) are New
+   Commitments: the gate
    (``businesses.new_commitments``) refuses while the Farmer may make none,
    raising its own ``NewCommitmentRefused``;
 3. only the Farmer's own active Farm, Crop or Listing, and a crop type they
@@ -138,8 +143,9 @@ TAKE_DOWN = ListingChange(is_active=False)
 
 
 def owned_listings(user):
-    """The Farmer's Listings on their active Farms and Crops."""
+    """The Farmer's Listings on their active Farms and Crops, not deleted."""
     return MarketplaceListing.objects.filter(
+        deleted_at__isnull=True,
         crop__farm__user=user,
         crop__farm__deleted_at__isnull=True,
         crop__deleted_at__isnull=True,
@@ -374,3 +380,17 @@ def change(user, listing_id, changes, now=None):
 def take_down(user, listing_id, now=None):
     """Hide one of the Farmer's Listings. Never waits (Q20)."""
     return change(user, listing_id, TAKE_DOWN, now)
+
+
+@transaction.atomic
+def delete(user, listing_id, now=None):
+    """Delete one of the Farmer's Listings at ``now``: taken down, as
+    ``take_down``, and marked deleted, so nothing chooses it again. Like
+    taking down it starts nothing new, so it never waits; its Orders carry
+    on. Returns the Listing. Raises ListingRefused ``listing_not_found``,
+    also for one already deleted."""
+    now = now or timezone.now()
+    listing = take_down(user, listing_id, now)
+    listing.deleted_at = now
+    listing.save(update_fields=["deleted_at"])
+    return listing

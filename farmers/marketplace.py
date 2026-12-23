@@ -277,7 +277,11 @@ class ListingCalendarSerializer(serializers.ModelSerializer):
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
-        data["crop_stage"] = stage_key(instance.calendar_status)
+        # A list passes the stage orderings once (``stage_orderings`` in the
+        # context), so each calendar asks the database nothing more.
+        data["crop_stage"] = stage_key(
+            instance.calendar_status, self.context.get("stage_orderings")
+        )
         return data
 
     def validate_crop_stage(self, value):
@@ -300,6 +304,18 @@ class ListingCalendarSerializer(serializers.ModelSerializer):
                     {end_field: "The end date must not be before the start date."}
                 )
         return attrs
+
+
+def listing_calendar_data(listing, orderings=None):
+    """The body of ``GET listings/<id>/calendar/`` for ``listing`` (every
+    field null when it has no calendar), or None when its calendar belongs to
+    another Crop, which that route answers with a 400 (mobile-app asks ticket
+    02). ``orderings`` are the stage orderings, read once for a list."""
+    calendar = listing.calendar
+    if calendar is not None and calendar.crop_id != listing.crop_id:
+        return None
+    context = {} if orderings is None else {"stage_orderings": orderings}
+    return ListingCalendarSerializer(calendar or CropCalendar(), context=context).data
 
 
 def crop_image_url(crop):
@@ -733,20 +749,30 @@ class FarmerListingsView(FarmerView):
     def get(self, request):
         listings = (
             owned_listings(request.user)
-            .select_related("crop", "crop__crop_type")
+            .select_related("crop", "crop__crop_type", "calendar")
             .order_by("listing_id")
         )
-        return paginated_response(
-            request,
-            listings,
-            lambda page: [farmer_listing_data(listing) for listing in page],
-        )
+        return paginated_response(request, listings, listings_with_calendars)
 
     def post(self, request):
         serializer = CropListingInput(data=request.data)
         serializer.is_valid(raise_exception=True)
         listing = create_listing(request.user, serializer.validated_data)
         return Response(farmer_listing_data(listing), status=201)
+
+
+def listings_with_calendars(page):
+    """The items of ``GET listings/``: each Listing with its ``calendar``, as
+    ``listings/<id>/calendar/`` answers it (mobile-app asks ticket 02), with
+    no query per Listing (the calendars come with ``select_related``)."""
+    orderings = stage_orderings() if page else {}
+    return [
+        {
+            **farmer_listing_data(listing),
+            "calendar": listing_calendar_data(listing, orderings),
+        }
+        for listing in page
+    ]
 
 
 # The app's side of the Listing module (architecture ticket 05): the views
@@ -821,6 +847,10 @@ class FarmerListingDetailView(FarmerView):
         listing = update_listing(request.user, listing_id, serializer.validated_data)
         return Response(farmer_listing_data(listing))
 
+    def delete(self, request, listing_id):
+        delete_listing(request.user, listing_id)
+        return Response(status=204)
+
 
 def update_listing(user, listing_id, data, now=None):
     """``PATCH listings/<id>/``: change one of the Farmer's Listings with
@@ -828,6 +858,17 @@ def update_listing(user, listing_id, data, now=None):
     ``{"is_active": false}`` takes it down and never waits)."""
     try:
         return listings.change(user, listing_id, listing_change(data), now)
+    except listings.ListingRefused as refused:
+        raise http_error(refused) from None
+
+
+def delete_listing(user, listing_id, now=None):
+    """``DELETE listings/<id>/`` (mobile-app asks ticket 01): delete one of
+    the Farmer's Listings (``listings.delete``: taken down and marked deleted;
+    never waits). The same 404 as PATCH for one not theirs or already
+    deleted."""
+    try:
+        return listings.delete(user, listing_id, now)
     except listings.ListingRefused as refused:
         raise http_error(refused) from None
 

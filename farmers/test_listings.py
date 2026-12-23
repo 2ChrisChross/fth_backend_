@@ -11,6 +11,7 @@ from decimal import Decimal
 from unittest import skipUnless
 from unittest.mock import patch
 
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from businesses import order_flow
@@ -457,6 +458,79 @@ class NewCommitmentTests(ListingModuleTestBase):
         )
         self.assertFalse(listing.is_active)
         self.due.assert_not_called()
+
+    def test_deleting_never_asks(self):
+        listings.delete(self.farmer, self.listing.pk, NOW)
+        self.listing.refresh_from_db()
+        self.assertEqual(self.listing.deleted_at, NOW)
+        self.due.assert_not_called()
+
+
+@skipUnless(RUN_DATABASE_TESTS, "Requires a preinitialized PostgreSQL test database")
+class DeletingTests(ListingModuleTestBase):
+    """Deleting a Listing (mobile-app asks ticket 01): taken down and marked
+    deleted, for good, so nothing chooses it again; its Orders carry on."""
+
+    def test_delete_takes_it_down_and_marks_it_deleted(self):
+        self.assertTrue(
+            order_flow.orderable_listings(NOW).filter(pk=self.listing.pk).exists()
+        )
+
+        listing = listings.delete(self.farmer, self.listing.pk, NOW)
+
+        self.assertEqual(listing.pk, self.listing.pk)
+        self.listing.refresh_from_db()
+        self.assertEqual(self.listing.is_active, 0)
+        self.assertEqual(self.listing.deleted_at, NOW)
+        self.assertFalse(
+            listings.owned_listings(self.farmer).filter(pk=self.listing.pk).exists()
+        )
+        self.assertFalse(
+            order_flow.orderable_listings(NOW).filter(pk=self.listing.pk).exists()
+        )
+        # The row stays: its Orders and their history still name it.
+        self.assertTrue(MarketplaceListing.objects.filter(pk=self.listing.pk).exists())
+
+    def test_a_deleted_listing_is_not_found_again(self):
+        listings.delete(self.farmer, self.listing.pk, NOW)
+        for operation, args in (
+            (listings.delete, ()),
+            (listings.take_down, ()),
+            (listings.change, (ListingChange(is_active=True),)),
+            (listings.change, (ListingChange(title="Back again"),)),
+            (listings.check_change, (ListingChange(price_per_kg=Decimal("1")),)),
+        ):
+            with self.subTest(operation=operation.__name__, args=args):
+                self.assertRefused(
+                    listings.LISTING_NOT_FOUND,
+                    "listing_id",
+                    "You have no such Listing.",
+                    operation,
+                    self.farmer,
+                    self.listing.pk,
+                    *args,
+                    NOW,
+                )
+        self.listing.refresh_from_db()
+        self.assertEqual(self.listing.is_active, 0)
+
+    def test_another_farmers_listing_is_not_found(self):
+        self.assertRefused(
+            listings.LISTING_NOT_FOUND,
+            "listing_id",
+            "You have no such Listing.",
+            listings.delete,
+            self.other_farmer,
+            self.listing.pk,
+            NOW,
+        )
+        self.listing.refresh_from_db()
+        self.assertEqual(self.listing.is_active, 1)
+        self.assertIsNone(self.listing.deleted_at)
+
+    def test_a_deleted_listing_is_never_active(self):
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            MarketplaceListing.objects.filter(pk=self.listing.pk).update(deleted_at=NOW)
 
 
 @skipUnless(RUN_DATABASE_TESTS, "Requires a preinitialized PostgreSQL test database")

@@ -34,7 +34,7 @@
             <td data-label="Price">{{ row.listing.listing_price_per_kg|peso }} per kg</td>
             <td data-label="Freshness">{% if row.freshness %}<span class="fth-badge tone-{{ row.freshness.tone }}">{{ row.freshness.text }}</span>{% else %}-{% endif %}</td>
             <td data-label="Preorder room">{% if row.preorder_room is not None %}Preorder: {{ row.preorder_room|kg }} room{% else %}-{% endif %}</td>
-            <td data-label="State">{% if row.active %}<span class="fth-badge tone-done">Active</span>{% else %}<span class="fth-badge tone-ended">Not active</span>{% endif %}</td>
+            <td data-label="State">{% if row.active %}<span class="fth-badge tone-done">Active</span>{% elif row.deleted %}<span class="fth-badge tone-ended">Deleted</span>{% else %}<span class="fth-badge tone-ended">Not active</span>{% endif %}</td>
         </tr>
     {% endfor %}
     </tbody>

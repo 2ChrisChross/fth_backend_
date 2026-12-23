@@ -1,7 +1,8 @@
 """Staff monitoring pages (capstone ticket 14, paper Admin 2), read-only:
 
 - Listings: every Listing with its Farm, crop, stock, price, Freshness,
-  Preorder room and whether it is active, filtered as on other Staff lists.
+  Preorder room and whether it is active (or deleted by its Farmer, shown as
+  Deleted and counted as not active), filtered as on other Staff lists.
 - Consolidation: the Consolidation Groups Farm to Home suggests now, with
   their Ready Load status, and the groups Movers chose that are still under
   way.
@@ -107,6 +108,8 @@ def listing_row(listing):
         "freshness": freshness_line(crop),
         "preorder_room": preorder_room(listing) if preorder else None,
         "active": listing.is_active == 1,
+        # The Farmer deleted it (mobile-app asks ticket 01): still listed here.
+        "deleted": listing.deleted_at is not None,
     }
 
 

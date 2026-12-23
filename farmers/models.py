@@ -453,6 +453,9 @@ class MarketplaceListing(models.Model):
     created_at = models.DateTimeField(null=True, blank=True)
     # The Farmer carries Orders on this Listing to the Buyer (ticket 12).
     farmer_delivers = models.BooleanField(default=False, db_default=False)
+    # When the Farmer deleted it (mobile-app asks ticket 01): taken down for
+    # good and left out wherever a Listing is chosen; its Orders keep it.
+    deleted_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         managed = True
@@ -476,6 +479,10 @@ class MarketplaceListing(models.Model):
             models.CheckConstraint(
                 condition=models.Q(is_active__in=[0, 1]),
                 name="listing_is_active_flag",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(deleted_at__isnull=True) | models.Q(is_active=0),
+                name="listing_deleted_is_inactive",
             ),
         ]
 

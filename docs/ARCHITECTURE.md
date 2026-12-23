@@ -5,7 +5,7 @@
 > and add an entry to [CHANGELOG.md](CHANGELOG.md) in the same piece of work.
 >
 > **Documented state:** branch `super-fth`, marketplace redesign tickets 01–13, 15 and 17–24 (2026-12-15).
-> **Last updated:** 2026-12-22.
+> **Last updated:** 2026-12-23.
 >
 > **Server branch:** `fth-web-v3` (from 2026-12-18). It holds everything from
 > `ui-refresh`, and the server deploys from it.
@@ -444,7 +444,7 @@ Root URLconf ([fth_backend/urls.py](../fth_backend/urls.py)), in order:
 | Farms | `farms/` (GET/POST), `farms/<id>/` (PATCH), `v2/farms/` (POST with validated address), `v2/farms/<id>/photo/` |
 | Crops | `crop-types/` (each with its `reference_price` and `proposal_status`), `crop-types/proposals/` (GET/POST, capstone ticket 43), `crop-types/<id>/calendar/` (Regional Crop Calendar), `crop-types/<id>/reference-price/` (capstone ticket 33), `crops/` (GET; POST a Crop without a Listing, ticket 43), `crops/<id>/` (PATCH its crop type while never listed), `crops/<id>/calendar/` (GET/PATCH), `v2/crops/<id>/photo/`, `v2/crops/<id>/stage-photos/[<photo_id>/]` |
 | Uploads | `v2/uploads/` (image slot) |
-| Listings | `listings/` (GET/POST), `listings/<id>/` (PATCH), `listings/<id>/calendar/` (dates and `crop_stage`), `listings/<id>/expenses/[<expense_id>/]`, `listings/<id>/pricing/` |
+| Listings | `listings/` (GET, each item with its `calendar`, mobile-app asks ticket 02; POST), `listings/<id>/` (PATCH; DELETE, mobile-app asks ticket 01), `listings/<id>/calendar/` (dates and `crop_stage`), `listings/<id>/expenses/[<expense_id>/]`, `listings/<id>/pricing/` |
 | Orders | `orders/` (v1/v2, read-only), `v3/orders/`, `v3/orders/<id>/`, `v3/orders/<id>/accept/`, `v3/orders/<id>/decline/`, and for Orders the Farmer carries `v3/orders/<id>/picked-up/` (also marks a Buyer Pickup collected, which requests its Payment), `photo-slot/`, `arrived/`, `photo/` |
 | Payouts | `payout-number/` (GET/PUT), `payouts/` (GET: own Payouts and totals; `payments/my_payouts.py`) |
 | Analytics | `analytics/` (GET `?from=&to=`: active Listings, Orders by status, kg sold, revenue and estimated revenue, per Crop and per month; [farmers/analytics.py](../farmers/analytics.py), capstone tickets 04, 26) |
@@ -945,7 +945,9 @@ Every query is scoped to the caller's farms.
   `NewListing` on an `ExistingCrop` or a `NewCrop`), changing its price,
   stock or anything else (`change`, a `ListingChange`) and taking it down
   (`take_down`, the change `TAKE_DOWN` that never asks the New Commitment
-  gate; SMS `OFF`, architecture ticket 08); `check_post`/`check_change` ask every rule and write nothing. Each
+  gate; SMS `OFF`, architecture ticket 08), and deleting it (`delete`,
+  mobile-app asks ticket 01: `take_down`, then `deleted_at`, all in one
+  transaction; never asks the gate either); `check_post`/`check_change` ask every rule and write nothing. Each
   action takes `now` once (the Listing's `created_at`, the harvest, the
   gate). The rules, in order: no negative price or stock; the gate
   (`POST_LISTING`, `CHANGE_LISTING`); only the Farmer's own active Farm,
@@ -974,6 +976,29 @@ Every query is scoped to the caller's farms.
   Tests: `farmers/test_listings.py` (one per rule and code, no API client),
   `farmers/test_listing_refusals.py` (each refusal over HTTP and by text,
   written against the code before the module and passing on both).
+  - **Deleting a Listing** (`DELETE listings/<id>/`, `delete_listing()` in
+    `farmers/marketplace.py`, answers `204`; mobile-app asks ticket 01) is
+    for good: `MarketplaceListing.deleted_at` is set and `is_active` is 0
+    (the database constraint `listing_deleted_is_inactive`). The row stays,
+    since `ORDER_TERMS.listing` protects it and Orders, Payouts and history
+    name it. `owned_listings()` leaves deleted Listings out, so every
+    Farmer route of one (`PATCH`, `calendar/`, `expenses/`, `pricing/`,
+    a second `DELETE`), the SMS Commands (`reply.listing_unknown`) and the
+    Farmer analytics' active Listings treat it as gone (`listing_not_found`,
+    the same `404` as `PATCH`); `orderable_listings()` and
+    `available_listings()` leave it out explicitly too. Orders on it carry
+    on as after taking it down: the Order lifecycle never asks whether a
+    Listing is on sale. Tests: `farmers/test_listings.py` (`DeletingTests`),
+    `farmers/test_listing_delete.py` (HTTP).
+  - **`GET listings/` items carry `calendar`** (mobile-app asks ticket 02):
+    `listings_with_calendars()` adds `listing_calendar_data()`, the body of
+    `GET listings/<id>/calendar/` (`ListingCalendarSerializer`, every field
+    null without a calendar; `null` for a calendar of another Crop, which
+    that route answers with a 400). The calendars come with
+    `select_related("calendar")` and the Crop Stage orderings are read once
+    per page (`stage_orderings` in the serializer context), so the number of
+    queries doesn't grow with the Listings (`farmers/test_listing_list_calendar.py`).
+    `POST`/`PATCH` answers keep the listing object without it.
   - `POST listings/` with `farm_id` + `crop_type_id` creates a crop, a calendar
     and a listing.
   - `POST listings/` with `crop_id` reuses the crop and copies its latest
@@ -3407,7 +3432,9 @@ loaded in `extra_head`.
   page) shows Farm and Farmer, crop, stock, price per kg, Freshness
   (`farmers.freshness.freshness`, "Fresh · good until Thu, Dec 24 (3 days
   left)", ticket 23), Preorder room (`preorder_room` for a
-  Preorder Listing) and active or not.
+  Preorder Listing) and active or not; a Listing its Farmer deleted
+  (mobile-app asks ticket 01) stays on the page as **Deleted** and counts
+  as not active in the filter.
 - **Crop types** (`/dashboard/crop-types/`,
   [dashboard/crop_types.py](../dashboard/crop_types.py), capstone ticket 05,
   `farmers.manage_crop_types`, menu group Produce): every crop type with its
@@ -4557,6 +4584,7 @@ These are the constraints enforced in the database itself:
   | `crop_stock_nonnegative`, `crop_price_nonnegative` | `CROPS` stock and price ≥ 0 |
   | `listing_price_nonnegative` | `MARKETPLACE_LISTINGS` price ≥ 0 |
   | `listing_is_active_flag` | `is_active` is 0 or 1 |
+  | `listing_deleted_is_inactive` | a Listing with `deleted_at` has `is_active` 0 (`farmers.0027`, mobile-app asks ticket 01) |
   | `user_is_verified_state` | `USERS.is_verified` is 0 (unverified), 1 (verified) or 2 (rejected) |
   | `order_total_nonnegative` | `ORDERS.total_payment` ≥ 0 |
   | `order_item_quantity_positive`, `order_item_price_nonnegative` | `ORDER_ITEMS` quantity > 0 and price ≥ 0 |
@@ -4634,7 +4662,7 @@ Latest migration per app:
 | App | Latest migration |
 |---|---|
 | shared/api | `0032_user_verification_code_copy` |
-| farmers | `0026_region_iii_crop_types` |
+| farmers | `0027_listing_deleted_at` |
 | businesses | `0035_order_history_kind_and_strike_times` |
 | logistics (package `movers/`) | `0019_strike_given_at_the_action_time` |
 | payments | `0005_remove_refunds_and_owed` |
@@ -5134,8 +5162,8 @@ ticket 06 (one list of who gets told what: `businesses/order_notices.py`,
     and every empty shelf life of that name is filled. The migration runs
     once: Crop Types or aliases Staff later delete are not put back, and a
     later change to the list needs a new migration.
-42. **The Listing module covers posting, changing and taking down only**
-    (architecture ticket 05). A Listing's schedule
+42. **The Listing module covers posting, changing, taking down and deleting
+    only** (architecture ticket 05; deleting from mobile-app asks ticket 01). A Listing's schedule
     (`PATCH listings/<id>/calendar/`) and markup (`PATCH .../pricing/`)
     still live in their views, which ask the New Commitment gate
     themselves; neither has an SMS Command, so no rule of theirs is written
@@ -5150,3 +5178,11 @@ ticket 06 (one list of who gets told what: `businesses/order_notices.py`,
     a new Listing with `LIST` (a new Crop with its own stock). `STOCK` and
     `PRICE` on a hidden Listing work and leave it hidden, but `done.stock`
     still says "now has <kg>kg for sale".
+44. **A deleted Listing can't be brought back** (mobile-app asks ticket 01).
+    `DELETE listings/<id>/` has no undo in the app or the dashboard: to sell
+    the Crop again the Farmer posts a new Listing of it. The row is kept
+    (soft delete) because its Orders protect it, and Staff see it on the
+    Listings page as Deleted. The Staff simulator's Farmer API does not send
+    `DELETE` (it allows GET, POST and PATCH), so Staff can't delete a
+    Listing from there. A Crop once listed keeps its crop type even when all
+    its Listings are deleted, as before.

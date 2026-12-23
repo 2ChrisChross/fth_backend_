@@ -874,9 +874,9 @@ An estimate from the harvest time and the crop type's shelf life (`base_shelf_li
 
 A **harvest** starts when the Farmer enters stock for a Crop that has none (`POST listings/` mode B with stock above 0, or `PATCH listings/{id}/` with `available_stock_kg` above 0 when the Crop's stock is 0 or unset), or reports the Crop Stage `harvesting` or `ready_for_delivery`. It is set once per harvest: stock entered after reporting the stage keeps the harvest time; topping up or selling part of the stock changes nothing; only stock entered after the last harvest's stock ran out starts a new harvest. A Crop past its `good_until` is not offered in `v3/listings/` and cannot be ordered.
 
-The listing object also has `freshness` (above). `available_stock_kg` is the crop's stock; `price_per_kg` is the listing price. `farmer_delivers` is `true` when the Farmer carries Orders from this Listing themselves ("Farmer delivers"); otherwise a Mover carries delivered Orders. Only listings whose crop and farm are not deleted are visible; others give `404`.
+The listing object also has `freshness` (above). `available_stock_kg` is the crop's stock; `price_per_kg` is the listing price. `farmer_delivers` is `true` when the Farmer carries Orders from this Listing themselves ("Farmer delivers"); otherwise a Mover carries delivered Orders. Only listings whose crop and farm are not deleted, and that the Farmer has not deleted ([`DELETE listings/{id}/`](#delete-apifarmerslistingslisting_id)), are visible; others give `404`.
 
-**Listing refusals** (architecture ticket 05). Posting, changing and taking down a Listing are checked by one Listing module, for the app and SMS alike, in this order: a negative amount, then [Ratings Due](#ratings-due-rate-or-skip-first) (`403 ratings_pending`; taking down never waits), then what isn't yours, then the crop type and the map pin. Each refusal has a code, listed here for reference: **the responses don't carry it** and are the same as before.
+**Listing refusals** (architecture ticket 05). Posting, changing, taking down and deleting a Listing are checked by one Listing module, for the app and SMS alike, in this order: a negative amount, then [Ratings Due](#ratings-due-rate-or-skip-first) (`403 ratings_pending`; taking down and deleting never wait), then what isn't yours, then the crop type and the map pin. Each refusal has a code, listed here for reference: **the responses don't carry it** and are the same as before.
 
 | code | when | answer |
 |---|---|---|
@@ -896,9 +896,9 @@ The listing object also has `freshness` (above). `available_stock_kg` is the cro
 `<field>` is `crop_type_id` in mode B and `crop_id` in mode A. A price or stock of `0` is accepted. One refusal is answered at a time: a body with a field error (a missing `title`, a bad number) gets that first, and a negative amount only once the body is otherwise well formed.
 
 #### GET /api/farmers/listings/
-Lists the farmer's listings (by `listing_id`).
+Lists the farmer's listings (by `listing_id`). A Listing the Farmer deleted is not listed.
 - **Auth:** Farmer JWT (Bearer)
-- **Response:** `200` array of listing objects. Paginated (opt-in).
+- **Response:** `200` array of listing objects, each with one more field, `calendar` (mobile-app asks ticket 02, 2026-12-23): exactly the body [`GET listings/{id}/calendar/`](#get-apifarmerslistingslisting_idcalendar) answers for that Listing, with the same field names (`calendar_id`, `land_preparation_*`, `planting_*`, `harvesting_*`, `packing_duration_days`, `expected_quantity_kg`, `actual_harvested_kg`, `preorder_lead_time_days`, `delivery_date`, `crop_stage`; decimals as **strings**, every field `null` when the Listing has no calendar). `calendar` is `null` only when the Listing's calendar belongs to another Crop, a data inconsistency for which the per-Listing route answers `400`. Paginated (opt-in). The list asks the database the same number of times however many Listings there are, so read the schedules from here instead of calling `listings/{id}/calendar/` once per Listing; that route stays as it is.
 - **Errors:** `400` bad pagination; `401`.
 
 #### POST /api/farmers/listings/
@@ -927,6 +927,13 @@ Partially updates a listing and its crop.
 - **Request (JSON, all optional):** `title` (max 255), `batch_number` (max 255, blank ok; sets the crop's batch), `available_stock_kg` (decimal ≥ 0; sets the crop's stock; accepted Preorders on the Crop take their share of it first, and the response shows what is left; see "Preorders at harvest" under [v3 Orders](#orders-v3)), `price_per_kg` (decimal ≥ 0; sets both the listing and crop price), `is_active` (boolean), `farmer_delivers` (boolean). Unknown fields are ignored; an empty body returns `200` unchanged (but `403 ratings_pending` while [Ratings Due](#ratings-due-rate-or-skip-first); only `{"is_active": false}` passes then). Changing `farmer_delivers` does not affect Orders already proposed: each v3 Order fixes who carries it at proposal.
 - **Response:** `200` listing object.
 - **Errors:** `400`; `401`; `404`.
+
+#### DELETE /api/farmers/listings/{listing_id}/
+Deletes one of the Farmer's Listings for good (mobile-app asks ticket 01, 2026-12-23). It is taken off sale, as `PATCH` with `{"is_active": false}`, and marked deleted, so it no longer appears in `GET listings/`, in the marketplace feeds (`v3/listings/`, `listings/`) or anywhere a Listing is chosen, and can't be changed or put back on sale (its `calendar/`, `expenses/` and `pricing/` routes answer `404` too). Its Orders, past and under way, are kept and carry on exactly as after taking it down (a proposed one can still be accepted or declined); Order, Payout and history screens still show its crop and title. Like taking down, deleting starts nothing new: it is **not** a New Commitment and works while [Ratings Due](#ratings-due-rate-or-skip-first). There is no undo: to sell the Crop again, post a new Listing (`POST listings/` with its `crop_id`).
+- **Auth:** Farmer JWT (Bearer)
+- **Request:** no body.
+- **Response:** `204`, no body.
+- **Errors:** `401`; `404` `{"detail": "No MarketplaceListing matches the given query."}` (the same as `PATCH`) for a Listing that isn't yours or doesn't exist, and for one already deleted.
 
 #### GET /api/farmers/listings/{listing_id}/calendar/
 Returns the listing's crop calendar.
@@ -3050,7 +3057,7 @@ Capstone ticket 40 (see GLOSSARY.md: Ratings Due). Rules in `businesses/ratings_
 **What it holds up (`403 ratings_pending`):** only **New Commitments** (GLOSSARY), and only writes (reading always works). Each one's operation asks one check, the New Commitment gate (architecture ticket 02), after the request's field validation (a malformed body still gets its `400`) and before anything else; the same gate gives a Buyer's `payment_overdue` and `unpaid_block` 409s:
 | Role | Endpoints |
 |---|---|
-| Farmer | `POST listings/`, `PATCH listings/{id}/` (except a body whose only field is `is_active` set to false, in any form the API reads as false: taking a Listing down always works, a rule of the Listing itself; an empty body is refused while due), `PATCH listings/{id}/pricing/`, `PATCH listings/{id}/calendar/`. A Crop's own `PATCH crops/{id}/calendar/` is not held up |
+| Farmer | `POST listings/`, `PATCH listings/{id}/` (except a body whose only field is `is_active` set to false, in any form the API reads as false: taking a Listing down always works, a rule of the Listing itself; an empty body is refused while due), `PATCH listings/{id}/pricing/`, `PATCH listings/{id}/calendar/`. A Crop's own `PATCH crops/{id}/calendar/` is not held up, nor is deleting a Listing (`DELETE listings/{id}/`, mobile-app asks ticket 01) |
 | Buyer | `POST v3/orders/`, `POST v3/orders/batch/`, and the older `POST orders/` and `POST v2/orders/` |
 | Mover | `POST open-deliveries/{order_id}/choose/`, `POST open-deliveries/groups/choose/`, `POST v3/trips/`, `POST trips/` |
 

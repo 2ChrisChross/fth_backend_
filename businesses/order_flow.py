@@ -215,6 +215,7 @@ def is_preorder_listing(listing):
 def orderable_listings(now=None):
     """Active Listings a Buyer can order from in v3: those with stock, plus
     Preorder Listings (no stock yet, an expected quantity and a harvest window).
+    A Listing the Farmer deleted is never one (mobile-app asks ticket 01).
 
     The v1/v2 listing feed (available_listings) is unchanged.
     """
@@ -222,6 +223,7 @@ def orderable_listings(now=None):
     return (
         MarketplaceListing.objects.filter(
             is_active=1,
+            deleted_at__isnull=True,
             crop__deleted_at__isnull=True,
             crop__farm__isnull=False,
             crop__farm__deleted_at__isnull=True,
