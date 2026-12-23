@@ -27,6 +27,52 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-23 — A Farmer's profile for Buyers; codes beside the words the app matches (mobile-app-asks tickets 03, 04)
+**What:** Ticket 03: new `GET /api/businesses/farmers/<farmer_id>/`
+(`businesses/farmer_profile.py`, `FarmerProfileView`) for a signed-in
+Buyer, by the feed's `farmer_id`: `farmer_id`, `name` (the Farmer's Party
+name, short form: first and last name, else their first Farm's name),
+`verified` (always true), `farms` (name, barangay, town, province only),
+`farmer_rating` (the feed's summary) and `listings` (the Farmer's
+orderable Listings, each exactly the `v3/listings/` item). 404 "Farmer not
+found." unless the id is an active, Verified Farmer's (`active_user`).
+Never a phone, email, street, house number, map pin or GPS value. Ticket
+04: a string `code` beside eight phrases the mobile app matches, words
+and statuses unchanged: `verification_required` and `wrong_role_login`
+(Farmer login), `cannot_log_in_here` (Buyer and Mover Manager login),
+`map_pin_missing`, `map_pin_invalid`, `no_road_route`,
+`road_distance_unavailable` (the Delivery Fee refusals of the quote,
+`v3/orders/` and each batch item) and `request_key_reused` (`v3/orders/`,
+each batch item, `v2/orders/`). `RoutingError` and `DeliveryFeeError`
+carry a `code`; `OrderFlowError` gained an optional `code`, which
+`flow_error_body` puts beside the field's list or `detail`. The words are
+module constants (`farmers/views.py`, `shared/account_api.py`,
+`shared/routing.py`, `businesses/order_core.py`), and a guard test fails if
+any phrase is reworded. The Farmer portal's `flatten` and the Buyer
+selection's per-item `said` now leave a string `code` out, as the Buyer
+portal's `flatten` already did. A top entry in the mobile changelog sums up
+what changed since build v27's snapshot (`a2da918`).
+**Why:** the mobile team's guide (2026-12-23): the app builds the Farmer's
+page from the feed because the profile route did not exist, and it decides
+what to do by finding words in error messages, so rewording any of them
+would silently change the app.
+**Migrations:** none.
+**API impact:** add-only. A new route; a `code` added to the eight answers.
+The batch test that compared a reused key's item body exactly now expects
+the `code` too. Mobile apps: read `code` instead of the words (see
+farmers/MOBILE_API_CHANGELOG.md).
+**Config/ops:** none.
+**Files:** businesses/farmer_profile.py (new), businesses/api_urls.py,
+businesses/order_core.py, businesses/order_flow.py, businesses/orders_v3.py,
+businesses/commerce.py, businesses/delivery_fees.py, shared/routing.py,
+shared/account_api.py, farmers/views.py, farmers/static/farmers/portal.js,
+businesses/static/businesses/dashboard.js,
+businesses/test_farmer_profile.py (new),
+businesses/test_word_matched_codes.py (new), businesses/test_orders_batch.py,
+businesses/test_buyer_basket.js, farmers/test_portal_refresh.js;
+API_GUIDE.md, farmers/MOBILE_API_CHANGELOG.md, docs/ARCHITECTURE.md (§4, §5,
+§6, §10, §20 item 44).
+
 ### 2026-12-23 — Delete a Listing; the Listings list carries each calendar (mobile-app asks tickets 01, 02)
 **What:** `DELETE /api/farmers/listings/<id>/` answers `204` and deletes one
 of the Farmer's Listings for good, through the Listing module's new

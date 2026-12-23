@@ -7,6 +7,64 @@ Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`
 unless an entry names another. Mover apps use `/api/movers/` (see
 "The Mover API is `/api/movers/`" below).
 
+## For the mobile developers: what changed since build v27 (2026-12-23)
+
+All apps. Build v27 was made against backend `a2da918`. Since then no
+route or field went away and no message the app matches changed a word;
+what is new is added beside what was there. Three answers come a little
+differently, each in its entry below: a proposal is checked for its fields
+before `403 ratings_pending`, and the older `orders/` and `v2/orders/` give
+the Buyer's two blocks too (architecture ticket 02); a Listing body gets one
+refusal at a time (ticket 05); Report a problem arrives off in `actions`
+while a Payment is in progress (ticket 01). What the app can now use
+instead of guessing (each has its own entry below and its payloads in
+API_GUIDE.md):
+
+- **`actions` on every v3 Order** (architecture ticket 01): the viewer's
+  Available Actions, `[{"action", "available", "reason", "deadline",
+  "consequence"}]`, on every Buyer and Farmer v3 Order response and every
+  Mover Delivery. Draw the Order's buttons from it, in its order, and
+  nothing else: the server refuses by the same rule. `available: false`
+  comes with `reason` `{"code", "text"}`; show the text.
+- **Order `history` items carry `type`** (architecture ticket 03):
+  `"status"` for a change of Order Status (every entry before, old Orders
+  too), or `"switched_to_buyer_pickup"` when the Buyer answers
+  `unchosen-choice/` with `buyer_pickup` (its `status` is still
+  `"accepted"`: the switch changes none). Draw the status steps only from
+  `type: "status"`, and show the switch in the timeline.
+- **New refusal codes** beside unchanged words:
+  - the Buyer's blocks on proposals, `payment_overdue` and `unpaid_block`
+    (409, `POST v3/orders/`, each item of `v3/orders/batch/`, and the older
+    `orders/` and `v2/orders/`; architecture ticket 02);
+  - planning a Trip (`POST /api/movers/trips/` and `v3/trips/`;
+    architecture ticket 04): `over_weight`, `not_your_delivery`,
+    `already_on_trip` (400), `carrier_not_yours` (404), `carrier_busy`
+    (409);
+  - the words the app matches (mobile-app-asks ticket 04, the next entries
+    but one): `verification_required`, `wrong_role_login`,
+    `cannot_log_in_here`, `map_pin_missing`, `map_pin_invalid`,
+    `no_road_route`, `road_distance_unavailable`, `request_key_reused`.
+
+  Read `code` rather than finding words in the message; keep showing the
+  message. An app that shows every value of an error body should leave a
+  string `code` out.
+- **Movers can ask for a Strike Review** (architecture ticket 07):
+  `POST /api/movers/strikes/{strike_id}/review/` with `{"reason"}`, and
+  `GET /api/movers/strikes/` items gain `next_step`, `removed`, `review`,
+  `can_ask_review` and `review_until`, as Buyers already have with
+  `POST /api/businesses/strikes/{strike_id}/review/`.
+- **Seven more SMS notice kinds** (architecture ticket 06) appear in
+  `sms-settings/` `available_kinds`, each with its English `label`, so a
+  settings screen drawn from that list shows them with no change.
+- **New routes** (this folder's tickets, `.scratch/mobile-app-asks/`):
+  `DELETE /api/farmers/listings/{id}/` (ticket 01), the crop calendar on
+  `GET /api/farmers/listings/` items (ticket 02) and
+  `GET /api/businesses/farmers/{farmer_id}/`, a Farmer's profile for Buyers
+  (ticket 03, the next entry).
+- **The old routes stay** while the app calls them: `farmers/orders/`,
+  `businesses/v2/orders/`, `movers/deliveries/`, `movers/trips/` and
+  `/api/verify-code/`. Retiring any of them will be announced here first.
+
 ## Delete a Listing; the Listings list carries each calendar (2026-12-23)
 
 Farmer apps (mobile-app asks tickets 01 and 02). Add-only: no existing
@@ -42,6 +100,50 @@ field, route, status code or message changed.
   `GET listings/` and **drop the per-Listing `listings/{id}/calendar/`
   calls** (keep that route for the schedule screen and for `PATCH`). An app
   that ignores both keeps working.
+
+## A Farmer's profile for Buyers (2026-12-23, mobile-app-asks ticket 03)
+
+Buyer apps. Add-only: a new route; nothing else changed.
+
+- **New: `GET /api/businesses/farmers/{farmer_id}/`**, with the `farmer_id`
+  of a `v3/listings/` item: `200 {"farmer_id", "name", "verified", "farms",
+  "farmer_rating", "listings"}`. `name` is the Farmer's Party name (first
+  and last name, else their first Farm's name); `verified` is always
+  `true`; `farms` are `[{"farm_name", "barangay", "municipality_city",
+  "province"}]`; `farmer_rating` is the same as each Listing's; `listings`
+  are the Farmer's active Listings exactly as `v3/listings/` sends them.
+  No phone number, email, street, house number, map pin or GPS coordinates.
+- `404 {"detail": "Farmer not found."}` for an id that isn't an active,
+  Verified Farmer's (removed, not verified or rejected, or another role).
+- **What to do:** open the Farmer's page from this rather than building it
+  from the feed. Keep the feed fallback for a 404 only if you want to show
+  something for a Farmer who has just left.
+
+## Codes beside the words the app matches (2026-12-23, mobile-app-asks ticket 04)
+
+All apps. Add-only: the words, the status codes and the fields are exactly
+as before; each answer gains a string `code` at the top of the body (or of
+a batch item), beside `detail` or beside the field's list:
+
+| Words v27 looks for | `code` | Answer |
+|---|---|---|
+| "verification is required" | `verification_required` | `POST /api/farmers/login/` 403 |
+| "cannot use farmer login" | `wrong_role_login` | `POST /api/farmers/login/` 403 |
+| "cannot log in here" | `cannot_log_in_here` | `POST /api/businesses/login/` and `/api/movers/login/` 403 (not verified, or another role) |
+| "no map pin" | `map_pin_missing` | the Delivery Fee refusals, 400 |
+| "map pin is not valid" | `map_pin_invalid` | the same, 400 (reserved: an unreadable pin is answered as `map_pin_missing` first) |
+| "no road route" | `no_road_route` | the same, 400 |
+| "road distance" | `road_distance_unavailable` | the same, 503 (unavailable or not configured: try again later) |
+| "request key" | `request_key_reused` | `POST v3/orders/`, each item of `v3/orders/batch/`, `POST v2/orders/`, 409 |
+
+The Delivery Fee refusals are those of `v3/listings/{id}/quote/`
+(`{"detail", "code"}`), `POST v3/orders/` (`{"delivery_choice": [...],
+"code"}`) and each item of `v3/orders/batch/`; a batch whose items all fail
+with the same message has the `code` at its top too.
+
+- **What to do:** switch on `code`; the words will stay too, so v27 keeps
+  working. A test on the server fails if any of the eight phrases is
+  reworded.
 
 ## Order notices: seven more SMS kinds; Buyers hear of a short Preorder (2026-12-22)
 

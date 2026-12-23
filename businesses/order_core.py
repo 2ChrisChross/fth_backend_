@@ -23,13 +23,23 @@ CENT = Decimal("0.01")
 
 
 class OrderFlowError(Exception):
-    """A request the Order's current state does not allow."""
+    """A request the Order's current state does not allow. ``code``, when
+    set, is answered beside the message for the app (mobile-app-asks ticket
+    04); most refusals have none."""
 
-    def __init__(self, message, status_code=409, field=None):
+    def __init__(self, message, status_code=409, field=None, code=None):
         super().__init__(message)
         self.message = message
         self.status_code = status_code
         self.field = field
+        self.code = code
+
+
+# An idempotency key sent again with other terms (v2 and v3 proposals). The
+# mobile app finds "request key" in the words and makes a new key, so they
+# stay word for word; the code is beside them (mobile-app-asks ticket 04).
+REQUEST_KEY_REUSED_TEXT = "This request key was already used for a different order."
+REQUEST_KEY_REUSED = "request_key_reused"
 
 
 def money(value):

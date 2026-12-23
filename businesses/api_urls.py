@@ -23,6 +23,7 @@ from .commerce import (
     OrdersV2View,
     OrdersView,
 )
+from .farmer_profile import FarmerProfileView
 from .orders_v3 import (
     ListingQuoteV3View,
     ListingsV3View,
@@ -96,6 +97,13 @@ urlpatterns = [
         "v3/produce-categories/",
         ProduceCategoriesV3View.as_view(),
         name="v3_produce_categories",
+    ),
+    # A Farmer's profile for Buyers, by the feed's farmer_id (mobile-app-asks
+    # ticket 03).
+    path(
+        "farmers/<int:farmer_id>/",
+        FarmerProfileView.as_view(),
+        name="farmer_profile",
     ),
     path("v3/orders/", OrdersV3View.as_view(), name="v3_orders"),
     path("v3/orders/batch/", OrdersV3BatchView.as_view(), name="v3_orders_batch"),

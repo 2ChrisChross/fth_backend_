@@ -51,32 +51,53 @@ SNAP_RADIUS_M = 350
 NOT_CONFIGURED = "Road distance is not configured."
 UNAVAILABLE = "Road distance is unavailable right now."
 NO_ROUTE = "No road route was found between these places."
+NO_PIN = "The address has no map pin."
+INVALID_PIN = "The address map pin is not valid."
+
+# What the mobile app reads beside those words when a Delivery Fee can't be
+# worked out (mobile-app-asks ticket 04). The app finds "no map pin", "map pin
+# is not valid", "road distance" and "no road route" in the words, so they
+# stay word for word.
+MAP_PIN_MISSING = "map_pin_missing"
+MAP_PIN_INVALID = "map_pin_invalid"
+NO_ROAD_ROUTE = "no_road_route"
+ROAD_DISTANCE_UNAVAILABLE = "road_distance_unavailable"
 
 
 class RoutingError(Exception):
-    """No distance could be worked out; the message is safe to show users."""
+    """No distance could be worked out; the message is safe to show users.
+    ``code`` says why for the app, or None (too many places for a matrix)."""
+
+    code = None
+
+    def __init__(self, message, code=None):
+        super().__init__(message)
+        if code is not None:
+            self.code = code
 
 
 class RoutingUnavailable(RoutingError):
     """The routing service is not configured or not answering: try again later,
     unlike a bad map pin or a place no road reaches."""
 
+    code = ROAD_DISTANCE_UNAVAILABLE
+
 
 def parse_gps(value):
     """(latitude, longitude) from a stored "lat, lng" string."""
     if not isinstance(value, str) or "," not in value:
-        raise RoutingError("The address has no map pin.")
+        raise RoutingError(NO_PIN, MAP_PIN_MISSING)
     try:
         latitude, longitude = (float(part) for part in value.split(",", 1))
     except ValueError as exc:
-        raise RoutingError("The address map pin is not valid.") from exc
+        raise RoutingError(INVALID_PIN, MAP_PIN_INVALID) from exc
     if not (
         math.isfinite(latitude)
         and math.isfinite(longitude)
         and -90 <= latitude <= 90
         and -180 <= longitude <= 180
     ):
-        raise RoutingError("The address map pin is not valid.")
+        raise RoutingError(INVALID_PIN, MAP_PIN_INVALID)
     return latitude, longitude
 
 
@@ -84,9 +105,9 @@ def _checked_metres(distance):
     try:
         distance = float(distance)
     except (TypeError, ValueError) as exc:
-        raise RoutingError(NO_ROUTE) from exc
+        raise RoutingError(NO_ROUTE, NO_ROAD_ROUTE) from exc
     if not math.isfinite(distance) or distance < 0:
-        raise RoutingError(NO_ROUTE)
+        raise RoutingError(NO_ROUTE, NO_ROAD_ROUTE)
     return distance
 
 
@@ -137,7 +158,7 @@ def _openrouteservice_route(origin, destination):
         summary = payload["routes"][0]["summary"]
         distance = summary["distance"]
     except (KeyError, IndexError, TypeError) as exc:
-        raise RoutingError(NO_ROUTE) from exc
+        raise RoutingError(NO_ROUTE, NO_ROAD_ROUTE) from exc
     return _checked_metres(distance), _checked_seconds(summary.get("duration"))
 
 
@@ -174,13 +195,13 @@ def _osrm_route(origin, destination):
     except urllib.error.HTTPError as exc:
         # OSRM answers "no route" with a 400 and a JSON code.
         if _osrm_code(exc) in OSRM_NO_ROUTE_CODES:
-            raise RoutingError(NO_ROUTE) from exc
+            raise RoutingError(NO_ROUTE, NO_ROAD_ROUTE) from exc
         raise RoutingUnavailable(UNAVAILABLE) from exc
     except (urllib.error.URLError, TimeoutError, ValueError) as exc:
         raise RoutingUnavailable(UNAVAILABLE) from exc
     code = payload.get("code") if isinstance(payload, dict) else None
     if code in OSRM_NO_ROUTE_CODES:
-        raise RoutingError(NO_ROUTE)
+        raise RoutingError(NO_ROUTE, NO_ROAD_ROUTE)
     if code != "Ok":
         # A refused query is the server's or this code's fault, not the map's.
         raise RoutingUnavailable(UNAVAILABLE)
@@ -188,7 +209,7 @@ def _osrm_route(origin, destination):
         route = payload["routes"][0]
         distance = route["distance"]
     except (KeyError, IndexError, TypeError) as exc:
-        raise RoutingError(NO_ROUTE) from exc
+        raise RoutingError(NO_ROUTE, NO_ROAD_ROUTE) from exc
     return _checked_metres(distance), _checked_seconds(route.get("duration"))
 
 
@@ -359,13 +380,13 @@ def _osrm_matrix(places):
             payload = json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
         if _osrm_code(exc) in OSRM_NO_ROUTE_CODES:
-            raise RoutingError(NO_ROUTE) from exc
+            raise RoutingError(NO_ROUTE, NO_ROAD_ROUTE) from exc
         raise RoutingUnavailable(UNAVAILABLE) from exc
     except (urllib.error.URLError, TimeoutError, ValueError) as exc:
         raise RoutingUnavailable(UNAVAILABLE) from exc
     code = payload.get("code") if isinstance(payload, dict) else None
     if code in OSRM_NO_ROUTE_CODES:
-        raise RoutingError(NO_ROUTE)
+        raise RoutingError(NO_ROUTE, NO_ROAD_ROUTE)
     if code != "Ok":
         raise RoutingUnavailable(UNAVAILABLE)
     size = len(places)

@@ -352,7 +352,7 @@ Required on Render:
 | [fth_backend/](../fth_backend/) | Settings, root URLconf, WSGI/ASGI |
 | [shared/](../shared/) | **App label `api`** (kept for migration compatibility). Users, addresses, phones, emails, enum values, documents, audit logs, orders, Region III localities, Buyer and Mover account API, the one Code Request workflow for every role (`code_requests.py`, architecture ticket 11), Buyer and Mover Manager code redemption and new-code requests (`code_workflows.py`, with code normalisation in `verification_codes.py`), the encrypted copy of issued codes (`code_vault.py`) and the printable code letter (`code_letter.py`, ReportLab, built from plain values with no database), conversations, notifications, road distance (`routing.py`), Payout numbers (`payout_numbers.py`), the deprecated-API middleware (`middleware.py`), the shared look of the web portals (`look.py`, `templatetags/look.py`, `static/shared/look.{css,js}`, `format.js`, `icons/`, `templates/shared/frame.html`; §14), mock-buyer models, Django admin registration, seed/purge/audit/map-asset commands. |
 | [farmers/](../farmers/) | Farmer models (farms, crops, calendars, listings, expenses, stage photos, code and document requests, token revocation, admin audit events), JWT tokens and auth, V1/V2 registration, R2 helper, marketplace views, Crop Stages (`crop_stages.py`), the Farmer side of v3 Orders (`orders_v3.py`: accept, decline, and carrying Farmer-delivered Orders and Buyer Pickups), workflows, mock buyers, farmer web portal. **Also declares the original dashboard permission codenames.** |
-| [businesses/](../businesses/) | Businesses (`BULK_BUYERS`), v1/v2 order reservations, idempotent order requests, the v3 Order lifecycle (`order_flow.py`, Buyer views in `orders_v3.py`), who carried an Order (`completion.py`), Staff cancelling (`cancellation.py`), arrival photos (`arrival_photos.py`), Delivery Fees (`delivery_fees.py`) and the Rate Card model, the `process_order_deadlines` command, buyer V2 registration and uploads, buyer web portal |
+| [businesses/](../businesses/) | Businesses (`BULK_BUYERS`), v1/v2 order reservations, idempotent order requests, the v3 Order lifecycle (`order_flow.py`, Buyer views in `orders_v3.py`), who carried an Order (`completion.py`), Staff cancelling (`cancellation.py`), arrival photos (`arrival_photos.py`), Delivery Fees (`delivery_fees.py`) and the Rate Card model, a Farmer's profile for Buyers (`farmer_profile.py`), the `process_order_deadlines` command, buyer V2 registration and uploads, buyer web portal |
 | [movers/](../movers/) | **App label `logistics`** (see below). Movers, vehicles, Drivers, trips, manifests, delivery assignments, operations API (`operations.py`), Open Deliveries (`open_deliveries.py`), Consolidation Groups (`consolidation.py`, the pure rule, and `consolidation_groups.py`), v3 Trip views (`trips_v3.py`), the Trip module (`trips.py`: planning v1 and v3 Trips, and how a Trip follows its Deliveries), releases, Strikes and unchosen Deliveries (`releases.py`), Mover V2 registration, Mover web portal |
 | [payments/](../payments/) | Payments and Payouts (ADR 0002; no refunds, ADR 0005). `gateway.py` (what the rest of the code sees: `get_gateway()`, the live-mode guard), `xendit.py` (**the only module that knows Xendit**), `fake_gcash.py` + `fake_gcash_views.py` + `templates/payments/` (Fake GCash, development only), `service.py` (start a Payment, apply charge events, clear a flagged Payment), `payouts.py`, `views.py` (`pay/` and the webhook) |
 | [dashboard/](../dashboard/) | Staff UI, permissions, verification queue (`verification_views.py`; Show code and Download letter: `code_views.py`), reports, message reports, filters, the Rate Card (`rate_card.py`), Payout Numbers (`payout_numbers.py`), Payouts (`payouts.py`), Strike Reviews (`strike_reviews.py`), Ratings (`rating_moderation.py`, capstone ticket 39) and Marketplace Orders (`marketplace_orders.py`) pages, Region III validation, map data serving, simulators |
@@ -464,7 +464,9 @@ Root URLconf ([fth_backend/urls.py](../fth_backend/urls.py)), in order:
 Strike Review; `businesses/standing.py`), `strikes/<id>/review/` (POST:
 ask for a Strike Review),
 `listings/`, `delivery-companies/`, `orders/` (GET/POST V1), `v2/orders/`
-(idempotent POST), `orders/<id>/cancel/`, `v3/listings/`,
+(idempotent POST), `orders/<id>/cancel/`, `farmers/<id>/` (GET: a Farmer's
+profile for Buyers, `businesses/farmer_profile.py`, mobile-app-asks ticket
+03), `v3/listings/`,
 `v3/listings/<id>/quote/`, `v3/orders/` (GET/POST), `v3/orders/batch/`
 (POST: several Orders at once, capstone ticket 07), `v3/orders/<id>/`,
 `v3/orders/<id>/withdraw/`, `v3/orders/<id>/pay/` (view in
@@ -552,6 +554,51 @@ All three roles share one token class, `FarmerRefreshToken`
 
 Web portals keep tokens in `sessionStorage`. Their `api()` helper retries once
 after a single-flight refresh.
+
+### Codes beside the words the app matches (mobile-app-asks ticket 04)
+
+The mobile app (build v27) chooses what to do by finding eight phrases in
+error messages. Each of those answers now also carries a string `code`; the
+words, status codes and fields are unchanged. The words and codes are module
+constants beside the code that raises them:
+
+| Phrase | `code` | Raised by |
+|---|---|---|
+| "verification is required" | `verification_required` (403) | `farmers/views.py` `login_user` (`NOT_VERIFIED_TEXT`, `VERIFICATION_REQUIRED`) |
+| "cannot use farmer login" | `wrong_role_login` (403) | the same (`WRONG_ROLE_TEXT`, `WRONG_ROLE_LOGIN`) |
+| "cannot log in here" | `cannot_log_in_here` (403) | `shared/account_api.py` `LoginView` (Buyer, Mover Manager): one code for both reasons, as one message |
+| "no map pin" | `map_pin_missing` (400) | `delivery_fees.route_for` (`FARM_NO_PIN`, `BUSINESS_NO_PIN`); `routing.parse_gps` (`NO_PIN`) |
+| "map pin is not valid" | `map_pin_invalid` (400) | `routing.parse_gps` (`INVALID_PIN`); not reached by a Delivery Fee today, since `has_pin` answers an unreadable pin as missing first |
+| "no road route" | `no_road_route` (400) | `routing` (`NO_ROUTE`) |
+| "road distance" | `road_distance_unavailable` (503) | `routing.RoutingUnavailable` (`UNAVAILABLE`, `NOT_CONFIGURED`) |
+| "request key" | `request_key_reused` (409) | `order_flow.propose` (v3, and so each batch item) and `commerce.OrdersView.post` (v2), from `order_core` (`REQUEST_KEY_REUSED_TEXT`, `REQUEST_KEY_REUSED`) |
+
+How it travels: `RoutingError(message, code=None)` has a `code`
+(`RoutingUnavailable` always `road_distance_unavailable`; a matrix with too
+many places has none); `route_for` hands it to `DeliveryFeeError(message,
+status_code, code)`; the quote view answers `{"detail", "code"}` and
+`propose` raises `OrderFlowError(message, status, "delivery_choice",
+code=…)`. `OrderFlowError` gained an optional `code`, and
+`orders_v3.flow_error_body` puts it beside the field's list or `detail`,
+never in the list, as the Trip refusals do (`{"delivery_choice": [msg],
+"code"}`); every refusal without a code answers as before. The batch
+already lifted a shared `code` to the top of its body, so a batch whose
+items all fail with one of these messages has it there too. The weight
+band's refusal has no code. The Mover's road matrix (`v3/road-matrix/`) and
+stop order keep their bodies without a code: the app does not match them.
+
+The readers that showed every value of an error body leave a string `code`
+out, as the Buyer portal's `portal.flatten` has since architecture ticket
+04: the Farmer portal's own `flatten` (`farmers/static/farmers/portal.js`,
+which drew the Farmer login's 403) and the Buyer selection's per-item
+`said` (`businesses/static/businesses/dashboard.js`). A field named `code`
+(a list of messages) is still shown.
+
+Tests: `businesses/test_word_matched_codes.py` (one HTTP test per phrase
+with its words and code, over the real router with a faked connection;
+a guard that each of the eight phrases is still in its messages and the
+codes keep their names); `farmers/test_portal_refresh.js` and
+`businesses/test_buyer_basket.js` (the code is never shown).
 
 ## 7. Registration and verification
 
@@ -1097,6 +1144,27 @@ A listing is visible to buyers in the v1 `listings/` feed when all of these hold
 
 `farmer_id` appears only for verified farmers.
 
+**A Farmer's profile for Buyers** (mobile-app-asks ticket 03,
+[businesses/farmer_profile.py](../businesses/farmer_profile.py)):
+`GET farmers/<farmer_id>/` takes the feed's `farmer_id` (the Farmer's user
+id, which `listing_data` sends only for a verified, undeleted Farmer;
+`listing_farmer_id` in `orders_v3.py` is the same id unfiltered). The view
+finds the Farmer with `shared.account_api.active_user(id, "Farmer")`, the
+same test the authentication classes use, so anything else (removed,
+`is_verified` 0 or 2, another role, no such id) is 404 "Farmer not found."
+`USERS` has no suspension flag of its own, so a suspended Farmer is covered
+only as one who is no longer Verified (or is removed). `farmer_profile_data` builds `farmer_id`, `name` (the
+Party name's short form, `party_names.farmer_name(user, first Farm,
+short=True)`, since the page names the Farms), `verified` (always true),
+`farms` (undeleted, by `farm_id`, each `farm_name` plus `delivery_fees.area`
+of its address: barangay, town and province only), `farmer_rating`
+(`ratings.summary_of_user_id`, the feed's summary) and `listings`
+(`orderable_listings()` of that Farmer, by `listing_id`, through
+`listings_v3_data`, so each item is the feed's item). No phone, email,
+street, house number, map pin or GPS value reaches the body. HTTP tests:
+`businesses/test_farmer_profile.py` (shape, privacy over every key and
+value, the 404s, items equal to the feed's, the rating summary).
+
 ### Placing an order (`POST orders/`, V1, and `POST v2/orders/`)
 
 Everything below runs in one transaction.
@@ -1614,7 +1682,9 @@ and minutes together), whichever source gave it.
 It never guesses: no configured source, every source down, a bad or missing
 pin or no route raises `RoutingError`. No configured source or every source
 down raises its subclass `RoutingUnavailable`, which the fee code turns into
-503; the rest are 400. Wherever a distance is shown,
+503; the rest are 400. Each carries a `code` the fee refusals answer beside
+the words (`map_pin_missing`, `map_pin_invalid`, `no_road_route`,
+`road_distance_unavailable`; §6 "Codes beside the words the app matches"). Wherever a distance is shown,
 `route_attribution` carries "© OpenStreetMap contributors", as the licence
 requires: on the Buyer's quote, the Buyer's and Farmer's Order, the Mover's
 Open and chosen Deliveries and v3 Trips. The portals show it beside the
@@ -5186,3 +5256,11 @@ ticket 06 (one list of who gets told what: `businesses/order_notices.py`,
     `DELETE` (it allows GET, POST and PATCH), so Staff can't delete a
     Listing from there. A Crop once listed keeps its crop type even when all
     its Listings are deleted, as before.
+
+45. **A Farmer's profile names them to any signed-in Buyer** (mobile-app-asks
+    tickets 03, 04). `GET /api/businesses/farmers/<id>/` gives every verified
+    Buyer the Farmer's first and last name; the owner chose this on
+    2026-12-23 and GLOSSARY: Party name now says so. Its `listings` are
+    not paginated. Of the codes beside the matched words, `map_pin_invalid`
+    is reserved: `has_pin` answers an unreadable pin as `map_pin_missing`
+    before the router is asked, so no Delivery Fee refusal carries it today.

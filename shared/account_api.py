@@ -153,6 +153,13 @@ class ProfileSerializer(serializers.Serializer):
         return instance
 
 
+# Words the mobile app finds in the answer (mobile-app-asks ticket 04): they
+# stay word for word, with the code beside them. One code for both reasons
+# (not verified, another role), as the words don't tell them apart either.
+CANNOT_LOG_IN_HERE_TEXT = "This account cannot log in here."
+CANNOT_LOG_IN_HERE = "cannot_log_in_here"
+
+
 class LoginView(APIView):
     authentication_classes = []
     permission_classes = [AllowAny]
@@ -171,7 +178,10 @@ class LoginView(APIView):
             return Response({"detail": "Invalid username or password."}, status=401)
         role_id = resolve_enum_order_id("role", self.role)
         if user.is_verified != 1 or role_id is None or user.role != role_id:
-            return Response({"detail": "This account cannot log in here."}, status=403)
+            return Response(
+                {"detail": CANNOT_LOG_IN_HERE_TEXT, "code": CANNOT_LOG_IN_HERE},
+                status=403,
+            )
         refresh = FarmerRefreshToken.for_user(user)
         return Response({"access": str(refresh.access_token), "refresh": str(refresh)})
 

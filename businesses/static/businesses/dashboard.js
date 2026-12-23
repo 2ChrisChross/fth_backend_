@@ -352,9 +352,11 @@
     // can be retried without placing a second Order. A payload with `items`
     // is a selection proposed together (capstone ticket 07).
     // Every message in a server answer, as one line.
+    // A string `code` beside the words is for the app, never shown (as in
+    // portal.flatten; mobile-app-asks ticket 04).
     const said = (value) => (typeof value === "string" ? value
         : Array.isArray(value) ? value.map(said).filter(Boolean).join(" ")
-            : value && typeof value === "object" ? Object.values(value).map(said).filter(Boolean).join(" ") : "");
+            : value && typeof value === "object" ? Object.entries(value).filter(([key, item]) => key !== "code" || typeof item !== "string").map(([, item]) => said(item)).filter(Boolean).join(" ") : "");
     class ProposalRefused extends Error {
         constructor(data) { super(said(data && data.detail !== undefined ? data.detail : data) || "The order could not be proposed."); this.data = data; }
     }

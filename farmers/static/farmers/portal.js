@@ -10,11 +10,18 @@
         return input ? input.value : "";
     }
 
+    // An error body as words for the Farmer. A refusal's `code` (a word such
+    // as "wrong_role_login") is for the app, so it is left out, as in the
+    // Buyer's portal.js (mobile-app-asks ticket 04); a field named "code" has
+    // a list of messages, which are kept.
     function flatten(data) {
         if (typeof data === "string") return data;
         if (Array.isArray(data)) return data.map(flatten).join(" ");
         if (data && typeof data === "object") {
-            return Object.values(data).map(flatten).join(" ");
+            return Object.entries(data)
+                .filter(([key, value]) => key !== "code" || typeof value !== "string")
+                .map(([, value]) => flatten(value))
+                .join(" ");
         }
         return String(data);
     }
