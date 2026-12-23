@@ -276,7 +276,10 @@ changes data, so they write no audit entries.
   search by Listing number, title, crop, Farm or Farmer. A Farmer who
   texts can take a Listing off sale themselves: `OFF` and its Listing
   number (for example `OFF 12`), then `YES` and the code texted back.
-  Putting it back on sale is in the Farmer's app.
+  Putting it back on sale is in the Farmer's app. A Listing its Farmer
+  deleted in the app stays here marked **Deleted** (it is among the "Not
+  active" ones); Buyers never see it again and it can't be put back, but
+  its Orders carry on.
 - **Consolidation** (`/dashboard/consolidation/`, menu Orders): the
   Consolidation Groups suggested to Movers right now, each with its total
   weight, drop-off town, Pickup Dates, Delivery Fees, Ready Load status

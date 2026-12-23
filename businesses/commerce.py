@@ -67,6 +67,7 @@ def available_listings():
     return (
         MarketplaceListing.objects.filter(
             is_active=1,
+            deleted_at__isnull=True,
             crop__deleted_at__isnull=True,
             crop__farm__isnull=False,
             crop__farm__deleted_at__isnull=True,

@@ -7,6 +7,42 @@ Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`
 unless an entry names another. Mover apps use `/api/movers/` (see
 "The Mover API is `/api/movers/`" below).
 
+## Delete a Listing; the Listings list carries each calendar (2026-12-23)
+
+Farmer apps (mobile-app asks tickets 01 and 02). Add-only: no existing
+field, route, status code or message changed.
+
+- **New: `DELETE listings/{id}/`** answers `204` (no body) and removes the
+  Listing for good: it is taken off sale, as `PATCH` with
+  `{"is_active": false}`, and marked deleted, so it leaves `GET listings/`,
+  the Buyers' feeds and every route of that Listing (`PATCH`, `calendar/`,
+  `expenses/` and `pricing/` answer `404`). There is no undo; to sell the
+  Crop again, post a new Listing with its `crop_id`. Its Orders, past and
+  under way, carry on exactly as after taking it down, and Order, Payout
+  and history screens still show its crop and title. Like taking down it is
+  **not** a New Commitment: it works while Ratings are Due. Someone else's
+  Listing, one that doesn't exist and one already deleted get the same
+  `404 {"detail": "No MarketplaceListing matches the given query."}` as
+  `PATCH`. Until now the route answered `405`.
+- **New field: `calendar` on each item of `GET listings/`**: exactly the
+  body `listings/{id}/calendar/` answers for that Listing (same field
+  names: `calendar_id`, `land_preparation_*`, `planting_*`, `harvesting_*`,
+  `packing_duration_days`, `expected_quantity_kg`, `actual_harvested_kg`,
+  `preorder_lead_time_days`, `delivery_date`, `crop_stage`; decimals as
+  strings; every field `null` when the Listing has no calendar). It is
+  `null` only for a Listing whose calendar belongs to another Crop (a data
+  inconsistency; the per-Listing route answers `400` for it). The list costs
+  the server the same however many Listings there are. Only the list carries
+  it: `POST listings/` and `PATCH listings/{id}/` answer the listing object
+  as before. `listings/{id}/calendar/` (GET and PATCH) is unchanged.
+- **What to do:** point "Remove listing" at `DELETE listings/{id}/` and, on
+  `204`, drop the Listing from the screen (on `404`, refresh the list); stop
+  telling the Farmer to hide it instead. On Farmer Home, Expenses and the
+  sales report, read each Listing's schedule from `calendar` in
+  `GET listings/` and **drop the per-Listing `listings/{id}/calendar/`
+  calls** (keep that route for the schedule screen and for `PATCH`). An app
+  that ignores both keeps working.
+
 ## Order notices: seven more SMS kinds; Buyers hear of a short Preorder (2026-12-22)
 
 Buyer, Farmer and Mover apps (architecture ticket 06). Add-only: no route,
