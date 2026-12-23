@@ -219,10 +219,52 @@ class TripManifest(models.Model):
     pickup_sequence = models.SmallIntegerField(null=True, blank=True)
     pickup_minutes = models.PositiveIntegerField(null=True, blank=True)
     dropoff_minutes = models.PositiveIntegerField(null=True, blank=True)
+    # When the Delivery went on the Trip (soft deletes ticket 02); empty for
+    # rows from before then.
+    added_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         managed = True
         db_table = "TRIP_MANIFESTS"
+
+
+class TripManifestHistory(models.Model):
+    """A Delivery that left its Trip before pickup (soft deletes ticket 02):
+    ``trips.leave_trip`` copies the ``TripManifest`` row here, in the same
+    transaction, before the live row goes. ``TRIP_MANIFESTS`` keeps meaning
+    "on the Trip now"; nothing reads this yet."""
+
+    class Why(models.TextChoices):
+        GIVEN_BACK = "given_back", "The Mover gave the Delivery back"
+        NO_SHOW = "no_show", "Staff recorded that the Mover did not show up"
+        ORDER_ENDED = "order_ended", "Its Order ended (withdrawn, cancelled...)"
+
+    history_id = models.AutoField(primary_key=True)
+    manifest_id = models.IntegerField()
+    trip = models.ForeignKey(
+        "DeliveryTrip",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    order = models.ForeignKey(
+        "api.Order",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    dropoff_sequence = models.SmallIntegerField(null=True, blank=True)
+    pickup_sequence = models.SmallIntegerField(null=True, blank=True)
+    pickup_minutes = models.PositiveIntegerField(null=True, blank=True)
+    dropoff_minutes = models.PositiveIntegerField(null=True, blank=True)
+    added_at = models.DateTimeField(null=True, blank=True)
+    left_at = models.DateTimeField()
+    why = models.CharField(max_length=20, choices=Why.choices, blank=True)
+
+    class Meta:
+        db_table = "TRIP_MANIFEST_HISTORY"
 
 
 class DeliveryAssignment(models.Model):

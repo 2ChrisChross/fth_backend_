@@ -19,6 +19,7 @@ from shared.models import (
     Conversation,
     ConversationMessage,
     MessageBlock,
+    MessageBlockHistory,
     MessageImage,
     MessageReport,
     MockBuyer,
@@ -468,7 +469,18 @@ class ConversationBlockView(ConversationView):
                 request.user, conversation_id, lock=True
             )
             other = other_user(conversation, request.user)
-            MessageBlock.objects.filter(blocker=request.user, blocked=other).delete()
+            # The block ends but is kept (soft deletes ticket 02): copied to
+            # its history first; MESSAGE_BLOCKS is only who is blocked now.
+            for block in MessageBlock.objects.select_for_update().filter(
+                blocker=request.user, blocked=other
+            ):
+                MessageBlockHistory.objects.create(
+                    blocker_id=block.blocker_id,
+                    blocked_id=block.blocked_id,
+                    blocked_at=block.created_at,
+                    unblocked_at=timezone.now(),
+                )
+                block.delete()
         return Response(conversation_data(conversation, request.user))
 
 

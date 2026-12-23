@@ -163,7 +163,11 @@ statistics. A deleted Farmer can't sign in, by app or by text, and is no
 longer shown: not in the Farmers list or its count, not on their own page
 (it answers "not found"), and not to Buyers, who no longer see their
 Listings or their profile. No code can be issued for their Code Requests.
-Their username stays taken. There is no undo from the dashboard.
+Their username stays taken. There is no undo from the dashboard. The
+same goes for Buyers and Movers: one whose Account is marked deleted, or
+whose Business or Mover is removed, is not in the Buyers or Movers list,
+their searches or their counts on Reports (nor its Vehicles in the
+Vehicles count).
 
 The same rule holds for what Farmers delete themselves: an expense line,
 a crop growth photo, or a Listing is marked deleted and kept, and no longer

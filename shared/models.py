@@ -310,6 +310,21 @@ class MessageBlock(models.Model):
         ]
 
 
+class MessageBlockHistory(models.Model):
+    """A block that has ended (soft deletes ticket 02): unblocking copies the
+    ``MessageBlock`` here, in the same transaction, before the live row
+    goes. ``MESSAGE_BLOCKS`` keeps meaning "blocked now"; nothing reads this
+    yet."""
+
+    blocker = models.ForeignKey(User, on_delete=models.CASCADE, related_name="+")
+    blocked = models.ForeignKey(User, on_delete=models.CASCADE, related_name="+")
+    blocked_at = models.DateTimeField()
+    unblocked_at = models.DateTimeField()
+
+    class Meta:
+        db_table = "MESSAGE_BLOCK_HISTORY"
+
+
 class MessageReport(models.Model):
     conversation = models.ForeignKey(
         Conversation, on_delete=models.CASCADE, related_name="reports"

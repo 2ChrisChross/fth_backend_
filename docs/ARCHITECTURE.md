@@ -543,8 +543,10 @@ and `push-settings/` (§12 "Push notifications").
   whole Account: Businesses and Movers have no verified flag of their own. Passwords are in
   `password_hash`. `deleted_at` is a soft delete: Staff "Delete Farmer" sets
   it and keeps every row (soft deletes ticket 01); a deleted Account can't
-  sign in (`active_user`, the logins), and Staff (`farmer_users()`) and
-  Buyers (the feeds, the Farmer profile) no longer see it.
+  sign in (`active_user`, the logins), and Staff (`farmer_users()`, and
+  for Buyers and Movers `buyer_businesses()` and `mover_companies()`, soft
+  deletes ticket 02) and Buyers (the feeds, the Farmer profile) no longer
+  see it.
 - **Staff** are Django `auth_user` accounts, signed in with a session at
   `/dashboard/login/`. `AUTH_USER_MODEL` is the default, so every
   `settings.AUTH_USER_MODEL` foreign key (`reviewed_by`, `issued_by`,
@@ -904,7 +906,11 @@ Every query is scoped to the caller's farms.
   `photos_v2.keep_past_photo`). `_discard` only erases the pending copy of
   a claimed upload or a file whose request failed. The guard
   `shared/test_no_hard_deletes.py` lists every `.delete(` and
-  `delete_object(` left in code, with why; a new one fails it.
+  `delete_object(` left in code, with why; a new one fails it. Two live
+  links still go when they end, each copied to a history table first in
+  the same transaction (soft deletes ticket 02): unblocking
+  (`MESSAGE_BLOCK_HISTORY`, §12) and a Delivery leaving its Trip
+  (`TRIP_MANIFEST_HISTORY`, §11).
 - **Crop Type** (`CROP_TYPES`, capstone ticket 05): a kind of produce,
   kept by Staff on the Crop types page (§13). Its `category` is `fruit`,
   `vegetable`, `grain` or `legume` (paper Delimitation 3; database check
@@ -2496,7 +2502,19 @@ migrations keep the words `claim` and `unclaimed`.
   pickup and **Completed** once every Delivery still on it is Arrived or
   Completed, which frees the Carrier. `leave_trip` takes a Delivery off its
   Trip, and `mark_released` (leave the Trip, set `released_at`) is the one
-  way a Delivery is released, by a Mover, a no-show or a cancellation. Trip
+  way a Delivery is released, by a Mover, a no-show or a cancellation.
+  Leaving keeps its place (soft deletes ticket 02): the `TRIP_MANIFESTS` row
+  (`TripManifest`, now with `added_at`, set when the Trip is planned; empty
+  for older rows) is copied to `TRIP_MANIFEST_HISTORY`
+  (`TripManifestHistory`: the live row's id, Trip, Order, its drop-off and
+  pickup places and minutes, `added_at`, `left_at` = the release time, and
+  `why`: `given_back` by the Mover, `no_show` recorded by Staff, or
+  `order_ended` when its Order ended) in the same transaction, and only then
+  removed, so `TRIP_MANIFESTS` is still what is on the Trip now and no
+  query that reads it changed. A Delivery that left can go on a new Trip;
+  each departure is its own history row. Nothing shows the history yet
+  (there is no Staff Trip page; the Order's Staff page shows the Delivery's
+  "Given back" time as before). Trip
   status numbers (`TRIP_PLANNED`, `TRIP_IN_TRANSIT`, `TRIP_COMPLETED`) live
   in `movers/models.py`. A Planned Trip left empty is **removed**:
   soft-deleted with `DELIVERY_TRIPS.deleted_at` (ticket 31), so its Carrier
@@ -2651,6 +2669,13 @@ Rules:
 - Each pair is stored ordered (`first_id < second_id`) and is unique.
 - Messaging is blocked when either side has blocked the other, or the other user
   is deleted, unverified or has the same role.
+- **Unblocking keeps the block** (soft deletes ticket 02):
+  `DELETE conversations/<id>/block/` copies the person's own
+  `MESSAGE_BLOCKS` row to `MESSAGE_BLOCK_HISTORY` (`MessageBlockHistory`:
+  blocker, blocked, `blocked_at`, `unblocked_at`) in the same transaction,
+  then removes it, so `MESSAGE_BLOCKS` still means "blocked now" and the
+  answers are as before. Blocking again makes a new live row; each ended
+  block is its own history row. Nothing shows the history yet.
 - The conversation list gives each conversation's `last_message` (`body`, cut
   to 140 characters, `created_at`, `from_me`, `image_count`; `null` before the
   first message) so screens can show a preview and a time (UI refresh ticket
@@ -3416,6 +3441,19 @@ loaded in `extra_head`.
   (`lists.verified_label`); Vehicle condition Pending / Healthy /
   Maintenance / Disabled (`lists.VEHICLE_CONDITIONS`); Buyer, not Bulk
   buyer.
+- **Deleted Accounts** (soft deletes ticket 02) leave every Staff list and
+  count of Farmers, Buyers and Movers alike: `dashboard/services.py`
+  `farmer_users()`, `buyer_businesses()` (a Business not removed,
+  `date_time_deleted`, whose Buyer's Account is not deleted) and
+  `mover_companies()` (the same for a Mover and its Mover Manager) feed the
+  three lists, their searches and status chips, and the Reports cards; the
+  Vehicles card counts the Vehicles of the Movers listed. A Business or
+  Mover with no Account on record stays, as before. Before this, the Buyers
+  list and card counted removed Businesses and deleted Accounts, and the
+  Movers list and cards counted Movers whose Manager's Account was deleted.
+  The Buyer and Mover pages still open for one (no list links there); the
+  Code Requests queue keeps a deleted Account's requests (soft deletes
+  ticket 01).
 - **Farmers** (`/dashboard/farmers/`): name (links to the Farmer page),
   phone, Farm area, Verified, Created (the Account's creation in the audit
   log, else its first Code Request). Farm size is an optional column.
@@ -4727,11 +4765,11 @@ Strike Review; `removed_at` set) and `STRIKE_REVIEWS.decided_by`.
 
 | App | Tables |
 |---|---|
-| shared (`api`) | USERS, ADDRESSES, PHONE_NUMBERS, EMAIL_ADDRESSES, ENUMERATED_VALUES, ELECTRONIC_DOCUMENTS, AUDIT_LOGS, ORDERS, ORDER_ITEMS, ORDER_STATUS_HISTORY, ACCOUNT_CODE_REQUESTS, NOTIFICATIONS, FARMER_MESSAGES (legacy), CONVERSATIONS, CONVERSATION_MESSAGES, MESSAGE_IMAGES, MESSAGE_BLOCKS, MESSAGE_REPORTS, PROVINCES, MUNICIPALITIES, BARANGAYS, PAYOUT_ACCOUNTS, PAYOUT_NUMBER_CHANGES, SMS_MESSAGES, SMS_SETTINGS, SMS_CONFIRMATIONS, FAKE_SMS_TEXTS, api_mockbuyer, api_mockbuyerreply |
-| shared (`api`) | USERS, ADDRESSES, PHONE_NUMBERS, EMAIL_ADDRESSES, ENUMERATED_VALUES, ELECTRONIC_DOCUMENTS, AUDIT_LOGS, ORDERS, ORDER_ITEMS, ORDER_STATUS_HISTORY, ACCOUNT_CODE_REQUESTS, NOTIFICATIONS, FARMER_MESSAGES (legacy), CONVERSATIONS, CONVERSATION_MESSAGES, MESSAGE_IMAGES, MESSAGE_BLOCKS, MESSAGE_REPORTS, PROVINCES, MUNICIPALITIES, BARANGAYS, PAYOUT_ACCOUNTS, PAYOUT_NUMBER_CHANGES, SMS_MESSAGES, SMS_SETTINGS, SMS_CONFIRMATIONS, PUSH_DEVICES, PUSH_SETTINGS, api_mockbuyer, api_mockbuyerreply |
+| shared (`api`) | USERS, ADDRESSES, PHONE_NUMBERS, EMAIL_ADDRESSES, ENUMERATED_VALUES, ELECTRONIC_DOCUMENTS, AUDIT_LOGS, ORDERS, ORDER_ITEMS, ORDER_STATUS_HISTORY, ACCOUNT_CODE_REQUESTS, NOTIFICATIONS, FARMER_MESSAGES (legacy), CONVERSATIONS, CONVERSATION_MESSAGES, MESSAGE_IMAGES, MESSAGE_BLOCKS, MESSAGE_BLOCK_HISTORY, MESSAGE_REPORTS, PROVINCES, MUNICIPALITIES, BARANGAYS, PAYOUT_ACCOUNTS, PAYOUT_NUMBER_CHANGES, SMS_MESSAGES, SMS_SETTINGS, SMS_CONFIRMATIONS, FAKE_SMS_TEXTS, api_mockbuyer, api_mockbuyerreply |
+| shared (`api`) | USERS, ADDRESSES, PHONE_NUMBERS, EMAIL_ADDRESSES, ENUMERATED_VALUES, ELECTRONIC_DOCUMENTS, AUDIT_LOGS, ORDERS, ORDER_ITEMS, ORDER_STATUS_HISTORY, ACCOUNT_CODE_REQUESTS, NOTIFICATIONS, FARMER_MESSAGES (legacy), CONVERSATIONS, CONVERSATION_MESSAGES, MESSAGE_IMAGES, MESSAGE_BLOCKS, MESSAGE_BLOCK_HISTORY, MESSAGE_REPORTS, PROVINCES, MUNICIPALITIES, BARANGAYS, PAYOUT_ACCOUNTS, PAYOUT_NUMBER_CHANGES, SMS_MESSAGES, SMS_SETTINGS, SMS_CONFIRMATIONS, PUSH_DEVICES, PUSH_SETTINGS, api_mockbuyer, api_mockbuyerreply |
 | farmers | FARMS, CROP_TYPES, CROP_ALIASES, REFERENCE_PRICES, REGIONAL_CROP_SEASONS, CROPS, CROP_CALENDARS, CROP_STAGE_PHOTOS, PAST_PHOTOS, CROP_OPERATING_EXPENSES, MARKETPLACE_LISTINGS, LISTING_OPERATING_EXPENSES, FARMER_CODE_REQUESTS, FARMER_DOCUMENT_REQUESTS, FARMER_REVOKED_REFRESH_TOKENS, FARMER_ADMIN_AUDIT_EVENTS |
 | businesses | BULK_BUYERS, businesses_orderreservation, businesses_orderrequest, businesses_buyerdocumentupload, ORDER_TERMS, ORDER_STATUS_CHANGES, RATE_CARD_BANDS, BUYER_STRIKES, STRIKE_REVIEWS, RATINGS, RATING_REVIEWS |
-| movers (app label `logistics`) | MOVERS (was LOGISTICS_COMPANIES), VEHICLES, DRIVERS, DELIVERY_TRIPS, TRIP_MANIFESTS, VEHICLE_STATUS_HISTORY, DELIVERIES, STRIKES, logistics_deliveryassignment, logistics_moverdocumentupload |
+| movers (app label `logistics`) | MOVERS (was LOGISTICS_COMPANIES), VEHICLES, DRIVERS, DELIVERY_TRIPS, TRIP_MANIFESTS, TRIP_MANIFEST_HISTORY, VEHICLE_STATUS_HISTORY, DELIVERIES, STRIKES, logistics_deliveryassignment, logistics_moverdocumentupload |
 | payments | PAYMENTS, PAYMENT_GATEWAY_EVENTS, PAYOUTS |
 
 Mover names in the schema (renamed by `logistics.0008`, reversible): primary
@@ -5384,12 +5422,14 @@ ticket 06 (one list of who gets told what: `businesses/order_notices.py`,
     "Delete Farmer" keeps the Account, so its username stays taken (a hard
     delete freed it), and its open Code Requests stay in the Code Requests
     queue and its count: Staff can reject them, but no code is issued.
-    Reports that count Farmers outside `farmer_users()` may still count a
-    deleted one. Their Orders carry on and keep their names. There is no
+    Every Staff list and count of Farmers, Buyers and Movers leaves deleted
+    Accounts out (soft deletes ticket 02, §13). Their Orders carry on and
+    keep their names. There is no
     undo in the dashboard. Past main photos (`PAST_PHOTOS`) and deleted
     growth photos and expense lines are stored but shown on no page yet.
     `purge_rejected_documents` still erases rejected documents (the
     owner's privacy call), and so do the other places listed in
-    `shared/test_no_hard_deletes.py` (Staff settings tables, unblocking a
-    Conversation, taking an Order off a planned Trip, tokens, seed and demo
-    tools).
+    `shared/test_no_hard_deletes.py` (Staff settings tables, tokens, seed
+    and demo tools). Unblocking and a Delivery leaving its Trip keep their
+    history (`MESSAGE_BLOCK_HISTORY`, `TRIP_MANIFEST_HISTORY`, soft deletes
+    ticket 02), shown on no page yet.

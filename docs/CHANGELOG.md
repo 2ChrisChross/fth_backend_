@@ -27,6 +27,41 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-24 — Unblocking and leaving a Trip keep their history; deleted Accounts leave every Staff list (soft deletes ticket 02)
+**What:** Unblocking (`DELETE conversations/<id>/block/`) copies the
+person's `MESSAGE_BLOCKS` row to the new `MESSAGE_BLOCK_HISTORY`
+(`MessageBlockHistory`: blocker, blocked, `blocked_at`, `unblocked_at`) in
+the same transaction before removing it. A Delivery leaving its Trip
+(`movers/trips.py` `leave_trip`, on every release) copies its
+`TRIP_MANIFESTS` row to the new `TRIP_MANIFEST_HISTORY`
+(`TripManifestHistory`: the row's id, Trip, Order, drop-off and pickup
+places and minutes, `added_at`, `left_at`, and `why`: `given_back`,
+`no_show` or `order_ended`), likewise. `TRIP_MANIFESTS` gets `added_at`,
+set when a Trip is planned. The live tables still mean "blocked now" and
+"on the Trip now": no query that reads them changed, and blocking again or
+putting a Delivery on a new Trip after it left works as before. Staff
+lists and counts: the Buyers and Movers lists, their searches and chips,
+and the Reports cards (Buyers, Movers, Vehicles) now leave out deleted
+Accounts and removed Businesses, as the Farmers ones already did
+(`dashboard/services.py` `buyer_businesses()`, `mover_companies()`); a
+Business or Mover with no Account on record stays.
+**Why:** The owner's rule (2026-12-24): nothing a person gave us is erased.
+Soft deletes ticket 01 found these two removals and the Staff counts that
+could still include a deleted Account.
+**Migrations:** api.0034_message_block_history (new table),
+logistics.0020_trip_manifest_history (new table, one nullable column on
+`TRIP_MANIFESTS`; nothing existing changes).
+**API impact:** none: every status and body is as before.
+**Config/ops:** none.
+**Files:** shared/conversations.py, shared/models.py, movers/trips.py,
+movers/models.py, movers/deliveries.py, movers/releases.py,
+dashboard/services.py, dashboard/views.py; tests
+shared/test_message_block_history.py, movers/test_trip_history.py,
+dashboard/test_deleted_accounts_staff.py, dashboard/tests.py (a mock now
+patches `buyer_businesses`), shared/test_no_hard_deletes.py (the two
+entries say "live link only; history kept in ..."); docs/ARCHITECTURE.md
+(§6, §9, §11, §12, §13, §17, §20 item 46).
+
 ### 2026-12-24 — API answers gzipped for clients that ask (performance ticket 08)
 **What:** New `shared.middleware.ApiGZipMiddleware`, second in
 `MIDDLEWARE`: a JSON answer under `/api/` of at least 1 KB, whole (not

@@ -6,7 +6,7 @@ Delivery. This module imports none of them, so each imports it at the top
 (ticket 51).
 """
 
-from .models import Delivery
+from .models import Delivery, TripManifestHistory
 from .trips import mark_released
 
 
@@ -22,10 +22,10 @@ def active_delivery(order_id, **filters):
 
 
 def release_delivery(terms, now=None):
-    """Free the Mover's Delivery at ``now``; returns the Mover's user, or
-    None."""
+    """Free the Mover's Delivery at ``now``, as its Order ends; returns the
+    Mover's user, or None."""
     delivery = active_delivery(terms.order_id)
     if delivery is None:
         return None
-    mark_released(delivery, now)
+    mark_released(delivery, now, TripManifestHistory.Why.ORDER_ENDED)
     return delivery.mover.user
