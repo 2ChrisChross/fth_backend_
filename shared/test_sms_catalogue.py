@@ -43,6 +43,10 @@ LONG_VALUES = {
     # An Order's next SMS Commands in ORDERS (architecture ticket 10).
     "steps": "ACCEPT 12345678 MM/DD or DECLINE 12345678",
     "step": "DECLINE 12345678",
+    # ORDERS pages (architecture ticket 12): page numbers.
+    "page": "999",
+    "pages": "999",
+    "next": "1000",
     # Order notices (architecture ticket 06): amounts and weights.
     "full": "9999999999.99",
     "fee": "99999.99",
@@ -99,24 +103,28 @@ class MessageCatalogueTests(SimpleTestCase):
         """Architecture ticket 10: with the longest values, an ORDERS item
         keeps its whole next commands, and one such item fits the reply
         that says how many more there are."""
+        pages = {"count": "999", "page": "999", "pages": "999", "next": "1000"}
         for message_id in ("orders.item_proposed_next", "orders.item_accepted_next"):
             names = placeholders(CATALOGUE["en"][message_id])
             item = render(message_id, "en", **{n: LONG_VALUES[n] for n in names})
-            with self.subTest(message_id=message_id):
-                self.assertTrue(item.endswith(f": {LONG_VALUES['steps']}"), item)
-                self.assertIn(
-                    item, render("orders.list_more", "en", items=item, count="999")
-                )
+            self.assertTrue(item.endswith(f": {LONG_VALUES['steps']}"), item)
+            # Every page of ORDERS, too (architecture ticket 12).
+            for page in ("orders.list_more", "orders.page_more", "orders.page_last"):
+                with self.subTest(message_id=message_id, page=page):
+                    text = render(page, "en", items=item, **pages)
+                    self.assertIn(item, text)
+                    if page != "orders.page_last":
+                        self.assertTrue(text.endswith("More: ORDERS 1000"), text)
 
     def test_help_names_every_command(self):
         """``reply.help`` was reworded shorter to fit RATE and SKIP (ticket
-        41), and OFF still fits (architecture ticket 08): one Text still
-        lists every command."""
+        41), and OFF and ON still fit (architecture tickets 08 and 12): one
+        Text still lists every command."""
         text = render("reply.help", "en")
         words = re.findall(r"[A-Z]{2,}", text)
         for word in (
-            "ORDERS ACCEPT DECLINE PICKED SHARE NOSHARE LIST STOCK PRICE OFF EXP "
-            "SUGGEST RATE SKIP"
+            "ORDERS ACCEPT DECLINE PICKED SHARE NOSHARE LIST STOCK PRICE OFF ON "
+            "EXP SUGGEST RATE SKIP"
         ).split():
             self.assertIn(word, words)
         self.assertTrue(text.endswith("Confirm with YES."))

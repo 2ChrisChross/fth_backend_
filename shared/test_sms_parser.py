@@ -32,13 +32,13 @@ class ParserTests(SimpleTestCase):
 
     @override_settings(SMS_KEYWORD="farm")
     def test_the_keyword_is_a_setting(self):
-        self.assertEqual(parse("FARM ORDERS"), Command("ORDERS", {}))
+        self.assertEqual(parse("FARM ORDERS"), Command("ORDERS", {"page": 1}))
         self.assertEqual(error_of("FTH ORDERS").message_id, "reply.unknown")
 
     @override_settings(SMS_KEYWORD="")
     def test_an_empty_keyword_means_none(self):
         self.assertEqual(error_of("FTH ORDERS").message_id, "reply.unknown")
-        self.assertEqual(parse("ORDERS"), Command("ORDERS", {}))
+        self.assertEqual(parse("ORDERS"), Command("ORDERS", {"page": 1}))
 
     def test_the_keyword_or_nothing_alone_asks_for_help(self):
         for text in ("FTH", "", "   "):
@@ -171,8 +171,25 @@ class ListingCommandParserTests(SimpleTestCase):
             with self.subTest(text=text):
                 self.assertEqual(error_of(text).message_id, "usage.off")
 
+    def test_on_takes_one_listing_number(self):
+        """Architecture ticket 12: ON puts a Listing back on sale."""
+        self.assertEqual(parse("ON 12"), Command("ON", {"listing": 12}))
+        self.assertEqual(parse("fth on #12"), Command("ON", {"listing": 12}))
+        for text in ("ON", "ON 12 13", "ON tomato"):
+            with self.subTest(text=text):
+                self.assertEqual(error_of(text).message_id, "usage.on")
+
+    def test_orders_takes_an_optional_page_number(self):
+        """Architecture ticket 12: ORDERS 2, ORDERS 3..."""
+        self.assertEqual(parse("ORDERS"), Command("ORDERS", {"page": 1}))
+        self.assertEqual(parse("orders 1"), Command("ORDERS", {"page": 1}))
+        self.assertEqual(parse("FTH ORDERS 12"), Command("ORDERS", {"page": 12}))
+        for text in ("ORDERS 0", "ORDERS two", "ORDERS 2 3", "ORDERS #2", "ORDERS -1"):
+            with self.subTest(text=text):
+                self.assertEqual(error_of(text).message_id, "usage.orders")
+
     def test_every_usage_is_in_the_catalogue(self):
-        for text in ("LIST", "STOCK", "PRICE", "OFF", "EXP", "SUGGEST"):
+        for text in ("LIST", "STOCK", "PRICE", "OFF", "ON", "EXP", "SUGGEST"):
             self.assertIn(error_of(text).message_id, CATALOGUE["en"])
 
 

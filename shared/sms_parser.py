@@ -60,12 +60,21 @@ def record_number(word):
     return int(match.group(1)) if match else None
 
 
-def no_args(words):
-    return {}
-
-
 def help_args(words):
     return {"topic": words[0].upper() if words else None}
+
+
+PAGE = re.compile(r"^\d{1,4}$")
+
+
+def orders_args(words):
+    """ORDERS [<page>]: page 1 (the newest) unless a page number follows
+    (architecture ticket 12)."""
+    if not words:
+        return {"page": 1}
+    if len(words) != 1 or not PAGE.match(words[0]) or int(words[0]) < 1:
+        raise ParseError("usage.orders")
+    return {"page": int(words[0])}
 
 
 def yes_args(words):
@@ -232,7 +241,7 @@ def verify_args(words):
 
 GRAMMARS = {
     "HELP": help_args,
-    "ORDERS": no_args,
+    "ORDERS": orders_args,
     "YES": yes_args,
     # Ticket 17: Listings, stock and expenses.
     "LIST": list_args,
@@ -242,6 +251,8 @@ GRAMMARS = {
     "SUGGEST": listing_only("usage.suggest"),
     # Architecture ticket 08: taking a Listing down.
     "OFF": listing_only("usage.off"),
+    # Architecture ticket 12: putting it back on sale.
+    "ON": listing_only("usage.on"),
     # Ticket 18: Orders.
     "ACCEPT": accept_args,
     "DECLINE": decline_args,

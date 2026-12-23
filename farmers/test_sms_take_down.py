@@ -41,8 +41,8 @@ class OffCommandTests(SmsListingTestBase):
         self.assertEqual(
             done,
             f"FTH: Listing {listing} V3 tomato is off sale. Orders already made "
-            "carry on. To sell it again, put it on sale in the app or send "
-            "LIST for a new Listing.",
+            f"carry on. To sell it again, send ON {listing} or put it on sale in "
+            "the app.",
         )
         self.assertFalse(is_on_sale(self.listing))
         self.assertFalse(self.listings()[listing]["is_active"])
@@ -53,8 +53,7 @@ class OffCommandTests(SmsListingTestBase):
         self.assertEqual(
             self.reply(FARMER_PHONE, f"OFF #{listing}"),
             f"FTH: Listing {listing} V3 tomato is already off sale. To sell it "
-            "again, put it on sale in the app or send LIST for a new "
-            "Listing.",
+            f"again, send ON {listing} or put it on sale in the app.",
         )
         self.assertFalse(SmsConfirmation.objects.exists())
 
@@ -124,7 +123,7 @@ class OffCommandTests(SmsListingTestBase):
                 self.assertEqual(self.reply(FARMER_PHONE, body), usage)
 
     def test_help_lists_off(self):
-        self.assertIn("STOCK PRICE OFF EXP", self.reply(FARMER_PHONE, "HELP"))
+        self.assertIn("STOCK PRICE OFF ON EXP", self.reply(FARMER_PHONE, "HELP"))
 
 
 class OffWhileRatingsDueTests(SmsRatingsTestBase):
@@ -145,8 +144,8 @@ class OffWhileRatingsDueTests(SmsRatingsTestBase):
         self.assertEqual(
             taken_down,
             f"FTH: Listing {listing} V3 tomato is off sale. Orders already made "
-            "carry on. To sell it again, put it on sale in the app or send "
-            "LIST for a new Listing.",
+            f"carry on. To sell it again, send ON {listing} or put it on sale in "
+            "the app.",
         )
         self.assertFalse(is_on_sale(self.listing))
 
