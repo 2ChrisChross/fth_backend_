@@ -292,7 +292,9 @@ def farmer_photo_view(request, kind, object_id):
     elif kind == "crop":
         key = get_object_or_404(Crop, crop_id=object_id).image_storage_key
     elif kind == "stage":
-        key = get_object_or_404(CropStagePhoto, photo_id=object_id).storage_key
+        key = get_object_or_404(
+            CropStagePhoto.objects.not_deleted(), photo_id=object_id
+        ).storage_key
     else:
         raise Http404
     if not key:

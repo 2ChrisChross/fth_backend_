@@ -506,7 +506,10 @@ and `push-settings/` (§12 "Push notifications").
   with the same ordering 3, renamed by `logistics.0008`). `is_verified` is `0`
   (unverified), `1` (verified) or `2` (rejected). Verified belongs to the
   whole Account: Businesses and Movers have no verified flag of their own. Passwords are in
-  `password_hash`. `deleted_at` is a soft delete.
+  `password_hash`. `deleted_at` is a soft delete: Staff "Delete Farmer" sets
+  it and keeps every row (soft deletes ticket 01); a deleted Account can't
+  sign in (`active_user`, the logins), and Staff (`farmer_users()`) and
+  Buyers (the feeds, the Farmer profile) no longer see it.
 - **Staff** are Django `auth_user` accounts, signed in with a session at
   `/dashboard/login/`. `AUTH_USER_MODEL` is the default, so every
   `settings.AUTH_USER_MODEL` foreign key (`reviewed_by`, `issued_by`,
@@ -843,6 +846,19 @@ Every query is scoped to the caller's farms.
   creation validates the address against the Region III catalogue and a
   confirmed map pin; the house number and street are optional there and in
   `farms/` (capstone ticket 46). A farm can have one photo.
+- **Nothing a Farmer gave us is erased** (soft deletes ticket 01, the
+  owner's rule of 2026-12-24). An expense line and a crop growth photo the
+  Farmer deletes get `deleted_at` (`farmers.0028`) and are kept, files
+  included; both models' managers have `not_deleted()`, which every list,
+  total, count and Buyer feed uses (`expenses/`, `pricing/`, the `EXP`
+  total, `stage-photos/` and its 10-per-stage limit, the feeds' Prefetch,
+  the Staff Farmer page and photo link). A Crop's or a Farm's main photo the
+  Farmer replaces or removes keeps its file and gets a `PAST_PHOTOS` row
+  (`PastPhoto`: owner, Farm or Crop, key, `replaced`/`removed`, `ended_at`;
+  `photos_v2.keep_past_photo`). `_discard` only erases the pending copy of
+  a claimed upload or a file whose request failed. The guard
+  `shared/test_no_hard_deletes.py` lists every `.delete(` and
+  `delete_object(` left in code, with why; a new one fails it.
 - **Crop Type** (`CROP_TYPES`, capstone ticket 05): a kind of produce,
   kept by Staff on the Crop types page (§13). Its `category` is `fruit`,
   `vegetable`, `grain` or `legume` (paper Delimitation 3; database check
@@ -1078,7 +1094,8 @@ Every query is scoped to the caller's farms.
   checks a Listing's calendar against it.
 - **Preorders:** a calendar with an expected quantity and both harvesting
   dates, on a Crop with no stock, lets the Listing take v3 Preorders (§10).
-- **Expenses and pricing:** `LISTING_OPERATING_EXPENSES` (tag, amount ≥ 0, date).
+- **Expenses and pricing:** `LISTING_OPERATING_EXPENSES` (tag, amount ≥ 0, date;
+  `deleted_at`, a soft delete, soft deletes ticket 01).
   `GET pricing/` suggests a price: total expenses ÷ expected quantity +
   `markup_per_kg`, and gives `reference_price`, the latest Reference Price
   for the Crop's type ([farmers/reference_prices.py](../farmers/reference_prices.py),
@@ -1120,8 +1137,9 @@ Every query is scoped to the caller's farms.
   number; a change is a `PAYOUT_NUMBER_CHANGES` row that Staff approve or
   reject (at most one pending per Account, enforced by the database), and
   Payouts keep going to the current number until then.
-- **No delete endpoints** for farms, crops or listings. Soft-delete columns exist
-  and every query respects them.
+- **No delete endpoints** for farms or crops; Listings, expense lines and
+  growth photos are soft-deleted. Soft-delete columns exist and every query
+  respects them.
 
 ## 10. Buyer domain: marketplace and orders
 
@@ -3380,7 +3398,15 @@ loaded in `extra_head`.
   `dashboard/farmer_views.py` `delete_confirmation()` and
   `typed_matches()`), and shows "Type the username, ana_farms, to delete
   this Account." on the Farmer's page. Buyers and Movers have no Staff
-  delete.
+  delete. The delete is a soft delete (soft deletes ticket 01): it sets
+  `USERS.deleted_at` and keeps every row; the Staff audit entry (`DELETE`,
+  `USERS`, a copy of the Account) is as before. The box says "Marks the
+  Account deleted … Nothing is erased". The deleted Farmer leaves the
+  Farmers list and count (`farmer_users()` leaves deleted Accounts out),
+  their page and the delete route answer 404, no code is issued for their
+  Code Requests (`refuses_deleted_accounts` now holds for every kind), and
+  their Listings leave both Buyer feeds (`available_listings`,
+  `orderable_listings`: `crop__farm__user__deleted_at__isnull`).
 - **Account history** (capstone ticket 47, the MoJ Timeline pattern): the
   Farmer, Buyer and Mover pages and both Code Request pages end with the
   Account's audit entries (`AuditLog.user` is the Account), newest first:
@@ -4629,7 +4655,7 @@ Strike Review; `removed_at` set) and `STRIKE_REVIEWS.decided_by`.
 |---|---|
 | shared (`api`) | USERS, ADDRESSES, PHONE_NUMBERS, EMAIL_ADDRESSES, ENUMERATED_VALUES, ELECTRONIC_DOCUMENTS, AUDIT_LOGS, ORDERS, ORDER_ITEMS, ORDER_STATUS_HISTORY, ACCOUNT_CODE_REQUESTS, NOTIFICATIONS, FARMER_MESSAGES (legacy), CONVERSATIONS, CONVERSATION_MESSAGES, MESSAGE_IMAGES, MESSAGE_BLOCKS, MESSAGE_REPORTS, PROVINCES, MUNICIPALITIES, BARANGAYS, PAYOUT_ACCOUNTS, PAYOUT_NUMBER_CHANGES, SMS_MESSAGES, SMS_SETTINGS, SMS_CONFIRMATIONS, FAKE_SMS_TEXTS, api_mockbuyer, api_mockbuyerreply |
 | shared (`api`) | USERS, ADDRESSES, PHONE_NUMBERS, EMAIL_ADDRESSES, ENUMERATED_VALUES, ELECTRONIC_DOCUMENTS, AUDIT_LOGS, ORDERS, ORDER_ITEMS, ORDER_STATUS_HISTORY, ACCOUNT_CODE_REQUESTS, NOTIFICATIONS, FARMER_MESSAGES (legacy), CONVERSATIONS, CONVERSATION_MESSAGES, MESSAGE_IMAGES, MESSAGE_BLOCKS, MESSAGE_REPORTS, PROVINCES, MUNICIPALITIES, BARANGAYS, PAYOUT_ACCOUNTS, PAYOUT_NUMBER_CHANGES, SMS_MESSAGES, SMS_SETTINGS, SMS_CONFIRMATIONS, PUSH_DEVICES, PUSH_SETTINGS, api_mockbuyer, api_mockbuyerreply |
-| farmers | FARMS, CROP_TYPES, CROP_ALIASES, REFERENCE_PRICES, REGIONAL_CROP_SEASONS, CROPS, CROP_CALENDARS, CROP_STAGE_PHOTOS, CROP_OPERATING_EXPENSES, MARKETPLACE_LISTINGS, LISTING_OPERATING_EXPENSES, FARMER_CODE_REQUESTS, FARMER_DOCUMENT_REQUESTS, FARMER_REVOKED_REFRESH_TOKENS, FARMER_ADMIN_AUDIT_EVENTS |
+| farmers | FARMS, CROP_TYPES, CROP_ALIASES, REFERENCE_PRICES, REGIONAL_CROP_SEASONS, CROPS, CROP_CALENDARS, CROP_STAGE_PHOTOS, PAST_PHOTOS, CROP_OPERATING_EXPENSES, MARKETPLACE_LISTINGS, LISTING_OPERATING_EXPENSES, FARMER_CODE_REQUESTS, FARMER_DOCUMENT_REQUESTS, FARMER_REVOKED_REFRESH_TOKENS, FARMER_ADMIN_AUDIT_EVENTS |
 | businesses | BULK_BUYERS, businesses_orderreservation, businesses_orderrequest, businesses_buyerdocumentupload, ORDER_TERMS, ORDER_STATUS_CHANGES, RATE_CARD_BANDS, BUYER_STRIKES, STRIKE_REVIEWS, RATINGS, RATING_REVIEWS |
 | movers (app label `logistics`) | MOVERS (was LOGISTICS_COMPANIES), VEHICLES, DRIVERS, DELIVERY_TRIPS, TRIP_MANIFESTS, VEHICLE_STATUS_HISTORY, DELIVERIES, STRIKES, logistics_deliveryassignment, logistics_moverdocumentupload |
 | payments | PAYMENTS, PAYMENT_GATEWAY_EVENTS, PAYOUTS |
@@ -4732,7 +4758,7 @@ Latest migration per app:
 | App | Latest migration |
 |---|---|
 | shared/api | `0032_user_verification_code_copy` |
-| farmers | `0027_listing_deleted_at` |
+| farmers | `0028_soft_deletes` |
 | businesses | `0035_order_history_kind_and_strike_times` |
 | logistics (package `movers/`) | `0019_strike_given_at_the_action_time` |
 | payments | `0005_remove_refunds_and_owed` |
@@ -5264,3 +5290,17 @@ ticket 06 (one list of who gets told what: `businesses/order_notices.py`,
     not paginated. Of the codes beside the matched words, `map_pin_invalid`
     is reserved: `has_pin` answers an unreadable pin as `map_pin_missing`
     before the router is asked, so no Delivery Fee refusal carries it today.
+
+46. **What a deleted Farmer leaves behind** (soft deletes ticket 01). Staff
+    "Delete Farmer" keeps the Account, so its username stays taken (a hard
+    delete freed it), and its open Code Requests stay in the Code Requests
+    queue and its count: Staff can reject them, but no code is issued.
+    Reports that count Farmers outside `farmer_users()` may still count a
+    deleted one. Their Orders carry on and keep their names. There is no
+    undo in the dashboard. Past main photos (`PAST_PHOTOS`) and deleted
+    growth photos and expense lines are stored but shown on no page yet.
+    `purge_rejected_documents` still erases rejected documents (the
+    owner's privacy call), and so do the other places listed in
+    `shared/test_no_hard_deletes.py` (Staff settings tables, unblocking a
+    Conversation, taking an Order off a planned Trip, tokens, seed and demo
+    tools).

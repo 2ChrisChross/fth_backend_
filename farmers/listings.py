@@ -13,9 +13,10 @@ Commands only read their own input format and translate a refusal:
   price, stock, visibility and Farmer delivers; ``take_down`` is the change
   that only hides it;
 - ``delete(user, listing_id, now)``: take it down and mark it deleted
-  (``deleted_at``, mobile-app asks ticket 01), for good: a deleted Listing
-  is no longer the Farmer's to choose (``owned_listings``) nor on any
-  marketplace feed, and never comes back; its Orders carry on and keep it;
+  (``deleted_at``, mobile-app asks ticket 01), a soft delete that erases
+  nothing (soft deletes ticket 01): a deleted Listing is kept, but is no
+  longer the Farmer's to choose (``owned_listings``) nor on any marketplace
+  feed, and never comes back; its Orders carry on and keep it;
 - ``check_post`` / ``check_change``: every rule, nothing written, so an SMS
   Command can refuse before it texts a Confirmation Code.
 

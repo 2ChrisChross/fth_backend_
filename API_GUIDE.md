@@ -799,28 +799,28 @@ Sets (or replaces) the farm photo from an uploaded image (step 3 of the flow; sl
 - **Auth:** Farmer JWT (Bearer)
 - **Throttle:** `farmer_photo`
 - **Request (JSON):** `upload_token` (string, required) — from a `v2/uploads/` slot with purpose `farm_photo` issued to this farmer.
-- **Response:** `200` `{"photo_url": "https://..."}`. The previous photo is deleted.
+- **Response:** `200` `{"photo_url": "https://..."}`. The previous photo is no longer shown; it is a soft delete: its file is kept in storage and recorded as a past photo of this farm (soft deletes ticket 01).
 - **Errors:** `400` `{"upload_token": ["<submit error>"]}` (wrong purpose or another farmer's token gives "Upload token is invalid or expired."); `401`; `404` `"Active farm not found for this farmer."`; `503` `"Photo storage is not available. Try again later."`; `429`.
 
 #### DELETE /api/farmers/v2/farms/{farm_id}/photo/
-Removes the farm photo.
+Removes the farm photo. This is a soft delete: the farm has no photo any more, but the file is kept in storage and recorded as a past photo of this farm (soft deletes ticket 01).
 - **Auth:** Farmer JWT (Bearer)
 - **Throttle:** `farmer_photo`
 - **Response:** `204` (also when there was no photo).
 - **Errors:** `401`; `404`; `429`.
 
 #### PUT /api/farmers/v2/crops/{crop_id}/photo/
-Sets (or replaces) a crop's main photo (slot purpose `crop_photo`). Same request, response and errors as the farm photo; `404` is `"Active crop not found for this farmer."`.
+Sets (or replaces) a crop's main photo (slot purpose `crop_photo`). Same request, response and errors as the farm photo; `404` is `"Active crop not found for this farmer."`. As for the farm photo, the previous one is kept in storage and recorded (a soft delete).
 - **Auth:** Farmer JWT (Bearer)
 - **Throttle:** `farmer_photo`
 
 #### DELETE /api/farmers/v2/crops/{crop_id}/photo/
-Removes the crop's uploaded photo. `204`; `401`; `404`; `429`.
+Removes the crop's uploaded photo. `204`; `401`; `404`; `429`. A soft delete: the file is kept in storage and recorded as a past photo of this crop.
 - **Auth:** Farmer JWT (Bearer)
 - **Throttle:** `farmer_photo`
 
 #### GET /api/farmers/v2/crops/{crop_id}/stage-photos/
-Lists the crop's growth-stage photos, ordered by `taken_on` then `photo_id`.
+Lists the crop's growth-stage photos, ordered by `taken_on` then `photo_id`. Photos the Farmer deleted are not listed.
 - **Auth:** Farmer JWT (Bearer)
 - **Throttle:** `farmer_photo`
 - **Query:** `stage` (optional filter; an unknown value just returns `[]`).
@@ -845,10 +845,10 @@ Adds a stage photo (slot purpose `stage_photo`).
 | caption | string | no | max 255 |
 
 - **Response:** `201` one stage photo object.
-- **Errors:** `400` validation, `{"stage": ["A crop can have at most 10 photos per stage."]}`, `{"upload_token": [...]}`; `401`; `404`; `503`; `429`.
+- **Errors:** `400` validation, `{"stage": ["A crop can have at most 10 photos per stage."]}` (deleted photos don't count), `{"upload_token": [...]}`; `401`; `404`; `503`; `429`.
 
 #### DELETE /api/farmers/v2/crops/{crop_id}/stage-photos/{photo_id}/
-Deletes one stage photo.
+Deletes one stage photo for the Farmer. This is a soft delete (soft deletes ticket 01): nothing is erased, the photo and its file stay stored, but it leaves `GET stage-photos/`, the Buyers' feeds and the Staff pages, and a second `DELETE` answers `404` as for a photo never there.
 - **Auth:** Farmer JWT (Bearer)
 - **Throttle:** `farmer_photo`
 - **Response:** `204`.
@@ -1010,7 +1010,7 @@ Partially updates an expense (same fields as POST, all optional).
 - **Errors:** `400`; `401`; `404` (expense not on this listing or listing not yours).
 
 #### DELETE /api/farmers/listings/{listing_id}/expenses/{expense_id}/
-Deletes an expense.
+Deletes an expense for the Farmer. This is a soft delete (soft deletes ticket 01): nothing is erased, the line stays stored, but it leaves `GET expenses/`, the `pricing/` total and the `EXP` text's total, and `PATCH` or a second `DELETE` of it answers `404`.
 - **Auth:** Farmer JWT (Bearer)
 - **Response:** `204`.
 - **Errors:** `401`; `404`.
@@ -1576,7 +1576,7 @@ Ask for a new verification code, for example after the previous one expired.
 The marketplace listings that are available now, ordered by `listing_id`.
 - **Auth:** Buyer JWT (Bearer)
 - **Pagination:** opt-in `?limit=&offset=`
-- **Filter (server side):** the listing is active, the crop and farm exist and are not deleted, the crop has stock > 0 and has not expired, the price is ≥ 0, and the listing's calendar belongs to the same crop.
+- **Filter (server side):** the listing is active, the crop and farm exist and are not deleted, the Farmer's Account is not deleted (Staff "Delete Farmer", a soft delete), the crop has stock > 0 and has not expired, the price is ≥ 0, and the listing's calendar belongs to the same crop.
 - **Response:** 200 `[listing, ...]`
 ```json
 {"listing_id": 5, "title": "Fresh tomatoes", "crop_name": "Tomato", "farm_name": "Green Acres",

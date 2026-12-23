@@ -63,11 +63,11 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 
 from django.db import transaction
-from django.db.models import F, Q, Sum
+from django.db.models import F, Prefetch, Q, Sum
 from django.utils import timezone
 
 from farmers.freshness import crop_freshness, freshness
-from farmers.models import Crop, MarketplaceListing
+from farmers.models import Crop, CropStagePhoto, MarketplaceListing
 from movers.deliveries import release_delivery
 from movers.models import Delivery
 from movers.trips import advance_trip_of
@@ -217,7 +217,9 @@ def is_preorder_listing(listing):
 def orderable_listings(now=None):
     """Active Listings a Buyer can order from in v3: those with stock, plus
     Preorder Listings (no stock yet, an expected quantity and a harvest window).
-    A Listing the Farmer deleted is never one (mobile-app asks ticket 01).
+    A Listing the Farmer deleted is never one (mobile-app asks ticket 01),
+    nor a deleted Farmer's; growth photos the Farmer deleted are left out
+    (soft deletes ticket 01).
 
     The v1/v2 listing feed (available_listings) is unchanged.
     """
@@ -229,6 +231,7 @@ def orderable_listings(now=None):
             crop__deleted_at__isnull=True,
             crop__farm__isnull=False,
             crop__farm__deleted_at__isnull=True,
+            crop__farm__user__deleted_at__isnull=True,
             listing_price_per_kg__gte=0,
             calendar__isnull=False,
             calendar__crop_id=F("crop_id"),
@@ -249,7 +252,11 @@ def orderable_listings(now=None):
             "crop__farm__address",
             "calendar__pickup_address",
         )
-        .prefetch_related("crop__stage_photos")
+        .prefetch_related(
+            Prefetch(
+                "crop__stage_photos", queryset=CropStagePhoto.objects.not_deleted()
+            )
+        )
     )
 
 

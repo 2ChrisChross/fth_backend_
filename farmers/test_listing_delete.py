@@ -1,5 +1,5 @@
 """``DELETE /api/farmers/listings/{id}/`` (mobile-app asks ticket 01; GLOSSARY:
-Listing, New Commitment): the Farmer removes one of their Listings for good.
+Listing, New Commitment): the Farmer deletes one of their Listings (a soft delete).
 It is taken down and marked deleted, so it leaves their Listings and the
 marketplace feeds; its Orders carry on as after taking it down; it is never
 held up by Ratings Due. The rule itself is tested in ``test_listings.py``."""

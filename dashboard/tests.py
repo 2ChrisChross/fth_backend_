@@ -50,7 +50,8 @@ class FarmerUsersScopeTests(SimpleTestCase):
     @patch("dashboard.services.resolve_enum_order_id", return_value=1)
     def test_farmer_users_filters_by_farmer_role(self, _resolve, mock_filter):
         farmer_users()
-        mock_filter.assert_called_once_with(role=1)
+        # A deleted Farmer is not one Staff work with (soft deletes ticket 01).
+        mock_filter.assert_called_once_with(role=1, deleted_at__isnull=True)
 
     @patch("dashboard.services.resolve_enum_order_id", return_value=None)
     def test_farmer_users_is_empty_when_role_not_configured(self, _resolve):
@@ -342,7 +343,7 @@ class DashboardSidebarTests(SimpleTestCase):
     @patch("dashboard.farmer_views.transaction.atomic")
     @patch("dashboard.farmer_views.get_object_or_404")
     @patch("dashboard.farmer_views.farmer_users")
-    def test_farmer_delete_post_removes_only_farmer_scoped_user(
+    def test_farmer_delete_post_marks_only_farmer_scoped_user_deleted(
         self, scoped_users, get_404, atomic, audit, mock_db
     ):
         user = MagicMock()
@@ -360,7 +361,10 @@ class DashboardSidebarTests(SimpleTestCase):
         response = farmer_delete(request, 12)
 
         self.assertEqual(response.status_code, 302)
-        user.delete.assert_called_once_with()
+        # A soft delete (soft deletes ticket 01): marked, never erased.
+        user.delete.assert_not_called()
+        user.save.assert_called_once_with(update_fields=["deleted_at"])
+        self.assertIsNotNone(user.deleted_at)
 
 
 class AuditLogReasonTests(SimpleTestCase):

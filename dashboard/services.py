@@ -107,10 +107,12 @@ def farm_crops_with_stage(crops, labels=None):
 
 
 def farmer_users():
+    """The Farmer Accounts Staff work with: a deleted one (``deleted_at``,
+    kept since soft deletes ticket 01) is not among them."""
     farmer_role_id = resolve_enum_order_id("role", "Farmer")
     if farmer_role_id is None:
         return User.objects.none()
-    return User.objects.filter(role=farmer_role_id)
+    return User.objects.filter(role=farmer_role_id, deleted_at__isnull=True)
 
 
 def dashboard_url(section):

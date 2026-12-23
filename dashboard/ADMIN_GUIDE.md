@@ -156,6 +156,20 @@ deleted and the page says "Type the username, ana_farms, to delete this
 Account." The deletion is still written to the audit log with a copy of the
 Account. Buyers and Movers can't be deleted from the dashboard.
 
+Deleting a Farmer is a soft delete: nothing is erased. The Account is
+marked deleted and everything on it stays stored (Farms, Crops, Listings,
+Orders, phone numbers, documents, Code Requests), so it still counts in
+statistics. A deleted Farmer can't sign in, by app or by text, and is no
+longer shown: not in the Farmers list or its count, not on their own page
+(it answers "not found"), and not to Buyers, who no longer see their
+Listings or their profile. No code can be issued for their Code Requests.
+Their username stays taken. There is no undo from the dashboard.
+
+The same rule holds for what Farmers delete themselves: an expense line,
+a crop growth photo, or a Listing is marked deleted and kept, and no longer
+shown on the Farmer's page here; a Farm's or Crop's main photo that the
+Farmer replaces or removes is kept in storage and recorded.
+
 **Account history.** The Farmer, Buyer and Mover pages and the Code Request
 pages end with "Account history": everything in the audit log about that
 Account, newest first, each with what happened, who did it (a Staff

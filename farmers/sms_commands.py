@@ -434,7 +434,9 @@ def do_exp(sender, params):
         raise CommandRefused(
             "reply.not_done", detail=first_error(error.detail)
         ) from None
-    total = expense.listing.operating_expenses.aggregate(total=Sum("amount"))["total"]
+    total = expense.listing.operating_expenses.not_deleted().aggregate(
+        total=Sum("amount")
+    )["total"]
     return Reply(
         "done.exp",
         {

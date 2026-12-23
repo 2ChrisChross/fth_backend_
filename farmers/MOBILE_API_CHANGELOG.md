@@ -65,6 +65,29 @@ API_GUIDE.md):
   `businesses/v2/orders/`, `movers/deliveries/`, `movers/trips/` and
   `/api/verify-code/`. Retiring any of them will be announced here first.
 
+## Every delete is a soft delete (2026-12-24)
+
+All apps (soft deletes ticket 01). Nothing to change: every route, field,
+status code and message is as before. What a person deletes is now kept
+and marked deleted instead of erased, and it leaves every list exactly as
+before:
+
+- `DELETE listings/{id}/expenses/{expense_id}/` (`204`): the line leaves
+  `expenses/`, the `pricing/` total and the `EXP` text's total; `PATCH` or
+  a second `DELETE` of it answers `404`, as before.
+- `DELETE v2/crops/{id}/stage-photos/{photo_id}/` (`204`): the photo leaves
+  `stage-photos/` and the Buyers' feeds; a second `DELETE` answers `404`
+  "Photo not found for this crop.", as before. It no longer counts toward
+  the 10 photos per stage.
+- `PUT` and `DELETE` `v2/farms/{id}/photo/` and `v2/crops/{id}/photo/`
+  answer as before; the old photo is kept in storage, not shown.
+- Buyer apps: when Staff delete a Farmer, that Farmer's Listings leave
+  `/api/businesses/listings/` and `v3/listings/` (a proposal on one answers
+  `400` "Listing is not available.", as one on a Listing with no Farmer
+  always did), and `GET /api/businesses/farmers/{farmer_id}/` answers `404`
+  as for any deleted Account. A deleted Farmer can't sign in (`401`
+  "Invalid username or password.", as for an Account that isn't there).
+
 ## Delete a Listing; the Listings list carries each calendar (2026-12-23)
 
 Farmer apps (mobile-app asks tickets 01 and 02). Add-only: no existing
@@ -1763,8 +1786,9 @@ calendar, packing days, expected quantity, delivery date). No change.
   Responses now include the additive `expense_date` field (`YYYY-MM-DD` or
   `null`); POST accepts this optional field so older mobile clients still work.
 - `PATCH listings/<listing_id>/expenses/<expense_id>/` updates `tag`, `amount`
-  and/or `expense_date` (`null` clears the date). `DELETE` permanently deletes
-  the expense and returns 204. Both are limited to the farmer's own listing.
+  and/or `expense_date` (`null` clears the date). `DELETE` deletes the
+  expense for the farmer and returns 204 (since 2026-12-24 a soft delete:
+  the line is kept, not shown). Both are limited to the farmer's own listing.
 - Existing expenses have no recorded date after migration. The web form requires
   a date for new entries but permits editing an older undated entry without
   inventing a date. Expenses are per listing and do not change listing prices.
