@@ -2,7 +2,7 @@ import logging
 import uuid
 
 from django.db import IntegrityError, transaction
-from django.db.models import Count, OuterRef, Q, Subquery
+from django.db.models import Count, Max, Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -115,17 +115,22 @@ def _preview(message, user):
 def last_messages(conversations, user):
     """``{conversation_id: latest message}`` for the list's preview and time
     (ticket 07), for a whole page of conversations in one query (code review
-    S10). A conversation with no message is left out."""
+    S10). A conversation with no message is left out. Each latest id comes
+    from one grouped ``MAX(id)`` over the page's conversations (performance
+    ticket 02): a subquery per message took seconds on long threads. An
+    unsent message counts as the latest, as ever."""
     ids = [conversation.pk for conversation in conversations]
     if not ids:
         return {}
     latest = (
-        ConversationMessage.objects.filter(conversation_id=OuterRef("conversation_id"))
-        .order_by("-id")
-        .values("id")[:1]
+        ConversationMessage.objects.filter(conversation_id__in=ids)
+        .order_by()
+        .values("conversation_id")
+        .annotate(latest_id=Max("id"))
+        .values("latest_id")
     )
     messages = (
-        ConversationMessage.objects.filter(conversation_id__in=ids, id=Subquery(latest))
+        ConversationMessage.objects.filter(id__in=latest)
         .annotate(image_count=Count("images"))
         .order_by()
     )

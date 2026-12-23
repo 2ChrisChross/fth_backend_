@@ -27,6 +27,20 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-24 — The conversation list's latest messages in one cheap query (performance ticket 02)
+**What:** `shared/conversations.last_messages` finds each conversation's
+latest message id with one grouped `MAX(id)` subquery over the page,
+instead of a correlated subquery that walked every message of every
+thread. Same rows (an unsent message still counts as the latest), same
+answers byte for byte on every route. The query takes about 2 ms for a
+big account's 28 conversations (3.2 s in the survey).
+**Why:** owner, 2026-12-24: make the backend faster, least risky first
+(`.scratch/performance/`).
+**Migrations:** none
+**API impact:** none.
+**Config/ops:** none
+**Files:** `shared/conversations.py`; test `shared/test_conversation_latest.py`.
+
 ### 2026-12-24 — Enumerated values remembered per process (performance ticket 01)
 **What:** `shared/registration.resolve_enum_order_id` remembers the values
 it has found, per process, and finds the ordering column (`order_id` where

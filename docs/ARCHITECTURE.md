@@ -2578,8 +2578,11 @@ Rules:
   to 140 characters, `created_at`, `from_me`, `image_count`; `null` before the
   first message) so screens can show a preview and a time (UI refresh ticket
   07). A page's latest messages come in one query (`last_messages`, code
-  review S10). A conversation is per pair of users, not per Order, so the API names no
-  Order.
+  review S10). It finds each conversation's latest message id with one
+  grouped `MAX(id)` subquery over the page (performance ticket 02), not a
+  subquery per message, which took seconds on long threads. An unsent
+  message still counts as the latest. A conversation is per pair of users,
+  not per Order, so the API names no Order.
 - **Unsending** (capstone ticket 36, [shared/unsend.py](../shared/unsend.py)):
   only the sender, until `created_at` + `MESSAGE_UNSEND_MINUTES` (15; each
   message carries it as `unsend_until`); 403 for the other person, 409 after
