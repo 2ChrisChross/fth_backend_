@@ -27,6 +27,32 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-24 — Mover `trips/` without per-Trip queries (performance ticket 11)
+**What:** `GET /api/movers/trips/` loads its Trips through the new
+`movers.operations.with_trip_data`: whether each Trip has Deliveries is an
+`Exists` annotation, and every listed Trip's manifests (with each Order's
+terms, in drop-off order) come in one prefetch. `trip_data` uses them when
+present and asks the database itself otherwise, so the planning,
+reordering and status answers are unchanged. The manifest order lives in
+one place, `stop_manifests`. New `movers/test_trip_list_answers.py`: on v1
+Trips Planned (with the Mover's ETA), In transit and Completed, an old Trip
+with no Driver and no stops, v3 Trips with suggested and Mover's stop
+orders in every state, a released Delivery, a removed Trip and the rival
+Mover's Trip, each listed Trip answers exactly as it does alone; with
+`FTH_TRIPS_SNAPSHOT=<file>` every answer met (lists, pages and the routes
+that built them) is written once and compared after; and the query count
+doesn't grow with the Trips.
+**Why:** The performance survey (§1.7): 2 queries per Trip, for every Trip
+the Mover ever had (nothing is deleted). Measured in the test database
+through the test client, 39 Trips: 81 → 4 queries, median 73 → 10 ms;
+`?limit=20`: 40 → 11 ms; 13 Trips: 29 → 4 queries. The before and after
+snapshots are identical.
+**Migrations:** none.
+**API impact:** none; the answers are byte for byte the same.
+**Config/ops:** none.
+**Files:** movers/operations.py, movers/test_trip_list_answers.py;
+docs/ARCHITECTURE.md (Trips).
+
 ### 2026-12-24 — Unblocking and leaving a Trip keep their history; deleted Accounts leave every Staff list (soft deletes ticket 02)
 **What:** Unblocking (`DELETE conversations/<id>/block/`) copies the
 person's `MESSAGE_BLOCKS` row to the new `MESSAGE_BLOCK_HISTORY`
