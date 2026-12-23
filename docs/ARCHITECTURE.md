@@ -2443,6 +2443,16 @@ migrations keep the words `claim` and `unclaimed`.
   Trips), and `stops`: each drop-off in sequence with its Order's ETA
   (ticket 02). The Trip's `eta` is the one the Mover typed, else the last
   stop's clock-time ETA once there is one (`eta_is_estimate: true`).
+  `flow` is `"v3"` when any Delivery row points at the Trip, released ones
+  included. `GET trips/` loads its Trips through `with_trip_data`
+  (performance ticket 11): an `Exists` annotation (`has_deliveries`) and
+  one prefetch of every listed Trip's manifests with their Orders' terms
+  (`listed_stops`, in `stop_manifests` order: `dropoff_sequence`, then
+  `manifest_id`), so the list costs the same handful of queries however
+  many Trips it holds. `trip_data` falls back to its own two queries for a
+  Trip loaded without them (the planning, reordering and status answers).
+  Tests: `movers/test_trip_list_answers.py` (each listed Trip answers as it
+  does alone, an optional before/after snapshot, the query count).
 - **Suggested Stop Order** (capstone ticket 13, ADR 0007):
   `POST v3/trips/` with `optimize: true`, or `POST v3/trips/<id>/optimize/`
   on a Planned Trip ([movers/route_suggestion.py](../movers/route_suggestion.py)).

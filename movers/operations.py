@@ -2,7 +2,7 @@ from datetime import timedelta
 
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import IntegrityError, transaction
-from django.db.models import Q, Sum
+from django.db.models import Exists, OuterRef, Prefetch, Q, Sum
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import serializers
@@ -24,10 +24,12 @@ from .models import TRIP_COMPLETED as COMPLETED
 from .models import TRIP_IN_TRANSIT as IN_TRANSIT
 from .models import TRIP_PLANNED as PLANNED
 from .models import (
+    Delivery,
     DeliveryAssignment,
     DeliveryTrip,
     Driver,
     Mover,
+    TripManifest,
     Vehicle,
 )
 from .trips import TripPlan, TripRefused, plan_v1_trip, refusal_body
@@ -160,11 +162,37 @@ def company_for(user):
     return get_object_or_404(Mover, user=user, date_time_deleted__isnull=True)
 
 
+def stop_manifests(manifests):
+    """A Trip's stops in drop-off order, each with its Order's v3 terms."""
+    return manifests.order_by("dropoff_sequence", "manifest_id").select_related(
+        "order__terms"
+    )
+
+
+def with_trip_data(trips):
+    """Trips ready for ``trip_data`` in a fixed number of queries, however
+    many there are (performance ticket 11): whether each has Deliveries, and
+    its stops, are loaded with the list. ``trip_data`` asks the database
+    for a Trip loaded without them, as for a single Trip."""
+    return trips.annotate(
+        has_deliveries=Exists(Delivery.objects.filter(trip=OuterRef("pk")))
+    ).prefetch_related(
+        Prefetch(
+            "manifests",
+            queryset=stop_manifests(TripManifest.objects.all()),
+            to_attr="listed_stops",
+        )
+    )
+
+
 def trip_data(trip):
-    # "v3" Trips carry chosen Deliveries and move on their own as each
-    # Delivery is picked up and arrives; "v1" Trips are started and completed
-    # by hand.
-    flow = "v3" if trip.deliveries.exists() else "v1"
+    # "v3" Trips carry chosen Deliveries (released ones too) and move on
+    # their own as each Delivery is picked up and arrives; "v1" Trips are
+    # started and completed by hand.
+    has_deliveries = getattr(trip, "has_deliveries", None)
+    if has_deliveries is None:
+        has_deliveries = trip.deliveries.exists()
+    flow = "v3" if has_deliveries else "v1"
     rows = trip_stops(trip)
     stops = [
         {key: value for key, value in row.items() if not key.startswith("_")}
@@ -238,11 +266,9 @@ def stop_eta(terms, manifest, started, suggested):
 def trip_stops(trip):
     """The Trip's drop-offs in order, each with its ETA (an estimate, or
     None) and its place among the pickups when a stop order was suggested."""
-    manifests = list(
-        trip.manifests.order_by("dropoff_sequence", "manifest_id").select_related(
-            "order__terms"
-        )
-    )
+    manifests = getattr(trip, "listed_stops", None)
+    if manifests is None:
+        manifests = list(stop_manifests(trip.manifests.all()))
     terms_list = [manifest_terms(manifest) for manifest in manifests]
     started = trip_started_at(trip, terms_list)
     suggested = trip.route_suggested_at is not None
@@ -500,7 +526,7 @@ class TripsView(MoverView):
 
     def get(self, request):
         company = company_for(request.user)
-        trips = (
+        trips = with_trip_data(
             DeliveryTrip.objects.filter(
                 Q(assignments__mover=company) | Q(deliveries__mover=company),
                 deleted_at__isnull=True,
