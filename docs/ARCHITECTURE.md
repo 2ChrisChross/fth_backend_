@@ -1658,7 +1658,14 @@ ADR 0004):
   choose Buyer Pickup instead.").
 - Distance runs from the Farm's map pin (the calendar's pickup address, else
   the Farm's address) to the map pin of the Buyer's first non-deleted Business
-  with an address.
+  with an address (`business_address(buyer)`, lowest `business_id` first).
+  A list loads the Businesses of every row's Buyer in one query with
+  `with_business_addresses(queryset, buyer="order__buyer")` (a prefetch that
+  `business_address` reads; performance ticket 03). Open Deliveries
+  (`movers.open_deliveries.open_deliveries()`, so also the Consolidation
+  Groups, their filters and the Buyer's `consolidated_with` counts) and a
+  Mover's Deliveries (`deliveries_of`) use it; any other caller still makes
+  one query, with the same answer.
 - Buyer Pickup has no fee and makes no distance lookup.
 - The quote at proposal is stored on `ORDER_TERMS`; acceptance re-prices from
   the current Rate Card with the stored distance and then the fee never

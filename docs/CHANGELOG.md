@@ -27,6 +27,26 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-24 — Business addresses looked up once per list (performance ticket 03)
+**What:** `businesses/delivery_fees.with_business_addresses(queryset)`
+loads the Businesses of every row's Buyer in one prefetch;
+`business_address(buyer)` reads it when present and otherwise asks as
+before (same signature, same answer: the first non-deleted Business with
+an address). `movers/open_deliveries.open_deliveries()` and
+`deliveries_of()` use it, which reaches `open-deliveries/` (162 rows:
+170 → 7 queries, 199 → 64 ms), `open-deliveries/groups/` (346 → 7),
+`v3/deliveries/` (254 → 5), the Mover's `notifications/` (463 → 6) and the
+Buyer's `consolidated_with` counts (Buyer `notifications/?limit=20`
+193 → 30). Every answer is unchanged (94 polled routes compared byte for
+byte on a seeded demo database).
+**Why:** owner, 2026-12-24: make the backend faster, least risky first
+(`.scratch/performance/`).
+**Migrations:** none
+**API impact:** none.
+**Config/ops:** none
+**Files:** `businesses/delivery_fees.py`, `movers/open_deliveries.py`; test
+`movers/test_business_addresses.py`.
+
 ### 2026-12-24 — The conversation list's latest messages in one cheap query (performance ticket 02)
 **What:** `shared/conversations.last_messages` finds each conversation's
 latest message id with one grouped `MAX(id)` subquery over the page,

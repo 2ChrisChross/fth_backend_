@@ -6,6 +6,8 @@ that fits the Order. A Buyer Pickup has no Delivery Fee.
 
 from decimal import ROUND_HALF_UP, Decimal
 
+from django.db.models import Prefetch
+
 from shared.map_pins import has_pin
 from shared.routing import (
     ATTRIBUTION,
@@ -16,7 +18,7 @@ from shared.routing import (
     road_route,
 )
 
-from .models import RateCardBand
+from .models import BulkBuyer, RateCardBand
 
 CENT = Decimal("0.01")
 # Capstone ticket 48: an address without a map pin gets no Delivery Fee, and
@@ -85,14 +87,41 @@ def area(address):
     }
 
 
-def business_address(buyer):
-    """Where produce is delivered: the Buyer's first Business address."""
-    business = (
-        buyer.businesses.filter(date_time_deleted__isnull=True, address__isnull=False)
+# Where with_business_addresses leaves each Buyer's Businesses.
+LOADED_BUSINESSES = "loaded_businesses_with_address"
+
+
+def businesses_with_address(businesses):
+    """The Businesses ``business_address`` chooses from, first first: not
+    deleted, with an address."""
+    return (
+        businesses.filter(date_time_deleted__isnull=True, address__isnull=False)
         .select_related("address")
         .order_by("business_id")
-        .first()
     )
+
+
+def with_business_addresses(queryset, buyer="order__buyer"):
+    """``queryset`` with the Business addresses of each row's Buyer (reached
+    by the ``buyer`` path) loaded in one query, so ``business_address`` asks
+    nothing more for each row of a list (performance ticket 03)."""
+    return queryset.prefetch_related(
+        Prefetch(
+            f"{buyer}__businesses",
+            queryset=businesses_with_address(BulkBuyer.objects.all()),
+            to_attr=LOADED_BUSINESSES,
+        )
+    )
+
+
+def business_address(buyer):
+    """Where produce is delivered: the Buyer's first Business address. Read
+    from what ``with_business_addresses`` loaded when it did, else one query."""
+    loaded = getattr(buyer, LOADED_BUSINESSES, None)
+    if loaded is not None:
+        business = loaded[0] if loaded else None
+    else:
+        business = businesses_with_address(buyer.businesses).first()
     return business.address if business else None
 
 

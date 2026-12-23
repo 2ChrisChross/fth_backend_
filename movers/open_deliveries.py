@@ -16,7 +16,11 @@ from django.utils import timezone
 from rest_framework.response import Response
 
 from businesses.buyer_record import buyer_record_data, with_buyer_record
-from businesses.delivery_fees import business_address, pickup_address
+from businesses.delivery_fees import (
+    business_address,
+    pickup_address,
+    with_business_addresses,
+)
 from businesses.eta import order_eta
 from businesses.models import OrderTerms
 from businesses.new_commitments import CHOOSE_DELIVERY, gate
@@ -64,7 +68,9 @@ def active_deliveries():
 
 
 def open_deliveries():
-    return (
+    """Open Deliveries, with what open_delivery_data reads: each Buyer's
+    Business address comes with them (performance ticket 03)."""
+    return with_business_addresses(
         OrderTerms.objects.filter(
             status=OrderTerms.Status.ACCEPTED,
             fulfilment=OrderTerms.Fulfilment.MOVER,
@@ -199,7 +205,11 @@ def deliveries_of(mover):
     """Every Delivery the Mover carries or carried, whatever its Order's
     status, with what chosen_delivery_data reads."""
     return with_buyer_name(
-        Delivery.objects.active().filter(mover=mover).select_related(*DELIVERY_RELATED)
+        with_business_addresses(
+            Delivery.objects.active()
+            .filter(mover=mover)
+            .select_related(*DELIVERY_RELATED)
+        )
     )
 
 
