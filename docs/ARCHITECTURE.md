@@ -2685,6 +2685,22 @@ Rules:
   subquery per message, which took seconds on long threads. An unsent
   message still counts as the latest. A conversation is per pair of users,
   not per Order, so the API names no Order.
+- **A page of the list costs the same few statements however many rows it
+  has** (performance ticket 12). `page_data` fetches, once for the page:
+  the latest messages (`last_messages`), the other people who are Mock
+  Buyers (`mock_buyer_ids`, by `buyer_id IN`), the live blocks between the
+  user and the page's other people in either direction (`block_pairs`, from
+  `MESSAGE_BLOCKS` only, so an ended block never counts), and the unread
+  counts (`unread_counts`: one grouped query, each conversation's own range
+  `id > read pointer`, messages the user did not send; unsent messages and
+  those whose sender has gone count, as before). The availability and role
+  checks are unchanged and need no query. `conversation_data` (the answer
+  of POST `conversations/`, block and unblock, and a new Mock Buyer) is
+  `page_data` for one conversation. **Sending still re-checks blocks**:
+  `block_state(user, other)` with no page facts runs its own query, inside
+  the message POST's transaction, as do the upload slot and the Mock
+  Buyer's reply. About 6 statements for the unpaged list and 7 with
+  `?limit=` (the account, the page and its count, then the four above).
 - **Unsending** (capstone ticket 36, [shared/unsend.py](../shared/unsend.py)):
   only the sender, until `created_at` + `MESSAGE_UNSEND_MINUTES` (15; each
   message carries it as `unsend_until`); 403 for the other person, 409 after

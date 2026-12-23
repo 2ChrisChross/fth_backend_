@@ -44,10 +44,30 @@ def role_for(user):
     return None
 
 
-def person_data(user):
-    if user is None or user.deleted_at or user.is_verified != 1:
+def _available(user):
+    return user is not None and not user.deleted_at and user.is_verified == 1
+
+
+def mock_buyer_ids(people):
+    """``{user_id: MockBuyer id}`` for the available ``people`` who are Mock
+    Buyers, in one query (performance ticket 12)."""
+    ids = {person.pk for person in people if _available(person)}
+    if not ids:
+        return {}
+    return dict(
+        MockBuyer.objects.filter(buyer_id__in=ids)
+        .order_by()
+        .values_list("buyer_id", "id")
+    )
+
+
+def person_data(user, mocks=None):
+    """``mocks`` is ``mock_buyer_ids`` for a page; looked up when not given."""
+    if not _available(user):
         return {"name": "Unavailable user", "role": None, "verified": False}
-    mock = MockBuyer.objects.filter(buyer=user).first()
+    if mocks is None:
+        mocks = mock_buyer_ids([user])
+    mock_id = mocks.get(user.pk)
     return {
         "user_id": user.pk,
         "name": " ".join(
@@ -55,9 +75,9 @@ def person_data(user):
         )
         or user.username,
         "role": role_for(user),
-        "verified": mock is None,
-        "is_mock": mock is not None,
-        "mock_buyer_id": mock.pk if mock else None,
+        "verified": mock_id is None,
+        "is_mock": mock_id is not None,
+        "mock_buyer_id": mock_id,
     }
 
 
@@ -82,20 +102,43 @@ def other_user(conversation, user):
     )
 
 
-def block_state(user, other):
-    if (
-        other is None
-        or other.deleted_at
-        or other.is_verified != 1
-        or role_for(other) is None
-        or role_for(other) == role_for(user)
-    ):
-        return False, True
-    blocks = MessageBlock.objects.filter(
-        Q(blocker=user, blocked=other) | Q(blocker=other, blocked=user)
+def _blockable(user, other):
+    """Whether a block can matter between ``user`` and ``other``; when not,
+    messaging is unavailable anyway."""
+    return (
+        _available(other)
+        and role_for(other) is not None
+        and role_for(other) != role_for(user)
     )
-    mine = blocks.filter(blocker=user).exists()
-    return mine, blocks.exists()
+
+
+def block_pairs(user, others):
+    """The live blocks between ``user`` and any of ``others``, as a set of
+    ``(blocker_id, blocked_id)``, in one query (performance ticket 12).
+    ``MESSAGE_BLOCKS`` is who is blocked now; ended blocks are in its
+    history and never count."""
+    ids = {other.pk for other in others if _blockable(user, other)}
+    if not ids:
+        return set()
+    return set(
+        MessageBlock.objects.filter(
+            Q(blocker=user, blocked_id__in=ids) | Q(blocked=user, blocker_id__in=ids)
+        )
+        .order_by()
+        .values_list("blocker_id", "blocked_id")
+    )
+
+
+def block_state(user, other, pairs=None):
+    """``(blocked by me, messaging unavailable)``. ``pairs`` is
+    ``block_pairs`` for a page; looked up when not given, as every send
+    does."""
+    if not _blockable(user, other):
+        return False, True
+    if pairs is None:
+        pairs = block_pairs(user, [other])
+    mine = (user.pk, other.pk) in pairs
+    return mine, mine or (other.pk, user.pk) in pairs
 
 
 PREVIEW_LENGTH = 140
@@ -143,38 +186,65 @@ def last_message_data(conversation, user):
     return last_messages([conversation], user).get(conversation.pk)
 
 
-_UNSET = object()
-
-
-def conversation_data(conversation, user, last_message=_UNSET):
-    other = other_user(conversation, user)
-    mine, blocked = block_state(user, other)
-    read_id = (
+def _read_id(conversation, user):
+    return (
         conversation.first_read_id
         if conversation.first_id == user.pk
         else conversation.second_read_id
     )
-    return {
-        "conversation_id": conversation.pk,
-        "participant": person_data(other),
-        "blocked": blocked,
-        "blocked_by_me": mine,
-        "unread_count": conversation.messages.filter(id__gt=read_id)
+
+
+def unread_counts(conversations, user):
+    """``{conversation_id: messages after the user's read pointer that the
+    user did not send}`` for a page, in one grouped query (performance
+    ticket 12). Unsent messages and those whose sender has gone count, as
+    ever; a conversation with none is left out. Each conversation reads
+    its own range of the thread index from its read pointer."""
+    ranges = [
+        Q(conversation_id=conversation.pk, id__gt=_read_id(conversation, user))
+        for conversation in conversations
+    ]
+    if not ranges:
+        return {}
+    return dict(
+        ConversationMessage.objects.filter(Q(*ranges, _connector=Q.OR))
         .exclude(sender=user)
-        .count(),
-        "last_message": last_message_data(conversation, user)
-        if last_message is _UNSET
-        else last_message,
-    }
+        .order_by()
+        .values("conversation_id")
+        .annotate(unread=Count("id"))
+        .values_list("conversation_id", "unread")
+    )
 
 
 def page_data(page, user):
-    """A page of the conversation list, its latest messages fetched at once."""
+    """A page of the conversation list. Its latest messages, Mock Buyers,
+    blocks and unread counts are each fetched once for the whole page
+    (performance tickets 02 and 12), not per row."""
     page = list(page)
+    others = [other_user(item, user) for item in page]
     latest = last_messages(page, user)
-    return [
-        conversation_data(item, user, last_message=latest.get(item.pk)) for item in page
-    ]
+    mocks = mock_buyer_ids(others)
+    pairs = block_pairs(user, others)
+    unread = unread_counts(page, user)
+    rows = []
+    for item, other in zip(page, others):
+        mine, blocked = block_state(user, other, pairs)
+        rows.append(
+            {
+                "conversation_id": item.pk,
+                "participant": person_data(other, mocks),
+                "blocked": blocked,
+                "blocked_by_me": mine,
+                "unread_count": unread.get(item.pk, 0),
+                "last_message": latest.get(item.pk),
+            }
+        )
+    return rows
+
+
+def conversation_data(conversation, user):
+    """One conversation as its list row shows it."""
+    return page_data([conversation], user)[0]
 
 
 class ConversationInput(serializers.Serializer):
