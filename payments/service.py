@@ -25,15 +25,25 @@ from .payouts import schedule_farmer_payout
 logger = logging.getLogger(__name__)
 
 
+def live_payments_where(**filters):
+    """Pending or succeeded Payments, newest first: an Order's live one is
+    the first of its own (at most one, ``uq_one_live_payment_per_order``)."""
+    return Payment.objects.filter(
+        status__in=(Payment.Status.PENDING, Payment.Status.SUCCEEDED), **filters
+    ).order_by("-payment_id")
+
+
 def live_payment(order_id):
-    return (
-        Payment.objects.filter(
-            order_id=order_id,
-            status__in=(Payment.Status.PENDING, Payment.Status.SUCCEEDED),
-        )
-        .order_by("-payment_id")
-        .first()
-    )
+    return live_payments_where(order_id=order_id).first()
+
+
+def live_payments(order_ids):
+    """{order_id: live_payment(order_id)} for a list, in one query
+    (performance ticket 05); an Order with none is left out."""
+    found = {}
+    for payment in live_payments_where(order_id__in=list(order_ids)):
+        found.setdefault(payment.order_id, payment)
+    return found
 
 
 def start_payment(buyer, order_id, success_url, failure_url):

@@ -1252,7 +1252,9 @@ and `payment_overdue_at` (ticket 43), `switched_to_pickup_at`, and `problem_kind
 `farmer_shortfall` and `delivery_fee_shortfall` (null until settled; ticket
 44). `total` is what the Buyer pays: the settled amount once Staff settled a
 problem.
-The Buyer's adds `payment`, `withdraw_free_until` (ticket 42),
+The Buyer's adds `payment` (the live Payment: `payments.service.live_payment`,
+or `live_payments(order_ids)` once for a list, performance ticket 05),
+`withdraw_free_until` (ticket 42),
 `unchosen_choice_open` (the Pickup Date choice of ticket 23 is open) and
 `unchosen_choice_until` (when it closes: 2 days after the offer, then the
 Order is cancelled for the Buyer). The Farmer's (`farmer_order_data` in
@@ -2268,9 +2270,12 @@ migrations keep the words `claim` and `unclaimed`.
   same transaction with one `DELIVERIES.chosen_group` UUID. The Buyer's v3
   Order adds `consolidated_with` (`consolidated_with(terms)`: the group's
   other members while open, else the other active Deliveries sharing its
-  `chosen_group`; lists work the groups out once with
-  `consolidated_counts()`). `businesses/orders_v3.py` imports it inside the
-  function (movers imports businesses).
+  `chosen_group`). A list passes `Consolidated(carriers)` (performance
+  ticket 05): the page's active Deliveries from its `order_flow.Carriers`,
+  one query for the sizes of their chosen groups, and
+  `consolidated_counts()` only when an Order on the page is still an Open
+  Delivery (worked out once, on first need). `businesses/orders_v3.py`
+  imports it inside the function (movers imports businesses).
 - **Weight thresholds and Ready Loads** (capstone ticket 11):
   `WEIGHT_THRESHOLDS` (`WeightThreshold`: unique `province`, `""` the
   default, seeded at 1,000 kg by logistics.0017; `threshold_kg` > 0;
@@ -5066,8 +5071,9 @@ ticket 06 (one list of who gets told what: `businesses/order_notices.py`,
     has no server parameter: the web searches the page it was sent.
 24. **Consolidation Groups are worked out per request** (capstone ticket
     10, ADR 0009). Each request reads every Open Delivery and its Business
-    address; the Buyer's Order list works them out once per page, a single
-    Order once per request. Fine at pilot volume; a busy region would want
+    address; the Buyer's Order list works them out once per page, and only
+    when the page holds an Order still open (performance ticket 05), a
+    single Order once per request. Fine at pilot volume; a busy region would want
     the areas denormalised. Grouping is by province and town names as typed
     (case and spaces ignored), so "City of San Fernando" and "San Fernando"
     differ until addresses come from the Region III catalogue everywhere.

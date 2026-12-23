@@ -445,6 +445,9 @@ class OrderListAnswersTests(RichOrdersTestBase):
             (self.farmer_api, "/api/farmers/v3/orders/"),
             (self.neighbour_api, "/api/farmers/v3/orders/"),
             (self.farmer_api, "/api/farmers/notifications/"),
+            (self.buyer_api, "/api/businesses/v3/orders/"),
+            (self.near_api, "/api/businesses/v3/orders/"),
+            (self.buyer_api, "/api/businesses/notifications/"),
         ]
         before = [self.count(api, url) for api, url in routes]
         self.batch()

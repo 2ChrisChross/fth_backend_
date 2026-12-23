@@ -8,8 +8,10 @@ always match what is open. The rule itself is ``movers.consolidation``.
 import uuid
 from datetime import timedelta
 from decimal import Decimal
+from functools import cached_property
 
 from django.db import transaction
+from django.db.models import Count
 from django.utils import timezone
 from rest_framework import serializers
 from rest_framework.response import Response
@@ -104,23 +106,67 @@ def consolidated_counts():
     }
 
 
-def consolidated_with(terms, counts=None):
+class Consolidated:
+    """What consolidated_with reads, looked up once for a list of Orders
+    (performance ticket 05): their active Deliveries (the list's
+    ``order_flow.Carriers``), how many active Deliveries share each of
+    their chosen groups (one query), and the Open Deliveries' groups,
+    worked out only if an Order on the list is still open."""
+
+    def __init__(self, carriers):
+        self.carriers = carriers
+        groups = {
+            delivery.chosen_group
+            for delivery in carriers.deliveries.values()
+            if delivery.chosen_group is not None
+        }
+        self.sizes = (
+            {
+                row["chosen_group"]: row["size"]
+                for row in Delivery.objects.active()
+                .filter(chosen_group__in=groups)
+                .values("chosen_group")
+                .annotate(size=Count("pk"))
+                .order_by()
+            }
+            if groups
+            else {}
+        )
+
+    def delivery(self, order_id):
+        return self.carriers.delivery(order_id)
+
+    def others_chosen_with(self, delivery):
+        # The Delivery is active and in its own group, so one less.
+        return self.sizes[delivery.chosen_group] - 1
+
+    @cached_property
+    def counts(self):
+        return consolidated_counts()
+
+
+def consolidated_with(terms, consolidated=None):
     """How many other Orders the Order ``terms`` goes with to the same place:
     its Consolidation Group's other Deliveries while open, or once chosen,
     the others the Mover chose with it and still carries. A count only;
-    ``counts`` is consolidated_counts() when a list works it out once."""
+    ``consolidated`` is the list's Consolidated when a list looks it up
+    once."""
     if terms.fulfilment != OrderTerms.Fulfilment.MOVER:
         return 0
-    delivery = Delivery.objects.active().filter(order_id=terms.order_id).first()
+    if consolidated is not None:
+        delivery = consolidated.delivery(terms.order_id)
+    else:
+        delivery = Delivery.objects.active().filter(order_id=terms.order_id).first()
     if delivery is not None:
         if delivery.chosen_group is None:
             return 0
+        if consolidated is not None:
+            return consolidated.others_chosen_with(delivery)
         together = Delivery.objects.active().filter(chosen_group=delivery.chosen_group)
         return together.exclude(pk=delivery.pk).count()
     if terms.status != OrderTerms.Status.ACCEPTED:
         return 0
-    if counts is None:
-        counts = consolidated_counts()
+    counts = consolidated.counts if consolidated is not None else consolidated_counts()
     return counts.get(terms.order_id, 0)
 
 

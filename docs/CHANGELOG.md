@@ -27,6 +27,30 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-24 — Buyer v3/orders without per-Order lookups (performance ticket 05)
+**What:** The Buyer's `v3/orders/` and `notifications/` look up, once per
+page: the live Payments (`payments.service.live_payments`, the same
+pending-or-succeeded, newest-first rule as `live_payment`, now
+`live_payments_where`), the Movers and their Ratings (`order_flow.Carriers`,
+from ticket 04), and what `consolidated_with` reads
+(`movers/consolidation_groups.Consolidated`: the active Deliveries, one
+query for the sizes of their chosen groups, and `consolidated_counts()` only
+when an Order on the page is still an Open Delivery). The Available Actions
+come from the same `facts_by_order` Facts as before. The query test of
+`businesses/test_order_list_answers.py` now covers the Buyer's routes too
+(red before: 46 → 110 queries after two more rounds of Orders), and the
+recorded answers are identical.
+Measured on the test fixture with 72 Buyer Orders: 342 queries / 382 ms →
+89 / 137 ms (72 of the 89 are the Open Deliveries' Business addresses,
+ticket 03); a Buyer with no open Order, 24 Orders: 206 / 258 ms → 17 / 19 ms.
+**Why:** Owner, 2026-12-24: make the backend faster, least risky first
+(survey 1.5).
+**Migrations:** none
+**API impact:** none; every answer is the same.
+**Config/ops:** none
+**Files:** businesses/orders_v3.py, movers/consolidation_groups.py,
+payments/service.py, businesses/test_order_list_answers.py
+
 ### 2026-12-24 — Farmer v3/orders: shared-pickup candidates built once per request (performance ticket 04)
 **What:** The Farmer's `v3/orders/` and `notifications/` (whose `order` is
 the same projection) no longer re-run the shipping-Orders query and rebuild
