@@ -27,6 +27,48 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-24 — SMS `ON`, an honest `STOCK` reply, `ORDERS` pages (architecture ticket 12)
+**What:** Three SMS follow-ups from architecture tickets 08 and 10.
+`ON <listing>` puts a Listing the Farmer took off sale back on sale:
+`confirm.on` ("FTH: Put Listing 12 Tomato back on sale? Buyers can order
+it then. Reply YES 4821 within 10 min to confirm. Not you? Ignore this."),
+then `done.on` ("FTH: Listing 12 Tomato is on sale again: 80kg at
+P45.00/kg."); `reply.on_already` with no code for one already on sale;
+`usage.on` for `HELP ON` and a wrong `ON`. It runs `listings.change` with
+`PUT_ON_SALE`, the same `ListingChange(is_active=True)` as the app's
+`PATCH listings/<id>/` `{"is_active": true}`, so it waits while Ratings Due
+(`rating.first`, before the code and at `YES`), needs the Farm's map pin
+(`reply.farm_no_pin`), and a deleted Listing never comes back
+(`reply.listing_unknown`). `done.off` and `reply.off_already` now say
+"To sell it again, send ON 12 or put it on sale in the app." (was "… in
+the app or send LIST for a new Listing."). `STOCK` on a Listing that is
+off sale saves the stock and replies `done.stock_hidden` ("FTH: Stock
+saved: Listing 12 Tomato has 80kg. It is still off sale; to sell it, send
+ON 12.") instead of "now has 80kg for sale"; `PRICE`'s reply never said
+"for sale" and is unchanged. `ORDERS <page>` shows page 2, 3… in the same
+order with as many a Text as page 1; every page but the last ends "More:
+ORDERS <n+1>" (was "More in the app."); new `orders.page_more`,
+`orders.page_last`, `orders.page_none` ("FTH: No page 4: your Orders end
+on page 3. Send ORDERS for the newest."). `ORDERS` with anything but a
+page number now gets the `ORDERS` help (extra words were ignored before).
+`reply.help` lists `ON` after `OFF` (156 characters); `usage.orders` adds
+"ORDERS 2 for more.". GLOSSARY: New Commitment and Ratings Due name
+putting a Listing back on sale and `ON`.
+**Why:** An SMS-only Farmer could take a Listing down by text but not put
+it back, was told a hidden Listing's stock was "for sale", and was sent to
+the app for Orders that didn't fit one Text (ARCHITECTURE §20 item 43,
+architecture spec follow-ups).
+**Migrations:** none.
+**API impact:** none (SMS only; the app's `PATCH listings/<id>/` is
+unchanged).
+**Config/ops:** none.
+**Files:** farmers/sms_commands.py, shared/sms_parser.py,
+shared/sms_catalogue.py, farmers/sms_ratings.py (docstring),
+farmers/test_sms_put_back.py (new), farmers/test_sms_orders.py,
+farmers/test_sms_take_down.py, shared/test_sms_parser.py,
+shared/test_sms_catalogue.py; API_GUIDE.md, docs/ARCHITECTURE.md (§9, §12,
+§20 item 43), dashboard/ADMIN_GUIDE.md, GLOSSARY.md, docs/adr/0008.
+
 ### 2026-12-24 — API answers gzipped for clients that ask (performance ticket 08)
 **What:** New `shared.middleware.ApiGZipMiddleware`, second in
 `MIDDLEWARE`: a JSON answer under `/api/` of at least 1 KB, whole (not

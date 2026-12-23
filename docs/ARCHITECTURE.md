@@ -1054,7 +1054,8 @@ Every query is scoped to the caller's farms.
   `NewListing` on an `ExistingCrop` or a `NewCrop`), changing its price,
   stock or anything else (`change`, a `ListingChange`) and taking it down
   (`take_down`, the change `TAKE_DOWN` that never asks the New Commitment
-  gate; SMS `OFF`, architecture ticket 08), and deleting it (`delete`,
+  gate; SMS `OFF`, architecture ticket 08; putting it back on sale is a
+  change that does ask it, SMS `ON`, architecture ticket 12), and deleting it (`delete`,
   mobile-app asks ticket 01: `take_down`, then `deleted_at`, all in one
   transaction; never asks the gate either); `check_post`/`check_change` ask every rule and write nothing. Each
   action takes `now` once (the Listing's `created_at`, the harvest, the
@@ -3046,6 +3047,15 @@ flowchart LR
   "new") or `… pickup 12/24: PICKED 12`. A Mover's Order names none. The
   steps are never cut and are never dropped to fit more Orders: more than
   fit one Text means fewer shown, with the count, still one reply.
+  `ORDERS <page>` (architecture ticket 12; the parser's `orders_args`, page
+  1 by default) shows the rest: `page_reply` walks the same items, newest
+  first, filling each page as page 1 is filled (every item left if they
+  fit `orders.list` / `orders.page_last`, else as many as fit
+  `orders.list_more` / `orders.page_more`, at least one), and every page
+  but the last ends `More: ORDERS <n+1>` (it said "More in the app."
+  before). A page past the last is `orders.page_none`; no Orders is
+  `orders.none` on any page. Nothing is stored between pages: each is
+  worked out when it is asked.
   `farmers/test_sms_orders.py` checks every step word is a command and every
   Farmer action has one or is app-only.
   Ticket 17 adds `LIST <crop> <kg> <price> [F<farm>]`, `STOCK <listing>
@@ -3112,11 +3122,26 @@ flowchart LR
   `check_change` with `TAKE_DOWN` runs before the code (`confirm.off`) and
   `take_down` again at `YES` (`done.off`). It never calls
   `refuse_if_waiting` and `TAKE_DOWN` never asks the New Commitment gate,
-  so it works while Ratings are Due (Q20). Putting the Listing back on sale
-  is only in the app (`STOCK` and `PRICE` change a hidden Listing but leave
-  it hidden; `LIST` makes a new one), and the replies say so. `OFF` is in
-  `reply.help` (153 characters) and `HELP OFF` is `usage.off`; it is not an
-  Order action, so `NEXT_STEPS` never names it.
+  so it works while Ratings are Due (Q20). `OFF` is in `reply.help` and
+  `HELP OFF` is `usage.off`; it is not an Order action, so `NEXT_STEPS`
+  never names it.
+  Architecture ticket 12 adds `ON <listing>` (action `on`): puts a Listing
+  back on sale with `listings.change` and `PUT_ON_SALE`
+  (`ListingChange(is_active=True)`), the very change the app's `PATCH
+  listings/<id>/` `{"is_active": true}` makes (a test checks they are
+  equal), so the rules are the app's: it isn't `takes_down_only`, so it is
+  a New Commitment (`refuse_if_waiting(CHANGE_LISTING)` before the code,
+  the gate again at `YES`, `rating.first` either way while Ratings Due);
+  the Farm needs its map pin (`reply.farm_no_pin`); a deleted Listing isn't
+  in `owned_listings`, so it gets `reply.listing_unknown` and never comes
+  back. One already on sale gets `reply.on_already` with no code; otherwise
+  `confirm.on`, then `done.on` (stock and price). `done.off` and
+  `reply.off_already` now say "send ON <listing> or put it on sale in the
+  app". `STOCK` on a hidden Listing saves the stock and replies
+  `done.stock_hidden` ("still off sale; to sell it, send ON 12") instead of
+  `done.stock`'s "for sale"; `done.price` never said "for sale" and is
+  unchanged. `ON` follows `OFF` in `reply.help` (156 characters); `HELP ON`
+  is `usage.on`. Not an Order action either, so not in `NEXT_STEPS`.
 - **Audit**: every inbound Text is in `AUDIT_LOGS`, target `SMS_MESSAGES`
   and the Text's id: `SMS_COMMAND` (user the sender; `{"command",
   "reply"}`), `SMS_FROM_UNKNOWN_NUMBER` (no user) or `SMS_THROTTLED`. No
@@ -5357,12 +5382,14 @@ ticket 06 (one list of who gets told what: `businesses/order_notices.py`,
     and the SMS replies are as before the module, except that a Farm's pin
     lost between `LIST` and `YES` now gets `reply.farm_no_pin` too (it got
     `reply.not_done` with the API message).
-43. **By text a Listing can be taken down but not put back** (architecture
-    ticket 08). `OFF <listing>` hides it; there is no SMS Command to show
-    it again, so an SMS-only Farmer puts it back on sale in the app or posts
-    a new Listing with `LIST` (a new Crop with its own stock). `STOCK` and
-    `PRICE` on a hidden Listing work and leave it hidden, but `done.stock`
-    still says "now has <kg>kg for sale".
+43. **Putting a Listing back on sale by text waits while Ratings Due**
+    (architecture tickets 08 and 12). `OFF <listing>` hides a Listing and
+    `ON <listing>` shows it again, through the same `listings.change` as
+    the app. Taking down never waits (Q20), but putting back on sale is a
+    change like any other, so it is a New Commitment, in the app (403
+    `ratings_pending`) and by text (the rate prompt) alike. GLOSSARY: New
+    Commitment names it since ticket 12. Fixed in ticket 12: `STOCK` on a
+    hidden Listing no longer says "for sale".
 44. **A deleted Listing can't be brought back** (mobile-app asks ticket 01).
     `DELETE listings/<id>/` has no undo in the app or the dashboard: to sell
     the Crop again the Farmer posts a new Listing of it. The row is kept

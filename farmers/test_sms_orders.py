@@ -258,20 +258,114 @@ class OrdersNextStepsTests(SmsOrderTestBase):
         self.assertEqual(
             self.reply(FARMER_PHONE, "HELP ORDERS"),
             "FTH: Send ORDERS for your proposed and accepted Orders: number, crop, "
-            "kg, price, the Pickup Date once accepted, and what you can reply.",
+            "kg, price, the Pickup Date once accepted, and what you can reply. "
+            "ORDERS 2 for more.",
         )
 
     def test_fewer_orders_with_their_commands_rather_than_more_without(self):
         """Three Orders with long crop names: without commands two would fit
         one Text; with them only the newest does, and the count says there
-        are more. Still one Text."""
+        are more and how to see them (architecture ticket 12). Still one
+        Text."""
         ids = [self.propose().data["order_id"] for _ in range(3)]
         newest = ids[-1]
         self.assertEqual(
             self.orders_reply(),
             f"FTH 3 Orders, newest: {newest} {CUT_CROP} 10kg P35.00: "
-            f"ACCEPT {newest} MM/DD or DECLINE {newest}. More in the app.",
+            f"ACCEPT {newest} MM/DD or DECLINE {newest}. More: ORDERS 2",
         )
+
+
+class OrdersPagingTests(SmsOrderTestBase):
+    """Architecture ticket 12: ``ORDERS 2``, ``ORDERS 3``... show the Orders
+    that didn't fit, in the same order and as many a Text as ``ORDERS``, so
+    a Farmer without the app can see every Order."""
+
+    def setUp(self):
+        super().setUp()
+        CropType.objects.filter(pk=self.crop.crop_type_id).update(crop_name=LONG_CROP)
+
+    def page(self, body):
+        before = len(self.replies(FARMER_PHONE))
+        text = self.reply(FARMER_PHONE, body)
+        self.assertEqual(len(self.replies(FARMER_PHONE)), before + 1)
+        return text
+
+    def item(self, order_id):
+        return (
+            f"{order_id} {CUT_CROP} 10kg P35.00: ACCEPT {order_id} MM/DD or "
+            f"DECLINE {order_id}"
+        )
+
+    def every_page(self):
+        """ORDERS, then each page its reply names, to the last."""
+        texts, body = [], "ORDERS"
+        while body and len(texts) < 20:
+            texts.append(self.page(body))
+            more = re.search(r"More: (ORDERS \d+)$", texts[-1])
+            body = more.group(1) if more else None
+        return texts
+
+    def test_each_page_ends_with_the_command_for_the_next(self):
+        """How many fit a page after the first depends on the Order
+        numbers' length; the order and the endings don't."""
+        oldest, middle, newest = [self.propose().data["order_id"] for _ in range(3)]
+        texts = self.every_page()
+        self.assertEqual(
+            texts[0], f"FTH 3 Orders, newest: {self.item(newest)}. More: ORDERS 2"
+        )
+        self.assertEqual(self.page("ORDERS 1"), texts[0])
+        self.assertEqual(self.page("FTH orders 2"), texts[1])
+        self.assertTrue(
+            texts[1].startswith(f"FTH 3 Orders, page 2: {self.item(middle)}")
+        )
+        for number, text in enumerate(texts[:-1], start=1):
+            self.assertTrue(text.endswith(f". More: ORDERS {number + 1}"), text)
+        self.assertTrue(texts[-1].startswith(f"FTH 3 Orders, page {len(texts)}: "))
+        self.assertTrue(texts[-1].endswith(self.item(oldest)), texts[-1])
+        self.assertNotIn("More", texts[-1])
+
+    def test_a_page_after_the_last_says_where_they_end(self):
+        for _ in range(3):
+            self.propose()
+        pages = len(self.every_page())
+        self.assertEqual(
+            self.page(f"ORDERS {pages + 1}"),
+            f"FTH: No page {pages + 1}: your Orders end on page {pages}. Send "
+            "ORDERS for the newest.",
+        )
+
+    def test_orders_that_fit_one_text_have_one_page(self):
+        CropType.objects.filter(pk=self.crop.crop_type_id).update(crop_name="Okra")
+        order_id = self.propose().data["order_id"]
+        self.assertNotIn("More", self.page("ORDERS"))
+        self.assertEqual(
+            self.page("ORDERS 2"),
+            "FTH: No page 2: your Orders end on page 1. Send ORDERS for the newest.",
+        )
+        self.assertIn(str(order_id), self.page("ORDERS 1"))
+
+    def test_no_orders_on_any_page(self):
+        self.assertEqual(
+            self.page("ORDERS 2"), "FTH: You have no proposed or accepted Orders."
+        )
+
+    def test_the_pages_show_every_order_once_newest_first(self):
+        CropType.objects.filter(pk=self.crop.crop_type_id).update(crop_name="Okra")
+        ids = [self.propose(quantity="1.00").data["order_id"] for _ in range(9)]
+        texts = self.every_page()
+        self.assertGreater(len(texts), 1)
+        seen = []
+        for text in texts:
+            self.assertLessEqual(len(text), 160)
+            seen += [int(n) for n in re.findall(r"ACCEPT (\d+)", text)]
+        self.assertEqual(seen, sorted(ids, reverse=True))
+
+    def test_a_page_that_is_not_a_number_explains_the_command(self):
+        usage = self.reply(FARMER_PHONE, "HELP ORDERS")
+        for body in ("ORDERS 0", "ORDERS two", "ORDERS 2 3", "ORDERS -1"):
+            with self.subTest(body=body):
+                self.assertEqual(self.reply(FARMER_PHONE, body), usage)
 
 
 class NextStepTableTests(SimpleTestCase):

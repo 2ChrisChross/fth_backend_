@@ -9,7 +9,8 @@ for them by text:
   as fit one Text) and SKIP ALL.
 - ``command_refused``: the SMS form of a New Commitment's refusal
   (``businesses.new_commitments``, architecture ticket 02). The Listing
-  operations behind ``LIST``, ``STOCK`` and ``PRICE`` ask the gate
+  operations behind ``LIST``, ``STOCK``, ``PRICE`` and ``ON`` (architecture
+  ticket 12) ask the gate
   themselves; those commands also ask it before sending a code
   (``refuse_if_waiting``), and both get the rate prompt instead of their
   usual reply, as the API answers 403 ``ratings_pending``. Every other

@@ -183,7 +183,7 @@ CATALOGUE = {
         # Replies to SMS Commands (shared/sms_inbound.py, ticket 16).
         "reply.help": (
             "FTH commands: ORDERS ACCEPT DECLINE PICKED SHARE NOSHARE LIST STOCK "
-            "PRICE OFF EXP SUGGEST RATE SKIP. Send HELP and one, e.g. HELP RATE. "
+            "PRICE OFF ON EXP SUGGEST RATE SKIP. Send HELP and one, e.g. HELP RATE. "
             "Confirm with YES."
         ),
         "reply.help_other": (
@@ -224,11 +224,21 @@ CATALOGUE = {
         "usage.orders": (
             "FTH: Send ORDERS for your proposed and accepted Orders: number, "
             "crop, kg, price, the Pickup Date once accepted, and what you can "
-            "reply."
+            "reply. ORDERS 2 for more."
         ),
         "orders.none": "FTH: You have no proposed or accepted Orders.",
         "orders.list": "FTH Orders: {items}",
-        "orders.list_more": "FTH {count} Orders, newest: {items}. More in the app.",
+        # More than fit one Text: ORDERS 2, ORDERS 3... show the rest, as many
+        # a Text (architecture ticket 12). {next} is the next page's number.
+        "orders.list_more": "FTH {count} Orders, newest: {items}. More: ORDERS {next}",
+        "orders.page_more": (
+            "FTH {count} Orders, page {page}: {items}. More: ORDERS {next}"
+        ),
+        "orders.page_last": "FTH {count} Orders, page {page}: {items}",
+        "orders.page_none": (
+            "FTH: No page {page}: your Orders end on page {pages}. Send ORDERS "
+            "for the newest."
+        ),
         "orders.item_proposed": "{order} {crop} {kg}kg P{price} new",
         "orders.item_accepted": "{order} {crop} {kg}kg P{price} pickup {date}",
         # An Order with the SMS Commands the Farmer can send for it now
@@ -258,6 +268,11 @@ CATALOGUE = {
         "usage.off": (
             "FTH: Send OFF <Listing no.> to take a Listing off sale, e.g. OFF 12. "
             "Orders already made on it carry on."
+        ),
+        # Architecture ticket 12: putting it back on sale by text.
+        "usage.on": (
+            "FTH: Send ON <Listing no.> to put a Listing you took off sale back "
+            "on sale, e.g. ON 12."
         ),
         "usage.exp": (
             "FTH: Send EXP <Listing no.> <amount> <what for>, e.g. EXP 12 350 "
@@ -301,6 +316,10 @@ CATALOGUE = {
             "FTH: Take Listing {listing} {crop} off sale? Buyers can't order it "
             "then. Reply YES {code} within 10 min to confirm. Not you? Ignore this."
         ),
+        "confirm.on": (
+            "FTH: Put Listing {listing} {crop} back on sale? Buyers can order it "
+            "then. Reply YES {code} within 10 min to confirm. Not you? Ignore this."
+        ),
         "confirm.exp": (
             "FTH: Log P{amount} for {note} on Listing {listing}? Reply YES {code} "
             "within 10 min to confirm. Not you? Ignore this."
@@ -310,17 +329,27 @@ CATALOGUE = {
             "with STOCK {listing} <kg> or PRICE {listing} <price>."
         ),
         "done.stock": "FTH: Listing {listing} {crop} now has {kg}kg for sale.",
+        # STOCK and PRICE leave a hidden Listing hidden; ON puts it back on
+        # sale (architecture ticket 12). done.price never says "for sale".
+        "done.stock_hidden": (
+            "FTH: Stock saved: Listing {listing} {crop} has {kg}kg. It is still "
+            "off sale; to sell it, send ON {listing}."
+        ),
         "done.price": "FTH: Listing {listing} {crop} is now P{price}/kg.",
-        # A hidden Listing goes back on sale only in the app: STOCK and PRICE
-        # leave it hidden, and LIST makes a new one.
         "done.off": (
             "FTH: Listing {listing} {crop} is off sale. Orders already made carry "
-            "on. To sell it again, put it on sale in the app or send LIST "
-            "for a new Listing."
+            "on. To sell it again, send ON {listing} or put it on sale in the app."
         ),
         "reply.off_already": (
             "FTH: Listing {listing} {crop} is already off sale. To sell it again, "
-            "put it on sale in the app or send LIST for a new Listing."
+            "send ON {listing} or put it on sale in the app."
+        ),
+        "done.on": (
+            "FTH: Listing {listing} {crop} is on sale again: {kg}kg at P{price}/kg."
+        ),
+        "reply.on_already": (
+            "FTH: Listing {listing} {crop} is already on sale. To take it off "
+            "sale, send OFF {listing}."
         ),
         "done.exp": (
             "FTH: Logged P{amount} for {note} on Listing {listing}. Expenses so "

@@ -88,6 +88,7 @@ Suggested build order: 01, 02, 03, then 04, 05, 06; 07 any time. Each waits for 
 | [09 Retire v1 Trips](issues/09-retire-v1-trips.md) | follow-up (Q26) | 04 |
 | [10 SMS ORDERS next steps](issues/10-sms-orders-next-steps.md) | follow-up (Q10) | 01 |
 | [11 One Code Request workflow](issues/11-one-code-request-workflow.md) | follow-up (Q41) | none |
+| [12 SMS follow-ups](issues/12-sms-follow-ups.md) | follow-up (08, 10) | 08, 10 |
 
 ## Built (2026-12-22)
 
@@ -98,13 +99,16 @@ Trips) waits for the mobile developers to confirm they use `v3/trips/` only
 (Q26). Final check on 8c8fc88: 1,758 Python tests, 316 portal tests, 26
 browser flows, ruff and makemigrations clean.
 
-Follow-ups found while building, not yet ticketed:
-- An SMS-only Farmer can take a Listing down by text (`OFF`) but not put it
-  back on sale by text (e.g. `ON 12`); ARCHITECTURE §20 item 43.
-- `STOCK` on a Listing that is off sale replies "now has Xkg for sale" though
-  it stays off sale.
-- SMS `ORDERS` shows fewer Orders now that it names next commands, and ends
-  "More in the app" to Farmers without the app (paging, e.g. `ORDERS 2`).
+Follow-ups found while building, now built as
+[12 SMS follow-ups](issues/12-sms-follow-ups.md) (2026-12-24, branch
+sms-follow-ups, not merged):
+- Built: `ON <listing>` puts a Listing back on sale by text, through the same
+  `listings.change` as the app (waits while Ratings Due); ARCHITECTURE §20
+  item 43 updated.
+- Built: `STOCK` on a Listing that is off sale says the stock is saved and it
+  is still off sale (`ON <id>` to sell it).
+- Built: SMS `ORDERS` pages, `ORDERS 2`, `ORDERS 3`…; a page ends "More:
+  ORDERS <n+1>" instead of "More in the app".
 - Decisions to confirm: Movers told in the app of a no-show Strike (07);
   v1/v2 proposals now refused while a Payment is overdue or Unpaid (02);
   `carrier_not_yours` kept at 404 rather than 400 (04); price/stock 0 still

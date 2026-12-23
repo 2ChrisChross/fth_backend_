@@ -1,5 +1,5 @@
 """Farmers' SMS Commands (capstone tickets 16-19, 28 and 41, architecture
-tickets 05, 08 and 10; ADR 0008).
+tickets 05, 08, 10 and 12; ADR 0008).
 
 ``COMMANDS`` maps a command word to its handler, ``handler(sender, args) ->
 Reply``; the words and their arguments come from ``shared/sms_parser.py``.
@@ -98,30 +98,50 @@ def order_item(terms, language, steps=""):
     return render(f"orders.item_{terms.status}", language, **values)
 
 
-def fit_items(items, language):
-    """The ORDERS reply: every item if they fit one Text, else as many as
-    fit, newest first, and how many there are. Each item keeps its next
-    steps, so more Orders than fit means fewer shown, never steps dropped
-    (architecture ticket 10)."""
-    whole = "; ".join(items)
-    text = render("orders.list", language, items=whole)
-    if whole in text:
-        return Reply("orders.list", {"items": whole})
-    shown = []
-    for item in items:
+def fitting(items, message_id, language, values):
+    """As many of ``items`` as fit ``message_id``, at least one."""
+    shown = items[:1]
+    for item in items[1:]:
         trial = "; ".join([*shown, item])
         # render() cuts what doesn't fit, so a cut item means it is full.
-        if trial not in render(
-            "orders.list_more", language, items=trial, count=len(items)
-        ):
+        if trial not in render(message_id, language, items=trial, **values):
             break
         shown.append(item)
-    return Reply("orders.list_more", {"items": "; ".join(shown), "count": len(items)})
+    return shown
+
+
+def page_reply(items, page, language):
+    """Page ``page`` of the ORDERS reply. Page 1: every item if they fit one
+    Text, else as many as fit, newest first, and how many there are. Each
+    page after it starts where the one before ended, fits as many again,
+    and every page but the last ends with the command for the next
+    (architecture ticket 12). Each item keeps its next steps, so more Orders
+    than fit means fewer a page, never steps dropped (architecture ticket
+    10)."""
+    count, number = len(items), 1
+    while True:
+        first = number == 1
+        last = "orders.list" if first else "orders.page_last"
+        more = "orders.list_more" if first else "orders.page_more"
+        values = {"count": count} if first else {"count": count, "page": number}
+        whole = "; ".join(items)
+        if whole in render(last, language, items=whole, **values):
+            if number != page:
+                return Reply("orders.page_none", {"page": page, "pages": number})
+            if first:
+                return Reply(last, {"items": whole})
+            return Reply(last, {"items": whole, **values})
+        values["next"] = number + 1
+        shown = fitting(items, more, language, values)
+        if number == page:
+            return Reply(more, {"items": "; ".join(shown), **values})
+        items, number = items[len(shown) :], number + 1
 
 
 def orders(sender, args):
-    """ORDERS: the Farmer's proposed and accepted Orders, newest first, each
-    with the SMS Commands they can send for it now."""
+    """ORDERS [<page>]: the Farmer's proposed and accepted Orders, newest
+    first, each with the SMS Commands they can send for it now, one Text a
+    page."""
     from businesses.order_policy import facts_by_order
 
     terms = list(
@@ -140,7 +160,7 @@ def orders(sender, args):
         )
         for item in terms
     ]
-    return fit_items(items, language)
+    return page_reply(items, args.get("page", 1), language)
 
 
 def first_error(detail):
@@ -340,9 +360,11 @@ def stock_command(sender, args):
 
 
 def do_stock(sender, params):
+    """The stock is saved either way; a hidden Listing stays hidden, and the
+    reply says so and how to put it back (architecture ticket 12)."""
     listing = change_listing(sender, params["listing"], stock_change(params))
     return Reply(
-        "done.stock",
+        "done.stock" if listing.is_active == 1 else "done.stock_hidden",
         {
             "listing": listing.pk,
             "crop": listing_crop(listing),
@@ -397,6 +419,40 @@ def do_off(sender, params):
     with texted_refusals(sender, params["listing"]):
         listing = listings.take_down(sender.user, params["listing"])
     return Reply("done.off", {"listing": listing.pk, "crop": listing_crop(listing)})
+
+
+# The change the app's PATCH listings/<id>/ {"is_active": true} makes, so ON
+# meets the same rules: not a take-down, so it is a New Commitment and waits
+# while Ratings Due, and the Farm needs its map pin (architecture ticket 12).
+PUT_ON_SALE = listings.ListingChange(is_active=True)
+
+
+def on_command(sender, args):
+    """ON <listing>: put a Listing the Farmer took off sale back on sale
+    (architecture ticket 12). A deleted Listing is no longer theirs to
+    choose, so it never comes back."""
+    refuse_if_waiting(sender, CHANGE_LISTING)
+    listing = owned_listing(sender, args["listing"])
+    values = {"listing": listing.pk, "crop": listing_crop(listing)}
+    if listing.is_active == 1:
+        return Reply("reply.on_already", values)
+    check_listing_change(sender, listing, PUT_ON_SALE)
+    return confirm_with_code(
+        sender, "on", {"listing": listing.pk}, "confirm.on", **values
+    )
+
+
+def do_on(sender, params):
+    listing = change_listing(sender, params["listing"], PUT_ON_SALE)
+    return Reply(
+        "done.on",
+        {
+            "listing": listing.pk,
+            "crop": listing_crop(listing),
+            "kg": weight(listing.crop.available_stock_kg),
+            "price": money(listing.listing_price_per_kg),
+        },
+    )
 
 
 def expense_data(params):
@@ -822,6 +878,7 @@ COMMANDS = {
     "LIST": list_command,
     "STOCK": stock_command,
     "PRICE": price_command,
+    "ON": on_command,  # architecture ticket 12
     # Never waits (architecture ticket 08, Q20).
     "OFF": off_command,
     "EXP": exp_command,
@@ -835,6 +892,7 @@ ACTIONS = {
     "stock": do_stock,
     "price": do_price,
     "off": do_off,
+    "on": do_on,
     "exp": do_exp,
     "accept": do_accept,
     "decline": do_decline,
