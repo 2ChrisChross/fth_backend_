@@ -27,6 +27,25 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-24 — The conversation list without per-row queries (performance ticket 12)
+**What:** `shared/conversations.page_data` fetches each page's Mock Buyers
+(`mock_buyer_ids`, by `buyer_id IN`), live blocks in either direction
+(`block_pairs`) and unread counts (`unread_counts`, one grouped query over
+each conversation's range after its read pointer) once for the page,
+instead of four statements per row. `conversation_data` is now
+`page_data` for one conversation; `block_state` takes the page's blocks,
+or runs its own single query when given none, as every send, upload slot
+and Mock Buyer reply does. Same answers byte for byte, paged and unpaged;
+`MESSAGE_BLOCKS` still means "blocked now", so an ended block never counts.
+A big account's list: 127 → 6 statements, 67 → 14 ms; 300 conversations:
+1,203 → 6, 594 → 58 ms.
+**Why:** owner, 2026-12-24: make the backend faster, least risky first
+(`.scratch/performance/`, survey 1.6).
+**Migrations:** none
+**API impact:** none.
+**Config/ops:** none
+**Files:** `shared/conversations.py`; test `shared/test_conversation_rows.py`.
+
 ### 2026-12-24 — Three findings of the API guide audit
 **What:**
 - `PATCH /api/farmers/listings/<id>/pricing/` and `.../calendar/` now check
