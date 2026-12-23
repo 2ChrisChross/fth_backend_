@@ -115,6 +115,24 @@ def farmer_users():
     return User.objects.filter(role=farmer_role_id, deleted_at__isnull=True)
 
 
+def buyer_businesses():
+    """The Buyers' Businesses Staff work with, as ``farmer_users`` for
+    Farmers (soft deletes ticket 02): not removed (``date_time_deleted``),
+    and not of a deleted Account. One with no Account on record stays."""
+    return BulkBuyer.objects.filter(
+        date_time_deleted__isnull=True, user__deleted_at__isnull=True
+    )
+
+
+def mover_companies():
+    """The Movers Staff work with, as ``farmer_users`` for Farmers (soft
+    deletes ticket 02): not removed (``date_time_deleted``), and not run by
+    a deleted Account. One with no Mover Manager on record stays."""
+    return Mover.objects.filter(
+        date_time_deleted__isnull=True, user__deleted_at__isnull=True
+    )
+
+
 def dashboard_url(section):
     route_names = {
         "farmers": "farmers:dashboard",
@@ -192,7 +210,7 @@ def _mover_rows(
         mover_id=OuterRef("mover_id"), deleted_at__isnull=True
     )
     movers = (
-        Mover.objects.filter(date_time_deleted__isnull=True)
+        mover_companies()
         .select_related("user")
         .annotate(
             dashboard_created_at=Coalesce(
@@ -443,11 +461,15 @@ def build_dashboard_rows(
             .order_by("created_at")
             .values("created_at")[:1]
         )
-        bulk_buyers = BulkBuyer.objects.select_related("user", "address").annotate(
-            dashboard_created_at=Coalesce(
-                "date_time_created",
-                Subquery(creation_date_query),
-                first_code_request("businesses"),
+        bulk_buyers = (
+            buyer_businesses()
+            .select_related("user", "address")
+            .annotate(
+                dashboard_created_at=Coalesce(
+                    "date_time_created",
+                    Subquery(creation_date_query),
+                    first_code_request("businesses"),
+                )
             )
         )
         if sort_field == "status":

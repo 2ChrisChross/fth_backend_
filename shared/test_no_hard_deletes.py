@@ -7,7 +7,9 @@ below, with why it may be there. A new one fails this test until it is
 listed, so a hard delete of a person's data can't slip in unnoticed:
 soft-delete it instead (``deleted_at``, as Listings, expense lines, crop
 growth photos, Vehicles, Drivers and Accounts are), or, for a main photo,
-record it as a ``PastPhoto``."""
+record it as a ``PastPhoto``. A live link that must go (who is blocked now,
+what is on a Trip now) is copied to a history table first, in the same
+transaction (soft deletes ticket 02)."""
 
 import re
 from pathlib import Path
@@ -39,9 +41,17 @@ ALLOWED_DELETES = {
     "farmers/tokens.py": (1, "revoked refresh tokens past their expiry"),
     "shared/push.py": (3, "push device tokens"),
     "shared/management/commands/run_daily_maintenance.py": (1, "expired rows"),
-    # Working state, not something a person gave us.
-    "movers/trips.py": (1, "an Order taken off a planned Trip's manifest"),
-    "shared/conversations.py": (1, "unblocking: the block itself ends"),
+    # Live links only (soft deletes ticket 02): each is copied to its history
+    # first, in the same transaction.
+    "movers/trips.py": (
+        1,
+        "live link only; history kept in TRIP_MANIFEST_HISTORY "
+        "(a Delivery leaving its Trip)",
+    ),
+    "shared/conversations.py": (
+        1,
+        "live link only; history kept in MESSAGE_BLOCK_HISTORY (unblocking)",
+    ),
 }
 
 # file: (number of ``delete_object(`` calls, why they are allowed).

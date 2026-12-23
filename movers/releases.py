@@ -51,7 +51,7 @@ from shared.audit import log_staff_audit_change
 from shared.notifications import email_staff
 
 from .deliveries import active_delivery
-from .models import Delivery, Strike
+from .models import Delivery, Strike, TripManifestHistory
 from .open_deliveries import open_deliveries
 from .ready_loads import announce_after_commit
 from .trips import mark_released
@@ -62,7 +62,12 @@ UNCHOSEN_ALERT = timedelta(hours=48)
 
 
 def _release(terms, delivery, now, reason=None, note="", staff_user=None):
-    mark_released(delivery, now)
+    why = TripManifestHistory.Why
+    mark_released(
+        delivery,
+        now,
+        why.NO_SHOW if reason == Strike.Reason.NO_SHOW else why.GIVEN_BACK,
+    )
     strike = None
     if reason:
         strike = strike_mover(

@@ -63,6 +63,7 @@ from .models import (
     DeliveryTrip,
     Driver,
     TripManifest,
+    TripManifestHistory,
     Vehicle,
 )
 from .route_suggestion import Suggestion, clear_suggestion, suggest
@@ -165,7 +166,7 @@ def _check_load(load_kg, vehicle, message):
         raise TripRefused(OVER_WEIGHT, message)
 
 
-def _save_trip(planner, driver, vehicle, plan, load_kg, by_order):
+def _save_trip(planner, driver, vehicle, plan, load_kg, by_order, now):
     """The Trip, with each Delivery (v3 ``Delivery`` or v1
     ``DeliveryAssignment``, by Order) on it in the Mover's order."""
     trip = DeliveryTrip.objects.create(
@@ -183,7 +184,7 @@ def _save_trip(planner, driver, vehicle, plan, load_kg, by_order):
         delivery.trip = trip
         delivery.save(update_fields=["trip"])
         TripManifest.objects.create(
-            trip=trip, order_id=order_id, dropoff_sequence=sequence
+            trip=trip, order_id=order_id, dropoff_sequence=sequence, added_at=now
         )
     return trip
 
@@ -239,6 +240,7 @@ def plan_trip(planner, mover, plan, now):
             plan,
             load_kg,
             {delivery.order_id: delivery for delivery in deliveries},
+            now,
         )
     # The router is asked only once the Trip is saved and its locks freed.
     suggestion = suggest(trip.pk) if plan.optimize else Suggestion(False, None)
@@ -290,6 +292,7 @@ def plan_v1_trip(planner, mover, plan, now):
             plan,
             load_kg,
             {assignment.order_id: assignment for assignment in assignments},
+            now,
         )
         notify_trip(trip)
     return trip
@@ -330,12 +333,21 @@ def advance_trip_of(order_id, now=None):
         advance_trip(trip_id, now)
 
 
-def leave_trip(delivery, now=None):
-    """Take a not-yet-picked-up Delivery off its Trip."""
+def leave_trip(delivery, now=None, why=""):
+    """Take a not-yet-picked-up Delivery off its Trip. Its place on the Trip
+    is kept in ``TripManifestHistory`` first, with ``why`` (a
+    ``TripManifestHistory.Why``), in the same transaction (soft deletes
+    ticket 02): the live ``TripManifest`` is only what is on the Trip now."""
     trip_id = delivery.trip_id
     if trip_id is None:
         return
-    TripManifest.objects.filter(trip_id=trip_id, order_id=delivery.order_id).delete()
+    now = now or timezone.now()
+    with transaction.atomic():
+        for manifest in TripManifest.objects.select_for_update().filter(
+            trip_id=trip_id, order_id=delivery.order_id
+        ):
+            _keep_history(manifest, now, why)
+            manifest.delete()
     # Its suggested stop order (ticket 13) no longer fits the Trip.
     clear_suggestion(trip_id)
     delivery.trip = None
@@ -343,10 +355,26 @@ def leave_trip(delivery, now=None):
     advance_trip(trip_id, now)
 
 
-def mark_released(delivery, now=None):
-    """Release a not-yet-picked-up Delivery: it leaves its Trip, and its Order
-    is free for another Mover (or none, once cancelled)."""
+def _keep_history(manifest, now, why):
+    TripManifestHistory.objects.create(
+        manifest_id=manifest.manifest_id,
+        trip_id=manifest.trip_id,
+        order_id=manifest.order_id,
+        dropoff_sequence=manifest.dropoff_sequence,
+        pickup_sequence=manifest.pickup_sequence,
+        pickup_minutes=manifest.pickup_minutes,
+        dropoff_minutes=manifest.dropoff_minutes,
+        added_at=manifest.added_at,
+        left_at=now,
+        why=why,
+    )
+
+
+def mark_released(delivery, now=None, why=""):
+    """Release a not-yet-picked-up Delivery: it leaves its Trip (``why``, a
+    ``TripManifestHistory.Why``, is kept with it), and its Order is free for
+    another Mover (or none, once cancelled)."""
     now = now or timezone.now()
-    leave_trip(delivery, now)
+    leave_trip(delivery, now, why)
     delivery.released_at = now
     delivery.save(update_fields=["released_at"])

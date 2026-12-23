@@ -448,14 +448,13 @@ class DashboardRowBuilderTests(SimpleTestCase):
             is_verified=1,
         )
         queryset = MagicMock()
+        queryset.select_related.return_value = queryset
         queryset.annotate.return_value = queryset
         queryset.order_by.return_value = queryset
         queryset.__iter__.return_value = iter([bulk_buyer])
 
-        with patch(
-            "dashboard.services.BulkBuyer.objects.select_related",
-            return_value=queryset,
-        ):
+        # The Businesses Staff work with (soft deletes ticket 02).
+        with patch("dashboard.services.buyer_businesses", return_value=queryset):
             rows = build_dashboard_rows("businesses", "")
 
         self.assertEqual(rows[0]["entity"], bulk_buyer)

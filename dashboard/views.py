@@ -13,7 +13,6 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
-from businesses.models import BulkBuyer
 from farmers import r2
 from farmers.models import Crop, CropStagePhoto, Farm, FarmerCodeRequest
 from farmers.workflows import (
@@ -24,7 +23,7 @@ from farmers.workflows import (
     mark_farmer_code_mailed,
     review_farmer_code_request,
 )
-from movers.models import Mover, Vehicle
+from movers.models import Vehicle
 from shared import code_requests, code_vault
 from shared.audit import log_staff_audit_change
 from shared.models import AccountCodeRequest, AuditLog, ElectronicDocument
@@ -44,9 +43,11 @@ from .permissions import (
 from .services import (
     DASHBOARD_PAGE_SIZE,
     build_dashboard_rows,
+    buyer_businesses,
     database_ready_for_dashboard,
     farmer_users,
     full_name,
+    mover_companies,
     verified_filter,
 )
 from .services import dashboard_url as _dashboard_url
@@ -344,15 +345,12 @@ def dashboard_reports(request):
         ]
 
     farmers = farmer_users()
-    buyers = BulkBuyer.objects.all()
-    movers = Mover.objects.filter(date_time_deleted__isnull=True)
-    # The Vehicles the Movers list shows: not removed, of a Mover not removed
+    # Each without deleted Accounts, as the lists (soft deletes ticket 02).
+    buyers = buyer_businesses()
+    movers = mover_companies()
+    # The Vehicles the Movers list shows: not removed, of a Mover it lists
     # (dashboard/services.py _mover_rows; code review P3).
-    vehicles = Vehicle.objects.filter(
-        deleted_at__isnull=True,
-        mover__isnull=False,
-        mover__date_time_deleted__isnull=True,
-    )
+    vehicles = Vehicle.objects.filter(deleted_at__isnull=True, mover__in=movers)
     movers_url = reverse("movers:dashboard")
     cards = [
         {
