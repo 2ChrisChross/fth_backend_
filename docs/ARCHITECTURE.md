@@ -518,7 +518,18 @@ and `push-settings/` (§12 "Push notifications").
 
 - A numeric string is returned as an int.
 - Otherwise it looks up the row case-insensitively and returns its `ordering`.
-  It tries the legacy `order_id` column first, then `ordering`.
+  It reads the legacy `order_id` column where the database still has it, else
+  `ordering`. Which one is found once per process from the table's columns
+  (performance ticket 01); it no longer tries `order_id`, fails and rolls back
+  on every lookup.
+- Each process remembers the values it has found (performance ticket 01):
+  once known, a lookup costs no query. It ran on every authenticated request
+  and hundreds of times per conversation list. A value not found is looked up
+  again each time. Saving or deleting an `EnumeratedValue` through Django, or
+  migrating, forgets them all (`clear_enum_cache`); a change made straight in
+  the database is seen after the next deploy or restart. Enumerated values
+  are written only by migrations, and their numbers are stored in
+  `USERS.role` and elsewhere, so they are not edited live.
 
 [shared/enums.py](../shared/enums.py) `enum_rows()` lists choices. Users store
 the enum's *ordering number*, not `enum_id`.

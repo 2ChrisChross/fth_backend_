@@ -27,6 +27,27 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-24 — Enumerated values remembered per process (performance ticket 01)
+**What:** `shared/registration.resolve_enum_order_id` remembers the values
+it has found, per process, and finds the ordering column (`order_id` where
+the legacy column exists, else `ordering`) once instead of trying
+`order_id`, failing and rolling back on every lookup. Values not found are
+looked up each time. `clear_enum_cache()` forgets them; it runs when an
+`EnumeratedValue` is saved or deleted through Django and after migrating.
+Every answer is unchanged (94 polled routes compared byte for byte on a
+seeded demo database). The lookup ran on every authenticated request (6
+round trips and a Postgres ERROR line each) and 170 times per conversation
+list: Farmer `conversations/` 437 → 97 statements, every other
+authenticated route 2 fewer.
+**Why:** owner, 2026-12-24: make the backend faster, least risky first
+(`.scratch/performance/`).
+**Migrations:** none
+**API impact:** none.
+**Config/ops:** an enumerated value changed straight in the database (not
+through Django) is seen after the next deploy or restart.
+**Files:** `shared/registration.py`; tests `shared/test_enum_lookup.py`,
+`shared/test_conversation_world.py`.
+
 ### 2026-12-23 — A Farmer's profile for Buyers; codes beside the words the app matches (mobile-app-asks tickets 03, 04)
 **What:** Ticket 03: new `GET /api/businesses/farmers/<farmer_id>/`
 (`businesses/farmer_profile.py`, `FarmerProfileView`) for a signed-in

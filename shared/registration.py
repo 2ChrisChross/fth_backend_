@@ -1,6 +1,7 @@
 from urllib.parse import urlsplit
 
 from django.db import connection
+from django.db.models.signals import post_delete, post_migrate, post_save
 from django.db.transaction import atomic
 
 from .models import Address, ElectronicDocument, EnumeratedValue, PhoneNumber
@@ -21,6 +22,78 @@ def phone_number_in_use(value):
     ).exists()
 
 
+# Enumerated values are written only by migrations, so each process remembers
+# the ones it has found (performance ticket 01): the lookup ran on every
+# request, and hundreds of times in a conversation list. Values not found are
+# looked up again each time. Saving or deleting a row through Django, or
+# migrating, forgets everything; a change made straight in the database is
+# seen after the next restart.
+_enum_values = {}  # (alias, type, value) -> ordering number
+_enum_columns = {}  # alias -> the ordering column this database has
+ENUM_ORDER_COLUMNS = ("order_id", "ordering")  # the legacy name first, as before
+
+
+def clear_enum_cache(columns=True, **kwargs):
+    """Forget the remembered values (and, by default, the column found).
+    Also a signal receiver, hence ``**kwargs``."""
+    _enum_values.clear()
+    if columns:
+        _enum_columns.clear()
+
+
+def _enum_order_column():
+    """``order_id`` where the legacy column is still there, else ``ordering``;
+    None when neither is. Found once per process instead of trying the legacy
+    name, failing and rolling back on every lookup."""
+    alias = connection.alias
+    if alias not in _enum_columns:
+        with atomic(using=alias):
+            with connection.cursor() as cursor:
+                found = {
+                    column.name
+                    for column in connection.introspection.get_table_description(
+                        cursor, EnumeratedValue._meta.db_table
+                    )
+                }
+        _enum_columns[alias] = next(
+            (name for name in ENUM_ORDER_COLUMNS if name in found), None
+        )
+    return _enum_columns[alias]
+
+
+def _find_enum_order_id(enum_type, value):
+    """``(found, ordering)`` from the database, case-insensitively."""
+    try:
+        column = _enum_order_column()
+    except Exception:
+        return False, None
+    if column is None:
+        try:
+            enum = EnumeratedValue.objects.filter(
+                type__iexact=str(enum_type), value__iexact=value
+            ).first()
+        except Exception:
+            return False, None
+        return enum is not None, enum.ordering if enum is not None else None
+    table_name = connection.ops.quote_name(EnumeratedValue._meta.db_table)
+    quoted = connection.ops.quote_name(column)
+    try:
+        with atomic(using=connection.alias):
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    (
+                        f"SELECT {quoted} FROM {table_name} "
+                        f"WHERE LOWER(type) = LOWER(%s) "
+                        f"AND LOWER(value) = LOWER(%s) LIMIT 1"
+                    ),
+                    [str(enum_type), value],
+                )
+                row = cursor.fetchone()
+    except Exception:
+        return False, None
+    return (True, row[0]) if row else (False, None)
+
+
 def resolve_enum_order_id(enum_type, raw_value):
     if raw_value is None:
         return None
@@ -32,32 +105,18 @@ def resolve_enum_order_id(enum_type, raw_value):
     if value.isdigit():
         return int(value)
 
-    table_name = connection.ops.quote_name(EnumeratedValue._meta.db_table)
-    for column in ("order_id", "ordering"):
-        try:
-            with atomic(using=connection.alias):
-                with connection.cursor() as cursor:
-                    cursor.execute(
-                        (
-                            f"SELECT {column} FROM {table_name} "
-                            f"WHERE LOWER(type) = LOWER(%s) "
-                            f"AND LOWER(value) = LOWER(%s) LIMIT 1"
-                        ),
-                        [str(enum_type), value],
-                    )
-                    row = cursor.fetchone()
-                if row:
-                    return row[0]
-        except Exception:
-            continue
+    key = (connection.alias, str(enum_type), value)
+    if key in _enum_values:
+        return _enum_values[key]
+    found, ordering = _find_enum_order_id(enum_type, value)
+    if found:
+        _enum_values[key] = ordering
+    return ordering
 
-    try:
-        enum = EnumeratedValue.objects.filter(
-            type__iexact=str(enum_type), value__iexact=value
-        ).first()
-        return enum.ordering if enum is not None else None
-    except Exception:
-        return None
+
+post_save.connect(clear_enum_cache, sender=EnumeratedValue)
+post_delete.connect(clear_enum_cache, sender=EnumeratedValue)
+post_migrate.connect(clear_enum_cache)
 
 
 def street_line(house_number, street):
