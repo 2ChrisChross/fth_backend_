@@ -2349,7 +2349,8 @@ migrations keep the words `claim` and `unclaimed`.
   returns counts only (`nearby_farms` distinct Farms, `total_kg`, the date
   span, this Order's drop-off town), or `None`. The work is done by
   `ShippingOrders(terms)` (performance ticket 04): one `shipping_terms()`
-  query for the Pickup Dates within reach of all the given Orders, each
+  query (its Buyers' Business addresses loaded with it through
+  `with_business_addresses`, ticket 03) for the Pickup Dates within reach of all the given Orders, each
   Candidate built at most once (an Order's own shipping row is its
   Candidate), then `matches(terms)` filters that list in memory (the same
   ±2 days, the Order itself and its own Farm left out) and hands it to

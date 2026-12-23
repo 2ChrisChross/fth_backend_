@@ -17,7 +17,11 @@ from rest_framework import serializers
 from rest_framework.response import Response
 
 from businesses.buyer_record import buyer_record_data, with_buyer_record
-from businesses.delivery_fees import business_address, pickup_address
+from businesses.delivery_fees import (
+    business_address,
+    pickup_address,
+    with_business_addresses,
+)
 from businesses.models import OrderTerms
 from businesses.new_commitments import CHOOSE_GROUP, gate
 from businesses.order_core import OrderFlowError
@@ -191,16 +195,18 @@ def load_status(group, thresholds):
 def shipping_terms():
     """Accepted Orders a Mover carries or will carry, chosen or not: what
     group pooling counts (capstone ticket 12)."""
-    return OrderTerms.objects.filter(
-        status=OrderTerms.Status.ACCEPTED,
-        fulfilment=OrderTerms.Fulfilment.MOVER,
-        order__deleted_at__isnull=True,
-        unchosen_offered_at__isnull=True,
-    ).select_related(
-        "order__buyer",
-        "listing__calendar__pickup_address",
-        "crop__farm__address",
-        "crop__crop_type",
+    return with_business_addresses(
+        OrderTerms.objects.filter(
+            status=OrderTerms.Status.ACCEPTED,
+            fulfilment=OrderTerms.Fulfilment.MOVER,
+            order__deleted_at__isnull=True,
+            unchosen_offered_at__isnull=True,
+        ).select_related(
+            "order__buyer",
+            "listing__calendar__pickup_address",
+            "crop__farm__address",
+            "crop__crop_type",
+        )
     )
 
 

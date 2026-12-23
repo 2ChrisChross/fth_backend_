@@ -27,6 +27,20 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-24 — Shipping Orders' Business addresses loaded with them (performance tickets 03 + 04)
+**What:** `movers/consolidation_groups.shipping_terms()` now loads its
+Buyers' Business addresses in the same request through ticket 03's
+`with_business_addresses`, so the Farmer's `v3/orders/` and
+`notifications/` no longer look one up per shipping Order. The query-count
+test in `businesses/test_order_list_answers.py` now counts every query
+(it left the address lookups out while ticket 03 was on its own branch);
+it went red (49 vs 23 queries on the Farmer side after two more rounds of
+Orders) and is green with the change. The same test's lookup of a
+notification whose `order_id` is `true` no longer takes it for Order 1, which
+failed on a fresh test database.
+**Why:** joins tickets 03 and 04, which were built side by side.
+**Answers:** unchanged.
+
 ### 2026-12-24 — Buyer v3/orders without per-Order lookups (performance ticket 05)
 **What:** The Buyer's `v3/orders/` and `notifications/` look up, once per
 page: the live Payments (`payments.service.live_payments`, the same

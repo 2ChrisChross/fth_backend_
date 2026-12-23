@@ -400,7 +400,10 @@ class OrderListAnswersTests(RichOrdersTestBase):
                 for note in inbox:
                     order_id = note["data"].get("order_id")
                     with self.subTest(side=side, notification=note["kind"]):
-                        self.assertEqual(note["order"], by_id.get(order_id))
+                        # ``True`` is not Order 1, though Python's dict
+                        # lookup takes it for 1 (a fresh database has Order 1).
+                        listed = by_id.get(order_id) if type(order_id) is int else None
+                        self.assertEqual(note["order"], listed)
         # The fixture holds what it says it does.
         self.assertGreater(pooled, 3)
         self.assertGreater(consolidated, 3)
@@ -421,8 +424,8 @@ class OrderListAnswersTests(RichOrdersTestBase):
             self.assertEqual(text, path.read_text(encoding="utf-8"))
 
     def count(self, api, url):
-        """The queries one call makes, but for the Buyers' Business address
-        lookups: performance ticket 03 looks those up once."""
+        """The queries one call makes, every one of them: with performance
+        ticket 03 the Buyers' Business addresses are loaded once too."""
         statements = []
 
         def record(execute, sql, params, many, context):
@@ -431,13 +434,7 @@ class OrderListAnswersTests(RichOrdersTestBase):
 
         with connection.execute_wrapper(record):
             self.get(api, url)
-        addresses = [
-            sql
-            for sql in statements
-            if 'FROM "BULK_BUYERS"' in sql
-            and '"BULK_BUYERS"."address_id" IS NOT NULL' in sql
-        ]
-        return len(statements) - len(addresses)
+        return len(statements)
 
     def test_queries_do_not_grow_with_the_orders(self):
         self.batch()
