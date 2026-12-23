@@ -7,6 +7,16 @@ Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`
 unless an entry names another. Mover apps use `/api/movers/` (see
 "The Mover API is `/api/movers/`" below).
 
+## Listing pricing and calendar check the body first (2026-12-24)
+
+Farmer app. `PATCH listings/{id}/pricing/` and `PATCH listings/{id}/calendar/`
+now look up the Listing and validate the body before Ratings Due, like every
+other New Commitment. While Ratings are Due a malformed body now gets its
+`400` and a missing Listing its `404`, where they used to get
+`403 ratings_pending`. A valid change still gets the `403` and the rating
+screen. **App:** nothing to change if it already handles `400`/`404` on these
+routes.
+
 ## For the mobile developers: what changed since build v27 (2026-12-23)
 
 All apps. Build v27 was made against backend `a2da918`. Since then no
