@@ -144,11 +144,13 @@ client IP and, where a username or phone is in the body, per account. Defaults
 
 | Scope | Default | Applies to |
 |---|---|---|
-| `login_ip` / `login_account` | 100 / 10 | `login/` |
-| `code_ip` / `code_account` | 60 / 10 | `verify-code/`, `recover/`, `code-requests/`, document-request endpoints |
+| `login_ip` / `login_account` | 100 / 10 | `login/`. `login_account` (keyed on `username`) also counts the other routes that take a username and password in the body: Buyer and Mover `code-requests/` and `v2/reapply/`, and the Farmer document-request routes (V1 and V2) |
+| `code_ip` / `code_account` | 60 / 10 | `code_ip`: `verify-code/`, `recover/`, `code-requests/` and the Farmer V1 document-request routes. `code_account` (keyed on `phone_number`, then `username`): `verify-code/` (every role), Farmer `recover/` and Farmer `code-requests/` |
 | `refresh_ip` | 600 | `token/refresh/` |
 | `register_ip` | 20 | V1 `register/` |
 | `buyer_register_v2` / `movers_register_v2`, `buyer_upload_v2` / `movers_upload_v2` | 20 / 60 | V2 registration, reapply and upload slots |
+| `farmer_register_v2` / `farmer_upload` | 20 / 60 | Farmer `v2/register/`; Farmer `v2/register/upload-urls/` and the V2 document-request routes (per IP, fixed in code) |
+| `farmer_sensitive_change` / `farmer_photo` | 10 / 120 per user | Farmer `v2/me/password/` and `v2/me/phone/`; Farmer photo routes (`v2/uploads/`, `v2/farms/`, farm and crop photos, stage photos) |
 | `map_lookup_ip` | 300 | web map lookup |
 | `arrival_photo` | 120 per user (`THROTTLE_ARRIVAL_PHOTO`) | v3 `photo-slot/` and `arrived/` for Movers and Farmers (one shared counter per Account) |
 | `road_matrix` | 60 per user | Mover `v3/road-matrix/` (`THROTTLE_ROAD_MATRIX`) |
@@ -157,6 +159,25 @@ client IP and, where a username or phone is in the body, per account. Defaults
 
 On `429`, show "too many attempts, try again later" and do not retry
 automatically.
+
+### Compressed answers (gzip)
+
+Since performance ticket 08 (2026-12-24), a JSON answer under `/api/` is
+gzipped when the request sends `Accept-Encoding: gzip` (with a `q` above 0)
+and the answer is at least 1 KB (1024 bytes), is not streamed and is not
+already encoded. It then has `Content-Encoding: gzip`, and the body after
+decompression is byte for byte the uncompressed one. Every JSON answer of
+1 KB or more under `/api/` carries `Vary: Accept-Encoding`, compressed or
+not. A request without the header gets the plain answer, as before.
+Requests that carry the Django session cookie (the Staff routes under
+`/api/`) are never compressed, and neither are HTML pages. A compressed
+answer is kept only when it is smaller; an `ETag` becomes a weak one
+(`W/"…"`). Code: `shared/middleware.py` (`ApiGZipMiddleware`).
+
+- OkHttp, Dart's `HttpClient` and `fetch` send the header and decompress on
+  their own. An app that sets `Accept-Encoding` by hand must decompress the
+  body itself.
+- The server can turn it off with `API_GZIP=off`.
 
 ### Pagination (opt-in)
 
@@ -305,7 +326,7 @@ name** (for example `"Other"`) or its **ordering number** (for example `1`).
 
 ## Farmer API (`/api/farmers/`)
 
-Everything below is derived from `farmers/api_urls.py`, the views in `farmers/views.py`, `views_v2.py`, `profile_v2.py`, `photos_v2.py`, `marketplace.py`, `orders_v3.py`, `analytics.py`, `mock_buyers.py`, `shared/payout_numbers.py`, their serializers and `farmers/r2.py`.
+Everything below is derived from `farmers/api_urls.py`, the views in `farmers/views.py`, `views_v2.py`, `profile_v2.py`, `photos_v2.py`, `marketplace.py`, `listings.py` (the Listing module), `orders_v3.py`, `analytics.py`, `mock_buyers.py`, `shared/payout_numbers.py`, their serializers and `farmers/r2.py`.
 
 **Farmer-specific notes** (the general [Conventions](#conventions) also apply)
 
@@ -942,14 +963,14 @@ Creates a listing, either for an existing crop or for a new crop.
 
 Mode A copies the crop's latest calendar (or makes an empty one) and does not change the crop's own price. Mode B creates a crop with the given stock and price, plus an empty calendar.
 - **Response:** `201` listing object.
-- **Errors:** `400` `{"non_field_errors": ["Choose an existing crop or a farm and crop type, not both."]}`, `"Update existing crop stock separately after creating the listing."`, `"Provide an existing crop ID, or both a farm ID and crop type ID."`, `{"available_stock_kg": ["Enter available stock for the new crop."]}`, `{"crop_id": "This crop has no crop type and cannot be listed."}` (a string, not a list), `{"crop_type_id": ["<crop type> can't be listed: Farm to Home sells fresh fruits, vegetables, grains and legumes only."]}` (the crop type has no Produce Category), `{"crop_type_id": ["<crop type> can't be listed: <Produce Category> takes no new Listings."]}` (Staff retired its Produce Category, capstone ticket 25), `{"crop_type_id": ["<crop type> can't be listed until Staff approve it."]}` (your own Proposed Crop Type, still waiting; capstone ticket 43), `{"crop_type_id": ["<crop type> can't be listed: Staff did not approve it. Change the Crop's crop type to list it."]}` (your rejected one); in mode A the same messages come under `crop_id`; `401`; `404` crop, farm or crop type not found. Listings already made of such a crop type stay as they are and can still be edited.
+- **Errors:** `400` `{"non_field_errors": ["Choose an existing crop or a farm and crop type, not both."]}`, `"Update existing crop stock separately after creating the listing."`, `"Provide an existing crop ID, or both a farm ID and crop type ID."`, `{"available_stock_kg": ["Enter available stock for the new crop."]}`, `{"crop_id": "This crop has no crop type and cannot be listed."}` (a string, not a list), `{"crop_type_id": ["<crop type> can't be listed: Farm to Home sells fresh fruits, vegetables, grains and legumes only."]}` (the crop type has no Produce Category), `{"crop_type_id": ["<crop type> can't be listed: <Produce Category> takes no new Listings."]}` (Staff retired its Produce Category, capstone ticket 25), `{"crop_type_id": ["<crop type> can't be listed until Staff approve it."]}` (your own Proposed Crop Type, still waiting; capstone ticket 43), `{"crop_type_id": ["<crop type> can't be listed: Staff did not approve it. Change the Crop's crop type to list it."]}` (your rejected one); in mode A the same messages come under `crop_id`; `401`; `403 {"code": "ratings_pending", …}` while [Ratings Due](#ratings-due-rate-or-skip-first) (after the field checks and a negative amount, before the rest); `404` crop, farm or crop type not found. Listings already made of such a crop type stay as they are and can still be edited.
 
 #### PATCH /api/farmers/listings/{listing_id}/
 Partially updates a listing and its crop.
 - **Auth:** Farmer JWT (Bearer)
 - **Request (JSON, all optional):** `title` (max 255), `batch_number` (max 255, blank ok; sets the crop's batch), `available_stock_kg` (decimal ≥ 0; sets the crop's stock; accepted Preorders on the Crop take their share of it first, and the response shows what is left; see "Preorders at harvest" under [v3 Orders](#orders-v3)), `price_per_kg` (decimal ≥ 0; sets both the listing and crop price), `is_active` (boolean), `farmer_delivers` (boolean). Unknown fields are ignored; an empty body returns `200` unchanged (but `403 ratings_pending` while [Ratings Due](#ratings-due-rate-or-skip-first); only `{"is_active": false}` passes then). Changing `farmer_delivers` does not affect Orders already proposed: each v3 Order fixes who carries it at proposal.
 - **Response:** `200` listing object.
-- **Errors:** `400`; `401`; `404`.
+- **Errors:** `400`; `401`; `403 {"code": "ratings_pending", …}` while [Ratings Due](#ratings-due-rate-or-skip-first), unless the body only takes the Listing down (after the field checks and a negative amount, before the `404`); `404`.
 
 #### DELETE /api/farmers/listings/{listing_id}/
 Deletes one of the Farmer's Listings for the Farmer (mobile-app asks ticket 01, 2026-12-23). This is a soft delete: nothing is erased, the Listing and its calendar, expenses, pricing and Orders stay stored and still count in the Farmer's sales statistics. It is taken off sale, as `PATCH` with `{"is_active": false}`, and marked deleted, so it no longer appears in `GET listings/`, in the marketplace feeds (`v3/listings/`, `listings/`) or anywhere a Listing is chosen, and can't be changed or put back on sale (its `calendar/`, `expenses/` and `pricing/` routes answer `404` too). Its Orders, past and under way, are kept and carry on exactly as after taking it down (a proposed one can still be accepted or declined); Order, Payout and history screens still show its crop and title. Like taking down, deleting starts nothing new: it is **not** a New Commitment and works while [Ratings Due](#ratings-due-rate-or-skip-first). There is no undo: to sell the Crop again, post a new Listing (`POST listings/` with its `crop_id`).
@@ -988,7 +1009,7 @@ Updates calendar fields; creates the calendar if missing.
 
 If the calendar is shared with another listing or already used by order items, the server copies it first and links this listing to the copy, so **`calendar_id` in the response may change**. Editing dates keeps the reported `crop_stage`. Reporting `crop_stage` `harvesting` or `ready_for_delivery` starts the Crop's harvest, and so its Freshness, unless one is under way (see the Freshness object above).
 - **Response:** `200` calendar object.
-- **Errors:** `400` `["Provide at least one schedule field."]` (bare list), `{"<stage>_end": ["The end date must not be before the start date."]}`, `{"crop_stage": ["\"x\" is not a valid choice."]}`, `{"crop_stage": ["Crop stages are not configured."]}` (enum rows missing), field validation; `401`; `404`.
+- **Errors:** `400` `["Provide at least one schedule field."]` (bare list), `{"<stage>_end": ["The end date must not be before the start date."]}`, `{"crop_stage": ["\"x\" is not a valid choice."]}`, `{"crop_stage": ["Crop stages are not configured."]}` (enum rows missing), field validation; `401`; `403 {"code": "ratings_pending", …}` while [Ratings Due](#ratings-due-rate-or-skip-first): this route asks it **first**, before the Listing is looked up or the body read, so a malformed body or another Farmer's Listing also gets the `403` then; `404`.
 
 #### GET /api/farmers/listings/{listing_id}/expenses/
 Lists the listing's operating expenses (by `expense_id`).
@@ -1035,7 +1056,7 @@ Sets the listing's markup per kg.
 - **Auth:** Farmer JWT (Bearer)
 - **Request (JSON):** `markup_per_kg` (decimal, required, ≥ 0, max 12 digits, 2 decimals).
 - **Response:** `200` pricing object as in GET.
-- **Errors:** `400`; `401`; `404`.
+- **Errors:** `400`; `401`; `403 {"code": "ratings_pending", …}` while [Ratings Due](#ratings-due-rate-or-skip-first): this route asks it **first**, before the Listing is looked up or the body read, so a malformed body or another Farmer's Listing also gets the `403` then; `404`.
 
 ---
 
@@ -1093,7 +1114,7 @@ Accepts a Proposed Order: it becomes **Accepted**, the Pickup Date is set and th
 - **Request (JSON):** `pickup_date` (date, required; today or later; for a Preorder, within the Crop's harvesting window, inclusive).
 - **Effect:**
   - Ordinary Order: the quantity is taken from the Crop's `available_stock_kg` now (stock is held).
-  - Preorder: no stock is taken while the Crop has none yet. Accepted Preorders on one Crop may total at most 80% of the calendar's `expected_quantity_kg`; this is checked again here under a lock. If the Farmer has already entered the harvest (stock above 0), the Preorder's quantity is taken now like an ordinary Order (`409` if there is not enough).
+  - Preorder: no stock is taken while the Crop has none yet. The Crop's Preorders that are Accepted or further on (Picked Up, Arrived, Completed or Unpaid) may total at most 80% of the calendar's `expected_quantity_kg`; this is checked again here under a lock. If the Farmer has already entered the harvest (stock above 0), the Preorder's quantity is taken now like an ordinary Order (`409` if there is not enough).
   - Delivered Orders: the Delivery Fee is re-priced from the **current** Rate Card using the distance stored at proposal, then fixed. Later Rate Card edits do not change it. `total` changes if the Rate Card changed since proposal.
   - The Buyer gets an `order.accepted` notification saying what they will pay once it has arrived (or once collected, for a Buyer Pickup).
 - **Response:** `200` v3 order object (`status: "accepted"`).
@@ -1132,7 +1153,7 @@ Picked Up → **Arrived**. **A photo is required.**
 - **Auth:** Farmer JWT (Bearer)
 - **Throttle:** `arrival_photo` (120/hour per user by default, `THROTTLE_ARRIVAL_PHOTO`; shared with `photo-slot/`)
 - **Request:** `photo` (string, required): the `upload_token` from `photo-slot/`, after the file was `PUT` to R2.
-- **Effect:** the server checks the token was issued for this Order and this user and is an image, verifies the object, and moves it to private storage at `deliveries/<order_id>/<uuid>.<ext>`. If marking the Order Arrived then fails (for example a `409` because it was already marked), that copy is deleted and the uploaded file is kept, so the same `photo` token can be sent again while it is valid (1 hour). Arriving **requests the Payment** (produce plus Delivery Fee; ticket 40): `payment_requested_at` is set and the Buyer gets `order.payment_requested`. The Order becomes **Completed** when the Buyer's Payment clears, and both Payouts follow (yours for the produce and, as you carried it, the Delivery Fee).
+- **Effect:** the server checks the token was issued for this Order and this user and is an image, verifies the object, and moves it to private storage at `deliveries/<order_id>/<uuid>.<ext>`. The Order's status is checked first, before the token: an Order not Picked Up (or already Arrived) gets the `409` and nothing is read or copied. If marking the Order Arrived still fails after the copy (another request marked it first), that copy is deleted and the uploaded file is kept, so the same `photo` token can be sent again while it is valid (1 hour). Arriving **requests the Payment** (produce plus Delivery Fee; ticket 40): `payment_requested_at` is set and the Buyer gets `order.payment_requested`. The Order becomes **Completed** when the Buyer's Payment clears, and both Payouts follow (yours for the produce and, as you carried it, the Delivery Fee).
 - **Response:** `200` v3 order object (`status: "arrived"`, `has_arrival_photo: true`).
 - **Errors:** `400` `{"photo": ["This field is required."]}`; `400` `{"photo": ["Upload token is invalid or expired."]}` / `["This photo upload is not for this Order."]` / `["The uploaded file changed. Upload it again."]` (the file was replaced after `photo-slot/`) / another object-check message; `401`; `404`; `409` `{"detail": "Only a Picked Up Order can be marked Arrived."}`; `429`; `503` photo storage unavailable.
 
@@ -1311,14 +1332,14 @@ Generates the 8-character code for an approved request (valid 14 days). The plai
 ```json
 {"request_id": 41, "status": "code_issued", "code": "K7P2QW9M", "expires_at": "2026-12-22T08:00:00Z"}
 ```
-- **Errors:** `403`; `404` `"Request not found."`; `409` `"Only approved requests can receive a code."`, `"The farmer has unanswered document requests. They must submit the documents or the requests must be revoked."` (verification only), `"The farmer account is not eligible for this code."`.
+- **Errors:** `403`; `404` `"Request not found."`; `409` `"Only approved requests can receive a code."`, `"The farmer has unanswered document requests. They must submit the documents or the requests must be revoked."` (verification only), `"The farmer account is not eligible for this code."` (the Account is deleted, is not a Farmer, is already verified for a verification code, or is not verified for a recovery code).
 
 #### POST /api/farmers/admin/code-requests/{request_id}/mark-mailed/
 Records that the code was mailed; only after this can the farmer use it.
 - **Auth:** Staff session + permission `farmers.issue_farmer_codes`
 - **Request:** no body.
 - **Response:** `200` `{"request_id": 41, "status": "mailed"}`
-- **Errors:** `403`; `404`; `409` `"Only issued codes can be marked as mailed."`, `"The code has expired; issue a new code request."` (the request is also set to `expired`).
+- **Errors:** `403`; `404` `"Request not found."`; `409` `"Only issued codes can be marked as mailed."`, `"The code has expired; issue a new code request."` (the request is also set to `expired`).
 
 #### GET /api/farmers/admin/farmers/{user_id}/document-requests/
 Lists every document request for a farmer (newest first) and the requestable document types.
@@ -1337,7 +1358,7 @@ Requests one or more documents from a farmer; notifies the farmer (in-app and em
 - **Auth:** Staff session + permission `farmers.request_farmer_documents`
 - **Request (JSON):** `doc_types` (list of `doc_type` IDs from `document_types`, required, non-empty; duplicates collapse), `message` (string, required, explains why).
 - **Response:** `201` `{"results": [<document request>, ...]}` — only newly created ones; types already pending are skipped.
-- **Errors:** `400` `"Provide doc_types as a list."`, `"A message explaining why the documents are needed is required."`, `"Choose valid document types."`, `"Choose at least one document type."`; `403`; `404` `"Farmer not found."`; `409` `"Documents can only be requested from farmer accounts."`, `"Those documents have already been requested from this farmer."`.
+- **Errors:** `400` `"Provide doc_types as a list."`, `"A message explaining why the documents are needed is required."`, `"Choose valid document types."`, `"Choose at least one document type."`; `403`; `404` `"Farmer not found."` (also for a deleted Account); `409` `"Documents can only be requested from farmer accounts."`, `"Those documents have already been requested from this farmer."`.
 
 #### POST /api/farmers/admin/document-requests/{request_id}/revoke/
 Revokes a pending document request.
@@ -1351,7 +1372,7 @@ Manually verifies a farmer without a code.
 - **Auth:** Staff session + permission `farmers.manually_verify_farmer`
 - **Request (JSON):** `reason` (string, required).
 - **Response:** `200` `{"user_id": 12, "is_verified": true}`
-- **Errors:** `400` `"A reason is required for manual verification."`; `403`; `404` `"Farmer not found."`; `409` `"Only farmer accounts can be manually verified."`, `"The farmer is already verified."`, the unanswered-document-requests message.
+- **Errors:** `400` `"A reason is required for manual verification."`; `403`; `404` `"Farmer not found."` (also for a deleted Account); `409` `"Only farmer accounts can be manually verified."`, `"The farmer is already verified."`, the unanswered-document-requests message.
 
 ---
 
@@ -1535,7 +1556,7 @@ Step 2 of V2: create the account from the form plus the 4 upload tokens.
 | personal_address / business_address | address | yes | also checked against the Region III catalogue: `gps_coordinates` required (the pin) unless the address says `no_pin: true` (capstone ticket 48), country Philippines, valid province/city/barangay, postal code must match the city (or be 4 digits when unknown) |
 
 - **Response:** 201 `{"user_id": 42}`
-- **Errors:** 400 field errors, including `{"password_confirm": ["The passwords do not match."]}`, an address message under `personal_address` / `business_address`, `{"uploads": ["Upload token is invalid or expired."]}` or `["Upload one file for each required document."]`, and verification failures such as `{"uploads": ["A document was not uploaded. Upload it again."]}`, `"Uploaded file size does not match."`, `"Uploaded file type does not match."`, `"An uploaded file does not match its file type."`, `"The uploaded file changed. Upload it again."`. 409 `{"username": ["This username is already in use."]}` or `{"detail": "Registration conflicts with an existing record."}` (this includes reusing an upload token that was already claimed). 503 `{"detail": "Buyer role is not configured."}` or `{"detail": "Document storage is unavailable."}`. 429.
+- **Errors:** 400 field errors, including `{"password_confirm": ["The passwords do not match."]}`, an address message under `personal_address` / `business_address`, `{"uploads": ["Upload token is invalid or expired."]}` or `["Upload one file for each required document."]`, and verification failures such as `{"uploads": ["A document was not uploaded. Upload it again."]}`, `"Uploaded file size does not match."`, `"Uploaded file type does not match."`, `"An uploaded file does not match its file type."`, `"The uploaded file changed. Upload it again."`, or `"Document storage is unavailable. Try again."` (storage did not answer while the files were checked). 409 `{"username": ["This username is already in use."]}` or `{"detail": "Registration conflicts with an existing record."}` (this includes reusing an upload token that was already claimed). 503 `{"detail": "Buyer role is not configured."}` or `{"detail": "Document storage is unavailable."}`. 429.
 
 #### POST /api/businesses/v2/reapply/
 After staff **reject** an application and the rejected documents are purged, submit 4 new documents and reopen review.
@@ -1549,8 +1570,8 @@ After staff **reject** an application and the rejected documents are purged, sub
 | password | string | yes | not trimmed |
 | uploads | list of strings | yes | exactly 4 tokens from `v2/register/upload-urls/`, one per document type |
 
-- **Response:** 201 `{"detail": "Replacement documents submitted for review."}`. The old documents are soft-deleted and a new `pending_review` code request is created.
-- **Errors:** 400 upload-token or verification errors (same messages as V2 register, under `uploads`). 401 `{"detail": "Invalid username or password."}`. 409 `{"detail": "This account cannot submit replacement documents."}` when the account is already verified, its latest request is not `rejected`, or its documents have not been purged (some active required document is still on file). 409 `{"detail": "A document upload was already used."}`. 503 role not configured / storage unavailable. 429.
+- **Response:** 201 `{"detail": "Replacement documents submitted for review."}`. The replaced documents' rows are kept, marked deleted, but their stored files are removed from storage (R2) once the new ones are saved; a new `pending_review` code request is created.
+- **Errors:** 400 upload-token or verification errors (same messages as V2 register, under `uploads`). 401 `{"detail": "Invalid username or password."}`. 409 `{"detail": "This account cannot submit replacement documents."}` when the account is already verified, its latest request is not `rejected`, or its documents need no replacement: none of the required documents was ever removed, or every required document type still has a file on record (reapply is open once at least one is missing). 409 `{"detail": "A document upload was already used."}`. 503 role not configured / storage unavailable. 429.
 
 ### Verification and code requests
 
@@ -1559,7 +1580,7 @@ Enter the code staff mailed. On success the account becomes verified and can log
 - **Auth:** None
 - **Throttle:** `code_ip`, `code_account`
 - **Request:** `phone_number` (string; any PH spelling is matched), `verification_code` (string; case, spaces and dashes are ignored). Both are trimmed. Missing values just give `valid: false`.
-- **Response:** **always 200** `{"valid": true|false}`. True only when a buyer with that phone has a `mailed` code request whose code has not expired (codes live 14 days) and the code matches. Accounts created before the review workflow (with no code requests) are checked against their legacy plain code, which must match exactly. Success verifies the Account (its Business has no separate verified flag) and all its phone numbers and email addresses, completes the request and sends an `account.verified` notification.
+- **Response:** **always 200** `{"valid": true|false}`. True only when a buyer with that phone, not deleted and not yet verified, has a `mailed` code request whose code has not expired (codes live 14 days) and the code matches. Accounts created before the review workflow (with no code requests) are checked against their legacy plain code, which must match exactly. Success verifies the Account (its Business has no separate verified flag) and all its phone numbers and email addresses, completes the request and sends an `account.verified` notification; a Business still without a map pin also gets `map_pin.missing` (see Map pins).
 - **Errors:** 429 only.
 
 #### POST /api/businesses/code-requests/
@@ -1576,7 +1597,7 @@ Ask for a new verification code, for example after the previous one expired.
 The marketplace listings that are available now, ordered by `listing_id`.
 - **Auth:** Buyer JWT (Bearer)
 - **Pagination:** opt-in `?limit=&offset=`
-- **Filter (server side):** the listing is active, the crop and farm exist and are not deleted, the Farmer's Account is not deleted (Staff "Delete Farmer", a soft delete), the crop has stock > 0 and has not expired, the price is ≥ 0, and the listing's calendar belongs to the same crop.
+- **Filter (server side):** the listing is active, the crop and farm exist and are not deleted, the Farmer's Account is not deleted (Staff "Delete Farmer", a soft delete), the Farmer has not deleted the Listing (`DELETE listings/{id}/`), the crop has stock > 0 and has not expired, the price is ≥ 0, and the listing's calendar belongs to the same crop.
 - **Response:** 200 `[listing, ...]`
 ```json
 {"listing_id": 5, "title": "Fresh tomatoes", "crop_name": "Tomato", "farm_name": "Green Acres",
@@ -1585,7 +1606,7 @@ The marketplace listings that are available now, ordered by `listing_id`.
  "stage_photos": [{"stage": "planting", "stage_label": "Planting", "taken_on": "2026-10-01",
                    "caption": "", "photo_url": "https://…|null"}]}
 ```
-`farmer_id` is null unless the farmer is a verified, non-deleted `Farmer`. Use it as `recipient_id` to start a conversation. `stage` is one of `land_preparation`, `planting`, `growing`, `harvesting`, `packing`. Photo URLs expire after 300 s and are null when R2 is not configured.
+`farmer_id` is null unless the farmer is a verified, non-deleted `Farmer`. Use it as `recipient_id` to start a conversation. `stage` is one of `land_preparation`, `planting`, `growing`, `harvesting`, `packing`; growth photos the Farmer deleted are left out. Photo URLs expire after 300 s and are null when R2 is not configured.
 
 #### GET /api/businesses/delivery-companies/
 Movers that can be chosen for a v1/v2 order, ordered by id.
@@ -1719,15 +1740,16 @@ deliveries. Staff browse every Order at `/dashboard/marketplace-orders/all/`.
 | `cancelled` | Staff (any Order before it is Completed, but not while a Payment started in the last hour is pending at the gateway), the Buyer cancelling an unchosen Delivery (free, no Strike), or the system when that Buyer doesn't answer within 2 days (free, no Strike; audited `ORDER_CANCELLED_UNANSWERED`) | Moves no money: nothing was paid, so nothing is refunded or owed, and whoever carried it is paid nothing. Held stock goes back if cancelled before pickup. Staff decide whether the Buyer gets a Strike (see [Marketplace Orders](#web-pages-dashboard-and-health-check)). |
 | `unpaid` | Staff, from `arrived` (or `picked_up` for a Buyer Pickup) once the Payment is overdue (ticket 43) | Ends the Order: the Buyer never paid. It can't be paid any more and nobody is paid. The Buyer can't propose new Orders until Staff lift the block. |
 
-**Who carries it** (`fulfilment`, fixed when the Order is proposed):
+**Who carries it** (`fulfilment`, fixed when the Order is proposed; the one change is a Buyer's switch of an unchosen Delivery to Buyer Pickup with `unchosen-choice/`, which makes it `buyer_pickup` with `delivery_fee` 0 and `distance_km` and `travel_minutes` `null`):
 `buyer_pickup` (the Buyer chose Buyer Pickup), `farmer_delivers` (the Listing
 says the Farmer delivers and the Buyer chose delivery) or `mover` (a Mover will
 carry it).
 
 **Preorders.** A Listing whose Crop has no stock, but whose calendar has an
 `expected_quantity_kg` above 0 and both harvesting dates, takes Preorders
-(`is_preorder: true`). Accepted Preorders on one Crop may total at most 80% of
-the expected quantity. A Preorder's Pickup Date must fall within the harvesting
+(`is_preorder: true`). Preorders on one Crop that are Accepted or further on
+(Picked Up, Arrived, Completed or Unpaid) may total at most 80% of the
+expected quantity. A Preorder's Pickup Date must fall within the harvesting
 window. No stock is taken for a Preorder until the harvest is entered.
 
 **Preorders at harvest.** When the Farmer enters stock for the Crop
@@ -1815,14 +1837,14 @@ returned by every v3 order endpoint for both the Buyer and the Farmer:
 - `produce_total` = `quantity_kg × agreed_price_per_kg`; `total` = `produce_total + delivery_fee` (the Payment due; for a Buyer Pickup, `produce_total` only), or, once Staff settled a reported problem, the settled amount (ticket 44). `ORDERS.total_payment` holds the same total.
 - `payment_requested_at` is when the Buyer was asked to pay once the produce reached them: the Arrived time of a delivered Order (ticket 40), or a Buyer Pickup's Picked Up time (ticket 39). `null` until then.
 - `pay_by` (for the Buyer, use the `pay` action's deadline instead: see `actions` below) is `payment_requested_at` + 24 hours while the Buyer is being asked to pay (Arrived, or a Picked Up Buyer Pickup, with no problem waiting for Staff); otherwise `null` (ticket 43). Settling a problem restarts it from the settlement (`payment_requested_at` is reset). The Buyer gets `order.payment_reminder` 4 hours before it.
-- `payment_overdue_at` is when the 24 hours ran out without a Payment (the Buyer got a `late_payment` Strike and `order.payment_overdue`; Staff were emailed); `null` before. It stays set after a late Payment.
+- `payment_overdue_at` is when the 24 hours ran out without a Payment (the Buyer got a `late_payment` Strike and `order.payment_overdue`; Staff were emailed); `null` before. It stays set after a late Payment. Staff settling a reported problem at an amount above 0 clears it (`null`) and starts a fresh 24 hours to pay.
 - `distance_km` and `route_attribution` are `null` and `delivery_fee` is `0` for a Buyer Pickup.
 - `travel_minutes` and `eta`: see **Travel time and ETA** above (added 2026-12-20, capstone ticket 02). Switching an unchosen Delivery to Buyer Pickup clears `travel_minutes` with `distance_km`.
 - `freshness` is a [Freshness object](#listings-calendars-expenses-and-pricing) or `null` (capstone ticket 01): once stock is held for the Order (accepted, or for a Preorder once the harvest that fills it is entered), the harvest that stock came from, which a later harvest of the same Crop does not change; before that, the Crop's current harvest. Show it as an estimate, not proof of quality.
 - `switched_to_pickup_at` is when the Buyer switched an unchosen Delivery to Buyer Pickup (`unchosen-choice/`), else `null`. If that was after the Pickup Date, the Buyer has the day of the switch and the 3 days after it to collect, instead of the 3 days after the Pickup Date.
 - There is no `confirm_by` (removed in ticket 41): paying is the confirmation. `problem_kind` (`short`, `damaged` or `wrong`), `problem_reported_at` and `problem_note` are set by `report-problem/`. Once Staff settle it, `problem_settled_at` is set, `total` is what the Buyer now owes, and `farmer_shortfall` / `delivery_fee_shortfall` say how much less the Farmer's Payout and the Delivery Fee Payout are (they add up to the full amount less `total`); all three are `null` until then (ticket 44). The arrival photo's storage key is never returned; use the photo endpoints.
 - `mover` is `{"name": "<Mover name>", "user_id": <Mover Manager's user id>, "rating": <the Mover's [rating summary](#ratings-all-roles), information only, or null below 3>}` while a Mover holds the Order's Delivery (`fulfilment: "mover"`, chosen and not released), so the Buyer and Farmer can message them; otherwise `null`.
-- `history` lists every status change, oldest first, and, since 2026-12-21 (architecture ticket 03), the switch to Buyer Pickup. Each entry's `type` says which: `"status"` for a change of Order Status, `"switched_to_buyer_pickup"` when the Buyer switched an unchosen Delivery to Buyer Pickup (`unchosen-choice/`; `by` `buyer`, `note` `"No Mover chose the Delivery"`, `at` equal to `switched_to_pickup_at`). A switch changes no Order Status, so its `status` is the one it was made in (`accepted`): leave entries whose `type` is not `"status"` out when working out when a status was reached, and show them by their `type` ("Switched to Buyer Pickup"). Entries written before then are status changes only and carry `type: "status"` too; more types may be added, so show an unknown one by its `note`. `by` is `buyer`, `farmer`, `mover`, `staff` or `system`. `note` holds, for example, the decline reason, `"Paid: Payment fth-order-…"` (completed by the Buyer's Payment), `"Collected by the Buyer"`, `"Not collected within 3 days after the Pickup Date"` (lapse, ticket 45) or a cancellation reason. Orders from before ticket 41 may also show a `paid` step (note `"Payment fth-order-…"`, the old pay-first flow) and notes such as `"Not paid within 24 hours"` (lapse), `"Confirmed by the Buyer"` and `"No problem reported within 24 hours"`.
+- `history` lists every status change, oldest first, and, since 2026-12-21 (architecture ticket 03), the switch to Buyer Pickup. Each entry's `type` says which: `"status"` for a change of Order Status, `"switched_to_buyer_pickup"` when the Buyer switched an unchosen Delivery to Buyer Pickup (`unchosen-choice/`; `by` `buyer`, `note` `"No Mover chose the Delivery"`, `at` equal to `switched_to_pickup_at`). A switch changes no Order Status, so its `status` is the one it was made in (`accepted`): leave entries whose `type` is not `"status"` out when working out when a status was reached, and show them by their `type` ("Switched to Buyer Pickup"). Entries written before then are status changes only and carry `type: "status"` too; more types may be added, so show an unknown one by its `note`. `by` is `buyer`, `farmer`, `mover`, `staff` or `system`. `note` holds, for example, the decline reason, `"Paid: Payment fth-order-…"` (completed by the Buyer's Payment), `"Collected by the Buyer"`, `"Not collected within 3 days after the Pickup Date"` or `"Not collected within 3 days after switching to Buyer Pickup"` (lapse, ticket 45) or a cancellation reason. Orders from before ticket 41 may also show a `paid` step (note `"Payment fth-order-…"`, the old pay-first flow) and notes such as `"Not paid within 24 hours"` (lapse), `"Confirmed by the Buyer"` and `"No problem reported within 24 hours"`.
 - **Farmer views only** (every `/api/farmers/v3/orders/…` response) add `buyer_record`, the Buyer's record (ticket 48): `{"strikes": 2, "completed_orders": 3}`, the Buyer's Buyer Strikes (any reason, except those Staff removed after a Strike Review) and their v3 Orders in `completed` status (deleted Orders not counted). The Buyer pays on receipt, so the Farmer sees it before accepting. They also add `buyer_name`, the Buyer by their first Business's name (`null` without one), and `buyer_rating`: the Buyer's [rating summary](#ratings-all-roles), or `null` below 3 revealed Ratings (capstone ticket 37). Nothing else about the Buyer is added; `buyer_id` is still there for messaging. These three, `actions` (the Farmer's [Available Actions](#orders-v3), below) and the pooling fields (`open_to_shared_pickup`, `pooling`, below) are on every Farmer v3 Order response.
 - **Buyer views only** (`GET v3/orders/`, `GET v3/orders/{id}/`, `report-problem/`, `unchosen-choice/`; not `POST v3/orders/`, `POST v3/orders/batch/` or `withdraw/`, which lack every Buyer-only field below: reload the Order to get them) add `payment`: the Order's current Payment (pending or succeeded), or `null`:
 ```json
@@ -2231,8 +2253,8 @@ After a rejected review whose documents were purged, submits 7 replacement docum
 | password | string | yes | not trimmed |
 | uploads | string[] | yes | exactly 7 tokens from `v2/register/upload-urls/`, one per type |
 
-- **Response:** `201 {"detail": "Replacement documents submitted for review."}`. The old documents are soft-deleted and a new pending `AccountCodeRequest` is created.
-- **Errors:** `400` validation or upload errors (as in V2 register, under `uploads`). `401 {"detail": "Invalid username or password."}`. `409 {"detail": "This account cannot submit replacement documents."}`: the account is already verified, the latest Mover code request is not `REJECTED`, or the documents still exist and need no replacement. `409 {"detail": "A document upload was already used."}`. `503` role not configured or storage unavailable. `429`.
+- **Response:** `201 {"detail": "Replacement documents submitted for review."}`. The replaced documents' rows are kept, marked deleted, but their stored files are removed from storage (R2) once the new ones are saved; a new pending `AccountCodeRequest` is created.
+- **Errors:** `400` validation or upload errors (as in V2 register, under `uploads`). `401 {"detail": "Invalid username or password."}`. `409 {"detail": "This account cannot submit replacement documents."}`: the account is already verified, the latest Mover code request is not `REJECTED`, or the documents need no replacement: none of the required documents was ever removed, or every required document type still has a file on record (reapply is open once at least one is missing). `409 {"detail": "A document upload was already used."}`. `503` role not configured or storage unavailable. `429`.
 
 ### Verification and code requests
 
@@ -3102,7 +3124,7 @@ Capstone ticket 40 (see GLOSSARY.md: Ratings Due). Rules in `businesses/ratings_
 
 **When:** from 00:00 Manila on **day 3** after an Order's `completed_at` (completed Dec 20: from Dec 23) until the person has answered everyone they rate on it (stars or "No opinion"), or until its window closes (00:00 Manila after `rate_by`, Dec 28). Then it ends on its own. Staff are never Accounts and never have Ratings Due. Each person's Ratings Due are their own: other people's answers, good or bad, never hold anyone up.
 
-**What it holds up (`403 ratings_pending`):** only **New Commitments** (GLOSSARY), and only writes (reading always works). Each one's operation asks one check, the New Commitment gate (architecture ticket 02), after the request's field validation (a malformed body still gets its `400`) and before anything else; the same gate gives a Buyer's `payment_overdue` and `unpaid_block` 409s:
+**What it holds up (`403 ratings_pending`):** only **New Commitments** (GLOSSARY), and only writes (reading always works). Each one's operation asks one check, the New Commitment gate (architecture ticket 02), after the request's field validation (a malformed body still gets its `400`) and before anything else; the same gate gives a Buyer's `payment_overdue` and `unpaid_block` 409s. Two exceptions ask the gate before reading the body or looking up the Listing: `PATCH listings/{id}/pricing/` and `PATCH listings/{id}/calendar/` (`farmers/marketplace.py`), so while due even a malformed body or another Farmer's Listing gets the `403` there. `POST listings/` and `PATCH listings/{id}/` refuse a negative price or stock before the gate (see [Listing refusals](#listings-calendars-expenses-and-pricing)):
 | Role | Endpoints |
 |---|---|
 | Farmer | `POST listings/`, `PATCH listings/{id}/` (except a body whose only field is `is_active` set to false, in any form the API reads as false: taking a Listing down always works, a rule of the Listing itself; an empty body is refused while due), `PATCH listings/{id}/pricing/`, `PATCH listings/{id}/calendar/`. A Crop's own `PATCH crops/{id}/calendar/` is not held up, nor is deleting a Listing (`DELETE listings/{id}/`, mobile-app asks ticket 01) |
