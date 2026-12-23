@@ -229,7 +229,11 @@ No other index is indicated. `ENUMERATED_VALUES` has 28 rows; its `LOWER()` look
   - On Render the database is on another host, so expect at least this cost per request, plus TLS if `DATABASE_URL` is the external URL. Not measured.
 - **Fix:**
   ```python
-  dj_database_url.parse(DATABASE_URL, conn_max_age=int(os.environ.get("DB_CONN_MAX_AGE", "60")), conn_health_checks=True)
+  dj_database_url.parse(
+      DATABASE_URL,
+      conn_max_age=int(os.environ.get("DB_CONN_MAX_AGE", "60")),
+      conn_health_checks=True,
+  )
   ```
   Do the same for the local dict (`"CONN_MAX_AGE"`, `"CONN_HEALTH_CHECKS": True`). psycopg2 is installed, so Django's built-in pool (psycopg 3 only) is not an option without changing the driver.
 - **Expected gain:** the connection setup (tens of ms) on every request. That is about 9 a minute per open Mover phone, plus every 5-second chat poll. For the cheap polls it is most of their latency.
