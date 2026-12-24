@@ -376,7 +376,12 @@ class RichOrdersTestBase(OrderStatesMixin, MoneyTestBase):
 @skipUnless(RUN_DATABASE_TESTS, "Requires a preinitialized PostgreSQL test database")
 class OrderListAnswersTests(RichOrdersTestBase):
     def test_each_listed_order_is_its_own_page(self):
-        with patch("django.utils.timezone.now", Clock()):
+        # The detail pages are asked on the same clock as the lists: on the
+        # real clock, past 11 AM in Manila on the snapshot's day, a
+        # Payment's 1-hour "in progress" window would have ended between
+        # the two answers.
+        clock = Clock()
+        with patch("django.utils.timezone.now", clock):
             self.build_rich()
             answers = self.answers()
         lists = (
@@ -391,7 +396,9 @@ class OrderListAnswersTests(RichOrdersTestBase):
                 self.assertTrue(listed)
                 for item in listed:
                     with self.subTest(side=side, number=number, order=item["order_id"]):
-                        self.assertEqual(item, self.detail(api, base, item["order_id"]))
+                        with patch("django.utils.timezone.now", clock):
+                            page = self.detail(api, base, item["order_id"])
+                        self.assertEqual(item, page)
                     pooled += bool(item.get("pooling"))
                     consolidated += bool(item.get("consolidated_with"))
                     paid += bool(item.get("payment"))

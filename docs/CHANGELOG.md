@@ -27,6 +27,19 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-24 — Order list answers test: the detail pages on the same clock (tests only)
+**What:** `businesses/test_order_list_answers.py`
+`test_each_listed_order_is_its_own_page` asked the lists on its fake clock
+(10 AM Manila) but each Order's own page on the real clock, so from 11 AM
+Manila on 2026-12-24 a Payment's 1-hour "in progress" window had ended
+between the two answers and 5 subtests failed. The detail pages now use the
+same clock.
+**Why:** found by the business-blocks build; a test bug, not a product one.
+**Migrations:** none
+**API impact:** none
+**Config/ops:** none
+**Files:** businesses/test_order_list_answers.py
+
 ### 2026-12-24 — A Block stops new business between a Mover and a Farmer or Buyer (business blocks ticket 02)  (Unreleased)
 **What:** while a Mover's Manager and an Order's Farmer or Buyer block each
 other, either way, that Mover no longer sees the Open Delivery
