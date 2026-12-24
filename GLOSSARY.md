@@ -275,6 +275,10 @@ _Avoid_: Token (that is how a Device is known), handset
 The private chat between two **Accounts** of different roles (a **Farmer** and a **Buyer**, a **Farmer** and a **Mover Manager**, or a **Buyer** and a **Mover Manager**), one per pair, not per **Order**. Either person may block the other or report the conversation to **Staff**.
 _Avoid_: Thread, chat room, inbox
 
+**Block**:
+What one person in a **Conversation** sets on the other. While either has blocked the other, neither can message the other and they do no new business together: a **Buyer** doesn't see or order a **Farmer**'s **Listings** or profile, and a **Mover** doesn't see, isn't told of and can't choose an **Open Delivery** whose **Farmer** or **Buyer** is the other person, nor can a **Buyer** name that **Mover**. To the person blocked, what is hidden looks as if it isn't there. **Orders** already made between them carry on to their end. It lasts until whoever set it unblocks; once neither blocks the other, everything shows again.
+_Avoid_: Ban (that is **Staff**'s), mute
+
 **Unsent Message**:
 A message in a **Conversation** that its sender took back within the unsend limit (15 minutes by default). Both people see "Message unsent" in its place, with no text and no photos; **Staff** still see what it said on the conversation's report. Only the sender can unsend, and never after the limit.
 _Avoid_: Deleted message, recalled message
