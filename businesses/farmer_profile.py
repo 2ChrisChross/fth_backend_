@@ -7,13 +7,15 @@ which is only ever an active, verified Farmer's. The page names the Farmer
 place only (barangay, town, province), their rating summary (the feed's
 ``farmer_rating``) and their active Listings (the feed's items). It never
 carries a phone number, email, street, house number, map pin or GPS
-coordinates; anything else is 404.
+coordinates; anything else is 404, as is a Farmer blocked with the Buyer
+either way (business blocks ticket 01).
 """
 
 from rest_framework.exceptions import NotFound
 from rest_framework.response import Response
 
 from shared.account_api import active_user
+from shared.blocks import live_blocks_with
 from shared.registration import resolve_enum_order_id
 
 from .commerce import BuyerView
@@ -63,11 +65,13 @@ def farmer_profile_data(farmer, farmer_role):
 
 class FarmerProfileView(BuyerView):
     """GET a Farmer's profile; 404 unless the id is an active, verified
-    Farmer's (deleted, unverified, rejected or another role is 404)."""
+    Farmer's (deleted, unverified, rejected or another role is 404). A Farmer
+    blocked with the Buyer, either way, answers the same 404 (business blocks
+    ticket 01)."""
 
     def get(self, request, farmer_id):
         farmer = active_user(farmer_id, "Farmer")
-        if farmer is None:
+        if farmer is None or live_blocks_with(request.user.pk, farmer.pk).exists():
             raise NotFound(NOT_FOUND)
         return Response(
             farmer_profile_data(farmer, resolve_enum_order_id("role", "Farmer"))

@@ -1236,6 +1236,34 @@ street, house number, map pin or GPS value reaches the body. HTTP tests:
 `businesses/test_farmer_profile.py` (shape, privacy over every key and
 value, the 404s, items equal to the feed's, the rating summary).
 
+**A Block hides a Farmer from the Buyer** (business blocks ticket 01,
+[shared/blocks.py](../shared/blocks.py); GLOSSARY: Block). A live
+`MESSAGE_BLOCKS` row either way between the Buyer and a Farmer (set from
+chat, §12) stops new business between them, and every answer is the one
+for something that isn't there (owner's decisions of 2026-12-24 in
+`.scratch/business-blocks/spec.md`). `available_listings(buyer)` (v1/v2)
+and `orderable_listings(now, buyer)` (v3) take the viewing Buyer, optional
+so every other caller is unchanged, and leave out Listings whose Farmer
+(`crop__farm__user_id`) has a live block with them:
+`blocks.without_blocked(queryset, user, *fields)` adds one
+`NOT EXISTS (MESSAGE_BLOCKS either way)` per field to the same SQL, so a
+feed costs no extra query, none per row, and its `count` agrees. The Buyer
+is passed by `GET listings/`, `v3/listings/` (and its `count`),
+`v3/listings/<id>/quote/` (the same 404), the v1/v2 proposals `orders/` and
+`v2/orders/` and `order_flow.propose` behind `v3/orders/` and each item of
+`v3/orders/batch/` (400 "Listing is not available."). `GET farmers/<id>/`
+answers 404 "Farmer not found." for a Farmer blocked either way (one
+`EXISTS`, after `active_user`). Nothing about hiding is stored, so unblocking
+(both, if both blocked) shows everything on the next request. Orders
+already made carry on: accept, decline, pay, ratings and an idempotent
+replay of a proposal made before the block are untouched. With no block the
+answers and query counts are as before (the SQL only gains the
+`NOT EXISTS`). HTTP tests: `businesses/test_business_blocks.py` (both
+directions, the third Buyer and the other Farmer, unblock, both-blocked,
+an Order made before the block through to Payment, every hidden answer
+equal to that of a switched-off Listing or a missing Farmer, feed queries
+flat in rows).
+
 ### Placing an order (`POST orders/`, V1, and `POST v2/orders/`)
 
 Everything below runs in one transaction.
@@ -2680,6 +2708,10 @@ Rules:
 - Each pair is stored ordered (`first_id < second_id`) and is unique.
 - Messaging is blocked when either side has blocked the other, or the other user
   is deleted, unverified or has the same role.
+- **A block also stops new business** between the two (business blocks
+  tickets 01-02, `shared/blocks.py`): a Buyer's feeds, the Farmer's profile
+  and proposals (§10). Chat's own `block_pairs` asks the same module
+  (`blocks.block_pairs`) with the same query, so chat answers are unchanged.
 - **Unblocking keeps the block** (soft deletes ticket 02):
   `DELETE conversations/<id>/block/` copies the person's own
   `MESSAGE_BLOCKS` row to `MESSAGE_BLOCK_HISTORY` (`MessageBlockHistory`:

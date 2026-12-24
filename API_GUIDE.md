@@ -1597,7 +1597,7 @@ Ask for a new verification code, for example after the previous one expired.
 The marketplace listings that are available now, ordered by `listing_id`.
 - **Auth:** Buyer JWT (Bearer)
 - **Pagination:** opt-in `?limit=&offset=`
-- **Filter (server side):** the listing is active, the crop and farm exist and are not deleted, the Farmer's Account is not deleted (Staff "Delete Farmer", a soft delete), the Farmer has not deleted the Listing (`DELETE listings/{id}/`), the crop has stock > 0 and has not expired, the price is ≥ 0, and the listing's calendar belongs to the same crop.
+- **Filter (server side):** the listing is active, the crop and farm exist and are not deleted, the Farmer's Account is not deleted (Staff "Delete Farmer", a soft delete), the Farmer has not deleted the Listing (`DELETE listings/{id}/`), the crop has stock > 0 and has not expired, the price is ≥ 0, and the listing's calendar belongs to the same crop. A Farmer blocked with the Buyer, either way (a [Block](GLOSSARY.md) set from chat, business blocks ticket 01), is left out: none of their Listings is on this Buyer's feed, as if they weren't there, and they all show again on the next request once neither blocks the other.
 - **Response:** 200 `[listing, ...]`
 ```json
 {"listing_id": 5, "title": "Fresh tomatoes", "crop_name": "Tomato", "farm_name": "Green Acres",
@@ -1637,7 +1637,7 @@ behave as before and never show v3 Orders.
 
 | field | type | required | rules |
 |---|---|---|---|
-| listing_id | int | yes | ≥ 1. Must be an available listing (see Listings) |
+| listing_id | int | yes | ≥ 1. Must be an available listing (see Listings): on this Buyer's feed, so not a Farmer's blocked with them either way |
 | quantity_kg | decimal | yes | max 12 digits, 2 decimal places, ≥ 0.01, ≤ the crop's available stock |
 | delivery_date | date/null | no | `YYYY-MM-DD`, not before today (server local date) |
 | delivery_company_id | int/null | no | ≥ 1. See requirements below |
@@ -1660,7 +1660,7 @@ Place an order (V1, **no idempotency**: a retried request can create a duplicate
 - **Auth:** Buyer JWT (Bearer)
 - **Request:** order input fields (above).
 - **Response:** 201 order object.
-- **Errors:** 400 `{"listing_id": ["Listing is not available."]}`, `{"quantity_kg": ["Requested stock is unavailable."]}`, `{"quantity_kg": ["Order total is too large."]}` (total ≥ 10,000,000,000), `{"delivery_date": ["Delivery date cannot be in the past."]}`, the two `delivery_company_id` errors, or field validation. 503 `{"detail": "Mover role is not configured."}` (only when `delivery_company_id` is set). Proposing is a New Commitment (architecture ticket 02), so the same waits as `POST v3/orders/` apply, after field validation and before the listing check: 403 `ratings_pending` while the Buyer has [Ratings Due](#ratings-due-rate-or-skip-first); 409 `{"detail": "Your Payment for an earlier Order is overdue. Pay for it before proposing a new Order.", "code": "payment_overdue"}`; 409 `{"detail": "An earlier Order of yours was closed as Unpaid. Contact Farm to Home before proposing a new Order.", "code": "unpaid_block"}` (the last two new here with ticket 02; v3 always had them). 401.
+- **Errors:** 400 `{"listing_id": ["Listing is not available."]}` (also for a Listing of a Farmer blocked with the Buyer either way, as for one that isn't there; business blocks ticket 01), `{"quantity_kg": ["Requested stock is unavailable."]}`, `{"quantity_kg": ["Order total is too large."]}` (total ≥ 10,000,000,000), `{"delivery_date": ["Delivery date cannot be in the past."]}`, the two `delivery_company_id` errors, or field validation. 503 `{"detail": "Mover role is not configured."}` (only when `delivery_company_id` is set). Proposing is a New Commitment (architecture ticket 02), so the same waits as `POST v3/orders/` apply, after field validation and before the listing check: 403 `ratings_pending` while the Buyer has [Ratings Due](#ratings-due-rate-or-skip-first); 409 `{"detail": "Your Payment for an earlier Order is overdue. Pay for it before proposing a new Order.", "code": "payment_overdue"}`; 409 `{"detail": "An earlier Order of yours was closed as Unpaid. Contact Farm to Home before proposing a new Order.", "code": "unpaid_block"}` (the last two new here with ticket 02; v3 always had them). 401.
 
 #### POST /api/businesses/v2/orders/
 Place an order with retry safety and duplicate-order protection. **New clients should use this endpoint.**
@@ -1883,7 +1883,7 @@ returned by every v3 order endpoint for both the Buyer and the Farmer:
 Listings a Buyer can order from in v3, ordered by `listing_id` unless filtered or sorted (capstone ticket 06). Includes Preorder Listings, which never appear in the v1 `listings/` feed.
 - **Auth:** Buyer JWT (Bearer)
 - **Pagination:** opt-in `?limit=&offset=`; `count` counts the filtered list and `next`/`previous` keep the filters.
-- **Filter (server side):** as `listings/`, except that a Crop with no stock is included when its calendar has an expected quantity above 0 and both harvesting dates.
+- **Filter (server side):** as `listings/`, except that a Crop with no stock is included when its calendar has an expected quantity above 0 and both harvesting dates. As there, a Farmer blocked with the Buyer either way is left out, and `count` doesn't count them (business blocks ticket 01).
 - **Query (all optional, combined with AND; an empty value counts as not sent; code: `businesses/listing_filters.py`):**
 
   | Parameter | Keeps Listings whose… |
@@ -1947,7 +1947,7 @@ A Farmer's profile for Buyers (mobile-app-asks ticket 03): the page the app open
 | `listings` | the Farmer's active Listings exactly as [`v3/listings/`](#get-apibusinessesv3listings) sends them, by `listing_id`, including Preorder Listings |
 
   It never carries a phone number, email, street, house number, map pin or GPS coordinates.
-- **Errors:** 401. 404 `{"detail": "Farmer not found."}` when the id is not an active, Verified Farmer's (removed, not verified or rejected, or another role).
+- **Errors:** 401. 404 `{"detail": "Farmer not found."}` when the id is not an active, Verified Farmer's (removed, not verified or rejected, or another role), and the same 404 for a Farmer blocked with the Buyer either way, so an old link opens as if the Farmer weren't there (business blocks ticket 01).
 
 #### GET /api/businesses/v3/listings/{listing_id}/quote/
 The full price of a quantity before proposing: produce at the Agreed Price plus the Delivery Fee.
@@ -1968,7 +1968,7 @@ The full price of a quantity before proposing: produce at the Agreed Price plus 
  "route_attribution": "© OpenStreetMap contributors"}
 ```
 The quote does not check stock or Preorder room; proposing does. `travel_minutes` is the road travel time (ticket 02), `null` for a Buyer Pickup or when the source gave none.
-- **Errors:** 400 query validation. 400/503 Delivery Fee errors (table above, as `{"detail": "...", "code": "..."}`). 401. 404 `{"detail": "No MarketplaceListing matches the given query."}` when the Listing is not in the v3 feed.
+- **Errors:** 400 query validation. 400/503 Delivery Fee errors (table above, as `{"detail": "...", "code": "..."}`). 401. 404 `{"detail": "No MarketplaceListing matches the given query."}` when the Listing is not in the v3 feed, including this Buyer's not having it because its Farmer is blocked with them either way (business blocks ticket 01).
 
 #### GET /api/businesses/v3/orders/
 The Buyer's v3 Orders, newest first (`-order_id`). v1/v2 orders are not included.
@@ -1983,7 +1983,7 @@ Propose an Order. It starts **Proposed**, holds no stock, and the Farmer gets an
 
 | field | type | required | rules |
 |---|---|---|---|
-| listing_id | int | yes | ≥ 1; a Listing in the v3 feed |
+| listing_id | int | yes | ≥ 1; a Listing in this Buyer's v3 feed (so not a Farmer's blocked with them either way) |
 | quantity_kg | decimal | yes | ≥ 0.01, max 12 digits, 2 decimal places; at most the Crop's stock, or for a Preorder the Preorder room |
 | agreed_price_per_kg | decimal | yes | ≥ 0, max 12 digits, 2 decimal places; may differ from the Listing price |
 | idempotency_key | UUID string | yes | generate once per proposal and reuse it on every retry |
@@ -1991,13 +1991,13 @@ Propose an Order. It starts **Proposed**, holds no stock, and the Farmer gets an
 
 - **Idempotency:** keys are scoped per Buyer and stored with a SHA-256 fingerprint of `listing_id`, `quantity_kg`, `agreed_price_per_kg` and `delivery_choice`. The same key with the same payload returns **200** with the current state of the first Order, even if the Listing has since left the v3 feed; the same key with a different payload gives **409**. The key is stored only when an Order is created. The whole proposal is one transaction that locks the Buyer's row first, so two retries at the same moment cannot both create an Order.
 - **Response:** 201 v3 order object (new), or 200 (idempotent replay).
-- **Errors:** 400 field validation (`idempotency_key` must be a UUID, `delivery_choice` a valid choice). 400 `{"listing_id": ["Listing is not available."]}`. 400 `{"listing_id": ["You cannot order from your own Listing."]}`. 400 `{"quantity_kg": ["The Listing does not have that much stock."]}`. 400 `{"quantity_kg": ["Preorders on this Crop are limited to 80% of the expected harvest; that much is not available."]}`. 400 `{"quantity_kg": ["Order total is too large."]}` (total ≥ 10,000,000,000). 400/503 Delivery Fee errors (table above, under `delivery_choice`, with their `code` beside it). 409 `{"detail": "This request key was already used for a different order.", "code": "request_key_reused"}` (`code` new with mobile-app-asks ticket 04: make a new key). Proposing is a New Commitment (architecture ticket 02): after field validation and an idempotent replay (a replay of a proposal already made still gets its Order), it waits with, in this order, 403 `{"code": "ratings_pending", …}` while the Buyer has [Ratings Due](#ratings-due-rate-or-skip-first); 409 `{"detail": "Your Payment for an earlier Order is overdue. Pay for it before proposing a new Order.", "code": "payment_overdue"}` while one of the Buyer's Orders is unpaid 24 hours after its Payment request (ticket 43; paying it lifts this); 409 `{"detail": "An earlier Order of yours was closed as Unpaid. Contact Farm to Home before proposing a new Order.", "code": "unpaid_block"}` once Staff closed such an Order as Unpaid, until Staff lift the block. The `code` on the two 409s is new with ticket 02; status and message are unchanged. 401.
+- **Errors:** 400 field validation (`idempotency_key` must be a UUID, `delivery_choice` a valid choice). 400 `{"listing_id": ["Listing is not available."]}`, also for a Listing of a Farmer blocked with the Buyer either way (business blocks ticket 01: the same answer as for a Listing that isn't there; a replay of a proposal made before the block still gets its Order, and Orders already made carry on). 400 `{"listing_id": ["You cannot order from your own Listing."]}`. 400 `{"quantity_kg": ["The Listing does not have that much stock."]}`. 400 `{"quantity_kg": ["Preorders on this Crop are limited to 80% of the expected harvest; that much is not available."]}`. 400 `{"quantity_kg": ["Order total is too large."]}` (total ≥ 10,000,000,000). 400/503 Delivery Fee errors (table above, under `delivery_choice`, with their `code` beside it). 409 `{"detail": "This request key was already used for a different order.", "code": "request_key_reused"}` (`code` new with mobile-app-asks ticket 04: make a new key). Proposing is a New Commitment (architecture ticket 02): after field validation and an idempotent replay (a replay of a proposal already made still gets its Order), it waits with, in this order, 403 `{"code": "ratings_pending", …}` while the Buyer has [Ratings Due](#ratings-due-rate-or-skip-first); 409 `{"detail": "Your Payment for an earlier Order is overdue. Pay for it before proposing a new Order.", "code": "payment_overdue"}` while one of the Buyer's Orders is unpaid 24 hours after its Payment request (ticket 43; paying it lifts this); 409 `{"detail": "An earlier Order of yours was closed as Unpaid. Contact Farm to Home before proposing a new Order.", "code": "unpaid_block"}` once Staff closed such an Order as Unpaid, until Staff lift the block. The `code` on the two 409s is new with ticket 02; status and message are unchanged. 401.
 
 #### POST /api/businesses/v3/orders/batch/
 Propose several Orders together, possibly from different Farms (capstone ticket 07; the paper's Bulk Buyer 2). Each item is exactly the body of `POST v3/orders/` and becomes its own v3 Order; each Farmer then accepts or declines their own, and nothing else links the Orders.
 - **Auth:** Buyer JWT (Bearer)
 - **Request:** `{"items": [<item>, ...]}`, 1 to 20 items, each with its own `idempotency_key` (400 `{"items": ["Give each item its own idempotency_key."]}` otherwise).
-- **All or nothing:** the items are proposed in order in one transaction, with the same checks as a single proposal (stock or Preorder room, the Listing, the Delivery Fee, the Overdue and Unpaid blocks). If any item fails, no Order is kept, no idempotency key is used up and no Farmer is told; the answer reports every item's error in its place.
+- **All or nothing:** the items are proposed in order in one transaction, with the same checks as a single proposal (stock or Preorder room, the Listing, the Delivery Fee, the Overdue and Unpaid blocks); an item on a Listing of a Farmer blocked with the Buyer either way fails with `{"listing_id": ["Listing is not available."]}`, as for a Listing that isn't there. If any item fails, no Order is kept, no idempotency key is used up and no Farmer is told; the answer reports every item's error in its place.
 - **Idempotency:** per item, as for `POST v3/orders/`. Sending the same items again returns the same Orders with **200**; an item's key reused with other terms is refused (409) for that item.
 - **Response:** **201** (200 when every item was a replay)
 ```json
@@ -2884,13 +2884,13 @@ Move my read pointer forward.
 - **Errors:** 400 validation. 404 (conversation or message).
 
 #### POST {role}/conversations/{conversation_id}/block/
-Block the other participant. Idempotent.
+Block the other participant. Idempotent. While either of the two blocks the other, they also do no new business together (a [Block](GLOSSARY.md), business blocks tickets 01 and 02): a Buyer doesn't see or order a blocked Farmer's Listings or profile, each answering as if it weren't there; Orders already made carry on. See each route.
 - **Auth:** the role's JWT (Bearer)
 - **Response:** 200 conversation object (`blocked: true`, `blocked_by_me: true`).
 - **Errors:** 404 (including `{"detail": "Participant is unavailable."}` when the other user row no longer exists).
 
 #### DELETE {role}/conversations/{conversation_id}/block/
-Remove my block. The other side's block, if any, stays.
+Remove my block. The other side's block, if any, stays. Once neither blocks the other, what the block hid shows again on the next request.
 - **Auth:** the role's JWT (Bearer)
 - **Response:** 200 conversation object.
 - **Errors:** 404.

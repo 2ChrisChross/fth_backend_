@@ -16,6 +16,7 @@ from farmers import r2
 from farmers.models import Crop, CropStagePhoto, MarketplaceListing
 from movers.models import DeliveryAssignment, Mover
 from shared.account_api import BuyerAuthentication
+from shared.blocks import without_blocked
 from shared.models import Order, OrderItem, User
 from shared.notifications import notify_order_cancelled, notify_order_placed
 from shared.pagination import paginated_response
@@ -64,10 +65,12 @@ def order_fingerprint(data):
     ).hexdigest()
 
 
-def available_listings():
+def available_listings(buyer=None):
     """The v1/v2 feed. A deleted Farmer's Listings and the growth photos a
-    Farmer deleted are not on it (soft deletes ticket 01)."""
-    return (
+    Farmer deleted are not on it (soft deletes ticket 01), nor, for the
+    ``buyer`` viewing it, the Listings of a Farmer blocked with them either
+    way (business blocks ticket 01)."""
+    listings = (
         MarketplaceListing.objects.filter(
             is_active=1,
             deleted_at__isnull=True,
@@ -90,6 +93,7 @@ def available_listings():
             )
         )
     )
+    return without_blocked(listings, buyer, "crop__farm__user_id")
 
 
 def listing_data(listing, farmer_role):
@@ -182,7 +186,7 @@ class BuyerView(APIView):
 
 class ListingsView(BuyerView):
     def get(self, request):
-        listings = available_listings().order_by("listing_id")
+        listings = available_listings(request.user).order_by("listing_id")
         farmer_role = resolve_enum_order_id("role", "Farmer")
         return paginated_response(
             request,
@@ -273,7 +277,7 @@ class OrdersView(BuyerView):
             # A retry answered above commits to nothing new.
             gate(request.user, PROPOSE_ORDER)
             listing = (
-                available_listings()
+                available_listings(request.user)
                 .select_for_update(of=("self",))
                 .filter(pk=data["listing_id"])
                 .first()

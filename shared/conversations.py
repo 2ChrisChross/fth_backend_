@@ -15,6 +15,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from farmers import r2
+from shared import blocks
 from shared.models import (
     Conversation,
     ConversationMessage,
@@ -117,15 +118,8 @@ def block_pairs(user, others):
     ``(blocker_id, blocked_id)``, in one query (performance ticket 12).
     ``MESSAGE_BLOCKS`` is who is blocked now; ended blocks are in its
     history and never count."""
-    ids = {other.pk for other in others if _blockable(user, other)}
-    if not ids:
-        return set()
-    return set(
-        MessageBlock.objects.filter(
-            Q(blocker=user, blocked_id__in=ids) | Q(blocked=user, blocker_id__in=ids)
-        )
-        .order_by()
-        .values_list("blocker_id", "blocked_id")
+    return blocks.block_pairs(
+        [user.pk], {other.pk for other in others if _blockable(user, other)}
     )
 
 
