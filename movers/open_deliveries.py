@@ -29,6 +29,7 @@ from businesses.order_flow import order_freshness
 from businesses.order_notices import OrderEvent, tell
 from businesses.order_policy import (
     MOVER,
+    NOT_AN_OPEN_DELIVERY,
     Facts,
     Viewer,
     actions_data,
@@ -46,6 +47,7 @@ from businesses.party_names import (
     with_buyer_name,
 )
 from businesses.ratings import summaries
+from shared.blocks import block_pairs, without_blocked
 from shared.pagination import paginated_response
 from shared.routing import ATTRIBUTION
 
@@ -88,6 +90,24 @@ def open_deliveries():
             "crop__crop_type",
         )
     )
+
+
+# The Order's people a Mover does business with: its Farmer and its Buyer.
+PARTY_FIELDS = ("farmer_id", "order__buyer_id")
+
+
+def open_deliveries_for(mover):
+    """The Open Deliveries this Mover may see and choose: open_deliveries()
+    less those whose Farmer or Buyer has a live block, either way, with the
+    Mover's Manager (business blocks ticket 02). Read from the live blocks
+    each time, in the same query. open_deliveries() itself, which releases,
+    unchosen offers and shared pickup use, is every Open Delivery."""
+    return without_blocked(open_deliveries(), mover.user_id, *PARTY_FIELDS)
+
+
+def parties(terms):
+    """The Farmer's and the Buyer's user ids of the Order ``terms``."""
+    return (terms.farmer_id, terms.order.buyer_id)
 
 
 def area(address):
@@ -159,7 +179,9 @@ def choose(mover, user, order_id, chosen_group=None, now=None):
     open (any more). ``chosen_group`` marks the Deliveries of one
     Consolidation Group chosen together (capstone ticket 10). Choosing is a
     New Commitment: NewCommitmentRefused while the Mover's Manager may make
-    none (architecture ticket 02)."""
+    none (architecture ticket 02). Every choice comes here, so an Order
+    whose Farmer or Buyer is blocked with the Mover's Manager, either way,
+    is refused here as one that isn't open (business blocks ticket 02)."""
     now = now or timezone.now()
     gate(user, CHOOSE_DELIVERY, now)
     terms = locked_terms(order_id)
@@ -172,6 +194,8 @@ def choose(mover, user, order_id, chosen_group=None, now=None):
         now,
         facts_for(terms),
     )
+    if block_pairs([mover.user_id], parties(terms)):
+        raise OrderFlowError(NOT_AN_OPEN_DELIVERY, 404)
     try:
         with transaction.atomic():
             delivery = Delivery.objects.create(
@@ -237,7 +261,7 @@ class OpenDeliveriesView(MoverView):
     def get(self, request):
         mover = company_for(request.user)
         filters = clean(request.query_params, mover)
-        terms = arranged(open_deliveries(), filters, mover)
+        terms = arranged(open_deliveries_for(mover), filters, mover)
         vehicles = list(mover_vehicles(mover))
         viewer = mover_viewer(mover, request.user)
         return paginated_response(

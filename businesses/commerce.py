@@ -195,17 +195,28 @@ class ListingsView(BuyerView):
         )
 
 
+def available_companies(role_id, buyer=None, farmer_id=None):
+    """The Movers a Buyer may name on a v1/v2 Order: not deleted, with a
+    verified, undeleted Mover Manager; for the ``buyer``, none whose Manager
+    has a live block either way with them, nor with the Listing's Farmer
+    (``farmer_id``) when one is named (business blocks ticket 02)."""
+    companies = Mover.objects.filter(
+        date_time_deleted__isnull=True,
+        user__deleted_at__isnull=True,
+        user__is_verified=1,
+        user__role=role_id,
+    )
+    for person in (buyer, farmer_id):
+        companies = without_blocked(companies, person, "user_id")
+    return companies
+
+
 class DeliveryCompaniesView(BuyerView):
     def get(self, request):
         role_id = resolve_enum_order_id("role", "Mover_Manager")
         if role_id is None:
             return Response({"detail": "Mover role is not configured."}, status=503)
-        companies = Mover.objects.filter(
-            date_time_deleted__isnull=True,
-            user__deleted_at__isnull=True,
-            user__is_verified=1,
-            user__role=role_id,
-        ).order_by("mover_id")
+        companies = available_companies(role_id, request.user).order_by("mover_id")
         return Response(
             [
                 {
@@ -333,13 +344,13 @@ class OrdersView(BuyerView):
                     return Response(
                         {"detail": "Mover role is not configured."}, status=503
                     )
-                company = Mover.objects.filter(
-                    pk=data["delivery_company_id"],
-                    date_time_deleted__isnull=True,
-                    user__deleted_at__isnull=True,
-                    user__is_verified=1,
-                    user__role=role_id,
-                ).first()
+                company = (
+                    available_companies(
+                        role_id, request.user, listing.crop.farm.user_id
+                    )
+                    .filter(pk=data["delivery_company_id"])
+                    .first()
+                )
                 if company is None:
                     raise ValidationError(
                         {"delivery_company_id": ["Company is not available."]}

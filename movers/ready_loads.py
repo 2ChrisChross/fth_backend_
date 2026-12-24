@@ -8,6 +8,12 @@ of every Ready Load. The same group (the same Orders) is never announced to a
 Mover twice (``READY_LOAD_NOTICES``); one that gains or loses a Delivery is a
 new group. The threshold is a signal, not a lock: any group can be chosen.
 
+Each Mover's groups are formed from only the Open Deliveries they may
+choose (``open_deliveries_for``, business blocks ticket 02): a Mover blocked
+with an Order's Farmer or Buyer, either way, is told of the groups the rest
+make, and never of one that needs the hidden Order. Movers with no such
+block share the groups of every Open Delivery, worked out once.
+
 ``announce_after_commit()`` is called wherever a group can grow or the
 threshold drop: a Farmer accepting an Order a Mover carries (the
 ``delivery_opened`` signal from ``businesses.order_flow.accept``, connected
@@ -20,12 +26,14 @@ import logging
 from django.db import IntegrityError, transaction
 from rest_framework.exceptions import ValidationError
 
+from businesses.buyer_record import with_buyer_record
 from businesses.order_core import money
+from shared.blocks import blocked_with, blocks_involving
 from shared.notifications import Kind, notify
 
-from .consolidation_groups import current_groups, load_status, weight_thresholds
+from .consolidation_groups import groups_of, load_status, weight_thresholds
 from .models import Mover, ReadyLoadNotice
-from .open_deliveries import open_deliveries
+from .open_deliveries import open_deliveries, open_deliveries_for, parties
 from .open_delivery_filters import arranged, clean
 from .vehicle_fit import fits_vehicles, mover_vehicles
 
@@ -55,7 +63,9 @@ def matches(mover, group):
     ):
         return False
     order_ids = group.order_ids
-    kept = arranged(open_deliveries().filter(order_id__in=order_ids), filters, mover)
+    kept = arranged(
+        open_deliveries_for(mover).filter(order_id__in=order_ids), filters, mover
+    )
     return kept.count() == len(order_ids)
 
 
@@ -78,17 +88,38 @@ def announce(mover, group, members):
     )
 
 
-def announce_ready_loads():
-    """Tell each matching Mover about every Ready Load they haven't heard of.
-    Returns how many notifications were sent."""
-    thresholds = weight_thresholds()
-    ready = [
-        (group, members)
-        for group, members in current_groups()
-        if load_status(group, thresholds)["ready"]
-    ]
-    if not ready:
-        return 0
+def hidden_orders(movers, terms, pairs):
+    """{mover_id: frozenset of the Order ids among ``terms`` hidden from that
+    Mover by a Block}, for the Movers with any; ``pairs`` are the live
+    blocks of the Orders' people (``blocks_involving``)."""
+    hidden = {}
+    for mover in movers:
+        others = blocked_with(pairs, mover.user_id)
+        if others:
+            orders = frozenset(
+                item.order_id for item in terms if others & set(parties(item))
+            )
+            if orders:
+                hidden[mover.pk] = orders
+    return hidden
+
+
+def audiences(terms, thresholds, pairs):
+    """[(ready [(Group, members)], [Mover])]: first the Ready Loads of every
+    Open Delivery with the Movers no Block hides one from, then, for each
+    set of hidden Orders, the Ready Loads of the rest with the Movers it is
+    hidden from. Movers are loaded only when there is something to tell."""
+
+    def ready(items):
+        return [
+            (group, members)
+            for group, members in groups_of(items)
+            if load_status(group, thresholds)["ready"]
+        ]
+
+    everyone = ready(terms)
+    if not everyone and not pairs:
+        return []
     movers = list(
         Mover.objects.filter(
             date_time_deleted__isnull=True,
@@ -96,19 +127,38 @@ def announce_ready_loads():
             user__deleted_at__isnull=True,
         ).select_related("user", "address")
     )
+    hidden = hidden_orders(movers, terms, pairs)
+    found = [(everyone, [mover for mover in movers if mover.pk not in hidden])]
+    for orders in dict.fromkeys(hidden.values()):
+        found.append(
+            (
+                ready([item for item in terms if item.order_id not in orders]),
+                [mover for mover in movers if hidden.get(mover.pk) == orders],
+            )
+        )
+    return found
+
+
+def announce_ready_loads():
+    """Tell each matching Mover about every Ready Load they haven't heard of.
+    Returns how many notifications were sent."""
+    thresholds = weight_thresholds()
+    terms = list(with_buyer_record(open_deliveries()))
+    pairs = blocks_involving({person for item in terms for person in parties(item)})
     sent = 0
-    for group, members in ready:
-        key = signature(group)
-        for mover in movers:
-            if not matches(mover, group):
-                continue
-            try:
-                with transaction.atomic():
-                    ReadyLoadNotice.objects.create(mover=mover, order_ids=key)
-                    announce(mover, group, members)
-            except IntegrityError:
-                continue  # Already told.
-            sent += 1
+    for ready, movers in audiences(terms, thresholds, pairs):
+        for group, members in ready:
+            key = signature(group)
+            for mover in movers:
+                if not matches(mover, group):
+                    continue
+                try:
+                    with transaction.atomic():
+                        ReadyLoadNotice.objects.create(mover=mover, order_ids=key)
+                        announce(mover, group, members)
+                except IntegrityError:
+                    continue  # Already told.
+                sent += 1
     return sent
 
 
