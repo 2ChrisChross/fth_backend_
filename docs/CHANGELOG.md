@@ -27,6 +27,25 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-24 — Mobile changelog: what the 2026-12-24 push changed for the apps (docs only)
+**What:** `farmers/MOBILE_API_CHANGELOG.md`: the summary for the mobile
+developers moved to the top and gained what was added on 2026-12-24 (backend
+`fd5acce`) and what we ask of the app (`?limit=` on `notifications/`, paging
+the long lists, letting the HTTP library ask for gzip, and whether the Mover
+app still plans Trips with v1 `POST /api/movers/trips/`, architecture
+ticket 09). New entries: "Faster answers, the same bytes" (performance
+01-07, 11, 12) and "SMS: ON, ORDERS pages and a clearer STOCK reply"
+(architecture 08, 10, 12, until now only in API_GUIDE.md). "Every delete is
+a soft delete" gains a deleted Account's code no longer verifying and the
+history kept on unblock and on leaving a Trip (soft deletes 02).
+API_GUIDE.md: Farmer `verify-code/` says a deleted Account never matches.
+**Why:** Owner, 2026-12-24: add to the mobile developers' guide what the
+push changed.
+**Migrations:** none
+**API impact:** none (documents existing behaviour)
+**Config/ops:** none
+**Files:** farmers/MOBILE_API_CHANGELOG.md, API_GUIDE.md
+
 ### 2026-12-24 — The conversation list without per-row queries (performance ticket 12)
 **What:** `shared/conversations.page_data` fetches each page's Mock Buyers
 (`mock_buyer_ids`, by `buyer_id IN`), live blocks in either direction
