@@ -236,7 +236,9 @@ class ListingQuoteV3View(BuyerView):
         serializer = QuoteSerializer(data=request.query_params)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        listing = get_object_or_404(orderable_listings(), pk=listing_id)
+        listing = get_object_or_404(
+            orderable_listings(buyer=request.user), pk=listing_id
+        )
         price = data.get("agreed_price_per_kg", listing.listing_price_per_kg)
         fulfilment = fulfilment_for(listing, data["delivery_choice"])
         try:
@@ -279,7 +281,9 @@ class ListingsV3View(BuyerView):
         return paginated_response(
             request,
             listing_filters.arranged(
-                orderable_listings().select_related("crop__crop_type__category"),
+                orderable_listings(buyer=request.user).select_related(
+                    "crop__crop_type__category"
+                ),
                 filters,
             ),
             lambda page: listings_v3_data(page, farmer_role),

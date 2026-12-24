@@ -27,6 +27,63 @@ and risks".
 
 ## Unreleased
 
+### 2026-12-24 — A Block stops new business between a Mover and a Farmer or Buyer (business blocks ticket 02)  (Unreleased)
+**What:** while a Mover's Manager and an Order's Farmer or Buyer block each
+other, either way, that Mover no longer sees the Open Delivery
+(`GET open-deliveries/`, before filters), can't choose it (`choose/`: the
+same 404 "This is not an Open Delivery."; `groups/choose/`: the same 409
+naming it as no longer open), gets Consolidation Groups formed from only
+what they may choose (`groups/`), and is told only of the Ready Loads those
+groups make (`load.ready`). In v1/v2, `delivery-companies/` leaves out Movers
+blocked with the Buyer, and naming one blocked with the Buyer or the
+Listing's Farmer answers 400 "Company is not available.". New
+`open_deliveries_for(mover)` beside the unchanged `open_deliveries()`;
+`consolidation_groups.groups_of()`; `ready_loads.audiences()`;
+`commerce.available_companies()`; `shared.blocks.blocks_involving()`;
+`order_policy.NOT_AN_OPEN_DELIVERY`. Deliveries already chosen, Trips and
+releases carry on; a released Delivery is filtered again.
+**Why:** owner, 2026-12-24: "If a mover gets blocked by a farmer or a buyer.
+It should prevent that mover from doing any business with either."
+(`.scratch/business-blocks/`).
+**Migrations:** none
+**API impact:** no new route, field or code; hidden things answer exactly as
+missing ones. Mobile app: nothing to change. Groups list: 7 queries before
+and after, with 6 or 30 Open Deliveries, with or without a block;
+`announce_ready_loads`: 16 queries against 15 (one read of the blocks), flat
+in rows.
+**Config/ops:** none
+**Files:** `movers/open_deliveries.py`, `movers/consolidation_groups.py`,
+`movers/ready_loads.py`, `businesses/commerce.py`,
+`businesses/order_policy.py`, `shared/blocks.py`,
+`movers/test_business_blocks.py`, API_GUIDE.md, ARCHITECTURE.md §11, §20
+(item 47), MOBILE_API_CHANGELOG.md.
+
+### 2026-12-24 — A Block hides a Farmer's Listings from the Buyer (business blocks ticket 01)  (Unreleased)
+**What:** a live block either way between a Buyer and a Farmer (set from
+chat) now stops new business between them, answered as if the Farmer's
+Listings weren't there: left out of `GET listings/` and `v3/listings/` (and
+its `count`), the same 404 on `v3/listings/<id>/quote/` and on
+`GET farmers/<id>/` ("Farmer not found."), and the same 400 "Listing is not
+available." on `orders/`, `v2/orders/`, `v3/orders/` and each item of
+`v3/orders/batch/`. New `shared/blocks.py`: `without_blocked()` (a
+`NOT EXISTS` filter on `MESSAGE_BLOCKS`, no query per row), `block_pairs()`
+and `live_blocks_with()`; chat's `block_pairs` uses it with the same query.
+`available_listings()` and `orderable_listings()` take an optional `buyer`.
+Orders already made carry on; unblocking shows everything again on the next
+request (both must unblock if both blocked).
+**Why:** owner, 2026-12-24: "when blocking a user you would not be able to
+see their listings in the application" (`.scratch/business-blocks/`).
+**Migrations:** none
+**API impact:** no new route, field or code; hidden things answer exactly as
+missing ones. Mobile app: nothing to change (MOBILE_API_CHANGELOG "A block
+stops new business").
+**Config/ops:** none
+**Files:** `shared/blocks.py`, `shared/conversations.py`,
+`businesses/commerce.py`, `businesses/order_flow.py`,
+`businesses/orders_v3.py`, `businesses/farmer_profile.py`,
+`businesses/test_business_blocks.py`, API_GUIDE.md, ARCHITECTURE.md §10, §12,
+MOBILE_API_CHANGELOG.md.
+
 ### 2026-12-24 — Mobile changelog: what the 2026-12-24 push changed for the apps (docs only)
 **What:** `farmers/MOBILE_API_CHANGELOG.md`: the summary for the mobile
 developers moved to the top and gained what was added on 2026-12-24 (backend

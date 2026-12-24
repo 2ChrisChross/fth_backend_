@@ -74,6 +74,7 @@ from movers.trips import advance_trip_of
 from payments.models import Payment
 from payments.payouts import schedule_delivery_fee_payout
 from shared.audit import log_staff_audit_change
+from shared.blocks import without_blocked
 from shared.models import Order, OrderItem
 from shared.notifications import email_staff
 
@@ -214,17 +215,19 @@ def is_preorder_listing(listing):
     )
 
 
-def orderable_listings(now=None):
+def orderable_listings(now=None, buyer=None):
     """Active Listings a Buyer can order from in v3: those with stock, plus
     Preorder Listings (no stock yet, an expected quantity and a harvest window).
     A Listing the Farmer deleted is never one (mobile-app asks ticket 01),
     nor a deleted Farmer's; growth photos the Farmer deleted are left out
-    (soft deletes ticket 01).
+    (soft deletes ticket 01). For the ``buyer`` viewing them, neither are
+    the Listings of a Farmer blocked with them either way (business blocks
+    ticket 01).
 
     The v1/v2 listing feed (available_listings) is unchanged.
     """
     now = now or timezone.now()
-    return (
+    listings = (
         MarketplaceListing.objects.filter(
             is_active=1,
             deleted_at__isnull=True,
@@ -258,6 +261,7 @@ def orderable_listings(now=None):
             )
         )
     )
+    return without_blocked(listings, buyer, "crop__farm__user_id")
 
 
 def preorder_room(listing, exclude_order_id=None):
@@ -523,7 +527,7 @@ def propose(
     gate(buyer, PROPOSE_ORDER, now)
 
     listing = (
-        orderable_listings(now)
+        orderable_listings(now, buyer)
         .select_related("crop__farm__user")
         .filter(pk=listing_id)
         .first()

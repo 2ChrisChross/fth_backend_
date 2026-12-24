@@ -43,6 +43,7 @@ from .open_deliveries import (
     chosen_delivery_data,
     deliveries_chosen_by,
     open_deliveries,
+    open_deliveries_for,
     open_delivery_data,
 )
 from .operations import MoverView, company_for
@@ -92,8 +93,16 @@ def town(address):
 
 def current_groups(terms=None):
     """[(Group, [OrderTerms in the group's order])] for the Open Deliveries
-    ``terms`` (all of them by default)."""
-    terms = list(with_buyer_record(terms if terms is not None else open_deliveries()))
+    ``terms`` (all of them by default; a Mover's are
+    ``open_deliveries_for(mover)``, business blocks ticket 02)."""
+    return groups_of(
+        list(with_buyer_record(terms if terms is not None else open_deliveries()))
+    )
+
+
+def groups_of(terms):
+    """current_groups for Open Deliveries already loaded (a list): the rule
+    only, no query."""
     by_id = {item.order_id: item for item in terms}
     groups = consolidation_groups([candidate_for(item) for item in terms])
     return [
@@ -372,7 +381,7 @@ class ConsolidationGroupsView(MoverView):
         return Response(
             [
                 group_data(*pair, thresholds, vehicles, viewer, now)
-                for pair in current_groups()
+                for pair in current_groups(open_deliveries_for(mover))
             ]
         )
 
@@ -412,7 +421,9 @@ def choose_group(mover, user, order_ids):
         .filter(order_id__in=ids)
         .order_by("order_id")
     )
-    terms = list(open_deliveries().filter(order_id__in=ids))
+    # An Order hidden from this Mover by a Block is named as no longer
+    # open, as one another Mover took (business blocks ticket 02).
+    terms = list(open_deliveries_for(mover).filter(order_id__in=ids))
     found = {item.order_id for item in terms}
     unavailable = [order_id for order_id in ids if order_id not in found]
     if unavailable:

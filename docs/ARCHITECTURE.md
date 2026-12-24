@@ -1236,6 +1236,34 @@ street, house number, map pin or GPS value reaches the body. HTTP tests:
 `businesses/test_farmer_profile.py` (shape, privacy over every key and
 value, the 404s, items equal to the feed's, the rating summary).
 
+**A Block hides a Farmer from the Buyer** (business blocks ticket 01,
+[shared/blocks.py](../shared/blocks.py); GLOSSARY: Block). A live
+`MESSAGE_BLOCKS` row either way between the Buyer and a Farmer (set from
+chat, §12) stops new business between them, and every answer is the one
+for something that isn't there (owner's decisions of 2026-12-24 in
+`.scratch/business-blocks/spec.md`). `available_listings(buyer)` (v1/v2)
+and `orderable_listings(now, buyer)` (v3) take the viewing Buyer, optional
+so every other caller is unchanged, and leave out Listings whose Farmer
+(`crop__farm__user_id`) has a live block with them:
+`blocks.without_blocked(queryset, user, *fields)` adds one
+`NOT EXISTS (MESSAGE_BLOCKS either way)` per field to the same SQL, so a
+feed costs no extra query, none per row, and its `count` agrees. The Buyer
+is passed by `GET listings/`, `v3/listings/` (and its `count`),
+`v3/listings/<id>/quote/` (the same 404), the v1/v2 proposals `orders/` and
+`v2/orders/` and `order_flow.propose` behind `v3/orders/` and each item of
+`v3/orders/batch/` (400 "Listing is not available."). `GET farmers/<id>/`
+answers 404 "Farmer not found." for a Farmer blocked either way (one
+`EXISTS`, after `active_user`). Nothing about hiding is stored, so unblocking
+(both, if both blocked) shows everything on the next request. Orders
+already made carry on: accept, decline, pay, ratings and an idempotent
+replay of a proposal made before the block are untouched. With no block the
+answers and query counts are as before (the SQL only gains the
+`NOT EXISTS`). HTTP tests: `businesses/test_business_blocks.py` (both
+directions, the third Buyer and the other Farmer, unblock, both-blocked,
+an Order made before the block through to Payment, every hidden answer
+equal to that of a switched-off Listing or a missing Farmer, feed queries
+flat in rows).
+
 ### Placing an order (`POST orders/`, V1, and `POST v2/orders/`)
 
 Everything below runs in one transaction.
@@ -2377,6 +2405,45 @@ migrations keep the words `claim` and `unclaimed`.
   connects it in `MoversConfig.ready`, so the flow imports nothing above
   it), from `releases._release` (given back or no-show) and from the Staff
   Weight thresholds page.
+- **A Block stops new business with a Mover** (business blocks ticket 02,
+  [shared/blocks.py](../shared/blocks.py); GLOSSARY: Block). A live
+  `MESSAGE_BLOCKS` row either way between the Mover's Manager
+  (`Mover.user`) and an Order's Farmer (`terms.farmer_id`) or Buyer
+  (`order.buyer_id`) hides that Open Delivery from that Mover only:
+  `open_deliveries_for(mover)` is `open_deliveries()` with one
+  `NOT EXISTS` per party (`PARTY_FIELDS`), in the same query.
+  `open_deliveries()` itself keeps its meaning (every Open Delivery) for
+  releases, unchosen offers, shared pickup, the Staff pages and the Buyer's
+  `consolidated_with`. The per-Mover form feeds `GET open-deliveries/`
+  (before the filters), `GET open-deliveries/groups/` (through
+  `current_groups(terms)`, so the groups re-form from only what the Mover
+  may choose), `choose_group` (a hidden Order is named in the 409 as no
+  longer open) and `ready_loads.matches`. `choose()`, the single path of
+  every choice, checks the block after `require` (one query,
+  `blocks.block_pairs`) and refuses with the same 404 "This is not an Open
+  Delivery." (`order_policy.NOT_AN_OPEN_DELIVERY`). `announce_ready_loads()`
+  loads the Open Deliveries once, reads every live block of their Farmers
+  and Buyers in one query (`blocks.blocks_involving`), and forms groups once
+  for the Movers no block touches and once per distinct set of hidden
+  Orders (`groups_of`, pure, no query) for the rest (`audiences`), so a
+  Mover hears of the Ready Loads their own groups list shows; Movers are
+  loaded only when a group is ready or a block exists. `READY_LOAD_NOTICES`
+  keys stay the group's Orders per Mover, so a Mover's smaller group is its
+  own notice and nothing is told twice. In v1/v2,
+  `commerce.available_companies(role_id, buyer, farmer_id)` leaves out
+  Movers blocked with the Buyer (`delivery-companies/`) and, when a Buyer
+  names one, with the Listing's Farmer too (400 "Company is not
+  available."). Deliveries already chosen, Trips, releases and v1
+  assignments already made carry on; a released Delivery is filtered again
+  when listed, grouped, announced or chosen. HTTP tests:
+  `movers/test_business_blocks.py` (each direction with the Farmer and the
+  Buyer, the other Mover, unblock, both-blocked, groups re-formed, group
+  choice, Ready Loads sent for the rest and not for a load that needs a
+  hidden Order, v1/v2 naming, a Delivery chosen before the block through
+  pickup and arrival, a released one hidden again, queries flat in rows).
+  Cost: the groups list is unchanged at 7 queries (6 or 30 Open
+  Deliveries, with or without a block); an announcement costs one query
+  more than before (16 against 15, flat in rows).
 - **Group pooling** (capstone ticket 12): `ORDER_TERMS.open_to_shared_pickup`
   (businesses.0031), set by the Farmer with `PUT v3/orders/<id>/shared-pickup/`
   (`FarmerOrderV3SharedPickupView`; Accepted, Mover-carried only, else
@@ -2680,6 +2747,10 @@ Rules:
 - Each pair is stored ordered (`first_id < second_id`) and is unique.
 - Messaging is blocked when either side has blocked the other, or the other user
   is deleted, unverified or has the same role.
+- **A block also stops new business** between the two (business blocks
+  tickets 01-02, `shared/blocks.py`): a Buyer's feeds, the Farmer's profile
+  and proposals (§10). Chat's own `block_pairs` asks the same module
+  (`blocks.block_pairs`) with the same query, so chat answers are unchanged.
 - **Unblocking keeps the block** (soft deletes ticket 02):
   `DELETE conversations/<id>/block/` copies the person's own
   `MESSAGE_BLOCKS` row to `MESSAGE_BLOCK_HISTORY` (`MessageBlockHistory`:
@@ -5486,3 +5557,14 @@ ticket 06 (one list of who gets told what: `businesses/order_notices.py`,
     and demo tools). Unblocking and a Delivery leaving its Trip keep their
     history (`MESSAGE_BLOCK_HISTORY`, `TRIP_MANIFEST_HISTORY`, soft deletes
     ticket 02), shown on no page yet.
+47. **What a Block hides is worked out on every request** (business blocks
+    tickets 01-02): nothing is stored, so an unblock shows everything at
+    once, but Ready Loads are announced only on the usual events (§11):
+    unblocking doesn't announce a Ready Load the Mover may now choose; they
+    hear of it at the next event and see it in the groups list at once. A
+    block counts between the two Accounts only: a Mover is blocked through
+    its Manager's Account (`Mover.user`), never its Drivers. An Open
+    Delivery whose Farmer or Buyer has blocked every Mover goes unchosen and
+    takes the usual path (the 48-hour Staff alert, then the Buyer's choice on
+    the Pickup Date). Staff pages, Django admin, shared pickup, group
+    pooling counts and the Buyer's `consolidated_with` ignore blocks.

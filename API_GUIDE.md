@@ -1597,7 +1597,7 @@ Ask for a new verification code, for example after the previous one expired.
 The marketplace listings that are available now, ordered by `listing_id`.
 - **Auth:** Buyer JWT (Bearer)
 - **Pagination:** opt-in `?limit=&offset=`
-- **Filter (server side):** the listing is active, the crop and farm exist and are not deleted, the Farmer's Account is not deleted (Staff "Delete Farmer", a soft delete), the Farmer has not deleted the Listing (`DELETE listings/{id}/`), the crop has stock > 0 and has not expired, the price is ≥ 0, and the listing's calendar belongs to the same crop.
+- **Filter (server side):** the listing is active, the crop and farm exist and are not deleted, the Farmer's Account is not deleted (Staff "Delete Farmer", a soft delete), the Farmer has not deleted the Listing (`DELETE listings/{id}/`), the crop has stock > 0 and has not expired, the price is ≥ 0, and the listing's calendar belongs to the same crop. A Farmer blocked with the Buyer, either way (a [Block](GLOSSARY.md) set from chat, business blocks ticket 01), is left out: none of their Listings is on this Buyer's feed, as if they weren't there, and they all show again on the next request once neither blocks the other.
 - **Response:** 200 `[listing, ...]`
 ```json
 {"listing_id": 5, "title": "Fresh tomatoes", "crop_name": "Tomato", "farm_name": "Green Acres",
@@ -1611,7 +1611,7 @@ The marketplace listings that are available now, ordered by `listing_id`.
 #### GET /api/businesses/delivery-companies/
 Movers that can be chosen for a v1/v2 order, ordered by id.
 - **Auth:** Buyer JWT (Bearer)
-- **Response:** 200 (plain array, not paginated) `[{"company_id": 3, "mover_name": "FastHaul", "business_name": "FastHaul", "manager_id": 77}]`. A Mover is listed only if its Mover Manager is verified, not deleted and has the `Mover_Manager` role. `business_name` is the old key for `mover_name`, kept for older clients; read `mover_name`. `manager_id` can be used as a conversation `recipient_id`.
+- **Response:** 200 (plain array, not paginated) `[{"company_id": 3, "mover_name": "FastHaul", "business_name": "FastHaul", "manager_id": 77}]`. A Mover is listed only if its Mover Manager is verified, not deleted and has the `Mover_Manager` role, and is not blocked with the Buyer, either way (a [Block](GLOSSARY.md) set from chat, business blocks ticket 02; it is listed again once neither blocks the other). `business_name` is the old key for `mover_name`, kept for older clients; read `mover_name`. `manager_id` can be used as a conversation `recipient_id`.
 - **Errors:** 503 `{"detail": "Mover role is not configured."}`.
 
 ### Orders (v1 and v2)
@@ -1637,12 +1637,12 @@ behave as before and never show v3 Orders.
 
 | field | type | required | rules |
 |---|---|---|---|
-| listing_id | int | yes | ≥ 1. Must be an available listing (see Listings) |
+| listing_id | int | yes | ≥ 1. Must be an available listing (see Listings): on this Buyer's feed, so not a Farmer's blocked with them either way |
 | quantity_kg | decimal | yes | max 12 digits, 2 decimal places, ≥ 0.01, ≤ the crop's available stock |
 | delivery_date | date/null | no | `YYYY-MM-DD`, not before today (server local date) |
 | delivery_company_id | int/null | no | ≥ 1. See requirements below |
 
-**`delivery_company_id` requirements:** when it is set, the Mover must be in the `delivery-companies/` list (not deleted, with a verified, non-deleted Mover Manager); otherwise 400 `{"delivery_company_id": ["Company is not available."]}`. The buyer must also have a non-deleted business with an address, and the listing's calendar must have a pickup address; otherwise 400 `{"delivery_company_id": ["Pickup and business addresses are required."]}`. The buyer's business address becomes the delivery destination, and the Mover gets a delivery assignment plus a `delivery.assigned` notification. When the field is omitted or null, the order has no destination and no Mover.
+**`delivery_company_id` requirements:** when it is set, the Mover must be in the `delivery-companies/` list (not deleted, with a verified, non-deleted Mover Manager, not blocked with the Buyer) and its Mover Manager must not be blocked with the Listing's Farmer either, each either way (business blocks ticket 02); otherwise 400 `{"delivery_company_id": ["Company is not available."]}`. The buyer must also have a non-deleted business with an address, and the listing's calendar must have a pickup address; otherwise 400 `{"delivery_company_id": ["Pickup and business addresses are required."]}`. The buyer's business address becomes the delivery destination, and the Mover gets a delivery assignment plus a `delivery.assigned` notification. When the field is omitted or null, the order has no destination and no Mover.
 
 **Placing an order** reserves stock immediately: the crop's `available_stock_kg` drops by `quantity_kg`. The farmer gets an `order.placed` notification.
 
@@ -1660,7 +1660,7 @@ Place an order (V1, **no idempotency**: a retried request can create a duplicate
 - **Auth:** Buyer JWT (Bearer)
 - **Request:** order input fields (above).
 - **Response:** 201 order object.
-- **Errors:** 400 `{"listing_id": ["Listing is not available."]}`, `{"quantity_kg": ["Requested stock is unavailable."]}`, `{"quantity_kg": ["Order total is too large."]}` (total ≥ 10,000,000,000), `{"delivery_date": ["Delivery date cannot be in the past."]}`, the two `delivery_company_id` errors, or field validation. 503 `{"detail": "Mover role is not configured."}` (only when `delivery_company_id` is set). Proposing is a New Commitment (architecture ticket 02), so the same waits as `POST v3/orders/` apply, after field validation and before the listing check: 403 `ratings_pending` while the Buyer has [Ratings Due](#ratings-due-rate-or-skip-first); 409 `{"detail": "Your Payment for an earlier Order is overdue. Pay for it before proposing a new Order.", "code": "payment_overdue"}`; 409 `{"detail": "An earlier Order of yours was closed as Unpaid. Contact Farm to Home before proposing a new Order.", "code": "unpaid_block"}` (the last two new here with ticket 02; v3 always had them). 401.
+- **Errors:** 400 `{"listing_id": ["Listing is not available."]}` (also for a Listing of a Farmer blocked with the Buyer either way, as for one that isn't there; business blocks ticket 01), `{"quantity_kg": ["Requested stock is unavailable."]}`, `{"quantity_kg": ["Order total is too large."]}` (total ≥ 10,000,000,000), `{"delivery_date": ["Delivery date cannot be in the past."]}`, the two `delivery_company_id` errors, or field validation. 503 `{"detail": "Mover role is not configured."}` (only when `delivery_company_id` is set). Proposing is a New Commitment (architecture ticket 02), so the same waits as `POST v3/orders/` apply, after field validation and before the listing check: 403 `ratings_pending` while the Buyer has [Ratings Due](#ratings-due-rate-or-skip-first); 409 `{"detail": "Your Payment for an earlier Order is overdue. Pay for it before proposing a new Order.", "code": "payment_overdue"}`; 409 `{"detail": "An earlier Order of yours was closed as Unpaid. Contact Farm to Home before proposing a new Order.", "code": "unpaid_block"}` (the last two new here with ticket 02; v3 always had them). 401.
 
 #### POST /api/businesses/v2/orders/
 Place an order with retry safety and duplicate-order protection. **New clients should use this endpoint.**
@@ -1883,7 +1883,7 @@ returned by every v3 order endpoint for both the Buyer and the Farmer:
 Listings a Buyer can order from in v3, ordered by `listing_id` unless filtered or sorted (capstone ticket 06). Includes Preorder Listings, which never appear in the v1 `listings/` feed.
 - **Auth:** Buyer JWT (Bearer)
 - **Pagination:** opt-in `?limit=&offset=`; `count` counts the filtered list and `next`/`previous` keep the filters.
-- **Filter (server side):** as `listings/`, except that a Crop with no stock is included when its calendar has an expected quantity above 0 and both harvesting dates.
+- **Filter (server side):** as `listings/`, except that a Crop with no stock is included when its calendar has an expected quantity above 0 and both harvesting dates. As there, a Farmer blocked with the Buyer either way is left out, and `count` doesn't count them (business blocks ticket 01).
 - **Query (all optional, combined with AND; an empty value counts as not sent; code: `businesses/listing_filters.py`):**
 
   | Parameter | Keeps Listings whose… |
@@ -1947,7 +1947,7 @@ A Farmer's profile for Buyers (mobile-app-asks ticket 03): the page the app open
 | `listings` | the Farmer's active Listings exactly as [`v3/listings/`](#get-apibusinessesv3listings) sends them, by `listing_id`, including Preorder Listings |
 
   It never carries a phone number, email, street, house number, map pin or GPS coordinates.
-- **Errors:** 401. 404 `{"detail": "Farmer not found."}` when the id is not an active, Verified Farmer's (removed, not verified or rejected, or another role).
+- **Errors:** 401. 404 `{"detail": "Farmer not found."}` when the id is not an active, Verified Farmer's (removed, not verified or rejected, or another role), and the same 404 for a Farmer blocked with the Buyer either way, so an old link opens as if the Farmer weren't there (business blocks ticket 01).
 
 #### GET /api/businesses/v3/listings/{listing_id}/quote/
 The full price of a quantity before proposing: produce at the Agreed Price plus the Delivery Fee.
@@ -1968,7 +1968,7 @@ The full price of a quantity before proposing: produce at the Agreed Price plus 
  "route_attribution": "© OpenStreetMap contributors"}
 ```
 The quote does not check stock or Preorder room; proposing does. `travel_minutes` is the road travel time (ticket 02), `null` for a Buyer Pickup or when the source gave none.
-- **Errors:** 400 query validation. 400/503 Delivery Fee errors (table above, as `{"detail": "...", "code": "..."}`). 401. 404 `{"detail": "No MarketplaceListing matches the given query."}` when the Listing is not in the v3 feed.
+- **Errors:** 400 query validation. 400/503 Delivery Fee errors (table above, as `{"detail": "...", "code": "..."}`). 401. 404 `{"detail": "No MarketplaceListing matches the given query."}` when the Listing is not in the v3 feed, including this Buyer's not having it because its Farmer is blocked with them either way (business blocks ticket 01).
 
 #### GET /api/businesses/v3/orders/
 The Buyer's v3 Orders, newest first (`-order_id`). v1/v2 orders are not included.
@@ -1983,7 +1983,7 @@ Propose an Order. It starts **Proposed**, holds no stock, and the Farmer gets an
 
 | field | type | required | rules |
 |---|---|---|---|
-| listing_id | int | yes | ≥ 1; a Listing in the v3 feed |
+| listing_id | int | yes | ≥ 1; a Listing in this Buyer's v3 feed (so not a Farmer's blocked with them either way) |
 | quantity_kg | decimal | yes | ≥ 0.01, max 12 digits, 2 decimal places; at most the Crop's stock, or for a Preorder the Preorder room |
 | agreed_price_per_kg | decimal | yes | ≥ 0, max 12 digits, 2 decimal places; may differ from the Listing price |
 | idempotency_key | UUID string | yes | generate once per proposal and reuse it on every retry |
@@ -1991,13 +1991,13 @@ Propose an Order. It starts **Proposed**, holds no stock, and the Farmer gets an
 
 - **Idempotency:** keys are scoped per Buyer and stored with a SHA-256 fingerprint of `listing_id`, `quantity_kg`, `agreed_price_per_kg` and `delivery_choice`. The same key with the same payload returns **200** with the current state of the first Order, even if the Listing has since left the v3 feed; the same key with a different payload gives **409**. The key is stored only when an Order is created. The whole proposal is one transaction that locks the Buyer's row first, so two retries at the same moment cannot both create an Order.
 - **Response:** 201 v3 order object (new), or 200 (idempotent replay).
-- **Errors:** 400 field validation (`idempotency_key` must be a UUID, `delivery_choice` a valid choice). 400 `{"listing_id": ["Listing is not available."]}`. 400 `{"listing_id": ["You cannot order from your own Listing."]}`. 400 `{"quantity_kg": ["The Listing does not have that much stock."]}`. 400 `{"quantity_kg": ["Preorders on this Crop are limited to 80% of the expected harvest; that much is not available."]}`. 400 `{"quantity_kg": ["Order total is too large."]}` (total ≥ 10,000,000,000). 400/503 Delivery Fee errors (table above, under `delivery_choice`, with their `code` beside it). 409 `{"detail": "This request key was already used for a different order.", "code": "request_key_reused"}` (`code` new with mobile-app-asks ticket 04: make a new key). Proposing is a New Commitment (architecture ticket 02): after field validation and an idempotent replay (a replay of a proposal already made still gets its Order), it waits with, in this order, 403 `{"code": "ratings_pending", …}` while the Buyer has [Ratings Due](#ratings-due-rate-or-skip-first); 409 `{"detail": "Your Payment for an earlier Order is overdue. Pay for it before proposing a new Order.", "code": "payment_overdue"}` while one of the Buyer's Orders is unpaid 24 hours after its Payment request (ticket 43; paying it lifts this); 409 `{"detail": "An earlier Order of yours was closed as Unpaid. Contact Farm to Home before proposing a new Order.", "code": "unpaid_block"}` once Staff closed such an Order as Unpaid, until Staff lift the block. The `code` on the two 409s is new with ticket 02; status and message are unchanged. 401.
+- **Errors:** 400 field validation (`idempotency_key` must be a UUID, `delivery_choice` a valid choice). 400 `{"listing_id": ["Listing is not available."]}`, also for a Listing of a Farmer blocked with the Buyer either way (business blocks ticket 01: the same answer as for a Listing that isn't there; a replay of a proposal made before the block still gets its Order, and Orders already made carry on). 400 `{"listing_id": ["You cannot order from your own Listing."]}`. 400 `{"quantity_kg": ["The Listing does not have that much stock."]}`. 400 `{"quantity_kg": ["Preorders on this Crop are limited to 80% of the expected harvest; that much is not available."]}`. 400 `{"quantity_kg": ["Order total is too large."]}` (total ≥ 10,000,000,000). 400/503 Delivery Fee errors (table above, under `delivery_choice`, with their `code` beside it). 409 `{"detail": "This request key was already used for a different order.", "code": "request_key_reused"}` (`code` new with mobile-app-asks ticket 04: make a new key). Proposing is a New Commitment (architecture ticket 02): after field validation and an idempotent replay (a replay of a proposal already made still gets its Order), it waits with, in this order, 403 `{"code": "ratings_pending", …}` while the Buyer has [Ratings Due](#ratings-due-rate-or-skip-first); 409 `{"detail": "Your Payment for an earlier Order is overdue. Pay for it before proposing a new Order.", "code": "payment_overdue"}` while one of the Buyer's Orders is unpaid 24 hours after its Payment request (ticket 43; paying it lifts this); 409 `{"detail": "An earlier Order of yours was closed as Unpaid. Contact Farm to Home before proposing a new Order.", "code": "unpaid_block"}` once Staff closed such an Order as Unpaid, until Staff lift the block. The `code` on the two 409s is new with ticket 02; status and message are unchanged. 401.
 
 #### POST /api/businesses/v3/orders/batch/
 Propose several Orders together, possibly from different Farms (capstone ticket 07; the paper's Bulk Buyer 2). Each item is exactly the body of `POST v3/orders/` and becomes its own v3 Order; each Farmer then accepts or declines their own, and nothing else links the Orders.
 - **Auth:** Buyer JWT (Bearer)
 - **Request:** `{"items": [<item>, ...]}`, 1 to 20 items, each with its own `idempotency_key` (400 `{"items": ["Give each item its own idempotency_key."]}` otherwise).
-- **All or nothing:** the items are proposed in order in one transaction, with the same checks as a single proposal (stock or Preorder room, the Listing, the Delivery Fee, the Overdue and Unpaid blocks). If any item fails, no Order is kept, no idempotency key is used up and no Farmer is told; the answer reports every item's error in its place.
+- **All or nothing:** the items are proposed in order in one transaction, with the same checks as a single proposal (stock or Preorder room, the Listing, the Delivery Fee, the Overdue and Unpaid blocks); an item on a Listing of a Farmer blocked with the Buyer either way fails with `{"listing_id": ["Listing is not available."]}`, as for a Listing that isn't there. If any item fails, no Order is kept, no idempotency key is used up and no Farmer is told; the answer reports every item's error in its place.
 - **Idempotency:** per item, as for `POST v3/orders/`. Sending the same items again returns the same Orders with **200**; an item's key reused with other terms is refused (409) for that item.
 - **Response:** **201** (200 when every item was a replay)
 ```json
@@ -2552,7 +2552,7 @@ once a Mover chooses the Delivery:
 `status` is the Order Status (`accepted`, `picked_up` or `arrived`). `actions` is the Mover's [Available Actions](#orders-v3) for it (architecture ticket 01): `add_to_trip` and `give_back` (with its `free_until` deadline) once chosen, `picked_up` once on a Trip, `arrived` once picked up, `photo` once there is an arrival photo. `farm_name`, `farmer_name`, `farmer_first_name` and `buyer_name` (the Business name) name the parties once the Mover has chosen the Delivery. `buyer_id` and `farmer_id` are for messaging.
 
 #### GET /api/movers/open-deliveries/
-All Open Deliveries, ordered by Pickup Date then `order_id`, unless filtered or sorted (capstone ticket 09). One still unchosen on its Pickup Date leaves the list once its Buyer is offered cancelling or Buyer Pickup. **Supports opt-in pagination** (`count` counts the filtered list).
+All Open Deliveries, ordered by Pickup Date then `order_id`, unless filtered or sorted (capstone ticket 09). One still unchosen on its Pickup Date leaves the list once its Buyer is offered cancelling or Buyer Pickup. One whose Farmer or Buyer is blocked with the caller's Mover Manager, either way (a [Block](GLOSSARY.md) set from chat, business blocks ticket 02), is left out for this Mover, before any filter, as if it weren't open; it shows again on the next request once neither blocks the other. Other Movers still see it. **Supports opt-in pagination** (`count` counts the filtered list).
 - **Auth:** Mover JWT (Bearer)
 - **Query (all optional, combined with AND; an empty value counts as not sent; code: `movers/open_delivery_filters.py`):**
 
@@ -2591,10 +2591,10 @@ Give the Open Delivery to the caller's Mover. The Order is locked and a partial 
 - **Auth:** Mover JWT (Bearer)
 - **Request:** no body.
 - **Response:** `201` chosen delivery object.
-- **Errors:** `401`. `403 {"code": "ratings_pending", ...}` while the Mover Manager has Ratings Due (see [Ratings Due](#ratings-due-rate-or-skip-first)). `404 {"detail": "This is not an Open Delivery."}` (not Accepted, not Mover-carried, or its Buyer was already offered cancelling or Buyer Pickup) or `404 {"detail": "Order not found."}`. `409 {"detail": "Another Mover has already chosen this Delivery."}`.
+- **Errors:** `401`. `403 {"code": "ratings_pending", ...}` while the Mover Manager has Ratings Due (see [Ratings Due](#ratings-due-rate-or-skip-first)). `404 {"detail": "This is not an Open Delivery."}` (not Accepted, not Mover-carried, or its Buyer was already offered cancelling or Buyer Pickup; also an Open Delivery whose Farmer or Buyer is blocked with the caller's Mover Manager either way, business blocks ticket 02) or `404 {"detail": "Order not found."}`. `409 {"detail": "Another Mover has already chosen this Delivery."}`.
 
 #### GET /api/movers/open-deliveries/groups/
-The **Consolidation Groups** among the current Open Deliveries (capstone ticket 10, ADR 0009): suggested by Farm to Home, chosen by Movers. A group is two or more Open Deliveries with the same **drop-off area** (the same town and province of the Business address, or the same Business when its address names no town and province), **pickups in the same province** (or the same pickup place when the pickup address names no province), and **Pickup Dates within the group's window**: 3 days (for example Monday to Wednesday), or the shortest shelf life among its Crops in days if that is shorter. Each Open Delivery is in one group at most; the rest stay single. Groups are worked out from the current Open Deliveries on every request (never stored), those with a Farmer open to a shared pickup first, then soonest first. The Mover's filters do not apply; every Open Delivery is still listed singly by `GET open-deliveries/` too. Code: `movers/consolidation.py` (the rule), `movers/consolidation_groups.py`.
+The **Consolidation Groups** among the current Open Deliveries (capstone ticket 10, ADR 0009): suggested by Farm to Home, chosen by Movers. A group is two or more Open Deliveries with the same **drop-off area** (the same town and province of the Business address, or the same Business when its address names no town and province), **pickups in the same province** (or the same pickup place when the pickup address names no province), and **Pickup Dates within the group's window**: 3 days (for example Monday to Wednesday), or the shortest shelf life among its Crops in days if that is shorter. Each Open Delivery is in one group at most; the rest stay single. Groups are worked out from the current Open Deliveries on every request (never stored), those with a Farmer open to a shared pickup first, then soonest first. The Mover's filters do not apply; every Open Delivery is still listed singly by `GET open-deliveries/` too. Each Mover's groups are formed from only the Open Deliveries they may choose: one whose Farmer or Buyer is blocked with the caller's Mover Manager, either way, is left out first, and the rest re-form without it (so the rest of a group stays on offer, possibly as a smaller or differently cut group; business blocks ticket 02). Other Movers' groups are unchanged. Code: `movers/consolidation.py` (the rule), `movers/consolidation_groups.py`.
 - **Auth:** Mover JWT (Bearer)
 - **Response:** `200` (decimals are numbers):
   ```json
@@ -2620,7 +2620,7 @@ Choose a whole Consolidation Group at once: **all of the Orders or none**. The O
 - **Auth:** Mover JWT (Bearer)
 - **Request:** `{"order_ids": [140, 141]}`: 2 to 100 different Order numbers.
 - **Response:** `201 {"deliveries": [chosen delivery, ...]}` in Pickup Date order.
-- **Errors:** `400 {"order_ids": [...]}`: missing, fewer than 2 or more than 100, `["Name each Order once."]` for a repeated one, or `["These Deliveries don't make one Consolidation Group: they need the same drop-off area, pickups in one province and Pickup Dates within the group's window. Choose them one by one instead."]` (nothing is chosen). `403 {"code": "ratings_pending", ...}` while Ratings are Due (see [Ratings Due](#ratings-due-rate-or-skip-first)). `409 {"detail": "Order #141 is no longer open: another Mover may have chosen it first. Nothing was chosen; choose the rest again as a group or one by one.", "unavailable_order_ids": [141]}` names every Order that is no longer an Open Delivery (chosen by another Mover, withdrawn, or not an Open Delivery at all); with more than one it reads `"Orders #140, #141 are no longer open: another Mover may have chosen them first. …"`. `401`, `404` (no Mover).
+- **Errors:** `400 {"order_ids": [...]}`: missing, fewer than 2 or more than 100, `["Name each Order once."]` for a repeated one, or `["These Deliveries don't make one Consolidation Group: they need the same drop-off area, pickups in one province and Pickup Dates within the group's window. Choose them one by one instead."]` (nothing is chosen). `403 {"code": "ratings_pending", ...}` while Ratings are Due (see [Ratings Due](#ratings-due-rate-or-skip-first)). `409 {"detail": "Order #141 is no longer open: another Mover may have chosen it first. Nothing was chosen; choose the rest again as a group or one by one.", "unavailable_order_ids": [141]}` names every Order that is no longer an Open Delivery (chosen by another Mover, withdrawn, not an Open Delivery at all, or one whose Farmer or Buyer is blocked with the caller's Mover Manager either way, business blocks ticket 02); with more than one it reads `"Orders #140, #141 are no longer open: another Mover may have chosen them first. …"`. `401`, `404` (no Mover).
 
 #### GET /api/movers/v3/deliveries/
 The caller's chosen Deliveries that are still Accepted, Picked Up or Arrived (not released), ordered by Pickup Date. **Supports opt-in pagination.**
@@ -2708,7 +2708,7 @@ A short-lived (5 minute) link to the arrival photo of a Delivery the caller's Mo
 - **Errors:** `401`; `404` (not your Delivery, or released) or `404 {"detail": "No arrival photo yet."}`; `503`.
 
 #### POST /api/movers/v3/deliveries/{order_id}/release/
-Give back a chosen Delivery that is still **Accepted** (not picked up). It becomes an Open Delivery again for every Mover and leaves its Trip; a Planned Trip left empty is removed (kept on record but no longer listed by `GET /api/movers/trips/`), freeing its Carrier. The Buyer and the Farmer get `delivery.released`. Open again, the Delivery may complete a Ready Load, so Movers may get `load.ready`.
+Give back a chosen Delivery that is still **Accepted** (not picked up). It becomes an Open Delivery again for every Mover (but one blocked with its Farmer or Buyer, either way, this Mover included: business blocks ticket 02) and leaves its Trip; a Planned Trip left empty is removed (kept on record but no longer listed by `GET /api/movers/trips/`), freeing its Carrier. The Buyer and the Farmer get `delivery.released`. Open again, the Delivery may complete a Ready Load, so Movers may get `load.ready`.
 - **Strike:** releasing **less than 24 hours before the start of the Pickup Date** records a **Strike** (`late_release`) against the Mover. Earlier releases are free. "Start of the Pickup Date" is midnight in the server's `TIME_ZONE`, Asia/Manila, so the cut-off is midnight Philippine time at the start of the day before the Pickup Date.
 - **Auth:** Mover JWT (Bearer)
 - **Request:** no body.
@@ -2884,13 +2884,13 @@ Move my read pointer forward.
 - **Errors:** 400 validation. 404 (conversation or message).
 
 #### POST {role}/conversations/{conversation_id}/block/
-Block the other participant. Idempotent.
+Block the other participant. Idempotent. While either of the two blocks the other, they also do no new business together (a [Block](GLOSSARY.md), business blocks tickets 01 and 02): a Buyer doesn't see or order a blocked Farmer's Listings or profile; a Mover doesn't see, isn't told of (`load.ready`) and can't choose an Open Delivery whose Farmer or Buyer is the other person; a Buyer can't name a blocked Mover on a v1/v2 Order. Each answers as if the thing weren't there; Orders and Deliveries already made carry on. See each route.
 - **Auth:** the role's JWT (Bearer)
 - **Response:** 200 conversation object (`blocked: true`, `blocked_by_me: true`).
 - **Errors:** 404 (including `{"detail": "Participant is unavailable."}` when the other user row no longer exists).
 
 #### DELETE {role}/conversations/{conversation_id}/block/
-Remove my block. The other side's block, if any, stays.
+Remove my block. The other side's block, if any, stays. Once neither blocks the other, what the block hid shows again on the next request.
 - **Auth:** the role's JWT (Bearer)
 - **Response:** 200 conversation object.
 - **Errors:** 404.
@@ -2971,7 +2971,7 @@ The v3 Order kinds' titles and bodies come from one table of Order notices and t
 | `rating.due` | Buyer, Farmer, and the Mover if one carried it | `{"order_id": int, "version": 3, "rate_by": "YYYY-MM-DD"}` | day 3 after the Order completed (from 08:00 Manila), once, to each of them still owing a Rating on it. Title `Rate your Orders to keep using Farm to Home`, body `Order #12 is waiting for your Rating. Rate it or skip it by Dec 27.` Open the rating screen (capstone ticket 40; see Ratings Due) | no |
 | `delivery.chosen` | Buyer and Farmer | `{"order_id": int, "version": 3}` | a Mover chooses the Open Delivery (title names the Mover) | no |
 | `delivery.released` | Buyer and Farmer | `{"order_id": int, "version": 3}` | the Mover releases the Delivery, or Staff record a no-show; it is open again | no |
-| `load.ready` | Mover Manager | `{"order_ids": [int, ...], "version": 3}` | a Consolidation Group became a Ready Load and every Delivery in it passes the Mover's saved Open Delivery filters (no saved filters: every Ready Load). With `fits_my_vehicles` saved, the whole group must also fit one of the Mover's Vehicles as one load (capstone ticket 34). Once per Mover per group (the same Orders); a group that gains or loses a Delivery is announced again. Sent when a Farmer accepts an Order a Mover carries, a Delivery is given back, or Staff change a threshold (capstone ticket 11) | no |
+| `load.ready` | Mover Manager | `{"order_ids": [int, ...], "version": 3}` | a Consolidation Group became a Ready Load and every Delivery in it passes the Mover's saved Open Delivery filters (no saved filters: every Ready Load). With `fits_my_vehicles` saved, the whole group must also fit one of the Mover's Vehicles as one load (capstone ticket 34). Once per Mover per group (the same Orders); a group that gains or loses a Delivery is announced again. Each Mover hears of the groups their own `open-deliveries/groups/` shows: a Mover blocked with an Order's Farmer or Buyer, either way, is told of the Ready Loads the rest make, never of one that needs that Order (business blocks ticket 02). Sent when a Farmer accepts an Order a Mover carries, a Delivery is given back, or Staff change a threshold (capstone ticket 11) | no |
 | `delivery.unchosen` | Buyer and Farmer | `{"order_id": int, "version": 3}` | on the Pickup Date no Mover has chosen it (Buyer: cancel or switch to Buyer Pickup), and again when the Buyer switches to Buyer Pickup | no |
 | `payout.needs_number` | Farmer or Mover Manager | `{"order_id": int}` | a Payout is waiting because they have no Payout number (once per Payout) | yes |
 | `payout.sent` | Farmer or Mover Manager | `{"order_id": int, "payout_id": int}` (`payout_id` since capstone ticket 15) | a Payout succeeded (body shows the masked number) | no |

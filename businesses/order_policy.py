@@ -434,9 +434,14 @@ def carries(viewer, facts):
     return viewer.mover_id is not None and facts.delivery_mover_id == viewer.mover_id
 
 
+# What choosing an Order that isn't open answers; also a Delivery hidden
+# from the Mover by a Block (business blocks ticket 02).
+NOT_AN_OPEN_DELIVERY = "This is not an Open Delivery."
+
+
 def mover_choose(terms, viewer, facts, now):
     if not is_open_delivery(terms):
-        return Refused("This is not an Open Delivery.", 404)
+        return Refused(NOT_AN_OPEN_DELIVERY, 404)
     if facts.delivery_mover_id is not None:
         return Refused("Another Mover has already chosen this Delivery.")
     # Choosing is a New Commitment: it waits with the gate's reason.

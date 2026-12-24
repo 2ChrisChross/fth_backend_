@@ -81,6 +81,10 @@ each has its entry below:
   body gets its `400` even while Ratings are Due.
 - **Text commands** for SMS Farmers: `ON`, `ORDERS 2`… and a clearer
   `STOCK` reply. Update the app's SMS help screen if it lists the commands.
+- **A block stops new business**: a block set in chat now also hides a
+  Farmer's Listings and profile from the Buyer, and an Open Delivery from a
+  Mover blocked with its Farmer or Buyer, either way, answered as if they
+  weren't there. No new route, field or code. Nothing to change.
 
 **What we ask of the app.** The biggest speed gain left is on the app
 side:
@@ -94,6 +98,54 @@ side:
 - **Tell us whether the Mover app still plans Trips with
   `POST /api/movers/trips/` (v1)** or only with `v3/trips/`. If v1 is no
   longer used, we will retire it, announced here first.
+
+## A block stops new business (2026-12-24)
+
+Buyer and Mover apps (business blocks tickets 01 and 02). **App:** nothing
+to change: no route, field, status code, message or `code` is new, and
+nothing changes while nobody blocks anyone.
+
+A block set in chat (`POST conversations/{id}/block/`) already stopped
+messages. Now, while either of two people blocks the other, they also do
+no new business together, and every answer is the one the app already gets
+for something that isn't there.
+
+Buyer and Farmer:
+
+- `GET /api/businesses/listings/` and `v3/listings/` leave out the
+  Farmer's Listings (`count` too).
+- `GET /api/businesses/farmers/{farmer_id}/` answers 404
+  `{"detail": "Farmer not found."}`, so an old link opens as for a
+  Farmer who isn't there.
+- `v3/listings/{id}/quote/` answers its usual 404.
+- `POST orders/`, `v2/orders/`, `v3/orders/` and each item of
+  `v3/orders/batch/` answer 400
+  `{"listing_id": ["Listing is not available."]}`.
+
+A Mover and an Order's Farmer or Buyer (the Mover's Manager Account is the
+one that blocks or is blocked):
+
+- `GET /api/movers/open-deliveries/` leaves the Open Delivery out (other
+  Movers still see it).
+- `GET open-deliveries/groups/` forms the Mover's groups from only the Open
+  Deliveries they may choose, so a group may come smaller or cut
+  differently than another Mover's; `load.ready` follows those groups.
+- `POST open-deliveries/{order_id}/choose/` answers 404
+  `{"detail": "This is not an Open Delivery."}`; `groups/choose/` answers
+  the usual 409 naming the Order in `unavailable_order_ids`.
+- Older v1/v2 flow: `GET /api/businesses/delivery-companies/` leaves out a
+  Mover blocked with the Buyer, and naming one blocked with the Buyer or
+  with the Listing's Farmer answers 400
+  `{"delivery_company_id": ["Company is not available."]}`.
+
+Orders and Deliveries already made carry on as before (accept, pick up,
+arrive, give back, pay, Ratings; chat stays blocked). A Delivery given back
+while a block stands is hidden from that Mover like any other Open
+Delivery. When the block ends (`DELETE conversations/{id}/block/`, by
+whoever set it; both, if both blocked), everything shows again on the next
+request: refresh the feed or the Open Deliveries after unblocking if the
+app keeps them. A `load.ready` the Mover may now choose comes with the next
+announcement, not at the unblock.
 
 ## Listing pricing and calendar check the body first (2026-12-24)
 
