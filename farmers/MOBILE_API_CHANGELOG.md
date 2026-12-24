@@ -65,9 +65,8 @@ API_GUIDE.md):
   `businesses/v2/orders/`, `movers/deliveries/`, `movers/trips/` and
   `/api/verify-code/`. Retiring any of them will be announced here first.
 
-**Added on 2026-12-24** (backend `fd5acce`, on the server since
-2026-12-24). Still nothing went away and no word the app matches changed;
-each has its entry below:
+**Added on 2026-12-24.** Still nothing went away and no word the app
+matches changed; each has its entry below:
 
 - **Faster answers, the same bytes**: the Farmer Orders and chat lists,
   the Mover Trips, Deliveries and Open Delivery lists and the Buyer
