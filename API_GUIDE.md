@@ -566,7 +566,7 @@ Submits the mailed verification code; on success the account becomes verified.
 
 - **Response:** always `200` once the body is valid:
   - `{"valid": true}` — verified; the farmer can now log in. All the Account's phone numbers and email addresses are marked verified too.
-  - `{"valid": false}` — no unverified account with that phone has a matching, unexpired (14-day) verification code whose request was marked mailed.
+  - `{"valid": false}` — no unverified account with that phone has a matching, unexpired (14-day) verification code whose request was marked mailed (a deleted Account never matches).
   - `{"valid": false, "detail": "Additional documents were requested. Submit them before verifying."}` — staff asked for more documents first.
 - **Errors:** `400` validation; `429`.
 - Note: this view does not check the account's role; it matches any unverified user with a verification-purpose code.

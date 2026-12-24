@@ -7,17 +7,7 @@ Full payloads are in [API_GUIDE.md](../API_GUIDE.md). Base path: `/api/farmers/`
 unless an entry names another. Mover apps use `/api/movers/` (see
 "The Mover API is `/api/movers/`" below).
 
-## Listing pricing and calendar check the body first (2026-12-24)
-
-Farmer app. `PATCH listings/{id}/pricing/` and `PATCH listings/{id}/calendar/`
-now look up the Listing and validate the body before Ratings Due, like every
-other New Commitment. While Ratings are Due a malformed body now gets its
-`400` and a missing Listing its `404`, where they used to get
-`403 ratings_pending`. A valid change still gets the `403` and the rating
-screen. **App:** nothing to change if it already handles `400`/`404` on these
-routes.
-
-## For the mobile developers: what changed since build v27 (2026-12-23)
+## For the mobile developers: what changed since build v27 (updated 2026-12-24)
 
 All apps. Build v27 was made against backend `a2da918`. Since then no
 route or field went away and no message the app matches changed a word;
@@ -75,6 +65,89 @@ API_GUIDE.md):
   `businesses/v2/orders/`, `movers/deliveries/`, `movers/trips/` and
   `/api/verify-code/`. Retiring any of them will be announced here first.
 
+**Added on 2026-12-24** (backend `fd5acce`, on the server since
+2026-12-24). Still nothing went away and no word the app matches changed;
+each has its entry below:
+
+- **Faster answers, the same bytes**: the Farmer Orders and chat lists,
+  the Mover Trips, Deliveries and Open Delivery lists and the Buyer
+  `v3/orders/` were made faster without changing one byte of what they
+  answer. Nothing to change.
+- **gzip** for apps that ask for it, with `Accept-Encoding: gzip`. Let the
+  HTTP library send that header; don't set it by hand.
+- **Every delete is a soft delete**: the same answers, and a Farmer Staff
+  deleted leaves the Buyers' feeds.
+- **Listing pricing and calendar check the body first**, so a malformed
+  body gets its `400` even while Ratings are Due.
+- **Text commands** for SMS Farmers: `ON`, `ORDERS 2`… and a clearer
+  `STOCK` reply. Update the app's SMS help screen if it lists the commands.
+
+**What we ask of the app.** The biggest speed gain left is on the app
+side:
+
+- Send `?limit=` on `notifications/` (see "Opt-in pagination" in
+  API_GUIDE.md). Without it a busy Farmer downloads every notification
+  they ever got (3,561 in our test data) at every poll. Use
+  `notifications/unread-count/` for the badge.
+- Page the long lists with `?limit=&offset=`: Farmer and Buyer
+  `v3/orders/`, `GET /api/movers/trips/`, `conversations/`.
+- **Tell us whether the Mover app still plans Trips with
+  `POST /api/movers/trips/` (v1)** or only with `v3/trips/`. If v1 is no
+  longer used, we will retire it, announced here first.
+
+## Listing pricing and calendar check the body first (2026-12-24)
+
+Farmer app. `PATCH listings/{id}/pricing/` and `PATCH listings/{id}/calendar/`
+now look up the Listing and validate the body before Ratings Due, like every
+other New Commitment. While Ratings are Due a malformed body now gets its
+`400` and a missing Listing its `404`, where they used to get
+`403 ratings_pending`. A valid change still gets the `403` and the rating
+screen. **App:** nothing to change if it already handles `400`/`404` on these
+routes.
+
+## Faster answers, the same bytes (2026-12-24)
+
+All apps (performance tickets 01 to 07, 11, 12). Nothing to change: no
+route, field, order, status code or message changed. Each change was
+checked against a recording of the answers from before it, which must
+match byte for byte. The server now does the same work with far fewer
+database queries, and stays as fast as an Account's lists grow:
+
+| Route | Before | After |
+|---|---|---|
+| Farmer `v3/orders/` (80 Orders) | 3.6 s | under 0.2 s |
+| `conversations/` (300 conversations) | 1,203 queries, 594 ms | 6 queries, 58 ms |
+| `GET /api/movers/trips/` | 81 queries | 4 queries |
+| `GET /api/movers/open-deliveries/` | 170 queries | 7 queries |
+| `GET /api/movers/v3/deliveries/` | 254 queries | 5 queries |
+
+Every request also saves about 30 ms because the server keeps its
+database connection open between requests. The server can turn that off
+(`DB_CONN_MAX_AGE=0`) without an app release.
+
+## SMS: ON, ORDERS pages and a clearer STOCK reply (2026-12-24)
+
+Farmers by text (architecture tickets 08, 10, 12). No app route changed.
+If the app shows the text commands (a help or SMS settings screen), add
+these. Full wording is in API_GUIDE.md, "SMS Commands".
+
+- **`OFF <listing>`** (2026-12-22) takes a Listing off sale, as
+  `PATCH listings/{id}/` `{"is_active": false}`, and works while Ratings
+  are Due. **`ON <listing>`** puts it back on sale, as
+  `{"is_active": true}`. Like the app, it waits while Ratings are Due and
+  is refused while the Farm has no map pin. A deleted Listing never comes
+  back. Both ask for a `YES <code>`.
+- **`ORDERS`** now ends each Order the Farmer can act on with the commands
+  they can send for it, from the same Available Actions as the app's
+  `actions`: `ACCEPT 12 MM/DD or DECLINE 12`, or `PICKED 12`. When the
+  Orders don't fit one Text, it ends `More: ORDERS 2`, and **`ORDERS 2`**,
+  `ORDERS 3`… send the next pages.
+- **`STOCK`** on a Listing that is off sale saves the stock and says the
+  Listing is still off sale (`…send ON 12`). It used to read as if the
+  Listing were for sale. `STOCK` and `PRICE` never put a Listing back on
+  sale.
+- `HELP` lists `OFF` and `ON`.
+
 ## Smaller answers when the app asks for gzip (2026-12-24)
 
 All apps (performance ticket 08). Nothing to change: a request without
@@ -114,6 +187,14 @@ before:
   always did), and `GET /api/businesses/farmers/{farmer_id}/` answers `404`
   as for any deleted Account. A deleted Farmer can't sign in (`401`
   "Invalid username or password.", as for an Account that isn't there).
+- A deleted Account's Verification Code no longer verifies it:
+  `verify-code/` answers `{"valid": false}`, as for a wrong code, and Staff
+  can't issue it a new one.
+- Unblocking someone in chat
+  (`DELETE {role}/conversations/{conversation_id}/block/`) and a Delivery
+  leaving its Trip (given back, marked a no-show or its Order ended) keep
+  a history copy on the server. The answers, and what the lists show, are
+  as before.
 
 ## Delete a Listing; the Listings list carries each calendar (2026-12-23)
 
